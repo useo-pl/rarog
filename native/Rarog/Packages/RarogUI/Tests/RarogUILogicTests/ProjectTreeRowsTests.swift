@@ -140,10 +140,12 @@ struct ProjectTreeRowsTests {
     })
     #expect(fresh == ["fresh": true, "marked": false, "held": false, "read": false, "stale": false])
     #expect(state.sessionRows.first { $0.id == "fresh" }?.freshResult == true)
-    // The session switcher keeps a still dot: the request is about the list.
-    let tabs = state.projectTabModels(cwd: "/Users/demo/Projects/willow", current: .session("fresh"))
-    let switcher = SwitcherRows.rows(tabs: tabs, state: state)
-    #expect(switcher.first { $0.tab == .session("fresh") }?.session?.freshResult == false)
+    // The session search keeps a still dot: the request is about the list.
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.selectSession("fresh")
+    let entry = navigation.searchEntries(state).first { $0.tab == .session("fresh") }
+    let search = entry.flatMap { SessionSearchRows.row($0, current: true, state: state) }
+    #expect(search?.session?.freshResult == false)
   }
 
   /// The note glyph under the pointer stands on the wash plate over the lit header (both on the column): amber and the

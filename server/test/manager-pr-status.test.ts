@@ -479,7 +479,7 @@ describe('manager × PR list and status', () => {
   it('`/clear` with links: the new conversation has neither the links nor the window of the previous one', () => {
     const session = {
       id: 'card-1', engine: 'claude', state: 'waiting-input', engineSessionId: ENGINE_2, emptyStart: false,
-      ring: { lastSeq: 0 },
+      ring: { lastSeq: 0 }, heldEchoes: [], messagesNewestFirst: () => [],
     } as unknown as Session;
     const status = new SessionPrStatus(undefined, { sessions: new Map(), emitSessionChanged: () => undefined });
     status.applyList(session, [pr(URL_A)], WINDOW);

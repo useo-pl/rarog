@@ -14,6 +14,10 @@ extension PaletteTokens {
   /// The glass row's shadow: the floating cards' shadow (`cardShadowDark`, `cardShadowLight`) at this share of its
   /// opacity. The full card shadow drew a heavy halo around the capsule on the near-black column.
   public static let filterGlassShadowShare: Double = 0.5
+  /// The Needs You count on the glass: `wait` in the dark theme, a deeper amber in the light one. The count is a small
+  /// digit, often at the app's smallest text size, and the audit judges it by the pixels it renders: an anti-aliased
+  /// shade of a "7" in `wait` over the light glass measured 4.28:1, while the token itself has 4.87:1.
+  public static let filterCountWait = Pair(dark: wait.dark, light: 0x834900)
   /// The Inbox badge: amber like Needs You, because the Inbox counts the cards that wait for the human or carry
   /// an unread result.
   public static let inboxBadge = wait

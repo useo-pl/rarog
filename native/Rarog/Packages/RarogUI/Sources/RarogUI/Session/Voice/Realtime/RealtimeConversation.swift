@@ -7,9 +7,10 @@ import RarogContract
 // Flow: at the tap the Soniox speech key, the ephemeral OpenAI key from the server (injected providers; the app has
 // no standing OpenAI key) and the audio engine start side by side (`RealtimeConversation+Start.swift`) → with both
 // keys the socket with the ephemeral key → `session.update` with the host's instructions and tools → with the
-// engine running and `session.updated` the conversation listens → the user speaks to OpenAI, OpenAI answers with
-// text and Soniox reads it aloud (`RealtimeConversation+Speech.swift`); there is no OpenAI voice. Everything that
-// comes from the network or a tool checks two things:
+// engine running and `session.updated` the conversation is ready (it listens from the engine start and buffers the
+// microphone until then) → the user speaks to OpenAI, OpenAI answers with text and Soniox reads it aloud
+// (`RealtimeConversation+Speech.swift`); there is no OpenAI voice. Everything that comes from the network or a tool
+// checks two things:
 // - generację rozmowy: koniec rozmowy (i każdy nowy start) podnosi numer, więc klucz, zdarzenie gniazda, wynik
 //   narzędzia i start audio sprzed niego przepadają bez śladu (wzór `RarogStore+Voice.swift`, `mints == …`);
 // - przerwaną odpowiedź: mowa rozmówcy (`input_audio_buffer.speech_started`) przerywa odpowiedzi w toku i grane
@@ -18,11 +19,10 @@ import RarogContract
 //   OpenAI cancels nothing itself (`interrupt_response: false`), so the cut sends `response.cancel`. Tool calls
 //   wait for that verdict.
 //
-// The app orders the answer (`create_response: false`): after `input_audio_buffer.committed` first the host's new
-// content (`conversation.item.create`), then `response.create`. The tool results of an answer go after its
-// `response.done`, together, with one `response.create`. A tool may have a text read aloud first; its result then
-// waits for the reading's end (`RealtimeConversation+Reading.swift`). The OpenAI limit ends the conversation without
-// a retry.
+// The app orders the answer (`create_response: false`): after `input_audio_buffer.committed` and a short grace in
+// which further speech joins the turn (`RealtimeConversation+TurnGrace.swift`), first the host's new content
+// (`conversation.item.create`), then `response.create`. The tool results of an answer go after its
+// `response.done`, together, with one `response.create`. The OpenAI limit ends the conversation without a retry.
 //
 // The conversation has no captions and no copy: its host's screen shows its state (`VoiceAgentIndicator`; the
 // session screen in the status row of the message field) and its levels (`RealtimeConversation+Levels.swift`).
@@ -63,7 +63,7 @@ final class RealtimeConversation {
   private var budget: Int
   private var retriedInstructions = false
   /// The readiness gate: the audio engine runs and `session.updated` came (`RealtimeConversation+Start.swift`).
-  /// Microphone input, the phase and the answer paths wait for it.
+  /// Live microphone input and the answer paths wait for it; input before it waits in the start buffer.
   var audioRunning = false
   /// The composer mic muted the conversation: no microphone audio goes to OpenAI (`RealtimeConversation+Mute.swift`).
   /// Every conversation starts unmuted.
@@ -84,6 +84,8 @@ final class RealtimeConversation {
   var activeResponses: Set<String> = []
   var doneResponses: Set<String> = []
   var interrupted: Set<String> = []
+  /// The answer owed to a closed utterance until the turn grace ends (`RealtimeConversation+TurnGrace.swift`).
+  var turnGrace: TurnGrace?
   /// `committed` → `response.create` wysłane, `response.created` jeszcze nie.
   var awaitingResponse = false
   /// Wysłane `response.create` bez `response.created`, każde z numerem wymiany (`turnToken`) z chwili wysłania.
@@ -104,11 +106,9 @@ final class RealtimeConversation {
   /// Work of tool calls whose task has not started yet, in call order (`run`).
   var unstartedWork: [UnstartedWork] = []
 
-  // The prompt in the message field: the last version `show_prompt` gave, the response that wrote it, and the
-  // utterances since (`send_prompt` waits for the user's answer).
+  // The prompt in the message field: the last version `show_prompt` gave, and the consent its send waits for.
   var promptVersion = 0
-  var promptResponse: String?
-  var committedSincePrompt = 0
+  var consent = RealtimePromptConsent()
   /// Kept utterances of the user in this run (noise and muted speech do not count): a host tool that waits for the
   /// user's word compares it (`RealtimeToolTurn`).
   var utterances = 0
@@ -127,8 +127,8 @@ final class RealtimeConversation {
   var tts = SpeechState()
   /// What the host learns about the answers of this run (`RealtimeConversation+Answer.swift`).
   var answers = AnswerLog()
-  /// Tools' readings of this run (`RealtimeConversation+Reading.swift`).
-  var readings = ReadingState()
+  /// The position on the input audio axis and the mark on it (`RealtimeConversation+InputMark.swift`).
+  var inputMark = InputMarkState()
 
   init(dependencies: Dependencies, content: Content, handlers: Handlers) {
     self.dependencies = dependencies
@@ -167,9 +167,8 @@ final class RealtimeConversation {
     socket = nil
     stopSpeech()
     closeBargeInWindow()
-    // The total sees the readings still in synthesis before they go.
+    dropTurnGrace()
     let spoken = speechTotal
-    dropReadings()
     unstartedWork = []
     resultsAfterNoise = nil
     dependencies.audio.stop()
@@ -203,6 +202,7 @@ final class RealtimeConversation {
     droppingUtterance = false
     bargeInWindow = nil
     resultsAfterNoise = nil
+    dropTurnGrace()
     activeResponses = []
     doneResponses = []
     interrupted = []
@@ -217,8 +217,7 @@ final class RealtimeConversation {
     sending = []
     unstartedWork = []
     promptVersion = 0
-    promptResponse = nil
-    committedSincePrompt = 0
+    consent = RealtimePromptConsent()
     utterances = 0
     fieldPrompt = nil
     cursor = dependencies.audio.playedSamples
@@ -229,7 +228,7 @@ final class RealtimeConversation {
     usage = UsageLog(startedAt: dependencies.scheduler.now)
     tts = SpeechState()
     answers = AnswerLog()
-    readings = ReadingState()
+    inputMark = InputMarkState()
     lastInputAt = nil
   }
 
@@ -245,7 +244,7 @@ final class RealtimeConversation {
     return true
   }
 
-  private func setPhase(_ next: Phase) {
+  func setPhase(_ next: Phase) {
     guard phase != next else { return }
     phase = next
     handlers.phase(next)
@@ -309,12 +308,14 @@ final class RealtimeConversation {
       // The server sends a noise's `committed` before any later `speech_started`: it is not coming now.
       releaseResultsAfterNoise()
       usage.speechStarted()
-      handlers.diagnostic(.speechStarted)
+      handlers.diagnostic(.speechStarted(ms: audioStartMs))
+      turnGraceSpeechStarted()
       speechOverAnswer(startMs: audioStartMs)
       handlers.speech(true)
     case let .speechStopped(audioEndMs):
       guard !muted, !droppingUtterance else { return }
-      handlers.diagnostic(.speechStopped)
+      let length = RealtimeBargeIn.speechLength(startMs: inputMark.speechStart?.ms, endMs: audioEndMs)
+      handlers.diagnostic(.speechStopped(ms: audioEndMs, lengthMs: length.map { Int(($0 * 1000).rounded()) }))
       handlers.speech(false)
       // Noise over the answer: the answer goes on, and its time to first audio is not this sound's.
       if noiseOverAnswer(endMs: audioEndMs) { return }
@@ -324,6 +325,7 @@ final class RealtimeConversation {
       guard commitCounts(itemId) else {
         // A noise item left the conversation: the tool results that waited for it go now.
         releaseResultsAfterNoise()
+        startTurnGrace(kept: false)
         return
       }
       committed(itemId, start: start)
@@ -388,13 +390,15 @@ final class RealtimeConversation {
       input: { [weak self] pcm, capturedAt in
         guard let self, self.current(generation) else { return }
         self.lastInputAt = self.dependencies.scheduler.now
-        // Before the readiness gate, and muted: the engine runs (playback, echo cancellation), but nothing goes out
-        // or counts.
-        guard self.audioRunning, !self.muted else { return }
-        self.usage.input(pcm)
+        // Muted: the engine runs (playback, echo cancellation), but nothing goes out or counts.
+        guard !self.muted else { return }
+        // Before the readiness gate the start buffer keeps it (`RealtimeConversation+Start.swift`).
+        guard self.audioRunning else {
+          self.bufferStartInput(pcm, capturedAt: capturedAt)
+          return
+        }
         self.meter.input(pcm)
-        self.send(RealtimeClientEvent.appendAudio(pcm))
-        self.inputAppended(pcm, capturedAt: capturedAt)
+        self.sendInput(pcm, capturedAt: capturedAt)
       },
       playbackStarted: { [weak self] latency in
         guard let self, self.current(generation) else { return }
@@ -413,6 +417,7 @@ final class RealtimeConversation {
         guard let self, self.current(generation) else { return }
         self.handlers.diagnostic(.audioRestarted(cause: cause))
         if lostPlayback { self.playbackLost() }
+        // The start buffer stays: what the user said before the restart still goes out at the gate.
         self.zeroLevels()
       },
       startFailed: { [weak self] cause in
@@ -442,24 +447,31 @@ final class RealtimeConversation {
     }
   }
 
+  /// Microphone audio to OpenAI's input buffer, live or from the start buffer: it counts in the usage and moves the
+  /// input axis (`RealtimeConversation+InputMark.swift`).
+  func sendInput(_ pcm: Data, capturedAt: TimeInterval?) {
+    usage.input(pcm)
+    send(RealtimeClientEvent.appendAudio(pcm))
+    inputAppended(pcm, capturedAt: capturedAt)
+  }
+
   // MARK: - Wypowiedź i odpowiedź
 
-  /// The utterance is closed: the host's new content as a conversation item, then the answer is ordered. `start`: its
-  /// `speech_started`, for the mark of the last reading (`RealtimeConversation+Reading.swift`).
+  /// The utterance is closed and counts now; its answer waits for the turn grace
+  /// (`RealtimeConversation+TurnGrace.swift`). `start`: its `speech_started`, compared with the mark
+  /// (`RealtimeConversation+InputMark.swift`).
   private func committed(_ itemId: String?, start: SpeechStart?) {
     guard audioRunning else { return }
-    if fieldPrompt != nil { committedSincePrompt += 1 }
     utterances += 1
     compareUtterance(itemId, start: start)
     if speechStoppedAt == nil { speechStoppedAt = dependencies.scheduler.now }
-    syncContent()
-    // The fixes of an interrupted response go first (`RealtimeConversation+SpeechBargeIn.swift`).
-    if !holdOrderForFixes() { orderResponse() }
+    startTurnGrace(kept: true)
     updatePhase()
   }
 
-  /// The host's content that is new since the instructions, as a system item before the answer is ordered.
-  private func syncContent() {
+  /// The host's content that is new since the instructions, as a system item before the answer is ordered (at the
+  /// end of the turn grace).
+  func syncContent() {
     guard let update = content.update() else { return }
     send(RealtimeClientEvent.sessionUpdateItem(update))
   }
@@ -503,7 +515,8 @@ final class RealtimeConversation {
     if releaseHeldOrder(ordered: ordered) { ordered = true }
     if retryResponse {
       retryResponse = false
-      if !ordered { orderResponse() }
+      // Within the turn grace the retry folds into the owed answer, ordered at the grace's end.
+      if !ordered, turnGrace == nil { orderResponse() }
     }
     updatePhase()
   }
@@ -511,8 +524,11 @@ final class RealtimeConversation {
   func updatePhase() {
     guard audioRunning else { return }
     if case .ended = phase { return }
+    // Speech over the answer pauses it: the conversation listens until the window's verdict.
     // An answer item speaks until its Soniox synthesis and its playback are over, not until `response.done`.
-    if playbackPending || speechSpeaking {
+    if bargeInWindow != nil {
+      setPhase(.listening)
+    } else if playbackPending || speechSpeaking {
       setPhase(.speaking)
     } else if !asking.isEmpty {
       setPhase(.checkingSession)

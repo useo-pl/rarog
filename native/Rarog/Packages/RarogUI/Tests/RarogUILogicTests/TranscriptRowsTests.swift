@@ -52,6 +52,22 @@ struct TranscriptRowsTests {
     #expect(TranscriptRows.build(state: state, sessionId: "s1") == [.loading])
   }
 
+  @Test("an empty coordinator conversation says what to tell the coordinator; work and decisions keep their sentences")
+  func coordinatorEmpty() {
+    let role = #""coordination":{"role":"coordinator","threads":0}"#
+    let idle = Sample.state(session: Sample.session(state: "waiting-input", extra: role))
+    #expect(TranscriptRows.build(state: idle, sessionId: "s1") == [.empty(
+      text: "Napisz koordynatorowi, co zbudować. Każda prośba staje się wątkiem na własnej gałęzi. "
+        + "Nic nie trafia do main, dopóki nie stukniesz Scal.", sub: nil)])
+    #expect(ComposerModel.placeholder(state: idle, sessionId: "s1") == "Napisz koordynatorowi, co ma zrobić…")
+    let running = Sample.state(session: Sample.session(state: "running", extra: role))
+    #expect(TranscriptRows.build(state: running, sessionId: "s1").first
+      == .empty(text: "Agent pracuje — jeszcze nic nie napisał.", sub: "Przy większym zadaniu potrafi myśleć pół minuty."))
+    let ordinary = Sample.state(session: Sample.session(state: "waiting-input"))
+    #expect(TranscriptRows.build(state: ordinary, sessionId: "s1") == [.empty(text: "Napisz, co ma zrobić.", sub: nil)])
+    #expect(ComposerModel.placeholder(state: ordinary, sessionId: "s1") == UICopy.composerPlaceholder)
+  }
+
   @Test("kolejka: wpis w locie bez wiersza statusu, niepotwierdzony i odrzucony ze statusem")
   func outbox() {
     var state = Sample.state(session: Sample.session(), messages: [Sample.message(seq: 1, role: "user", blocks: Sample.text("a"))])

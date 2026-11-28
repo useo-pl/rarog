@@ -1,5 +1,5 @@
 {
-  "$comment": "One text block of an agent message -> whether it asks the owner (a question paragraph that starts with a bold marker). Read by the server rule (server/src/companion/asks-owner.ts) and by the app's parser (MarkdownQuestion in RarogUI). The texts are synthetic.",
+  "$comment": "One text block of an agent message -> whether it asks the owner (a question paragraph that starts with a bold marker). Read by the server rule (server/src/asks-owner.ts) and by the app's parser (MarkdownQuestion in RarogUI). The texts are synthetic.",
   "markers": ["Do Ciebie:", "To you:"],
   "cases": [
     { "name": "marker at the start of the text", "text": "**Do Ciebie:** Czy scalić gałąź?", "asksOwner": true },

@@ -109,34 +109,39 @@ final class ComposerLayoutTests: XCTestCase {
     XCTAssertTrue(buttons.mic.point(inside: CGPoint(x: -1.5, y: -1.5), with: nil), "the touch target reaches 44 pt")
   }
 
-  /// The voice agent button stands in the left group, not beside the mic: two voice controls side by side were
-  /// easy to confuse, and its appearing or going does not move the mic or Send.
-  func testVoiceAgentStandsAwayFromMic() throws {
+  /// The voice agent button, the mic and Send stand side by side on the right: the same size, one centre line, the
+  /// same gap. The agent button appearing or going moves neither the mic nor Send.
+  func testVoiceAgentMicAndSendStandTogether() throws {
     let (composer, window) = Self.host(.large)
     defer { window.isHidden = true }
     let buttons = VoiceButtons()
     composer.installVoice(mic: buttons.mic, status: UIView())
     buttons.render(available: true, recording: false, enabled: true)
     let agent = composer.voiceAgentButton
+    let send = composer.actionBar.sendButton
     let card = try XCTUnwrap(composer.textView.superview, "karta pola")
-    let attach = composer.actionBar.attachButton
     func frame(_ view: UIView) -> CGRect { view.convert(view.bounds, to: card) }
-    // The session screen gives the button its size (`buildVoiceAgent`); here the same 32 pt.
-    agent.translatesAutoresizingMaskIntoConstraints = false
-    let side = agent.widthAnchor.constraint(equalToConstant: 32)
-    side.priority = .required - 1
-    NSLayoutConstraint.activate([side, agent.heightAnchor.constraint(equalToConstant: 32)])
+    composer.layoutIfNeeded()
+    let micAlone = frame(buttons.mic)
+    let sendAlone = frame(send)
 
     agent.isHidden = false
     composer.layoutIfNeeded()
-    let micWithAgent = frame(buttons.mic)
-    XCTAssertLessThan(frame(agent).maxX, card.bounds.midX, "the agent button in the left half")
-    XCTAssertGreaterThan(frame(agent).minX, frame(attach).maxX, "after the paper clip")
-    XCTAssertGreaterThan(micWithAgent.minX - frame(agent).maxX, 44, "a gap between the agent button and the mic")
+    let (a, m, s) = (frame(agent), frame(buttons.mic), frame(send))
+    XCTAssertEqual(a.size, m.size, "the agent button as big as the mic")
+    XCTAssertEqual(m.size, s.size, "the mic as big as Send")
+    XCTAssertEqual(a.midY, m.midY, accuracy: 0.5, "one centre line")
+    XCTAssertEqual(m.midY, s.midY, accuracy: 0.5, "one centre line")
+    XCTAssertEqual(m.minX - a.maxX, s.minX - m.maxX, accuracy: 0.5, "the same gap agent–mic and mic–Send")
+    XCTAssertGreaterThan(a.minX, card.bounds.midX, "the agent button in the right group")
+    XCTAssertEqual(m.minX, micAlone.minX, accuracy: 0.5, "the mic stays when the agent button comes")
+    XCTAssertEqual(s.minX, sendAlone.minX, accuracy: 0.5, "Send stays when the agent button comes")
+    XCTAssertTrue(agent.point(inside: CGPoint(x: -1.5, y: -1.5), with: nil), "the touch target reaches 44 pt")
 
     agent.isHidden = true
     composer.layoutIfNeeded()
-    XCTAssertEqual(frame(buttons.mic).minX, micWithAgent.minX, accuracy: 0.5, "the mic stays when the agent button goes")
+    XCTAssertEqual(frame(agent).width, 0, accuracy: 0.5, "hidden, it takes no room")
+    XCTAssertEqual(frame(buttons.mic).minX, micAlone.minX, accuracy: 0.5, "the mic stays when the agent button goes")
   }
 
   /// Serwer bez dyktowania: schowany mikrofon nie zajmuje miejsca w rzędzie, a po sondzie wraca w pełnym rozmiarze.

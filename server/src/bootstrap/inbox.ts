@@ -30,6 +30,8 @@ export interface InboxDeps {
   /** Tests: a shorter quiet time and the duration of every card read. */
   readonly debounceMs?: number;
   readonly timing?: (sessionId: string, ms: number) => void;
+  /** `checked` of the thread file of a session, from memory (`coordination/summary.ts`): the Merge of a card. */
+  readonly checkedOf?: (sessionId: string) => string | undefined;
 }
 
 export function startInbox(deps: InboxDeps): Inbox {
@@ -45,6 +47,7 @@ export function startInbox(deps: InboxDeps): Inbox {
     log: deps.log,
     ...(deps.debounceMs === undefined ? {} : { debounceMs: deps.debounceMs }),
     ...(deps.timing === undefined ? {} : { timing: deps.timing }),
+    ...(deps.checkedOf === undefined ? {} : { checkedOf: deps.checkedOf }),
   }, manager);
   manager.onEvent((scope, _seq, event) => { inbox.noteEvent(scope, event); });
   manager.onConversationChange((sessionId) => { inbox.noteConversation(sessionId); });
@@ -58,7 +61,7 @@ export interface InboxAssembly {
   readonly heads: InboxHeads;
 }
 
-export interface InboxAssemblyDeps extends Pick<InboxDeps, 'ready' | 'log' | 'locate' | 'debounceMs'> {
+export interface InboxAssemblyDeps extends Pick<InboxDeps, 'ready' | 'log' | 'locate' | 'debounceMs' | 'checkedOf'> {
   readonly config: Pick<RarogConfig, 'inboxEnabled' | 'demo' | 'dataDir' | 'promptBlock'>;
   readonly manager: InboxDeps['manager'] & Pick<ManagerApi, 'eventsSince'>;
 }
@@ -73,11 +76,14 @@ export async function assembleInbox(deps: InboxAssemblyDeps): Promise<InboxAssem
   if (!config.inboxEnabled) return null;
   const demo = config.demo ? await import('../demo/inbox.ts') : null;
   const port = demo === null ? manager : demo.demoInboxManager(manager);
+  // The demo has no coordination overlay; its ready thread's checked commit comes from the seed.
+  const checkedOf = deps.checkedOf ?? demo?.demoCheckedOf(port);
   const inbox = startInbox({
     manager: port, ready: deps.ready, dataDir: config.dataDir, promptBlock: config.promptBlock, log: deps.log,
     ...(demo === null ? {} : { readSegments: demo.createDemoSegmentReader(port) }),
     ...(deps.locate === undefined ? {} : { locate: deps.locate }),
     ...(deps.debounceMs === undefined ? {} : { debounceMs: deps.debounceMs }),
+    ...(checkedOf === undefined ? {} : { checkedOf }),
   });
   const heads = new InboxHeads(inbox);
   if (demo !== null) void deps.ready.then(() => { demo.replayDemoDialogs(port, inbox); }, () => undefined);

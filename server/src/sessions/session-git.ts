@@ -43,6 +43,8 @@ export interface SessionGitPort {
   readonly gitEnv: NodeJS.ProcessEnv;
   readonly emitSession: (session: Session, event: ServerEvent) => void;
   readonly emitSessionChanged: (session: Session) => void;
+  /** The `.git` watcher saw a change in these session directories (the coordination overlay reads them again). */
+  readonly gitChanged?: (cwds: readonly string[]) => void;
 }
 
 /** Git reader, `.git` watcher and cost window of the manager; one instance per manager. */
@@ -276,6 +278,7 @@ export class SessionGit {
    * resztę rodzeństwa. Sesja mogła zniknąć w oknie debounce'u — wtedy nie ma o co pytać.
    */
   #gitChanged(cwds: readonly string[]): void {
+    this.#port.gitChanged?.(cwds);
     for (const cwd of cwds) {
       for (const session of this.#port.sessions.values()) {
         if (session.cwd !== cwd) continue;

@@ -101,7 +101,7 @@ final class ListFilterBarTests: XCTestCase {
     XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 0, ready: true, active: true), Palette.text2)
     XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 0, ready: true, active: false), Palette.muted2)
     XCTAssertEqual(ListFilterBar.countInk(.all, count: 0, ready: false, active: true), Palette.muted2)
-    XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 2, ready: true, active: true), Palette.wait)
+    XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 2, ready: true, active: true), Palette.filterCountWait)
   }
 
   /// The bar stands while the list is still the skeleton: the sessions arriving do not move the top inset.

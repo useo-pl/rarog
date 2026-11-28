@@ -22,6 +22,7 @@ import type { ConsentOutcome } from '../herdr/dialogs/layer1/cycle.ts';
 import {
   consentPermissionRequest, consentResolvedEvent, consentSettledEvent,
 } from '../herdr/dialogs/layer1/frames.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /**
  * Widok karty kanału zgód dla managera: `retired` = karta zdjęta z urządzeń na końcu sesji albo przy `running` (pole
@@ -124,6 +125,11 @@ export class ConsentCards {
    * pole rekordu (`retired` w widoku portu). Błąd zapisu zostawia wpis do końca procesu.
    */
   readonly #consentRetired = new Set<string>();
+  /**
+   * The stay in `waiting-permission` (its `stateSince`) whose hold by a subagent card is already in the log
+   * ({@link subagentCardHold}): one line per stay, however many herdr statuses repeat during it.
+   */
+  readonly #subagentHeldSince = new WeakMap<Session, string>();
 
   constructor(config: ConsentCardsConfig, port: ConsentCardsPort) {
     this.#config = config;
@@ -279,7 +285,11 @@ export class ConsentCards {
       this.#port.emitSession(session, { type: 'permission-pending', request: this.#consentRequest(session, view) });
       this.#port.timingCard(session, 'hook');
       if (view.state !== 'pending' || !this.#port.applyTransition(session, { type: 'permission-requested' })) {
-        this.#port.emitSessionChanged(session);
+        // A subagent's card is the decision that stands, also after the turn ended (`waiting-input`): herdr never
+        // reports `blocked` for it. Its silent transition goes first; the banner comes from the note below.
+        const reconciled = view.state === 'pending' && view.agentId !== null
+          && this.#port.applyTransition(session, { type: 'subagent-consent-pending' });
+        if (!reconciled) this.#port.emitSessionChanged(session);
         if (view.state === 'pending') this.#port.note(session, { type: 'permission-requested' });
       }
       return;
@@ -462,7 +472,7 @@ export class ConsentCards {
     if (consent === undefined) return;
     const engines = new Set<string>();
     if (session.engineSessionId !== undefined && session.engineSessionId !== '') engines.add(session.engineSessionId);
-    if (agent.engine !== 'codex' && agent.agentSessionId !== '') engines.add(agent.agentSessionId);
+    if (!isStateOnlyEngine(agent.engine) && agent.agentSessionId !== '') engines.add(agent.agentSessionId);
     if (engines.size === 0) return;
     // On failure no boundary stands: the card keeps the proof of the current read.
     void consentStep('reattached', this.#config.logger, () => consent.reattached([...engines]));
@@ -542,6 +552,41 @@ export class ConsentCards {
   decisionStands(session: Session): boolean {
     return this.#port.hasPending(session.id)
       || this.consentRequests(session).some((request) => request.state === 'pending');
+  }
+
+  /**
+   * What herdr `working` or `idle` does to the session state while a subagent's channel card of the conversation this
+   * session handles stands in `pending`. A background subagent's request has no dialog on screen while the hook waits
+   * ("When the hook gets a request" in `docs/dialogs.md`), so herdr never reports `blocked` for it, and the session
+   * belongs in `waiting-permission` until the card leaves `pending` ({@link applyConsentCard} moves it then):
+   * `hold` in `waiting-permission` (the first hold of each stay goes to the log), `reconcile` from `running` and
+   * `waiting-input` (a turn end or an early herdr status left the state), `null` without such a card and in every other
+   * state. A main-thread card does not count: its dialog stands on the pane and herdr reports it. A cycle error = `null`.
+   */
+  subagentCardHold(session: Session, herdr: 'working' | 'idle'): 'hold' | 'reconcile' | null {
+    const state = session.state;
+    if (state !== 'waiting-permission' && state !== 'running' && state !== 'waiting-input') return null;
+    if (!this.#subagentCardPending(session)) return null;
+    if (state !== 'waiting-permission') return 'reconcile';
+    if (this.#subagentHeldSince.get(session) !== session.stateSince) {
+      this.#subagentHeldSince.set(session, session.stateSince);
+      this.#config.logger?.(
+        `consent: session ${session.id} stays waiting-permission: subagent card pending (herdr: ${herdr})`,
+      );
+    }
+    return 'hold';
+  }
+
+  #subagentCardPending(session: Session): boolean {
+    const consent = this.#config.consent;
+    const engine = session.engineSessionId;
+    if (consent === undefined || engine === undefined || engine === '' || !this.#ownsConsent(session)) return false;
+    try {
+      return consent.cards(engine).some((card) => card.state === 'pending' && card.agentId !== null
+        && !this.#consentCardRetired(engine, card));
+    } catch {
+      return false;
+    }
   }
 }
 

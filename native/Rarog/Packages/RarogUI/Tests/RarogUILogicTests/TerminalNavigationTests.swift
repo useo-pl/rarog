@@ -12,6 +12,8 @@ private let willow = "/Users/demo/Projects/willow"
 private let termA = "00000000000000a1"
 private let termB = "00000000000000b2"
 private let termCodex = "00000000000000c3"
+private let termWorktree = "00000000000000d4"
+private let willowFix = willow + "/.claude/worktrees/fix"
 
 private func entry(
   _ id: String, cwd: String = willow, slot: Int, proc: String = "zsh", live: Bool = true, role: String = "shell"
@@ -419,6 +421,37 @@ struct TerminalNavigationTests {
     navigation.closePopup()
     navigation.togglePopup(.popup, in: willow, state: project(term: false))
     #expect(navigation.popup == nil && navigation.notice?.text == UICopy.terminalOff)
+  }
+
+  @Test("A session in a linked worktree: Cmd+F and Cmd+G open in its own directory; the tab bar stays the project's")
+  func worktreeSessionWindows() {
+    var state = project()
+    state.sessions["wt"] = Sample.session(
+      id: "wt", title: "willow", label: "fix", worktree: "fix", createdAgo: 100, activityAgo: 5)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .session("wt")
+    navigation.togglePopup(.popup, state: state)
+    #expect(navigation.popup == TerminalPopupRequest(cwd: willowFix, role: .popup))
+    navigation.togglePopup(.lazygit, state: state)
+    #expect(navigation.popup == TerminalPopupRequest(cwd: willowFix, role: .lazygit))
+    #expect(navigation.currentProjectCwd(state) == willow, "the tab bar and the group header act on the main checkout")
+    #expect(navigation.tabRefs(state).prefix(3) == [.session("v-old"), .session("v-new"), .session("wt")])
+  }
+
+  @Test("An agent in a worktree's Rarog terminal unknown to the terminal list yet: route and Cmd+F use the worktree")
+  func worktreeHostedBeforeList() {
+    var state = project(terminals: [])
+    state.sessions["wt"] = Sample.session(
+      id: "wt", title: "willow", label: "fix", extra: #""termId":"\#(termWorktree)""#, worktree: "fix",
+      createdAgo: 100, activityAgo: 5)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .session("wt")
+    #expect(navigation.terminalRoute(state)?.cwd == willowFix)
+    navigation.settleHostedRoute(state)
+    #expect(navigation.detail == .terminal(termWorktree))
+    #expect(navigation.terminalRoute(state)?.cwd == willowFix)
+    navigation.togglePopup(.popup, state: state)
+    #expect(navigation.popup == TerminalPopupRequest(cwd: willowFix, role: .popup))
   }
 
   @Test("Esc: zamyka arkusze i okno powłoki, w oknie lazygita idzie do programu")

@@ -29,10 +29,12 @@ import {
   blockSchema,
   contextLimitStateSchema,
   deltaEventSchema,
+  dialogLiveKeySchema,
   folderAccessEventSchema,
   gitFileDetailSchema,
   gitStatusEventSchema,
   helloEventSchema,
+  herdrDialogLiveSchema,
   herdrStatusEventSchema,
   inboxCardKindSchema,
   inboxDialogKindSchema,
@@ -54,12 +56,15 @@ import {
   questionRequestSchema,
   questionSchema,
   questionResolvedEventSchema,
+  SESSION_COORDINATION_ROLES,
   sessionChangedEventSchema,
+  sessionCoordinationSchema,
   sessionPullRequestSchema,
   sessionStateSchema,
   sessionsSnapshotEventSchema,
   sessionSummarySchema,
   stateEventSchema,
+  threadMergeSchema,
   transcriptMessageSchema,
   transcriptNoticeSchema,
   transcriptSnapshotEventSchema,
@@ -115,6 +120,11 @@ export const DEGRADATIONS = {
   herdrDialogReason: undefined,
   /** Klasa dialogu z rejestru CLI — bez pola karta mówi to, co bez rejestru. */
   cliDialog: undefined,
+  /**
+   * `SessionSummary.herdrDialogLive` with an unknown key in `keys` or an unknown `refuse`: the whole live card drops, so
+   * the app shows the card without buttons the server sends next to it, never a key row it cannot read in full.
+   */
+  herdrDialogLive: undefined,
   /** Nie `undefined`: brak pola znaczy „Claude", a nieznanego silnika nie wolno czytać jak Claude. */
   engine: UNSUPPORTED,
   'context.kind': undefined,
@@ -177,6 +187,12 @@ export const DEGRADATIONS = {
   'pullRequests.state': undefined,
   /** `SessionSummary.seenBy`: an unknown picker drops the field, so the received result reads as a human's. */
   seenBy: undefined,
+  /**
+   * `SessionSummary.coordination` with an unknown `role`, or a thread whose `merge` has an unknown `state` or
+   * `outcome`: the whole field drops, so the session reads as an ordinary one and the app offers no Merge on a state
+   * it cannot read. The rest of the summary stays.
+   */
+  coordination: undefined,
   /**
    * An `inbox-heads` head with an unknown `kind`, `state` or `dialog`: that head drops out of the list and the other
    * heads stay, so a card kind added later does not empty an older app's Inbox. A single `inbox-head` with such a
@@ -276,6 +292,38 @@ function buildSchemas(raw: boolean) {
     unknownObject('kind', waitingForSchema.shape.kind.options, undefined satisfies Fallback<'waitingFor.kind'>),
   ]);
 
+  /*
+   * `coordination`: an unknown role, or an unknown merge `state` or `outcome` of a thread, drops the whole field. Any
+   * other broken value (a string `commits`, a `null`, a missing `name`) still rejects the frame.
+   */
+  const [, threadRole] = sessionCoordinationSchema.options;
+  const mergeShape = threadMergeSchema.shape;
+  const unknownMerge = (known: readonly string[]) =>
+    unknownOf(known).transform(or(undefined satisfies Fallback<'coordination'>));
+  const unreadableThread = threadRole.extend({
+    merge: threadMergeSchema.extend({
+      state: z.union([mergeShape.state, unknownMerge(mergeShape.state.options)]),
+      outcome: z.union([mergeShape.outcome.unwrap(), unknownMerge(mergeShape.outcome.unwrap().options)]).optional(),
+    }),
+  }).transform((value) => (raw ? value : undefined) as undefined);
+  const coordination = z.union([
+    sessionCoordinationSchema,
+    unreadableThread,
+    unknownObject('role', SESSION_COORDINATION_ROLES, undefined satisfies Fallback<'coordination'>),
+  ]);
+
+  /*
+   * The live dialog card: an unknown string in `keys` or `refuse` drops the whole field (in the raw view the field
+   * keeps its markers, so the degradation names the key). Any other broken field still rejects the frame.
+   */
+  const dialogLive = z.union([
+    herdrDialogLiveSchema,
+    herdrDialogLiveSchema.extend({
+      keys: z.array(lenient(dialogLiveKeySchema, undefined satisfies Fallback<'herdrDialogLive'>)),
+      refuse: lenientOpt(herdrDialogLiveSchema.shape.refuse, undefined satisfies Fallback<'herdrDialogLive'>),
+    }).transform((live) => (raw ? live : undefined)),
+  ]);
+
   const summaryShape = sessionSummarySchema.shape;
   const summary = sessionSummarySchema.extend({
     state: lenient(summaryShape.state, UNSUPPORTED satisfies Fallback<'state'>),
@@ -285,6 +333,7 @@ function buildSchemas(raw: boolean) {
     herdrDialogReason:
       lenientOpt(summaryShape.herdrDialogReason, undefined satisfies Fallback<'herdrDialogReason'>),
     cliDialog: lenientOpt(summaryShape.cliDialog, undefined satisfies Fallback<'cliDialog'>),
+    herdrDialogLive: dialogLive.optional(),
     seenBy: lenientOpt(summaryShape.seenBy, undefined satisfies Fallback<'seenBy'>),
     engine: lenientOpt(summaryShape.engine, UNSUPPORTED satisfies Fallback<'engine'>),
     context: context.optional(),
@@ -299,6 +348,7 @@ function buildSchemas(raw: boolean) {
     pullRequests: z.array(sessionPullRequestSchema.extend({
       state: lenientOpt(sessionPullRequestSchema.shape.state, undefined satisfies Fallback<'pullRequests.state'>),
     })).optional(),
+    coordination: coordination.optional(),
   });
 
   const [textBlock, , imageBlock] = blockSchema.options;

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Entry point of the coordinator plugin. Claude Code 2.1.332 puts this bin/ directory on the Bash tool's PATH while
+# the plugin is loaded (claude --plugin-dir), so a conversation resumed without the plugin has no rarog-coordinator.
+# Every action that changes git, herdr or thread files goes through lib/coordinator.mjs.
+set -euo pipefail
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+exec node "${here}/../lib/coordinator.mjs" "$@"

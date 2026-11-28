@@ -26,13 +26,14 @@ struct ShortcutSheetContentTests {
     #expect(missing.isEmpty, "shortcuts without a row: \(missing)")
   }
 
-  @Test("no row offers ⌘S or ⇧⌘S: the session switcher has no keyboard shortcut")
-  func noSwitcherShortcut() {
+  @Test("the session search stands under ⌘S in every place, and no other row offers ⌘S")
+  func searchShortcut() {
     for place in [ShortcutSheetPlace?.none, .session, .terminal, .window] {
-      let content = Content(place: place, capabilities: everything, language: .en)
+      let content = Content(place: place, capabilities: ShortcutSheetCapabilities(), language: .en)
       let groups = [content.here].compactMap { $0 } + content.columns.flatMap { $0 }
-      let combos = groups.flatMap(\.rows).flatMap(\.combos)
-      #expect(!combos.contains("⌘S") && !combos.contains("⇧⌘S"), "\(String(describing: place))")
+      let rows = groups.flatMap(\.rows).filter { $0.combos.contains("⌘S") }
+      #expect(rows.map(\.item) == [.search], "\(String(describing: place))")
+      #expect(rows.first?.label == "Search Sessions")
     }
   }
 

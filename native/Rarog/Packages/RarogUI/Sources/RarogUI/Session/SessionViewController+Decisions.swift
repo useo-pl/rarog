@@ -12,7 +12,9 @@ extension SessionViewController {
     PermissionCardView(
       card: card,
       decide: { [weak self] decision in self?.decide(card, decision) },
-      showFullInput: { [weak self] in self?.openFullInput(card) })
+      showFullInput: { [weak self] in self?.openFullInput(card) },
+      press: { [weak self] key in if let live = card.live { self?.pressLiveKey(live, key) } },
+      showOperation: { [weak self] in if let live = card.live { self?.openLiveOperation(live) } })
   }
 
   /// The window with the whole input of a card whose block shows a preview (decision 4); a window like the
@@ -37,7 +39,9 @@ extension SessionViewController {
   func herdrDialogView(_ card: HerdrDialogCardModel) -> some View {
     HerdrDialogCardView(
       card: card,
-      decide: { [weak self] decision in self?.decideDialog(card, decision) })
+      decide: { [weak self] decision in self?.decideDialog(card, decision) },
+      press: { [weak self] key in if let live = card.live { self?.pressLiveKey(live, key) } },
+      showOperation: { [weak self] in if let live = card.live { self?.openLiveOperation(live) } })
   }
 
   func noticeView(_ text: String) -> some View {
@@ -63,11 +67,20 @@ extension SessionViewController {
     // zera, a inny dialog pod tym samym czekaniem rozbraja zatwierdzenie.
     let settled = HerdrDialogCards.settle(ui.dialog, state: state, sessionId: sessionId)
     if settled != ui.dialog { ui.dialog = settled }
+    // The sentence after a key belongs to the live card's occurrence; it goes with the card or with the occurrence.
+    if ui.liveDialogNote != nil, LiveDialogCards.kept(ui.liveDialogNote, state: state, sessionId: sessionId) == nil {
+      ui.liveDialogNote = nil
+    }
   }
 
   // MARK: - Karta zgody
 
   func decide(_ card: PermissionCardModel, _ decision: PermissionDecision) {
+    // A card showing the live dialog card denies with Esc to the dialog, never through the permission route.
+    if let live = card.live {
+      if decision == .deny { pressLiveKey(live, .escape) }
+      return
+    }
     guard card.phase == .idle, card.lockedReason == nil else { return }
     // Apka nie oddaje karty do terminala (`release` służy komendzie `rarog dialogs release` i przerwaniu sesji);
     // „Odrzuć” (także Esc) tylko tam, gdzie karta je pokazuje.
@@ -125,6 +138,11 @@ extension SessionViewController {
   /// Uzbrojenie i zatwierdzenie dotyczą dialogu z karty (`signature`): podmieniony dialog wymaga
   /// własnych dwóch tapnięć, a rdzeń nie wyśle zgody, gdy stoi już inny (`.changed`).
   func decideDialog(_ card: HerdrDialogCardModel, _ decision: PermissionDecision) {
+    // The live dialog card in place of this card: Deny is Esc to the dialog, and nothing else leaves from here.
+    if let live = card.live {
+      if decision == .deny { pressLiveKey(live, .escape) }
+      return
+    }
     guard card.phase == .idle, card.lockedReason == nil else { return }
     var local = ui.dialog?.identity == card.identity ? ui.dialog! : DialogCardUI(identity: card.identity)
     if decision == .allow {

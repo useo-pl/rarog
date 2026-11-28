@@ -84,6 +84,10 @@ function sendLogLine(kind: NotifyKind, project: string, report: SendReport): str
  * standby alone keep a fixed wording, because people and documents read them.
  */
 function noResultCause(turn: TurnInput): { readonly turn: string; readonly owed: string } {
+  // No input at all: a subagent woken from standby worked in the pane.
+  if (turn.standbyNotices === 0 && turn.artifactWatch === 0 && turn.compactions === 0) {
+    return { turn: 'turn after subagent work alone', owed: 'with subagent work alone' };
+  }
   // A context compaction, alone or joined with the other causes of the turn.
   if (turn.compactions > 0) {
     const cause = [
@@ -386,9 +390,9 @@ export class Notifier implements NotifierLike {
       } else if (kind === 'done' && input.backgroundTasks === 0 && input.turnInput !== undefined
         && noResultTurn(input.turnInput)) {
         // A reason visible neither in the session state nor in the task list: the turn was triggered
-        // by a CLI report alone, after which nothing finished. With background work running the
-        // silence keeps its usual reason and no line. An owed "done" waiting for a subagent with its
-        // own command gets its own wording in the log.
+        // by a CLI report alone (or by a woken subagent's work alone), after which nothing finished.
+        // With background work running the silence keeps its usual reason and no line. An owed "done"
+        // waiting for a subagent with its own command gets its own wording in the log.
         const held = this.#owed.has(input.sessionId) && input.waitingOnOwnCommand === true
           ? ', owed waits: the subagent waits for its own command' : '';
         this.#log?.(`${PUSH_QUIET_LOG} ${input.project} (done, ${noResultCause(input.turnInput).turn}${held})`);

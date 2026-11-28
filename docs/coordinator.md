@@ -1,0 +1,268 @@
+# Project coordinator
+
+A coordinator is a Claude Code session that runs a project's parallel work: it starts threads, checks them and merges
+them. A thread is a session of its own, on its own branch in a worktree of the project. The coordinator's rules and
+tools come as the `rarog` Claude Code plugin in `plugin/rarog/`.
+
+## The plugin
+
+The npm package `@rarog/server` carries the plugin directory as `plugin/rarog/`; Claude Code loads it with
+`claude --plugin-dir <directory>`. It has three parts:
+
+- **skill `coordinator`** (`skills/coordinator/`, command `/rarog:coordinator`): the coordinator's rules and one
+  procedure file per task (role, starting a thread, check and merge, sending a thread back, closing a thread). The
+  coordinator merges only when the owner's own prompt is exactly `Merge: <name>` or `Merge: [A] <name>`;
+- **`bin/rarog-coordinator`**: the only way the coordinator changes git, herdr and the thread files. Actions: `claim`
+  (take the role), `status`, `start` (worktree, thread file and herdr panel of a new thread), `check`, `merge`,
+  `close` (panel and worktree of a merged thread; the branch stays) and `note`. Each action prints one result line
+  (`ok`, `refused`, `failed`, `copy:` or `error`) and refuses to run inside the sandbox;
+- **recipient hook** (`hooks/recipient.mjs`, `PreToolUse` on `SendMessage`): a message goes through only from the
+  coordinator's process to an open thread of the same project. Every other recipient, and every error or timeout of
+  the hook, blocks the call.
+
+## Files of a project
+
+The coordinator keeps its state in the project's main checkout, in `.rarog/`. `claim` keeps the directory out of git
+with the line `/.rarog/` in `.git/info/exclude`.
+
+- `.rarog/threads/<slug>.md`: one file per thread, written only by `rarog-coordinator`; `<slug>` comes from the
+  thread's name and is also its branch;
+- `.rarog/coordinator.md`: which conversation is the coordinator, and in which process;
+- `.rarog/checks`: the project's checks before a merge, one command per line;
+- `.rarog/init`: the project's commands that prepare the worktree of a new thread, one per line;
+- `.rarog/merge-lock`: optional, the name of the merge lock (below).
+
+A thread's worktree is `<main checkout>/.claude/worktrees/<slug>`. A thread name has ASCII letters, digits and
+hyphens, at most four words and 24 characters; the session's name is `[A] <name>`, the coordinator's `[C] <Project>`.
+
+## Checks and merge
+
+`check` and `merge` run under the merge lock. Each rebases the thread branch onto the current `main` and runs every
+line of `.rarog/checks` with `bash -c` in the thread worktree, with `RAROG_BASE` (the `main` commit the branch now sits
+on), `RAROG_HEAD`, `RAROG_MAIN`, `RAROG_WORKTREE` and `RAROG_SLUG` in the environment. A line that exits non-zero is a
+red check. A check that commits or changes tracked files voids the result. Both refuse a branch with merge commits.
+`merge` also needs a clean main checkout and moves `main` only with `git merge --ff-only`; it never pushes.
+
+The merge lock is a directory in the git directory of the project: `rarog-merge.lock`, or the name written in
+`.rarog/merge-lock` (lowercase letters, digits, `-` and `_`, ending in `.lock`, never the lock name of a file git keeps
+there). A project whose own sessions take a lock directory there before they merge into `main` names it in that file,
+so the coordinator waits for the same lock.
+
+Secret scan: when the main checkout has `.gitleaks.toml` and no check line runs gitleaks, `status` says
+`secret scan MISSING` and the skill proposes these two lines for `.rarog/checks`. The first scans the files the thread
+leaves, the second every commit of the thread branch, because a fast-forward brings each commit to `main`:
+
+```
+gitleaks dir . -c .gitleaks.toml --redact --ignore-gitleaks-allow
+gitleaks git . -c .gitleaks.toml --redact --ignore-gitleaks-allow --log-opts="$RAROG_BASE..HEAD"
+```
+
+## Background subagents
+
+A permission request of a background subagent in a session started with `--plugin-dir` gets no button on the phone,
+so such work would wait unseen. The coordinator therefore never starts a background subagent for work that may ask for
+permission (editing files, running commands, network); that work goes to a thread. A subagent that only reads or
+searches is fine.
+
+## Server reading of a project
+
+The modules in `server/src/coordination/` read a coordinated project; none of them writes to it. The summary overlay
+(`summary.ts`, below) puts their result into the session summaries.
+
+- **Thread files** (`thread-file.ts`) are read in the format the plugin writes, with the same keys and limits
+  (`plugin/rarog/lib/threads.mjs`). A file is no thread when it is larger than 16 KiB or a symbolic link, or when its
+  block has a line that is not `key: value`, a repeated key, a carriage return, a missing key, a slug or name outside
+  its alphabet, a session that is not a lowercase UUID, a SHA that is not 40 lowercase hex characters, a branch other
+  than the slug, or a worktree other than `<main checkout>/.claude/worktrees/<slug>` or one reached through a symbolic
+  link. Unknown keys are skipped. When two files carry the same name or session, neither is a thread. A removed
+  worktree keeps its thread, found by its session. A `.rarog` or `threads` that is a symbolic link is not read at all.
+- **Git facts** (`thread-git.ts`): the head of `refs/heads/<slug>`, whether the worktree has no uncommitted or
+  untracked change, and the commits and files of the branch against the branch of the main checkout (both 0 once the
+  branch is on it). A worktree without its own `.git` file, or on another branch, is unknown, never clean. The facts
+  are read again on request, so a session event of the thread catches a write that moved neither `HEAD` nor the index.
+- **Watcher** (`watch.ts`): watches `.rarog/` and reports the project once per burst when an entry of `threads/`
+  changes. It watches the main checkout too: when `.rarog` appears, is removed, moved away or swapped for another, the watcher of
+  `.rarog` opens again on what stands there now, because a watcher stays with the directory it opened. A project in
+  a guarded folder of home is watched only while the folder is open.
+- **Merge** (`merge-prompt.ts`): a Merge request is the owner's own prompt in the coordinator's transcript that is
+  exactly `Merge: <name>` or `Merge: [A] <name>` (white space around it aside) for the name of a thread, typed or
+  absorbed into a running turn. A message from another session, a quote inside a longer prompt, a meta or subagent
+  entry, and an entry older than the coordinator's process are not. The thread is merging from that prompt until the
+  first of: the coordinator stops working (waiting on a dialog is still work), a message from the coordinator reaches
+  the thread, or the thread file records the merge. `merge-events.ts` feeds it the live tail of the coordinator's
+  transcript, which the follower of the coordinator's pane passes to the overlay entry by entry: a Merge prompt
+  starts the episode, and the end of the coordinator's turn (`system` `turn_duration`, also after an interrupt) ends
+  it at the moment the turn ended. The episodes start when the coordinator takes the role and go when it loses it, so
+  a Merge typed before a server start or before a new coordinator process is no request.
+- **Send-back** (`merge-events.ts`): the follower of the thread's pane passes the live tail of the thread's transcript
+  too. A message from another session in it is from the coordinator when its sender process is a live process of the
+  coordinator's conversation in the CLI process registry (`~/.claude/sessions/<pid>.json`, the reading the session
+  manager already holds). The sender process is `origin.verifiedPeerPid`, else the number in the socket address
+  `uds:…/<pid>.sock` of `origin.from` (both measured on Claude Code 2.1.331). Both present and different, a sender
+  that is no socket (a subagent), or a registry without that conversation (no reading yet, a coordinator process
+  younger than the last reading) is no send-back. A send-back ends the episode, and one read after the coordinator's
+  turn end still counts, because the two transcripts are read separately and a message held while the thread worked
+  lands after that turn. Until a new checked commit or a new Merge, the thread is not `ready` on the commit that
+  Merge was for; its session state speaks.
+- **Summary overlay** (`summary.ts`, wired in `bootstrap/coordination.ts`; none in the demo, whose seeds carry fixed
+  fields). Every summary the session manager builds gets its fields from memory, and the reads that fill the memory
+  run in the background; when one changes what a summary carries, the sessions it touches get `session-changed`.
+  - `projectRoot` comes from `server/src/project-root.ts`. The project of a session is that main checkout, else the
+    real path of its `cwd`.
+  - The coordinator is the session the registry (`registry.ts`) gives the role, asked whenever the session's summary
+    is built, its state changes or its pane runs another conversation (`/clear`, `/resume`). A new conversation drops
+    the facts of the previous one, and the session and the threads of a coordinator it was get fresh summaries. A
+    closed session or one whose process is gone holds no role. The registry gives the role only to a process this
+    server started with the coordinator plugin (`ManagerApi.pluginDirOf`, "Launch and resume" below).
+  - The thread files of every project seen are read once, and again on each watcher event. The watcher runs for a
+    project while it has a live coordinator. A project outside the work area (`RAROG_HERDR_ROOTS`), or in an excluded
+    folder, is never read nor watched, even with a coordinator.
+  - A session is a thread when its conversation is the `session` of a thread file of any project read, so a thread
+    whose worktree is gone stays one.
+  - The git facts of a thread are read when it is first seen, when its thread file changes, on each state change and
+    git watcher event of its session, and on the git watcher's change in its directory; never at every summary.
+  - Messages another session sent with `SendMessage` are prompt bubbles with their bare text in the transcript of a
+    thread of a live coordinator and of a live coordinator (`crossSessionPrompts` in `server/src/transcript-import.ts`);
+    in any other session they stay hidden. The follower of every pane (`coordinationFollower` in
+    `bootstrap/coordination.ts`) asks the overlay at every line and at the history read, and a send from Rarog with
+    the same text does not hide such a bubble. The history read asks once, when the follower opens a conversation: in
+    a thread whose thread file is not read at that moment, such as right after a server start, the messages from the
+    coordinator in the history stay hidden. Nobody typed such a bubble into the pane's field, so the herdr driver
+    (`drivers/herdr-driver.ts`, `drivers/herdr/returned-prompt.ts`) does not take it for the prompt an Esc hands back
+    to the field, and what the driver knows the field still holds stays as it was: a prompt a hook blocked, one
+    handed back to the field after a turn, or the last queued message waiting for its entry. The session manager
+    gets the bubble once, as a `user` message that counts as input of the turn; like any `user` message it also takes
+    the resend button of a blocked prompt (`SessionSummary.promptBlocked`) off the card.
+  - Unknown commits or files (no branch, a failed read, no read yet) give no `merge` rather than a made-up 0. A
+    merged thread is the exception: its branch has no commits over the main branch, so it is `merged` with 0 commits
+    and 0 files even when the branch is deleted.
+
+## Launch and resume
+
+A Launch with `coordinator: true` starts a coordinator (`server/src/sessions/coordinator-start.ts`, wired in
+`bootstrap/coordinator-start.ts`, which also gives the summary overlay the same registry). The launch gate decides it
+after its other checks and before the launch slot and the start prompt guard (`sessions/launch-gate.ts`):
+
+- **Project:** the Launch directory must be the top folder of a project's main git checkout, with a `.git` directory
+  right under it (read through the work-area disk port). A folder without git, a subdirectory and a linked worktree
+  get 400 with `session.coordinator-not-project`, because the registry keys a project by its main checkout and the
+  thread files live there.
+- **Reservation:** the registry reserves the project synchronously, so a second Launch gets 409 with
+  `session.coordinator-starting` while the first starts and `session.coordinator-live` while a coordinator of the
+  project lives or the CLI process registry shows a live Claude Code process of the conversation the registry stores
+  for the project (`CliRegistryState.cliPidsOf`; an unknown reading admits). A reservation has no timeout; every
+  failed start frees it: a refused launch slot or start prompt, a failed `launch`, a process that never gets ready,
+  and a card closed before ready. When the process is ready and its card still stands, the registry stores the new
+  conversation for the project and the session holds the role.
+- **Plugin copy:** `ensurePluginCopy` (`distribution.md`, "Coordinator plugin copy") gives the path for
+  `--plugin-dir`; the session keeps it (`Session.pluginDir`), its command catalog scans it, and the overlay's plugin
+  fact is that path. A failed copy gets 409 with `session.coordinator-plugin-missing` and the code (`source`,
+  `data-dir`, `write`); a copy path the argv rule rejects, `session.coordinator-plugin-path`. Copies of other versions
+  go unless a live session runs from them; while a live pane's arguments are not known (a pane found after a server
+  start), every copy stays.
+- **First prompt:** `/rarog:coordinator`, with the user's prompt as its arguments, so the skill's rules come from the
+  copy just loaded. The send guard checks the joined text against the catalog with the copy, and the byte ceiling
+  counts it whole. The card's label comes from the user's words. A restart that resends a blocked prompt runs the
+  same check before `/exit` (`LaunchGate.startPrompt`), joined with the skill command for a session that runs from a
+  plugin copy (`Session.pluginDir`).
+
+A resume of the conversation the registry keeps for the project (from the list, "Resume" of the card, a restart)
+starts with `--plugin-dir` and the skill command again, unless another start of the project is in progress or another
+session holds the role. A resume into a new card, whose id exists only once its pane does, holds the role the same
+way. Any other resume and every fork start without the plugin; `coordinator: true` next to `resumeFrom` changes
+nothing, so a resume cannot make a conversation the coordinator.
+
+Limits:
+
+- The server remembers which process got the plugin only in memory, so after a server restart a live coordinator is
+  an ordinary session until it is closed and resumed from the list. Meanwhile a Launch with the switch in its project
+  gets `session.coordinator-live` while the process registry lists that process, and the stored conversation stays;
+  without a registry reading the Launch passes and its conversation replaces the stored one.
+- The same found pane has no known plugin directory (`Session.pluginDir` is not known), so a restart of it that
+  resends a blocked prompt checks the bare prompt before `/exit`; the text joined with the skill command is checked
+  only by the start of the new process.
+- The plugin copy is made by the start of the new process, so a copy that fails during a restart of the coordinator
+  is refused only after `/exit`: the old process is gone, and the card is resumable with the reason.
+- A coordinator that sends a thread back within a few seconds of its process start may not be in the process
+  registry reading yet ("Server reading of a project", the send-back item), so that send-back is not recognised: after
+  the coordinator's turn ends, the thread shows `ready` with `outcome: 'not-merged'` while it waits for input on the
+  commit that Merge was for.
+- The demo has no registry: a Launch with the switch there starts an ordinary session.
+
+## Protocol contract
+
+The protocol has room for the coordinator: the fields below are validated by `shared/` and decoded by the app
+(`RarogContract`). The server sets `projectRoot`, `coordination`, the Merge of an Inbox card and the push (see
+"Summary overlay" above) and starts a coordinator on the Launch field ("Launch and resume" above). All are additive:
+`PROTOCOL_VERSION` stays, and an app that does not know a field ignores it.
+
+- **`SessionSummary.projectRoot`** (`shared/src/protocol.ts`): the main checkout of a worktree session. No field =
+  `cwd` is the project.
+- **`SessionSummary.coordination`** (`SessionCoordination`, `shared/src/protocol/coordination.ts`):
+  `{ role: 'coordinator', threads }` with the number of open threads, or `{ role: 'thread', name, coordinatorId?,
+  merge? }`. `name` is the exact name from the thread file; `coordinatorId` is the summary id of the live coordinator,
+  no field = no live coordinator. No `coordination` = an ordinary session.
+- **`merge`** (`ThreadMerge`): `state` is `ready` (checks passed on the branch head and the thread waits for input),
+  `merging` (the coordinator works on a Merge) or `merged`; a thread that failed, was closed or whose process is gone
+  shows only `merged`; `commits` and `files` count the branch against its base, `since` is when the thread entered
+  the state, and `outcome: 'not-merged'` marks `ready` after a Merge that ended without a merge.
+- **Degradation `coordination`** (`shared/src/decode.ts`): an unknown `role`, merge `state` or `outcome` drops the
+  whole field, so the session reads as an ordinary one and no Merge is offered on a state the app cannot read. `null`,
+  a value of the wrong type, or an unknown `state` next to a broken field rejects the frame.
+- **Inbox** (`InboxHeadOf.merge`, `shared/src/protocol/inbox.ts`): a `result` card may carry `merge: { name,
+  coordinatorId, checked }`, on the stream head and in `GET /api/inbox` and `GET /api/inbox/:id`; `checked` is the
+  full lowercase SHA of the commit the checks passed on, and any other value rejects the frame, the list or the card
+  answer.
+- **Push** (`shared/src/notify-copy.ts`): the kind `ready-to-merge`, titled `push.title.ready-to-merge` ("Ready to
+  merge · {project}") with the detail `push.detail.merge-ready` ("{commits} commits, checks passed"); the app knows
+  it as `ApnsPushKind.readyToMerge`. It is sent once per checked commit, from summaries the server builds.
+- **Launch** (`createSessionBodySchema`): the body accepts `coordinator: true` and refuses `false`, as for
+  `ultracode`; with it the server starts a coordinator or refuses with a sentence ("Launch and resume" above).
+- **Branch diff** (`branchDiffFileListSchema`, `shared/src/rest.ts`; `BranchDiffFileList` in the app): the shape of
+  `diff/files` plus `commits` (newest first), `base: { branch }` and `head`, the full SHA of the branch head the list
+  shows. A missing or bad `head`, an empty `base.branch` or a broken commit rejects the whole answer.
+  `GET /api/sessions/:id/branch-diff/files` answers with it and `GET …/branch-diff/file?path=…` with one file's
+  `DiffFilePatch` (`server/src/sessions/branch-diff.ts`). Both take the gate and the refusal codes of the session diff
+  routes (`bad-path`, `diff-file-not-found`, `session-not-found`, `git-failed`); a session that is not in a linked
+  worktree of a project inside the work area gets 400 `bad-request` with `rest.branch-diff-no-project`, and a main
+  checkout on no branch, or a branch without a common commit, `rest.branch-diff-no-base`. The demo answers with a
+  fixed branch diff over its diff files (`demoBranchDiffFiles`).
+
+Golden samples. SSE frames in `shared/fixtures/sse/`: `sessions-snapshot.coordination.json` has a coordinator,
+threads in every merge state and an ordinary worktree session; `session-changed.coordinator.json` and
+`session-changed.thread-ready.json` carry one role each; `session-changed.unknown-*.json` drop an unknown role, merge
+state and outcome, and `session-changed.unknown-merge-state-string-files.json` is rejected; `inbox-head.merge.json`
+and `inbox-heads.merge.json` carry the Merge of a card. REST answers in `shared/fixtures/rest/`:
+`inbox.list.merge.json` and `inbox.card.merge.json` carry a Merge, `branch-diff.files.json` is the branch diff. The
+request `shared/fixtures/requests/sessions.create.coordinator.json` is the Launch body.
+
+## In the app
+
+The app reads the roles from `SessionSummary.coordination` and computes no thread state of its own
+(`native/Rarog/Packages/RarogCore/Sources/RarogCore/Selectors+Coordination.swift`). The Merge and branch diff actions
+below live in the app's core; the thread screen calls them.
+
+- **Merge state of a thread** decides alone: `ready` is an amber dot, ranks like a decision, is in Needs You and
+  counts as waiting on the Live Activity; `merging` is green, in Working and counts as working; `merged` is quiet, in
+  no segment but All, and counts nowhere. A tile write from the app is stamped with the newest `stateSince` or
+  `merge.since` of the list, so a change of the merge state alone reaches the tile.
+- **Project tree:** a coordinator stands at its own age with its threads right under it. Under a filter segment a
+  standing thread keeps its coordinator row above it, and that row counts for no segment.
+- **Merge** exists only for a `ready` thread with a live coordinator in the list. The app sends `Merge: <name>` in
+  English with the thread's `name`, never its label, to `coordinatorId` through the message route, as a typed prompt
+  (`RarogStore+Coordination.swift`); a coordinator on a permission, a question or an interrupted turn refuses it the
+  way its message field does. The Merge of an Inbox card goes the same way from the card's `name` and
+  `coordinatorId`, after a second tap within 5 s of the first.
+- **New Session:** the Coordinator switch stands for a project without a live coordinator on the list and sends
+  `coordinator: true` with Launch only; a project with one shows the line that the session works on main instead.
+  The server's refusals (not a git project, a coordinator already live or starting, the plugin missing) come back as
+  Launch refusals.
+- **Closing the coordinator's tab** is armed like any close, with its own sentence: the sessions it started keep
+  running.
+- **Capability `coordination`** in `/api/version`: without it the app shows no coordinator switch and no branch
+  changes, and asks for no branch diff. With it a thread's branch changes come from `GET …/branch-diff/files` and
+  `GET …/branch-diff/file?path=…`, the path encoded like the session diff's.
+- **Thread screen:** a `ready` thread with its coordinator on the list shows the ready card over the message field,
+  with Show Changes (the branch window: files, commits and the base line) and Merge; `merging` keeps the card without
+  Merge and hides the field; a merged thread shows the MERGED card in place of the field. Look and rules:
+  the ready card's entry in `native/Rarog/docs/rarog-ui.md`.

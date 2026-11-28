@@ -5,9 +5,10 @@ import RarogCore
 import Testing
 
 // The voice agent on an Inbox card (`VoiceAgentInboxConversation`, `VoiceAgentInboxHost`): the start waits for a fresh
-// transcript snapshot of the card's session, `show_prompt` puts the prompt in the card's block and the app reads it
-// aloud, `send_prompt` sends a prompt heard whole as the card's plain reply after the person's word, the block's Send
-// button and the send's recovery, the hand-back of the text at the end, a decision card talks without a prompt, one
+// transcript snapshot of the card's session, `show_prompt` puts the prompt in the card's block and answers at once,
+// `send_prompt` sends it as the card's plain reply only after the person's word begun after the show
+// (`RealtimePromptConsent`), the block's Send button and the send's recovery, the hand-back of the text at the end,
+// a decision card talks without a prompt, one
 // card at a time, and the ends with their reasons. Fakes: the route to Rarog `FakeVoiceAgentBackend`,
 // `VoiceAgentFakeDevice`, the reply fields as `InboxReplies` keeps them, drafts in memory. All session data is
 // synthetic. Owner: voice agent.
@@ -137,22 +138,15 @@ private final class Rig {
     await device.ready(try #require(owner.session), socketsBefore: before)
   }
 
-  /// The person asks, and `response` calls `show_prompt` with `text`; returns the Soniox stream of its reading.
+  /// The person asks, and `response` calls `show_prompt` with `text` and is over: its result goes to the model at once,
+  /// nothing is read, and 1000 ms of microphone audio captured after the call place the show's mark 1000 ms further on
+  /// the input axis (at 1000 ms for the first show of a conversation). Returns the result.
+  @discardableResult
   func show(_ text: String, response: String = "r1") async throws -> String {
     device.utterance("in-\(response)")
-    return try await device.readingCall(response, name: "show_prompt", arguments: #"{"text":\#(json(text))}"#)
-  }
-
-  /// The reading on `stream` plays out whole with the microphone audio around it, so its mark lies at 1000 ms on the
-  /// input axis; the model's question after the result is silent. Returns the result of `show_prompt`.
-  func readWhole(_ stream: String, response: String = "r1") async throws -> String {
-    let before = device.outputs.count
-    try device.input(milliseconds: 990)
-    try device.playReading(stream)
-    try device.input(milliseconds: 10)
-    #expect(await eventually { device.outputs.count == before + 1 })
-    answered("\(response)f")
-    return device.outputs.last ?? ""
+    let output = await call(response, name: "show_prompt", arguments: #"{"text":\#(json(text))}"#)
+    try device.input(milliseconds: 1000)
+    return output
   }
 
   /// A tool call in its own response that answers at once (no reading), and the model's silent answer to its result;
@@ -167,13 +161,14 @@ private final class Rig {
     return device.outputs.last ?? ""
   }
 
-  /// The model's silent answer `response` (after a tool result or a cut reading).
+  /// The model's silent answer `response` (after a tool result).
   func answered(_ response: String) {
     device.socket.reply(RealtimeSample.created(response))
     device.socket.reply(RealtimeSample.done(response))
   }
 
-  /// The person's word after the reading (by the VAD's time), then `send_prompt` in `response`; its output.
+  /// The person's word begun at `startMs` on the input axis (by the VAD's time; after the first show's mark by
+  /// default), then `send_prompt` in `response`; its output.
   func confirmAndSend(_ response: String = "r2", startMs: Int = 50_000) async -> String {
     device.utterance("in-\(response)", startMs: startMs)
     return await call(response, name: "send_prompt")
@@ -215,6 +210,35 @@ struct VoiceAgentInboxTests {
     #expect(rig.owner.indicator == .listening)
   }
 
+  @Test("a start fetches both keys for the start before the fresh snapshot, not after it")
+  func startFetchesKeysBeforeSnapshot() throws {
+    let rig = Rig()
+    var refreshesAtPrefetch: [String]?
+    rig.backend.onPrefetch = { _ in refreshesAtPrefetch = rig.backend.refreshes }
+    rig.owner.toggle(try rig.card("A"))
+    #expect(rig.backend.prefetches == [true] && refreshesAtPrefetch == [])
+    #expect(rig.owner.session == nil, "the snapshot is still awaited")
+    rig.snapshot("A")
+    #expect(rig.backend.prefetches == [true], "the snapshot asks for nothing more")
+  }
+
+  @Test("the button fetches the keys ahead where it stands and works: not on a running card, not with the agent off")
+  func buttonFetchesKeysAhead() async throws {
+    let rig = Rig()
+    rig.owner.prefetchKeys(try rig.card("A"))
+    #expect(rig.backend.prefetches == [false])
+    try await rig.ready("A")
+    rig.owner.prefetchKeys(try rig.card("B"))
+    #expect(rig.backend.prefetches == [false, true], "a dimmed button during a conversation fetches nothing")
+    rig.owner.end()
+    #expect(await eventually { !rig.owner.isActive })
+    rig.owner.prefetchKeys(try rig.card("B"))
+    #expect(rig.backend.prefetches == [false, true, false], "the dimming ended: the button fetches again")
+    rig.settings.disable()
+    rig.owner.prefetchKeys(try rig.card("B"))
+    #expect(rig.backend.prefetches == [false, true, false], "no button: nothing")
+  }
+
   @Test("no snapshot within the limit → the start is refused with a sentence, no key, the target goes")
   func noSnapshotRefusesStart() throws {
     let rig = Rig()
@@ -239,30 +263,29 @@ struct VoiceAgentInboxTests {
 
   // MARK: - show_prompt
 
-  /// Catches a prompt that lands in the person's field, a reading of another text than the block's, and a block that
-  /// never counts as heard whole.
-  @Test("show_prompt puts the prompt in its block and the app reads exactly its text; read whole, the block is ready")
-  func showReadsTheBlockVerbatim() async throws {
+  /// Catches a prompt that lands in the person's field, a show that still waits for the app to read the prompt aloud,
+  /// a result that carries the prompt or asks for it to be read, and a show that places no mark for the yes.
+  @Test("show_prompt puts the prompt in its block, ready at once; the result asks for one sentence, nothing is read")
+  func showAnswersAtOnce() async throws {
     let rig = Rig()
     try await rig.ready("A")
     let text = "Run the tests  🐛, then fix what fails."
-    let stream = try await rig.show(text)
-    #expect(rig.device.speechText(stream) == text)
+    let result = try await rig.show(text)
+    #expect(isResult(result) && result.contains("ONE sentence") && !result.contains("Run the tests"), "\(result)")
+    #expect(SpeechSample.streams(rig.device.speechSocket).isEmpty, "nothing is read aloud")
     let block = try #require(rig.owner.block)
-    #expect(block.text == text && block.turnId == "t-A" && block.phase == .reading && block.version == 1)
-    #expect(rig.owner.readProgress?.end == nil)
+    #expect(block.text == text && block.turnId == "t-A" && block.phase == .ready && block.version == 1)
     #expect(rig.fields.replies.field("A") == nil, "the reply field is untouched")
-    let result = try await rig.readWhole(stream)
-    #expect(isResult(result) && result.contains("whole"), "\(result)")
-    #expect(rig.owner.block?.phase == .ready && rig.owner.block?.heardWhole == true)
-    #expect(rig.owner.readProgress == ReadingProgress(spokenPrefix: text.count, end: .whole))
+    for line in ["voice-agent: show mark pending", "voice-agent: show mark 1000 ms"] {
+      #expect(rig.backend.traces.contains(line), "\(rig.backend.traces)")
+    }
     #expect(rig.backend.inboxReplies.isEmpty)
   }
 
   // Catches a card's conversation that names another session or passes the block's text to the app's microphone, a
   // waiting block the Live Activity never shows, and a Send button whose block change no observer learns (the
   // activity would keep asking for a yes or no).
-  @Test("the microphone names the card's session; a block read aloud waits for the word, without its text")
+  @Test("the microphone names the card's session; a shown block waits for the word at once, without its text")
   func microphoneSubject() async throws {
     let rig = Rig()
     try await rig.ready("A")
@@ -270,7 +293,7 @@ struct VoiceAgentInboxTests {
     let subject = MicrophoneSubject.session(project: target.title, name: target.label)
     expectNamesOnly(rig.center.use, subject, phase: .listening, hiding: [])
     let text = "Run the tests, then fix what fails."
-    _ = try await rig.readWhole(try await rig.show(text))
+    try await rig.show(text)
     expectNamesOnly(rig.center.use, subject, phase: .prompt, hiding: [text])
     let calls = Calls()
     rig.center.observe { [calls] in calls.count += 1 }
@@ -279,38 +302,37 @@ struct VoiceAgentInboxTests {
   }
 
   @Test(
-    "show_prompt: 1000 characters are read; 1001 and a blank text are refused with a reason and no reading",
+    "show_prompt: 1000 characters stand in the block; 1001 and a blank text are refused with a reason",
     arguments: ["1000", "1001", "blank"])
   func showArguments(_ input: String) async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let streams = rig.device.speechSocket.texts.count
     switch input {
     case "1000":
-      let stream = try await rig.show(String(repeating: "x", count: 1000))
-      #expect(rig.device.speechText(stream).count == 1000)
-      #expect(rig.owner.block?.phase == .reading)
+      let output = try await rig.show(String(repeating: "x", count: 1000))
+      #expect(isResult(output), "\(output)")
+      #expect(rig.owner.block?.phase == .ready && rig.owner.block?.text.count == 1000)
     default:
       let text = input == "1001" ? String(repeating: "x", count: 1001) : "  \n "
       let output = await rig.call("r1", name: "show_prompt", arguments: #"{"text":\#(json(text))}"#)
       #expect(error(output).contains(input == "1001" ? "longer than 1000" : "empty"), "\(output)")
       #expect(rig.owner.block == nil)
-      #expect(rig.device.speechSocket.texts.count == streams, "nothing went to Soniox")
     }
+    #expect(SpeechSample.streams(rig.device.speechSocket).isEmpty, "nothing is read aloud")
   }
 
   // MARK: - send_prompt
 
-  /// Catches a send of a prompt not heard whole or not confirmed, a second request, and a send that takes the card's
-  /// turn of the send instead of the turn the person heard the prompt against.
-  @Test("send_prompt after the whole reading and the person's word sends once, with the turn of the show")
+  /// Catches a send of a prompt not confirmed, a second request, and a send that takes the card's turn of the send
+  /// instead of the turn the person saw the prompt against.
+  @Test("send_prompt after the person's word begun after the show sends once, with the turn of the show")
   func sendAfterWordOnceWithShowTurn() async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    _ = try await rig.readWhole(stream)
+    try await rig.show("Run the tests")
     let early = await rig.call("r2", name: "send_prompt")
     #expect(error(early).contains("Not confirmed"), "\(early)")
+    #expect(rig.backend.traces.contains("voice-agent: send refused (not-confirmed)"), "\(rig.backend.traces)")
     // The card moves on to another turn of the session; the block keeps the turn of the show.
     rig.apply(#"{"type":"inbox-head","head":\#(head("A", turn: "t-A2"))}"#)
     #expect(rig.owner.isActive)
@@ -324,63 +346,162 @@ struct VoiceAgentInboxTests {
     #expect(rig.backend.sends.isEmpty, "no voice agent prompt with source and expectedConversation")
   }
 
-  @Test("a reading cut by the person's speech leaves the prompt unheard: send_prompt refuses and nothing goes")
-  func cutReadingRefusesTheVoiceSend() async throws {
+  /// Catches a send in the response that showed the prompt: the person has not answered yet.
+  @Test("show_prompt and send_prompt in one response: the show stands, the send refuses with same-response")
+  func sendInTheShowsResponse() async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    rig.device.speechSocket.reply(SpeechSample.audio(stream, Data(count: 9600)))
-    rig.device.speechOver("in-cut")
-    rig.answered("r1c")
-    #expect(await eventually { rig.owner.block?.phase == .ready })
-    #expect(rig.owner.block?.heardWhole == false && rig.owner.readProgress?.end == .cut)
-    let output = await rig.confirmAndSend("r2")
-    #expect(error(output).contains("did not hear the prompt to its end"), "\(output)")
+    rig.device.utterance("in-r1")
+    rig.device.socket.reply(RealtimeSample.created("r1"))
+    rig.device.socket.reply(
+      RealtimeSample.call("r1", id: "c-show", name: "show_prompt", arguments: #"{"text":"Run the tests"}"#))
+    rig.device.socket.reply(RealtimeSample.call("r1", id: "c-send", name: "send_prompt"))
+    rig.device.socket.reply(RealtimeSample.done("r1"))
+    #expect(await eventually { rig.device.outputs.count == 2 })
+    #expect(rig.device.outputs.contains { error($0).contains("Not confirmed") }, "\(rig.device.outputs)")
+    #expect(rig.backend.traces.contains("voice-agent: send refused (same-response)"), "\(rig.backend.traces)")
+    #expect(rig.owner.block?.phase == .ready && rig.backend.inboxReplies.isEmpty)
+  }
+
+  /// Catches a yes counted from an utterance the person began before the prompt was shown, because its `committed`
+  /// came after the show.
+  @Test("a word begun before the show's mark and closed after it is no confirmation: nothing goes")
+  func wordBegunBeforeTheShow() async throws {
+    let rig = Rig()
+    try await rig.ready("A")
+    try await rig.show("Run the tests")
+    let output = await rig.confirmAndSend("r2", startMs: 500)
+    #expect(error(output).contains("Not confirmed"), "\(output)")
+    #expect(rig.backend.traces.contains("voice-agent: utterance start 500 ms vs mark 1000 ms: not-after"))
+    #expect(rig.backend.traces.contains("voice-agent: send refused (not-confirmed)"), "\(rig.backend.traces)")
+    #expect(rig.backend.inboxReplies.isEmpty && rig.owner.block?.phase == .ready)
+  }
+
+  /// Catches a version sent twice by voice after its first send came back.
+  @Test("a voice send that came back stands again in the block; a second send_prompt after a new word refuses")
+  func secondVoiceSendRefuses() async throws {
+    let rig = Rig()
+    try await rig.ready("A")
+    try await rig.show("Run the tests")
+    rig.backend.inboxReplyOutcome = .sent(.refused(UUID(), code: "conflict", message: "Test: refused."))
+    let first = await rig.confirmAndSend("r2")
+    #expect(!isResult(first), "\(first)")
+    #expect(await eventually { rig.owner.block?.phase == .ready && rig.owner.block?.reason != nil })
+    rig.backend.inboxReplyOutcome = .sent(.accepted(UUID()))
+    let second = await rig.confirmAndSend("r3", startMs: 60_000)
+    #expect(error(second).contains("already sent once"), "\(second)")
+    #expect(rig.backend.traces.contains("voice-agent: send refused (attempted)"), "\(rig.backend.traces)")
+    #expect(rig.backend.inboxReplies.count == 1)
+  }
+
+  /// Catches a standing prompt that still goes by voice after the model meant to replace it with one too long.
+  @Test("a show_prompt too long over a ready block withdraws it from a voice send; the block's Send still sends it")
+  func tooLongShowWithdraws() async throws {
+    let rig = Rig()
+    try await rig.ready("A")
+    try await rig.show("Run the tests")
+    let long = String(repeating: "x", count: 1001)
+    let refused = await rig.call("r2", name: "show_prompt", arguments: #"{"text":\#(json(long))}"#)
+    #expect(error(refused).contains("longer than 1000"), "\(refused)")
+    #expect(rig.owner.block?.text == "Run the tests" && rig.owner.block?.phase == .ready)
+    let output = await rig.confirmAndSend("r3", startMs: 60_000)
+    #expect(error(output).contains("was refused"), "\(output)")
+    #expect(rig.backend.traces.contains("voice-agent: send refused (withdrawn)"), "\(rig.backend.traces)")
     #expect(rig.backend.inboxReplies.isEmpty)
+    rig.owner.sendBlock()
+    #expect(await eventually { rig.backend.inboxReplies.map(\.text) == ["Run the tests"] })
+  }
+
+  /// Catches a call the noise window held and ran afterwards as if no sound had come: a short no over the answer
+  /// counts as noise and never reaches the model.
+  @Test("noise over the answer after the confirming word stops send_prompt; the same word again too; a new word sends")
+  func soundAfterTheWordStopsTheSend() async throws {
+    let rig = Rig()
+    try await rig.ready("A")
+    let device = rig.device
+    try await rig.show("Run the tests")
+    device.utterance("in-r2", startMs: 5000)
+    device.socket.reply(RealtimeSample.created("r2"))
+    device.say("r2", item: "m-r2", pcm: Data(count: 96_000))
+    device.socket.reply(RealtimeSample.speechStarted)
+    device.socket.reply(RealtimeSample.call("r2", id: "c-r2", name: "send_prompt"))
+    device.scheduler.advance(0.2)
+    device.socket.reply(RealtimeSample.speechStopped)
+    #expect(await eventually { rig.backend.traces.contains("voice-agent: send refused (sound)") })
+    #expect(rig.backend.inboxReplies.isEmpty)
+    // The noise's own utterance is dropped and counts as no word: the same call again is refused.
+    let before = device.outputs.count
+    device.socket.reply(RealtimeSample.committed("noise"))
+    device.socket.reply(RealtimeSample.done("r2"))
+    #expect(await eventually { device.outputs.count == before + 1 })
+    try device.playOut("m-r2")
+    rig.answered("r2f")
+    let again = await rig.call("r3", name: "send_prompt")
+    #expect(again == RealtimeConversation.toolError(VoiceAgentToolText.soundAfterWord), "\(again)")
+    #expect(rig.backend.inboxReplies.isEmpty)
+    // The model asks again, and the person's new word lets the send go.
+    let sent = await rig.confirmAndSend("r4", startMs: 9000)
+    #expect(isResult(sent), "\(sent)")
+    #expect(rig.backend.inboxReplies.map(\.text) == ["Run the tests"])
+  }
+
+  /// Catches a send that goes past a show the model called after it in the same response: the yes was to the earlier
+  /// prompt, and the show moved the mark it must begin after.
+  @Test("send_prompt then show_prompt in one response, the send's work first: nothing is sent, the new prompt stands")
+  func showCalledAfterTheSendInOneResponse() async throws {
+    let rig = Rig()
+    try await rig.ready("A")
+    try await rig.show("Run the tests")
+    rig.device.utterance("in-r2", startMs: 50_000)
+    rig.device.socket.reply(RealtimeSample.created("r2"))
+    rig.device.socket.reply(RealtimeSample.call("r2", id: "c-send", name: "send_prompt"))
+    rig.device.socket.reply(
+      RealtimeSample.call("r2", id: "c-show", name: "show_prompt", arguments: #"{"text":"Run the linter"}"#))
+    rig.device.socket.reply(RealtimeSample.done("r2"))
+    #expect(await eventually { rig.device.outputs.count == 3 })
+    #expect(rig.backend.traces.contains("voice-agent: send refused (not-confirmed)"), "\(rig.backend.traces)")
+    #expect(rig.backend.inboxReplies.isEmpty)
+    #expect(rig.owner.block?.text == "Run the linter" && rig.owner.block?.version == 2)
+  }
+
+  /// Catches a prompt sent twice by two calls on one yes, and a show that replaces the block under a send in flight.
+  @Test("a second send_prompt and a show_prompt during a send in flight refuse; the prompt goes once")
+  func sendAndShowDuringASendInFlight() async throws {
+    let rig = Rig()
+    try await rig.ready("A")
+    try await rig.show("Run the tests")
+    rig.device.utterance("in-r2", startMs: 50_000)
+    rig.backend.holdReply = true
+    rig.device.socket.reply(RealtimeSample.created("r2"))
+    rig.device.socket.reply(RealtimeSample.call("r2", id: "c-send1", name: "send_prompt"))
+    rig.device.socket.reply(RealtimeSample.call("r2", id: "c-send2", name: "send_prompt"))
+    rig.device.socket.reply(RealtimeSample.done("r2"))
+    #expect(await eventually { rig.backend.replyPending })
+    #expect(await eventually { rig.backend.traces.contains("voice-agent: send refused (sending)") })
+    let show = await rig.call("r3", name: "show_prompt", arguments: #"{"text":"Run the linter"}"#)
+    #expect(error(show).contains("in flight"), "\(show)")
+    #expect(rig.owner.block?.text == "Run the tests" && rig.owner.block?.phase == .sending)
+    rig.backend.releaseReply()
+    #expect(await eventually { rig.owner.block == nil })
+    #expect(rig.backend.inboxReplies.map(\.text) == ["Run the tests"])
   }
 
   // MARK: - The block's Send button and the recovery
 
-  /// Catches a reading that plays on after the person took the prompt into their own hands, a version counted heard
-  /// whole, a result of the cut reading for the model, and a second send.
-  @Test("the Send button during the reading stops its audio and sends the agent's text once; the version stays unheard")
-  func sendButtonDuringReading() async throws {
+  /// Catches a second send of the block while its first is in flight.
+  @Test("the block's Send sends the agent's text once; a second Send during the send does nothing")
+  func sendButtonOnce() async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    rig.device.speechSocket.reply(SpeechSample.audio(stream, Data(count: 9600)))
-    let clears = rig.device.audio.clears
-    let outputs = rig.device.outputs.count
+    try await rig.show("Run the tests")
     rig.backend.holdReply = true
     rig.owner.sendBlock()
-    #expect(rig.device.cancelledReading(stream) && rig.device.audio.clears == clears + 1, "the reading's audio stops")
     #expect(await eventually { rig.backend.replyPending })
-    #expect(rig.owner.block?.phase == .sending && rig.owner.block?.heardWhole == false)
-    #expect(rig.owner.readProgress == nil)
+    #expect(rig.owner.block?.phase == .sending)
     rig.owner.sendBlock()
     rig.backend.releaseReply()
     #expect(await eventually { rig.owner.block == nil })
     #expect(rig.backend.inboxReplies.map(\.text) == ["Run the tests"])
-    #expect(rig.device.outputs.count == outputs, "the cut reading gives the model no result")
-  }
-
-  /// Catches a reading that plays on under the person's edit, and a voice send of a version cut by the edit.
-  @Test("Edit during the reading stops its audio and edits the agent's text; after Cancel the voice send refuses")
-  func editDuringReadingStopsTheAudio() async throws {
-    let rig = Rig()
-    try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    rig.device.speechSocket.reply(SpeechSample.audio(stream, Data(count: 9600)))
-    let clears = rig.device.audio.clears
-    rig.owner.edit()
-    #expect(rig.device.cancelledReading(stream) && rig.device.audio.clears == clears + 1, "the reading's audio stops")
-    #expect(rig.owner.block?.phase == .editing && rig.owner.block?.edited == "Run the tests")
-    #expect(rig.owner.block?.heardWhole == false && rig.owner.readProgress == nil)
-    rig.owner.cancelEdit()
-    #expect(rig.owner.block?.phase == .ready && rig.owner.block?.heardWhole == false)
-    let output = await rig.confirmAndSend("r2")
-    #expect(error(output).contains("did not hear the prompt to its end"), "\(output)")
-    #expect(rig.backend.inboxReplies.isEmpty)
   }
 
   /// Catches a block that stands again against a card that changed (every Send would meet the same refusal), a text
@@ -391,8 +512,7 @@ struct VoiceAgentInboxTests {
   func changedCardHandsTheTextBack(_ text: String, _ fieldShown: Bool) async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    _ = try await rig.readWhole(stream)
+    try await rig.show("Run the tests")
     if text == "edited" {
       rig.owner.edit()
       rig.owner.editText("Run the tests twice")
@@ -419,8 +539,7 @@ struct VoiceAgentInboxTests {
   func refusedSendRestoresTheBlock() async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    _ = try await rig.readWhole(stream)
+    try await rig.show("Run the tests")
     rig.owner.edit()
     rig.owner.editText("Run the tests twice")
     let entry = UUID()
@@ -436,8 +555,7 @@ struct VoiceAgentInboxTests {
   func unstoredSendOutOfSightGoesToTheDraft() async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    _ = try await rig.readWhole(stream)
+    try await rig.show("Run the tests")
     rig.backend.holdReply = true
     rig.backend.inboxReplyOutcome = .sent(.notPersisted("disk full"))
     rig.owner.sendBlock()
@@ -471,8 +589,7 @@ struct VoiceAgentInboxTests {
   func endHandsTheTextBack(_ end: String, _ fieldShown: Bool) async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    _ = try await rig.readWhole(stream)
+    try await rig.show("Run the tests")
     rig.owner.edit()
     rig.owner.editText("Run the tests twice")
     if !fieldShown { rig.fields.shown = [] }
@@ -499,15 +616,13 @@ struct VoiceAgentInboxTests {
   func olderSendOutcomeLeavesTheNewerBlock() async throws {
     let rig = Rig()
     try await rig.ready("A")
-    let stream = try await rig.show("Run the tests")
-    _ = try await rig.readWhole(stream)
+    try await rig.show("Run the tests")
     rig.backend.holdReply = true
     rig.owner.sendBlock()
     #expect(await eventually { rig.backend.replyPending }, "A's reply is on its way")
     try await rig.ready("B")
     #expect(rig.fields.handedBack.isEmpty, "the text in flight keeps its own recovery")
-    let second = try await rig.show("Tag the release", response: "b1")
-    _ = try await rig.readWhole(second, response: "b1")
+    try await rig.show("Tag the release", response: "b1")
     let shown = try #require(rig.owner.block)
     rig.backend.inboxReplyOutcome = .cardChanged
     rig.backend.releaseReply()
@@ -526,7 +641,7 @@ struct VoiceAgentInboxTests {
   func cardEditRuleReachesTheModel() throws {
     let backend = FakeVoiceAgentBackend()
     let card = VoiceAgentInboxHost(
-      sessionId: "A", backend: backend, showPrompt: { _, _ in .output("") }, sendPrompt: { _ in "" }
+      sessionId: "A", backend: backend, showPrompt: { _, _ in "" }, sendPrompt: { _, _ in "" }
     ).content()
     let screen = VoiceAgentSessionHost(sessionId: "A", backend: backend).content()
     func texts(_ content: RealtimeConversation.Content) -> (instructions: String, show: String, send: String) {
@@ -545,11 +660,12 @@ struct VoiceAgentInboxTests {
     #expect(cardTexts.instructions.contains(cardRule) && !cardTexts.instructions.contains(screenRule))
     #expect(cardTexts.send.contains(cardRule))
     #expect(screenTexts.instructions.contains(screenRule) && !screenTexts.instructions.contains(cardRule))
-    // The card's texts never let the model count on an edited prompt going out by voice, nor read it itself.
+    // The card's texts never let the model count on an edited prompt going out by voice, and carry the block's
+    // prompt rules: one sentence, the prompt read only on request.
     for text in [cardTexts.instructions, cardTexts.show, cardTexts.send] {
       #expect(!text.contains("may edit") && !text.contains("may have edited"), "\(text)")
     }
-    #expect(cardTexts.instructions.contains("Do not read the prompt yourself"))
+    #expect(cardTexts.instructions.contains(RealtimeInstructions.promptRules(.block)))
     #expect(screenTexts.instructions.contains("may edit") && screenTexts.send.contains("may have edited"))
     #expect(cardTexts.show != screenTexts.show && cardTexts.send != screenTexts.send)
   }

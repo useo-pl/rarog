@@ -118,22 +118,30 @@ extension RarogNavigation {
     menu.canToggleInspector = free && inspector.eligible && inspectorSession(state) != nil
     menu.inspectorVisible = inspectorVisible(state)
     menu.canNote = state.notesAvailable
-      && (noteSheet != nil || (sheet?.isForm != true && (noteBubble ?? currentProjectCwd(state)) != nil))
+      && (noteSheet != nil || (sheet?.isForm != true && (noteBubble ?? currentActionCwd(state)) != nil))
     return menu
   }
 
-  /// Okno, w którym drugie wywołanie Cmd+L uznajemy za to samo wciśnięcie. Ślad z iPada:
-  /// jedno wciśnięcie dochodzi dwa razy w tej samej milisekundzie — skok do poprzedniego projektu i od razu
-  /// powrót, bo tytuł polecenia (z nazwą celu) zmienia się po skoku i menu odpala je ponownie z nowym celem.
-  /// Osobne wciśnięcia człowieka dzieli ≥ 1 s.
-  static let previousProjectRepeatWindow: TimeInterval = 0.3
+  /// The window in which a second call of the same menu shortcut counts as the same press. On the iPad one press can
+  /// arrive twice in the same millisecond: the press changes the menu (Cmd+L the title with its target, Cmd+F and
+  /// Cmd+G open a window that empties the tab digits), and the redrawn menu fires the command again. A toggle then
+  /// undoes itself: the terminal window opens and closes at once. Separate human presses of one shortcut are ≥ 1 s
+  /// apart.
+  static let shortcutRepeatWindow: TimeInterval = 0.3
 
-  /// Czy Cmd+L o tej chwili to nowe wciśnięcie (a nie drugie wywołanie tego samego); `true` zapamiętuje chwilę.
-  func acceptsPreviousProject(at now: Date) -> Bool {
-    if let last = previousProjectJumpAt, now >= last, now.timeIntervalSince(last) < Self.previousProjectRepeatWindow {
+  /// Whether `shortcut` at `now` is a new press rather than a second call of the same one; `true` records it. Another
+  /// shortcut is always a press of its own. Read ↔ unread is never held back and records nothing: it acts on the list
+  /// selection of the moment, which ↓ can move to another session within the window, and a second call of one press
+  /// reads the same `seen` (the server's frame has not come yet), so it repeats the same request, which the server
+  /// takes idempotently.
+  func acceptsPress(_ shortcut: RarogShortcut, at now: Date) -> Bool {
+    if shortcut == .toggleRead { return true }
+    if let last = lastShortcutPress, last.shortcut == shortcut, now >= last.at,
+      now.timeIntervalSince(last.at) < Self.shortcutRepeatWindow
+    {
       return false
     }
-    previousProjectJumpAt = now
+    lastShortcutPress = (shortcut, now)
     return true
   }
 
@@ -153,15 +161,17 @@ extension RarogNavigation {
   /// Naciśnięty skrót. Nowa sesja jedzie w tle (wynik mówi zdanie pod paskiem).
   public func perform(_ shortcut: RarogShortcut, store: RarogStore, now: Date = Date()) {
     guard accepts(shortcut) else { return }
+    let previous = lastShortcutPress?.at
+    guard acceptsPress(shortcut, at: now) else {
+      let gap = previous.map { Int(now.timeIntervalSince($0) * 1000) } ?? 0
+      store.trace(DiagnosticsTrace.shortcutRepeat(shortcut, afterMs: gap))
+      return
+    }
     let state = store.state
     switch shortcut {
     case let .tab(tab):
       openTab(tab, state: state)
     case .previousProject:
-      guard acceptsPreviousProject(at: now) else {
-        store.trace(DiagnosticsTrace.previousProjectRepeat)
-        return
-      }
       store.trace(DiagnosticsTrace.previousProject(target: previousProjectCwd(state)))
       openPreviousProject(state)
     case .newSession:
@@ -182,9 +192,7 @@ extension RarogNavigation {
     case .note:
       toggleNote(state)
     case .toggleRead:
-      // Kierunek z wyniku w chwili naciśnięcia; bez stojącego wyniku skrót milczy. Drugie wywołanie tego samego
-      // naciśnięcia (jak przy Cmd+L) czyta to samo `seen`, bo ramka serwera jeszcze nie doszła — żądanie się powtórzy,
-      // a serwer jest idempotentny.
+      // Kierunek z wyniku w chwili naciśnięcia; bez stojącego wyniku skrót milczy.
       guard let sessionId = listSelection(state), let toggle = state.readToggle(sessionId) else { return }
       store.setResultRead(sessionId, read: toggle == .markRead)
     }
@@ -193,14 +201,14 @@ extension RarogNavigation {
   /// Cmd+J: formularz notatki stoi → zamknięcie TEJ prezentacji (zapis robi jej zakończenie, także gdy pod spodem
   /// stoi inny projekt); inny formularz → nic (Cmd+J nie ma prawa skasować wpisanej „Nowej sesji"); dymek notatki →
   /// formularz TEJ notatki (dymek z drzewa bywa o innym projekcie niż ekran); okno albo nic → formularz notatki
-  /// projektu z ekranu. Kursor na końcu.
+  /// projektu z ekranu (on a session screen the session's own directory, ``currentActionCwd(_:)``). Kursor na końcu.
   func toggleNote(_ state: AppState) {
     guard state.notesAvailable else { return }
     if let open = noteSheet {
       closeSheet(id: open.id)
       return
     }
-    guard sheet?.isForm != true, let cwd = noteBubble ?? currentProjectCwd(state) else { return }
+    guard sheet?.isForm != true, let cwd = noteBubble ?? currentActionCwd(state) else { return }
     noteBubble = nil
     openNote(cwd: cwd, start: .edit)
   }

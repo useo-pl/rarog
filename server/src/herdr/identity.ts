@@ -131,7 +131,9 @@ export interface HiddenStore {
    *
    * `undefined` = nigdy. Wpis jest honorowany wyłącznie przy ZGODNYM `agentSessionId`:
    * po restarcie serwera herdr adresy paneli startują od nowa, a „widziane" odziedziczone
-   * po cudzym panelu chowałoby świeży wynik.
+   * po cudzym panelu chowałoby świeży wynik. `''` addresses a state-only card without a session ID by its
+   * pane alone and matches any session ID of the same key ({@link sameSession}); there only the equal state number
+   * guards against another pane under the same key.
    */
   seenSeq(key: string, agentSessionId: string): number | undefined;
   /** `by` = who received when it was not a human (absent = a human); see {@link SeenEntry.by}. */
@@ -219,7 +221,8 @@ function loadState(file: string): StoreState {
         key?: unknown; agentSessionId?: unknown; stateChangeSeq?: unknown; unseen?: unknown; by?: unknown;
       };
       if (typeof entry.key !== 'string' || entry.key === '') continue;
-      if (typeof entry.agentSessionId !== 'string' || entry.agentSessionId === '') continue;
+      // `''` is the address of a state-only card without a session ID: the pane alone (`key`).
+      if (typeof entry.agentSessionId !== 'string') continue;
       // Numer stanu MUSI być skończoną liczbą: `NaN` w porównaniu jest zawsze fałszem, więc
       // wpis-śmieć znaczyłby „widziane" albo „niewidziane" zależnie od strony nierówności.
       if (typeof entry.stateChangeSeq !== 'number' || !Number.isFinite(entry.stateChangeSeq)) {
@@ -236,6 +239,16 @@ function loadState(file: string): StoreState {
     }
   }
   return { aliases, seen };
+}
+
+/**
+ * Whether an entry's engine session answers a read at this session. `''` addresses a state-only card without a
+ * session ID by its pane and matches either way: a session ID that herdr starts or stops reporting for the same pane
+ * keeps the mark, while two different session IDs never match. The callers compare the state number for equality,
+ * and only a state-only card writes or reads `''`.
+ */
+function sameSession(stored: string, asked: string): boolean {
+  return stored === asked || stored === '' || asked === '';
 }
 
 /**
@@ -303,7 +316,7 @@ export function createHiddenStore(opts: HiddenStoreOptions): HiddenStore {
   return {
     seenSeq(key: string, agentSessionId: string): number | undefined {
       const entry = seen.get(key);
-      if (entry === undefined || entry.agentSessionId !== agentSessionId) return undefined;
+      if (entry === undefined || !sameSession(entry.agentSessionId, agentSessionId)) return undefined;
       return entry.unseen === true ? undefined : entry.stateChangeSeq;
     },
     markSeen(key: string, agentSessionId: string, stateChangeSeq: number, by?: SeenBy): Promise<void> {
@@ -311,7 +324,11 @@ export function createHiddenStore(opts: HiddenStoreOptions): HiddenStore {
       if (
         current?.agentSessionId === agentSessionId
         && current.unseen !== true
-        && current.stateChangeSeq >= stateChangeSeq
+        // A pane address (`''`) gets its key back after a herdr server restart with the state number counted from
+        // zero, so a receipt at a lower number there is a new one and replaces the entry.
+        && (agentSessionId === ''
+          ? current.stateChangeSeq === stateChangeSeq
+          : current.stateChangeSeq >= stateChangeSeq)
       ) {
         // Znacznik już obejmuje ten stan — zapis niczego by nie zmienił, a przy 17 panelach
         // odświeżanych co 30 s byłby stałym ruchem na dysku.
@@ -327,12 +344,14 @@ export function createHiddenStore(opts: HiddenStoreOptions): HiddenStore {
     },
     seenBy(key: string, agentSessionId: string): SeenBy | undefined {
       const entry = seen.get(key);
-      if (entry === undefined || entry.agentSessionId !== agentSessionId || entry.unseen === true) return undefined;
+      if (entry === undefined || !sameSession(entry.agentSessionId, agentSessionId) || entry.unseen === true) {
+        return undefined;
+      }
       return entry.by;
     },
     unseenSeq(key: string, agentSessionId: string): number | undefined {
       const entry = seen.get(key);
-      if (entry === undefined || entry.agentSessionId !== agentSessionId) return undefined;
+      if (entry === undefined || !sameSession(entry.agentSessionId, agentSessionId)) return undefined;
       return entry.unseen === true ? entry.stateChangeSeq : undefined;
     },
     markUnseen(key: string, agentSessionId: string, stateChangeSeq: number): Promise<void> {

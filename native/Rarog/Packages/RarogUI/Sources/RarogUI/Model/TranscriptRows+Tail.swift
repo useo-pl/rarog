@@ -19,7 +19,7 @@ extension TranscriptRows {
     }
     // Karta w doku stoi w miejscu pola, nie w transkrypcie (`DecisionDock`).
     for request in view.pendingPermissions where docked != .permission(permId: request.permId) {
-      rows.append(.permission(permissionCard(request, view: view, session: session, ui: ui, locked: locked)))
+      rows.append(.permission(permissionCard(request, view: view, session: session, ui: ui, locked: locked, state: state)))
     }
     // Karty pytań (z kolejki i trzymane potwierdzeniem): `Model/QuestionCardModel`.
     rows += questionRows(view: view, ui: ui, locked: locked, docked: docked)
@@ -27,7 +27,9 @@ extension TranscriptRows {
     // sesja jeszcze czeka, ale to czekanie jest już rozstrzygane z tej karty.
     // Karta w doku stoi w miejscu pola, nie tutaj.
     if !ui.questions.holdsDialogCard, !docked.isHerdrDialog {
-      if let dialog = HerdrDialogCards.make(state: state, sessionId: sessionId, ui: ui.dialog, locked: locked, now: now) {
+      if let dialog = HerdrDialogCards.make(
+        state: state, sessionId: sessionId, ui: ui.dialog, locked: locked, liveNote: ui.liveDialogNote, now: now)
+      {
         rows.append(.herdrDialog(dialog))
       } else if !dockedPending, state.decisionLoading(for: sessionId, now: now) {
         // Okres łaski: karta docelowa zwykle dochodzi w ok. 0,6–1,3 s, a karta zapasowa mignęłaby przed nią.
@@ -104,8 +106,11 @@ extension TranscriptRows {
     return rows
   }
 
+  /// `state`: with it, the card without an approve action that carries the session's live card gets it
+  /// (``liveCarrier(view:session:ui:locked:)``); without it the card is built without the live card.
   static func permissionCard(
-    _ request: PermissionRequest, view: TranscriptState, session: SessionSummary?, ui: TranscriptUIState, locked: String?
+    _ request: PermissionRequest, view: TranscriptState, session: SessionSummary?, ui: TranscriptUIState,
+    locked: String?, state: AppState? = nil
   ) -> PermissionCardModel {
     let risky = request.risk == .red
     let plan = request.subject == .plan
@@ -171,6 +176,11 @@ extension TranscriptRows {
     } else if !canAllow {
       // A screen card without the approve button: the server's reason, when it sent one (absent = "deny only").
       model.consentUnavailable = request.unavailable
+    }
+    if let state, model.primaryDecision == nil, !model.hookChannel, state.liveDialog(for: request.sessionId) != nil,
+      liveCarrier(view: view, session: session, ui: ui, locked: locked) == request.permId {
+      model.live = LiveDialogCards.make(
+        state: state, sessionId: request.sessionId, note: ui.liveDialogNote, locked: locked)
     }
     return model
   }

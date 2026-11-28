@@ -59,7 +59,7 @@ const LICENSES = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0
 const LICENSE_FILE = /^(?:licen[cs]e|copying)(?:[.-][\w.-]*)?$/iu;
 /** Pliki i katalogi bez TypeScriptu, które paczka niesie w tym samym miejscu co drzewo źródeł. */
 const COPY = [
-  'bin/rarog.mjs', 'scripts/hooks', 'scripts/restart.sh', 'server/src/cli/templates',
+  'bin/rarog.mjs', 'plugin/rarog', 'scripts/hooks', 'scripts/restart.sh', 'server/src/cli/templates',
   'LICENSE', 'THIRD-PARTY-NOTICES', 'README.md',
 ];
 /** Pliki, które pnpm czyta przy materializacji; `.npmrc` jest opcjonalny. */

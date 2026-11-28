@@ -1,8 +1,9 @@
 import Foundation
 
 // The instructions and tools of the voice conversation at one session (`VoiceAgentSessionHost`): the role, the
-// transcript projection, the session updates and the three tools. The prompt rules and the prompt tools' descriptions
-// depend on the field the prompt goes into (`RealtimePromptField`); the Inbox card's stand in
+// transcript projection, the session updates and the three tools. The speaking rules and the prompt rules of both
+// fields stand in `RealtimeInstructions+Speaking.swift`. The prompt rules and the prompt tools' descriptions depend on
+// the field the prompt goes into (`RealtimePromptField`); the Inbox card's descriptions stand in
 // `RealtimeInstructions+InboxHost.swift`. Owner: voice agent. The session body of
 // `session.update` (VAD, text output) is the conversation core's, `RealtimeInstructions.swift`.
 //
@@ -48,8 +49,8 @@ extension RealtimeInstructions {
     let ask = RealtimeTool.askSession.rawValue
     let prompts =
       switch field {
-      case .messageField: messageFieldPrompts()
-      case .inboxReply: inboxReplyPrompts()
+      case .messageField: promptRules(.field)
+      case .inboxReply: promptRules(.block)
       }
     return """
       # Role
@@ -70,39 +71,19 @@ extension RealtimeInstructions {
       you speak.
 
       # How you speak
-      - Your answer is heard, not read: 1–3 short sentences, natural, no lists and no enumerations.
-      - No commit hashes, file paths or function names unless the user asks for them.
+      \(speakingRules)
       - When a decision changed during the session, give the latest one and say it was different before.
-      - Do not guess. When you do not know, say so plainly.
 
       # Answering
       - The answer is in the transcript: answer right away, without a tool.
-      - The answer is not in the transcript, or may lie in an omitted part: first say one short sentence that you \
-      are checking, then call \(ask) with the user's question as a full, self-contained sentence. Nothing more \
-      before the result.
+      - The answer is not in the transcript, or may lie in an omitted part: say one word that you are checking, then \
+      call \(ask) with the user's question as a full, self-contained sentence. Nothing more before the result.
       - Pass the tool's answer briefly, in your own words.
       - Neither the transcript nor the tool has the answer, or it needs a look at code or files: say plainly that \
       this is not in the session, and offer to have the agent check it.
 
       # Prompts for the agent
       \(prompts)
-      """
-  }
-
-  /// The prompt rules of the session screen's message field.
-  private static func messageFieldPrompts() -> String {
-    let show = RealtimeTool.showPrompt.rawValue
-    let send = RealtimeTool.sendPrompt.rawValue
-    return """
-      You never pretend that something is done. When the user wants the agent to do or check something, write a \
-      concrete prompt for the agent without widening the scope and call \(show) with it: it writes the prompt into \
-      the user's message field, under the text the user already typed there. A send takes the whole message \
-      field, like the send button: the user's text above your prompt and the attachments go too. The result of \
-      \(show) says what goes; before you ask whether to send, tell the user what goes with the prompt (for \
-      example "I will send it together with your text"). Then read the prompt aloud and ask whether to send it. \
-      Call \(send) only after the user confirms in a new utterance, never in the same answer as \(show). \
-      \(RealtimePromptField.messageField.editRule) When the field no longer holds your prompt, nothing is sent: tell \
-      the user.
       """
   }
 
@@ -129,8 +110,8 @@ extension RealtimeInstructions {
       case .messageField:
         "Writes a prompt for the coding agent into the user's message field: alone in an empty field, otherwise on "
           + "a new line under the user's text; an untouched earlier prompt of yours gives way to it. Nothing is sent. "
-          + "The result says what a send would take. Afterwards say what goes with the prompt, read it aloud and ask "
-          + "whether to send it."
+          + "The result says what a send would take. Afterwards say in one sentence what the prompt asks and what goes "
+          + "with it, and ask whether to send it; read the prompt aloud only when the user asks to hear it."
       case .inboxReply: inboxShowDescription
       }
     let send =
@@ -138,8 +119,8 @@ extension RealtimeInstructions {
       case .messageField:
         "Sends the whole message field to the coding agent, the same as the send button: the user's text, your "
           + "prompt as it stands now (the user may have edited it) and the attachments. Works only while the field "
-          + "holds your prompt from \(RealtimeTool.showPrompt.rawValue), once per prompt. Only after the user "
-          + "confirmed in a new utterance; never in the same answer as \(RealtimeTool.showPrompt.rawValue)."
+          + "holds your prompt from \(RealtimeTool.showPrompt.rawValue), once per prompt. Only after a clear yes "
+          + "in a new utterance after your question; never in the same answer as \(RealtimeTool.showPrompt.rawValue)."
       case .inboxReply: inboxSendDescription
       }
     return [

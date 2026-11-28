@@ -38,7 +38,8 @@ public final class RarogStore {
   /// Identyfikator obecności tej instancji apki (apka nie obsługuje wielu okien).
   @ObservationIgnored public let clientId = UUID().uuidString
 
-  @ObservationIgnored private var phase: ScenePhase = .active
+  /// Scene phase from the UI; the voice agent key prefetch reads it (`RarogStore+CompanionKeys`).
+  @ObservationIgnored private(set) var phase: ScenePhase = .active
   /// `start()` got past the Keychain wait; a later call changes nothing, and a space entered from now on reads its
   /// queue itself (`RarogStore+Spaces`).
   @ObservationIgnored private(set) var started = false
@@ -85,6 +86,8 @@ public final class RarogStore {
   public let fileTree: FileTreeStore
   /// Klucze dyktowania w drodze i numer zalogowania. Właściciel: `RarogStore+Voice`.
   @ObservationIgnored var voiceMinting = VoiceMinting()
+  /// Voice agent keys fetched ahead of a start and the gap clock of both key routes. Owner: `RarogStore+CompanionKeys`.
+  @ObservationIgnored var companionKeys = CompanionKeyPrefetch()
   /// Pamięć podręczna listy na dysku i łańcuch jej operacji. Właściciel: `RarogStore+Cache`.
   @ObservationIgnored var listCacheDisk = ListCacheDisk()
   /// Sesje terminala na ekranie i odświeżanie listy terminali. Właściciel: `RarogStore+Terminal`.
@@ -474,6 +477,7 @@ public final class RarogStore {
     forgetSessionFileReads()
     fileTree.reset()
     forgetVoiceMints()
+    forgetCompanionKeys()
     forgetPush(unregister: unregisterPush)
     forgetLiveActivity()
     forgetPairingRequests()

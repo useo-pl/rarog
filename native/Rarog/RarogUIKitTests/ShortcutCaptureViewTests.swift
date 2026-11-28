@@ -7,7 +7,7 @@ import XCTest
 /// row saves or cancels, ends the listening when somebody else takes the keyboard or the row leaves the window, and
 /// while it listens its own Esc wins over the sheet's. The row's rules are tested by the package
 /// (`ShortcutRowEditorTests`). Key presses go through the modelled UIKit lookup
-/// (`SessionSwitcherUIKitTests.keyTarget`): the simulator does not deliver Esc. Owner: shortcuts.
+/// (`SessionSearchUIKitTests.keyTarget`): the simulator does not deliver Esc. Owner: shortcuts.
 @MainActor
 final class ShortcutCaptureViewTests: XCTestCase {
   /// A sheet with Esc and ⌘W of its own, like the Settings sheet's invisible buttons.
@@ -44,7 +44,7 @@ final class ShortcutCaptureViewTests: XCTestCase {
     sheet.view.addSubview(field)
     sheet.view.addSubview(other)
     sheet.view.addSubview(capture)
-    capture.currentResponder = { [weak window] in window.flatMap(SessionSwitcherUIKitTests.firstResponder) }
+    capture.currentResponder = { [weak window] in window.flatMap(SessionSearchUIKitTests.firstResponder) }
     let domain = "rarog-test-capture-\(UUID().uuidString)"
     // swiftlint:disable:next force_unwrapping
     let defaults = UserDefaults(suiteName: domain)!
@@ -86,11 +86,11 @@ final class ShortcutCaptureViewTests: XCTestCase {
   func testEscapeWhileListeningIsTheRowsNotTheSheets() async {
     let h = harness()
     XCTAssertTrue(h.field.becomeFirstResponder())
-    XCTAssertTrue(SessionSwitcherUIKitTests.keyTarget(UIKeyCommand.inputEscape, in: h.window)?.responder === h.sheet,
+    XCTAssertTrue(SessionSearchUIKitTests.keyTarget(UIKeyCommand.inputEscape, in: h.window)?.responder === h.sheet,
                   "without listening Esc closes the sheet")
 
     h.editor.tap(keyboard: true)
-    let target = SessionSwitcherUIKitTests.keyTarget(UIKeyCommand.inputEscape, in: h.window)
+    let target = SessionSearchUIKitTests.keyTarget(UIKeyCommand.inputEscape, in: h.window)
     XCTAssertTrue(target?.responder === h.capture, "while listening Esc belongs to the row")
     if let action = target?.command.action { h.capture.perform(action) }
     XCTAssertFalse(h.editor.listening, "Esc ends the listening")
@@ -98,7 +98,7 @@ final class ShortcutCaptureViewTests: XCTestCase {
     XCTAssertEqual(h.editor.combination, AppShortcut.dictation.defaultCombination, "nothing saved")
     await settle()
     XCTAssertTrue(h.field.isFirstResponder, "the keyboard goes back after Esc")
-    XCTAssertTrue(SessionSwitcherUIKitTests.keyTarget(UIKeyCommand.inputEscape, in: h.window)?.responder === h.sheet,
+    XCTAssertTrue(SessionSearchUIKitTests.keyTarget(UIKeyCommand.inputEscape, in: h.window)?.responder === h.sheet,
                   "after the listening Esc closes the sheet again")
   }
 

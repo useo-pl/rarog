@@ -7,7 +7,8 @@ import type { SessionScopeConfig } from './companion-scope.ts';
 import { sessionCwdInArea } from './companion-scope.ts';
 import { BadRequestError } from './errors.ts';
 import type { Session } from './session.ts';
-import { HERDR_CODEX_GIT_MESSAGE, HERDR_OUT_OF_SCOPE_DIFF_MESSAGE } from './state-sentences.ts';
+import { HERDR_OUT_OF_SCOPE_DIFF_MESSAGE } from './state-sentences.ts';
+import { STATE_ONLY_REFUSALS, isStateOnlyEngine } from '../herdr/engines.ts';
 
 /** What {@link diffSession} needs from the manager. */
 export interface DiffSessionPort {
@@ -23,9 +24,9 @@ export interface DiffSessionPort {
  */
 export function diffSession(id: string, port: DiffSessionPort): Session | null {
   const session = port.require(id);
-  // Bramka zasięgu: diff roboczy to TREŚĆ katalogu, a wpis Codexa obiecuje sam stan. Klient
-  // przycisku dla Codexa nie rysuje — to jest druga linia, dla starego klienta i dla `curl`.
-  if (session.engine === 'codex') throw new BadRequestError(HERDR_CODEX_GIT_MESSAGE);
+  // Scope gate: the working diff is the CONTENT of the directory, and a state-only entry promises state alone.
+  // The client draws no button for it; this is the second line, for an old client and for `curl`.
+  if (isStateOnlyEngine(session.engine)) throw new BadRequestError(STATE_ONLY_REFUSALS[session.engine].git);
   // Panel poza zasięgiem: ta sama granica co transkrypt i wycinek ekranu — treść katalogu zostaje na Macu.
   if (session.outOfScope === true) throw new BadRequestError(HERDR_OUT_OF_SCOPE_DIFF_MESSAGE);
   /*

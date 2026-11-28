@@ -29,12 +29,8 @@ final class VoiceChatAudio: RealtimeAudio {
   /// Chwile restartów silnika po zmianie konfiguracji (czas od startu systemu), z ostatnich 10 s.
   private var restarts: [TimeInterval] = []
 
-  /// Próbki buforów odtworzonych do końca.
-  private var completedSamples = 0
-  /// Długości buforów w kolejce odtwarzacza, w kolejności grania.
-  private var pending: [Int] = []
-  /// Chwila (czas od startu systemu), od której gra pierwszy bufor kolejki.
-  private var headStartedAt: TimeInterval = 0
+  /// Where playback stands, on the system uptime clock.
+  private var clock = RealtimePlaybackClock()
   /// Wyczyszczenie kolejki podnosi epokę: końce buforów sprzed niego nic nie liczą.
   private var epoch = 0
   /// Każdy start i każde `stop()` podnosi numer: start, który wrócił z pytania o zgodę po nich, się wycofuje.
@@ -42,13 +38,9 @@ final class VoiceChatAudio: RealtimeAudio {
 
   init() {}
 
-  var playedSamples: Int { completedSamples + headPartial() }
+  var playedSamples: Int { clock.played(at: Self.now) }
 
-  /// The player node's mixer volume. Kept here as well, because a new connection of the node (start, restart after a
-  /// configuration change) may reset its mixing parameters.
-  var playbackVolume: Float = 1 {
-    didSet { player.volume = playbackVolume }
-  }
+  private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
   func start(_ handlers: RealtimeAudioHandlers) async throws(VoiceMicError) {
     startEpoch += 1
@@ -90,7 +82,6 @@ final class VoiceChatAudio: RealtimeAudio {
     engine.attach(player)
     attached = true
     engine.connect(player, to: engine.mainMixerNode, format: playbackFormat)
-    player.volume = playbackVolume
     matchOutputRate(to: format)
     Self.installTap(on: input, format: format, pipeline: pipeline, deliver: inputDelivery())
     tapInstalled = true
@@ -164,9 +155,7 @@ final class VoiceChatAudio: RealtimeAudio {
     samples.withUnsafeBufferPointer { source in
       channel.update(from: source.baseAddress!, count: samples.count)
     }
-    let wasIdle = pending.isEmpty
-    pending.append(samples.count)
-    if wasIdle { headStartedAt = ProcessInfo.processInfo.systemUptime }
+    let wasIdle = clock.enqueue(samples.count, at: Self.now)
     let done: @Sendable () -> Void = { [weak self, epoch] in
       DispatchQueue.main.async {
         MainActor.assumeIsolated { self?.completed(epoch: epoch) }
@@ -184,28 +173,32 @@ final class VoiceChatAudio: RealtimeAudio {
   }
 
   private func completed(epoch: Int) {
-    guard epoch == self.epoch, running, !pending.isEmpty else { return }
-    completedSamples += pending.removeFirst()
-    headStartedAt = ProcessInfo.processInfo.systemUptime
-    if pending.isEmpty { handlers?.drained() }
-  }
-
-  /// Ile próbek pierwszego bufora kolejki już zagrało — szacunek z zegara, nie więcej niż sam bufor.
-  private func headPartial() -> Int {
-    guard let head = pending.first else { return 0 }
-    let elapsed = ProcessInfo.processInfo.systemUptime - headStartedAt
-    return min(head, max(0, Int(elapsed * Double(RealtimeAudioFormat.sampleRate))))
+    guard epoch == self.epoch, running, !clock.isIdle else { return }
+    if clock.headPlayed(at: Self.now) { handlers?.drained() }
   }
 
   func clearPlayback() -> Int {
-    completedSamples += headPartial()
-    pending = []
+    let played = clock.clear(at: Self.now)
     epoch += 1
     if running {
       player.stop()
       player.play()
     }
-    return completedSamples
+    return played
+  }
+
+  /// `AVAudioPlayerNode.pause()` keeps the scheduled buffers; the clock holds the position, because it estimates the
+  /// head buffer from the wall clock and would run on through the pause.
+  func pausePlayback() {
+    guard running, !clock.isPaused else { return }
+    clock.pause(at: Self.now)
+    player.pause()
+  }
+
+  func resumePlayback() {
+    guard running, clock.isPaused else { return }
+    clock.resume(at: Self.now)
+    player.play()
   }
 
   func stop() {
@@ -223,7 +216,7 @@ final class VoiceChatAudio: RealtimeAudio {
       attached = false
       engine.detach(player)
     }
-    pending = []
+    clock.drop()
     epoch += 1
     handlers = nil
     pipeline = nil
@@ -248,9 +241,8 @@ final class VoiceChatAudio: RealtimeAudio {
       tapInstalled = false
       engine.inputNode.removeTap(onBus: 0)
     }
-    let hadPlayback = !pending.isEmpty
-    completedSamples += headPartial()
-    pending = []
+    let hadPlayback = !clock.isIdle
+    _ = clock.clear(at: Self.now)
     epoch += 1
     player.stop()
     if engine.isRunning { engine.stop() }
@@ -262,7 +254,6 @@ final class VoiceChatAudio: RealtimeAudio {
     }
     self.pipeline = pipeline
     engine.connect(player, to: engine.mainMixerNode, format: playbackFormat)
-    player.volume = playbackVolume
     matchOutputRate(to: format)
     Self.installTap(on: input, format: format, pipeline: pipeline, deliver: inputDelivery())
     tapInstalled = true

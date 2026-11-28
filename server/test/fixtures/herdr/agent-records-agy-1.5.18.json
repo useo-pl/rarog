@@ -1,0 +1,171 @@
+{
+  "herdr": "0.9.5",
+  "cli": "agy 1.5.18",
+  "moments": [
+    {
+      "moment": "launching",
+      "method": "agent.list",
+      "record": {
+        "agent": "agy",
+        "agent_status": "unknown",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "launch_pending": true,
+        "name": "agy-demo",
+        "pane_id": "w82:p1",
+        "revision": 4,
+        "state_change_seq": 8896,
+        "tab_id": "w82:t1",
+        "terminal_id": "term_0000000000000002",
+        "terminal_title": "agy --mode accept-edits",
+        "terminal_title_stripped": "agy --mode accept-edits",
+        "workspace_id": "w82"
+      }
+    },
+    {
+      "moment": "trust-dialog",
+      "method": "agent.list",
+      "record": {
+        "agent": "agy",
+        "agent_status": "blocked",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "launch_pending": true,
+        "name": "agy-demo",
+        "pane_id": "w82:p1",
+        "revision": 4,
+        "state_change_seq": 8897,
+        "tab_id": "w82:t1",
+        "terminal_id": "term_0000000000000002",
+        "terminal_title": "agy --mode accept-edits",
+        "terminal_title_stripped": "agy --mode accept-edits",
+        "workspace_id": "w82"
+      }
+    },
+    {
+      "moment": "before-prompt",
+      "method": "agent.list",
+      "record": {
+        "agent": "agy",
+        "agent_status": "idle",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "agy-demo",
+        "pane_id": "w82:p1",
+        "revision": 4,
+        "state_change_seq": 8899,
+        "tab_id": "w82:t1",
+        "terminal_id": "term_0000000000000002",
+        "terminal_title": "agy --mode accept-edits",
+        "terminal_title_stripped": "agy --mode accept-edits",
+        "workspace_id": "w82"
+      }
+    },
+    {
+      "moment": "working",
+      "method": "agent.list",
+      "record": {
+        "agent": "agy",
+        "agent_session": {
+          "agent": "agy",
+          "kind": "id",
+          "source": "herdr:antigravity_cli",
+          "value": "00000000-0000-4000-9000-000000000001"
+        },
+        "agent_status": "working",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "agy-demo",
+        "pane_id": "w82:p1",
+        "revision": 4,
+        "state_change_seq": 8900,
+        "tab_id": "w82:t1",
+        "terminal_id": "term_0000000000000002",
+        "terminal_title": "agy --mode accept-edits",
+        "terminal_title_stripped": "agy --mode accept-edits",
+        "workspace_id": "w82"
+      }
+    },
+    {
+      "moment": "blocked",
+      "method": "agent.list",
+      "record": {
+        "agent": "agy",
+        "agent_session": {
+          "agent": "agy",
+          "kind": "id",
+          "source": "herdr:antigravity_cli",
+          "value": "00000000-0000-4000-9000-000000000001"
+        },
+        "agent_status": "blocked",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "agy-demo",
+        "pane_id": "w82:p1",
+        "revision": 4,
+        "state_change_seq": 8901,
+        "tab_id": "w82:t1",
+        "terminal_id": "term_0000000000000002",
+        "terminal_title": "agy --mode accept-edits",
+        "terminal_title_stripped": "agy --mode accept-edits",
+        "workspace_id": "w82"
+      }
+    },
+    {
+      "moment": "after-turn",
+      "method": "agent.list",
+      "record": {
+        "agent": "agy",
+        "agent_session": {
+          "agent": "agy",
+          "kind": "id",
+          "source": "herdr:antigravity_cli",
+          "value": "00000000-0000-4000-9000-000000000001"
+        },
+        "agent_status": "done",
+        "completion_seq": 8903,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "agy-demo",
+        "pane_id": "w82:p1",
+        "revision": 4,
+        "state_change_seq": 8903,
+        "tab_id": "w82:t1",
+        "terminal_id": "term_0000000000000002",
+        "terminal_title": "agy --mode accept-edits",
+        "terminal_title_stripped": "agy --mode accept-edits",
+        "workspace_id": "w82"
+      }
+    },
+    {
+      "moment": "exited",
+      "method": "agent.list",
+      "record": {
+        "agent_status": "idle",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "agy-demo",
+        "pane_id": "w82:p1",
+        "revision": 5,
+        "state_change_seq": 8903,
+        "tab_id": "w82:t1",
+        "terminal_id": "term_0000000000000002",
+        "terminal_title": "u@mac:/Users/u/project",
+        "terminal_title_stripped": "u@mac:/Users/u/project",
+        "workspace_id": "w82"
+      }
+    }
+  ]
+}

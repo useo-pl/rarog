@@ -17,6 +17,8 @@ public enum AppShortcut: String, CaseIterable, Sendable {
   // Menu poleceń sceny (działa wszędzie, także nad arkuszem).
   case newSession, newTerminal, toggleList, toggleInspector, previousProject, toggleRead
   case popupShell, popupLazygit, note
+  /// The session search window over every project (`SessionSearch/`); the same key closes it.
+  case search
   /// The app's text size (`TextScale`): ⌘+ (registered as ⌘= and ⇧⌘=), ⌘- and ⌘0.
   case textBigger, textSmaller, textActualSize
   // Ekran sesji i terminal.
@@ -110,6 +112,7 @@ public enum AppShortcut: String, CaseIterable, Sendable {
     case .popupShell: .character("f")
     case .popupLazygit: .character("g")
     case .note: .character("j")
+    case .search: .character("s")
     case .textBigger: .character("=")
     case .textSmaller: .character("-")
     case .textActualSize: .character("0")
@@ -139,7 +142,7 @@ public enum AppShortcut: String, CaseIterable, Sendable {
   public var scopes: Set<Scope> {
     switch self {
     case .newSession, .newTerminal, .toggleList, .toggleInspector, .previousProject, .toggleRead, .popupShell,
-      .popupLazygit, .note, .textBigger, .textSmaller, .textActualSize:
+      .popupLazygit, .note, .search, .textBigger, .textSmaller, .textActualSize:
       [.app]
     // ⌘X zamyka zakładkę sesji (`SessionViewController+KeysTabs`) i terminal (`TerminalKeyMap`).
     case .closeTab: [.session, .terminal]

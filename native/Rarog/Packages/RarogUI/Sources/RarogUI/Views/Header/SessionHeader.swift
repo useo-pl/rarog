@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The header of the right column (the session screen). It is made of slots in files of their own; each has one
 /// owner and adds its own navigation bar items (placement, `toolbar`, insets):
-/// - `HeaderTitleSlot`: the title, project · session name;
+/// - `HeaderTitleSlot`: the title, project · session name, and after the path the role tag of a coordinator or a
+///   thread;
 /// - `HeaderStatusSlot`: the status line, context, git, CLI pills and "in background";
 /// - `HeaderTabsSlot`: the project's tabs, the "×" in the current tab and the card under the bar;
 /// - `HeaderSessionSlot`: the icon group in the top right corner, "Pop-Up Terminal", the right panel toggle, the

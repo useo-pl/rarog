@@ -106,11 +106,16 @@ public enum PaletteTokens {
   /// Krycie tła kodu w linii: biel w ciemnym, czerń w jasnym (przy 6 % / 5 % „mało się odznaczał”).
   public static let inlineCodeFillAlpha: (dark: Double, light: Double) = (0.13, 0.08)
 
-  /// Zaznaczony wiersz okna przełącznika sesji: atrament `text` w kryciu 9 % (ciemny) i 6 % (jasny) nad
-  /// `surface` — neutralnie, bez koloru akcentu. Słowa stanów i `muted` trzymają na nim 4,5:1; `muted2` i kolor
-  /// `done` już nie, więc w zaznaczonym wierszu tekst drugorzędny idzie w `muted` (`PaletteContrastTests`).
-  public static let switcherSelection = Pair(
+  /// The selected row of the session search: `text` ink at 9 % (dark) and 6 % (light) over `surface`, neutral,
+  /// without the accent. State words and `muted` keep 4.5:1 on it; `muted2` and the `done` colour do not, so secondary
+  /// text in the selected row uses `muted` (`PaletteContrastTests`).
+  public static let searchSelection = Pair(
     dark: over(text.dark, alpha: 0.09, on: surface.dark), light: over(text.light, alpha: 0.06, on: surface.light))
+
+  /// A part of a session search row that the query matched: the waiting ink at 20 % (dark) and 16 % (light) over
+  /// `surface`, under the `text` ink in bold. Opaque, so it looks the same on the selected row.
+  public static let searchMatch = Pair(
+    dark: over(wait.dark, alpha: 0.20, on: surface.dark), light: over(wait.light, alpha: 0.16, on: surface.light))
 
   public static let wait = Pair(dark: 0xFFB454, light: 0x9B5700)
   public static let run = Pair(dark: 0x4ADE80, light: 0x1C773D)
@@ -141,7 +146,6 @@ public enum PaletteTokens {
     case .unread: new
     case .quiet: done
     case .backgroundWait: runSmoked
-    case .backgroundWaitLong: wait
     }
   }
 

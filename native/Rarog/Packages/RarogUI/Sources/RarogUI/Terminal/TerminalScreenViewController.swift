@@ -123,8 +123,8 @@ public final class TerminalScreenViewController: UIViewController {
   var trace: ((String) -> Void)?
   /// Słowo maszyny serwera w zdaniu czytnika (``AppState/serverMachine``); ekran z magazynu czyta je ze stanu.
   var machine: () -> ServerMachine = { ServerMachine(nil) }
-  /// Session switcher: with its window open, Esc and Cmd+. do not go to the program (`handleKey`, `sendInput`).
-  var switcher: SessionSwitcher?
+  /// Session search: with its window open, Esc and Cmd+. do not go to the program (`handleKey`, `sendInput`).
+  var search: SessionSearch?
   /// Pas wokół siatki w kolorze jej skrajnych komórek: włącza go okno Cmd+F/Cmd+G, trasa nie — u niej
   /// powierzchnia niczego nie liczy, a ekran wygląda jak dotąd.
   public var paintsEdges = false {
@@ -628,7 +628,7 @@ public final class TerminalScreenViewController: UIViewController {
     guard !inputSuspended else { return }
     // Sam Esc w geście przełącznika sesji nie wychodzi ŻADNĄ drogą ani w żadnym kodowaniu — także z klawisza,
     // który SwiftTerm obsłużył sam (Cmd+Esc nie przechodzi przez `handleKey`, a w protokole kitty nie jest bajtem).
-    if TerminalKeyMap.isEscapeInput(text), takeEscapeForSwitcher() { return }
+    if TerminalKeyMap.isEscapeInput(text), takeEscapeForSearch() { return }
     let armed = modifiers
     let data = modifiers.apply(text)
     if modifiers != armed { keyBar.show(modifiers) }
@@ -696,11 +696,11 @@ public final class TerminalScreenViewController: UIViewController {
     trace?(end.traceLine)
   }
 
-  /// Esc with the session switcher window open belongs to the switcher.
-  /// `true` = Esc zabrany.
-  private func takeEscapeForSwitcher() -> Bool {
-    guard let switcher, switcher.absorbsEscape else { return false }
-    switcher.cancel(.escapeKey)
+  /// Esc with the session search window open is the window's Esc (it clears the field, else closes the window), and
+  /// not a byte goes to the program. `true` = Esc taken.
+  private func takeEscapeForSearch() -> Bool {
+    guard let search, search.absorbsEscape else { return false }
+    search.key(.close)
     return true
   }
 
@@ -724,9 +724,9 @@ public final class TerminalScreenViewController: UIViewController {
 
   /// Klawisz sprzętowy z kontenera (``TerminalSurfaceContainer``).
   func handleKey(_ key: TerminalHardwareKey) {
-    // Session switcher window open: Esc and Cmd+. close it and not a byte goes to the program.
+    // Session search window open: Esc and Cmd+. close it and not a byte goes to the program.
     let escapeLike = key == TerminalHardwareKey(TerminalKeyMap.escape) || key == TerminalHardwareKey(".", command: true)
-    if escapeLike, takeEscapeForSwitcher() { return }
+    if escapeLike, takeEscapeForSearch() { return }
     // Sam klawisz Esc. Cmd+. zostaje Esc-em dla programu — w oknie powłoki to droga do bajtu ESC z klawiatury.
     if key == TerminalHardwareKey(TerminalKeyMap.escape), takeEscape() { return }
     switch TerminalKeyMap.resolve(key) {

@@ -84,4 +84,17 @@ struct ProjectTreeMemoryTests {
     #expect(NavigationPreferences.load(CollapsedProjects.self, key: NavigationPreferences.collapsedProjects, from: store)
       == partial)
   }
+
+  @Test("expanded coordinators: the cap drops the earliest project outside the tree, a damaged entry keeps the rest")
+  func expandedCoordinators() throws {
+    var memory = ExpandedCoordinators()
+    let first = memory.set("/a/", expanded: true)
+    let repeated = memory.set("/a", expanded: true)
+    #expect(first && !repeated && memory.contains("/a/"))
+    for index in 0..<ExpandedCoordinators.capacity { memory.set("/p\(index)", expanded: true, present: ["/p0"]) }
+    #expect(!memory.contains("/a") && memory.contains("/p0"))
+    let partial = try JSONDecoder().decode(
+      ExpandedCoordinators.self, from: Data(#"{"cwds":["/a",7,"","/b/","/a"]}"#.utf8))
+    #expect(partial.cwds == ["/a", "/b"])
+  }
 }

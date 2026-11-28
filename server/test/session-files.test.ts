@@ -22,7 +22,7 @@ import { DEMO_DIFF_FILES } from '../src/drivers/mock-driver.ts';
 import { demoContentPl } from '../src/demo/content/pl.ts';
 import { demoFileEntries } from '../src/demo/files.ts';
 import type { FilesDisk } from '../src/files/path-rule.ts';
-import { CODEX, NO_PANE, OUT_OF_SCOPE } from '../src/files/refusals.ts';
+import { NO_PANE, OUT_OF_SCOPE, stateOnly } from '../src/files/refusals.ts';
 import { type SessionFilesPort, listSessionFiles } from '../src/files/session-files.ts';
 import type { GitArgsRunner } from '../src/git-status.ts';
 import { type Logger, createRouter } from '../src/router.ts';
@@ -149,7 +149,7 @@ function sessionOf(extra: Partial<SessionInit> = {}): Session {
 
 describe('files listing: refused sessions and the demo', () => {
   it.each([
-    ['a Codex entry', { engine: 'codex', herdrKey: 'k1' }, CODEX],
+    ['a Codex entry', { engine: 'codex', herdrKey: 'k1' }, stateOnly('codex')],
     ['a pane out of scope', { outOfScope: true, herdrKey: 'k1' }, OUT_OF_SCOPE],
     ['a session without a herdr pane', {}, NO_PANE],
   ] as const)('%s → 400 with the refusal of the gate, no disk call and no git', async (_, extra, refusal) => {

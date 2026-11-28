@@ -295,6 +295,22 @@ struct LiveActivityLifecycleTests {
     }
   }
 
+  @Test("a thread turning ready after the last push, without a new `stateSince`, still reaches the tile by a write")
+  func threadReadyAfterPush() async throws {
+    let rig = rig()
+    func thread(_ merge: String) -> String {
+      let coordination = #","coordination":{"role":"thread","name":"Fix checkout","coordinatorId":"s1"\#(merge)}"#
+      return Frames.summary("r", state: "waiting-input", stateSince: Self.t("08:00:00.000"), extra: coordination)
+    }
+    await online(rig, [Frames.summary("s1", state: "running", stateSince: Self.t("08:00:00.000")), thread("")])
+    await until("start") { rig.activities.requests.count == 1 }
+    rig.activities.push("la-1", Self.served(0, 1, 1, at: Self.t("08:02:00.000")))
+    change(rig, thread(#","merge":{"state":"ready","commits":3,"files":6,"since":"\#(Self.t("08:04:00.000"))"}"#))
+    await until("the write of the ready thread") {
+      rig.activities.updates.last.map { Self.counts($0.content.state) } == [1, 1, 0]
+    }
+  }
+
   @Test("w tle bez startu; powrót na wierzch i lista NOWEGO połączenia — start")
   func startOnlyInForeground() async throws {
     let rig = rig()

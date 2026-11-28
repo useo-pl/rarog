@@ -6,9 +6,7 @@ import Testing
 
 // Katalog copy pakietu `RarogUI` (`docs/localization.md`): proces testów ma przypięty język, funkcja `L` sięga do
 // `Bundle.module` pakietu, a każdy klucz katalogu oddaje literał z zamrożonego zrzutu rejestru Swift.
-// Session switcher of recent sessions: the `switcher.*` entries of the snapshot say
-// "Ostatnie" instead of "Aktywne"; the removed hint keys left the snapshot. The old activity row's silence tail keys
-// (`activity.noNews`, `activity.longHint`) left it with that row.
+// Keys added after the snapshot are not in it; a key removed from the catalog leaves the snapshot with it.
 @Suite("katalog copy RarogUI: język procesu, funkcja L i każdy klucz jak w zrzucie rejestru")
 struct CopyCatalogTests {
   static let tests = URL(filePath: #filePath).deletingLastPathComponent()

@@ -247,7 +247,7 @@ extension RarogNavigation {
   /// nieznana liście — `nil`.
   public func inspectorSession(_ state: AppState) -> String? {
     guard case let .session(id) = detail, terminalRoute(state) == nil, let session = state.sessions[id],
-      session.engine != .codex
+      !session.isStateOnly
     else { return nil }
     return id
   }

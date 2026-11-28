@@ -249,7 +249,8 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
 - screenshots for visual review: `ScreenshotUITests`, `ListScreenshotUITests`, `FramesScreenshotUITests`,
   `PadFramesScreenshotUITests`, `FooterScreenshotUITests`, `AcceptanceScreenshotUITests`, `GlassScreenshotUITests`,
   `EnglishScreenshotUITests` (key screens in English; `RAROG_SCREENSHOT_PSEUDO=double` or
-  `nonlocalized` adds a Foundation pseudo-language, `docs/localization.md`, "Tests"), and the screenshot-only tests
+  `nonlocalized` adds a Foundation pseudo-language, `docs/localization.md`, "Tests"), `CoordinatorScreensUITests`
+  (the coordinator scene of project atlas in English), and the screenshot-only tests
   `WorkflowPanelUITests.testScreens*` and `InspectorUITests.testScreens*`; each is skipped without
   `RAROG_SCREENSHOT_DIR`.
   `ScreenshotUITests` and `ListScreenshotUITests` leave `<name>.request` in that directory and wait for

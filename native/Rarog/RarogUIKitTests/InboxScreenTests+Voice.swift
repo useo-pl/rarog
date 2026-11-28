@@ -72,7 +72,7 @@ extension InboxScreenTests {
     XCTAssertTrue(owner.isActive, "the conversation goes on")
   }
 
-  /// The prompt block stands above the strip with the read part lit; Edit turns the same block into a field with the
+  /// The prompt block stands above the strip with the agent's text; Edit turns the same block into a field with the
   /// agent's text, Cancel goes back to the text, and Send sends the person's edited text to the card's session.
   func testEditTurnsTheBlockIntoAFieldAndSendSendsTheEditedText() async throws {
     let sent = Recorder()
@@ -90,8 +90,6 @@ extension InboxScreenTests {
     owner.toggle(try rig.card("a"))
     try await voice.listening(rig, owner, card: "a")
     try await voice.showPrompt(Self.prompt, owner: owner)
-    // The fake audio never plays, so the read-along stands still; the highlight of the screenshot is set here.
-    owner.readProgress = ReadingProgress(spokenPrefix: 44, end: nil)
     Self.spin()
     let block = try Self.frame("inbox.prompt.a", in: window)
     let strip = try Self.frame("inbox.voiceStrip.a", in: window)
@@ -363,6 +361,7 @@ final class InboxVoiceFakes {
     socket.reply(VoiceAgentEvents.speechStarted)
     socket.reply(VoiceAgentEvents.speechStopped)
     socket.reply(VoiceAgentEvents.committed("in1"))
+    scheduler.advance(RealtimeTurnGrace.seconds)
     socket.reply(VoiceAgentEvents.created("r1"))
     socket.reply(
       VoiceAgentEvents.call("r1", id: "c-r1", name: "show_prompt", arguments: #"{"text":"\#(text)"}"#))

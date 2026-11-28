@@ -83,8 +83,8 @@ final class HeaderChromeUITests: XCTestCase {
     XCTAssertTrue(wait(NSPredicate(format: "count == \(before + 1)"), tabs, timeout: 15), "nowa zakładka")
     let close = element(app, "header.close")
     XCTAssertTrue(close.waitForAppearance(timeout: 10))
-    // Sprzątanie: własna sesja testu znika dwoma naciśnięciami „×" (sufit 6 paneli demo). Blok końca testu,
-    // nie `defer`: przerwanie po porażce (`continueAfterFailure = false`) nie wykonuje `defer`.
+    // Cleanup: the test's own session goes with two presses of “×” (the demo has a pane cap). A teardown block,
+    // not `defer`: stopping after a failure (`continueAfterFailure = false`) does not run `defer`.
     addTeardownBlock { @MainActor in
       guard close.exists else { return }
       close.tap()

@@ -13,6 +13,7 @@ import type { Session } from './session.ts';
 import {
   CLI_VERSION_POLL_MS, CLI_WAITING_POLL_MS, HERDR_MODE_UNKNOWN_MESSAGE, herdrDialogStandsMessage,
 } from './state-sentences.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /** Fields of the manager configuration the CLI registry reads (`ManagerConfig`, described there). */
 export interface CliRegistryConfig {
@@ -52,6 +53,8 @@ export class CliRegistryState {
    * prawa ruszać mimochodem.
    */
   #cliRegistry: CliRegistry | null = null;
+  /** Whether the fast tick has given an accepted reading; from then on {@link cliPidsOf} trusts only it. */
+  #cliRegistryAccepted = false;
   /**
    * Czego ostatnio przyjęty odczyt rejestru NIE widział: żywe pidy z plikiem bez wpisu
    * i rozmowy żywych procesów bez pliku. Przy którymkolwiek rejestr nie dowodzi, że rozmowę pisze
@@ -87,7 +90,7 @@ export class CliRegistryState {
    * od Raroga żadnej władzy — pigułka nad nim byłaby obietnicą bez pokrycia.
    */
   cliUpdateOf(session: Session): { running: string; installed: string } | undefined {
-    if (session.engine === 'codex' || session.outOfScope === true) return undefined;
+    if (isStateOnlyEngine(session.engine) || session.outOfScope === true) return undefined;
     if (session.driver === null || session.herdrKey === undefined) return undefined;
     const running = runningCliVersion(this.#cliVersion.registry, session.engineSessionId);
     return cliUpdateFor(running, this.#cliVersion.installed);
@@ -193,6 +196,7 @@ export class CliRegistryState {
       this.#cliRegistryGen = generation;
     }
     this.#cliRegistry = snapshot.registry;
+    this.#cliRegistryAccepted = true;
     this.#cliRegistryDoubt = {
       ...(snapshot.unreadablePids === undefined ? {} : { unreadablePids: snapshot.unreadablePids }),
       ...(snapshot.unlistedSessions === undefined ? {} : { unlistedSessions: snapshot.unlistedSessions }),
@@ -221,7 +225,7 @@ export class CliRegistryState {
    * już zrestartowanym CLI nie potrzebuje osobnej ścieżki).
    */
   #noteCliProcessStart(session: Session): void {
-    if (session.engine === 'codex' || session.outOfScope === true || session.herdrKey === undefined) return;
+    if (isStateOnlyEngine(session.engine) || session.outOfScope === true || session.herdrKey === undefined) return;
     const sessionId = session.engineSessionId;
     const startedAt = cliProcessStartOf({ registry: this.#cliRegistry, ...this.#cliRegistryDoubt }, sessionId);
     if (sessionId === undefined || startedAt === undefined || startedAt > this.#port.now()) return;
@@ -234,7 +238,7 @@ export class CliRegistryState {
    * ani odczytu ekranu — sygnał byłby tam obietnicą bez pokrycia.
    */
   cliWaitingOf(session: Session): CliWaitingSignal {
-    if (this.#config.cliWaiting !== true || session.engine === 'codex'
+    if (this.#config.cliWaiting !== true || isStateOnlyEngine(session.engine)
       || session.outOfScope === true || session.driver === null || session.herdrKey === undefined) {
       return { kind: 'unknown' };
     }
@@ -249,6 +253,17 @@ export class CliRegistryState {
   cliAcceptsNotes(session: Session): boolean {
     const registry = this.#cliRegistry ?? this.#cliVersion.registry;
     return cliAcceptsNotes(runningCliVersion(registry, session.engineSessionId));
+  }
+
+  /**
+   * The live process ids writing the conversation: the fast tick's last accepted reading once there is one (a failed
+   * reading is unknown, never the older slow snapshot), else the slow one. `null` = unknown: no reading, a failed
+   * one, or no live process of the conversation.
+   */
+  cliPidsOf(conversation: string): readonly number[] | null {
+    const registry = this.#cliRegistryAccepted ? this.#cliRegistry : this.#cliVersion.registry;
+    const entries = registry?.get(conversation);
+    return entries === undefined || entries.length === 0 ? null : entries.map((entry) => entry.pid);
   }
 
   /** 400 bramki „nie znam trybu" — z nazwaną przyczyną, gdy rejestr mówi o dialogu. */

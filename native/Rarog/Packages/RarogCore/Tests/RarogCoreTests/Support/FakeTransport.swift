@@ -140,6 +140,10 @@ final class FakeTransport: RarogTransporting, @unchecked Sendable {
   let inbox = FakeInboxBackend()
   /// Session file routes — `Support/FakeFiles.swift`.
   let files = FakeFilesBackend()
+  /// Branch diff routes of a thread — `Support/FakeCoordination.swift`.
+  let coordination = FakeCoordinationBackend()
+  /// The key route of the live dialog card — `Support/FakeDialogLive.swift`.
+  let dialogLive = FakeDialogLiveBackend()
 
   init(credential: Bool = true) {
     lock.withLock { $0.credential = credential }

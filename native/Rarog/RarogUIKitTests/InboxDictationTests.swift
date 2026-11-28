@@ -11,7 +11,8 @@ import XCTest
 /// scripted microphone and a Soniox socket driven by the test: the mic records straight into the card's field, ↑ during
 /// a recording waits for the last words and sends once, the asking route opens the Dictation sheet, the background and
 /// leaving the Inbox end the recording with the text in the session's draft, a typed character and a reply that came
-/// back during a recording are neither doubled nor overwritten, and the card's voice conversation keeps the microphone.
+/// back during a recording are neither doubled nor overwritten, the card's voice conversation keeps the microphone,
+/// and the merge of the card's thread ends the recording and sends nothing.
 /// Owner: Inbox.
 @MainActor
 final class InboxDictationTests: XCTestCase {
@@ -145,6 +146,43 @@ final class InboxDictationTests: XCTestCase {
     socket.reply(#"{"tokens":[{"text":" później","is_final":true}]}"#)
     rig.drafts.flush()
     XCTAssertEqual(rig.drafts.take(for: "a")?.text, "Dyktuję z")
+  }
+
+  /// Catches a reply field that kept recording into, and sending to, a thread the coordinator merges: after a Merge
+  /// from the Inbox the thread still waits for input with its card standing, and the thread screen closes its field.
+  /// The card's field closes too: its recording ends with its words in the session's draft, its mic records nothing
+  /// and ↑ sends nothing; the words wait in the draft.
+  func testMergeOfTheThreadEndsTheRecordingAndSendsNothing() async throws {
+    for merge in ["merging", "merged"] {
+      let sent = Sent()
+      let rig = try Rig(transport: UIKitTransport(onSend: { sessionId, upload throws(TransportError) in
+        let body = try? JSONSerialization.jsonObject(with: InboxScreenTests.data(upload)) as? [String: Any]
+        await sent.add("\(sessionId):\(body?["text"] as? String ?? "?")")
+        return nil
+      }))
+      defer { rig.close() }
+      rig.host.toggleDictation(try rig.card(), navigation: rig.navigation)
+      let socket = try await rig.socket()
+      socket.reply(Rig.hypothesis)
+      _ = await rig.until { rig.text == "Dyktuję z" }
+
+      try rig.thread(merge: merge)
+      let ended = await rig.until { !rig.host.dictation.records("a") }
+      XCTAssertTrue(ended, "\(merge): the recording ended")
+      XCTAssertTrue(socket.closed, "\(merge): the stream went down")
+      XCTAssertEqual(try rig.card().footer, .openSession, "\(merge): the card leads to the session")
+      rig.drafts.flush()
+      XCTAssertEqual(rig.drafts.peek(for: "a").draft?.text, "Dyktuję z", "\(merge): the words are in the draft")
+
+      rig.host.toggleDictation(try rig.card(), navigation: rig.navigation)
+      rig.host.send(try rig.card(), store: rig.store)
+      try await Task.sleep(for: .milliseconds(300))
+      XCTAssertEqual(rig.microphones, 1, "\(merge): no new recording")
+      let values = await sent.values
+      XCTAssertEqual(values, [], "\(merge): nothing went to the thread")
+      rig.drafts.flush()
+      XCTAssertEqual(rig.drafts.peek(for: "a").draft?.text, "Dyktuję z", "\(merge): the words still wait in the draft")
+    }
   }
 
   // MARK: - Changes of the field during a recording
@@ -427,6 +465,24 @@ final class InboxDictationTests: XCTestCase {
         },
         speech: { ScriptedSpeech(scheduler: scheduler) }, scheduler: scheduler, timing: timing, language: .pl,
         open: { _ in }, microphoneGranted: { true })
+    }
+
+    /// Session `a` becomes a thread of coordinator `C` (also on the list) in the merge state `merge`.
+    func thread(merge: String) throws {
+      let since = "2026-10-06T10:01:00.000Z"
+      let coordinator = #"""
+        {"id":"C","cwd":"/Users/demo/rarog","title":"rarog","label":"coordinator","state":"waiting-input",
+         "seen":true,"stateSince":"\#(since)","createdAt":"2026-10-06T08:00:00.000Z","lastActivityAt":"\#(since)",
+         "coordination":{"role":"coordinator","threads":1}}
+        """#
+      let thread = #"""
+        {"id":"a","cwd":"/Users/demo/rarog","title":"rarog","label":"session a","state":"waiting-input",
+         "seen":false,"stateSince":"\#(since)","createdAt":"2026-10-06T09:00:00.000Z","lastActivityAt":"\#(since)",
+         "coordination":{"role":"thread","name":"Fix checkout","coordinatorId":"C",
+           "merge":{"state":"\#(merge)","commits":3,"files":6,"since":"\#(since)"}}}
+        """#
+      try Self.frame(store, #"{"type":"session-changed","session":\#(coordinator)}"#)
+      try Self.frame(store, #"{"type":"session-changed","session":\#(thread)}"#)
     }
 
     func card(_ id: String = "a") throws -> InboxCardModel {

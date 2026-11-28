@@ -11,9 +11,11 @@ on a private network, the tailnet, APNs), Rarog leaves to it.
 
 Rarog is a **herdr client**, not a second agent engine. A Rarog session is a `claude` pane in
 [herdr](https://herdr.dev) (a terminal multiplexer for agents), started by Rarog or by a person in a terminal. A
-`codex` pane is a session too, but only as a status entry without content (item "Codex entry" below). Rarog does not
-call `query()` from the Agent SDK, runs no engine process of its own and keeps no session registry: what is alive is
-what `agent.list` on the herdr socket says.
+`codex` or `agy` pane is a session too, but only as a status entry without content (item "State-only entry"
+below). Rarog does not call `query()` from the Agent SDK, runs no engine process of its own and keeps no session
+registry: what is alive is what `agent.list` on the herdr socket says. The one durable record about sessions is which
+conversation is the coordinator of a project (`coordinators.json`, "Persistent state on disk" below); it names
+conversations, not live sessions.
 
 Consequences that recur throughout the code:
 
@@ -132,22 +134,40 @@ Consequences that recur throughout the code:
   last echo key of the turn. There is no push about a block. A resolved block of a send from Rarog also gives a
   resend button (`SessionSummary.promptBlocked = {seq, id}`). Contract: `implementation-spec.md`, "Prompt blocked by a
   hook"; measurement, behavior and the switch `RAROG_PROMPT_BLOCK`: `dialogs.md`, "Prompt blocked by a hook".
-- **Codex entry: state without content.** The input filter (`herdr/client.ts`) admits `agent === 'codex'` next to
-  `agent === 'claude'`, only with `RAROG_CODEX_STATUS` ≠ `0` and only with `agent_session.kind === 'id'`. Such an
-  entry carries `engine` (`'claude' | 'codex'`), `termId` (the pane's `rarog-term` token after the `TERM_ID_RE`
-  check) and, on the card, `observedSessionId` (the Codex rollout uuid, only an address for the "seen" marker). The
-  client strips the spinner frame from the Codex title, because each frame would look like a title change. A pane is
+- **State-only entry (Codex, agy): state without content.** The input filter (`herdr/client.ts`) admits
+  `agent === 'codex'` (with `RAROG_CODEX_STATUS` ≠ `0`) and `agent === 'agy'`, Antigravity CLI (with
+  `RAROG_AGY_STATUS` ≠ `0`), next to `agent === 'claude'`; the engine registry `herdr/engines.ts` knows the kinds
+  and `isStateOnlyEngine` is the one rule for every gate; its `STATE_ONLY_REFUSALS` gives each refused action
+  (closing the pane, git and diff, restart, session files) a sentence that names the engine. A Claude pane needs
+  `agent_session.kind === 'id'`; a state-only pane enters without it, because herdr 0.9.5 reports no
+  `agent_session` for Codex CLI 0.171.0 at all, and for Antigravity CLI 1.5.18 only from the first `working` on.
+  Such an entry carries `engine`
+  (`'claude' | 'codex' | 'agy'`), `termId` (the pane's `rarog-term` token after the `TERM_ID_RE`
+  check), `agentSessionId` (`''` when herdr reports no session) and, on the card, `observedSessionId` (the engine
+  session ID when herdr reports one, only an address for the "seen" marker). The supervisor indexes an entry
+  without a session ID by its pane alone (`herdr/session-index.ts`): two such panes are two cards, a session ID that
+  appears, changes or goes in the pane keeps the card, and a pane moved to another workspace (a new `pane_id`) is a
+  new card. The "seen" marker of such a card is addressed by its pane key with an empty session ID, so it survives
+  the resync and a Rarog restart like any other. The client strips the spinner frame and the `[ ! ] Action Required
+  | ` or `[ . ] Action Required | ` prefix from the Codex title: each frame, and the mark Codex flips about once a
+  second while an approval waits, would look like a title change. herdr reports the `agy` command line (`agy`,
+  `agy --mode accept-edits`) as the title of an Antigravity CLI 1.5.18 pane the whole time, so the client turns it
+  into no title and the card is named after its directory. A pane is
   in scope (`inScope`) when Rarog reads its content: jsonl follower, directory pulse and screen read. `scopeOf` in
   the supervisor decides it: a Claude pane is in scope when its `cwd` lies in the work area of `RAROG_HERDR_ROOTS`
-  (`insideWorkArea`, `docs/security-model.md`, "Work area: where Rarog starts, lists and reads"), a Codex pane
-  never. Reading the permission mode from the screen footer (`readMode`) has its own hard gate on top, because
+  (`insideWorkArea`, `docs/security-model.md`, "Work area: where Rarog starts, lists and reads"), a state-only
+  pane never. Reading the permission mode from the screen footer (`readMode`) has its own hard gate on top, because
   `parseMode` does not know the Codex footer and the dialog parser on a foreign screen could produce a false
   `blocked`.
   States map without exception (`working → running`, `idle → waiting-input seen`, `done → waiting-input`, `blocked →
-  waiting-permission`), so pushes follow the same policy as for Claude. `gone` of a Codex pane REMOVES the card
+  waiting-permission`), so pushes follow the same policy as for Claude: they come from a state change, and a pane
+  found in `blocked` or `done` gets a card without a push. One exception: a state-only pane going from `blocked`
+  straight to `idle`, with no `working` in between (a trust or update dialog closed, an approval dismissed with Esc),
+  ended no work, so it gets no "done" push and its card goes back received; a `done` after `blocked` stays a result
+  (`dialogClosedWithoutWork` in `sessions/driver-events.ts`). `gone` of a state-only pane REMOVES the card
   (nothing to resume). **`termId` decides where such an entry leads:** a pane with a `rarog-term` token opens in the
-  app as the screen of THAT terminal (list row, banner tap, `rarog://terminal/<termId>?session=<id>`); the Codex
-  status screen is only for a pane without a terminal. The server returns no diff for a Codex session (400).
+  app as the screen of THAT terminal (list row, banner tap, `rarog://terminal/<termId>?session=<id>`); the status
+  screen is only for a pane without a terminal. The server returns no diff for a state-only session (400).
 - **Claude in a Rarog terminal: a full session on the server, the terminal as its screen.** `claude` started by hand
   in a terminal tab stands in a pane with a `rarog-term` token, so its card carries `termId`. On the server it is a
   normal in-scope Claude session (follower, screen read, permission hook, background tasks), so the list row, the
@@ -530,6 +550,8 @@ from the iPad go through the terminal (`Cmd+G` in the app opens lazygit).
   changed files and the patch of ONE file; a path from the request is used only if it is in the list that git printed
   in the same request, `server/src/git-diff.ts`; boundary: `security-model.md`, "Git reads"). The app calls only
   these two; `…/diff` (the whole patch, 512 kB in total) serves app builds that do not call them;
+- `GET …/branch-diff/files` and `GET …/branch-diff/file?path=…`: the branch diff of a coordinator's thread, committed
+  work past its base (`coordinator.md`, "Protocol contract"; boundary: `security-model.md`, "Git reads");
 - `GET …/commands`: the slash commands Rarog lets through in the session (`slash-commands.md`, "List for the app");
 - `GET …/uploads/:file`: the bytes of a photo from `<session cwd>/.rarog-uploads/` for the transcript thumbnail. The
   directory comes from the session, not the request, and the name must match the pattern of Rarog's own uploads; a
@@ -538,7 +560,7 @@ from the iPad go through the terminal (`Cmd+G` in the app opens lazygit).
 - `POST …/messages`, `…/interrupt`, `…/close`, `…/resume`, `…/restart` (newer Claude Code; with `{resend: {seq,
   id}}` for a prompt blocked by a hook), `…/focus` (`agent.focus`; the app does not call it), `…/seen`, `…/unseen`,
   `…/model` (`{model?, effort?, ultracode?}`), `…/mode` (`plan` ↔ `auto`), `…/permission`, `…/permissions/:permId`,
-  `…/answers/:qId`;
+  `…/dialog-key` (one key of the live dialog card), `…/answers/:qId`;
 - `POST …/companion/ask {question, clientRequestId}` → `{answer, found, prompt?}`: the voice agent asks Sonnet about
   the session's current engine conversation, chosen by the server, through one `claude -p` call
   (`server/src/companion/cli.ts`, the only place that starts print mode); 503 `companion-disabled` without
@@ -636,9 +658,9 @@ What these routes do beyond the contract:
 turn taken", by the person or by the voice agent; `seenBy` says when it was the voice agent:
 
 - `undefined`: the turn runs or the result waits. The manager resets the field on `turn-start`, `agent-working`,
-  `resumed` and `agent-blocked` (a list of EVENTS: `permission-resolved`, `question-resolved` and `driver-init` lead
-  to `running` too but start no turn; `agent-blocked` leads elsewhere but starts a turn, because someone moved the
-  agent at the desk). The internal memories reset with it: `herdrSeen`, `seenByHuman` and `seenBy`.
+  `resumed`, `agent-blocked` and `subagent-consent-pending` (a list of EVENTS: `permission-resolved`,
+  `question-resolved` and `driver-init` lead to `running` too but start no turn; `agent-blocked` leads elsewhere but
+  starts a turn, because someone moved the agent at the desk, and so does a subagent's pending consent card). The internal memories reset with it: `herdrSeen`, `seenByHuman` and `seenBy`.
 - `false`: herdr confirms a standing `done` badge; there is something to take, and ONLY this value allows
   `agent.focus` from `…/seen`.
 - `true`: taken: `POST …/seen` from the phone, the voice agent's pick-up (`POST …/seen` with `by`, which also sets
@@ -923,6 +945,8 @@ server restart, on a broken tailnet, with a client that does not send the beacon
   runs from `backgroundTasks[].run`, with a segment per phase (`phaseCounts`) and the current phase from
   `workflow-phase.ts` (the same rule as `ActivityText.currentPhase` in the app). `isBusy` (a decision, work, an open
   run) drives the silence clock; a background command does not hold it, because a dev server would spin forever.
+  A coordinator's thread with a merge state counts by it alone: `ready` as waiting, `merging` as working, `merged`
+  nowhere.
 - `live-activity-limits.ts`: plan limits from Claude Code status bar dumps every 60 s, no network; the usage panel
   reads the same dumps (`usage.ts`). Both go through `scanFreshestRateLimits` in `herdr/statusline.ts`. An idle
   session redraws its status bar without an API call, so the newest file is not the freshest one. The scan keeps,
@@ -939,6 +963,10 @@ server restart, on a broken tailnet, with a client that does not send the beacon
 - `stalled-wait.ts`: the stalled wait alarm (`subagent-long-wait.md`, "The alarm cycle"): one `stalled` push per wait
   of a subagent on its own command that crossed into `stuck`, with tries, sent through the sink next to the banner
   scheduler; it lives only with the APNs channel.
+- `ready-to-merge.ts`: one `ready-to-merge` push per checked commit of a thread that stays ready through the 3 s
+  window while nobody looks at Rarog; it sends through the APNs sink next to the scheduler, with the session's
+  collapse key, urgent, 600 s in APNs. `bootstrap/push.ts` hands it every `session-changed` of a thread with the
+  `checked` commit of its thread file; it lives only with the APNs channel.
 - `server/src/mac-stats.ts`: the Mac load sampler (CPU every 10 s, RAM every 30 s, disk every 60 s; used percentages,
   step 5), one per process, read by `GET /api/mac` and the Live Activity driver; it runs also without an APNs channel.
 - `live-activity.ts`: the Live Activity driver. It listens to the manager's global events and the limit poller,
@@ -988,11 +1016,13 @@ Classification goes by **event, not by state pair**, because a pair loses the ca
    decision" and "work stopped" classes do not know the rule. The manager counts `user` messages from turn end to
    turn end (`Session.turnInput`), including inputs that are not in the transcript, which the follower reports in a
    `turn-input` event. An incomplete tally (after a driver attach, a history chunk or a loss of transcript continuity,
-   `turn-input` with `lost: true`) is not passed on, so a normal `done` goes out. A turn after an artifact task
-   notification alone in which the agent called no tool is silent too (`artifacts.md`). The result of a plain turn
-   whose banner did not go out stays owed and goes out after the first turn with a quiet background, or without a
-   turn when the task list stops holding it (`quiet`); an interrupt from Rarog and `/clear` in the pane clear the
-   debt. Limits and known gaps: `background-tasks.md`, "Standby-only turn".
+   `turn-input` with `lost: true`) is not passed on, so a normal `done` goes out; the attach history of a pane just
+   adopted out of a turn starts the tally from zero instead. A turn after an artifact task
+   notification alone in which the agent called no tool is silent too (`artifacts.md`), and so is a turn with no
+   input in whose window the task list showed a subagent waking from standby (its work alone kept the pane busy).
+   The result of a plain turn whose banner did not go out stays owed and goes out after the first turn with a quiet
+   background, or without a turn when the task list stops holding it (`quiet`); an interrupt from Rarog and `/clear`
+   in the pane clear the debt. Limits and known gaps: `background-tasks.md`, "Standby-only turn".
 
 The scheduler does NOT need three things, because directly known presence makes them redundant: a condition "you
 were present at any time in the window" (the 40 s TTL IS that grace), an explicit cancel token (the scheduler holds at
@@ -1199,7 +1229,8 @@ background. Lifecycle rules live in the core (`RarogStore+LiveActivity`), and Ac
 - **Counter writes from the app:** after a decision in the app the Live Activity shows the new counter at once,
   without waiting for push delivery. The app computes counters and marker from the image of the global stream alone
   (`AppState.globalList`), not from the list on screen. The marker (`AppState.liveActivityAsOf`) is the newest
-  `stateSince` of the image, cut to a full second, minus 1 s, i.e. the server clock. ActivityKit skips a write older
+  `stateSince` of the image, or a coordinator thread's `merge.since`, cut to a full second, minus 1 s, i.e. the
+  server clock. ActivityKit skips a write older
   than the last push or write, so the Live Activity never goes behind the server. Known costs: an app write drops
   when the server sent a push in the transition second or the second before, and a write does not extend
   `staleDate`.
@@ -1285,13 +1316,25 @@ the start. Devices get card heads on the global stream and card text through rou
 - **Identity.** `turnId` hashes the engine conversation id and the identity of the entry that opened the turn;
   `version` also changes with late text of the same turn, the kind, the identity of a decision's dialog, the state
   and buttons of its consent channel card (`state`, `canAllow` and `unavailable`, which `permission-settled` changes
-  in place; `PendingDialogs.request`) and the moment the session entered a failure state. A dialog's identity is the
+  in place; `PendingDialogs.request`), the moment the session entered a failure state and the checked commit of a
+  Merge (below). A dialog's identity is the
   card id (`requestId`), else what the summary says of the card, else the recognised dialog of a pane dialog without
   a card and why it has no buttons; never the moment the session entered its state, which a server restart moves, and
   never the buttons, so a removal holds while they change. Both are opaque.
+- **Merge** (`docs/coordinator.md`, "Protocol contract"). A `result` card carries `merge: { name, coordinatorId,
+  checked }` when the session summary says the session is a thread that is `ready` with a live coordinator and the
+  tracker gets a full SHA for it from `InboxConfig.checkedOf` (the commit the coordinator's checks passed on); a
+  thread that is `merging` or `merged`, and any other card, has none. A summary event (`session-changed`, a snapshot)
+  whose `coordination` or checked commit differs from the last one makes the tracker read the card again, also while
+  the session state stays; nothing watches `checkedOf` itself, so a new checked commit needs such an event.
+  `checkedOf` answers from the thread files the coordination overlay holds in memory (`coordination/summary.ts`), and
+  a changed thread file sends `session-changed` for its thread session, so a new checked commit reaches the card.
 - **Removal** (`Inbox.remove`, `Inbox.restore`). A removal is stored in `inbox.json` ("Persistent state on disk"
-  below) under the turn for a `result`, the turn, the dialog kind and the dialog's identity for a `decision`, and the
-  turn and the state's start for a `failed` card. Late text of the same turn keeps the card hidden, and so does the next
+  below) under the turn for a `result` (and the checked commit when the card carries a Merge), the turn, the dialog
+  kind and the dialog's identity for a `decision`, and the turn and the state's start for a `failed` card. A report
+  removed before the checks passed therefore does not hide the Merge card of the same turn, a removed Merge card
+  does not hide the one of a newer checked commit, and a removed Merge card does not hide the plain card of that
+  turn once the thread is `merged`. Late text of the same turn keeps the card hidden, and so does the next
   turn while it runs; when that turn ends with a result, its card comes and the removals of the older turns are
   dropped. Removing a `result` card of a `waiting-input` session receives the result like `POST
   …/seen` (`markSeen`, with the herdr focus on the Mac); removing a `decision` or `failed` card only hides it. A
@@ -1310,7 +1353,9 @@ the start. Devices get card heads on the global stream and card text through rou
 
 1. **There is NO session registry.** At start a `sessions.json` file of an install that had one is renamed to
    `sessions.json.bak` with one log line: a list of ghost cards with their last known state would be worse than none.
-   The truth about sessions: `agent.list` + a resync every 30 s.
+   The truth about sessions: `agent.list` + a resync every 30 s. A composition event (`pane_created`, `pane_closed`,
+   `pane_exited`, `pane_moved`, `pane_agent_detected`, `tab_closed`, `workspace_closed`) brings the resync forward to
+   0.5 s; closing a workspace sends no `pane_closed` for its panes (herdr 0.9.5).
 2. **State machine** (`sessions/state-machine.ts`): ONLY `transition()` computes the state: `starting · running ·
    waiting-input · waiting-permission · waiting-question · limit-reached · error · interrupted · done · resumable`.
    Nothing else assigns `state` by hand (the one exception: demo seeds).
@@ -1354,10 +1399,17 @@ the start. Devices get card heads on the global stream and card text through rou
      `state: queued` carries the message TEXT until its first paste, `state: pasted` no text; an entry leaves the file
      when its outcome is known. Read at start (`dialogs.md`, "Sending while a turn runs"); a corrupt file is moved to
      `prompt-queue.json.bad`. Created at the first message that waits in the queue.
+   - `coordinators.json`: the coordinators of projects (`server/src/coordination/registry.ts`), `{format: 1,
+     coordinators: [{project, conversation, since}]}`: the main checkout of a project, the conversation a Launch with
+     the coordinator switch started there and when; ZERO content, `0o600` in a `0o700` directory, tmp+rename, at
+     most 200 entries and 1 MiB (the oldest Launch goes first). Read once at start; a missing file is no coordinator,
+     a broken one gives one log line and an empty registry, which the next Launch replaces. Which live session holds
+     the role lives in memory only.
    - `inbox.json`: the removed Inbox cards (`server/src/inbox/removals.ts`, "Inbox cards" above), `{format: 1, removed:
-     [{sessionId, turnId, card, dialog?, dialogId?, since?, seen?}]}`: the session id, the opaque turn id, the card
-     kind, the dialog kind and the opaque digest of the dialog's identity of a `decision` card, the state's start of a
-     `failed` card and whether the removal received the result; ZERO content, `0o600`, tmp+rename. The entries of an
+     [{sessionId, turnId, card, dialog?, dialogId?, since?, checked?, seen?}]}`: the session id, the opaque turn id,
+     the card kind, the dialog kind and the opaque digest of the dialog's identity of a `decision` card, the state's
+     start of a `failed` card, the checked commit of a Merge card (an entry whose value is not a full SHA is skipped)
+     and whether the removal received the result; ZERO content, `0o600`, tmp+rename. The entries of an
      open session's older turns go when a read in `waiting-input` shows a newer turn; entries of closed or vanished
      sessions are capped at 500, the oldest go first. A broken file, or one over 1 MB, reads as an empty store; a file
      of another format (or without one) too, with one log line, and the first write replaces it. Created at the first
@@ -1524,7 +1576,8 @@ the server). The launchd plist carries no environment. The host is not configura
 Three kinds of variables matter for the architecture: killswitches that switch a capability off (`RAROG_HERDR_SEND`,
 `RAROG_HERDR_LAUNCH`, `RAROG_TERM`, `RAROG_PUSH`, `RAROG_NOTES`; the runbook in `security-model.md` counts them),
 preferences that change behavior without removing power (for example `RAROG_HERDR_TAB_LABELS`,
-`RAROG_GIT_FILE_DETAILS`, and `RAROG_CODEX_STATUS`, whose `0` makes `codex` panes not exist for Rarog), and secrets
+`RAROG_GIT_FILE_DETAILS`, and `RAROG_CODEX_STATUS` and `RAROG_AGY_STATUS`, whose `0` makes `codex` or `agy` panes
+not exist for Rarog), and secrets
 (`SONIOX_API_KEY`, `OPENAI_API_KEY`, the APNs key entries, `RAROG_IROH_KEY`). `RAROG_HERDR_LAUNCH` and `RAROG_TERM` are
 OFF by default (an install turns them on in `env`); the other three killswitches are on. The flood guard
 `RAROG_MAX_PANES` caps Rarog's live panes at 30 by default.

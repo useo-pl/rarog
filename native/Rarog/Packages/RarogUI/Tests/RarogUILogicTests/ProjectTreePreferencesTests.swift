@@ -67,6 +67,63 @@ struct ProjectTreePreferencesTests {
     #expect(RarogNavigation(prefs: prefs).pinnedProjects.cwds.isEmpty)
   }
 
+  @Test("a new coordinator stands collapsed; a toggle is saved and a new navigation on the same preferences keeps it")
+  func coordinatorToggleSurvivesRestart() {
+    let prefs = MemoryPreferences()
+    let navigation = RarogNavigation(prefs: prefs)
+    let state = coordinatorState(coordinator: "C")
+    #expect(rowIds(state, navigation) == ["C"], "a new coordinator folds its threads")
+    let expanded = navigation.setCoordinatorExpanded(willow + "/", expanded: true)
+    let repeated = navigation.setCoordinatorExpanded(willow, expanded: true)
+    #expect(expanded && !repeated)
+    #expect(rowIds(state, navigation) == ["C", "T"])
+
+    let restarted = RarogNavigation(prefs: prefs)
+    #expect(rowIds(state, restarted) == ["C", "T"])
+    let collapsed = restarted.setCoordinatorExpanded(willow, expanded: false)
+    #expect(collapsed)
+    #expect(rowIds(state, RarogNavigation(prefs: prefs)) == ["C"])
+  }
+
+  @Test("a new coordinator of the same project takes the state the project had")
+  func newCoordinatorInheritsState() {
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.setCoordinatorExpanded(willow, expanded: true)
+    #expect(rowIds(coordinatorState(coordinator: "C2"), navigation) == ["C2", "T"])
+  }
+
+  @Test("the expanded coordinators are paths of one server: a new server space drops them")
+  func expandedCoordinatorsServerScoped() {
+    #expect(NavigationPreferences.serverScoped.contains(NavigationPreferences.expandedCoordinators))
+  }
+
+  @Test("a damaged record of expanded coordinators: every coordinator collapsed")
+  func brokenCoordinatorPreferences() {
+    let prefs = MemoryPreferences()
+    prefs.set(Data("not json".utf8), forKey: NavigationPreferences.expandedCoordinators)
+    #expect(RarogNavigation(prefs: prefs).expandedCoordinators.cwds.isEmpty)
+  }
+
+  /// willow: coordinator `coordinator` (idle) and its running thread T.
+  private func coordinatorState(coordinator: String) -> AppState {
+    var state = AppState(clientBuild: 1)
+    let sessions = [
+      Sample.session(
+        id: coordinator, state: "waiting-input",
+        extra: #""seen":true,"coordination":{"role":"coordinator","threads":1}"#, createdAgo: 900),
+      Sample.session(
+        id: "T", state: "running",
+        extra: #""coordination":{"role":"thread","name":"Fix","coordinatorId":"\#(coordinator)"}"#, createdAgo: 600),
+    ]
+    for session in sessions { state.sessions[session.id] = session }
+    state.sessionsLoaded = true
+    return state
+  }
+
+  private func rowIds(_ state: AppState, _ navigation: RarogNavigation) -> [String] {
+    navigation.treeRows(state, openCwd: nil, jumpCwd: nil).compactMap(\.sessionId)
+  }
+
   @Test("uszkodzony wpis preferencji: wszystkie projekty rozwinięte")
   func brokenPreferences() {
     let prefs = MemoryPreferences()

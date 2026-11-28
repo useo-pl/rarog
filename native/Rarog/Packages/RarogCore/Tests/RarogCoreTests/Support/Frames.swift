@@ -27,6 +27,22 @@ enum Frames {
       """#
   }
 
+  /// A session in the linked worktree `/Users/demo/<project>/.claude/worktrees/<worktree>`: the server derives `title`
+  /// from `cwd` (the worktree's basename) and sends the main checkout `/Users/demo/<project>` as `projectRoot`;
+  /// `root: false` is an older server without the field.
+  static func worktreeSummary(
+    _ id: String, project: String, worktree: String, root: Bool = true, state: String = "running",
+    createdAt: String = "2026-10-03T08:00:00.000Z", lastActivityAt: String = "2026-10-03T08:00:00.000Z",
+    stateSince: String = "2026-10-03T08:00:00.000Z", extra: String = ""
+  ) -> String {
+    let rootField = root ? #","projectRoot":"/Users/demo/\#(project)""# : ""
+    return #"""
+      {"id":"\#(id)","cwd":"/Users/demo/\#(project)/.claude/worktrees/\#(worktree)","title":"\#(worktree)",
+      "state":"\#(state)","stateSince":"\#(stateSince)","createdAt":"\#(createdAt)",
+      "lastActivityAt":"\#(lastActivityAt)"\#(rootField)\#(extra)}
+      """#
+  }
+
   static func snapshot(_ summaries: [String], extra: String = "") throws -> ServerEvent {
     try decode(#"{"type":"sessions-snapshot","sessions":[\#(summaries.joined(separator: ","))]\#(extra)}"#)
   }

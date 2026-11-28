@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 // Device history of visited sessions: order, ceiling, the read for the
-// switcher window and the stored form.
+// search window and the stored form.
 
 @Suite("session history: visits, ceiling, recent sessions, storage")
 struct SessionHistoryTests {

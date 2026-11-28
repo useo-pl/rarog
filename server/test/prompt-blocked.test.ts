@@ -376,3 +376,29 @@ describe('prompt zablokowany przez hook — manager', () => {
     expect(state(r)).toBe('waiting-input');
   });
 });
+
+describe('a message from another session leaves a blocked send alone', () => {
+  const peer: DriverEvent = { type: 'message', role: 'user', blocks: text('merge done'), notFromOwner: true };
+
+  it('the resend button stays on the card when a peer bubble lands after the block', async () => {
+    const r = await open();
+    await send(r, 'go on');
+    r.driver.push(blockedEvent('go on'));
+    await flush();
+    expect(r.manager.get(r.id)?.promptBlocked).toBeDefined();
+
+    r.driver.push(peer);
+    await flush();
+    expect(flat(messages(r).at(-1) as TranscriptMessage)).toBe('merge done');
+    expect(r.manager.get(r.id)?.promptBlocked).toBeDefined();
+  });
+
+  it('a peer bubble between the send and its block keeps the send marker: the block still ends "working"', async () => {
+    const r = await open();
+    await send(r, 'go on');
+    r.driver.push(peer);
+    r.driver.push(blockedEvent('go on'));
+    await flush();
+    expect(state(r)).toBe('waiting-input');
+  });
+});

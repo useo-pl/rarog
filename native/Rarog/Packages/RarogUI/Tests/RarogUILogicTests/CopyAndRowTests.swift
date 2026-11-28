@@ -229,18 +229,51 @@ struct SessionRowTests {
     }
   }
 
-  @Test("The reader hears the long wait on the row, in the list and in the session switcher", arguments: [true, false])
-  func longWaitSpoken(withProject: Bool) {
-    var state = AppState(clientBuild: 1)
-    for wait in ["short", "long"] {
-      let agent = #""seen":true,"backgroundTasks":[{"id":"a","kind":"agent","waitingSince":"2026-10-03T08:00:00.000Z","#
-        + #""ownTasks":[{"id":"a-c","command":"sleep 9999"}],"ownCommandWait":"\#(wait)"}]"#
-      state.sessions[wait] = Sample.session(id: wait, title: wait, label: nil, state: "waiting-input", extra: agent)
+  /// Catches a long wait that colours the dot, an hourglass in another colour than the Background section's, a reader
+  /// sentence without the long wait or without "waiting:", and an hourglass on a row whose subagent woke up.
+  @Test("stage line hourglass: green at short, orange from long and at stuck, none after the subagent woke up",
+        arguments: [true, false])
+  func stageHourglass(seen: Bool) throws {
+    func row(_ agent: String) -> SessionRowModel {
+      let extra = (seen ? #""seen":true,"# : "") + #""backgroundTasks":[\#(agent)]"#
+      return SessionRowModel(Sample.session(state: "waiting-input", extra: extra), ordinal: nil)
     }
-    let rows = Dictionary(uniqueKeysWithValues: state.sessionRows.map { ($0.id, $0) })
-    let word = UICopy.toneSpoken(.backgroundWaitLong)
-    #expect(rows["long"]?.spoken(now: Sample.now, withProject: withProject).contains(word) == true)
-    #expect(rows["short"]?.spoken(now: Sample.now, withProject: withProject).contains(word) == false)
+    func waiting(_ stage: String) -> String {
+      #"{"id":"a","kind":"agent","description":"Coverage","waitingSince":"2026-10-03T08:00:00.000Z","#
+        + #""ownTasks":[{"id":"a-c","command":"sleep 9999"}],"ownCommandWait":"\#(stage)"}"#
+    }
+    let line = "czeka: subagent · Coverage"
+    let long = UICopy.hourglassLongSpoken
+    // The Background section's hourglass of a waiting subagent and its warning colour.
+    let green = BackgroundTaskMark.make(working: false, frozen: false).tone
+
+    let short = row(waiting("short"))
+    #expect(short.hourglass?.tone == green && short.hourglass?.spoken == nil)
+    #expect(short.stage == "subagent · Coverage", "the word waiting: gives way to the hourglass")
+    #expect(short.status.tone == (seen ? .backgroundWait : .unread))
+    #expect(short.spoken(now: Sample.now).contains(line) && !short.spoken(now: Sample.now).contains(long))
+
+    let longRow = row(waiting("long"))
+    #expect(longRow.hourglass?.tone == BackgroundWaitWarning.tone && longRow.hourglass?.spoken == long)
+    #expect(longRow.status == short.status, "the dot and the word stay those of the wait below 30 minutes")
+    #expect(longRow.stage == short.stage)
+    let parts = longRow.spoken(now: Sample.now).components(separatedBy: ", ")
+    let word = try #require(parts.firstIndex(of: longRow.status.text))
+    #expect(parts.firstIndex(of: long) == word + 1, "the long wait follows the status word")
+    #expect(parts.contains(line))
+    // The session search opens the sentence with the name and the project; the reader hears the same long wait there.
+    let search = longRow.spoken(now: Sample.now, opening: ["name", "project"]).components(separatedBy: ", ")
+    let searchWord = try #require(search.firstIndex(of: longRow.status.text))
+    #expect(search.firstIndex(of: long) == searchWord + 1 && search.contains(line))
+
+    let stuck = row(waiting("stuck"))
+    #expect(stuck.hourglass?.tone == BackgroundWaitWarning.tone && stuck.hourglass?.spoken == nil)
+    #expect(stuck.status.text == UICopy.stuckOnCommand && stuck.status.tone == .waiting)
+    #expect(stuck.spoken(now: Sample.now).contains(line) && !stuck.spoken(now: Sample.now).contains(long))
+
+    let woken = row(#"{"id":"a","kind":"agent","description":"Coverage"}"#)
+    #expect(woken.hourglass == nil && woken.stage == "w tle: subagent · Coverage")
+    #expect(!woken.spoken(now: Sample.now).contains("czeka:"))
   }
 
   @Test("Codex: sam stan z metką, tytuł z sufiksem #n przy duplikacie")
@@ -254,8 +287,77 @@ struct SessionRowTests {
     #expect(rows["a"]?.title == "willow · to samo #1")
     #expect(rows["b"]?.title == "willow · to samo #2")
     #expect(rows["b"]?.project == "willow" && rows["b"]?.titleTail == " · to samo #2")
-    #expect(rows["c"]?.isCodex == true && rows["c"]?.title == "inne" && rows["c"]?.titleTail == "")
+    #expect(rows["c"]?.engineLabel?.tag == "codex" && rows["c"]?.title == "inne" && rows["c"]?.titleTail == "")
     #expect(rows["c"]?.spoken(now: Sample.now).contains("Codex") == true)
+  }
+
+  @Test("state-only rows carry their engine's tag; VoiceOver hears the product name; Claude has neither")
+  func engineLabels() {
+    var state = AppState(clientBuild: 1)
+    state.sessions["c"] = Sample.session(id: "c", title: "atlas", label: nil, state: "running", extra: #""engine":"codex""#)
+    state.sessions["g"] = Sample.session(id: "g", title: "atlas", label: nil, state: "running", extra: #""engine":"agy""#)
+    state.sessions["k"] = Sample.session(id: "k", title: "atlas", label: nil, state: "running")
+    let rows = Dictionary(uniqueKeysWithValues: state.sessionRows.map { ($0.id, $0) })
+    let agy = rows["g"]?.spoken(now: Sample.now) ?? ""
+    #expect(rows["g"]?.engineLabel?.tag == "agy" && rows["k"]?.engineLabel == nil)
+    #expect(agy.contains("Antigravity CLI") && !agy.contains("Codex"), "\(agy)")
+    #expect(rows["k"]?.spoken(now: Sample.now).contains("Antigravity CLI") == false)
+  }
+
+  /// A session whose agent's question waits for the owner, after `silence` seconds of quiet.
+  private func ownerTurn(_ extra: String, silence: TimeInterval) -> SessionSummary {
+    Sample.session(state: "waiting-input", extra: #""ownerTurn":true"# + extra, activityAgo: silence)
+  }
+
+  /// Catches the marker missing from the list row's line, landing after the status word, or merged into the status
+  /// word the tabs, the session search, the Inbox and the detail read.
+  @Test("owner's turn: the status line opens with the marker; the status word stays without it")
+  func ownerTurnLine() {
+    let idle = SessionRowModel(ownerTurn(#","seen":true"#, silence: 1500), ordinal: nil)
+    #expect(idle.ownerTurn && idle.quiet, "a quiet row keeps the marker")
+    #expect(idle.statusLine(now: Sample.now) == .init(mark: "Do Ciebie", rest: " · bezczynna · 25\u{00A0}min"))
+    #expect(idle.statusLine(now: Sample.now).text == "Do Ciebie · bezczynna · 25\u{00A0}min")
+    let unread = SessionRowModel(ownerTurn("", silence: 180), ordinal: nil)
+    #expect(unread.statusLine(now: Sample.now).text == "Do Ciebie · gotowe · 3\u{00A0}min")
+    #expect(!unread.quiet)
+    // The tabs, the session search, the Inbox and the detail read the status word: no marker there.
+    let plain = Sample.session(state: "waiting-input", extra: #""seen":true"#, activityAgo: 1500)
+    #expect(idle.status == RowStatus(plain))
+    let bare = SessionRowModel(plain, ordinal: nil)
+    #expect(!bare.ownerTurn && bare.statusLine(now: Sample.now) == .init(mark: nil, rest: "bezczynna · 25\u{00A0}min"))
+  }
+
+  /// Catches a marker over data that may be out of date: the question may have been answered at the desk.
+  @Test("owner's turn on a frozen row (stale session, list from the cache): no marker, also for VoiceOver")
+  func ownerTurnFrozen() {
+    let session = ownerTurn(#","seen":true"#, silence: 1500)
+    #expect(SessionRowModel(session, ordinal: nil).ownerTurn, "the same session with live data has the marker")
+    let cached = SessionRowModel(session, ordinal: nil, listStale: true)
+    let stale = SessionRowModel(ownerTurn(#","seen":true,"stale":true"#, silence: 1500), ordinal: nil)
+    for row in [cached, stale] {
+      #expect(row.frozen && !row.ownerTurn)
+      #expect(row.statusLine(now: Sample.now).mark == nil)
+      #expect(!row.spoken(now: Sample.now, marksOwnerTurn: true).contains("Do Ciebie"))
+    }
+  }
+
+  /// Catches the marker missing from the list row's sentence or standing elsewhere than before the status word, and
+  /// leaking into the sentences of the session search (`opening`) and the Inbox card, which show no marker.
+  @Test("owner's turn for VoiceOver: before the status word in the list row only")
+  func ownerTurnSpoken() throws {
+    let row = SessionRowModel(ownerTurn(#","seen":true"#, silence: 1500), ordinal: nil)
+    let parts = row.spoken(now: Sample.now, marksOwnerTurn: true).components(separatedBy: ", ")
+    let word = try #require(parts.firstIndex(of: row.status.text))
+    #expect(word > 0 && parts[word - 1] == "Do Ciebie", "\(parts)")
+    #expect(!row.spoken(now: Sample.now).contains("Do Ciebie"), "the Inbox card's sentence")
+    #expect(!row.spoken(now: Sample.now, opening: ["name", "willow"]).contains("Do Ciebie"), "the search's sentence")
+  }
+
+  @Test("owner's turn in English: \"your turn · idle · 25m\"")
+  func ownerTurnEnglish() {
+    let line = [L("list.ownerTurn", language: .en), L("list.idleSeen", language: .en),
+                L("format.short.minutes", language: .en, 25)]
+    #expect(line.joined(separator: L("app.list.dot", language: .en)) == "your turn · idle · 25m")
   }
 }
 

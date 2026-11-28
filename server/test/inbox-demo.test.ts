@@ -57,8 +57,15 @@ async function start(now: number): Promise<{ manager: Manager; parts: InboxAssem
 
 const cardOf = (parts: InboxAssembly, id: string): InboxCard | null => parts.inbox.card(id);
 
-/** The seeds of the English set with a card: two permission cards and a session that hit the limit. */
-const WITH_CARDS = ['demo-fleet-ops', 'demo-map-view', 'demo-willow'];
+/**
+ * The seeds of the English set with a card: two permission cards and a session that hit the limit; in the coordinator
+ * scene a permission card, a failed thread, and results of the coordinator and two finished threads (one ready to
+ * merge). The running and the merged thread have none.
+ */
+const WITH_CARDS = [
+  'demo-atlas-coordinator', 'demo-atlas-fix-checkout', 'demo-atlas-invoice-export', 'demo-atlas-rate-limits',
+  'demo-atlas-release-notes', 'demo-fleet-ops', 'demo-map-view', 'demo-willow',
+];
 
 describe('Inbox in the demo', () => {
   it('cards come from the demo content: decisions with the seed request id, a failure; closed and running none', async () => {
@@ -75,10 +82,29 @@ describe('Inbox in the demo', () => {
     // The seed's turn ends with a tool call, so the card shows the last text before it.
     expect(willow?.text.startsWith('I am changing the order so the write finishes before the notification:')).toBe(true);
     expect(cardOf(parts, 'demo-map-view')).toMatchObject({ kind: 'failed', state: 'limit-reached' });
+    expect(cardOf(parts, 'demo-atlas-rate-limits')).toMatchObject({
+      kind: 'decision', dialog: { kind: 'permission', requestId: 'demo-perm-rate-limits' },
+    });
+    expect(cardOf(parts, 'demo-atlas-invoice-export')).toMatchObject({ kind: 'failed', state: 'error' });
+    for (const id of ['demo-atlas-coordinator', 'demo-atlas-fix-checkout', 'demo-atlas-release-notes']) {
+      expect(cardOf(parts, id), id).toMatchObject({ kind: 'result', state: 'waiting-input' });
+    }
     for (const session of manager.list().filter((s) => !WITH_CARDS.includes(s.id))) {
       expect(cardOf(parts, session.id), `${session.id} (${session.state})`).toBeNull();
     }
     expect(parts.heads.heads().map((head) => head.sessionId).sort()).toEqual(WITH_CARDS);
+  });
+
+  it('the result card of the thread ready to merge carries the Merge, in the card and its head; other results none', async () => {
+    const { parts } = await start(Date.parse('2026-11-20T10:00:00.000Z'));
+    await waitFor(() => WITH_CARDS.every((id) => cardOf(parts, id) !== null), 'demo cards');
+    const merge = cardOf(parts, 'demo-atlas-fix-checkout')?.merge;
+    expect(merge).toMatchObject({ name: 'Fix checkout', coordinatorId: 'demo-atlas-coordinator' });
+    expect(merge?.checked).toMatch(/^[0-9a-f]{40}$/u);
+    expect(parts.heads.heads().find((head) => head.sessionId === 'demo-atlas-fix-checkout')?.merge).toEqual(merge);
+    for (const id of ['demo-atlas-coordinator', 'demo-atlas-release-notes']) {
+      expect(cardOf(parts, id)?.merge, id).toBeUndefined();
+    }
   });
 
   it('a removal lands in `inbox.json` of the demo data directory and does not survive a demo restart', async () => {

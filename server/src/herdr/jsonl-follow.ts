@@ -273,6 +273,11 @@ export type FollowEvent =
        * i zdejmuje pole przed managerem; `''` się nie zdarza — bez nazwy pola nie ma.
        */
       commandOutput?: string;
+      /**
+       * A message from another session shown as a prompt bubble (`ImportedMessage.peer`): nobody typed it into this
+       * pane's field. The driver drops the mark before the manager.
+       */
+      peer?: true;
     }
   | ({ type: 'activity' } & Activity)
   /**
@@ -597,6 +602,14 @@ export interface JsonlFollowOptions {
    * wpis blokady pomijany jak przed rozpoznaniem: ani zdarzenia, ani notki.
    */
   promptBlock?: boolean;
+  /**
+   * Whether a message from another session is a prompt bubble (`ImportLineOptions.crossSessionPrompts`) in the
+   * conversation followed now, asked at every line and at the history read, because the session can become a
+   * coordinator's thread while followed. Absent = never.
+   */
+  crossSessionPrompts?: (agentSessionId: string) => boolean;
+  /** Every entry of the live tail, parsed, in file order, with the conversation it belongs to. Absent = none. */
+  onEntry?: (agentSessionId: string, entry: unknown) => void;
 }
 
 /**
@@ -812,6 +825,8 @@ class Follower implements JsonlFollower {
   readonly #tasksScan: TasksScanOptions & { logBytes: number };
   /** Rozpoznanie promptu zablokowanego przez hook (`JsonlFollowOptions.promptBlock`). */
   readonly #promptBlock: boolean;
+  readonly #crossSessionPromptsOf: (agentSessionId: string) => boolean;
+  readonly #onEntry: ((agentSessionId: string, entry: unknown) => void) | undefined;
 
   /** Identyfikator sesji silnika; `null` = nie przeszedł wzorca, transkryptu nie będzie. */
   #agentSessionId: string | null = null;
@@ -1030,6 +1045,8 @@ class Follower implements JsonlFollower {
     this.#tasksScan = { ...opts.tasksScan, logBytes: opts.tasksScan?.logBytes ?? TASKS_SCAN_LOG_BYTES };
     this.#usage = createUsageTracker(this.#knownContextLimit);
     this.#promptBlock = opts.promptBlock !== false;
+    this.#crossSessionPromptsOf = opts.crossSessionPrompts ?? ((): boolean => false);
+    this.#onEntry = opts.onEntry;
 
     // Unknown until a history read replaces the tracker; a read that fails before that must not answer "empty".
     this.#cliQueue.lose();
@@ -1521,6 +1538,7 @@ class Follower implements JsonlFollower {
     return readHistoryTail((p, start, length) => this.#io.readRange(p, start, length), path, size, {
       firstWindow: this.#historyBytes, maxBytes: this.#historyMaxBytes, limit: this.#historyMessages,
       promptBlock: this.#promptBlock, stale: () => this.#stale(gen),
+      ...(this.#crossSessionPrompts() ? { crossSessionPrompts: true } : {}),
     });
   }
 
@@ -2128,16 +2146,24 @@ class Follower implements JsonlFollower {
     for (const line of combined.slice(0, cut).split('\n')) this.#handleLine(line);
   }
 
+  #crossSessionPrompts(): boolean {
+    return this.#agentSessionId !== null && this.#crossSessionPromptsOf(this.#agentSessionId);
+  }
+
   #handleLine(line: string): void {
     // Dwa niezależne przebiegi po tej samej linii: `#noteRaw` bierze to, czego parser treści
     // nie zwraca (surowy `input`, `id`, `usage`, tryb), a `parseImportLine` — treść.
     const raw = parseJsonlEntry(line);
+    if (raw !== null && this.#agentSessionId !== null) this.#onEntry?.(this.#agentSessionId, raw);
     const openBefore = this.#pending.open;
     this.#noteRaw(raw);
     // The end of the call on the row (live tail only): the row moves to a call still open, or to `thinking`.
     const ended = toolEndActivity(raw, openBefore, this.#pending.open);
     if (ended !== null) this.#push({ type: 'activity', ...ended });
-    const entry = parseImportLine(line, this.#promptBlock ? {} : { promptBlock: false });
+    const entry = parseImportLine(line, {
+      ...(this.#promptBlock ? {} : { promptBlock: false }),
+      ...(this.#crossSessionPrompts() ? { crossSessionPrompts: true } : {}),
+    });
     // The call entry that repeats the plain "/compact" entry before it gives nothing, as in the history.
     if (entry !== null && this.#fileEcho.repeats(entry.fileEcho, entry.message !== null)) return;
     // `system` (w tym `compact_boundary`), `attachment` (poza promptem człowieka wchłoniętym w turę),
@@ -2169,6 +2195,11 @@ class Follower implements JsonlFollower {
       // Notka harnessu nie jest promptem Raroga: echa nie gasi i z nim się nie paruje.
       if (message.notice !== undefined) {
         this.#push({ type: 'message', role: 'user', blocks: message.blocks, notice: message.notice });
+        return;
+      }
+      // A message from another session is not a send from Rarog either, even with the same text.
+      if (message.peer === true) {
+        this.#push({ type: 'message', role: 'user', blocks: message.blocks, peer: true });
         return;
       }
       // Echo własnego promptu gasimy TU, a nie w managerze (patrz nagłówek pliku). Wiadomości
@@ -2221,6 +2252,7 @@ class Follower implements JsonlFollower {
    * Wywołanie komendy zapamiętuje swoją nazwę, a wynik dostaje `commandOutput` z nazwą z wpisu albo
    * z ostatniego wywołania — driver kończy po nim komendę lokalną wysłaną z Raroga. Wołane dla
    * KAŻDEJ wiadomości w kolejności pliku (historia i tail), także dla wywołania zgaszonego echem.
+   * The mark of a message from another session goes on to the driver (`FollowMessage.peer`).
    */
   #followMessage(message: ImportedMessage): FollowMessage {
     const { command, ...rest } = message;

@@ -101,11 +101,11 @@ final class CloseArmUITests: XCTestCase {
     XCTAssertLessThanOrEqual(target.minX - label.maxX, 2, "the “×” right after the divider")
 
     current.tap()
-    let window = element(app, "switcher.window")
+    let window = element(app, "search.window")
     XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the label opens the window of the project's tabs")
     XCTAssertFalse(close.label.hasPrefix("Na pewno?"), "the label's tap arms nothing (\(close.label))")
     XCTAssertFalse(element(app, "tabs.closeArmed").exists, "no arming card")
-    element(app, "switcher.row.\(createdId.dropFirst("tab.".count))").tap()
+    element(app, "search.row.\(createdId.dropFirst("tab.".count))").tap()
     XCTAssertTrue(window.waitForDisappearance(timeout: 5), "picking the current row closes the window")
 
     close.tap()

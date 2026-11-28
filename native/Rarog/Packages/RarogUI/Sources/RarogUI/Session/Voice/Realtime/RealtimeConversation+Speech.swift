@@ -14,8 +14,7 @@ import Foundation
 //   synthesis (`SonioxSpeech.Event.finished`) and its playback (the queue drained after the synthesis). The phase
 //   "speaking" lasts while an item that has played audio is not over, so a `drained` before the end of the synthesis
 //   ends neither the item nor the phase.
-// - Items speak in the order of their first text, one Soniox stream at a time (`SonioxSpeech`, rule 1). A tool's
-//   reading is a stream of its own in the same queue (`RealtimeConversation+Reading.swift`).
+// - Items speak in the order of their first text, one Soniox stream at a time (`SonioxSpeech`, rule 1).
 // - A Soniox failure during the conversation ends it with its reason, without a retry. A key near its expiry is
 //   renewed through the same provider (`keyNeeded`); no key then ends the conversation too. One exception: an error
 //   that ends one stream (`SonioxSpeech.Failure.endsStreamOnly`: the stream limit, a request timeout) ends that item's
@@ -113,17 +112,15 @@ extension RealtimeConversation {
     var limited: Set<String> = []
   }
 
-  /// An item or a reading that played audio has not ended: the conversation speaks.
-  var speechSpeaking: Bool { tts.items.values.contains { $0.hadAudio } || readingSpeaking }
+  /// An item that played audio has not ended: the conversation speaks.
+  var speechSpeaking: Bool { tts.items.values.contains { $0.hadAudio } }
   /// An item waits for its synthesis or playback, or a response waits for the fixes.
   var speechWaiting: Bool { !tts.items.isEmpty || tts.orderHeld }
 
-  /// The total for the end line. An item or a tool's reading whose synthesis did not end makes it a floor.
+  /// The total for the end line. An item whose synthesis did not end makes it a floor.
   var speechTotal: SpeechCount {
     var total = tts.total
-    let itemCut = tts.items.values.contains { !$0.synthesized }
-    let readingCut = readings.active.values.contains { !$0.synthesized }
-    if itemCut || readingCut { total.cut = true }
+    if tts.items.values.contains(where: { !$0.synthesized }) { total.cut = true }
     return total
   }
 
@@ -171,15 +168,9 @@ extension RealtimeConversation {
     updatePhase()
   }
 
-  /// Characters of an item or a reading went out to Soniox: they count for the price.
+  /// Characters of an item went out to Soniox: they count for the price.
   private func speechSent(_ characters: Int, item: String) {
-    guard let response = tts.items[item]?.response else {
-      guard readings.active[item] != nil else { return }
-      tts.total.characters += characters
-      // A reading's whole text goes out with its start frame: its stream started.
-      readingStreamStarted(item)
-      return
-    }
+    guard let response = tts.items[item]?.response else { return }
     tts.counts[response, default: SpeechCount()].characters += characters
     tts.total.characters += characters
   }
@@ -211,7 +202,6 @@ extension RealtimeConversation {
   // MARK: - Soniox events
 
   private func speechEvent(_ event: SonioxSpeech.Event, generation: Int) {
-    if readingEvent(event) { return }
     switch event {
     case let .audio(item, pcm): speechAudio(pcm, item: item)
     case let .characters(item, characters): tts.items[item]?.spoken.append(characters)

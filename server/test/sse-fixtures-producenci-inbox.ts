@@ -91,7 +91,9 @@ function cardOf(session: SessionSummary, shown: ShownTurn, requestId?: string): 
 /**
  * Inbox heads on a stream opened with `inbox=1`: `inbox-heads` with a result, a permission decision and a failure,
  * then `inbox-head` for a question decision and for a result whose turn moved on, and `inbox-removed` for a card
- * removed on a device. A second stream on a server with no published card gives the empty `inbox-heads`.
+ * removed on a device. A second stream on a server with no published card gives the empty `inbox-heads`. Last, the
+ * result card of a coordinator's thread that is ready to merge carries its Merge, as one head and in a fresh list; the
+ * Merge is fixed here, as the summaries are.
  */
 export async function produceInbox(out: Produced, dataDir: string): Promise<void> {
   const manager = await createManager({ demo: false, dataDir, gitStatus: null, gitWatcher: null });
@@ -144,6 +146,21 @@ export async function produceInbox(out: Produced, dataDir: string): Promise<void
     const bare = new InboxSink();
     empty.openGlobal(bare, undefined, undefined, true);
     out.set('inbox-heads.empty.json', bare.last('inbox-heads'));
+
+    const merge = { name: 'Fix checkout', coordinatorId: 'herdr-w3-p4', checked: '4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b' };
+    const thread = summary('herdr-w3-p5', 'waiting-input', '2026-10-03T08:24:00.000Z', {
+      projectRoot: `${ROOT}/atlas`,
+      coordination: {
+        role: 'thread', name: merge.name, coordinatorId: merge.coordinatorId,
+        merge: { state: 'ready', commits: 3, files: 6, since: '2026-10-03T08:24:00.000Z' },
+      },
+    });
+    const ready = turn('uE1y6hQv9aTl4qGd7oMx0j', 'Checks passed on the branch.', '2026-10-03T08:23:55.000Z');
+    source.set({ ...cardOf(thread, ready), merge }, thread.id);
+    out.set('inbox-head.merge.json', stream.last('inbox-head'));
+    const merging = new InboxSink();
+    hub.openGlobal(merging, undefined, undefined, true);
+    out.set('inbox-heads.merge.json', merging.last('inbox-heads'));
   } finally {
     hub.closeAll();
     empty.closeAll();

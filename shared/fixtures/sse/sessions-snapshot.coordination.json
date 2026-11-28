@@ -1,0 +1,117 @@
+{
+  "type": "sessions-snapshot",
+  "sessions": [
+    {
+      "id": "herdr-w3-p4",
+      "cwd": "/Users/demo/Projects/atlas",
+      "title": "atlas",
+      "state": "running",
+      "stateSince": "2026-10-03T09:00:00.000Z",
+      "createdAt": "2026-10-03T08:00:00.000Z",
+      "lastActivityAt": "2026-10-03T09:00:00.000Z",
+      "label": "coordinator",
+      "coordination": {
+        "role": "coordinator",
+        "threads": 3
+      }
+    },
+    {
+      "id": "herdr-w3-p5",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/export-invoices",
+      "title": "export-invoices",
+      "state": "waiting-input",
+      "stateSince": "2026-10-03T09:00:00.000Z",
+      "createdAt": "2026-10-03T08:00:00.000Z",
+      "lastActivityAt": "2026-10-03T09:00:00.000Z",
+      "label": "[A] Export invoice CSV files",
+      "branch": "export-invoices",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Export invoice CSV files",
+        "coordinatorId": "herdr-w3-p4",
+        "merge": {
+          "state": "ready",
+          "commits": 3,
+          "files": 6,
+          "since": "2026-10-03T09:00:00.000Z",
+          "outcome": "not-merged"
+        }
+      }
+    },
+    {
+      "id": "herdr-w3-p6",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/fix-checkout",
+      "title": "fix-checkout",
+      "state": "waiting-input",
+      "stateSince": "2026-10-03T09:00:00.000Z",
+      "createdAt": "2026-10-03T08:00:00.000Z",
+      "lastActivityAt": "2026-10-03T09:00:00.000Z",
+      "label": "[A] Fix checkout",
+      "branch": "fix-checkout",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Fix checkout",
+        "coordinatorId": "herdr-w3-p4",
+        "merge": {
+          "state": "merging",
+          "commits": 1,
+          "files": 2,
+          "since": "2026-10-03T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "herdr-w3-p7",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/retry-sync",
+      "title": "retry-sync",
+      "state": "done",
+      "stateSince": "2026-10-03T09:00:00.000Z",
+      "createdAt": "2026-10-03T08:00:00.000Z",
+      "lastActivityAt": "2026-10-03T09:00:00.000Z",
+      "label": "[A] Retry sync",
+      "branch": "retry-sync",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Retry sync",
+        "merge": {
+          "state": "merged",
+          "commits": 2,
+          "files": 3,
+          "since": "2026-10-03T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "herdr-w3-p8",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/docs-pass",
+      "title": "docs-pass",
+      "state": "running",
+      "stateSince": "2026-10-03T09:00:00.000Z",
+      "createdAt": "2026-10-03T08:00:00.000Z",
+      "lastActivityAt": "2026-10-03T09:00:00.000Z",
+      "label": "[A] Docs pass",
+      "branch": "docs-pass",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Docs pass",
+        "coordinatorId": "herdr-w3-p4"
+      }
+    },
+    {
+      "id": "herdr-w3-p9",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/spike",
+      "title": "spike",
+      "state": "waiting-input",
+      "stateSince": "2026-10-03T09:00:00.000Z",
+      "createdAt": "2026-10-03T08:00:00.000Z",
+      "lastActivityAt": "2026-10-03T09:00:00.000Z",
+      "label": "spike",
+      "branch": "spike",
+      "projectRoot": "/Users/demo/Projects/atlas"
+    }
+  ]
+}

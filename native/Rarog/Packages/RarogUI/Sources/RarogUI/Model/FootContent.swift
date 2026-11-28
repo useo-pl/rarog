@@ -208,6 +208,9 @@ public enum FootContent: Sendable, Equatable {
   /// Pole wiadomości — czynne albo tylko do odczytu ze zdaniem (`ComposerModel`); także przy karcie zamkniętej
   /// (niezgodność wersji, lista z pamięci podręcznej, herdr niedostępny albo tylko do odczytu).
   case composer
+  /// The coordinator merges this thread: the ready card stands without Merge and the field hides; the draft stays in
+  /// the field (`AppState.mergeClosesField` while `merging`; `merged` stands its MERGED state card instead).
+  case merging
 
   /// Kolejka decyzji albo `nil`, gdy stopa nie stoi przy decyzji.
   public var decisions: DecisionQueue? {
@@ -226,6 +229,7 @@ public enum FootContent: Sendable, Equatable {
     case .unknown, .ok: break
     }
     if state.sessionStale(sessionId) { return .composer }
+    if state.sessions[sessionId]?.threadMerge == .merging, state.mergeClosesField(sessionId) { return .merging }
     switch state.sendBlock(for: sessionId) {
     case .decisionPending?:
       return .decision(DecisionQueue.make(state: state, sessionId: sessionId, ui: ui, now: now))

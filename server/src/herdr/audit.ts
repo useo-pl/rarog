@@ -20,8 +20,8 @@
 import { appendFile, chmod, mkdir, rename, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { CLI_DIALOG_CLASSES, REFUSE_REASONS } from '@rarog/shared';
-import type { HerdrMode, RefuseReason } from '@rarog/shared';
+import { CLI_DIALOG_CLASSES, DIALOG_LIVE_KEYS, REFUSE_REASONS } from '@rarog/shared';
+import type { DialogLiveKey, HerdrMode, RefuseReason } from '@rarog/shared';
 import type { MessageSource } from '@rarog/shared/rest';
 import { REDACTED, redact } from '../auth/index.ts';
 import type { CliDialogClass } from '../cli-version.ts';
@@ -35,6 +35,10 @@ import type {
   BlockCardVerdict, DialogRoute, DialogRouteReason, Layer2EpisodeVerdict, Layer2Why, ShadowOutcome, ShadowResult,
   TerminalDialogId,
 } from './dialogs/index.ts';
+import { LIVE_CARD_SHAPES, LIVE_VERIFY_OUTCOMES } from './dialogs/live/model.ts';
+import type { LiveCardShape, LiveVerifyOutcome } from './dialogs/live/model.ts';
+import { LIVE_ENTER_WHYS } from './dialogs/live/policy.ts';
+import type { LiveEnterWhy } from './dialogs/live/policy.ts';
 import { NO_PROOF_REASONS } from './dialogs/shadow/evidence.ts';
 
 export const HERDR_AUDIT_FILENAME = 'herdr-audit.log';
@@ -279,6 +283,42 @@ export interface AuditCaseShape {
   layer2Key?: Layer2KeyKind;
   /** For `layer2-verify`: what the verify read after the key saw, from the closed list {@link LAYER2_VERIFY_OUTCOMES}. */
   layer2Outcome?: Layer2VerifyOutcome;
+  /** For `live-card`: what stands on the phone next to the live card, from the closed list `LIVE_CARD_SHAPES`. */
+  liveShape?: LiveCardShape;
+  /** For `live-card`: the keys the server takes on the live card now, from the closed list `DIALOG_LIVE_KEYS`. */
+  liveKeys?: readonly DialogLiveKey[];
+  /** For `live-card`: why Enter is not among the keys, from the closed list `LIVE_ENTER_WHYS`. */
+  liveWhy?: LiveEnterWhy;
+  /** For `live-key`: the key of the live card the phone asked for, from the closed list `DIALOG_LIVE_KEYS`. */
+  liveKey?: DialogLiveKey;
+  /** For `live-key`: the view revision the key named. */
+  liveRev?: number;
+  /** For `live-key`: whether the key went, from the closed list {@link LIVE_KEY_RESULTS}. */
+  liveResult?: LiveKeyResult;
+  /** For `live-verify`: what the verify read after the key saw, from the closed list `LIVE_VERIFY_OUTCOMES`. */
+  liveOutcome?: LiveVerifyOutcome;
+  /**
+   * For `live-key`: the engine session of the pane at the key, the one its transcript is named after (the line's
+   * `sessionId` is Rarog's), so the key can be tied to the call result it answered.
+   */
+  engineSessionId?: string;
+}
+
+/**
+ * What came of a key of the live card (`liveResult`): it went (`sent`), the step refused it before any key
+ * (`refused`, with `reason`), or the client call failed after it started (`failed`, reason `send-failed`): the key
+ * may have reached the pane.
+ */
+export const LIVE_KEY_RESULTS = ['sent', 'refused', 'failed'] as const;
+export type LiveKeyResult = (typeof LIVE_KEY_RESULTS)[number];
+
+/** The fields of the live card lines, those set: the driver copies them into its entry in one step. */
+export function pickLiveFields(shape: AuditCaseShape): AuditCaseShape {
+  const { liveShape, liveKeys, liveWhy, liveKey, liveRev, liveResult, liveOutcome, engineSessionId } = shape;
+  const all: AuditCaseShape = {
+    liveShape, liveKeys, liveWhy, liveKey, liveRev, liveResult, liveOutcome, engineSessionId,
+  };
+  return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined));
 }
 
 /** Kind of key a layer 2 card sent (`layer2Key`): a digit, a key of the key row (`send/key-row.ts`) or Esc. */
@@ -387,6 +427,18 @@ export function auditShapeFields(shape: AuditCaseShape): Record<string, string |
     ? shape.layer2Key : undefined);
   put('layer2Outcome', shape.layer2Outcome !== undefined
     && (LAYER2_VERIFY_OUTCOMES as readonly string[]).includes(shape.layer2Outcome) ? shape.layer2Outcome : undefined);
+  put('liveShape', shape.liveShape !== undefined && (LIVE_CARD_SHAPES as readonly string[]).includes(shape.liveShape)
+    ? shape.liveShape : undefined);
+  put('liveWhy', shape.liveWhy !== undefined && (LIVE_ENTER_WHYS as readonly string[]).includes(shape.liveWhy)
+    ? shape.liveWhy : undefined);
+  put('liveKey', shape.liveKey !== undefined && (DIALOG_LIVE_KEYS as readonly string[]).includes(shape.liveKey)
+    ? shape.liveKey : undefined);
+  put('liveRev', auditCount(shape.liveRev));
+  put('liveResult', shape.liveResult !== undefined && (LIVE_KEY_RESULTS as readonly string[]).includes(shape.liveResult)
+    ? shape.liveResult : undefined);
+  put('liveOutcome', shape.liveOutcome !== undefined
+    && (LIVE_VERIFY_OUTCOMES as readonly string[]).includes(shape.liveOutcome) ? shape.liveOutcome : undefined);
+  put('engineSessionId', auditId(shape.engineSessionId));
   return out;
 }
 
@@ -472,9 +524,24 @@ export interface HerdrAuditEvent extends AuditCaseShape {
    * `layer2-verify` is the verify read after a key from a layer 2 card: the occurrence id (`reqId`), the kind of key
    * (`layer2Key`) and what the read saw (`layer2Outcome`). No key goes with it and no screen text; the key itself is
    * the `approve` line before it, with `layer2: true` and the same `reqId`.
+   *
+   * `live-card` is the live dialog card (`docs/dialogs.md`, "Live dialog card") at its issue and whenever its keys
+   * change: the occurrence id (`reqId`), the class the card was judged by (`cliDialog`: the registry class, or the
+   * one of a start dialog), what stands next to it (`liveShape`), the keys the server takes (`liveKeys`) and why Enter
+   * is not among them (`liveWhy`). No key goes with it and no screen text; `liveShape: "no-card"` counts the dialogs
+   * that had no card at all.
+   *
+   * `live-key` is one key request of the live card that reached the driver: the occurrence id (`reqId`), the revision
+   * (`liveRev`), the key (`liveKey`), the class the key was judged by (`cliDialog`), the call of the card when the
+   * screen proves it (`toolUseId`) with the engine session (`engineSessionId`), what came of it (`liveResult`) and why
+   * it was refused (`reason`). The key itself is the line before it: `approve` for Enter (with `toolName` and
+   * `optionLabel`, the label under the cursor), `send_keys` for an arrow or Esc, both with the same `reqId`.
+   * `live-verify` is the verify read after a key that went: `reqId`, `liveKey` and what the read saw (`liveOutcome`).
+   * Neither carries screen text.
    */
   method: 'prompt' | 'send_keys' | 'approve' | 'launch' | 'close_tab' | 'model_change'
-  | 'answer-hook' | 'refuse' | 'degrade' | 'restart' | 'block-card' | 'layer2-episode' | 'layer2-verify';
+  | 'answer-hook' | 'refuse' | 'degrade' | 'restart' | 'block-card' | 'layer2-episode' | 'layer2-verify'
+  | 'live-card' | 'live-key' | 'live-verify';
   /**
    * Dla `refuse` i `degrade`: dlaczego decyzja NIE wyszła albo karta nie ma przycisków.
    * Zamknięta lista — wpisy mają się sumować. Dla `restart`: który gest uruchomił sesję ponownie.
@@ -577,6 +644,9 @@ function toLine(event: HerdrAuditEvent, at: string, secrets: readonly string[]):
   };
   if (event.sender === 'voice-agent') entry['sender'] = event.sender;
   if (event.keys !== undefined) entry['keys'] = [...event.keys];
+  if (event.liveKeys !== undefined) {
+    entry['liveKeys'] = event.liveKeys.filter((key) => (DIALOG_LIVE_KEYS as readonly string[]).includes(key));
+  }
   /*
    * Kontekst decyzji (`docs/security-model.md`, „Starting sessions from the phone: three powers”).
    * Wpis `keys: ['1']` nie odpowiada na pytanie „co zatwierdzono" —

@@ -7,10 +7,11 @@ import RarogContract
 extension RarogClient {
   /// `POST /api/companion/token` z pustym ciałem → klucz KRÓTKI OpenAI Realtime, jego ważność i model z serwera.
   ///
-  /// Mutacja, więc idzie przez `MutationGate` (zgodność) z `Origin`. Każda rozmowa i każde ponowne połączenie pobiera
-  /// NOWY klucz; klucza nie pobiera się na zapas. Odmowy przychodzą typowane: 404 (starszy serwer albo demo) i 503
-  /// (`companion-disabled`, `companion-openai-key`) jako `.http`, 429 (`companion-throttled`,
-  /// `companion-openai-limit`) jako `.rateLimited`, 502 (`companion-openai`) jako `.http` ze zdaniem serwera.
+  /// A mutation, so it goes through `MutationGate` (compatibility) with `Origin`. Every conversation and every
+  /// reconnect uses a NEW key; this call fetches one each time, and the core decides when (a key fetched ahead of a
+  /// tap, its age and request gaps live in `RarogStore+CompanionKeys.swift`). Refusals come typed: 404 (older server
+  /// or demo) and 503 (`companion-disabled`, `companion-openai-key`) as `.http`, 429 (`companion-throttled`,
+  /// `companion-openai-limit`) as `.rateLimited`, 502 (`companion-openai`) as `.http` with the server's sentence.
   ///
   /// Błąd dekodowania mówi tylko, KTÓRE pole jest złe — nigdy wartość: w ciele jedzie klucz.
   public func companionToken() async throws(TransportError) -> CompanionToken {

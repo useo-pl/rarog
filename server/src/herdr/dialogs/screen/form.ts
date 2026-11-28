@@ -31,9 +31,10 @@ export function formFooter(region: readonly string[]): string {
 }
 
 /**
- * Sygnatura trybu edycji notatki — stopka rysuje `ctrl+g to edit in Nvim` WYŁĄCZNIE po wejściu
- * w pole (`n`). Marker celowo krótki: wąski panel zawija stopkę w środku frazy (zmierzone —
- * „ctrl+g to\nedit in Nvim"), a `ctrl+g` poza tym trybem nie występuje na ekranie w ogóle.
+ * Signature of notes editing: in the preview variant the footer shows `ctrl+g to edit in Nvim` after `n` enters the
+ * notes field. The marker is short on purpose: a narrow pane wraps the footer mid-phrase (measured: "ctrl+g to\nedit in
+ * Nvim"). A form without a preview shows the same phrase with the cursor on the free-text row or on Submit (Claude Code
+ * 2.1.332), so the marker alone does not prove notes editing there.
  */
 export const NOTES_EDITING_MARKER = SCREEN_SIGNATURES.notesEditing.pattern;
 

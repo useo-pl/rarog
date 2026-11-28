@@ -33,7 +33,9 @@ import {
   MAX_MESSAGE_TEXT_CHARS,
   PUSH_LABEL_MAX_CHARS,
   TERM_ID_RE,
+  diffFileListSchema,
   fileAttachmentSchema,
+  gitCommitSchema,
   imageDataUrlSchema,
   inboxHeadSchemaOf,
   knownDialogIdSchema,
@@ -967,6 +969,24 @@ export const COMPANION_SPEECH_UNCONFIGURED_ERROR = 'companion-speech-unconfigure
 export const COMPANION_SPEECH_THROTTLED_ERROR = 'companion-speech-throttled';
 /** 502: Soniox did not give a key (5xx, timeout, no connection, a reply without a key). */
 export const COMPANION_SPEECH_UPSTREAM_ERROR = 'companion-speech-upstream';
+
+// ---------------------------------------------------------------------------
+// Branch diff of a coordinator's thread (`docs/coordinator.md`, "Protocol contract")
+// ---------------------------------------------------------------------------
+
+/**
+ * 200 of `GET /api/sessions/:id/branch-diff/files`: what the thread's branch changes, in the shape of `diff/files`,
+ * compared from its merge base with `base.branch` (the branch of the project's main checkout, chosen by the server);
+ * `commits` are the branch commits past that base, newest first, and `head` the full SHA of the branch head the list
+ * shows. The patch of one file comes from `GET /api/sessions/:id/branch-diff/file?path=…` as a `DiffFilePatch`, and
+ * both routes refuse with the error codes of the session diff routes.
+ */
+export const branchDiffFileListSchema = diffFileListSchema.extend({
+  commits: z.array(gitCommitSchema),
+  base: z.object({ branch: z.string().min(1) }),
+  head: z.string().regex(/^[0-9a-f]{40}$/u),
+});
+export type BranchDiffFileList = z.infer<typeof branchDiffFileListSchema>;
 
 // ---------------------------------------------------------------------------
 // Inbox: the cards with their text (`docs/implementation-spec.md`, "Inbox")

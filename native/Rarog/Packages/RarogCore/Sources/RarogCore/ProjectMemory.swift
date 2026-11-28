@@ -39,6 +39,8 @@ public enum NavigationPreferences {
   public static let collapsedProjects = "rarog.collapsedProjects"
   /// Projects pinned in the list tree (``PinnedProjects``).
   public static let pinnedProjects = "rarog.pinnedProjects"
+  /// Projects whose coordinator stands expanded in the list tree (``ExpandedCoordinators``).
+  public static let expandedCoordinators = "rarog.expandedCoordinators"
   /// Prawy panel sesji na iPadzie otwarty: zmienia go wyłącznie człowiek.
   public static let inspectorOpen = "rarog.inspectorOpen"
   /// Drzewo sekcji ZMIANY W KATALOGU prawego panelu zwinięte do nagłówka: jedna flaga
@@ -51,7 +53,8 @@ public enum NavigationPreferences {
   /// Preferencje zależne od serwera — ścieżki projektów i identyfikatory sesji: magazyn kasuje je przy wejściu
   /// w nową przestrzeń danych (`RarogStore+Spaces`). Ostatni klucz należy do RarogUI (`LastSeenMemory.key`).
   public static let serverScoped = [
-    projectTabs, projectHistory, collapsedProjects, pinnedProjects, sessionHistory, "rarog.transcript.lastSeen",
+    projectTabs, projectHistory, collapsedProjects, pinnedProjects, expandedCoordinators, sessionHistory,
+    "rarog.transcript.lastSeen",
   ]
 
   public static func load<T: Decodable>(_ type: T.Type, key: String, from store: PreferenceStore) -> T? {
@@ -260,6 +263,75 @@ public struct CollapsedProjects: Sendable, Equatable, Codable {
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     // Wpis po wpisie: jeden uszkodzony nie rozwija reszty projektów.
+    var raw: [String] = []
+    if var items = try? c.nestedUnkeyedContainer(forKey: .cwds) {
+      while !items.isAtEnd {
+        if let cwd = try? items.decode(String.self) {
+          raw.append(cwd)
+        } else {
+          _ = try? items.decode(SkippedEntry.self)
+        }
+      }
+    }
+    for cwd in raw.map(ProjectPath.normalized) where !cwd.isEmpty && !cwds.contains(cwd) { cwds.append(cwd) }
+    if cwds.count > Self.storedLimit { cwds.removeFirst(cwds.count - Self.storedLimit) }
+  }
+}
+
+/// Projects whose coordinator the human expanded in the list tree on this device: project keys (the main checkout),
+/// the earliest expanded first. The state belongs to the project, not to the coordinator session, so a coordinator of
+/// a project outside the set stands collapsed (a new coordinator starts collapsed) and a new coordinator of the same
+/// project takes the state its project had. The cap of 64 applies to HISTORY, as in ``PinnedProjects``: the earliest
+/// expanded directory that is not in the tree today goes first, and a project standing in the tree never collapses by
+/// the cap.
+public struct ExpandedCoordinators: Sendable, Equatable, Codable {
+  public static let capacity = 64
+  /// Cap on reading from disk: reading does not know which directories stand in the tree today.
+  static let storedLimit = 128
+
+  public private(set) var cwds: [String] = []
+
+  public init() {}
+
+  public func contains(_ cwd: String) -> Bool {
+    cwds.contains(ProjectPath.normalized(cwd))
+  }
+
+  /// Expands or collapses the coordinator of project `cwd`; `true` = a change (save only then). Expanding an expanded
+  /// one does not move it in the cap's queue. `present` = directories of the headers standing in the tree today.
+  @discardableResult
+  public mutating func set(_ cwd: String, expanded: Bool, present: Set<String> = []) -> Bool {
+    let key = ProjectPath.normalized(cwd)
+    guard !key.isEmpty else { return false }
+    let before = cwds
+    if expanded {
+      if !cwds.contains(key) { cwds.append(key) }
+    } else {
+      cwds.removeAll { $0 == key }
+    }
+    trim(keeping: Set(present.map(ProjectPath.normalized)))
+    return cwds != before
+  }
+
+  private mutating func trim(keeping present: Set<String>) {
+    var excess = cwds.count - Self.capacity
+    guard excess > 0 else { return }
+    var kept: [String] = []
+    for cwd in cwds {
+      if excess > 0, !present.contains(cwd) {
+        excess -= 1
+      } else {
+        kept.append(cwd)
+      }
+    }
+    cwds = kept
+  }
+
+  enum CodingKeys: String, CodingKey { case cwds }
+
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    // Entry by entry: one damaged entry does not collapse the other coordinators.
     var raw: [String] = []
     if var items = try? c.nestedUnkeyedContainer(forKey: .cwds) {
       while !items.isAtEnd {

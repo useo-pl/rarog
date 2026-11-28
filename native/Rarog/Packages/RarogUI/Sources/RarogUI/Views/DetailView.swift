@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// Prawa kolumna: ekran sesji, ekran terminala (trasa terminala i wpis agenta z `termId` — Codex albo Claude
-/// uruchomiony w terminalu Raroga), ekran stanu Codexa bez terminala, ekran projektu bez sesji albo
+/// uruchomiony w terminalu Raroga), ekran samego stanu bez terminala, ekran projektu bez sesji albo
 /// zdanie, gdy nic nie wybrano. Nagłówek składają sloty (`Views/Header/`) — terminal ma ten sam nagłówek i pasek
 /// zakładek co sesja, a nad terminalem z agentem stoi linia statusu jego sesji.
 /// Obok ekranu sesji Claude na iPadzie stoi prawy panel (`InspectorPanel`), gdy
@@ -83,9 +83,9 @@ struct DetailView: View {
     switch navigation.detail {
     case let .session(id):
       if let session = state.sessions[id] {
-        if session.engine == .codex {
-          CodexStateView(session: session)
-            // Odbiór wyniku z ekranu Codexa.
+        if let engine = session.stateOnlyEngine {
+          StateOnlyView(session: session, engine: engine)
+            // The result is received on the state-only screen.
             .modifier(ResultViewedReporter(store: store, sessionId: id))
         } else {
           HStack(spacing: 0) {
@@ -262,9 +262,10 @@ struct UnknownSessionView: View {
   }
 }
 
-/// Wpis Codexa: Rarog widzi tylko stan — bez transkryptu, pola i zgód.
-struct CodexStateView: View {
+/// A state-only row (Codex, Antigravity CLI): Rarog sees only the state — no transcript, no field, no permissions.
+struct StateOnlyView: View {
   let session: SessionSummary
+  let engine: Engine
 
   var body: some View {
     let status = RowStatus(session)
@@ -275,7 +276,7 @@ struct CodexStateView: View {
           .appFont(.headline.monospaced())
           .foregroundStyle(Color(uiColor: Palette.text))
       }
-      Text(UICopy.sendBlock(.codex, session: session))
+      Text(UICopy.stateOnlyLine(engine))
         .appFont(.body)
         .foregroundStyle(Color(uiColor: Palette.muted))
         .fixedSize(horizontal: false, vertical: true)

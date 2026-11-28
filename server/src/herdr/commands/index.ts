@@ -16,8 +16,9 @@
  *   (`createSendThrottle`).
  * - `shape.ts` — reguła rozpoznania komendy w tekście (`classifySlashText`) i kształt Raroga dla
  *   nazwy komendy, jedna definicja dla strażnika managera i drivera.
- * - `catalog.ts` — migawka katalogu sesji per `(cwd, wersja CLI)` z `revision` (`createCommandCatalogs`,
- *   `registryCatalog`) i lista dla apki z migawki (`commandListOf`, `GET /api/sessions/:id/commands`).
+ * - `catalog.ts` — migawka katalogu sesji per `(cwd, wersja CLI)` and `--plugin-dir` z `revision`
+ *   (`createCommandCatalogs`, `registryCatalog`) i lista dla apki z migawki (`commandListOf`,
+ *   `GET /api/sessions/:id/commands`).
  * - `discover.ts` — skille i komendy z dysku w wąskim, jawnym podzbiorze źródeł CLI.
  * - `transcript.ts` — wpis komendy w pliku rozmowy → wiadomość transkryptu (notka `system` komendy lokalnej
  *   i jej wyniku, wiadomość `user` komendy typu prompt), bezstanowo; tu też rozpoznanie promptu

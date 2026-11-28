@@ -208,20 +208,21 @@ public enum ActivityText {
   /// Paska postępu tu nie ma: workflow W TOKU wiersz bierze z ``workflowStage(_:)`` (z paskiem), a tu
   /// zostaje przebieg zamknięty i workflow bez rozkładu.
   ///
-  /// Gdy na liście stoją SAMI subagenci w postoju, nic tam nie pracuje i linia tego nie udaje:
-  /// „czeka: subagent · opis", a przy kilku „czeka: 2 subagenty". Obok czegokolwiek, co pracuje, linia
-  /// liczy wszystkie zadania („2 w tle"). Czy lista to sami czekający, mówi reguła rdzenia.
-  public static func backgroundText(_ tasks: [BackgroundTask]) -> String {
-    guard let first = tasks.first else { return "" }
+  /// When the list holds ONLY subagents on standby, nothing works there and the line does not pretend it does:
+  /// `waiting` is `true` and the text is "subagent · description", with several "2 subagents"; the row draws an
+  /// hourglass before it in place of the word "waiting:" (`SessionRowModel.Hourglass`), and the reader hears
+  /// "waiting: subagent · description". Next to anything that works the line counts all tasks ("2 in background").
+  /// Whether the list is only waiting agents, the core rule says.
+  public static func backgroundLine(_ tasks: [BackgroundTask]) -> (text: String, waiting: Bool) {
+    guard let first = tasks.first else { return ("", false) }
     if BackgroundTaskRules.onlyWaitingAgents(tasks) {
-      if tasks.count > 1 { return UICopy.waitingLead(UICopy.subagentsCount(tasks.count)) }
-      let lead = UICopy.waitingLead(UICopy.backgroundKind(first.kind))
-      return UICopy.list([lead, taskText(first)].filter { !$0.isEmpty }, .dot)
+      if tasks.count > 1 { return (UICopy.subagentsCount(tasks.count), true) }
+      return (UICopy.list([UICopy.backgroundKind(first.kind), taskText(first)].filter { !$0.isEmpty }, .dot), true)
     }
-    if tasks.count > 1 { return UICopy.backgroundBadge(tasks.count) }
+    if tasks.count > 1 { return (UICopy.backgroundBadge(tasks.count), false) }
     let lead = UICopy.backgroundLead(UICopy.backgroundKind(first.kind))
     let phase = first.kind == .workflow ? phaseCopy(first.run.flatMap(WorkflowRunModel.phaseCounts)) : ""
-    return UICopy.list([lead, phase, taskText(first)].filter { !$0.isEmpty }, .dot)
+    return (UICopy.list([lead, phase, taskText(first)].filter { !$0.isEmpty }, .dot), false)
   }
 
   /// Który z OTWARTYCH przebiegów workflow (``BackgroundTaskRules/openWorkflows(_:)``) stoi w linii wiersza:
@@ -235,9 +236,9 @@ public enum ActivityText {
   /// Linia workflow w toku pod kartą listy: faza PRZED nazwą (linia ucina się od końca)
   /// i pasek z rozkładu, ta sama reguła co karta pracująca. Pasek mówi „workflow”, więc słowa
   /// „w tle: workflow” nad nim nie ma, jak w ``cardText(_:tasks:)``. Bez faz (rozkład nieodczytany albo
-  /// przebieg bez tagów) paska nie ma i zostaje zdanie o jednym zadaniu z ``backgroundText(_:)``.
+  /// przebieg bez tagów) paska nie ma i zostaje zdanie o jednym zadaniu z ``backgroundLine(_:)``.
   static func workflowStage(_ task: BackgroundTask) -> (text: String, segments: [ProgressSegment]?) {
-    guard let phases = task.run.flatMap(WorkflowRunModel.phaseCounts) else { return (backgroundText([task]), nil) }
+    guard let phases = task.run.flatMap(WorkflowRunModel.phaseCounts) else { return (backgroundLine([task]).text, nil) }
     let segments = phases.map { phase in
       ProgressSegment(
         fill: phase.agents > 0 ? min(1, Double(phase.done) / Double(phase.agents)) : 0,

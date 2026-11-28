@@ -27,6 +27,10 @@ struct VoiceAgentSessionsListButton: View {
       .buttonStyle(HeaderIconButtonStyle())
       .pointerTip(UICopy.voiceAgentSessionsTitle())
       .accessibilityIdentifier("list.voiceAgentSessions")
+      // The glyph that stands as a start fetches the keys ahead (`prefetchKeys` checks the entry), also when the
+      // consent turns it from the sheet to a start.
+      .onAppear { owner?.prefetchKeys() }
+      .onChange(of: owner?.entry) { owner?.prefetchKeys() }
     }
   }
 

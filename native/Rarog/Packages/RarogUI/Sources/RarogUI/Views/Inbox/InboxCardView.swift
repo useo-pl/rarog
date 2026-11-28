@@ -5,7 +5,8 @@ import SwiftUI
 
 // One Inbox card: the list row's header (dot, project · session, state word with the clock) with Open session and
 // Remove on the right, the agent's last message (folded when long: the first paragraph, "N more lines · Show all" and
-// the "To you:" block), and under it the decision of a waiting session or the reply field of a result
+// the "To you:" block), the ready card of a thread ready to merge (its Merge in two taps, `InboxDecisionHost`), and
+// under it the decision of a waiting session or the reply field of a result
 // (`InboxReplyFieldView`). The voice agent button stands in the card's bottom row: in the reply row of a result, in a
 // row of its own under a decision, beside "Open session" elsewhere; while the card talks that row is the voice strip,
 // and the end sentence stands under it (`InboxVoice.swift`). The card reads the store itself, so a new text or state
@@ -26,6 +27,7 @@ struct InboxCardView: View {
     VStack(alignment: .leading, spacing: 8) {
       header
       message
+      mergeCard
       footer
       InboxVoiceStatus(card: card, voice: voice)
     }
@@ -158,6 +160,21 @@ struct InboxCardView: View {
     .accessibilityIdentifier("inbox.fold.\(card.id)")
   }
 
+  // MARK: - Merge
+
+  /// The thread screen's ready card, over the reply field: its own label while armed, Merge through the host.
+  @ViewBuilder
+  private var mergeCard: some View {
+    if let model = InboxMerge.card(state: store.state, sessionId: card.id) {
+      MergeCardView(
+        model: model, mergeLabel: decisions.mergeLabel(card.id, state: store.state),
+        showChanges: { navigation.openBranchDiff(sessionId: card.id) },
+        merge: { await decisions.merge(card.id, store: store) })
+        .id(model.key)
+        .padding(.trailing, 10)
+    }
+  }
+
   // MARK: - Footer
 
   @ViewBuilder
@@ -172,7 +189,9 @@ struct InboxCardView: View {
             PermissionCardView(
               card: model,
               decide: { decision in decisions.decide(model, decision, store: store) },
-              showFullInput: { decisions.openFullInput(model, navigation: navigation) })
+              showFullInput: { decisions.openFullInput(model, navigation: navigation) },
+              press: { key in if let live = model.live { decisions.pressLiveKey(live, key, store: store) } },
+              showOperation: { if let live = model.live { decisions.openLiveOperation(live, navigation: navigation) } })
               .padding(.trailing, 10)
           }
           // The permission card is the session screen's too: the voice row stands under it, never inside it.
@@ -189,7 +208,9 @@ struct InboxCardView: View {
         VStack(alignment: .leading, spacing: 8) {
           if let model = decisions.dialogCard(card.id, state: state) {
             HerdrDialogCardView(
-              card: model, decide: { decision in decisions.decideDialog(model, decision, store: store) }
+              card: model, decide: { decision in decisions.decideDialog(model, decision, store: store) },
+              press: { key in if let live = model.live { decisions.pressLiveKey(live, key, store: store) } },
+              showOperation: { if let live = model.live { decisions.openLiveOperation(live, navigation: navigation) } }
             )
             .padding(.trailing, 10)
           }

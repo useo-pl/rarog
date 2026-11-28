@@ -30,5 +30,8 @@ export default defineConfig({
     // limit; a test that really hangs fails after 30 s.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // 6 workers instead of the default (CPU count - 1): a full run is bound by the shared disk, git and process
+    // spawns, not by cores, so more workers only make each file slower, and several runs at once overload the machine.
+    maxWorkers: 6,
   },
 });

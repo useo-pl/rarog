@@ -524,6 +524,35 @@ struct StoreInboxTests {
     #expect(store.state.inbox.held["A"] == nil)
   }
 
+  /// Catches a reply typed into a thread the coordinator merges: after a Merge from the Inbox the thread still waits
+  /// for input with its result card standing, the thread screen hides its field, but the card's ↑ sent to the thread.
+  @Test("a thread the coordinator merges or merged takes no reply from its card: no target, nothing goes out")
+  func replyToAMergingThread() async throws {
+    let (store, transport) = try await inboxStore()
+    store.inboxOpened()
+    let coordinator = Frames.summary(
+      "C", state: "waiting-input", extra: #","coordination":{"role":"coordinator","threads":1}"#)
+    transport.push(.global, json: #"{"type":"session-changed","session":\#(coordinator)}"#)
+    for merge in ["ready", "merging", "merged"] {
+      let thread = Frames.summary("A", state: "waiting-input", extra: #"""
+        ,"coordination":{"role":"thread","name":"Fix checkout","coordinatorId":"C",
+         "merge":{"state":"\#(merge)","commits":3,"files":6,"since":"2026-10-03T08:00:00.000Z"}}
+        """#)
+      transport.push(.global, json: #"{"type":"session-changed","session":\#(thread)}"#)
+      await until(merge) { store.state.sessions["A"]?.threadMerge?.rawValue == merge }
+      #expect(store.state.inboxItems.contains { $0.id == "A" }, "\(merge): the card stands")
+      guard merge != "ready" else {
+        #expect(store.state.inboxReplyTarget("A") != nil, "a ready thread still takes a reply")
+        continue
+      }
+      #expect(store.state.inboxReplyTarget("A") == nil, "\(merge)")
+      #expect(await store.replyFromInbox("Ship it", to: "A", turnId: "t-A") == .cardChanged, "\(merge)")
+    }
+    #expect(transport.read { $0.messages.isEmpty })
+    #expect(store.state.outbox.isEmpty)
+    #expect(store.state.inbox.held["A"] == nil)
+  }
+
   @Test("A stopped on a dialog while its result card still stands → the send's refusal, nothing goes out, no hold")
   func replyToASessionOnADialog() async throws {
     let (store, transport) = try await inboxStore()

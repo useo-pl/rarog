@@ -2,6 +2,8 @@ import Foundation
 import RarogContract
 @testable import RarogCore
 @testable import RarogUI
+import RarogTransport
+import Synchronization
 import UIKit
 import XCTest
 
@@ -34,6 +36,7 @@ final class VoiceAgentRowTests: XCTestCase {
     XCTAssertEqual(rig.status, UICopy.voiceAgentStatus(.hearing))
     rig.socket.reply(speechStopped)
     rig.socket.reply(committed("in1"))
+    rig.scheduler.advance(RealtimeTurnGrace.seconds)
     XCTAssertEqual(rig.status, UICopy.voiceAgentStatus(.thinking))
     XCTAssertEqual(rig.button.fill, VoiceStatusView.color(.wait))
 
@@ -278,6 +281,75 @@ final class VoiceAgentRowTests: XCTestCase {
     try await expectEndedByBackground(rig, session)
   }
 
+  /// The button that turns enabled fetches both keys ahead through the store, once; the renders after it ask nothing,
+  /// and a start within 45 s takes both keys without a request and logs it. No button: nothing is fetched.
+  func testEnabledButtonFetchesTheKeysAheadOnce() async throws {
+    let hiddenKeys = CompanionKeyRequests()
+    let hidden = try Rig(speech: false, routes: hiddenKeys.serve)
+    XCTAssertTrue(hidden.button.isHidden)
+    try? await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(hiddenKeys.counts, [0, 0], "no button: no keys ahead")
+    // The owners of the Inbox and across sessions call the store through their backend protocol: the store's own
+    // method answers there, not the protocol's empty default.
+    let backend: any VoiceAgentInboxBackend = hidden.store
+    backend.prefetchCompanionKeys(forStart: true)
+    let reached = await waitUntil { hiddenKeys.counts == [1, 1] }
+    XCTAssertTrue(reached, "the store fetched through the protocol: \(hiddenKeys.counts)")
+    hidden.close()
+
+    let keys = CompanionKeyRequests()
+    let rig = try Rig(routes: keys.serve)
+    defer { rig.close() }
+    let fetched = await waitUntil { keys.counts == [1, 1] && rig.store.companionKeys.openai.stock != nil }
+    XCTAssertTrue(fetched, "one request of each key: \(keys.counts)")
+    let speechStocked = await waitUntil { rig.store.companionKeys.speech.stock != nil }
+    XCTAssertTrue(speechStocked)
+    rig.controller.renderVoiceAgent(rig.store.state)
+    rig.controller.renderVoiceAgent(rig.store.state)
+    try? await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(keys.counts, [1, 1], "the renders after the turn ask nothing")
+
+    // The conversation's key provider over the store, as a tap builds it.
+    let provider = VoiceAgentKeys(backend: rig.store)
+    _ = try await provider.ephemeralKey()
+    _ = try await provider.speechKey()
+    XCTAssertEqual(keys.counts, [1, 1], "the start takes the keys fetched ahead")
+    for route in ["openai", "speech"] {
+      XCTAssertTrue(
+        rig.store.reporter.pending.contains { $0.hasPrefix("voice-agent: key from prefetch \(route), age ") }, route)
+    }
+  }
+
+  /// The agent button lives in the message field: a decision that hides the field hides the button, so nothing is
+  /// fetched ahead while it waits, and both keys are fetched once the decision is settled and the field comes back.
+  func testKeysAheadWaitForTheFieldHiddenByADecision() async throws {
+    let keys = CompanionKeyRequests()
+    let rig = try Rig(routes: keys.serve) { store, controller in
+      try apply(store, #"{"type":"session-changed","session":\#(session("waiting-permission", second: 1))}"#)
+      try apply(
+        store,
+        #"""
+        {"type":"permission-pending","request":{"permId":"p1","sessionId":"s1","toolName":"Write",
+         "displayText":"npm test","risk":"normal","cwd":"/Users/demo/project",
+         "createdAt":"2026-10-17T10:00:01.000Z","canAllow":true}}
+        """#, source: .session("s1"))
+      controller.renderNow()
+    }
+    defer { rig.close() }
+    XCTAssertTrue(rig.composer.isHidden, "the decision hides the field")
+    try? await Task.sleep(for: .milliseconds(150))
+    XCTAssertEqual(keys.counts, [0, 0], "no keys ahead behind a hidden field")
+
+    try apply(
+      rig.store, #"{"type":"permission-resolved","sessionId":"s1","permId":"p1","decision":"allow","by":"test"}"#,
+      source: .session("s1"))
+    try apply(rig.store, #"{"type":"session-changed","session":\#(session("running", second: 2))}"#)
+    rig.controller.renderNow()
+    XCTAssertFalse(rig.composer.isHidden, "the field is back")
+    let fetched = await waitUntil { keys.counts == [1, 1] }
+    XCTAssertTrue(fetched, "one request of each key once the field is back: \(keys.counts)")
+  }
+
   /// A ready conversation, then the app in the background (the screen's own notification) with the rule keeping it.
   private func backgroundReady(_ rig: Rig) async throws -> VoiceAgentSession {
     try await rig.ready()
@@ -313,6 +385,42 @@ private func committed(_ item: String) -> String { VoiceAgentEvents.committed(it
 private func created(_ id: String) -> String { VoiceAgentEvents.created(id) }
 private func done(_ id: String) -> String { VoiceAgentEvents.done(id) }
 private func loudPCM(_ samples: Int) -> Data { VoiceAgentEvents.loudPCM(samples) }
+
+/// A server frame reaching the store as its streams deliver it.
+@MainActor
+private func apply(_ store: RarogStore, _ json: String, source: FrameSource = .global) throws {
+  let event = try EventDecoder.decode(Data(json.utf8)).get().event
+  store.dispatch(.frame(event, source: source, cursor: nil))
+}
+
+/// Session `s1` of the rig in `state`, changed `second` seconds after the rig's own state.
+private func session(_ state: String, second: Int) -> String {
+  #"""
+  {"id":"s1","cwd":"/Users/demo/project","title":"project","state":"\#(state)",
+   "stateSince":"2026-10-17T10:00:0\#(second).000Z","createdAt":"2026-10-17T10:00:00.000Z",
+   "lastActivityAt":"2026-10-17T10:00:0\#(second).000Z"}
+  """#
+}
+
+/// The store's key routes, each answering a valid key and counting its requests (`counts`: OpenAI, speech).
+private final class CompanionKeyRequests: Sendable {
+  private let calls = Mutex([0, 0])
+
+  var counts: [Int] { calls.withLock { $0 } }
+
+  func serve(_ transport: inout UIKitTransport) {
+    transport.onCompanionToken = { [self] () throws(TransportError) -> CompanionToken in
+      calls.withLock { $0[0] += 1 }
+      return try InboxVoiceFakes.decode(
+        #"{"value":"ek_test_ahead","expiresAt":"2099-01-01T00:00:00.000Z","model":"gpt-realtime-2.1"}"#)
+    }
+    transport.onCompanionSpeechToken = { [self] () throws(TransportError) -> CompanionSpeechToken in
+      calls.withLock { $0[1] += 1 }
+      return try InboxVoiceFakes.decode(
+        #"{"apiKey":"snx_temp_ahead","expiresAt":"2099-01-01T00:00:00.000Z","webSocketUri":"wss://tts-rt.eu.soniox.com/tts-websocket","model":"tts-rt-v2","voice":"Maya","sampleRate":24000}"#)
+    }
+  }
+}
 
 @MainActor
 private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {

@@ -5,7 +5,7 @@ import SwiftUI
 // The voice agent on an Inbox card: the agent button in the card's bottom row, the voice strip that takes that row's
 // place while the card's conversation runs (bars, the state sentence, Mute, End), the prompt block above the strip,
 // and the end sentence after the conversation. The rules (when the button stands, the start, the ends, the block's
-// phases and the voice lock) stand in `VoiceAgentInboxConversation`, the strip's state and the read-along split in
+// phases and the voice lock) stand in `VoiceAgentInboxConversation`, the strip's state and the block's shown text in
 // `Model/InboxVoiceStrip.swift`; the views only draw them. Owner: Inbox.
 
 /// The agent button at rest in a card's bottom row: a ring like the dictation mic, dimmed while another card talks.
@@ -28,6 +28,9 @@ struct InboxVoiceButton: View {
     .pointerTip(UICopy.voiceAgentButton)
     .accessibilityLabel(UICopy.voiceAgentButton)
     .accessibilityIdentifier("inbox.voice.\(card.id)")
+    // The button that appears or stops being dimmed fetches the keys ahead (`prefetchKeys` checks the rules).
+    .onAppear { voice.prefetchKeys(card) }
+    .onChange(of: voice.dims(card.id)) { voice.prefetchKeys(card) }
   }
 }
 
@@ -65,7 +68,7 @@ struct InboxVoiceStrip: View {
   let voice: VoiceAgentInboxConversation
 
   var body: some View {
-    let state = InboxVoiceStripState.make(indicator: voice.indicator, block: voice.block) ?? .indicator(.connecting)
+    let state = InboxVoiceStripState.make(indicator: voice.indicator) ?? .indicator(.connecting)
     let tone = Color(uiColor: VoiceStatusView.color(state.tone))
     HStack(spacing: 8) {
       HStack(spacing: 10) {
@@ -125,7 +128,6 @@ struct InboxVoiceStrip: View {
   static func sentence(_ state: InboxVoiceStripState) -> String {
     switch state {
     case let .indicator(indicator): UICopy.voiceAgentStatus(indicator)
-    case .readingPrompt: UICopy.inboxVoiceReadingPrompt
     }
   }
 }
@@ -150,8 +152,8 @@ struct InboxVoiceBars: View {
   }
 }
 
-/// The agent's prompt in its block above the strip: the text with its read part lit while the app reads it, Edit and
-/// Send; Edit turns the same block into a field with an amber frame, Cancel goes back to the agent's text.
+/// The agent's prompt in its block above the strip: the text, Edit and Send; Edit turns the same block into a field
+/// with an amber frame, Cancel goes back to the agent's text.
 struct InboxPromptBlockView: View {
   let card: InboxCardModel
   let voice: VoiceAgentInboxConversation
@@ -178,8 +180,9 @@ struct InboxPromptBlockView: View {
         .accessibilityLabel(UICopy.inboxPromptLabel)
         .accessibilityIdentifier("inbox.promptField.\(card.id)")
       } else {
-        Text(Self.text(block.shownText, progress: block.showsEdit ? nil : voice.readProgress))
+        Text(block.shownText)
           .appFont(.callout)
+          .foregroundStyle(Color(uiColor: Palette.text))
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityLabel(block.shownText)
           .accessibilityIdentifier("inbox.promptText.\(card.id)")
@@ -219,24 +222,6 @@ struct InboxPromptBlockView: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("inbox.prompt.\(card.id)")
-  }
-
-  /// The text with the heard part in the text's ink, the word being said lit, the rest quiet; plain without a
-  /// reading.
-  static func text(_ text: String, progress: ReadingProgress?) -> AttributedString {
-    guard let split = InboxPromptHighlight.split(text, progress: progress) else {
-      var plain = AttributedString(text)
-      plain.foregroundColor = Color(uiColor: Palette.text)
-      return plain
-    }
-    var heard = AttributedString(split.heard)
-    heard.foregroundColor = Color(uiColor: Palette.text)
-    var now = AttributedString(split.now)
-    now.foregroundColor = Color(uiColor: Palette.text)
-    now.backgroundColor = Color(uiColor: Palette.promptHighlight)
-    var rest = AttributedString(split.rest)
-    rest.foregroundColor = Color(uiColor: Palette.muted)
-    return heard + now + rest
   }
 }
 

@@ -76,6 +76,7 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/bootstrap/hook-files.ts': 'fixed-path',
   'server/src/cli-version.ts': 'claude-home', // also the installer symlink `~/.local/bin/claude`
   'server/src/client-log.ts': 'data-dir',
+  'server/src/coordination/registry.ts': 'data-dir',
   'server/src/companion/cli.ts': 'data-dir',
   'server/src/companion/condense.ts': 'claude-home',
   'server/src/config/claude-account.ts': 'claude-home-via-links',
@@ -83,6 +84,7 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/config/push.ts': 'fixed-path', // the APNs key path the owner sets in the config file
   'server/src/config/roots.ts': 'work-area',
   'server/src/config/work-area.ts': 'work-area',
+  'server/src/coordination/watch.ts': 'work-area',
   'server/src/demo/content/named-set.ts': 'fixed-path',
   'server/src/drivers/herdr/consent-no-hook-io.ts': 'claude-home',
   'server/src/drivers/herdr/prompt-queue-store.ts': 'data-dir',
@@ -123,6 +125,7 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/herdr/hook-config.ts': 'claude-home-via-links', // also the data directory
   'server/src/herdr/identity.ts': 'data-dir',
   'server/src/herdr/jsonl-follow.ts': 'claude-home',
+  'server/src/herdr/plugin-copy.ts': 'data-dir', // also the plugin in the install tree
   'server/src/herdr/provenance.ts': 'work-area',
   'server/src/herdr/session-pulse.ts': 'claude-home',
   'server/src/herdr/statusline.ts': 'claude-home',
@@ -168,6 +171,9 @@ const PORT_CLASSES: ReadonlySet<PathClass> = new Set<PathClass>(['work-area', 'c
 const DIRECT_IMPORTS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   // `~/.claude/settings.json`, read in the server process for the default model and effort.
   'server/src/config/claude-account.ts': { 'node:fs': ['readFileSync'] },
+  // `fs.watch` of a project's `.rarog` directory or main checkout, started only while every guarded folder of the main
+  // checkout is open.
+  'server/src/coordination/watch.ts': { 'node:fs': ['watch'] },
   // `exactReader` touches no disk: it reads through the port handle `path-rule.ts` opened.
   'server/src/files/session-download.ts': { 'safe-read.ts': ['exactReader'] },
   // The `history` marker in the CLI store under `~/.claude/projects`.

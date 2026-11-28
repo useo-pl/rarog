@@ -170,7 +170,7 @@ struct PaletteContrastTests {
 
   @Test("kropki i kreski stanów (grafika) ≥ 3:1; świadomy wyjątek: atrament bezczynnych ~2,8:1")
   func graphicsAndIdle() {
-    for tone in [StatusTone.working, .waiting, .failed, .unread, .quiet, .backgroundWaitLong] {
+    for tone in [StatusTone.working, .waiting, .failed, .unread, .quiet] {
       for background in [PaletteTokens.background, PaletteTokens.surface] {
         let ratio = contrast(PaletteTokens.tone(tone), on: background)
         #expect(ratio.dark >= 3 && ratio.light >= 3, "\(tone): \(ratio)")
@@ -226,9 +226,12 @@ struct PaletteContrastTests {
 
   /// Glif notatki projektu z treścią: bursztyn z rodziny kodu w linii, nie `wait` (ten woła
   /// człowieka). Grafika, więc 3:1 — w drzewie na tle kolumny, w pasku zakładek na tle paska i na płytce bieżącej.
-  @Test("`noteInk`: ≥ 3:1 na `background`, `surface2` i płytce zakładki w obu motywach, inny niż `wait`")
+  /// The scheduled-task clock wears the same ink on the session row (column `sidebar` or `background`, selected row
+  /// on `stackedPlate`) and in the inspector (`sidebar`).
+  @Test("`noteInk`: ≥ 3:1 on the column, inspector, selection and tab grounds in both themes, not `wait`")
   func noteInkContrast() {
-    for ground in [PaletteTokens.background, PaletteTokens.surface2, TabTokens.plate] {
+    let grounds = [PaletteTokens.background, PaletteTokens.sidebar, PaletteTokens.surface2, PaletteTokens.stackedPlate]
+    for ground in grounds + [TabTokens.plate] {
       let ratio = contrast(PaletteTokens.noteInk, on: ground)
       #expect(ratio.dark >= 3 && ratio.light >= 3, "noteInk na \(ground): \(ratio)")
     }
@@ -239,7 +242,10 @@ struct PaletteContrastTests {
 
   @Test("filter glass: every segment ink ≥ 4.5:1 over the glass's worst case and on its plate; Inbox badge digit ≥ 4.5:1")
   func filterGlassInks() {
-    let inks = [PaletteTokens.text, PaletteTokens.text2, PaletteTokens.muted2, PaletteTokens.wait, PaletteTokens.new]
+    let inks = [
+      PaletteTokens.text, PaletteTokens.text2, PaletteTokens.muted2, PaletteTokens.wait, PaletteTokens.filterCountWait,
+      PaletteTokens.new,
+    ]
     let alpha = PaletteTokens.filterGlassPlateAlpha
     let worst = PaletteTokens.Pair(dark: PaletteTokens.footerCardWorstDark, light: PaletteTokens.footerCardWorstLight)
     let plate = PaletteTokens.Pair(
@@ -258,13 +264,27 @@ struct PaletteContrastTests {
     #expect(badge.dark >= 4.5 && badge.light >= 4.5, "badge digit: \(badge)")
   }
 
+  /// The audit judges a small digit by its rendered pixels, and the shade it took for a "7" in `wait` at the smallest
+  /// app text size was anti-aliased: the ink at about 91 % over the light glass. 85 % leaves room for thinner digits.
+  @Test("filter glass: the Needs You count ≥ 4.5:1 over the glass's worst case even at 85 % ink coverage")
+  func filterCountWaitCoverage() {
+    let coverage = 0.85
+    let ink = PaletteTokens.filterCountWait
+    let worst = PaletteTokens.Pair(dark: PaletteTokens.footerCardWorstDark, light: PaletteTokens.footerCardWorstLight)
+    let covered = PaletteTokens.Pair(
+      dark: PaletteTokens.over(ink.dark, alpha: coverage, on: worst.dark),
+      light: PaletteTokens.over(ink.light, alpha: coverage, on: worst.light))
+    let ratio = contrast(covered, on: worst)
+    #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "count at \(coverage) coverage: \(ratio)")
+  }
+
   /// Kafelek skrótu na zakładce niesie stan („ladder”). Audyt UI tej cyfry nie
   /// zmierzy sam (glif za drobny, antyaliasing brał za atrament), więc kontrast pilnuje ten test, a audyt ma na cyfrę
   /// jawny wyjątek. Tło paska to `background`; kafelek bieżącej zakładki stoi na płytce, ale jest kryjący (kolor
   /// złożony na tle paska), więc jego tło jest to samo u sióstr i na płytce.
   @Test("kafelek skrótu na zakładce: cyfra ≥ 4,5:1 na kafelku każdego stanu, u siostry i na płytce bieżącej")
   func tabShortcutKeyAA() {
-    let tones: [StatusTone] = [.quiet, .working, .unread, .waiting, .failed, .backgroundWait, .backgroundWaitLong]
+    let tones: [StatusTone] = [.quiet, .working, .unread, .waiting, .failed, .backgroundWait]
     for tone in tones {
       let look = TabTokens.key(tone)
       let ratio = contrast(look.ink, on: look.fill)
@@ -351,7 +371,7 @@ struct PaletteContrastTests {
     let label = contrast(PaletteTokens.text, on: plate)
     #expect(label.dark >= 7 && label.light >= 7, "etykieta bieżącej (`text`): \(label)")
     // Znak stanu przed etykietą (grafika) stoi przy „Rozróżniaj bez koloru” w pełnym kryciu także na płytce.
-    for tone in [StatusTone.working, .waiting, .failed, .unread, .backgroundWait, .backgroundWaitLong] {
+    for tone in [StatusTone.working, .waiting, .failed, .unread, .backgroundWait] {
       let ratio = contrast(PaletteTokens.tone(tone), on: plate)
       #expect(ratio.dark >= 3 && ratio.light >= 3, "znak \(tone) na płytce: \(ratio)")
     }
@@ -386,15 +406,17 @@ struct PaletteContrastTests {
     #expect(TabTokens.markAlpha(.backgroundWait, current: true) == .opaque)
   }
 
-  /// The long wait's mark is the only carrier of the warning on a sibling tab besides its color, so it keeps 3:1 over
-  /// the bar in its real opacity.
-  @Test("long wait mark on a sibling tab (current: false): ≥ 3:1 over the bar in its real opacity")
-  func backgroundWaitLongSiblingMark() {
-    let alpha = TabTokens.markAlpha(.backgroundWaitLong, current: false)
-    let mark = TabTokens.composite(PaletteTokens.tone(.backgroundWaitLong), alpha, on: PaletteTokens.background)
-    let ratio = contrast(mark, on: PaletteTokens.background)
-    print("long wait sibling mark in opacity \(alpha): \(ratio)")
-    #expect(ratio.dark >= 3 && ratio.light >= 3, "sibling mark in opacity \(alpha): \(ratio)")
+  /// The hourglass before a session row's stage line (smoked green, the warning colour from a long wait) is a state
+  /// graphic on every ground the row stands on: the iPhone column and its plate, the iPad column and its selection.
+  @Test("stage line hourglass: both of its colours ≥ 3:1 on the list column and the row plates")
+  func stageHourglassOnRowGrounds() {
+    let grounds = [PaletteTokens.background, PaletteTokens.stackedPlate, PaletteTokens.sidebar, PaletteTokens.surface2]
+    for tone in [StatusTone.backgroundWait, BackgroundWaitWarning.tone] {
+      for ground in grounds {
+        let ratio = contrast(PaletteTokens.tone(tone), on: ground)
+        #expect(ratio.dark >= 3 && ratio.light >= 3, "\(tone) on \(ground): \(ratio)")
+      }
+    }
   }
 
   /// Kwadracik nie niesie tekstu, więc progu kontrastu tekstu nie ma; stan mówi zdanie zakładki. Kolorowy (kolor kropki
@@ -405,7 +427,7 @@ struct PaletteContrastTests {
       contrast(TabTokens.composite(look.color, look.alpha, on: PaletteTokens.background), on: PaletteTokens.background)
     }
     let quiet = onBar(TabTokens.square(.quiet))
-    for tone in [StatusTone.working, .unread, .waiting, .failed, .backgroundWait, .backgroundWaitLong] {
+    for tone in [StatusTone.working, .unread, .waiting, .failed, .backgroundWait] {
       let colored = onBar(TabTokens.square(tone))
       #expect(quiet.dark < colored.dark && quiet.light < colored.light, "\(tone): cisza \(quiet), kolor \(colored)")
     }
@@ -537,8 +559,8 @@ struct PaletteContrastTests {
   }
 
   @Test("okno przełącznika sesji: na zaznaczonym wierszu tekst ≥ 7:1, `muted` i słowa stanów ≥ 4,5:1")
-  func switcherSelection() {
-    let selection = PaletteTokens.switcherSelection
+  func searchSelection() {
+    let selection = PaletteTokens.searchSelection
     let text = contrast(PaletteTokens.text, on: selection)
     #expect(text.dark >= 7 && text.light >= 7, "\(text)")
     // Słowo stanu stoi w kolorze stanu, tekst drugorzędny zaznaczonego wiersza w `muted`.
@@ -553,6 +575,17 @@ struct PaletteContrastTests {
     // Zaznaczenie widać na tle okna bez koloru akcentu.
     let step = contrast(selection, on: PaletteTokens.surface)
     #expect(step.dark >= 1.1 && step.light >= 1.1, "\(step)")
+  }
+
+  @Test("session search: a matched part keeps the text ink ≥ 7:1 and its mark shows on the window and the selection")
+  func searchMatch() {
+    let mark = PaletteTokens.searchMatch
+    let text = contrast(PaletteTokens.text, on: mark)
+    #expect(text.dark >= 7 && text.light >= 7, "\(text)")
+    for ground in [PaletteTokens.surface, PaletteTokens.searchSelection] {
+      let step = contrast(mark, on: ground)
+      #expect(step.dark >= 1.1 && step.light >= 1.1, "\(ground): \(step)")
+    }
   }
 
   @Test("dictation mic plate: the icon ≥ 4.5:1 on it, the lit icon ≥ 3:1, and both plates show on the card")
@@ -582,8 +615,8 @@ struct PaletteContrastTests {
   }
 
   @Test("okno przełącznika sesji: wiersz pod wskaźnikiem — `muted2` i słowa stanów ≥ 4,5:1, płytka słabsza od zaznaczenia")
-  func switcherHover() {
-    let selection = PaletteTokens.switcherSelection
+  func searchHover() {
+    let selection = PaletteTokens.searchSelection
     let surface = PaletteTokens.surface
     // Płytka zaznaczenia w połowie krycia nad `surface`, jak zakładka i wiersz agenta pod kursorem.
     let hover = PaletteTokens.Pair(
@@ -627,6 +660,21 @@ struct PaletteContrastTests {
   func onState() {
     let ratio = contrast(PaletteTokens.onState, on: PaletteTokens.run)
     #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ratio)")
+  }
+
+  @Test("live dialog card: region text and cursor line on `input`, Enter on amber, the note on its red plate ≥ 4.5:1")
+  func liveDialogCardAA() {
+    for ink in [PaletteTokens.text2, PaletteTokens.wait] {
+      let ratio = contrast(ink, on: PaletteTokens.input)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on input: \(ratio)")
+    }
+    let enter = contrast(PaletteTokens.onState, on: PaletteTokens.wait)
+    #expect(enter.dark >= 4.5 && enter.light >= 4.5, "Enter on amber: \(enter)")
+    let plate = PaletteTokens.Pair(
+      dark: PaletteTokens.over(PaletteTokens.err.dark, alpha: 0.12, on: PaletteTokens.surface.dark),
+      light: PaletteTokens.over(PaletteTokens.err.light, alpha: 0.12, on: PaletteTokens.surface.light))
+    let note = contrast(PaletteTokens.text, on: plate)
+    #expect(note.dark >= 4.5 && note.light >= 4.5, "note on its plate: \(note)")
   }
 
   // MARK: „Zwiększ kontrast”

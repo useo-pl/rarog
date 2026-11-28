@@ -52,9 +52,12 @@ final class InboxReplyHost {
     voice?.talks(cardId) == true
   }
 
-  /// The mic of a card's field: records into it by the dictation route, or ends its recording.
+  /// The mic of a card's field: records into it by the dictation route, or ends its recording. A card whose field
+  /// closed since it drew (`AppState.inboxReplyTarget`: the thread's merge, the card gone) starts nothing.
   func toggleDictation(_ card: InboxCardModel, navigation: RarogNavigation?) {
-    guard let store, !conversationRuns(card.id) else { return }
+    guard let store, !conversationRuns(card.id),
+      dictation.records(card.id) || store.state.inboxReplyTarget(card.id) != nil
+    else { return }
     _ = field(card)
     dictation.toggle(
       card.id, store: store, navigation: navigation,
@@ -166,6 +169,16 @@ final class InboxReplyHost {
   private func shownCard(_ sessionId: String, state: AppState) -> InboxCardModel? {
     guard screenVisible, state.auth == .loggedIn else { return nil }
     return state.inboxCardModels.first { $0.id == sessionId && $0.footer == .reply }
+  }
+
+  /// The merge of these cards' threads closed their fields (`AppState.mergeClosesField`), as the thread screen closes
+  /// its own: a recording into one ends with its words in the field, and the field's text goes to the session's draft
+  /// now, where the thread screen and the card's field, should it come back, find it.
+  func mergeClosed(_ sessionIds: Set<String>) {
+    for id in sessionIds where replies.field(id) != nil {
+      release(id)
+      revision += 1
+    }
   }
 
   /// The card no longer has the field on screen: the typed text goes to the session's draft now, with its pending

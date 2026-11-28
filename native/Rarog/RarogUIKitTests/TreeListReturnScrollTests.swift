@@ -93,7 +93,7 @@ final class TreeListReturnScrollTests: XCTestCase {
       stack: try XCTUnwrap(stack, "the stack of the collapsed split"), rows: rows)
   }
 
-  /// The last opened session entered another way than its row (a notification, the switcher), its row far below the
+  /// The last opened session entered another way than its row (a notification, the search window), its row far below the
   /// screen: on the way back the list already stands on that row while the pop slides in, and stays there after it.
   /// If the scroll came only after the pop (a SwiftUI `onChange`, a later layout), the row would be off screen during
   /// the transition; if the return were not taken once, the human's scroll away would be undone by the next layout.

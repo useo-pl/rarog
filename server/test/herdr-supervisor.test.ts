@@ -1171,7 +1171,8 @@ describe('subskrypcja zdarzeń', () => {
     const s = await setup([agentAt(0), agentAt(1)]);
     const subs = s.transport.current.subs;
     expect(subs.filter((x) => x.pane_id === undefined).map((x) => x.type).sort()).toEqual([
-      'pane.agent_detected', 'pane.closed', 'pane.created', 'pane.exited', 'pane.moved',
+      'pane.agent_detected', 'pane.closed', 'pane.created', 'pane.exited', 'pane.moved', 'tab.closed',
+      'workspace.closed',
     ]);
     expect(subs.filter((x) => x.pane_id !== undefined).map((x) => x.pane_id).sort())
       .toEqual(['w9:p1Y', 'w9:p72']);

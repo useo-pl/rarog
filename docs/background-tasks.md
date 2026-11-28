@@ -400,8 +400,9 @@ prefilter, so its call stays in the map of calls waiting for a result until the 
 ## Contract
 
 The types live in `shared/src/protocol.ts` (`BackgroundTask`, `AgentOwnTask`, `WorkflowRun`, `TranscriptNotice`), and
-their Swift mirrors in `RarogContract` (`SessionSummary.swift`, `Transcript.swift`). Fields and their meaning:
-`implementation-spec.md`, "Background tasks" and "Harness notices". The server sends three facts about a standby:
+their Swift mirrors in `RarogContract` (`SessionSummary.swift`, `SessionSummary+Background.swift`, `Transcript.swift`).
+Fields and their meaning: `implementation-spec.md`, "Background tasks" and "Harness notices". The server sends three
+facts about a standby:
 
 - **`BackgroundTask.waitingSince`** (ISO, kind `agent` only): since when the subagent waits for its own background
   task; present means neither working nor finished. The reducer fills it, and `merge.ts` removes it after a wake.
@@ -445,9 +446,11 @@ computes the rows (`BackgroundPanel.lines`, `BackgroundTaskRow`, `OwnTaskRow` in
 - **VoiceOver** reads each line as one sentence, for example `subagent <description>, waiting on its own task for 18
   minutes, <type and model>` and, under a waiting agent, `waiting on: <command tools>, for 21 minutes`; the
   `waiting on:` line itself is silent.
-- **Session list and header:** with only subagents in standby, the stage line says `waiting: subagent · <description>`
-  (with several, `waiting: 2 subagents`) without the green dot, and the background pill counts all tasks but has no
-  dot ("What counts as work").
+- **Session list and header:** with only subagents in standby, the stage line has an hourglass in place of the word
+  `waiting:`, then `subagent · <description>` (with several, `2 subagents`), without the green dot; VoiceOver hears
+  `waiting: subagent · <description>`. The hourglass is green and turns to the waiting colour after a long wait
+  (`subagent-long-wait.md`, "Session row"). The background pill counts all tasks but has no dot ("What counts as
+  work").
 
 The app shows a command shortened to its tools (`CommandTools` in `RarogUI/Model/CommandTools.swift`):
 `bash /…/batch-run.sh review --uncommitted --dir …` becomes `batch-run.sh review`, `grep -rn x src | head -40` becomes
@@ -593,6 +596,8 @@ Server:
   list at check time counts: a subagent that moved and stood by again within the window cancels nothing.
 - **Owed `done`**: `waitingOnOwnCommand` (a subagent in standby with a non-empty `ownTasks`), asked at the turn end and
   before send, and `holdsOwedDone` (either rule above), asked before and after every list swap ("Standby-only turn").
+- **Turn of subagent work alone**: `agentsWoken`, the subagents in standby on the previous list and working on the new
+  one, counted into the turn tally at every list swap ("Turn after subagent work alone").
 - **Session restart on a new CLI**: `tasksBlockRestart` blocks on any listed task except a monitor, a subagent in
   standby included, because the restart kills the CLI process with the agent and the command it waits for. A monitor
   alone does not block: it only watches, and the new process closes it on the list ("CLI process restart").
@@ -621,9 +626,8 @@ App, computed without the server:
   session tab's VoiceOver sentence adds the tone word after it (`UICopy.tabSpoken`), and the tab's status mark keeps
   full opacity also on a tab that is not current. Exception to the rank and the tone: a `waiting-input` session with
   a subagent stuck on its own command (`stuckWait`) gets the tone `.waiting`, rank 0 and its own word, over an
-  unread result and over other work (`subagent-long-wait.md`, "Session row"). A wait at `long` turns
-  `backgroundWait` of a received result into the warning tone `backgroundWaitLong`, which counts as calm like it (same
-  section).
+  unread result and over other work (`subagent-long-wait.md`, "Session row"). A wait at `long` leaves the tone as it
+  is; only the hourglass of the stage line warns (same section).
 - **Live Activity start state**: `hasBackgroundWork`, `hasOpenWorkflow` and `stuckWait`, as in `work.ts`
   (`Selectors+LiveActivity.swift`, `aggregate` and `matches`). They differ from the row in one case: a run whose agents
   all finished while its task is listed is work for the row, not for the Live Activity.
@@ -632,7 +636,7 @@ App, computed without the server:
   `tasksKeepRowWorking`: the state word in `RowStatus` and the stage line dot in `stageLine` (`SessionRowModel.swift`),
   the pill's dot in `BackgroundBadge` (`HeaderStatusModel.swift`). The pill shows for any listed task (`hasTasks`;
   `StatusPills.background` in `SessionPillsModel.swift`), because a waiting agent must stay visible. The stage line
-  sentence comes from `onlyWaitingAgents` (`backgroundText` in `ActivityText.swift`).
+  sentence and its hourglass come from `onlyWaitingAgents` (`backgroundLine` in `ActivityText.swift`).
   An open workflow run on the list comes first on the stage line, during a turn and after it: `openWorkflows`
   (the same openness as `hasOpenWorkflow`) lists them, and `ActivityText.liveWorkflow` picks the first one with an
   agent in flight, otherwise the first one. The line says the phase before the name (`phase 2/3 Review · name`),
@@ -649,8 +653,8 @@ App, computed without the server:
   from the working agent, not from the one in standby, when the activity says `subagent working` without a
   description (`ActivityText.cardText`).
 
-The app has no counterpart of `tasksHoldingDonePush`, `tasksBlockRestart` and `workflowsWithRun`: pushes, restarts and
-the run list are the server's. Two tables hold the answers for every list shape:
+The app has no counterpart of `tasksHoldingDonePush`, `agentsWoken`, `tasksBlockRestart` and `workflowsWithRun`: pushes,
+restarts and the run list are the server's. Two tables hold the answers for every list shape:
 `server/test/herdr-background-work.test.ts` and `BackgroundTaskRulesTests.swift`. The golden frame
 `shared/fixtures/apns/live-activity.update.waiting-agent.json` guards the shared Live Activity case: six sessions after
 a turn, two of them with a stuck wait, give `waiting: 2, working: 2, finished: 1` and no `top`, and the app core must
@@ -679,7 +683,19 @@ push, so Rarog stays silent.
   `noResultTurn` (`server/src/notify/policy.ts`) holds the rule, and `doneOrSilence` asks it after the background work
   condition. Any other `user` message brings back the ordinary `done`: a human prompt (from Rarog or the terminal), a
   notice with another result, a subagent message, a scheduled wake. A turn without any input gives `done` too: its
-  cause is unknown, so there are no grounds for silence.
+  cause is unknown, so there are no grounds for silence. The exception is below.
+- **Turn after subagent work alone.** A subagent in standby wakes when its own background command ends and works on
+  in the session's pane, and herdr reports the main pane `working` and then `idle`, although the main agent got no
+  input (measured on CLI 2.1.332: in the main file only `queue-operation` entries in that window). The subagent's
+  next standby notice reaches the file about a second after that `idle`. A turn end with no input at all, in whose
+  window a task list swap showed a subagent in standby on the previous list and without `waitingSince` on the new one
+  (`agentsWoken` in `work.ts`, counted by `conversation-lists.ts` into `TurnTally.subagentWakes`), is a turn without a
+  result: no `done`, no owed result, the received previous result stays received, and the next tally starts from zero
+  (`nextTurnInput`), so the late standby notice makes the following turn a turn after a standby alone. The quiet line
+  reads `turn after subagent work alone`. Known gaps: a wake shorter than one subagent file read (5 s), a subagent
+  that comes back from dormancy (it was off the list) and a wake seen in the window before give an ordinary `done`.
+  Accepted risk: a human prompt whose entry reaches Rarog only after the `idle`, in a window with such a wake, is
+  silenced too.
 - **Turn after an artifact notification alone.** Deleting an artifact on claude.ai ends its watch in every session that
   published or read it. The CLI injects an `artifact-watch-lifecycle` notification (notice `artifact-watch`,
   `artifacts.md`), and the model answers on its own ("nothing to do"), even in a session that finished long ago. A
@@ -764,14 +780,24 @@ push, so Rarog stays silent.
 - **Incomplete tally.** Silence needs proof that the manager saw everything that caused the turn; without it the
   scheduler gets no tally and gives an ordinary `done`. The tally is incomplete:
   - after the driver attaches (Rarog restart, new pane, herdr return) and after every history batch, because the
-    prompt of a running turn sits in the history. A card that comes up has not yet had a turn of its own, so its
-    first turn exit neither closes the tally nor gives `done` (`Session.awaitingFirstTurn`). The cases: the first
-    `idle` of a pane found in state `unknown` or of a session from Rarog before it is ready, the same after the
-    `driver-init` event (the driver read the file history and moved the card to `running`), and the zero turn, the
-    start-up turn of a session that got no prompt (a new empty session, a resume, a session restart);
+    prompt of a running turn sits in the history. The exception is the attach history of a pane just adopted (a Rarog
+    restart, a pane found in herdr) while it is out of a turn: everything before the attach stands in it, so the
+    tally starts from zero, and the first turn after a restart woken by a standby notice alone is silent
+    (`tallyOnAttach`, `tallyAfterHistory` in `server/src/sessions/state-sentences.ts`). A pane in a turn at that
+    moment, history written after the attach (a pane with no conversation file yet gets the first prompt as
+    history), a pane started from Rarog and a driver attached again after a herdr outage (the card state may be older
+    than the outage) keep the tally incomplete. A card that
+    comes up has not yet had a turn of its own, so its first turn exit neither closes the tally nor gives `done`
+    (`Session.awaitingFirstTurn`); it starts the tally from zero only when the attach history was read before it
+    (`closeTurnTally`). The cases: the first `idle` of a pane found in state `unknown` or of a session from Rarog
+    before it is ready, the same after the `driver-init` event (the driver read the file history and moved the card
+    to `running`), and the zero turn, the start-up turn of a session that got no prompt (a new empty session, a
+    resume, a session restart), which keeps the tally incomplete whatever the history;
   - after a loss of file continuity (`/clear`, `/resume`, a truncation, an append skip), which the follower reports
     with a `turn-input` event with `lost: true` before what it reads afterwards;
-  - after a turn end with an empty tally: every turn has input, so the manager missed it (`nextTurnInput`).
+  - after a turn end with an empty tally: every turn has input, so the manager missed it (`nextTurnInput`). Not after
+    a turn of subagent work alone (a subagent wake in the window, "Turn after subagent work alone"): that turn had no
+    input, and the tally starts from zero.
 - **Input that is not in the transcript.** A subagent message (a report or a message during work) sits in the main
   file as a `user` entry with `isMeta: true` and `origin.kind: "peer"`, which Rarog does not show. The follower reports
   such an entry with a contentless `turn-input` event, which the manager counts as other input (the follower sends the
@@ -797,12 +823,14 @@ push, so Rarog stays silent.
   `push: quiet for <project> (done, turn after a subagent standby alone)`,
   `(done, turn after an artifact task notification alone)`,
   `(done, turn after an artifact task notification and a subagent standby alone)` and
-  `(done, turn after a context compaction alone)` (the causes of a mixed turn joined with "and"); an owed `done` that
-  waits for a subagent with its own command adds `, owed waits: the subagent waits for its own command`. At the check
+  `(done, turn after a context compaction alone)` (the causes of a mixed turn joined with "and") and
+  `(done, turn after subagent work alone)` (printed only when nothing works on the list at the turn end); an owed
+  `done` that waits for a subagent with its own command adds `, owed waits: the subagent waits for its own command`. At the check
   before send: `push: quiet for <project> (done, state=<state>, working in the background: N)` or
   `(done, state=<state>, owed waits: the subagent waits for its own command)`. An owed `done` arms with
   `push: armed done for <project> (check in 15 s, owed after a turn with a subagent standby alone)` (or `with an
-  artifact task notification alone`, `with a context compaction alone`, or with the causes joined) or `(…, owed after
+  artifact task notification alone`, `with a context compaction alone`, `with subagent work alone`, or with the causes
+  joined) or `(…, owed after
   the background went quiet)`. Quiet in the background that clears the owed flag without a banner logs
   `(done, owed after the background went quiet, you are watching Rarog)` or `(…, result seen)`. A late tool call logs
   `push: <project> — tool call arrived after the turn end that followed an artifact task notification or a context
@@ -831,7 +859,8 @@ Each file's header describes it; this list says where to look. The directory `se
 - `server/src/herdr/background/incremental-read.ts`: one incremental read of one conversation file (offset, chunks,
   byte budget, restart on truncation or another inode, read errors reported), used by `pull-request-files.ts` and
   `scheduled-task-file.ts`.
-- `server/src/herdr/background/queued-prompt.ts`: a human prompt absorbed into a running turn (same queue attachment).
+- `server/src/herdr/background/queued-prompt.ts`: a human prompt absorbed into a running turn (same queue attachment),
+  and a message from another Claude session, idle or absorbed, which the transcript parser shows only on request.
 - `server/src/herdr/background/ids.ts`: identifier shape guards.
 - `server/src/herdr/background/satellite.ts`: the session directory address and relocation.
 - `server/src/herdr/background/workflow-run.ts`: the workflow run layout reader.
@@ -861,9 +890,9 @@ full scan with `#primeTasks`, gives the reducer its monitor clock, reports `turn
 `server/src/demo/scenarios.ts` and `server/src/demo/seeds.ts` (demo data; `seeds.ts` is the only file allowed to hold
 CLI notification literals) and `shared/src/protocol.ts` (the contract).
 
-App: `RarogContract` (`SessionSummary.swift`, `Transcript.swift` with `NoticeOutcome`); `RarogCore`
-(`BackgroundTaskRules.swift`, `Selectors.swift`, `Selectors+LiveActivity.swift`, `Reducer+List.swift`,
-`SnapshotCacheFile.swift`); `RarogUI/Model/` (`SessionRowModel.swift`, `SessionPillsModel.swift`,
+App: `RarogContract` (`SessionSummary.swift`, `SessionSummary+Background.swift`, `Transcript.swift` with
+`NoticeOutcome`); `RarogCore` (`BackgroundTaskRules.swift`, `Selectors.swift`, `Selectors+LiveActivity.swift`,
+`Reducer+List.swift`, `SnapshotCacheFile.swift`); `RarogUI/Model/` (`SessionRowModel.swift`, `SessionPillsModel.swift`,
 `HeaderStatusModel.swift`, `ActivityText.swift`, `WorkflowRunModel.swift`, `CommandTools.swift`,
 `InspectorSections.swift` with `FinishedTasks`); `RarogUI/Views/` (`Header/BackgroundTasksSection.swift`,
 `Header/BackgroundTasksPanel.swift`, `Header/SessionPills.swift`, `Inspector/InspectorPanel.swift`,
@@ -1048,8 +1077,8 @@ What the fixtures show on CLI 2.1.296:
   within the 15 s. Without a `push: armed done` line the push never armed, and background work at the turn end is the
   only reason without its own line. The other reasons log `(done, you are watching Rarog)`, `(done, a banner about
   this matter already went out)`, `(done, herdr restore)`, `(done, session start)`, `(done, test session in a temporary
-  directory)`, `(done, turn after a subagent standby alone)` and `(done, turn after an artifact task notification
-  alone)`.
+  directory)`, `(done, turn after a subagent standby alone)`, `(done, turn after an artifact task notification
+  alone)` and `(done, turn after subagent work alone)`.
 - **An artifact was deleted, an idle session turned blue, and no push came.** Expected: the watch end notification
   woke the agent, and a turn without tools gives no `done`. Mark as Read in the row menu clears the blue.
 - **A `done` push came after a turn with a standby.** The turn held other input (a prompt, an end notice, a subagent
@@ -1092,11 +1121,18 @@ What the fixtures show on CLI 2.1.296:
 - **A report from subagent X while subagent Y waits at its own command gives `done`.** A subagent with its own command
   holds back an owed `done` only after a turn without a result, and X's report starts an ordinary turn. Holding every
   `done` for such a subagent would delay `done` pushes after prompts and reports by hours.
-- **The owed flag does not survive a Rarog server restart.** It lives in process memory, and the first turn end of
-  each session after a restart counts as ordinary (incomplete tally).
+- **The owed flag does not survive a Rarog server restart.** It lives in process memory. A pane attached during a
+  turn, or without a conversation file, has an incomplete tally until its first turn end, which then counts as
+  ordinary. A pane adopted out of a turn has a complete tally at once, so a turn without a result right after the
+  restart is silent and a result owed before the restart gets no push (an unreceived row stays unread).
+- **A turn started in the seconds before the attach can look idle.** "Out of a turn" at the attach is the state the
+  card shows: the adoption snapshot, and herdr reports `working` only after the working grace (1.5 s). A turn
+  started just before the attach can therefore pass as an idle pane; its prompt sits in the history, which does not
+  count, and a standby notice in that turn makes it silent.
 - **Turn input that misses the tally.** A standby notice that arrives after its turn ended leaves the turn with an
   empty tally, so that turn and the next give `done` (normally the notice is far ahead: 0.1 s against a turn of about
-  2 s). Other input of a turn that arrives after its end leaves a standby-only turn silent. Input without
+  2 s). Other input of a turn that arrives after its end leaves a standby-only turn silent, and in a window with a
+  subagent wake it makes a turn of subagent work alone silent. Input without
   `origin.kind` and `turnOrigin` (a scheduled wake in CLI versions before 2.1.277) counts as no `user` message, and so
   does a subagent report or a command end absorbed into a running turn. The `peer` entry shape has no measurement
   fixture: the extraction keeps only entries with a notification.

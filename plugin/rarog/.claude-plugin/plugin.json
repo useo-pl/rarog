@@ -1,0 +1,4 @@
+{
+  "name": "rarog",
+  "description": "Rarog project coordinator: each request becomes a thread with its own session, branch and worktree, merged into main only by fast-forward after the owner's Merge."
+}

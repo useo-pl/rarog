@@ -11,7 +11,8 @@ import type { SessionScopeConfig } from '../sessions/companion-scope.ts';
 import type { DiffSessionPort } from '../sessions/session-scope.ts';
 import type { Session } from '../sessions/session.ts';
 import { FILES_DISK, type FilesArea, type Ruled } from './path-rule.ts';
-import { CODEX, type FilesRefusal, NOT_FOUND, NO_PANE, OUT_OF_SCOPE, closedFolder } from './refusals.ts';
+import { type FilesRefusal, NOT_FOUND, NO_PANE, OUT_OF_SCOPE, closedFolder, stateOnly } from './refusals.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /**
  * The area of the session directory `cwd`: refused when `cwd` lies outside the work area as written or on disk
@@ -46,13 +47,13 @@ export type FilesGate =
   | { readonly kind: 'refused'; readonly refusal: FilesRefusal };
 
 /**
- * The gate of both file routes. An unknown session throws the manager's 404 (`port.require`). A Codex entry and a
+ * The gate of both file routes. An unknown session throws the manager's 404 (`port.require`). A state-only entry and a
  * pane out of scope are refused before the demo branch, as in the diff gate; the demo has no directories, so a demo
  * session passes without a pane; any other session without a herdr pane is refused.
  */
 export function filesSession(id: string, port: DiffSessionPort, disk: AreaDisk = FILES_DISK.area): FilesGate {
   const session = port.require(id);
-  if (session.engine === 'codex') return { kind: 'refused', refusal: CODEX };
+  if (isStateOnlyEngine(session.engine)) return { kind: 'refused', refusal: stateOnly(session.engine) };
   if (session.outOfScope === true) return { kind: 'refused', refusal: OUT_OF_SCOPE };
   if (port.config.demo) return { kind: 'demo', session };
   if (session.herdrKey === undefined) return { kind: 'refused', refusal: NO_PANE };

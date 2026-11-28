@@ -44,6 +44,15 @@ final class FakeVoiceAgentBackend: VoiceAgentBackend {
 
   var tokenPending: Bool { !tokenWaiters.isEmpty }
 
+  /// `forStart` of each `prefetchCompanionKeys` call, in order; `onPrefetch` runs with it.
+  private(set) var prefetches: [Bool] = []
+  var onPrefetch: (@MainActor (Bool) -> Void)?
+
+  func prefetchCompanionKeys(forStart: Bool) {
+    prefetches.append(forStart)
+    onPrefetch?(forStart)
+  }
+
   func companionToken() async -> CompanionTokenOutcome {
     tokenCalls += 1
     if holdToken { await withCheckedContinuation { tokenWaiters.append($0) } }
@@ -327,7 +336,7 @@ private final class Harness {
             self.sockets.append(socket)
             return socket
           },
-          audio: self.audio, scheduler: self.scheduler,
+          audio: self.audio, scheduler: self.scheduler, hostClock: { [scheduler = self.scheduler] in scheduler.now },
           speech: RealtimeConversation.Speech(
             keys: keys,
             socket: { url, protocols, events in
@@ -405,10 +414,12 @@ private final class Harness {
     #expect(await eventually { session.phase == .listening })
   }
 
-  func utterance(_ item: String) {
-    socket.reply(speechStarted)
+  /// The user's utterance `item`; `started: false` when its dated `speech_started` already went.
+  func utterance(_ item: String, started: Bool = true) {
+    if started { socket.reply(speechStarted) }
     socket.reply(speechStopped)
     socket.reply(committed(item))
+    scheduler.advance(RealtimeTurnGrace.seconds)
   }
 
   /// Answer `response` says its item `item` whole: its text, then `samples` of Soniox PCM and the end of the
@@ -432,7 +443,8 @@ private final class Harness {
     socket.sent("conversation.item.create").compactMap { ($0["item"] as? [String: Any])?["output"] as? String }
   }
 
-  /// The prompt `text` written into the field in response `r1`, then the user's utterance ("yes, send it").
+  /// The prompt `text` written into the field in response `r1`, then the user's utterance ("yes, send it") begun
+  /// after the show: 200 ms of audio captured after it place the show's mark at 200 ms, and the yes starts at 300 ms.
   func cardConfirmed(_ text: String = "Run the tests") async {
     utterance("in1")
     socket.reply(created("r1"))
@@ -441,7 +453,11 @@ private final class Harness {
     #expect(await eventually { outputs.count == 1 })
     socket.reply(created("r1f"))
     socket.reply(done("r1f"))
-    utterance("in2")
+    scheduler.advance(0.2)
+    audio.handlers?.input(Data(count: 200 * 24 * 2), scheduler.now)
+    socket.reply(SpeechSample.encoded(
+      ["type": "input_audio_buffer.speech_started", "item_id": "in2", "audio_start_ms": 300]))
+    utterance("in2", started: false)
   }
 }
 
@@ -576,6 +592,8 @@ struct VoiceAgentSessionTests {
     #expect(VoiceAgentToolText.closedField(state: old, sessionId: "s1") == "the app and the server versions do not match")
     let open = Sample.state(session: Sample.session(state: "waiting-input"))
     #expect(VoiceAgentToolText.closedField(state: open, sessionId: "s1") == "the session does not take messages now")
+    let agy = Sample.state(session: Sample.session(state: "waiting-input", extra: #""engine":"agy""#))
+    #expect(VoiceAgentToolText.closedField(state: agy, sessionId: "s1") == "Antigravity CLI session")
   }
 
   @Test("the user cleared the field: the prompt is gone → “the field no longer holds your prompt”, nothing sent")
@@ -1231,6 +1249,13 @@ struct VoiceAgentSessionTests {
     #expect(VoiceAgentSettingsModel.availability(state: state, sonioxAllowed: false) == .hidden)
     #expect(VoiceAgentSettingsModel.availability(state: state, sonioxAllowed: true) == .offered)
   }
+
+  @Test("keys ahead only on the render where the button turns enabled: not dimmed by dictation, not hidden, once")
+  func keyPrefetchOnTheEnabledEdge() {
+    var edge = VoiceAgentKeyPrefetch()
+    let renders: [VoiceAgentEntry] = [.disabled, .hidden, .enabled, .enabled, .disabled, .enabled, .hidden, .enabled]
+    #expect(renders.map { edge.render($0) } == [false, false, true, false, false, true, false, true])
+  }
 }
 
 // MARK: - Status row
@@ -1255,6 +1280,8 @@ struct VoiceAgentStatusRowTests {
     h.socket.reply(speechStopped)
     #expect(h.session.indicator == .listening)
     h.socket.reply(committed("in1"))
+    #expect(h.session.indicator == .listening)
+    h.scheduler.advance(RealtimeTurnGrace.seconds)
     #expect(h.session.indicator == .thinking)
     h.socket.reply(created("r1"))
     h.answerSpoken("r1", item: "m1", samples: 2400)
@@ -1300,6 +1327,7 @@ struct VoiceAgentStatusRowTests {
     await h.ready()
     await h.cardConfirmedWithoutUtterance()
     h.socket.reply(committed("in2"))
+    h.scheduler.advance(RealtimeTurnGrace.seconds)
     #expect(h.session.indicator == .thinking)
     h.socket.reply(created("r2"))
     h.socket.reply(done("r2"))

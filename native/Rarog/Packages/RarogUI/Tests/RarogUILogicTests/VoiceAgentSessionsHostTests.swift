@@ -110,12 +110,6 @@ func call(
   case let .answer(output): return output
   case let .work(_, work): return await work()
   case let .workAtTurn(_, work): return await work(turn)
-  case let .workAndRead(_, work):
-    // A text to read plays out whole here; `VoiceAgentSessionsHostTests+Prompt.swift` drives the other endings.
-    switch await work(turn) {
-    case let .output(output): return output
-    case let .read(_, then, _): return then(.whole)
-    }
   case .showPrompt, .sendPrompt:
     Issue.record("a prompt action of the session screen in the mode across sessions")
     return ""
@@ -710,7 +704,8 @@ final class VoiceAgentFakeDevice {
         self.sockets.append(socket)
         return socket
       },
-      // The capture times of `input(milliseconds:)` and the end of a reading lie on the same manual clock.
+      // The capture times of `input(milliseconds:)`, the end of a reading and the moment of a show lie on the same
+      // manual clock.
       audio: audio, scheduler: scheduler, hostClock: { [scheduler] in scheduler.now },
       speech: RealtimeConversation.Speech(
         keys: keys,
@@ -750,6 +745,7 @@ final class VoiceAgentFakeDevice {
     socket.reply(RealtimeSample.speechStarted)
     socket.reply(RealtimeSample.speechStopped)
     socket.reply(RealtimeSample.committed(item))
+    scheduler.advance(RealtimeTurnGrace.seconds)
   }
 
   /// Answer `response` speaks `pcm` in its item `item`, as `RealtimeHarness.say` does: the first call sends the item's
@@ -774,13 +770,15 @@ final class VoiceAgentFakeDevice {
     try #require(audio.handlers).drained()
   }
 
-  /// The user's utterance `item`, whose `speech_started` names it and carries `startMs` (`nil`: no time).
+  /// The user's utterance `item`, whose `speech_started` names it and carries `startMs` (`nil`: no time); the turn
+  /// grace passes, so its answer is ordered.
   func utterance(_ item: String, startMs: Int?) {
     var started: [String: Any] = ["type": "input_audio_buffer.speech_started", "item_id": item]
     if let startMs { started["audio_start_ms"] = startMs }
     socket.reply(SpeechSample.encoded(started))
     socket.reply(SpeechSample.encoded(["type": "input_audio_buffer.speech_stopped", "item_id": item]))
     socket.reply(RealtimeSample.committed(item))
+    scheduler.advance(RealtimeTurnGrace.seconds)
   }
 
   /// `milliseconds` of microphone audio (24 kHz s16le), captured at `capturedAt` on the clock of the last
@@ -789,46 +787,14 @@ final class VoiceAgentFakeDevice {
     try #require(audio.handlers).input(Data(count: milliseconds * 24 * 2), capturedAt ?? scheduler.now)
   }
 
-  /// Response `response` calls `name` with `arguments` and is over; returns the Soniox stream of the reading its work
-  /// asked for.
-  func readingCall(_ response: String, name: String, arguments: String) async throws -> String {
-    let before = SpeechSample.streams(speechSocket)
-    socket.reply(RealtimeSample.created(response))
-    socket.reply(RealtimeSample.call(response, id: "c-\(response)", name: name, arguments: arguments))
-    socket.reply(RealtimeSample.done(response))
-    #expect(await eventually { SpeechSample.streams(speechSocket).count > before.count })
-    return try #require(SpeechSample.streams(speechSocket).first { !before.contains($0) })
-  }
-
-  /// Soniox says the reading on `stream` and ends it, and the playback queue drains with all of it played.
-  func playReading(_ stream: String) throws {
-    speechSocket.reply(SpeechSample.audio(stream, Data(count: 9600)))
-    speechSocket.reply(SpeechSample.terminated(stream))
-    audio.playedSamples = audio.queuedSamples
-    try #require(audio.handlers).drained()
-  }
-
-  /// The text the app sent Soniox on `stream`, joined.
-  func speechText(_ stream: String) -> String {
-    speechFrames(stream).compactMap { $0["text"] as? String }.joined()
-  }
-
-  /// The app told Soniox to cancel `stream`.
-  func cancelledReading(_ stream: String) -> Bool {
-    speechFrames(stream).contains { $0["cancel"] as? Bool == true }
-  }
-
-  private func speechFrames(_ stream: String) -> [[String: Any]] {
-    speechSocket.texts.compactMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
-      .filter { $0["stream_id"] as? String == stream }
-  }
-
-  /// The user speaks over the playing answer and goes on past the noise window, then the utterance closes as `item`.
+  /// The user speaks over the playing answer and goes on past the noise window, then the utterance closes as `item`
+  /// and the turn grace passes.
   func speechOver(_ item: String) {
     socket.reply(RealtimeSample.speechStarted)
     scheduler.advance(RealtimeBargeIn.window)
     socket.reply(RealtimeSample.speechStopped)
     socket.reply(RealtimeSample.committed(item))
+    scheduler.advance(RealtimeTurnGrace.seconds)
   }
 
   /// The user speaks, and response `response` calls `name`; returns once its output went to the model. The answer

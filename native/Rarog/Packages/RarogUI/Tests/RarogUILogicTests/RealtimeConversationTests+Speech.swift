@@ -173,7 +173,8 @@ extension RealtimeConversationTests {
     try #require(h.audio.handlers).drained()
     #expect(h.conversation.phase == .listening)
     #expect(h.traceLines.contains("voice-agent: tts start"))
-    #expect(h.traceLines.contains("voice-agent: tts first pcm 500 ms"))
+    // From the end of the speech: the turn grace, then 0.5 s to the first PCM.
+    #expect(h.traceLines.contains("voice-agent: tts first pcm 1000 ms"))
     #expect(h.traceLines.contains("voice-agent: tts end"))
     #expect(!h.traceLines.contains { $0.contains("Fixed") })
   }
@@ -402,6 +403,7 @@ extension RealtimeConversationTests {
     #expect(h.deletedItems.isEmpty)
     h.socket.reply(speechStopped)
     h.socket.reply(RealtimeSample.committed("in2"))
+    h.scheduler.advance(RealtimeTurnGrace.seconds)
     #expect(h.socket.sent("response.create").count == 1)
     #expect(h.conversation.phase == .thinking)
     h.socket.reply(RealtimeSample.done("r1", status: "cancelled"))
@@ -455,6 +457,7 @@ extension RealtimeConversationTests {
     #expect(h.assistantItems.isEmpty)
     h.socket.reply(speechStopped)
     h.socket.reply(RealtimeSample.committed("in2"))
+    h.scheduler.advance(RealtimeTurnGrace.seconds)
     #expect(h.socket.types.last == "response.create")
   }
 

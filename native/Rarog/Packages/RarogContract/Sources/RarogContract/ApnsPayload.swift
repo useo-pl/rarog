@@ -28,6 +28,8 @@ public enum ApnsPushKind: String, ContractEnum {
   /// A subagent of the session has waited over an hour on its own background command: a session kind with its own
   /// collapse key; the tap opens the session.
   case stalled
+  /// A coordinator's thread passed its checks and waits for Merge: a session kind; the tap opens the thread.
+  case readyToMerge = "ready-to-merge"
 }
 
 /// Blok `rarog` alertu.

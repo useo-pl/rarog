@@ -16,8 +16,8 @@ import { REFUSE_MESSAGES, REFUSE_REASONS, refuseReasonSchema } from '@rarog/shar
 import {
   HERDR_AUDIT_TEXT_HEAD, HERDR_REFUSE_REASONS, NON_DRIVER_REFUSE_REASONS, REFUSALS_WINDOW_DAYS, SHADOW_DETAILS,
   createHerdrAuditLog,
-  herdrAuditPath, redactAuditText, shadowAuditFields, summarizeCommandRefusals, summarizeDegradeShapes,
-  summarizeRefusals,
+  herdrAuditPath, pickLiveFields, redactAuditText, shadowAuditFields, summarizeCommandRefusals,
+  summarizeDegradeShapes, summarizeRefusals,
 } from '../src/herdr/audit.ts';
 import { NO_PROOF_REASONS } from '../src/herdr/dialogs/shadow/evidence.ts';
 import { BLOCK_CARD_VERDICTS, blockCardRecord } from '../src/herdr/dialogs/cards/build.ts';
@@ -491,6 +491,33 @@ describe('odmowy (`method: "refuse"`)', () => {
     await audit.flush();
     const [entry] = await readEntries(dataDir);
     for (const key of ['route', 'routeReason', 'blockVisible']) expect(entry?.[key], key).toBeUndefined();
+  });
+
+  it('`live-key` and `live-verify` keep the key fields from closed lists and drop anything else', async () => {
+    const audit = createHerdrAuditLog({ dataDir });
+    const engine = '22222222-3333-4444-8555-666666666666';
+    audit.log({
+      ...baseEvent, method: 'live-key', reqId: 'lv:0123456789ab', toolUseId: 'toolu_01abc', engineSessionId: engine,
+      ...pickLiveFields({ liveKey: 'enter', liveRev: 2, liveResult: 'sent', liveShape: undefined }),
+    });
+    audit.log({ ...baseEvent, method: 'live-verify', reqId: 'lv:0123456789ab', liveKey: 'up', liveOutcome: 'cursor' });
+    audit.log({
+      ...baseEvent, method: 'live-key', reqId: 'lv:0123456789ab',
+      // Casts fake values outside the unions that a bug in the code could bring in.
+      liveKey: 'right' as unknown as 'up', liveRev: -1, liveResult: 'maybe' as unknown as 'sent',
+      liveOutcome: 'moved' as unknown as 'gone', engineSessionId: 'not an id',
+    });
+    await audit.flush();
+    const [key, verify, foreign] = await readEntries(dataDir);
+    expect(key).toMatchObject({
+      method: 'live-key', reqId: 'lv:0123456789ab', toolUseId: 'toolu_01abc', engineSessionId: engine,
+      liveKey: 'enter', liveRev: 2, liveResult: 'sent',
+    });
+    expect(key).not.toHaveProperty('liveShape');
+    expect(verify).toMatchObject({ method: 'live-verify', liveKey: 'up', liveOutcome: 'cursor' });
+    for (const field of ['liveKey', 'liveRev', 'liveResult', 'liveOutcome', 'engineSessionId']) {
+      expect(foreign?.[field], field).toBeUndefined();
+    }
   });
 
   it('`summarizeDegradeShapes` rozkłada kształt osobno dla projektów i `.claude/worktrees/`', () => {

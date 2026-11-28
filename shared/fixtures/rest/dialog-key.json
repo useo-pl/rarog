@@ -1,0 +1,16 @@
+{
+  "live": {
+    "id": "lv:3f9a0c2e7b41",
+    "rev": 4,
+    "text": "   --reporter=dot\n Run the server tests\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for pnpm test commands in ~/project\n   3. No\n\n Esc to cancel · Tab to amend",
+    "cursorLabel": "Yes",
+    "keys": [
+      "escape",
+      "up",
+      "down",
+      "enter"
+    ],
+    "hiddenAbove": null,
+    "operation": "pnpm test --filter server \\\n  --reporter=dot"
+  }
+}

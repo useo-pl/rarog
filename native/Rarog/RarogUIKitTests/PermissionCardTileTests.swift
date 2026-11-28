@@ -61,9 +61,13 @@ final class PermissionCardTileTests: XCTestCase {
   /// Karta w oknie sceny apki o szerokości iPhone'a, bez safe area, w ciemnym motywie — jak
   /// `PendingMediaRowTests.render`: rysuje warstwa, a gdy wyjdzie pusta, hierarchia widoków.
   static func render(_ card: PermissionCardModel, name: String) async throws -> PendingMediaRowTests.Bitmap {
+    try await render(view: PermissionCardView(card: card, decide: { _ in }), name: name)
+  }
+
+  /// Any decision card at the iPhone width, the same way (the live dialog card in `LiveDialogCardViewTests`).
+  static func render(view: some View, name: String) async throws -> PendingMediaRowTests.Bitmap {
     let width: CGFloat = 390
-    let host = UIHostingController(
-      rootView: PermissionCardView(card: card, decide: { _ in }).padding(.horizontal, margin))
+    let host = UIHostingController(rootView: view.padding(.horizontal, margin))
     host.safeAreaRegions = []
     host.view.backgroundColor = Palette.background
     host.overrideUserInterfaceStyle = .dark

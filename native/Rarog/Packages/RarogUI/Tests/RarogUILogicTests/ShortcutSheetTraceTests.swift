@@ -31,9 +31,9 @@ struct ShortcutSheetTraceTests {
 
   @Test("a blocked sheet names every condition that stops it")
   func blocked() {
-    let conditions = CommandHold.Conditions(keyWindow: false, loggedIn: true, switcherOpen: true, onMac: false)
+    let conditions = CommandHold.Conditions(keyWindow: false, loggedIn: true, searchOpen: true, onMac: false)
     let line = ShortcutSheetTrace.line(.dropped(.blocked), place: .terminal, conditions: conditions)
-    #expect(line.hasSuffix("blocked: window not key, switcher open"), "\(line)")
+    #expect(line.hasSuffix("blocked: window not key, search open"), "\(line)")
     #expect(ShortcutSheetTrace.line(.started(due: 3), place: nil, conditions: .init()).contains(ShortcutSheetTrace.source))
   }
 }

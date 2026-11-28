@@ -28,8 +28,10 @@ public struct InboxHead: Sendable, Equatable, Codable {
   public var at: String
   /// `decision` cards only.
   public var dialog: InboxDialogKind?
+  /// `result` cards of a coordinator's thread that is ready to merge only.
+  public var merge: InboxCardMerge?
 
-  enum CodingKeys: String, CodingKey { case sessionId, turnId, version, kind, state, at, dialog }
+  enum CodingKeys: String, CodingKey { case sessionId, turnId, version, kind, state, at, dialog, merge }
 
   /// `nil` = the head has an unknown `kind`, `state` or `dialog` (each recorded as a degradation `inbox.head`) and
   /// drops out of the list. Every other field is checked first, so a broken head still rejects the frame, as in
@@ -40,6 +42,7 @@ public struct InboxHead: Sendable, Equatable, Codable {
     _ = try c.nonEmpty(.turnId)
     _ = try c.nonEmpty(.version)
     let _: String = try c.required(.at)
+    let _: InboxCardMerge? = try c.optional(.merge)
     let readable = [
       try c.known(.kind, as: InboxCardKind.self),
       try c.known(.state, as: SessionState.self),
@@ -58,6 +61,27 @@ public struct InboxHead: Sendable, Equatable, Codable {
     state = try c.strict(.state)
     at = try c.required(.at)
     dialog = try c.strictOptional(.dialog)
+    merge = try c.optional(.merge)
+  }
+}
+
+/// The Merge of a coordinator's thread that is ready to merge, on its `result` card: `name` and `coordinatorId` as in
+/// the thread's ``SessionCoordination``, `checked` the full SHA of the commit the coordinator's checks passed on.
+public struct InboxCardMerge: Sendable, Equatable, Codable {
+  public var name: String
+  public var coordinatorId: String
+  public var checked: String
+
+  enum CodingKeys: String, CodingKey { case name, coordinatorId, checked }
+
+  public init(from decoder: any Decoder) throws {
+    let c = try ContractContainer(decoder, keyedBy: CodingKeys.self)
+    name = try c.nonEmpty(.name)
+    coordinatorId = try c.nonEmpty(.coordinatorId)
+    checked = try c.required(.checked)
+    guard WireFormat.isCommitSha(checked) else {
+      throw contractViolation(c.codingPath + [CodingKeys.checked], "checked is not a full commit SHA")
+    }
   }
 }
 

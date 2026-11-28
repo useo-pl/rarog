@@ -218,7 +218,7 @@ struct BackgroundTasksPill: View {
     } label: {
       PillLabel(
         text: badge.text, tone: .run, leadingDot: badge.working ? Palette.run : nil,
-        mark: badge.warning.flatMap { tone in StateGlyph.mark(tone).map { ($0, Palette.tone(tone)) } },
+        mark: badge.warning.map { (BackgroundWaitWarning.mark($0), Palette.tone(BackgroundWaitWarning.tone)) },
         bordered: false)
     }
     .buttonStyle(.plain)

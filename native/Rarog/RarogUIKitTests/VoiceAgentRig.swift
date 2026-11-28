@@ -25,8 +25,14 @@ final class VoiceAgentRig {
   /// The session screen in a window with the focus in the field (`CommandSuggestionsKeysTests.Fixture`), a
   /// transport that answers a send 202, and a server that offers the voice agent. `speech: false`: an older server
   /// that announces the voice agent without Soniox speech (`companionSpeech`), so the app does not offer it.
-  init(state: String = "waiting-input", drafts: ComposerDrafts = ComposerDrafts(), speech: Bool = true) throws {
-    fixture = try CommandSuggestionsKeysTests.Fixture(state: state, drafts: drafts)
+  /// `routes`: extra transport routes of the store (the key routes when a test counts the keys fetched ahead);
+  /// `before`: what the screen holds before the voice agent's first render with the agent offered (a pending decision).
+  init(
+    state: String = "waiting-input", drafts: ComposerDrafts = ComposerDrafts(), speech: Bool = true,
+    routes: (inout UIKitTransport) -> Void = { _ in },
+    before: (RarogStore, SessionViewController) throws -> Void = { _, _ in }
+  ) throws {
+    fixture = try CommandSuggestionsKeysTests.Fixture(state: state, drafts: drafts, routes: routes)
     store = fixture.store
     controller = fixture.controller
     calls = fixture.calls
@@ -36,6 +42,7 @@ final class VoiceAgentRig {
       #"{"version":"0.1.0","protocolVersion":3,"serverStartId":"test","companionEnabled":true,"companionSpeech":\#(speech)}"#
     store.dispatch(.versionProbed(try JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))))
     backend = VoiceAgentRowBackend(loginEpoch: store.loginEpoch)
+    try before(store, controller)
     controller.renderVoiceAgent(store.state)
   }
 
@@ -81,7 +88,8 @@ final class VoiceAgentRig {
             self.sockets.append(socket)
             return socket
           },
-          audio: self.audio, scheduler: self.scheduler,
+          // The capture times of the rig's dated input and the show's mark lie on the same manual clock.
+          audio: self.audio, scheduler: self.scheduler, hostClock: { [scheduler = self.scheduler] in scheduler.now },
           speech: RealtimeConversation.Speech(
             keys: keys,
             socket: { _, _, events in
@@ -111,11 +119,12 @@ final class VoiceAgentRig {
     socket.reply(VoiceAgentEvents.done(response))
   }
 
-  /// The user's utterance `item`: speech start, end and the closed input.
+  /// The user's utterance `item`: speech start, end and the closed input, then the turn grace passes.
   func utterance(_ item: String) {
     socket.reply(VoiceAgentEvents.speechStarted)
     socket.reply(VoiceAgentEvents.speechStopped)
     socket.reply(VoiceAgentEvents.committed(item))
+    scheduler.advance(RealtimeTurnGrace.seconds)
   }
 
   /// The answer the app orders after tool results, over at once.
@@ -124,14 +133,21 @@ final class VoiceAgentRig {
     socket.reply(VoiceAgentEvents.done(response))
   }
 
-  /// `show_prompt` with `text` in `r1`, its answer over, then the user's "yes, send it": the next call may send.
+  /// `show_prompt` with `text` in `r1`, its answer over, then the user's "yes, send it" begun after the show: 200 ms
+  /// of audio captured after it place the show's mark at 200 ms (no microphone audio before), and the yes starts at
+  /// 300 ms. The next call may send.
   func promptConfirmed(_ text: String) async {
     let before = outputs.count
     showPrompt(text)
     let placed = await VoiceAgentEvents.waitUntil { self.outputs.count == before + 1 }
     XCTAssertTrue(placed, "show_prompt answered")
     answered("r1f")
-    utterance("in2")
+    scheduler.advance(0.2)
+    audio.handlers?.input(Data(count: 200 * 24 * 2), scheduler.now)
+    socket.reply(#"{"type":"input_audio_buffer.speech_started","item_id":"in2","audio_start_ms":300}"#)
+    socket.reply(VoiceAgentEvents.speechStopped)
+    socket.reply(VoiceAgentEvents.committed("in2"))
+    scheduler.advance(RealtimeTurnGrace.seconds)
   }
 
   /// The model calls `send_prompt` in `response`; the result it hears.
@@ -217,7 +233,8 @@ final class VoiceAgentRowAudio: RealtimeAudio {
   func start(_ handlers: RealtimeAudioHandlers) async throws(VoiceMicError) { self.handlers = handlers }
   func play(_ pcm: Data) {}
   func clearPlayback() -> Int { 0 }
-  var playbackVolume: Float = 1
+  func pausePlayback() {}
+  func resumePlayback() {}
   func stop() { stops += 1 }
 }
 

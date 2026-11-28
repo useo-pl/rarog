@@ -21,8 +21,9 @@ final class ProjectTreeUITests: XCTestCase {
   func testCollapseKeepsRouteAndIsRemembered() throws {
     let port = try DemoServer.requirePort()
     var app = try launchLoggedIn()
-    let header = element(app, "project.willow")
-    XCTAssertTrue(header.waitForAppearance(timeout: 10), "nagłówek willow")
+    // On the phone willow stands below the screen, after atlas and its threads: the list scrolls to it.
+    let header = DemoServer.revealProject(app, "willow")
+    XCTAssertTrue(header.exists, "nagłówek willow")
     XCTAssertEqual(header.value as? String, "rozwinięty", "nowy projekt rozwinięty")
     let parser = DemoServer.row(app, "demo-willow-parser")
     XCTAssertTrue(DemoServer.reveal(app, "demo-willow-parser").exists, "cicha sesja w rozwiniętym projekcie")
@@ -49,8 +50,10 @@ final class ProjectTreeUITests: XCTestCase {
     // Pamięć urządzenia: ponowne uruchomienie BEZ resetu (cookie i preferencje z poprzedniego przebiegu).
     app.terminate()
     app = DemoServer.launch(port: port, reset: false)
-    let again = element(app, "project.willow")
-    XCTAssertTrue(again.waitForAppearance(timeout: 20), "drzewo po ponownym uruchomieniu")
+    XCTAssertTrue(DemoServer.listShown(app, timeout: 20), "drzewo po ponownym uruchomieniu")
+    // The header on screen, so the hidden row would stand right under it if the collapse were not remembered.
+    let again = DemoServer.revealProject(app, "willow")
+    XCTAssertTrue(again.exists, "nagłówek willow po ponownym uruchomieniu")
     XCTAssertTrue(wait("value BEGINSWITH 'zwinięty'", again), "zwinięcie zapamiętane: \(again.value ?? "—")")
     XCTAssertFalse(DemoServer.row(app, "demo-willow-parser").exists, "cicha sesja dalej schowana")
     toggle(app, "willow")
@@ -129,11 +132,11 @@ final class ProjectTreeUITests: XCTestCase {
     }
   }
 
-  /// Menu kontekstowe nagłówka: przytrzymanie → „Nowa sesja” zakłada sesję w TYM projekcie
-  /// i wchodzi w nią, a zwinięty projekt zostaje zwinięty; nad resztą menu stoi też „Nowy terminal” (demo nie ma
-  /// terminala, więc wygaszony). Odmowa startu z menu listy mówi zdanie — na iPhonie nad listą, która stoi na
-  /// wierzchu stosu, na iPadzie w szczególe obok; zawsze jedna karta. Sufit 6 paneli demo: 4 z zasiewu, własna
-  /// sesja testu i sesja odbioru z `control.create`.
+  /// The header's context menu: a long press → “Nowa sesja” starts a session in THIS project and enters it, and a
+  /// collapsed project stays collapsed; above the rest of the menu stands “Nowy terminal” too (the demo has no
+  /// terminal, so it is dimmed). A start refused from the list menu says a sentence — on an iPhone above the list,
+  /// which is on top of the stack, on an iPad in the detail beside it; always one card. The demo's pane cap is its
+  /// live seed sessions plus two free panes: the test's own session and the session from `control.create` take them.
   @MainActor
   func testHeaderMenuStartsSessionAndExplainsRefusal() async throws {
     let port = try DemoServer.requirePort()
@@ -172,7 +175,7 @@ final class ProjectTreeUITests: XCTestCase {
       XCTAssertTrue((header.value as? String)?.hasPrefix("zwinięty") == true, "apka niczego nie rozwinęła")
     }
 
-    // Szósty panel: start zablokowany. Menu listy nie wygasza „Nowej sesji”, tap mówi powód.
+    // The last free pane taken: start blocked. The list menu keeps “Nowa sesja” enabled, a tap says why.
     _ = try await control.create("idle", label: "M1 sufit paneli")
     if !pad { back(app) }
     let again = DemoServer.revealProject(app, "map-view")
@@ -227,7 +230,9 @@ final class ProjectTreeUITests: XCTestCase {
     for theme in ["dark", "light"] {
       let app = DemoServer.launch(port: port, environment: ["RAROG_UI_TEST_THEME": theme])
       DemoServer.pair(app)
-      XCTAssertTrue(element(app, "project.willow").waitForAppearance(timeout: 15), "drzewo")
+      // On the phone willow stands below the screen, after atlas and its threads: the list scrolls to it.
+      XCTAssertTrue(DemoServer.listShown(app), "lista")
+      XCTAssertTrue(DemoServer.revealProject(app, "willow").exists, "drzewo")
       DemoServer.hideKeyboard(app)
       sleep(2)
       print("zrzut \(device) \(theme): tytuł \(element(app, "list.title").frame), lista \(element(app, "session.list").frame)")
@@ -245,6 +250,93 @@ final class ProjectTreeUITests: XCTestCase {
       toggle(app, "willow")
       app.terminate()
     }
+  }
+
+  /// The coordinator element of project atlas: its chevron folds and unfolds the threads without opening anything,
+  /// VoiceOver hears what it does and the disclosure state, and a tap on the rest of the element opens the
+  /// coordinator. A new coordinator stands collapsed. The chevron stands at the trailing end of the row, folded and
+  /// unfolded, and the coordinator's dot starts where an ordinary agent row's does.
+  @MainActor
+  func testCoordinatorChevronTogglesWithoutOpening() throws {
+    let app = try launchLoggedIn()
+    let willow = element(app, "tab.demo-willow")
+    if pad {
+      DemoServer.reveal(app, "demo-willow").tap()
+      XCTAssertTrue(waitSelected(willow), "a session of another project beside the list")
+    }
+    let coordinator = "demo-atlas-coordinator"
+    let thread = DemoServer.row(app, "demo-atlas-fix-checkout")
+    let chevron = DemoServer.revealElement(app, element(app, "tree.coordinatorToggle.\(coordinator)"))
+    XCTAssertTrue(chevron.exists, "the coordinator's chevron")
+    XCTAssertEqual(chevron.value as? String, "zwinięte", "a new coordinator stands collapsed")
+    XCTAssertTrue(chevron.label.hasPrefix("Pokaż"), "the chevron says it shows the threads: \(chevron.label)")
+    XCTAssertFalse(thread.exists, "the threads fold under the coordinator")
+    // An agent's dot starts under the ink of its project's name, 1 pt after the name's frame
+    // (`ProjectTreeRows.agentIndent`); the coordinator's too, with no slot before it.
+    let nameLeading = DemoServer.revealProject(app, "atlas").frame.minX
+    XCTAssertEqual(
+      DemoServer.row(app, coordinator).frame.minX, nameLeading + 1, accuracy: 1,
+      "the coordinator's dot starts where an ordinary row's does")
+    assertChevronAtRowEnd(app, coordinator: coordinator, chevron: chevron, "folded")
+
+    chevron.tap()
+    XCTAssertTrue(wait("value == 'rozwinięte'", chevron), "the chevron unfolds: \(chevron.value ?? "-")")
+    XCTAssertEqual(chevron.label, "Ukryj wątki")
+    XCTAssertTrue(DemoServer.reveal(app, "demo-atlas-fix-checkout").exists, "the threads stand under the coordinator")
+    assertChevronAtRowEnd(app, coordinator: coordinator, chevron: DemoServer.revealElement(app, chevron), "unfolded")
+    sleep(1)
+    if pad {
+      XCTAssertTrue(willow.isSelected, "the chevron opens nothing")
+    } else {
+      XCTAssertFalse(element(app, "tab.\(coordinator)").exists, "the chevron opens nothing")
+    }
+
+    DemoServer.revealElement(app, chevron).tap()
+    XCTAssertTrue(wait("value == 'zwinięte'", chevron), "the chevron folds")
+    XCTAssertTrue(thread.waitForDisappearance(timeout: 5), "the threads folded again")
+
+    DemoServer.reveal(app, coordinator).tap()
+    if pad {
+      XCTAssertTrue(waitSelected(element(app, "tab.\(coordinator)")), "the rest of the element opens the coordinator")
+    } else {
+      XCTAssertTrue(element(app, "tab.\(coordinator)").waitForAppearance(timeout: 10), "the coordinator opens")
+    }
+  }
+
+  /// Screens of the coordinator element in project atlas to compare with the mockups (dark, English): the list with the
+  /// coordinator collapsed (iPad: with the coordinator open beside it, the header's role tag), expanded, and the
+  /// project collapsed. Files `koordynator-<device>-<frame>.png` in `RAROG_SCREENSHOT_DIR`; without it the test skips.
+  @MainActor
+  func testCaptureCoordinatorScreens() throws {
+    guard let path = ProcessInfo.processInfo.environment["RAROG_SCREENSHOT_DIR"] else {
+      throw XCTSkip("no RAROG_SCREENSHOT_DIR: screenshots are taken by hand, outside the gate")
+    }
+    let directory = URL(filePath: path, directoryHint: .isDirectory)
+    let port = try DemoServer.requirePort()
+    let device = pad ? "ipad" : "iphone"
+    let app = DemoServer.launch(port: port, environment: ["RAROG_UI_TEST_THEME": "dark"], language: .en)
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    DemoServer.hideKeyboard(app)
+    let coordinator = "demo-atlas-coordinator"
+    if pad {
+      DemoServer.reveal(app, coordinator).tap()
+      XCTAssertTrue(waitSelected(element(app, "tab.\(coordinator)")), "the coordinator beside the list")
+      DemoServer.hideKeyboard(app)
+    }
+    _ = DemoServer.revealProject(app, "atlas")
+    sleep(2)
+    try shot(app, directory, "koordynator-\(device)-collapsed", prefix: false)
+    DemoServer.revealElement(app, element(app, "tree.coordinatorToggle.\(coordinator)")).tap()
+    _ = DemoServer.revealProject(app, "atlas")
+    sleep(2)
+    try shot(app, directory, "koordynator-\(device)-expanded", prefix: false)
+    toggle(app, "atlas")
+    sleep(2)
+    try shot(app, directory, "koordynator-\(device)-project-collapsed", prefix: false)
+    toggle(app, "atlas")
+    DemoServer.revealElement(app, element(app, "tree.coordinatorToggle.\(coordinator)")).tap()
+    app.terminate()
   }
 
   // MARK: - Pomocnicze
@@ -278,18 +370,37 @@ final class ProjectTreeUITests: XCTestCase {
   }
 
   @MainActor
-  private func shot(_ app: XCUIApplication, _ directory: URL, _ name: String) throws {
+  private func shot(_ app: XCUIApplication, _ directory: URL, _ name: String, prefix: Bool = true) throws {
+    let file = prefix ? "drzewo-\(name)" : name
     let screenshot = app.screenshot()
     let attachment = XCTAttachment(screenshot: screenshot)
-    attachment.name = "drzewo-\(name)"
+    attachment.name = file
     attachment.lifetime = .keepAlways
     add(attachment)
-    try screenshot.pngRepresentation.write(to: directory.appending(path: "drzewo-\(name).png"))
+    try screenshot.pngRepresentation.write(to: directory.appending(path: "\(file).png"))
   }
 
   @MainActor
   private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
     app.descendants(matching: .any)[id].firstMatch
+  }
+
+  /// The coordinator's chevron at the trailing end of its row: right of the row's own element (its dot, name and
+  /// status line), its 44 pt target ending where the last button of project atlas's header ends, at the cell's
+  /// trailing edge, on the title line. The demo coordinator has no scheduled tasks, so no clock stands before it.
+  @MainActor
+  private func assertChevronAtRowEnd(
+    _ app: XCUIApplication, coordinator: String, chevron: XCUIElement, _ state: String
+  ) {
+    let row = DemoServer.row(app, coordinator).frame
+    let note = element(app, "tree.note-glyph.atlas")
+    XCTAssertTrue(note.waitForAppearance(timeout: 10), "\(state): the note glyph of atlas")
+    let target = chevron.frame
+    XCTAssertGreaterThanOrEqual(target.width, 44, "\(state): the chevron's target width")
+    XCTAssertGreaterThanOrEqual(target.height, 44, "\(state): the chevron's target height")
+    XCTAssertGreaterThanOrEqual(target.minX, row.maxX - 1, "\(state): the chevron after the name: \(target) \(row)")
+    XCTAssertEqual(target.maxX, note.frame.maxX, accuracy: 1, "\(state): the chevron at the trailing edge")
+    XCTAssertLessThan(target.midY, row.midY, "\(state): the chevron on the title line")
   }
 
   private func wait(_ predicate: String, _ object: Any, timeout: TimeInterval = 10) -> Bool {

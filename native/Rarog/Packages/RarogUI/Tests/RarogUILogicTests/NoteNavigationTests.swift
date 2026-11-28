@@ -57,6 +57,18 @@ struct NoteNavigationTests {
     #expect(navigation.noteSheet?.cwd == cwd, "okno ustępuje formularzowi")
   }
 
+  @Test("⌘J on the screen of a session in a linked worktree: the worktree's note; the group stays the main checkout")
+  func commandJWorktree() throws {
+    var state = try project()
+    state.sessions["wt"] = Sample.session(id: "wt", title: "rarog", label: "fix", worktree: "fix", activityAgo: 5)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .session("wt")
+    navigation.toggleNote(state)
+    #expect(navigation.noteSheet?.cwd == cwd + "/.claude/worktrees/fix")
+    #expect(navigation.currentProjectCwd(state) == cwd, "the tab bar's note tab is the main checkout's")
+    #expect(state.projectRows(openCwd: nil, jumpCwd: nil).map(\.cwd) == [cwd], "the header's note too")
+  }
+
   @Test("⌘J przy dymku notatki z drzewa otwiera formularz TEJ notatki, nie projektu z ekranu; bez ekranu też")
   func commandJFromBubble() throws {
     let state = try project()

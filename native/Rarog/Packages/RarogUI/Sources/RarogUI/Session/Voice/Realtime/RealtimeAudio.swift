@@ -71,11 +71,15 @@ protocol RealtimeAudio: AnyObject {
   func play(_ pcm: Data)
   /// Próbki odtworzone od startu silnika; rośnie monotonicznie.
   var playedSamples: Int { get }
-  /// Zatrzymuje odtwarzanie i wyrzuca kolejkę (barge-in); zwraca `playedSamples` po zatrzymaniu.
+  /// Zatrzymuje odtwarzanie i wyrzuca kolejkę (barge-in); zwraca `playedSamples` po zatrzymaniu. Ends a pause too:
+  /// audio queued after it plays.
   func clearPlayback() -> Int
-  /// Playback volume, 0…1; 1 at the start of each conversation. Speech over an answer lowers it while the app decides
-  /// whether the sound is noise (`RealtimeConversation+Noise.swift`).
-  var playbackVolume: Float { get set }
+  /// Stops the output where it is while the app decides whether speech over an answer is noise
+  /// (`RealtimeConversation+Noise.swift`): the queue and the position stay, `playedSamples` stands, and audio queued
+  /// meanwhile waits. A clear, an engine restart and `stop()` end the pause.
+  func pausePlayback()
+  /// Plays on from the pause. Without a pause nothing.
+  func resumePlayback()
   /// Zwalnia mikrofon, głośnik i sesję audio. Idempotentne.
   func stop()
 }

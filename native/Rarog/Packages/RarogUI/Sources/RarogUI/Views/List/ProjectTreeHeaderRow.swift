@@ -215,12 +215,22 @@ struct TreeChevron: View {
   let collapsed: Bool
 
   var body: some View {
+    TreeChevronGlyph(collapsed: collapsed)
+      .frame(width: ProjectTreeHeaderRow.chevronTarget, height: ProjectTreeHeaderRow.chevronTarget)
+      .contentShape(Rectangle())
+  }
+}
+
+/// The fold glyph itself, without a target: the project chevron centres it in its target, the coordinator's chevron
+/// puts it at the end of its row (`CoordinatorChevronButton`).
+struct TreeChevronGlyph: View {
+  let collapsed: Bool
+
+  var body: some View {
     Image(systemName: "chevron.right")
       .appFont(.caption.weight(.semibold))
       .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeChevron)))
       .rotationEffect(.degrees(collapsed ? 0 : 90))
-      .frame(width: ProjectTreeHeaderRow.chevronTarget, height: ProjectTreeHeaderRow.chevronTarget)
-      .contentShape(Rectangle())
   }
 }
 

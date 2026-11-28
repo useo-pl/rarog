@@ -5,7 +5,7 @@ import UIKit
 // The shortcut sheet in the app: key events from `HardwareKeys` go to the hold (`CommandHold`), a timer asks it
 // at `nextCheck`, and its changes put the panel (`ShortcutSheetPanel`) on the window or take it off, with a line in
 // `client.log`. The panel is a subview of the window, not a presentation: it stands over the sheets, leaves the first
-// responder alone and does not silence the session switcher (`SwitcherPresentationGate`). Everything the controller reads comes
+// responder alone and does not silence the session search (`SessionSearchPresentationGate`). Everything the controller reads comes
 // through `Environment`, so UIKit tests pass key events and a clock themselves. Owner: shortcuts.
 
 @MainActor
@@ -35,11 +35,11 @@ final class ShortcutSheetController {
     self.environment = environment
   }
 
-  /// The conditions of the moment: `window` is the key window, the app is logged in, the session switcher is closed
+  /// The conditions of the moment: `window` is the key window, the app is logged in, the session search is closed
   /// and the app does not run on a Mac.
-  static func conditions(window: UIWindow?, loggedIn: Bool, switcherOpen: Bool) -> CommandHold.Conditions {
+  static func conditions(window: UIWindow?, loggedIn: Bool, searchOpen: Bool) -> CommandHold.Conditions {
     CommandHold.Conditions(
-      keyWindow: window?.isKeyWindow == true, loggedIn: loggedIn, switcherOpen: switcherOpen,
+      keyWindow: window?.isKeyWindow == true, loggedIn: loggedIn, searchOpen: searchOpen,
       onMac: ProcessInfo.processInfo.isiOSAppOnMac)
   }
 

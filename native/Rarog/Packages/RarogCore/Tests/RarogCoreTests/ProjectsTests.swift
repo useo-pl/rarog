@@ -201,28 +201,6 @@ struct ProjectSelectorTests {
     #expect(groups["r"]?.tone == .unread)
   }
 
-  /// Catches a project that hides a long wait behind a plain one: with equal urgency the group's tone would be that of
-  /// whichever session comes first.
-  @Test("group tone: a long wait beats a plain wait in either session order; work beats a long wait")
-  func backgroundWaitLongGroupTone() throws {
-    let monitor = #","seen":true,"backgroundTasks":[{"id":"m","kind":"monitor","description":"log"}]"#
-    let long = #","seen":true"# + backgroundTasks(
-      agentTask("a", waitingSince: "2026-10-03T07:00:00.000Z", ownTask: "until false; do sleep 30; done", wait: "long"))
-    let (older, younger) = ("2026-10-03T07:00:00.000Z", "2026-10-03T09:00:00.000Z")
-    let state = try state([
-      summary("plain-first", project: "p", created: older, extra: monitor),
-      summary("long-second", project: "p", created: younger, extra: long),
-      summary("long-first", project: "q", created: older, extra: long),
-      summary("plain-second", project: "q", created: younger, extra: monitor),
-      summary("long", project: "r", created: older, extra: long),
-      summary("run", project: "r", state: "running", created: younger),
-    ])
-    let groups = Dictionary(uniqueKeysWithValues: state.projectGroups().map { ($0.name, $0) })
-    #expect(groups["p"]?.tone == .backgroundWaitLong)
-    #expect(groups["q"]?.tone == .backgroundWaitLong)
-    #expect(groups["r"]?.tone == .working)
-  }
-
   @Test("zakładki od najstarszej; cel: zapamiętana żywa → ostatnio aktywna → ekran projektu")
   func tabsAndTarget() throws {
     let state = try state([
@@ -417,6 +395,113 @@ struct ProjectSelectorTests {
     #expect(state.catalog.recent.count == 1)
     state.apply(.loggedOut(.deviceUnknown), now: base)
     #expect(state.catalog == CatalogState())
+  }
+}
+
+/// A thread `fix` in a linked worktree of `atlas`, older than the session in the main checkout, plus a session of
+/// another project.
+private func atlasWithThread(root: Bool = true) throws -> AppState {
+  try state([
+    summary("main", project: "atlas", created: "2026-10-03T08:00:00.000Z", activity: "2026-10-03T09:00:00.000Z",
+            extra: #","branch":"main","ahead":2"#),
+    Frames.worktreeSummary(
+      "fix", project: "atlas", worktree: "fix", root: root, createdAt: "2026-10-03T07:00:00.000Z",
+      lastActivityAt: "2026-10-03T10:00:00.000Z", extra: #","branch":"fix","ahead":5"#),
+    summary("zeta", project: "zeta"),
+  ])
+}
+
+private let atlasWorktree = "/Users/demo/atlas/.claude/worktrees/fix"
+
+@Suite("projects: a session in a linked worktree belongs to the project of its main checkout")
+struct ProjectWorktreeGroupTests {
+  @Test("with `projectRoot`: one group of the main checkout, named after it, with its git; tabs and entry go there")
+  func groupedUnderMainCheckout() throws {
+    let state = try atlasWithThread()
+    let groups = state.projectGroups()
+    #expect(groups.map(\.cwd) == ["/Users/demo/atlas", "/Users/demo/zeta"])
+    let atlas = try #require(groups.first)
+    #expect(atlas.name == "atlas", "the thread is the oldest member, yet the group keeps the main checkout's name")
+    #expect(atlas.sessions.map(\.id) == ["fix", "main"])
+    #expect(atlas.git == ProjectGit(branch: "main", ahead: 2, behind: nil), "the thread's branch is not the project's")
+    #expect(state.projectTabs("/Users/demo/atlas").map(\.id) == ["fix", "main"])
+    #expect(state.projectSessions("/Users/demo/atlas/").map(\.id) == ["fix", "main"])
+    #expect(state.projectTabs(atlasWorktree).isEmpty, "the worktree is no project of its own")
+    #expect(state.projectKey(ofSession: "fix") == "/Users/demo/atlas")
+    #expect(state.actionCwd(ofSession: "fix") == atlasWorktree, "the thread's own actions stay in its worktree")
+    #expect(state.projectTarget("/Users/demo/atlas", remembered: nil) == .session("fix"), "the last active")
+    #expect(state.projectTarget("/Users/demo/atlas", remembered: .session("main")) == .session("main"))
+  }
+
+  @Test("without `projectRoot` (an older server): the session's own directory is the group")
+  func olderServerGroupsByCwd() throws {
+    let state = try atlasWithThread(root: false)
+    #expect(state.projectGroups().map(\.cwd) == ["/Users/demo/atlas", atlasWorktree, "/Users/demo/zeta"])
+    #expect(state.projectGroups().map(\.name) == ["atlas", "fix", "zeta"])
+    #expect(state.projectKey(ofSession: "fix") == atlasWorktree)
+    #expect(state.projectTabs("/Users/demo/atlas").map(\.id) == ["main"])
+  }
+
+  @Test("a group of threads alone is named after the main checkout and shows no branch")
+  func threadsAlone() throws {
+    let state = try state([
+      Frames.worktreeSummary("fix", project: "atlas", worktree: "fix", extra: #","branch":"fix""#),
+    ])
+    let group = try #require(state.projectGroups().first)
+    #expect(group.cwd == "/Users/demo/atlas" && group.name == "atlas" && group.git == nil)
+  }
+
+  @Test("note bits of the full state: a group of threads alone knows whether the main checkout has a note")
+  func threadGroupNoteBit() throws {
+    let fix = Frames.worktreeSummary("fix", project: "atlas", worktree: "fix")
+    var state = AppState(clientBuild: 7)
+    play(&state, [try Frames.snapshot([fix], extra: #","notesCwds":[]"#)], at: base)
+    #expect(state.hasNote("/Users/demo/atlas") == false, "no note is a known answer, not an unknown one")
+    #expect(state.hasNote(atlasWorktree) == false)
+    play(&state, [try Frames.snapshot([fix], extra: #","notesCwds":["/Users/demo/atlas"]"#)], at: base)
+    #expect(state.hasNote("/Users/demo/atlas") == true)
+    #expect(state.hasNote(atlasWorktree) == false)
+  }
+
+  @Test("closing the thread returns to a session of the same group; the terminal's \"×\" too")
+  func closeReturnsWithinGroup() throws {
+    let state = try atlasWithThread()
+    #expect(state.closeReturnSession("fix") == "main")
+    #expect(state.closeReturnSession("main") == "fix")
+    #expect(state.terminalExitSession(cwd: "/Users/demo/atlas", closedTerminal: "00000000000000a1") == "fix")
+  }
+
+  @Test("the \"×\" of a terminal standing in the worktree returns to the thread, not to the last active session")
+  func worktreeTerminalExitReturnsToThread() throws {
+    var state = try atlasWithThread()
+    play(&state, [try Frames.sessionChanged(summary("zeta", project: "zeta", activity: "2026-10-03T12:00:00.000Z"))],
+         at: base)
+    #expect(state.terminalExitSession(cwd: atlasWorktree, closedTerminal: "00000000000000a1") == "fix")
+  }
+
+  @Test("a pinned main checkout stays pinned; a pin of a former worktree group has no group and stays in memory")
+  func pins() throws {
+    let state = try atlasWithThread()
+    var pins = PinnedProjects()
+    pins.set("/Users/demo/zeta", pinned: true)
+    pins.set(atlasWorktree, pinned: true)
+    #expect(state.projectGroups(pinned: pins).map(\.cwd) == ["/Users/demo/zeta", "/Users/demo/atlas"])
+    pins.set("/Users/demo/atlas", pinned: true)
+    #expect(state.projectGroups(pinned: pins).map(\.cwd) == ["/Users/demo/atlas", "/Users/demo/zeta"])
+    #expect(pins.contains(atlasWorktree))
+  }
+
+  @Test("a terminal keeps its own directory: one opened in the worktree is no tab of the main checkout")
+  func terminalStaysInItsDirectory() throws {
+    var state = try atlasWithThread()
+    state.capabilities = try capabilities(term: true)
+    let entries = [
+      terminal("00000000000000a1", cwd: atlasWorktree, slot: 1),
+      terminal("00000000000000b1", cwd: "/Users/demo/atlas", slot: 1),
+    ]
+    state.apply(.terminals(.loaded(entries, at: base)), now: base)
+    #expect(state.projectCwd(ofTerminal: "00000000000000a1") == atlasWorktree)
+    #expect(state.projectTerminals("/Users/demo/atlas").map(\.id) == ["00000000000000b1"])
   }
 }
 

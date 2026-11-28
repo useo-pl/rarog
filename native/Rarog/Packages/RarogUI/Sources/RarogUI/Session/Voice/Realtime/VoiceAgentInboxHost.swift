@@ -5,10 +5,12 @@ import RarogCore
 // The voice conversation at one Inbox card: the conversation core's host (`VoiceAgentHost`) for the card's session.
 // Owner: voice agent. The content and `ask_session` are the session screen's (`VoiceAgentSessionHost`: the session's
 // transcript), with the card's prompt rules and prompt tool descriptions (`RealtimePromptField.inboxReply`). The
-// prompt pair is the card's own: `show_prompt` is work whose result comes after the app read the prompt aloud
-// (`RealtimeToolAction.workAndRead`), and `send_prompt` is work that learns the moment of its call
-// (`RealtimeToolAction.workAtTurn`), so the lock of the voice send stands in the card's prompt block
-// (`InboxPromptBlock`, kept by `VoiceAgentInboxConversation`), not in the core. The card's own end rules stand here
+// prompt pair is the card's own, both work that learns the moment of its call (`RealtimeToolAction.workAtTurn`):
+// `show_prompt` places the show's mark at its call (`RealtimeToolSpec.marksShow`) and counts in ``showCalls`` at the
+// same moment, and `send_prompt` takes that count at its call, so a show called after it in the same response stops
+// it even when the send's work runs first. The block, its voice lock and the consent stand in the owner
+// (`InboxPromptBlock`, `RealtimePromptConsent`, kept by `VoiceAgentInboxConversation`), not in the core; a sound over
+// a playing answer goes to the owner's consent (``onSound``). The card's own end rules stand here
 // (`VoiceAgentInboxWatch`), because a card has no message field to watch and leaves with the Inbox. The rules stand
 // without a view, so the tests run on macOS.
 
@@ -91,6 +93,11 @@ final class VoiceAgentInboxHost: VoiceAgentHost {
   var watchInput: (@MainActor () -> VoiceAgentInboxWatch.Input?)?
   /// The card's prompt block waits for the person's spoken word (the owner's block); `nil` = no block.
   var blockWaits: (@MainActor () -> Bool)?
+  /// A sound over a playing answer at this count of the person's kept utterances (the owner's consent).
+  var onSound: (@MainActor (Int) -> Void)?
+  /// Calls of `show_prompt` in this conversation, counted at the call's moment, when the conversation places the
+  /// show's mark: a send whose call came before a show sends nothing.
+  private(set) var showCalls = 0
 
   /// The card's session, as the app's list names it.
   var microphoneSubject: MicrophoneSubject { tools.microphoneSubject }
@@ -98,16 +105,16 @@ final class VoiceAgentInboxHost: VoiceAgentHost {
 
   /// The session screen's host: the transcript as content and `ask_session`, with the card's prompt rules.
   private let tools: VoiceAgentSessionHost
-  private let showPrompt: @MainActor (String?, RealtimeToolTurn) -> RealtimeToolResult
-  private let sendPrompt: @MainActor (RealtimeToolTurn) async -> String
+  private let showPrompt: @MainActor (String?, RealtimeToolTurn) -> String
+  private let sendPrompt: @MainActor (RealtimeToolTurn, Int) async -> String
   private var watch: VoiceAgentInboxWatch?
 
-  /// `showPrompt`: the prompt text (`nil`: empty) at the call's moment → the reading or a refusal; `sendPrompt`: the
-  /// voice send at the call's moment → the result for the model.
+  /// `showPrompt`: the prompt text (`nil`: empty) at the call's moment → the result for the model; `sendPrompt`: the
+  /// voice send at the call's moment, with ``showCalls`` at that moment → the result for the model.
   init(
     sessionId: String, backend: any VoiceAgentBackend,
-    showPrompt: @escaping @MainActor (String?, RealtimeToolTurn) -> RealtimeToolResult,
-    sendPrompt: @escaping @MainActor (RealtimeToolTurn) async -> String
+    showPrompt: @escaping @MainActor (String?, RealtimeToolTurn) -> String,
+    sendPrompt: @escaping @MainActor (RealtimeToolTurn, Int) async -> String
   ) {
     self.sessionId = sessionId
     self.showPrompt = showPrompt
@@ -128,19 +135,29 @@ final class VoiceAgentInboxHost: VoiceAgentHost {
       case RealtimeTool.showPrompt.rawValue:
         RealtimeToolSpec(
           name: spec.name, schema: spec.schema, tally: spec.tally,
-          action: { arguments in
+          action: { [weak self] arguments in
+            // The one effect at the call's moment: the call counts as a show when the conversation places its mark
+            // (`marksShow`), before a window of speech over the answer can hold it, so a send called earlier sees it.
+            self?.showCalls += 1
             let text = RealtimeConversation.argument(arguments, RealtimeTool.textField)
-            return .workAndRead(checking: false) { turn in show(text, turn) }
-          })
+            return .workAtTurn(checking: false) { turn in show(text, turn) }
+          }, marksShow: true)
       case RealtimeTool.sendPrompt.rawValue:
         RealtimeToolSpec(
           name: spec.name, schema: spec.schema, tally: spec.tally,
-          action: { _ in .workAtTurn(checking: false) { turn in await send(turn) } })
+          action: { [weak self] _ in
+            let shows = self?.showCalls ?? 0
+            return .workAtTurn(checking: false) { turn in await send(turn, shows) }
+          })
       default:
         spec
       }
     }
     return content
+  }
+
+  func soundOverAnswer(utterances: Int) {
+    onSound?(utterances)
   }
 
   func startRefusal() -> VoiceAgentWatch.Reason? {

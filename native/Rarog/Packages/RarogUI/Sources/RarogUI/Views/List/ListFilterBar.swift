@@ -121,14 +121,15 @@ struct ListFilterBar: View {
   /// this row alone: the row is opaque and would cover the bottom of a banner over it.
   static let rise: CGFloat = 4
 
-  /// The count's ink: Needs You in amber and Unread in the unread blue while they count something; All and Working
-  /// in secondary text; zero, the skeleton and an empty list muted. The active segment's zero is secondary text:
-  /// `muted2` on the glass plate over a busy list falls under 4.5:1 (the disabled skeleton is exempt).
+  /// The count's ink: Needs You in amber (`filterCountWait`, deeper than `wait` in the light theme) and Unread in the
+  /// unread blue while they count something; All and Working in secondary text; zero, the skeleton and an empty list
+  /// muted. The active segment's zero is secondary text: `muted2` on the glass plate over a busy list falls under
+  /// 4.5:1 (the disabled skeleton is exempt).
   static func countInk(_ filter: ListFilter, count: Int, ready: Bool, active: Bool = false) -> UIColor {
     guard ready else { return Palette.muted2 }
     guard count > 0 else { return active ? Palette.text2 : Palette.muted2 }
     switch filter {
-    case .needsYou: return Palette.wait
+    case .needsYou: return Palette.filterCountWait
     case .unread: return Palette.tone(.unread)
     case .all, .working: return Palette.text2
     }

@@ -76,6 +76,24 @@ struct GoldenFramesTests {
     #expect(idle.session.markedUnseen == nil)
   }
 
+  @Test("`ownerTurn`: absent and `true` decode, `false`, `null` and a wrong type reject the frame")
+  func ownerTurn() throws {
+    let base = try frames.document("session-changed.owner-turn.json")
+    func decode(_ value: JSONValue?) throws -> Result<DecodedEvent, EventRejection> {
+      let patched = try base.applying([JSONPatchOp(path: "/session/ownerTurn", value: value, remove: value == nil)])
+      return EventDecoder.decode(try JSONEncoder().encode(patched))
+    }
+    guard case let .sessionChanged(marked) = try decode(.bool(true)).get().event else {
+      throw FixtureError("not session-changed")
+    }
+    #expect(marked.session.ownerTurn == true)
+    guard case let .sessionChanged(plain) = try decode(nil).get().event else { throw FixtureError("not session-changed") }
+    #expect(plain.session.ownerTurn == nil)
+    for value in [JSONValue.bool(false), .null, .string("true")] {
+      #expect(throws: EventRejection.self, "\(value)") { try decode(value).get() }
+    }
+  }
+
   @Test("`seenBy`: a result the voice agent picked up carries it in both frame types, a human's result does not")
   func seenBy() throws {
     let picked = try EventDecoder.decode(try frames.dataField("session-changed.seen-by-voice-agent.json")).get()
@@ -87,6 +105,23 @@ struct GoldenFramesTests {
     let plain = try EventDecoder.decode(try frames.dataField("session-changed.idle.json")).get()
     guard case let .sessionChanged(idle) = plain.event else { throw FixtureError("not session-changed") }
     #expect(idle.session.seenBy == nil)
+  }
+
+  @Test("`coordination`: a ready thread and a coordinator keep their values, a frame without the field is `nil`")
+  func coordination() throws {
+    let ready = try EventDecoder.decode(try frames.dataField("session-changed.thread-ready.json")).get()
+    guard case let .sessionChanged(changed) = ready.event else { throw FixtureError("not session-changed") }
+    guard case let .thread(thread)? = changed.session.coordination else { throw FixtureError("not a thread") }
+    #expect(thread.name.count == 24 && thread.coordinatorId == "herdr-w3-p4")
+    #expect(thread.merge?.state == .ready && thread.merge?.commits == 3 && thread.merge?.files == 6)
+    #expect(thread.merge?.outcome == .notMerged)
+    #expect(changed.session.projectRoot == "/Users/demo/Projects/atlas")
+    let lead = try EventDecoder.decode(try frames.dataField("session-changed.coordinator.json")).get()
+    guard case let .sessionChanged(coordinator) = lead.event else { throw FixtureError("not session-changed") }
+    #expect(coordinator.session.coordination == .coordinator(threads: 3) && coordinator.session.projectRoot == nil)
+    let plain = try EventDecoder.decode(try frames.dataField("session-changed.idle.json")).get()
+    guard case let .sessionChanged(idle) = plain.event else { throw FixtureError("not session-changed") }
+    #expect(idle.session.coordination == nil && idle.session.projectRoot == nil)
   }
 
   @Test("`inbox-heads`: two unreadable heads drop, a broken head still rejects the frame next to an unknown value")
@@ -128,6 +163,34 @@ struct GoldenFramesTests {
       [("/blocked/1/state", JSONValue.string("paused")), ("/blocked/1/path", nil)],
       [("/blocked/1/state", .null)],
       [("/blocked/1/name", .string(""))],
+    ] as [[(String, JSONValue?)]] {
+      #expect(throws: EventRejection.self, "\(ops.map(\.0))") { try decode(ops).get() }
+    }
+  }
+
+  @Test("live dialog card: an unknown refusal reason drops the card, a broken field next to an unknown key rejects")
+  func liveDialogLossy() throws {
+    let base = try frames.document("session-changed.live-dialog.json")
+    func decode(_ ops: [(String, JSONValue?)]) throws -> Result<DecodedEvent, EventRejection> {
+      let patched = try base.applying(ops.map { JSONPatchOp(path: $0.0, value: $0.1, remove: $0.1 == nil) })
+      return EventDecoder.decode(try JSONEncoder().encode(patched))
+    }
+    let reason = try decode([("/session/herdrDialogLive/refuse", .string("blurred"))]).get()
+    guard case let .sessionChanged(changed) = reason.event else { throw FixtureError("not session-changed") }
+    #expect(changed.session.herdrDialogLive == nil && changed.session.herdrDialogScreen != nil)
+    #expect(reason.degradations == [Degradation(path: "/session/herdrDialogLive/refuse", value: "blurred")])
+    let known = try decode([]).get()
+    guard case let .sessionChanged(plain) = known.event else { throw FixtureError("not session-changed") }
+    #expect(plain.session.herdrDialogLive?.hiddenAbove == .unknown)
+    // A local name: the source guard bans comparing a member named like the answer channel (`keys`).
+    let liveKeys = plain.session.herdrDialogLive?.keys ?? []
+    #expect(liveKeys == [.escape, .up, .down, .enter])
+    for ops in [
+      [("/session/herdrDialogLive/keys/0", JSONValue.string("tab")), ("/session/herdrDialogLive/id", .string(""))],
+      [("/session/herdrDialogLive/keys/0", .null)],
+      [("/session/herdrDialogLive/cursorLabel", nil)],
+      [("/session/herdrDialogLive/hiddenAbove", .number(0))],
+      [("/session/herdrDialogLive", .null)],
     ] as [[(String, JSONValue?)]] {
       #expect(throws: EventRejection.self, "\(ops.map(\.0))") { try decode(ops).get() }
     }

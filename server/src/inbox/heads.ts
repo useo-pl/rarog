@@ -17,6 +17,7 @@ export function headOf(card: InboxCard): InboxHead {
   return {
     sessionId: card.sessionId, turnId: card.turnId, version: card.version, kind: card.kind, state: card.state,
     at: card.at, ...(card.dialog === undefined ? {} : { dialog: card.dialog.kind }),
+    ...(card.merge === undefined ? {} : { merge: card.merge }),
   };
 }
 

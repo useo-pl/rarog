@@ -14,6 +14,8 @@ import UIKit
 ///   nic się nie wysyła.
 /// - During a voice agent conversation the tap and ⌥⌘M mute or unmute the conversation (`onConversationMic`)
 ///   instead of dictating; to dictate, the user ends the conversation first.
+/// - The dictation goes in at the caret of a focused field (at the end of an unfocused one), and the caret follows
+///   the dictated words (`VoiceFieldText`, `voiceCaret`).
 /// - Pisanie w trakcie ustawia nowy punkt startu; kursor zostaje tam, gdzie człowiek poprawia. Tak samo
 ///   zmiana pola z kodu ekranu (tekst oddany po odmowie wysyłki, szkic, prompt po Esc) — inaczej
 ///   następny token nadpisałby ją wartością sprzed zmiany (`VoiceFieldBinding`).
@@ -227,7 +229,7 @@ final class ComposerDictation: DictationHost {
   func handOff() {
     guard let recorder, recorder.active else { return }
     traceEnd(ending ?? "hand-off")
-    if let field { field.write(field.value(SonioxText.fold(recorder.view.buffers))) }
+    if let field { field.write(SonioxText.fold(recorder.view.buffers)) }
     // A Send waiting for the last words still goes, with what the field holds now: leaving the screen is not
     // taking the message back.
     let pendingSend = sendWaiting ? idleWaiters : []
@@ -518,11 +520,16 @@ final class ComposerDictation: DictationHost {
 extension ComposerView: VoiceTextTarget {
   var isComposing: Bool { textView.markedTextRange != nil }
 
-  /// Zapis dyktowania; kursor na końcu tylko, gdy tam był.
-  func writeDictation(_ value: String) {
-    let old = (textView.text ?? "") as NSString
-    let selection = voiceSelection(
-      old: textView.selectedRange, oldLength: old.length, newLength: (value as NSString).length)
+  /// The caret of a focused field; an unfocused field shows none, so the dictation goes at the end.
+  var dictationCaret: Int? { textView.isFirstResponder ? textView.selectedRange.location : nil }
+
+  var dictationEdit: NSRange? { lastEdit?.range }
+
+  /// Zapis dyktowania; a caret at the end of the dictated words follows them (`voiceCaret`).
+  func writeDictation(_ value: String, region: VoiceRegion) {
+    let selection = voiceCaret(
+      old: textView.selectedRange, region: region, oldLength: (text as NSString).length,
+      newLength: (value as NSString).length)
     text = value
     textView.selectedRange = selection
     textView.scrollRangeToVisible(selection)

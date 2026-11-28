@@ -10,9 +10,9 @@
       "timestamp": 1791367200,
       "event": "update",
       "content-state": {
-        "waiting": 2,
-        "working": 2,
-        "finished": 0,
+        "waiting": 4,
+        "working": 3,
+        "finished": 2,
         "top": {
           "sessionId": "demo-willow"
         },

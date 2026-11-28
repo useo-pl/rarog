@@ -85,14 +85,14 @@ public struct InterruptPresentation: Sendable, Equatable {
 /// (Esc należy do edytora). Dopiero potem tura — i tylko, gdy Stop działa. Esc tuż po zamknięciu prezentacji
 /// Esc-em (`afterEscapeClose`, okno łaski ``EscapeGrace``) należy jeszcze do niej: dwa szybkie naciśnięcia
 /// miały zamknąć okno, nie zamknąć okno i przerwać pracę. Tak samo przełącznik sesji
-/// (`switcherAbsorbs`): przy jego otwartym oknie Esc tury NIE przerywa. Lista
+/// (`searchAbsorbs`): przy jego otwartym oknie Esc tury NIE przerywa. Lista
 /// podpowiedzi slash-komend nad polem (`suggestionsOpen`) też: Esc zamyka ją i nic więcej.
 public enum EscapeInterruptRule {
   public static func allows(
     cardFocused: Bool, overlayPresented: Bool, composing: Bool, afterEscapeClose: Bool = false,
-    switcherAbsorbs: Bool = false, suggestionsOpen: Bool = false, availability: InterruptAvailability
+    searchAbsorbs: Bool = false, suggestionsOpen: Bool = false, availability: InterruptAvailability
   ) -> Bool {
-    guard !switcherAbsorbs, !cardFocused, !overlayPresented, !composing, !afterEscapeClose, !suggestionsOpen else {
+    guard !searchAbsorbs, !cardFocused, !overlayPresented, !composing, !afterEscapeClose, !suggestionsOpen else {
       return false
     }
     return availability == .enabled

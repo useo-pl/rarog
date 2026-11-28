@@ -12,6 +12,8 @@
  *   własną komendą (pyta o nią uzbrojenie i ponowna kontrola);
  * - zaległe „gotowe" przy ciszy bez tury  → `holdsOwedDone`: jedno z dwóch wyżej (manager porównuje
  *   listę przed i po zmianie i przy spadku woła `NotifierLike.quiet`);
+ * - turn of subagent work alone → `agentsWoken`: subagents in standby on the previous list and working on the new one
+ *   (the manager adds them to the turn tally at every list swap);
  * - restart sesji na nowym CLI   → `tasksBlockRestart`:    każde zadanie poza monitorem, także czekające;
  * - zdanie odmowy restartu       → `onlyWaitingAgents`:    na liście stoją sami czekający subagenci;
  * - licznik „pracuje" kafla      → `hasBackgroundWork`:    zadanie „żywe" (`liveTask`);
@@ -211,6 +213,19 @@ export function stuckWaits(state: SessionState, before: Tasks, after: Tasks): St
  */
 export function holdsOwedDone(tasks: Tasks): boolean {
   return tasksHoldingDonePush(tasks) > 0 || waitingOnOwnCommand(tasks);
+}
+
+/**
+ * Subagents that woke between two lists of a session: in standby ({@link waitingAgent}) on the list `before`, on the
+ * list `after` under the same id without `waitingSince` (the wake overlay of `merge.ts`). A subagent works in the
+ * main pane, so herdr reports that pane as working although the main agent got no input; the manager counts these
+ * wakes into the turn tally, and a turn with no input but a wake has no result (`noResultTurn` in
+ * `notify/policy.ts`). Not a wake: an agent new on the list, one that came back from dormancy (it was off the list),
+ * and one that woke and stood again between two lists (a new `waitingSince`).
+ */
+export function agentsWoken(before: Tasks, after: Tasks): number {
+  const waiting = new Set((before ?? []).filter(waitingAgent).map((task) => task.id));
+  return (after ?? []).filter((task) => task.kind === 'agent' && !waitingAgent(task) && waiting.has(task.id)).length;
 }
 
 /**

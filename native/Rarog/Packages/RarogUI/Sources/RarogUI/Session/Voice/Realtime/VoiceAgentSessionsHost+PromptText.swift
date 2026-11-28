@@ -9,7 +9,8 @@ import RarogCore
 // - Every other sentence tells the model what happened and what to say or do next. One for an outcome that does not
 //   say whether the prompt arrived says that it may have arrived and must not be prepared again unless the user asks.
 // - English, like every tool result; the model answers in the user's language. A refusal of the server is passed on
-//   with its own sentence; every other text here is fixed and names no session.
+//   with its own sentence. The result of an accepted `show_prompt` names the session and the project with the texts
+//   of its list row, the ones the model already has; every other text here is fixed and names no session.
 
 enum VoiceAgentPromptText {
   private static var show: String { VoiceAgentSessionsTool.showPrompt.rawValue }
@@ -23,10 +24,12 @@ enum VoiceAgentPromptText {
   static let empty = "The prompt is empty."
   /// Measured.
   static var tooLong: String { "The prompt is longer than \(VoiceAgentSessionsHost.promptMaxCharacters) characters." }
-  /// Measured: the reading played out whole.
-  static let shown =
-    "The app showed the project, the session and the exact prompt and read them aloud to the user. Ask only whether "
-    + "to send it."
+  /// Measured: the result of an accepted `show_prompt`; `project` and `name` are the texts of the session's list row.
+  static func shown(project: String, name: String) -> String {
+    "The app shows the prompt for the session \"\(name)\" in the project \"\(project)\" on the screen. Nothing is "
+      + "sent yet. In ONE sentence say what the prompt asks the agent to do, then ask whether to send it. Do not read "
+      + "the prompt aloud; read it only when the user asks to hear it."
+  }
   static let ambiguous =
     "Another session in this project has the same name, so the user could not tell which one the prompt is for. "
     + "Nothing was shown. Tell the user."
@@ -38,9 +41,6 @@ enum VoiceAgentPromptText {
   static var checkWhileSending: String {
     "A prompt is still being sent, so the check was not announced. Wait for the send's result; call "
       + "\(VoiceAgentSessionsTool.checkOpenRequests.rawValue) again only if the user still wants the check."
-  }
-  static var notReadAloud: String {
-    "The app could not read the prompt aloud, so it cannot be sent. Call \(show) again."
   }
   static var replaced: String {
     "A newer \(show) or \(VoiceAgentSessionsTool.checkOpenRequests.rawValue) replaced this prompt, so it cannot be "
@@ -82,18 +82,15 @@ enum VoiceAgentPromptText {
     "A sound came over your answer after the user's last words, and the app cannot tell whether the user spoke. "
       + "Nothing was sent. Ask the user again whether to send the prompt; call \(send) only after a clear yes."
   }
-  static var notRead: String {
-    "The prompt was not read aloud to the end, so it cannot be sent. Call \(show) again."
-  }
   static let left = "The session left the session list, so nothing was sent. Tell the user."
   static var tokenChanged: String {
-    "The session started a new conversation after the prompt was read, so nothing was sent. Tell the user, and "
+    "The session started a new conversation after the prompt was shown, so nothing was sent. Tell the user, and "
       + "call \(show) again only if the user asks."
   }
   static let dialogNow =
     "The session now waits for a permission or an answer to a question, so nothing was sent. Tell the user."
   static var startedWorking: String {
-    "The session started working after the prompt was read, so nothing was sent. Tell the user, and call \(show) "
+    "The session started working after the prompt was shown, so nothing was sent. Tell the user, and call \(show) "
       + "again only if the user asks."
   }
   /// The repeat after an outcome that does not say whether the prompt arrived meets a working session.

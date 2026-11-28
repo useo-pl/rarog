@@ -70,9 +70,16 @@ public enum RefuseReason: String, ContractEnum {
   case consentDialog = "consent-dialog"
 }
 
+/// `DIALOG_LIVE_KEYS`: a key the live dialog card sends to the dialog (`HerdrDialogLive.keys`, `DialogKeyBody.key`).
+/// An unknown key drops the whole live card (`DegradationKey.herdrDialogLive`).
+public enum DialogLiveKey: String, ContractEnum {
+  case escape, up, down, enter
+}
+
 /// Silnik panelu. Brak pola = Claude; nieznany silnik NIGDY nie jest czytany jak Claude.
 public enum Engine: String, ContractEnum {
   case codex
+  case agy
   case unsupported
 
   public static var clientSentinel: Engine? { .unsupported }

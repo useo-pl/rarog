@@ -3,10 +3,10 @@ import RarogContract
 
 // The reply from an Inbox card: an ordinary send of the person, as from the session screen (no sender pair), to the
 // card's session, also one never opened. Before anything goes out the card must still stand with the turn the person
-// answered (`InboxHead.takesReply(of:)`, the visible cards of `inboxItems`): a session that started working, changed
-// its conversation, stopped on a dialog or moved into a Rarog terminal in between gets nothing. The entry follows the
-// send's deadlines, which wait while the session's stream can open and is not open (`AppState.waitsForOpenStream`).
-// Owner: Inbox; the send belongs to the send area.
+// answered (`AppState.inboxTakesReply`, the visible cards of `inboxItems`): a session that started working, changed
+// its conversation, stopped on a dialog, moved into a Rarog terminal or whose thread's merge closed its field in
+// between gets nothing. The entry follows the send's deadlines, which wait while the session's stream can open and is
+// not open (`AppState.waitsForOpenStream`). Owner: Inbox; the send belongs to the send area.
 
 /// How a reply from an Inbox card ended.
 public enum InboxReplyOutcome: Sendable, Equatable {

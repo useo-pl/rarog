@@ -920,3 +920,82 @@ describe('importTranscript — odczyt z dysku', () => {
     expect((await importTranscript(CWD, ENGINE_ID, { root })).messages).toHaveLength(0);
   });
 });
+
+describe('messages from another Claude session (`SendMessage`) in a coordinator thread', () => {
+  /** Synthetic thread session: a brief, an idle and an absorbed coordinator message, a subagent report, two notices. */
+  const FIXTURE = readFileSync(join(import.meta.dirname, 'fixtures/herdr/transcript-peer-2.1.331.jsonl'), 'utf8');
+  const LINES = FIXTURE.split('\n').filter((text) => text.trim() !== '');
+  const BRIEF = 'Goal: fix the checkout total rounding. Work only in this worktree and report to the coordinator.';
+  const IDLE = 'The rounding lives in cart.ts. Fix it and run the cart tests.';
+  const ABSORBED = 'Keep the old rounding for refunds.';
+  const THREAD = { crossSessionPrompts: true } as const;
+  const lineWith = (needle: string): string => {
+    const found = LINES.find((text) => text.includes(needle));
+    if (found === undefined) throw new Error(`no fixture line with ${needle}`);
+    return found;
+  };
+  const userTexts = (messages: readonly { role: string; blocks: readonly unknown[] }[]): string[] => messages
+    .filter((m) => m.role === 'user').map((m) => (m.blocks as { text?: string }[]).map((b) => b.text ?? '').join(''));
+
+  it('in a thread session the idle and the absorbed message are prompt bubbles with the bare text', () => {
+    const { messages } = parseTranscriptTail(FIXTURE, { dropFirstLine: false, ...THREAD });
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+    expect(userTexts(messages)).toEqual([BRIEF, IDLE, ABSORBED]);
+    // The absorbed one carries the time it was queued, as a human prompt absorbed mid-turn does.
+    expect(messages[4]?.at).toBe('2026-11-26T09:01:20.000Z');
+    const wire = JSON.stringify(messages);
+    expect(wire).not.toContain('Another Claude session');
+    expect(wire).not.toContain('cross-session-message');
+  });
+
+  it('a regular session shows neither message, as without the option', () => {
+    const { messages } = parseTranscriptTail(FIXTURE, { dropFirstLine: false });
+    expect(userTexts(messages)).toEqual([BRIEF]);
+    expect(parseTranscriptTail(FIXTURE, { dropFirstLine: false, crossSessionPrompts: false }).messages)
+      .toEqual(messages);
+  });
+
+  it('a subagent report and the delivery and idle notices give no bubble in a thread session', () => {
+    for (const needle of ['"handback":true', '[Cross-session delivery notice]', '[Cross-session idle notice]']) {
+      expect(parseImportLine(lineWith(needle), THREAD)?.message ?? null, needle).toBeNull();
+    }
+  });
+
+  it('an origin that is not exactly a socket peer with text gives no bubble', () => {
+    const idle = JSON.parse(lineWith(`"body":"${IDLE}"`)) as { origin: Record<string, unknown> };
+    const variant = (origin: Record<string, unknown>): string => line({ ...idle, origin: { ...idle.origin, ...origin } });
+    expect(parseImportLine(line(idle), THREAD)?.message).not.toBeNull();
+    // Any socket sender counts: the thread does not know the coordinator's socket.
+    expect(parseImportLine(variant({ from: 'uds:/tmp/cc-socks/41002.sock' }), THREAD)?.message?.blocks)
+      .toEqual([{ type: 'text', text: IDLE }]);
+    for (const origin of [{ from: 'a1b2c3d4e5f60718' }, { from: undefined }, { body: '  ' }, { body: undefined },
+      { kind: 'human' }]) {
+      expect(parseImportLine(variant(origin), THREAD)?.message ?? null, JSON.stringify(origin)).toBeNull();
+    }
+    const absorbed = JSON.parse(lineWith(`"body":"${ABSORBED}"`)) as { attachment: Record<string, unknown> };
+    const task = line({ ...absorbed, attachment: { ...absorbed.attachment, commandMode: 'task-notification' } });
+    expect(parseImportLine(task, THREAD)?.message ?? null).toBeNull();
+  });
+
+  it('the same file gives the same bubbles live, from the history and after a restart', async () => {
+    const pick = (messages: readonly { role: string; blocks: readonly unknown[]; at: string }[]) => messages
+      .filter((m) => m.role === 'user').map(({ role, blocks, at }) => ({ role, blocks, at }));
+    // Live: the follower parses the file line by line.
+    const live = pick(LINES.flatMap((text) => {
+      const message = parseImportLine(text, THREAD)?.message;
+      return message === null || message === undefined ? [] : [message];
+    }));
+    const history = pick(parseTranscriptTail(FIXTURE, { dropFirstLine: false, ...THREAD }).messages);
+    const root = await mkdtemp(join(tmpdir(), 'rarog-peer-'));
+    try {
+      await mkdir(join(root, projectSlug(CWD)), { recursive: true });
+      await writeFile(join(root, projectSlug(CWD), `${ENGINE_ID}.jsonl`), FIXTURE, 'utf8');
+      const restart = pick((await importTranscript(CWD, ENGINE_ID, { root, ...THREAD })).messages);
+      expect(userTexts(live)).toEqual([BRIEF, IDLE, ABSORBED]);
+      expect(history).toEqual(live);
+      expect(restart).toEqual(live);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BackgroundTask, SessionState } from '@rarog/shared';
 import {
-  WAIT_LONG_MS, WAIT_STUCK_MS, hasBackgroundWork, hasOpenWorkflow, holdsOwedDone, onlyWaitingAgents, ownCommandWaitOf,
+  agentsWoken, WAIT_LONG_MS, WAIT_STUCK_MS, hasBackgroundWork, hasOpenWorkflow, holdsOwedDone, onlyWaitingAgents, ownCommandWaitOf,
   stuckWait, stuckWaits, tasksBlockRestart, tasksHoldingDonePush, waitKey, waitingOnOwnCommand, workflowsWithRun,
 } from '../src/herdr/background/work.ts';
 
@@ -383,5 +383,27 @@ describe('Live Activity counter of a stuck wait (`stuckWait`)', () => {
   it.each(['running', 'starting', 'waiting-permission', 'waiting-question', 'error', 'limit-reached', 'interrupted',
     'done', 'resumable'] as const)('state %s: false', (state) => {
     expect(stuckWait(state, [at('stuck')])).toBe(false);
+  });
+});
+
+describe('subagent wake between two lists (`agentsWoken`)', () => {
+  const LATER = '2026-10-10T06:05:00.000Z';
+  const woken: BackgroundTask = { id: otherWaitingAgent.id, kind: 'agent' };
+  type Case = readonly [string, readonly BackgroundTask[] | undefined, readonly BackgroundTask[] | undefined, number];
+
+  it.each<Case>([
+    ['in standby, then without `waitingSince`', [otherWaitingAgent], [woken], 1],
+    ['two agents woken in one swap', [otherWaitingAgent, waitingAgent],
+      [woken, { ...workingAgent, id: waitingAgent.id }], 2],
+    ['still in standby', [otherWaitingAgent], [otherWaitingAgent], 0],
+    ['woke and stood again between the lists (a new `waitingSince`)', [otherWaitingAgent],
+      [{ ...otherWaitingAgent, waitingSince: LATER }], 0],
+    ['new on the list and working', [], [workingAgent], 0],
+    ['back from dormancy (off the previous list)', undefined, [woken], 0],
+    ['working on both lists', [workingAgent], [workingAgent], 0],
+    ['in standby, then off the list (finished or dormant)', [otherWaitingAgent], undefined, 0],
+    ['`waitingSince` on another kind, then without it', [{ ...command, waitingSince: AT }], [command], 0],
+  ])('%s: %i', (_name, before, after, wakes) => {
+    expect(agentsWoken(before, after)).toBe(wakes);
   });
 });

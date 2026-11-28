@@ -40,11 +40,15 @@ public struct DiffRequest: Identifiable, Equatable, Sendable {
   public let id: UUID
   public let sessionId: String
   public let path: String?
+  /// The changes of a coordinator thread's branch against its base, with its commits (Show Changes of the ready
+  /// card), instead of the session's uncommitted changes.
+  public let branch: Bool
 
-  public init(id: UUID = UUID(), sessionId: String, path: String?) {
+  public init(id: UUID = UUID(), sessionId: String, path: String?, branch: Bool = false) {
     self.id = id
     self.sessionId = sessionId
     self.path = path
+    self.branch = branch
   }
 
   /// Tożsamość prezentacji: każde otwarcie jest inne, także tego samego pliku.
@@ -229,6 +233,11 @@ extension RarogNavigation {
   /// Okno diffa sesji: od góry (`path == nil`) albo od pliku stukniętego w panelu lub dymku gita.
   public func openDiff(sessionId: String, path: String?) {
     openSheet(.diff(DiffRequest(sessionId: sessionId, path: path)))
+  }
+
+  /// The diff window of a coordinator thread's branch (Show Changes of the ready card), from the top.
+  public func openBranchDiff(sessionId: String) {
+    openSheet(.diff(DiffRequest(sessionId: sessionId, path: nil, branch: true)))
   }
 
   /// Zamyka arkusz o tym żetonie; inny (nowszy) zostaje.

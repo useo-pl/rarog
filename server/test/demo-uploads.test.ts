@@ -78,11 +78,12 @@ describe('pane cap of the demo', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   // A fresh demo has room for a new session, so the compose button is not dimmed; a set with more live seeds than the
-  // plain cap of six leaves, raises the cap. The `en` and `pl` sets keep six.
+  // plain cap of six leaves, raises the cap. The `en` and `pl` sets have nine live seeds (four of the roles, five in
+  // the coordinator scene), so two free panes make eleven.
   it.each([
-    ['en', demoContentEn, 6],
-    ['pl', demoContentPl, 6],
-    ['eight live seeds', crowded, 10],
+    ['en', demoContentEn, 11],
+    ['pl', demoContentPl, 11],
+    ['eighteen live seeds', crowded, 20],
   ] as const)('%s: a fresh demo can launch a session, the cap is %i', async (_name, content, cap) => {
     const mock = createMockHerdr(content);
     try {

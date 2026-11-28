@@ -23,6 +23,10 @@
  * w regule dla wpisu `user`: wśród 112 zmierzonych promptów człowieka nie miał go żaden, a każda
  * z 40 wiadomości od subagentów go niesie. Kierunek awarii jest ten sam co przed tym modułem (wiadomości nie
  * widać), nigdy odwrotny (cudzy tekst jako wypowiedź użytkownika).
+ *
+ * The module also recognizes a message from another Claude session ({@link crossSessionPrompt}), on this carrier and
+ * on the meta `user` entry. It is a separate function with its own condition, so the human prompt rule above stays
+ * as it is; the parser shows such a message only when its caller asks for it.
  */
 import { CLI_SHAPES } from './cli-shapes.ts';
 
@@ -55,4 +59,47 @@ export function queuedHumanPrompt(value: unknown): QueuedHumanPrompt | null {
   if (asRecord(attachment[QUEUED.origin])?.[QUEUED.kind] !== QUEUED.human) return null;
   const at = entry['timestamp'];
   return { prompt: attachment[CARRIERS.queuedText], at: typeof at === 'string' ? at : '' };
+}
+
+const PEER = CLI_SHAPES.crossSessionPeer.literals;
+
+/** A message another Claude session sent to this one: its bare text and the entry time. */
+export interface CrossSessionPrompt {
+  /** `origin.body`: the sender's text without the envelope and the preamble Claude Code adds for the model. */
+  readonly body: string;
+  /** `timestamp` of the entry; `''` = none. */
+  readonly at: string;
+}
+
+/**
+ * Whether an entry of the MAIN file is a message another Claude session sent with `SendMessage`; `null` = no.
+ *
+ * Both carriers count, so an idle receiver and a turn that absorbed the message give the same text: the meta `user`
+ * entry (idle) and the queue attachment in prompt mode (mid-turn). The origin must be exactly `peer` with a socket
+ * address in `from` and a non-empty `body`; a subagent's message (`from` = agent id), a delivery or idle notice
+ * (no `peer` origin) and an unmeasured origin stay out. Whether such a message is shown at all is the caller's call:
+ * the text is model-written, not typed by the user.
+ */
+export function crossSessionPrompt(value: unknown): CrossSessionPrompt | null {
+  const entry = asRecord(value);
+  if (entry === null || entry['isSidechain'] === true) return null;
+  let origin: Record<string, unknown> | null;
+  if (entry['type'] === 'user') {
+    if (entry['isMeta'] !== true) return null;
+    origin = asRecord(entry[QUEUED.origin]);
+  } else if (entry['type'] === CARRIERS.attachmentType) {
+    const attachment = asRecord(entry[CARRIERS.attachmentField]);
+    if (attachment === null || attachment['type'] !== CARRIERS.queuedCommand) return null;
+    if (attachment[QUEUED.mode] !== QUEUED.prompt) return null;
+    origin = asRecord(attachment[QUEUED.origin]);
+  } else {
+    return null;
+  }
+  if (origin === null || origin[QUEUED.kind] !== PEER.peer) return null;
+  const from = origin[PEER.from];
+  const body = origin[PEER.body];
+  if (typeof from !== 'string' || !from.startsWith(PEER.socket)) return null;
+  if (typeof body !== 'string' || body.trim() === '') return null;
+  const at = entry['timestamp'];
+  return { body, at: typeof at === 'string' ? at : '' };
 }

@@ -36,6 +36,9 @@ struct UIKitTransport: RarogTransporting {
   var onSessionFileIndex: (@Sendable (_ sessionId: String) async throws(TransportError) -> FileIndex)?
   /// The voice agent's session catalog, which a start across sessions reads before it opens the conversation.
   var onCompanionSessions: (@Sendable () async throws(TransportError) -> CompanionSessions)?
+  /// A key of the live dialog card; a test holds it here to see the card between the key and its answer.
+  var onPressDialogKey: (@Sendable (_ sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse)?
+  var onBranchDiffFiles: (@Sendable (_ sessionId: String) async throws(TransportError) -> BranchDiffFileList)?
 
   /// Every close waits in `hold` until the test releases it by its session id.
   static func holdingCloses(_ hold: CloseHold) -> UIKitTransport {
@@ -108,6 +111,11 @@ struct UIKitTransport: RarogTransporting {
   func sessionDiff(sessionId: String) async throws(TransportError) -> SessionDiff { try refused() }
   func sessionDiffFiles(sessionId: String) async throws(TransportError) -> DiffFileList { try refused() }
   func sessionDiffFile(sessionId: String, path: String) async throws(TransportError) -> DiffFilePatch { try refused() }
+  func branchDiffFiles(sessionId: String) async throws(TransportError) -> BranchDiffFileList {
+    guard let onBranchDiffFiles else { return try refused() }
+    return try await onBranchDiffFiles(sessionId)
+  }
+  func branchDiffFile(sessionId: String, path: String) async throws(TransportError) -> DiffFilePatch { try refused() }
   func notes(cwd: String) async throws(TransportError) -> NotesDoc { try refused() }
   func saveNotes(_ body: NotesPutBody) async throws(TransportError) -> NotesSaveResult { try refused() }
   func answerQuestion(sessionId: String, qId: String, _ body: AnswersBody) async throws(TransportError) {
@@ -178,6 +186,10 @@ struct UIKitTransport: RarogTransporting {
   func sessionFileIndex(sessionId: String) async throws(TransportError) -> FileIndex {
     guard let onSessionFileIndex else { return try refused() }
     return try await onSessionFileIndex(sessionId)
+  }
+  func pressDialogKey(sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse {
+    guard let onPressDialogKey else { return try refused() }
+    return try await onPressDialogKey(sessionId, body)
   }
   func registerApns(
     token: String, environment: ApnsEnvironment, topic: String?, alerts: Bool, test: Bool

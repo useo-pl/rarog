@@ -4,7 +4,8 @@ import RarogCore
 import SwiftUI
 
 // Start section of the "New Session" sheet: mode switch, model and effort menus, the mode
-// sentence and the ultracode switch, with the bindings that keep effort in step with the model; folded to the
+// sentence, the ultracode switch and the Coordinator switch (`Model/NewSessionCoordinator`), with the bindings that
+// keep effort in step with the model; folded to the
 // settings summary while the directory browser is open. Owner: session control.
 
 extension NewSessionSheet {
@@ -51,6 +52,7 @@ extension NewSessionSheet {
             .accessibilityIdentifier("newSession.modeHint")
         }
         if StartModel.ultracodeAvailable(options, model: settings.model) { ultracodeRow }
+        if let cwd = browser.chosen, NewSessionCoordinator.offered(state: store.state, cwd: cwd) { coordinatorRow }
       }
     } header: {
       Text(UICopy.startLabel).foregroundStyle(Color(uiColor: Palette.muted))
@@ -91,6 +93,24 @@ extension NewSessionSheet {
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityIdentifier("newSession.ultracodeNote")
+      }
+    }
+  }
+
+  /// The Coordinator switch under ultracode, for a project without a coordinator on a server that knows them; its
+  /// sentence only while on, as ultracode's, so the conversations stay above the sheet's fold on the iPad. Off at
+  /// every opening (``StartSettings/coordinator``).
+  private var coordinatorRow: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Toggle(UICopy.coordinationNewSessionToggle, isOn: $settings.coordinator)
+        .accessibilityIdentifier("newSession.coordinator")
+      if settings.coordinator {
+        Text(UICopy.coordinationNewSessionToggleNote)
+          .appFont(.footnote)
+          .foregroundStyle(Color(uiColor: Palette.muted))
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityIdentifier("newSession.coordinatorNote")
       }
     }
   }

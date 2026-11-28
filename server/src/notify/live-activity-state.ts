@@ -20,6 +20,8 @@
  * i bez pracy w tle. Kafel bez zadań w tle rozjeżdżałby się z listą: lista mówiłaby „3 pracują", a kafel
  * „1 pracuje · 1 skończyła". A `waiting-input` session whose subagent is stuck on its own command (`stuckWait`)
  * counts as waiting only, acknowledged or not, and is not the lead; the silence timer (`isBusy`) ignores it.
+ * A coordinator's thread with a merge state (`coordination.merge`) counts by that state alone: `ready` as waiting,
+ * `merging` as working, `merged` nowhere.
  *
  * Sesja wiodąca = NAJDŁUŻEJ czekająca, a gdy nikt nie czeka — najdłużej pracująca. Reguła „najstarszy
  * `stateSince`" jest świadomie stabilna: wiodąca zmienia się tylko wtedy, gdy ta sesja zmienia stan.
@@ -35,7 +37,7 @@
  * nie liczy się do „pracuje", a z wynikiem nieodebranym liczy się do „skończyły". Once its wait reaches `stuck`, the
  * session counts as waiting instead (golden frame `live-activity.update.waiting-agent.json`).
  */
-import type { BackgroundTask, SessionState, SessionSummary, WorkflowRun } from '@rarog/shared';
+import type { BackgroundTask, SessionState, SessionSummary, ThreadMergeState, WorkflowRun } from '@rarog/shared';
 import { TERM_ID_RE } from '@rarog/shared';
 import { phaseCounts } from '@rarog/shared/workflow-phases';
 import type { LiveActivityContentState } from '@rarog/shared/rest';
@@ -191,6 +193,11 @@ function workflowOf({ session, task, run }: OpenRun): Workflow {
   };
 }
 
+/** The merge state of a coordinator's thread (`coordination.merge`); absent for any other session. */
+function threadMerge(session: SessionSummary): ThreadMergeState | undefined {
+  return session.coordination?.role === 'thread' ? session.coordination.merge?.state : undefined;
+}
+
 /** Lista sesji → stan treści aktywności (kolejność kluczy = kolejność w kontrakcie). */
 export function aggregateState(
   sessions: readonly SessionSummary[], nowMs: number, extras: LiveActivityExtras = {},
@@ -198,11 +205,16 @@ export function aggregateState(
   const nowSec = Math.floor(nowMs / 1000);
   const waiting = sessions.filter((s) => WAITING.includes(s.state));
   const working = sessions.filter((s) => WORKING.includes(s.state));
+  // A thread with a merge state counts by it alone, once: `ready` waits for the owner's Merge, `merging` is the
+  // coordinator's work, `merged` counts nowhere. The tap target and the tile lifetime stay with the session state.
+  const ready = sessions.filter((s) => threadMerge(s) === 'ready').length;
+  const merging = sessions.filter((s) => threadMerge(s) === 'merging').length;
+  const plain = sessions.filter((s) => threadMerge(s) === undefined);
   // A session after a turn whose subagent is stuck on its own command waits for the owner: it counts once, as waiting.
-  const stuck = sessions.filter((s) => stuckWait(s.state, s.backgroundTasks));
-  const background = sessions.filter((s) => QUIET.includes(s.state) && !stuck.includes(s)
+  const stuck = plain.filter((s) => stuckWait(s.state, s.backgroundTasks));
+  const background = plain.filter((s) => QUIET.includes(s.state) && !stuck.includes(s)
     && hasBackgroundWork(s.backgroundTasks));
-  const finished = sessions.filter(
+  const finished = plain.filter(
     (s) => s.state === 'waiting-input' && s.seen !== true && !stuck.includes(s) && !hasBackgroundWork(s.backgroundTasks),
   ).length;
   // Wiodąca bez zmian: sesja „w tle" nie jest celem tapnięcia — jej tura już się skończyła. The same holds for a
@@ -214,8 +226,8 @@ export function aggregateState(
   const limits = extras.limits !== undefined && Object.keys(extras.limits).length > 0 ? extras.limits : undefined;
   const mac = extras.mac !== undefined && Object.keys(extras.mac).length > 0 ? extras.mac : undefined;
   return {
-    waiting: waiting.length + stuck.length,
-    working: working.length + background.length,
+    waiting: plain.filter((s) => WAITING.includes(s.state)).length + stuck.length + ready,
+    working: plain.filter((s) => WORKING.includes(s.state)).length + background.length + merging,
     finished,
     ...(lead === undefined ? {} : { top: topOf(lead) }),
     ...(workflows.length === 0 ? {} : { workflows }),

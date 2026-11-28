@@ -5,14 +5,27 @@ import SwiftUI
 
 // Karta „dialog w terminalu": rozpoznany dialog (zaufanie katalogu, zmiana modelu) z zatwierdzeniem
 // drugim tapnięciem albo dialog, którego Rarog nie zna (także zgoda CLI) — wtedy samo
-// „Odrzuć dialog". Właściciel: karty.
+// „Odrzuć dialog". Without an approve button and with the server's live dialog field, the live dialog card
+// (`LiveDialogCard.swift`) stands in its place. Właściciel: karty.
 
 struct HerdrDialogCardView: View {
   let card: HerdrDialogCardModel
   let decide: (PermissionDecision) -> Void
+  /// A key on the live dialog card that stands in place of this card (``HerdrDialogCardModel/live``).
+  var press: (DialogLiveKey) -> Void = { _ in }
+  /// Opens the full operation of the live dialog card.
+  var showOperation: () -> Void = {}
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
+    if let live = card.live {
+      LiveDialogCardView(card: live, press: press, showOperation: showOperation)
+    } else {
+      dialogCard
+    }
+  }
+
+  private var dialogCard: some View {
     // W doku (sufit) zdanie i wycinek ekranu przewijają się między nagłówkiem a stopką (`CardDockColumn`);
     // bez sufitu karta stoi jak dotąd.
     CardDockColumn {

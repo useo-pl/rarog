@@ -41,6 +41,7 @@ extension UICopy {
     case .needsLetterOrDigit: L("shortcutSettings.refusal.needsLetterOrDigit")
     case .system: L("shortcutSettings.refusal.system")
     case .taken, .notConfigurable: L("shortcutSettings.refusal.taken")
+    case .takenBySearch: L("shortcutSettings.refusal.search")
     }
   }
 }

@@ -8,6 +8,7 @@
 import type { SentenceArea } from './index.ts';
 
 export const RESTART_SENTENCES = {
+  'restart.agy': { en: "Restart the Antigravity CLI pane in herdr. Rarog shows its state but doesn't manage it." },
   'restart.background-task-running': { en: 'A background task is running. A restart would interrupt it.' },
   'restart.busy': { en: 'The session is working or waiting for a decision. You can restart it once it stops.' },
   'restart.codex': { en: "Restart the Codex pane in herdr. Rarog shows its state but doesn't manage it." },

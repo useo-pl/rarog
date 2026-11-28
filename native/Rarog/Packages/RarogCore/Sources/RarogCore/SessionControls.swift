@@ -123,7 +123,8 @@ public enum SessionControlTiming {
 /// wyprawę do Maca po odpowiedź „to kiedy?".
 public enum ModelChangeBlock: Sendable, Equatable {
   case busy
-  case codex
+  /// A state-only row of this engine: there is no model to change.
+  case stateOnly(Engine)
   case unsupported
   case outOfScope
   case herdrUnavailable
@@ -241,7 +242,7 @@ extension AppState {
   public func modelChangeBlock(for sessionId: String) -> ModelChangeBlock? {
     guard let session = sessions[sessionId] else { return .busy }
     switch sendBlock(for: sessionId) {
-    case .codex: return .codex
+    case let .stateOnly(engine): return .stateOnly(engine)
     case .unsupported: return .unsupported
     case .outOfScope: return .outOfScope
     case .herdrUnavailable: return .herdrUnavailable

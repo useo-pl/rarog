@@ -39,10 +39,11 @@ import {
 // Stałe demo i pomocnicze
 // ---------------------------------------------------------------------------
 
-/** 8 sesji seedów demo (te same identyfikatory w każdym języku). */
+/** The 15 demo seeds: 8 of the roles and 7 of the coordinator scene (the same ids in every language). */
 const SESJE = [
   'demo-willow', 'demo-willow-parser', 'demo-rarog', 'demo-fleet-ops', 'demo-data-loader', 'demo-pipe-link',
-  'demo-map-view', 'demo-rarog-stop',
+  'demo-map-view', 'demo-rarog-stop', 'demo-atlas-coordinator', 'demo-atlas-fix-checkout', 'demo-atlas-rate-limits',
+  'demo-atlas-invoice-export', 'demo-atlas-search-index', 'demo-atlas-release-notes', 'demo-atlas-login-copy',
 ] as const;
 const DEMO_ROOT = '/Users/demo/Projects/';
 const CWD_GLOWNY = demoProjectCwd(demoContentPl, 'main');
@@ -641,15 +642,15 @@ describe('akcje sesji: tryb recenzji i zwykłe demo dają ten sam status i skute
 });
 
 describe('SSE urządzenia i odpięcie', () => {
-  it('`/api/stream`: hello, potem 8 sesji; strumień sesji niesie jej transkrypt; „Zapomnij serwer” zamyka oba, '
-    + 'klucz → 401', async () => {
+  it('`/api/stream`: hello, then 15 sessions; the session stream carries its transcript; Forget Server closes both, '
+    + 'the key → 401', async () => {
     const s = await otworz('recenzja');
     const u = await s.sparuj();
     const globalny = s.strumien('/api/stream', { auth: u.auth });
     expect(await globalny.status).toBe(200);
     const snapshot = await globalny.czekajNa((r) => r['type'] === 'sessions-snapshot');
     expect(globalny.ramki()[0]?.['type']).toBe('hello');
-    expect((snapshot['sessions'] as unknown[])).toHaveLength(8);
+    expect((snapshot['sessions'] as unknown[])).toHaveLength(SESJE.length);
 
     const sesji = s.strumien('/api/sessions/demo-willow/stream', { auth: u.auth });
     expect(await sesji.status).toBe(200);

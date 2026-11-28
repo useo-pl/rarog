@@ -14,7 +14,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync,
-  symlinkSync, unlinkSync, writeFileSync,
+  statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -124,6 +124,11 @@ function makeSource(dir: string): void {
   write(path.join(dir, 'shared/src/data-dir.d.mts'), 'export declare const DIR: string;\n');
   write(path.join(dir, 'bin/rarog.mjs'), '#!/usr/bin/env node\n');
   chmodSync(path.join(dir, 'bin/rarog.mjs'), 0o755);
+  write(path.join(dir, 'plugin/rarog/.claude-plugin/plugin.json'), '{ "name": "rarog" }\n');
+  write(path.join(dir, 'plugin/rarog/bin/rarog-coordinator'), '#!/usr/bin/env bash\n');
+  chmodSync(path.join(dir, 'plugin/rarog/bin/rarog-coordinator'), 0o755);
+  write(path.join(dir, 'plugin/rarog/lib/coordinator.mjs'), 'export {};\n');
+  write(path.join(dir, 'plugin/rarog/skills/coordinator/SKILL.md'), '# coordinator\n');
   write(path.join(dir, 'scripts/hooks/canon.mjs'), 'export {};\n');
   write(path.join(dir, 'scripts/restart.sh'), '#!/usr/bin/env bash\n');
   write(path.join(dir, 'LICENSE'), 'MIT License\n');
@@ -280,7 +285,9 @@ describe('pakowacz paczki npm na atrapie drzewa', () => {
   it('lista plików: JS, pliki bez TS, `sdk-*.json`; bez SDK, tsx, esbuild, iroh, paczki platformowej i stanu pnpm', () => {
     const files = first.files.map((file) => file.path);
     expect(files).toEqual(expect.arrayContaining([
-      'LICENSE', 'README.md', 'THIRD-PARTY-NOTICES', 'bin/rarog.mjs', 'package.json', 'scripts/hooks/canon.mjs',
+      'LICENSE', 'README.md', 'THIRD-PARTY-NOTICES', 'bin/rarog.mjs', 'package.json',
+      'plugin/rarog/.claude-plugin/plugin.json', 'plugin/rarog/bin/rarog-coordinator',
+      'plugin/rarog/lib/coordinator.mjs', 'plugin/rarog/skills/coordinator/SKILL.md', 'scripts/hooks/canon.mjs',
       'scripts/restart.sh', 'server/src/cli/main.js', 'server/src/cli/templates/launchd.plist',
       'server/src/cli/templates/rarog.service', 'server/src/index.js', 'server/src/install/mode.js',
       'server/src/install/sdk-lock.json', 'server/src/install/sdk-package.json',
@@ -297,6 +304,15 @@ describe('pakowacz paczki npm na atrapie drzewa', () => {
     expect(first.packages.map((one) => `${one.name}@${one.version} ${one.license}`)).toEqual([
       'dijkstrajs@1.0.3 MIT', 'qrcode@1.5.4 MIT', 'ws@8.21.3 MIT', 'zod@4.4.3 MIT',
     ]);
+  });
+
+  // Claude Code runs the plugin's bin/ entry by name from PATH, so a copy without the execute bit breaks every
+  // coordinator action; the other plugin files stay plain files.
+  it('the coordinator plugin ships as a directory whose bin/ entry keeps its execute bit', () => {
+    const mode = (file: string): number => statSync(path.join(unpacked, file)).mode & 0o777;
+    expect(mode('plugin/rarog/bin/rarog-coordinator') & 0o111).toBe(0o111);
+    expect(mode('plugin/rarog/lib/coordinator.mjs') & 0o111).toBe(0);
+    expect(mode('plugin/rarog/skills/coordinator/SKILL.md') & 0o111).toBe(0);
   });
 
   it('`@rarog/shared`: `exports` na `.js`, typy tylko tam, gdzie plik jest w paczce', () => {

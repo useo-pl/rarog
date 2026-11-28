@@ -7,6 +7,8 @@ import RarogCore
 extension UICopy {
   public static var shortcutsMenu: String { L("shortcuts.shortcutsMenu") }
   public static var shortcutNewSession: String { L("shortcuts.newSession") }
+  /// Cmd+S: the session search; also the magnifier button's label in the session list header.
+  public static var shortcutSearch: String { L("shortcuts.search") }
   public static var shortcutPreviousProject: String { L("shortcuts.previousProject") }
   public static var shortcutLastTab: String { L("shortcuts.lastTab") }
   public static var shortcutShowList: String { L("shortcuts.showList") }

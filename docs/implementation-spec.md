@@ -270,6 +270,15 @@ at most 120 UTF-16 units). A missing list means no tasks or no reading (Codex, a
 `scheduledTasks: null`, an item without a required field and a non-boolean `recurring` reject the frame. A list
 change sends `session-changed` without a state transition or a push. Rules: `scheduled-tasks.md`.
 
+**Project coordinator (`SessionSummary.projectRoot`, `SessionSummary.coordination`).** Optional: `projectRoot` is the
+main checkout of a worktree session (no field = `cwd` is the project); `coordination` is
+`{ role: 'coordinator', threads }` or `{ role: 'thread', name, coordinatorId?, merge? }` with
+`merge: { state: 'ready' | 'merging' | 'merged', commits, files, since, outcome?: 'not-merged' }`
+(`shared/src/protocol/coordination.ts`). An unknown `role`, merge `state` or `outcome` drops the whole `coordination`
+on the client (`DEGRADATIONS.coordination`); `null` or a wrong type rejects the frame. The `result` card of a thread
+that is ready to merge carries `merge: { name, coordinatorId, checked }` on its Inbox head. Push kind, Launch field
+and branch diff shape: `coordinator.md`.
+
 **Semantic fields.** The server computes presentation facts from its knowledge of the CLI, so the client never
 decides by tool names, answer channel or English option texts. All are optional in the schema, and the server always
 sends them where the field exists; `toolName` and `channel` stay on the wire next to them:
@@ -324,6 +333,11 @@ row (`agents > 0`) does not wait for that, because a delegating call stays open 
   token of the voice agent's mode across sessions, 1–64 characters (`docs/companion.md`, "Sending from the
   conversation").
 - `PermissionDecisionBody {decision: 'allow' | 'allow-always' | 'deny', message?}`.
+- `DialogKeyBody {id, rev, key}` (`dialogKeyBodySchema` in `shared/src/protocol/dialog-live.ts`): a key from the live
+  dialog card ("Session fields and herdr frames"). `id` is the card occurrence (1–64 characters), `rev` the view
+  revision the device shows (an integer ≥ 0), `key` one of `escape`, `up`, `down`, `enter` (`DIALOG_LIVE_KEYS`).
+  The answer is `DialogKeyResponse {live: HerdrDialogLive | null}` (`dialogKeyResponseSchema`): the card from a fresh
+  read after the key, also when the screen did not change, or `null` when the dialog closed.
 - `AnswersBody {answers: string[][], notes?: (string | null)[]}`: one array per question. On `channel: 'keys'`
   exactly one value, and it must be an option label (a digit types nothing else); on `channel: 'hook'` any text,
   because the file goes to `updatedInput.answers` and the CLI does not compare it with the labels (measured). A value
@@ -344,7 +358,8 @@ in the module: the client-only sentinel `'unsupported'` (`state`, `effort`, `eng
 `subject` → `'tool'`, `delegation` → `'agents'`, option `role` → `'answer'`, `notice.kind` → `'unknown'`), a dropped
 field (`herdrDialog`, `herdrDialogReason`, `cliDialog`, `detailKind`, `channel`, `inputKind`, `notice.outcome`,
 `pullRequests[].state`), a dropped object (`context`, `waitingFor`, `activity`; a volatile `activity` frame gives
-`null`) and the placeholder block `{type: 'unsupported'}`. `degradations` names each degraded field by JSON Pointer
+`null`; `herdrDialogLive` for an unknown key in `keys` or an unknown `refuse`) and the placeholder block
+`{type: 'unsupported'}`. `degradations` names each degraded field by JSON Pointer
 with the unknown value and is empty only for a frame that passed the strict contract.
 
 No TypeScript client imports the decoder: it is the reference for the app's own decoder (`EventDecoder` and
@@ -355,8 +370,9 @@ mutation for a session whose state is `unsupported` (`MutationGate`, rule `Mutat
 **Golden SSE frames (`shared/fixtures/sse/`, `manifest.json`).** A file is exactly the `data:` field of one frame,
 named `<type>.<case>.json`. `ok` frames are produced by server code in `server/test/sse-fixtures-producenci.test.ts`
 (manager over demo seeds and a fake herdr supervisor, transcript import from synthetic jsonl, the session directory
-pulse, `SseHub`), checked with the strict `parseServerEvent`; `RAROG_FIXTURES_WRITE=1` rewrites them. The manifest
-maps each file to an expectation:
+pulse, `SseHub`; the live dialog card frames `*.live-dialog*.json` from fixed cards over a fake manager, because the
+driver's card has a random `id` and no server code fills `operation`), checked with the strict `parseServerEvent`;
+`RAROG_FIXTURES_WRITE=1` rewrites them. The manifest maps each file to an expectation:
 
 - `ok`: decoded unchanged with no degradations; the optional `strip` names future keys the decoder must drop.
 - `degraded`: `base` plus `patch` (an unknown enum string) decodes to the input plus `result`, and `degrades` names the
@@ -377,7 +393,9 @@ body; `manifest.json` gives each its `route`, `status` and `schema` (a refusal s
 `server/test/rest-fixtures-producenci.test.ts` produces them over HTTP from the real router: over the demo manager,
 over fakes for restart and the ultracode refusal, over the real device registry and push channel for the APNs routes,
 over the real terminal registry with a fake herdr socket, over the real diff collectors with a fake git, and over a
-real command scan in a temporary directory. No file is kept by hand (the `FROZEN` set is empty).
+real command scan in a temporary directory. The answers of `POST /api/sessions/:id/dialog-key` (`dialog-key*.json`)
+come from that route over a manager fake whose session carries the live card of the SSE producer. No file is kept by
+hand (the `FROZEN` set is empty).
 `shared/test/rest-fixtures.test.ts` is the mirror, and
 `RestFixturesTests` in `RarogContract` decodes every file into the Swift type the schema name points to (a schema
 without a Swift type fails `everySchemaHasSwiftType`).
@@ -540,6 +558,19 @@ gates stand in "Gates on every route".
   `docs/companion.md`, "Sending from the conversation".
 - `POST /api/sessions/:id/permissions/:permId` and `POST /api/sessions/:id/answers/:qId` → 200, 409, 410 or 422
   ("Decision contract").
+- `POST /api/sessions/:id/dialog-key {id, rev, key}` (`dialogKeyBodySchema`, `key` one of `escape`, `up`, `down`,
+  `enter`): one key of the live dialog card (`docs/dialogs.md`, "Live dialog card"). 200 `{live}`
+  (`dialogKeyResponseSchema`): the key went, `live` is the card from a fresh read after it, also when the screen did
+  not change, and `null` when the dialog closed; the app ends its wait on this answer, not on a frame. 409
+  `no-live-card`: no live card in the session (also with `RAROG_DIALOG_LIVE=0`). 410 `stale-card`: another `id`, one
+  Enter or Esc already used, or a fresh screen whose binding (engine session and registry episode) differs. 422
+  `{error: 'refused', reason, message}` (`decisionRefusedBodySchema`) with `screen-changed` (another `rev`, a failed
+  read, or a fresh screen whose region fingerprint differs), `in-flight` (a key or today's `deny` of the session is in
+  flight), `terminal-only` (the key is not among `keys`), `consent-dialog` (a consent channel card holds the dialog)
+  or `send-failed` (the client call failed after it started: the key may have reached the pane and never goes again;
+  a failed Enter or Esc uses the occurrence). 503 `herdr-send-off`: the write channel
+  is closed (`RAROG_HERDR_SEND=0` or a read-only supervisor), no key. 400 for a body outside the schema and for a pane
+  outside the work area, 409 during a restart, 404 for an unknown session. The server never retries a key.
 - `POST /api/sessions/:id/interrupt` → 202 `{ok, session, delivered, returnedPrompt?}`
   ("Esc fixes the state from the response", "`returnedPrompt`: the prompt back in the field").
 - `POST /api/sessions/:id/queue/take-back {operationId}` → 200 `{items, incomplete?}`, 409 or 410 with the manager's
@@ -1155,12 +1186,13 @@ sessions (below).
   `inbox-heads {heads}` right after `sessions-snapshot`, with every visible card newest first, then
   `inbox-head {head}` when a card becomes visible or its head changes, and `inbox-removed {sessionId, turnId}` when a
   card the stream knows leaves the visible cards (removed on any device, the session closed or its conversation
-  changed). A head is `{sessionId, turnId, version, kind, state, at, dialog?}` (`shared/src/protocol/inbox.ts`),
-  without the text: `turnId` and `version` are opaque, a new `version` means a changed card to fetch (new text, kind
-  or dialog, or other buttons on its consent channel card); `kind` is `result`,
+  changed). A head is `{sessionId, turnId, version, kind, state, at, dialog?, merge?}`
+  (`shared/src/protocol/inbox.ts`), without the text: `turnId` and `version` are opaque, a new `version` means a
+  changed card to fetch (new text, kind or dialog, or other buttons on its consent channel card); `kind` is `result`,
   `decision` or `failed`; `state` is the session state when the card was read (the app hides the card in `starting`
-  and `running`); `dialog` (`permission`, `question` or `panel`) is on a decision card only. The three frames are
-  volatile (`seq: null`, no `id:`, outside the ring buffer); a stream that opens after a change gets it in
+  and `running`); `dialog` (`permission`, `question` or `panel`) is on a decision card only; `merge` (`{name,
+  coordinatorId, checked}`, `docs/coordinator.md`, "Protocol contract") is on the result card of a thread ready to
+  merge only. The three frames are volatile (`seq: null`, no `id:`, outside the ring buffer); a stream that opens after a change gets it in
   `inbox-heads`. A message during a turn sends no head, and a head that did not change sends nothing. A stream
   without `inbox=1` gets none of them, so an app that does not ask sees nothing new. A client drops only a head it
   cannot read (an unknown `kind`, `state` or `dialog`, `DEGRADATIONS['inbox.head']`) and keeps the rest of
@@ -1190,7 +1222,9 @@ sessions (below).
   as `inbox-removed` or `inbox-head`.
 - **Demo.** The cards come from the demo sessions' messages in the server's memory instead of conversation files
   (`server/src/demo/inbox.ts`), and removals go to `inbox.json` of the demo data directory. A turn's identity there
-  comes from the times the seeds get at start, so a removal does not survive a demo restart.
+  comes from the times the seeds get at start, so a removal does not survive a demo restart. The demo has no
+  thread files: a thread whose seed is ready to merge reads one made-up checked commit (`demoCheckedOf`), so its
+  result card carries the Merge.
 
 ## State machine: a pure function
 
@@ -1208,7 +1242,8 @@ export type SmEvent =
   | { type: 'backend-restart' }      // any non-terminal → resumable
   | { type: 'closed' }               // → done
   | { type: 'resumed' }              // resumable|interrupted|limit-reached|error → running
-  | { type: 'agent-working' } | { type: 'agent-idle' } | { type: 'agent-blocked' };   // herdr supervisor
+  | { type: 'agent-working' } | { type: 'agent-idle' } | { type: 'agent-blocked' }    // herdr supervisor
+  | { type: 'subagent-consent-pending' };   // running|waiting-input → waiting-permission
 export function transition(state: SessionState, ev: SmEvent): SessionState;
 ```
 
@@ -1230,6 +1265,9 @@ export function transition(state: SessionState, ev: SmEvent): SessionState;
 - `error` and `limit-reached` do not leave through `agent-idle`, because herdr's `idle` only sees a still screen;
   `agent-blocked` is accepted by `error`, `limit-reached` and `resumable`, because a dialog on the screen means
   someone resumed the turn at the desk.
+- `subagent-consent-pending` moves `running` and `waiting-input` to `waiting-permission` while a subagent's consent
+  channel card stands in `pending` (`docs/dialogs.md`, "Session state while a subagent card waits"); it rings a `permission`
+  push like any other entry into `waiting-permission`.
 - Tests cover every transition, the named races and a fast-check property: any sequence ends in a `SessionState`,
   and every non-terminal state has a way out.
 
@@ -1406,12 +1444,14 @@ whether the first one ends `refused`; 409 stays for a card already settled. A cl
 driver works (interrupt, close, `permission-cleared`) wins: one `expired` goes out, the driver's result comes back as
 410, and the driver gets no extra `deny` (an `escape` after the sent digit would rewind the dialog).
 
-`RefuseReason` is one union (`REFUSE_REASONS` in `shared/src/protocol.ts`: `mismatch`, `unreadable`, `no-jsonl`,
+`RefuseReason` is one union (`REFUSE_REASONS` in `shared/src/protocol/dialog-live.ts`: `mismatch`, `unreadable`, `no-jsonl`,
 `multi-select`, `no-digit`, `terminal-only`, `screen-changed`, `stale-card`, `form-submit`, `send-failed`,
 `in-flight`, `consent-dialog`) for the audit log, the driver contract and the 422 body; human sentences in
 `REFUSE_MESSAGES` (the English text of `dialogs.refuse.<reason>`). `mismatch`, `unreadable`, `no-jsonl` and
-`consent-dialog` arise only while a card is evaluated, so they never come back as 422. `in-flight` comes from
-`PendingInteractions` (`server/src/permissions.ts`) and does not enter the audit log.
+`consent-dialog` arise only while a card is evaluated, so they never come back as 422 on these routes (the live card
+route returns `consent-dialog`). `in-flight` comes from `PendingInteractions` (`server/src/permissions.ts`) and from
+the session's key lock of the live dialog card (`server/src/sessions/live-dialog.ts`), which a `deny` on
+`…/permission` and `…/permissions/:permId` takes too, and does not enter the audit log as a `refuse` line.
 
 HTTP codes for `POST …/permissions/:permId`, `…/answers/:qId` and `…/permission`:
 
@@ -1444,6 +1484,9 @@ Source of truth: `server/src/sessions/manager-api.ts` (signatures, refusals and 
   writes attachments before the state transition.
 - `resolvePermission(id, permId, decision, by, message?)`, `answerQuestion(id, qId, answers, notes?)`: gates throw
   synchronously; the result comes after the driver.
+- `dialogKey(id, body)`: one key of the live dialog card; the session, restart and work area gates throw
+  synchronously, and the promise never rejects (`send-off`, `in-flight` from the session's key lock, else the
+  driver's outcome).
 - `interrupt(id)`: the promise says only whether the key reached the engine.
 - `returnedPrompt(id)`: the prompt Claude Code handed back to its field after the last delivered key, else `null`
   ("`returnedPrompt`: the prompt back in the field").
@@ -1520,8 +1563,8 @@ Demo modules in `server/src/demo/`:
 
 Projects have a role, which ties the structure (ahead/behind, the seeded note, the seed photos) to a name from the
 set. Names per role, `en` / `pl`: `main` quill / willow, `stream` beacon / rarog, `cleanup` orbit-setup / fleet-ops,
-`import` ledger-import / data-loader, `bridge` pulse-bridge / pipe-link, `panel` cedar-panel / map-view. Eight
-seeds are created at every start:
+`import` ledger-import / data-loader, `bridge` pulse-bridge / pipe-link, `panel` cedar-panel / map-view. Every start
+creates eight seeds of the roles, then the coordinator scene:
 
 1. **main** (`demo-willow`): `waiting-permission` for Bash `npm test -- --run src/notes.test.ts`, waiting for
    about 4 min, with a short markdown transcript and an `Edit` call.
@@ -1535,6 +1578,13 @@ seeds are created at every start:
    after cleanup → 404) and an `image` block in the answer (XCUITest checks notices and thumbnails here).
 7. **panel** (`demo-map-view`): `limit-reached` with `resetAt` in 2 h.
 8. **stream**, second session (`demo-rarog-stop`): `running` with the driver in `idle`, for Stop and Esc tests.
+
+The coordinator scene (`content/coordinator.ts`) is project `atlas`, which is not in the New Session picker: a
+coordinator (`demo-atlas-coordinator`, `waiting-input` with a live driver, so a Merge prompt starts a turn) and six
+threads, each in its own worktree under the project, one per group of the coordinator's dot line: failed (`error`),
+two waiting (one ready to merge, one on a shell permission with a live driver), done (an unread result), working
+(`running`, driver in `idle`) and idle (merged). Every thread in `waiting-input` or `running` has a live driver in
+`idle`, so it takes a message like any other demo session.
 
 The interactive mock: `send(text)` → the echo, after 400 ms (`REPLY_DELAY_MS`) about 60 words of deltas, a tool
 call, a result and `waiting-input`; photos bounce back as `image` blocks. Prompt triggers are case-insensitive
@@ -1621,7 +1671,7 @@ model: `docs/security-model.md`, "Git reads".
 `GET /api/sessions/:id/diff` → `{files: [{path, status: 'A'|'M'|'D', linesAdded, linesDeleted}], patch, truncated}`:
 `git diff HEAD` with `--numstat`, the patch up to `MAX_DIFF_PATCH_BYTES` = 512 kB, only the session directory
 (`--relative`). An untracked regular file enters through `--no-index`; a symlink gets a block the server builds (mode
-`120000`); directories and special files are skipped. An out-of-scope session or a Codex entry gets 400. The app's
+`120000`); directories and special files are skipped. An out-of-scope session or a state-only entry gets 400. The app's
 diff window uses the per-file routes instead. On this route and both per-file routes the device is checked again
 after git answers, so a device unpaired meanwhile gets 401 and no diff.
 
@@ -1670,8 +1720,10 @@ directory (`session.cwd`), segments joined with `/`, and empty or missing means 
   other. A git failure (outside a repository, a broken `.git`, a timeout) drops every label of the listing and keeps
   the listing. A file git tracks is never labelled, even when a rule matches it. An empty directory runs no git.
 - Refusals `{error, message}` (codes in `shared/src/protocol/files.ts`): 400 `bad-path` (empty segment, `.` or `..`,
-  a leading or trailing `/`, NUL, over 4096 bytes); 400 `codex` (a Codex entry); 400 `out-of-scope` (a pane outside
-  the work area of `RAROG_HERDR_ROOTS`, a session directory outside it on disk, a session without a herdr pane);
+  a leading or trailing `/`, NUL, over 4096 bytes); 400 `codex` (an entry of a state-only engine, Codex or agy: the
+  code is the same for both, the sentence names the engine, `rest.files-codex` or `rest.files-agy`); 400
+  `out-of-scope` (a pane outside the work area of `RAROG_HERDR_ROOTS`, a session directory outside it on disk, a
+  session without a herdr pane);
   404 `not-found` (the directory does not exist, the server never shows it, or it changed while it was read; one
   answer, so it tells nothing apart); 404 `session-not-found` (unknown session); 405 for another method. The device is
   checked again after the read, so a device unpaired meanwhile gets 401 and no listing.
@@ -1903,9 +1955,9 @@ the screen footer.
 
 ## herdr sessions
 
-The only source of sessions is an agent pane in herdr (`claude`, and `codex` as a view-only entry). A session has no
-process of its own: it attaches to a live pane, reads the state from herdr and the content from the CLI jsonl file,
-and sends as `agent.prompt` to someone else's terminal. Detaching the driver does not touch the engine
+The only source of sessions is an agent pane in herdr (`claude`, and `codex` and `agy` as view-only entries). A
+session has no process of its own: it attaches to a live pane, reads the state from herdr and the content from the
+CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detaching the driver does not touch the engine
 (`ownsProcess: false`).
 
 ### Session fields and herdr frames
@@ -1919,6 +1971,18 @@ and sends as `agent.prompt` to someone else's terminal. Detaching the driver doe
   (`DEGRADATIONS.seenBy`), so the result reads as a person's receipt. `stale`: the herdr socket failed for a
   moment; the state stays the last known, never a transition. `herdrMode`, `outOfScope` (a pane outside
   `RAROG_HERDR_ROOTS`, a card without transcript and mutations), `launchedByRarog`, `paneId`.
+- `ownerTurn: true`: in the engine conversation the session writes now (messages since the last `/clear` or
+  `/resume`), an agent message with a question block (`server/src/asks-owner.ts`) stands after the owner's last
+  message; absent means no, `false` is outside the contract. The owner's message is a prompt (from the app or the
+  terminal, also a prompt-type command, an interrupted prompt) or the note of a prompt blocked by a hook. A harness
+  notice, a message from another session and the app's echo of a local command (`/rename`, `/model`) are not; the last
+  two carry a server-only mark that never travels in `message` or `transcript-snapshot`. A prompt sent from the app
+  during a turn counts from the send, while the server still holds its echo. The server computes the field for every
+  summary from its memory of the session (`server/src/sessions/owner-turn.ts`), so a question older than that memory
+  or than the history window after a restart does not count; the session state plays no part. Whether a message asks
+  is read when it enters that memory, before the per-message size cap, so a long turn that the history merges into one
+  cut message keeps its question. A move to another conversation and a take-back of a held prompt send
+  `session-changed` when the field changes.
 - `context?: ContextLimitState`: `{kind: 'unknown', tokens, atLeast?}` or `{kind: 'known', tokens, limit, source}`
   (`source`: `statusline`, the window straight from the engine's status line, or `model` from `KNOWN_CONTEXT_LIMITS`;
   the contract also knows `compact-boundary`, which the server does not send and the app's decoder accepts). The limit
@@ -1931,7 +1995,9 @@ and sends as `agent.prompt` to someone else's terminal. Detaching the driver doe
 - `waitingFor?: {kind: 'permission' | 'question', tool?, text?, count?}`: the standing decision for the list, computed
   from the pending queue; `text` is the first line up to `WAITING_TEXT_MAX` = 120 characters (absent for a plan, a
   degraded card and an input without a target key; the path for `Edit` and `Write`).
-- `engine?: 'codex'` and `termId?`: a Codex card has no transcript, composer, permissions or resume; `termId` is the
+- `engine?: 'codex' | 'agy'` and `termId?`: `engine` names the engine of a state-only card, Codex CLI or Antigravity
+  CLI (`agy`); absent means Claude, and an unknown value degrades this field to `'unsupported'`, never to Claude.
+  A state-only card has no transcript, composer, permissions or resume; `termId` is the
   Rarog terminal where the agent stands (with `RAROG_TERM` on) and is the address of the whole card. The app's send
   block checks `codex` before "out of scope", so the sentence does not blame `RAROG_HERDR_ROOTS`.
 - `PermissionRequest.canAllow: false` = Rarog does not know what it approves: only Deny, and the server bounces
@@ -1943,6 +2009,18 @@ and sends as `agent.prompt` to someone else's terminal. Detaching the driver doe
   dialog class when the CLI registry knows it (`cliDialog`). Without numbered options the excerpt is the dialog block
   from its lowest rule down (`screen/excerpt.ts`; `docs/dialogs.md`, "Dialog block"), capped at 40 lines and 2000
   characters; the card's `reqId` comes from the screen content (`screenFallbackReqId`).
+- `herdrDialogLive?: {id, rev, text, cursorLabel, keys, refuse?, lasting?, hiddenAbove?, operation?}`
+  (`herdrDialogLiveSchema` in `shared/src/protocol/dialog-live.ts`): the live dialog card, which rides next to the
+  card without buttons and never replaces its fields, so a client without it shows that card. `id` names one
+  occurrence of the card (`lv:` and 12 hex digits, opaque to the client) and `rev` the view inside it; a key names
+  both (`DialogKeyBody` in "Request bodies"). `text` is the dialog region from its top rule to the last footer
+  line. `cursorLabel` is the full label of the option under `❯` with its continuation lines, `null` when Enter is not
+  available, and `refuse` (from `REFUSE_REASONS`) says why. `keys` lists the keys the server takes now (`escape`,
+  `up`, `down`, `enter`). `lasting: true`: the option under the cursor has a lasting effect (settings, a mode).
+  `hiddenAbove`: the dialog is cut at the top, the number of hidden lines or `null` when the number is unknown;
+  absent when nothing is cut. `operation`: the full operation from the transcript's `tool_use` entry. Unknown keys
+  of the object are dropped by the client; an unknown value in `keys` or `refuse` drops the whole field
+  (`DEGRADATIONS.herdrDialogLive`). Golden frames: `*.live-dialog*.json`.
 - `herdr-status` is volatile and global; `sessions-snapshot.herdrStatus` carries its start state. The manager
   broadcasts it after `appeared`, `gone` and `re-attached` only when (`canLaunch`, `detail`) changed. `canLaunch` is
   `false` with `RAROG_HERDR_LAUNCH=0`, `RAROG_HERDR_SEND=0`, a herdr protocol below the tested minimum, or the pane
@@ -2090,7 +2168,11 @@ never alarms.
 phone. `POST …/seen` writes `{key, agentSessionId, stateChangeSeq, by?}` to `herdr-hidden.json` (sections `aliases`
 and `seen`, an LRU of `HERDR_SEEN_LIMIT` = 200); `by: "voice-agent"` marks the voice agent's pick-up
 (`docs/companion.md`, "Picking up a result"), absent for a person's receipt. The marker gives way only to a newer
-result, compared by equality of the number, because a lower number means a herdr server restart.
+result, compared by equality of the number, because a lower number means a herdr server restart. A state-only card
+without an engine session ID (Codex: herdr reports none; agy: none before the first prompt) is addressed by its pane
+key with `agentSessionId: ""`. Such an entry matches any session ID of the same key at the same number, so a session
+ID herdr starts or stops reporting keeps the mark, and a receipt there at a lower number (the herdr counter starting
+again) replaces the entry.
 
 - `markSeen()` also calls `agent.focus` in the background, but only when Rarog knows the pane stands on `done`
   (`seen === false`), because the herdr protocol has no "mark viewed" method. Gates: `RAROG_HERDR_SEND=0`,

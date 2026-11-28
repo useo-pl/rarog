@@ -12,8 +12,8 @@
  *   manager może wygasić pending, zanim decyzja użytkownika dojdzie do drivera).
  */
 import type {
-  Activity, BackgroundTask, Block, ConsentUnavailableReason, ContextLimitState, EffortLevel, FileAttachment, GitCommit,
-  GitFileDetail, GitFileKinds, HerdrMode,
+  Activity, BackgroundTask, Block, ConsentUnavailableReason, ContextLimitState, DialogKeyBody, EffortLevel,
+  FileAttachment, GitCommit, GitFileDetail, GitFileKinds, HerdrDialogLive, HerdrMode,
   KnownDialogId, MessageAttachment, Question, QuestionChannel, RefuseReason, SessionArtifact, SessionPullRequest,
   SessionScheduledTask, ScreenUnavailableReason, TranscriptNotice,
 } from '@rarog/shared';
@@ -82,6 +82,27 @@ export function refused(reason: RefuseReason): DecisionOutcome {
   return { kind: 'refused', reason };
 }
 
+/** Why a key of the live dialog card did not go (422 of `POST /api/sessions/:id/dialog-key`). */
+export type DialogKeyRefusal = Extract<
+  RefuseReason, 'screen-changed' | 'in-flight' | 'terminal-only' | 'consent-dialog' | 'send-failed'
+>;
+
+/**
+ * What came of a key of the live dialog card ({@link SessionDriver.dialogKey}):
+ * - `sent`: the key went; `live` is the card from a fresh read after it, `null` = the dialog closed (200);
+ * - `not-shown`: no live card stands in the session and the id was never issued (409);
+ * - `stale`: another id, or one Enter or Esc already used (410);
+ * - `refused`: the step refused before any key, or the client call failed after it started (`send-failed`: the
+ *   occurrence is used and the key never goes again) (422);
+ * - `send-off`: herdr sending is off, no key went (503).
+ */
+export type DialogKeyOutcome =
+  | { readonly kind: 'sent'; readonly live: HerdrDialogLive | null }
+  | { readonly kind: 'not-shown' }
+  | { readonly kind: 'stale' }
+  | { readonly kind: 'refused'; readonly reason: DialogKeyRefusal }
+  | { readonly kind: 'send-off' };
+
 export type DriverEvent =
   /**
    * `engineSessionId` = identyfikator sesji silnika (CLI/SDK) — klucz do `resume`.
@@ -130,6 +151,11 @@ export type DriverEvent =
        * spłukana) = wpis z pliku jest duplikatem i nie wchodzi do transkryptu.
        */
       echoToken?: string;
+      /**
+       * A `user` message the owner did not write: a message from another session. Server-only knowledge for the
+       * owner's turn (`sessions/owner-turn.ts`); it never becomes a field of the transcript message.
+       */
+      notFromOwner?: true;
     }
   /**
    * Agent dostał wejście roli `user`, którego ten strumień nie niesie jako wiadomości: wiadomość
@@ -193,6 +219,8 @@ export type DriverEvent =
         echoToken?: string;
         /** Notka o prompcie zablokowanym przez hook bez trafienia w echo — `TranscriptMessage.promptBlocked`. */
         promptBlocked?: { reason: string; prompt?: string };
+        /** A message the owner did not write — as in the `message` variant. */
+        notFromOwner?: true;
       }[];
     }
   /**
@@ -336,6 +364,12 @@ export type DriverEvent =
    * karty, pendingu, przejścia stanu i pusha, jak przy `cli-dialog`. Przy fladze `0` driver go nie wysyła.
    */
   | { type: 'dialog-screen'; screen: string }
+  /**
+   * The live dialog card of the pane (`docs/dialogs.md`, "Live dialog card") changed: a new occurrence or the next view
+   * revision. Only the session card field (`SessionSummary.herdrDialogLive`), like `cli-dialog`: no card, pending,
+   * state transition or push. Absent `live` = the live card is gone. The driver owns the field's lifetime.
+   */
+  | { type: 'dialog-live'; live?: HerdrDialogLive }
   /**
    * Czekające narzędzie przestało czekać: człowiek odpowiedział w terminalu albo agent ruszył
    * dalej. Manager gasi kartę (`#expirePending(session, false)`) — bez tego karta zgody
@@ -529,6 +563,12 @@ export interface SessionDriver {
   answerQuestion(
     reqId: string, answers: string[][], notes?: readonly (string | null)[],
   ): Promise<DecisionOutcome>;
+  /**
+   * One key of the live dialog card (`SessionSummary.herdrDialogLive`) to the occurrence `id` at revision `rev`. The
+   * promise settles after the key and the read after it, or after a refusal; it never rejects. No method = the driver
+   * has no live card.
+   */
+  dialogKey?(body: DialogKeyBody): Promise<DialogKeyOutcome>;
   /**
    * Przerwanie bieżącej tury.
    *

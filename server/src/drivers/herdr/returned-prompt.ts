@@ -49,7 +49,7 @@ export interface ReturnedPromptPort {
 }
 
 /** A conversation file entry as the follower gives it. */
-export type FileEntry = Pick<FollowMessage, 'role' | 'blocks' | 'notice' | 'commandOutput'>;
+export type FileEntry = Pick<FollowMessage, 'role' | 'blocks' | 'notice' | 'commandOutput' | 'peer'>;
 
 export class ReturnedPrompt {
   readonly #deps: ReturnedPromptDeps;
@@ -91,11 +91,13 @@ export class ReturnedPrompt {
 
   /**
    * Human prompts of the conversation file, in file order: the newest one is the turn's prompt. A harness notice, a
-   * command output and an entry with an image are no prompt the field could show as text.
+   * command output and an entry with an image are no prompt the field could show as text, and a message from another
+   * session was typed into no field.
    */
   noteFile(entries: readonly FileEntry[]): void {
     for (const entry of entries) {
       if (entry.role !== 'user' || entry.notice !== undefined || entry.commandOutput !== undefined) continue;
+      if (entry.peer === true) continue;
       const texts = entry.blocks.map((block) => (
         block.type === 'text' && !('ref' in block.text) ? block.text.text : null
       ));

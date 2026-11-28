@@ -63,20 +63,23 @@ enum SessionListMetrics {
   /// not reach the button.
   static let treeButtonReach: CGFloat = rowSideInset
 
-  /// Miejsce w pasku listy na prawo od „AGENCI (N)” i statusu: odstęp, „Ustawienia” i „Nowa sesja” (dwa ciche glify
-  /// w celach 44 pt bez kapsuły szkła) i margines paska — z zapasem,
-  /// żeby nagłówek nie wszedł pod przycisk. Z rezerwą na jeden przycisk „AGENCI” wyjeżdża za lewą krawędź
-  /// („GENCI (8)” na iPadzie).
-  static let headerTrailingReserve: CGFloat = 128
+  /// The quiet glyphs that always stand in the list bar after "AGENTS (N)", in 44 pt targets without the bar's glass
+  /// capsule: the search magnifier, New Session and Settings (`NewSessionListButton`).
+  static let headerButtons = 3
+  /// Room in the list bar right of "AGENTS (N)" besides the button targets: the gap before the first button and the
+  /// bar's margin, with spare so the header never reaches under a button.
+  static let headerTrailingMargin: CGFloat = 38
 
   /// Najmniejsza szerokość nagłówka listy (`.principal`). Bez systemowego uchwytu w pasku jedyny przycisk
   /// stoi po prawej, a pasek centruje element, który mieści się symetrycznie: nagłówek odjeżdżałby od lewej krawędzi.
   /// Minimum większe niż miejsce symetryczne trzyma go przy lewej. Kolumna niezmierzona (0) — bez minimum.
+  /// The minimum leaves room for every button target in the bar with its spacing: a minimum wider than the room
+  /// before the buttons makes the bar push the header past the column's left edge ("GENTS (15)" on iPad).
   /// `voiceButton`: the waveform glyph of the voice conversation across sessions, or the lit circle while it runs,
-  /// stands before New Session, one more 44 pt target with its spacing; without that room the header slid past the
-  /// left edge ("GENCI (45)" on iPhone).
+  /// stands before New Session as one more target.
   static func headerMinWidth(columnWidth: CGFloat, voiceButton: Bool = false) -> CGFloat {
-    let reserve = headerTrailingReserve + (voiceButton ? HeaderMetrics.iconTarget + HeaderMetrics.iconSpacing : 0)
+    let buttons = CGFloat(headerButtons + (voiceButton ? 1 : 0))
+    let reserve = headerTrailingMargin + buttons * HeaderMetrics.iconTarget + (buttons - 1) * HeaderMetrics.iconSpacing
     return max(0, columnWidth - reserve)
   }
 }

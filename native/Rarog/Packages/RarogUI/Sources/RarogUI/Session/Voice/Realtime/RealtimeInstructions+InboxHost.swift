@@ -1,42 +1,29 @@
 import Foundation
 import RarogCore
 
-// The prompt rules, the prompt tools' descriptions and every sentence the prompt pair gives the model in the voice
-// conversation at an Inbox card (`VoiceAgentInboxHost`, `RealtimePromptField.inboxReply`); the rest of the
-// instructions and tools is the session screen's (`RealtimeInstructions+SessionHost.swift`). Owner: voice agent.
-// The prompt stands in its own block on the card (`InboxPromptBlock`), the app reads it aloud exactly as written,
-// and a voice send takes only a version the user heard whole (`VoiceAgentInboxConversation+Prompt.swift`). English,
-// like every tool result; the model answers in the user's language. No sentence carries the prompt or server text.
+// The prompt tools' descriptions and every sentence the prompt pair gives the model in the voice conversation at an
+// Inbox card (`VoiceAgentInboxHost`, `RealtimePromptField.inboxReply`); the card's prompt rules are
+// `RealtimeInstructions.promptRules(.block)` (`RealtimeInstructions+Speaking.swift`), and the rest of the instructions
+// and tools is the session screen's (`RealtimeInstructions+SessionHost.swift`). Owner: voice agent. The prompt stands
+// in its own block on the card (`InboxPromptBlock`), the model says in one sentence what it asks, and a voice send
+// takes the user's clear yes in an utterance begun after the show (`VoiceAgentInboxConversation+Prompt.swift`).
+// English, like every tool result; the model answers in the user's language. No sentence carries the prompt or server
+// text.
 
 extension RealtimeInstructions {
   private static var show: String { RealtimeTool.showPrompt.rawValue }
   private static var send: String { RealtimeTool.sendPrompt.rawValue }
 
-  /// The prompt rules of an Inbox card.
-  static func inboxReplyPrompts() -> String {
-    """
-    You never pretend that something is done. When the user wants the agent to do or check something, write a \
-    concrete prompt for the agent without widening the scope and call \(show) with it: the prompt stands in its own \
-    block on the Inbox card, and the app reads it aloud to the user exactly as written. Do not read the prompt \
-    yourself and do not repeat it. A new \(show) replaces your prompt while the app reads it or it waits; while the \
-    user edits it or a send is in flight, \(show) is refused. The result of \(show) comes after the reading: when \
-    the user heard the prompt whole, ask whether to send it. When the user edits or sends the prompt by hand during \
-    the reading, the reading stops and no result comes; wait for the user. Call \(send) only after the user \
-    confirms in a new utterance, never in the same answer as \(show); it sends only a prompt the user heard whole, \
-    once. \
-    \(RealtimePromptField.inboxReply.editRule) When nothing is sent, tell the user why.
-    """
-  }
-
   static var inboxShowDescription: String {
-    "Puts a prompt for the coding agent in its own block on the Inbox card, and the app reads it aloud to the user "
-      + "exactly as written; the result comes after the reading. Nothing is sent. Do not read the prompt yourself. "
-      + "A new call replaces your prompt, except while the user edits it or a send is in flight."
+    "Puts a prompt for the coding agent in its own block on the Inbox card. Nothing is sent. Afterwards say in one "
+      + "sentence what the prompt asks the agent to do, and ask whether to send it; read the prompt aloud only when "
+      + "the user asks to hear it. A new call replaces your prompt, except while the user edits it or a send is in "
+      + "flight."
   }
 
   static var inboxSendDescription: String {
-    "Sends your prompt from \(show) as the card's reply, exactly as the app read it. Works only after the user heard "
-      + "it whole and confirmed in a new utterance; never in the same answer as \(show); once per prompt. "
+    "Sends your prompt from \(show) as the card's reply, exactly as it stands in its block. Only after a clear yes in "
+      + "a new utterance after your question; never in the same answer as \(show); once per prompt. "
       + RealtimePromptField.inboxReply.editRule
   }
 
@@ -65,13 +52,11 @@ extension RealtimeInstructions {
     "A send of your earlier prompt is in flight, so nothing was shown. Wait for its result, then call \(show) again "
       + "only if the user still wants it."
   }
-  /// The reading played out whole.
-  static let inboxPromptHeard =
-    "The app read the prompt aloud to the user whole; it stands in its block. Ask only whether to send it."
-  static var inboxPromptNotHeard: String {
-    "The user did not hear the prompt to its end, so it does not go by voice. It stands in its block: call \(show) "
-      + "again to read it, or the user sends it with the block's Send button."
-  }
+  /// The prompt stands in its block.
+  static let inboxPromptShown =
+    "The prompt stands in its block on the Inbox card. Nothing is sent yet. In ONE sentence say what the prompt asks "
+    + "the agent to do, then ask whether to send it. Do not read the prompt aloud; read it only when the user asks to "
+    + "hear it."
   static var inboxPromptEdited: String {
     "The user is editing the prompt in its block. An edited prompt goes only with the block's Send button, never "
       + "with \(send)."
@@ -98,11 +83,11 @@ extension RealtimeInstructions {
     case .loggedOut: "The app cannot reach the session now."
     case .sending: "A send of this prompt is already in flight, so nothing more was sent. Wait for its result."
     case .editing: inboxPromptEdited + " Nothing was sent."
-    case .sameResponse, .notConfirmed:
+    case .noPrompt: inboxNoPrompt
+    case .sameResponse, .notConfirmed, .noNewUtterance:
       "Not confirmed yet: ask the user whether to send the prompt, and call \(send) only after the user confirms in "
         + "a new utterance. Nothing was sent."
-    case .reading: "The app is still reading the prompt aloud, so nothing was sent. Wait for the reading's result."
-    case .notHeardWhole: inboxPromptNotHeard + " Nothing was sent."
+    case .sound: VoiceAgentToolText.soundAfterWord
     case .withdrawn:
       "Your later \(show) was refused, so this prompt no longer goes by voice. Call \(show) again, or the user sends "
         + "it with the block's Send button. Nothing was sent."

@@ -14,12 +14,14 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { ZodType } from 'zod';
 import {
-  COMMAND_TEXT_MAX, commandListSchema, decisionRefusedBodySchema, diffFileListSchema, diffFilePatchSchema,
+  COMMAND_TEXT_MAX, commandListSchema, decisionRefusedBodySchema, dialogKeyResponseSchema, diffFileListSchema,
+  diffFilePatchSchema,
   dirEntrySchema, dirListingSchema, interruptResponseSchema, modelListSchema, notesConflictBodySchema, notesGetResponseSchema,
   notesPutResponseSchema, resumableListSchema, sessionModelResponseSchema,
 } from '../src/protocol.ts';
 import {
-  DEVICE_ID_RE, PAIRING_CODE_RE, ULTRACODE_REFUSED_ERROR, apnsStatusResponseSchema, companionAskSchema, companionTokenSchema,
+  DEVICE_ID_RE, PAIRING_CODE_RE, ULTRACODE_REFUSED_ERROR, apnsStatusResponseSchema, branchDiffFileListSchema,
+  companionAskSchema, companionTokenSchema,
   companionSessionsSchema, companionSpeechTokenSchema, companionTurnsSchema, deviceListSchema, deviceMeSchema, deviceRevokedBodySchema, errorBodySchema, liveActivityMacSchema, messageAcceptedSchema, okAckSchema,
   inboxActionResponseSchema, inboxCardResponseSchema, inboxListSchema, fileIndexSchema, fileListingSchema, fileTooLargeBodySchema,
   pairResponseSchema, pairingIssuedSchema, planUsageSchema, queueTakeBackResponseSchema, restartResponseSchema,
@@ -97,6 +99,10 @@ const SCHEMAS: Record<string, ZodType> = {
   fileListing: fileListingSchema,
   fileIndex: fileIndexSchema,
   fileTooLargeBody: fileTooLargeBodySchema,
+  // The branch diff of a coordinator's thread: the session diff list with its commits, base branch and head.
+  branchDiffFileList: branchDiffFileListSchema,
+  // The answer of a key from the live dialog card: the card after the key, or `null` when the dialog closed.
+  dialogKeyResponse: dialogKeyResponseSchema,
 };
 
 /**
@@ -338,6 +344,10 @@ describe('złote odpowiedzi REST: manifest i pliki', () => {
       'GET /api/inbox', 'GET /api/inbox/:id', 'POST /api/inbox/:id/remove', 'POST /api/inbox/:id/restore',
       // Session files: the listing of one directory and the raw bytes of one file.
       'GET /api/sessions/:id/files?dir=', 'GET /api/sessions/:id/files/raw?path=',
+      // The branch diff of a coordinator's thread.
+      'GET /api/sessions/:id/branch-diff/files',
+      // A key from the live dialog card.
+      'POST /api/sessions/:id/dialog-key',
     ]) {
       expect(routes.has(route), route).toBe(true);
     }
@@ -670,12 +680,63 @@ describe('złote odpowiedzi REST: plik → schemat', () => {
     expect(cards.some((card) => card.truncated)).toBe(true);
     expect(cards.some((card) => card.dialog?.kind === 'permission' && card.dialog.requestId !== undefined)).toBe(true);
     expect(inboxCardResponseSchema.parse(read('inbox.card.none.json'))).toEqual({});
+    // The result card of a coordinator's thread that is ready to merge carries its Merge in the list and alone.
+    const merge = {
+      name: 'Export invoice CSV files', coordinatorId: 'demo-inbox-coordinator',
+      checked: '4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b',
+    };
+    const merged = inboxListSchema.parse(read('inbox.list.merge.json')).cards;
+    expect(merged.map((card) => card.merge)).toEqual([merge, undefined]);
+    expect(merged[0]?.kind).toBe('result');
+    expect(inboxCardResponseSchema.parse(read('inbox.card.merge.json')).card?.merge).toEqual(merge);
     for (const [name, status, code] of [
       ['error.inbox-card-changed.json', 409, 'inbox-card-changed'],
       ['error.inbox-disabled.json', 503, 'inbox-disabled'],
     ] as const) {
       expect(manifest[name]?.status, name).toBe(status);
       expect(errorBodySchema.parse(read(name)).error, name).toBe(code);
+    }
+  });
+
+  it('Inbox Merge: a `checked` that is not a full lowercase SHA rejects the list and the card answer', () => {
+    type Body = { cards?: Record<string, unknown>[]; card?: Record<string, unknown> };
+    const withChecked = (name: string, checked: unknown): Body => {
+      const body = structuredClone(read(name)) as Body;
+      const card = body.cards?.[0] ?? body.card;
+      if (card === undefined) throw new Error(`${name}: no card`);
+      card['merge'] = { ...(card['merge'] as object), checked };
+      return body;
+    };
+    const sha = '4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b';
+    for (const checked of [sha.slice(0, 7), `${sha}0`, sha.toUpperCase(), 7]) {
+      const label = JSON.stringify(checked);
+      const list = withChecked('inbox.list.merge.json', checked);
+      expect(inboxListSchema.safeParse(list).success, label).toBe(false);
+      const one = withChecked('inbox.card.merge.json', checked);
+      expect(inboxCardResponseSchema.safeParse(one).success, label).toBe(false);
+    }
+  });
+
+  it('branch diff: files and commits of the branch, its base and head; a broken head, base or commit rejects', () => {
+    const list = branchDiffFileListSchema.parse(read('branch-diff.files.json'));
+    expect(list.files.length).toBeGreaterThan(0);
+    expect(list.commits.length).toBeGreaterThan(0);
+    expect(list.base.branch).not.toBe('');
+    expect(list.head).toMatch(/^[0-9a-f]{40}$/u);
+    expect(list.head.startsWith(list.commits[0]?.hash ?? '-')).toBe(true);
+    const body = read('branch-diff.files.json') as Record<string, unknown>;
+    const { head: _head, ...headless } = body;
+    for (const [label, bad] of [
+      ['no head', headless],
+      ['short head', { ...body, head: '4b8e1d6' }],
+      ['uppercase head', { ...body, head: String(body['head']).toUpperCase() }],
+      ['empty base branch', { ...body, base: { branch: '' } }],
+      ['no base', { ...body, base: undefined }],
+      ['commits as a string', { ...body, commits: 'none' }],
+      ['commit with a numeric hash', { ...body, commits: [{ hash: 7, subject: 'x', at: '2026-10-08T10:00:00.000Z' }] }],
+      ['commit without subject', { ...body, commits: [{ hash: '4b8e1d6', at: '2026-10-08T10:00:00.000Z' }] }],
+    ] as const) {
+      expect(branchDiffFileListSchema.safeParse(bad).success, label).toBe(false);
     }
   });
 });

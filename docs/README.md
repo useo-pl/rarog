@@ -32,6 +32,7 @@ In `docs/`:
 | [pull-requests.md](pull-requests.md) | session pull requests: linked by `pr-link`, the user's own per GitHub |
 | [scheduled-tasks.md](scheduled-tasks.md) | session scheduled tasks (crons from `CronCreate`) read from the main file |
 | [companion.md](companion.md) | the voice agent: server routes, `claude -p` call, secret mask, configuration, security, app |
+| [coordinator.md](coordinator.md) | the project coordinator plugin and its threads: files, checks, merge, contract |
 | [slash-commands.md](slash-commands.md) | Claude Code slash commands the phone can send, and how Rarog learns which exist |
 | [localization.md](localization.md) | app language: text catalogs, registries, adding a language, test language |
 | [publishing.md](publishing.md) | what the public repository must not carry, its guards, CI |

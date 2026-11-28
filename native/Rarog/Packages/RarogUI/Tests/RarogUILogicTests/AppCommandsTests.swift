@@ -87,7 +87,12 @@ struct AppCommandsTests {
 
     // Bez pigułki nie ma dymku: zdanie pod polem.
     let codex = Sample.state(session: Sample.session(state: "waiting-input", extra: #""engine":"codex""#))
-    #expect(AppCommand.modelSheetRoute(codex, sessionId: "s1") == .explain(UICopy.modelBlock(.codex)))
+    #expect(AppCommand.modelSheetRoute(codex, sessionId: "s1") == .explain(UICopy.modelBlock(.stateOnly(.codex))))
+    // A state-only agy row names its own engine in that sentence.
+    let agy = Sample.state(session: Sample.session(state: "waiting-input", extra: #""engine":"agy""#))
+    let agyRoute = AppCommand.modelSheetRoute(agy, sessionId: "s1")
+    #expect(agyRoute == .explain(UICopy.modelBlock(.stateOnly(.agy))))
+    if case let .explain(text) = agyRoute { #expect(text.hasPrefix("Antigravity CLI "), "\(text)") }
     #expect(AppCommand.modelSheetRoute(Sample.state(session: idle), sessionId: "zzz") == .explain(UICopy.staleAction))
   }
 }

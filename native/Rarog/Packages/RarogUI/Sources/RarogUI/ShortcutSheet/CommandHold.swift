@@ -17,19 +17,19 @@ public struct CommandHold: Sendable, Equatable {
     /// The app's window is the key window.
     public var keyWindow: Bool
     public var loggedIn: Bool
-    /// The session switcher window is open (also when a tap opened it).
-    public var switcherOpen: Bool
+    /// The session search window is open (also when a tap opened it).
+    public var searchOpen: Bool
     /// The iOS app runs on a Mac (`isiOSAppOnMac`): the menu bar always lists the shortcuts there.
     public var onMac: Bool
 
-    public init(keyWindow: Bool = true, loggedIn: Bool = true, switcherOpen: Bool = false, onMac: Bool = false) {
+    public init(keyWindow: Bool = true, loggedIn: Bool = true, searchOpen: Bool = false, onMac: Bool = false) {
       self.keyWindow = keyWindow
       self.loggedIn = loggedIn
-      self.switcherOpen = switcherOpen
+      self.searchOpen = searchOpen
       self.onMac = onMac
     }
 
-    var allowSheet: Bool { keyWindow && loggedIn && !switcherOpen && !onMac }
+    var allowSheet: Bool { keyWindow && loggedIn && !searchOpen && !onMac }
   }
 
   /// The app or its window went away; after the return a new Cmd press is needed.

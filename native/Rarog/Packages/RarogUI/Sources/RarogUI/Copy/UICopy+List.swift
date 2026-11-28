@@ -3,6 +3,15 @@ import RarogContract
 import RarogCore
 
 // Lista sesji. Właściciel: lista.
+
+/// How a state-only engine is named: the quiet tag after the state word and the product name.
+public struct EngineLabel: Sendable, Equatable {
+  /// The tag in the session list and the session search (`codex`, `agy`).
+  public let tag: String
+  /// The product name: VoiceOver reads it in place of the tag.
+  public let name: String
+}
+
 extension UICopy {
   // MARK: Przeczytane / nieprzeczytane
 
@@ -24,8 +33,15 @@ extension UICopy {
   /// Etykieta nad zdaniem pustej prawej kolumny (kapitaliki robi styl `Eyebrow`).
   public static var detailEyebrow: String { L("list.detailEyebrow") }
   public static var connecting: String { L("list.connecting") }
-  public static var codexTag: String { L("list.codexTag") }
-  public static var codexSpoken: String { L("list.codexSpoken") }
+  /// The one map engine → tag and product name. The session list, the session search and VoiceOver take the
+  /// engine's name from here; `nil` for Claude (no engine) and for an engine this app does not know.
+  public static func engineLabel(_ engine: Engine?) -> EngineLabel? {
+    switch engine {
+    case .codex: EngineLabel(tag: L("list.codexTag"), name: L("list.codexSpoken"))
+    case .agy: EngineLabel(tag: L("list.agyTag"), name: L("list.agySpoken"))
+    case .unsupported, nil: nil
+    }
+  }
   public static var unknownSession: String { L("list.unknownSession") }
   public static var backToList: String { L("list.backToList") }
   public static var idleSeen: String { L("list.idleSeen") }
@@ -35,6 +51,11 @@ extension UICopy {
   /// The state word of a session after a turn whose subagent is stuck on its own command
   /// (`BackgroundTaskRules.stuckWait`).
   public static var stuckOnCommand: String { L("list.stuckOnCommand") }
+  /// The marker at the start of a list row's status line: an agent's question waits for the owner
+  /// (`SessionSummary.ownerTurn`). The row's VoiceOver sentence says it before the status word.
+  public static var ownerTurn: String { L("list.ownerTurn") }
+  /// The separator after the marker, the same as between the status word and the clock.
+  static var statusLineDot: String { L("app.list.dot") }
 
   /// Słowo stanu — po ludzku, nigdy nazwą z protokołu (`STATE_LABELS`).
   public static func stateLabel(_ state: SessionState) -> String {
@@ -67,9 +88,11 @@ extension UICopy {
     case .unread: L("list.toneSpoken.unread")
     case .quiet: L("list.toneSpoken.quiet")
     case .backgroundWait: L("list.toneSpoken.backgroundWait")
-    case .backgroundWaitLong: L("list.toneSpoken.backgroundWaitLong")
     }
   }
+  /// The reader's words for the orange hourglass of a long wait before the row's stage line
+  /// (`SessionRowModel.Hourglass`).
+  public static var hourglassLongSpoken: String { L("list.hourglassLongSpoken") }
 
   /// Linia karty listy „na co czeka". Pusty napis = czeka, ale jeszcze nie wiadomo na co.
   public static func waitingLine(_ session: SessionSummary) -> String {

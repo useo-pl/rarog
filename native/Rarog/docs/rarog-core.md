@@ -225,6 +225,17 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   (`InterruptResponse.returnedPrompt`, an empty one is none); the app never fills the field from its own
   memory. `AppState.promptText` is one definition of a prompt for the prompt bar. Every request of the area goes through
   `tracked`, so the login number drops late results.
+- **Live dialog card (`DialogLive`, `RarogStore+DialogLive`, `Reducer+DialogLive`, `Selectors+DialogLive`):**
+  `pressDialogKey(_:sessionId:card:)` sends one key with the `id` and `rev` of the card the gesture saw
+  (`POST /api/sessions/<id>/dialog-key`, default limit) through `tracked`, never retried. A card showing another
+  view sends nothing (`screenChanged`). While `DialogLiveState.waits` holds the session, `liveDialogKeys` is empty;
+  the 200 ends the wait and its card replaces the one the key was aimed at, unless the stream already brought a
+  newer `rev` of the same occurrence or took the card away. A frame without the card or with another occurrence
+  ends the wait (`settleDialogLive`). A frame older than the last 200 (the occurrence it ended, or its occurrence at
+  a lower `rev`) gets the answer's card back; any newer frame drops that memory. 422 `send-failed`, a lost network,
+  a timeout, a 5xx and an answer outside the strict contract are `uncertain`: nothing is resent and
+  `liveDialogUncertain` holds until the stream shows another view. `liveDialogKeys` is also empty on a dead channel
+  to the pane.
 - **Queue take-back (`QueueTakeBack`, `RarogStore+QueueTakeBack`, `Reducer+QueueTakeBack`):**
   `takeBackQueue(_:handOver:)` is `startTakeBack(_:)` (synchronous: the gate, the id and `started`, so the screen
   shows the take-back in the gesture's own turn; `nil` = an ignored gesture) followed by `finishTakeBack(_:handOver:)`,
@@ -369,8 +380,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     `liveActivityWrite(now:)`), and a write goes out only when these counters change, outside the background, with a
     fresh list. A write overlays the counters on the content the system holds
     (`LiveActivityInput.overlay(displayed:local:)`).
-  - **Ordering:** the write timestamp is `AppState.liveActivityAsOf`, the newest `stateSince` cut to the second minus
-    1 s (server clock). The system rejects a write older than the last push, so the Live Activity never goes behind
+  - **Ordering:** the write timestamp is `AppState.liveActivityAsOf`, the newest `stateSince` or thread `merge.since`
+    cut to the second minus 1 s (server clock). The system rejects a write older than the last push, so the Live Activity never goes behind
     the server, and a push sent after the transition always wins. One writer per activity reads the system's content
     right before the write; a known newer timestamp rejects it without `update`. A push that lost to an accepted
     write during the `update` comes back in one repair write 1 ms newer. The cost: a push in the second of the
@@ -446,6 +457,15 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   a logout. `AppState.waitCheck(_:in:)` (`Selectors+WaitCheck`) answers the button: `nil` (no button, where
   `sendBlock(for:)` refuses, a session out of contact included, or `sessionStale` holds), `ready`, `sending`,
   `retry` (a tap sends the same entry again) or `sent` with the moment. Tests: `StoreWaitCheckTests`.
+- **Merge of a ready thread (`RarogStore+Coordination`):** `mergeThread(_:)` and `merge(_:)` send `Merge: <name>` to
+  the thread's coordinator through `send(text:to:entryId:)`, one prompt per ready card: the guard of Check above
+  holds it under `AppState.mergeGuardKey(forThread:)` (the thread and its `merge.since`), so a Merge being written,
+  on its way or taken sends nothing (`AppState.mergeInFlight(forThread:)`), and a Not confirmed or retryable refused
+  one goes again as the same entry once the coordinator's `sendBlock` lets it. After the read below, a new prompt and
+  a retry alike go only while the thread still stands on the same ready card (`mergeGuardKey` and `mergeRequest`);
+  otherwise the tap gives `ignored` and nothing goes out. A coordinator restored from the cache and never opened is
+  read once before (`freshenCoordinator`: a session stream without a cursor, closed after its `transcript-snapshot`,
+  within `compatWait`), because the message gate waits for its first transcript. Tests: `CoordinationTests`.
 - **Dictation route (`Dictation/`):** `DictationPolicy.route` takes the device's choice (`DictationChoiceStore`,
   `UserDefaults` key `rarog.dictation.choice`, kept through Forget Server), `sonioxOnServer` and the build flag
   `RAROG_VOICE_SONIOX` (`DictationServices.sonioxAllowed`) and gives `ask` (the Dictation screen), `system` or
@@ -459,15 +479,16 @@ Part of the app description: [native/Rarog/README.md](../README.md).
 - **Device memory (`ProjectMemory`):** the project tab (32 entries, LRU), the directory history under Cmd+L (16), the
   list collapse, the projects folded in the tree (`CollapsedProjects`), the projects pinned in the tree
   (`PinnedProjects`, key `rarog.pinnedProjects`: a cap of 64 that drops the earliest pinned directory not in the tree
-  and never unpins a project standing in it; a damaged record means no pins) and the remembered model of a new
-  session, through `PreferenceStore` (`UserDefaults` in the app,
-  `MemoryPreferences` in tests): paths and identifiers only. The same store carries the transcript's "read up to here"
-  (`LastSeenMemory`, 32 sessions).
+  and never unpins a project standing in it; a damaged record means no pins), the projects whose coordinator stands
+  expanded (`ExpandedCoordinators`, key `rarog.expandedCoordinators`, by project key, the same cap rules; a project
+  outside it has its coordinator collapsed) and the remembered model of a new session, through `PreferenceStore`
+  (`UserDefaults` in the app, `MemoryPreferences` in tests): paths and identifiers only. The same store carries the
+  transcript's "read up to here" (`LastSeenMemory`, 32 sessions).
 - **Gates:** `MutationRules` is the HTTP client's `MutationPolicy`: it waits up to 5 s for the first `hello` and
   refuses on `tooOld`/`protocolMismatch` and for an `unsupported` session. Refusal sentences live in
   `Copy/CoreCopy.swift`; after a transient refusal (`PolicyRefusal.transient`) the terminal tries again.
 - **List cache (`SnapshotCache`, `SnapshotCacheFile`, `RarogStore+Cache`):** one file with the last fresh list (24 h,
-  2 MB), without the content of decisions, the screen, activity and background task commands
+  2 MB), without the content of decisions, the screen, the live dialog card, activity and background task commands
   (`SnapshotCacheFile.scrub`). It is written at every fresh `sessions-snapshot` and on going to the background, read in
   `start()` and at every pairing before `.loggedIn` (so the first frame with a key is the list), and never written
   back. It lives in `<space>/list/`; a 401 deletes it (`clearCaches`).

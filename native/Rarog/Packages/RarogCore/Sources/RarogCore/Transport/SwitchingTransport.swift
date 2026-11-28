@@ -364,6 +364,20 @@ public final class SwitchingTransport: RarogTransporting, TerminalTransporting, 
     try await call { client throws(TransportError) in try await client.sessionFileIndex(sessionId: sessionId) }
   }
 
+  public func branchDiffFiles(sessionId: String) async throws(TransportError) -> BranchDiffFileList {
+    try await call { client throws(TransportError) in try await client.branchDiffFiles(sessionId: sessionId) }
+  }
+
+  public func branchDiffFile(sessionId: String, path: String) async throws(TransportError) -> DiffFilePatch {
+    try await call { client throws(TransportError) in
+      try await client.branchDiffFile(sessionId: sessionId, path: path)
+    }
+  }
+
+  public func pressDialogKey(sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse {
+    try await call { client throws(TransportError) in try await client.pressDialogKey(sessionId: sessionId, body) }
+  }
+
   public func registerApns(
     token: String, environment: ApnsEnvironment, topic: String?, alerts: Bool, test: Bool
   ) async throws(TransportError) {

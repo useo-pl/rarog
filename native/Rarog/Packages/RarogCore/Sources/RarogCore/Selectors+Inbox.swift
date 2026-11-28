@@ -95,13 +95,19 @@ extension AppState {
   }
 
   /// The head of this session's visible card when that card takes a reply; `nil` = no such card stands now (it hid
-  /// because the session works, it is a decision or a stop, its session stands in a Rarog terminal, or it was
-  /// removed). A reply goes out only while this head has the turn the person answered
-  /// (``RarogStore/replyFromInbox(_:to:turnId:)``).
+  /// because the session works, it is a decision or a stop, its session stands in a Rarog terminal, its thread's
+  /// merge closed the field, or it was removed). A reply goes out only while this head has the turn the person
+  /// answered (``RarogStore/replyFromInbox(_:to:turnId:)``).
   public func inboxReplyTarget(_ sessionId: String) -> InboxHead? {
-    guard let item = inboxItems.first(where: { $0.id == sessionId }), InboxRules.takesReply(item.head, of: item.session)
-    else { return nil }
+    guard let item = inboxItems.first(where: { $0.id == sessionId }), inboxTakesReply(item) else { return nil }
     return item.head
+  }
+
+  /// The visible card `item` takes a reply now: ``InboxRules/takesReply(_:of:)``, unless its thread's merge closed the
+  /// session's field (``mergeClosesField(_:)``, the thread screen's rule), so nothing typed lands in a thread the
+  /// coordinator merges or merged. The reply target, the card's reply field and its dictation read this one answer.
+  public func inboxTakesReply(_ item: InboxItem) -> Bool {
+    InboxRules.takesReply(item.head, of: item.session) && !mergeClosesField(item.id)
   }
 
   /// The head of this session's visible card when that card offers the voice agent; `nil` = no such card stands now

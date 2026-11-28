@@ -11,6 +11,7 @@ import type { CompanionEntry } from '../companion/catalog.ts';
 import { inWorkAreaOnDisk, type WalkOptions } from '../config/work-area.ts';
 import { BadStateError } from './errors.ts';
 import type { Session } from './session.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /** What the scope gate reads from the manager configuration. */
 export interface SessionScopeConfig {
@@ -33,7 +34,7 @@ export type ConversationListener = (sessionId: string, agentSessionId: string) =
 export function inCommandScope(
   session: Session, config: SessionScopeConfig, options: WalkOptions = {},
 ): boolean {
-  if (session.engine === 'codex' || session.outOfScope === true) return false;
+  if (isStateOnlyEngine(session.engine) || session.outOfScope === true) return false;
   return config.demo || sessionCwdInArea(session, config, options);
 }
 

@@ -29,7 +29,7 @@ final class NoteVoiceTarget: VoiceTextTarget {
   var isComposing: Bool { editor?.markedTextRange != nil }
 
   /// Zapis dyktowania; ponad sufit wchodzi tyle pełnych znaków, ile się mieści, a gospodarz kończy nagranie.
-  func writeDictation(_ value: String) {
+  func writeDictation(_ value: String, region: VoiceRegion) {
     var fitted = value
     if NotesRules.units(value) > NotesRules.maxUnits {
       full = true
@@ -160,7 +160,7 @@ final class NoteDictation: DictationHost {
   /// Pole odpina się PRZED anulowaniem: anulowanie mówi pustymi buforami, które nadpisałyby podyktowany tekst.
   func handOff() {
     guard let recorder, recorder.active else { return }
-    if let field { field.write(field.value(SonioxText.fold(recorder.view.buffers))) }
+    if let field { field.write(SonioxText.fold(recorder.view.buffers)) }
     field = nil
     spoken = .finalizing
     recorder.cancel()

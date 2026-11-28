@@ -203,7 +203,8 @@ final class ListJumpPillViewTests: XCTestCase {
 
   /// The largest text in a short window (an iPad in landscape): a pill about as tall as half the visible list would
   /// leave no room to drag, so it goes while its count stays; back at the regular size in a tall window it returns.
-  /// While hidden, the pill keeps being measured, so the height that brings it back is the new one, not the tall one.
+  /// The height that brings it back is the one at the new text size, not the tall one; the hidden pill keeps its
+  /// layout, so its frame follows too.
   func testPillGivesWayAtLargestTextInShortWindow() throws {
     let (last, project) = try Self.lastAgent()
     let s = try rig { store in
@@ -227,6 +228,40 @@ final class ListJumpPillViewTests: XCTestCase {
     ProjectTreeListTests.spin()
     XCTAssertLessThan(try XCTUnwrap(s.tracker.belowPillFrame).height, pill, "measured again while hidden")
     XCTAssertTrue(s.tracker.fits, "regular text in a tall window: the pill comes back")
+  }
+
+  /// At an accessibility text size a pill with one session's name takes two lines and a pill with counts only one, yet
+  /// the count works with the same height for both, known before any pill shows: the two-line pill's. If the count
+  /// took the height of the pill that shows it, a row at the edge would count under the taller pill and not under the
+  /// shorter one, the count and the pill would swap on every layout, and the main thread would never leave the layout
+  /// pass. Every row that needs the human stands far below here, so no row sits at that edge.
+  func testCountUsesTheTallestPillWhateverItsText() throws {
+    let (last, project) = try Self.lastAgent()
+    let s = try rig()
+    defer { s.close() }
+    let host = try XCTUnwrap(s.window.rootViewController)
+    host.traitOverrides.preferredContentSizeCategory = .accessibilityMedium
+    ProjectTreeListTests.spin()
+    XCTAssertEqual(s.tracker.result, .none, "precondition: no pill yet")
+    let before = s.tracker.heights.below
+
+    try Self.change(
+      s.store, last, project, minute: 3, state: "waiting-permission",
+      label: "a much longer session name that takes a second line in the pill")
+    ProjectTreeListTests.spin()
+    XCTAssertNotNil(s.tracker.result.below?.name, "precondition: one session below, with its name")
+    let named = try XCTUnwrap(s.tracker.belowPillFrame).height
+    let namedCount = s.tracker.heights.below
+
+    try Self.change(s.store, "\(project)-c", project, minute: 2, state: "error")
+    ProjectTreeListTests.spin()
+    XCTAssertEqual(s.tracker.result.below?.count, 2, "precondition: two sessions below, no name")
+    let counts = try XCTUnwrap(s.tracker.belowPillFrame).height
+    XCTAssertGreaterThan(named, counts + 10, "precondition: the named pill takes two lines, the counting one one")
+
+    XCTAssertEqual(namedCount, named, accuracy: 1, "the count works with the two-line pill's height")
+    XCTAssertEqual(s.tracker.heights.below, named, accuracy: 1, "also while the pill takes one line")
+    XCTAssertEqual(before, named, accuracy: 1, "known before the first pill shows")
   }
 
   /// The fixture's last agent row (the fourth agent, minute 3, of the last project) and its project.

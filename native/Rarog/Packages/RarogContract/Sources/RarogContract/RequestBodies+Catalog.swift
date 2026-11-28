@@ -34,11 +34,13 @@ public struct CreateSessionBody: Sendable, Equatable, Encodable {
   public var fork: Bool?
   /// Start z ultracode: `true` albo brak pola.
   public var ultracode: Bool?
+  /// Start as the project's coordinator: `true` or no field, like `ultracode`.
+  public var coordinator: Bool?
 
   public init(
     cwd: String, prompt: String? = nil, permissionMode: CreateSessionPermissionMode? = nil,
     model: String? = nil, effort: EffortLevel? = nil, resumeFrom: String? = nil, fork: Bool? = nil,
-    ultracode: Bool = false
+    ultracode: Bool = false, coordinator: Bool = false
   ) {
     self.cwd = cwd
     self.prompt = prompt
@@ -51,6 +53,7 @@ public struct CreateSessionBody: Sendable, Equatable, Encodable {
     self.resumeFrom = resumeFrom
     self.fork = fork
     self.ultracode = ultracode ? true : nil
+    self.coordinator = coordinator ? true : nil
   }
 }
 

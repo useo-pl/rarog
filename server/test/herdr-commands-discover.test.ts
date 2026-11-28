@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CHILD_TEST_TIMEOUT_MS, childJson, runInChild, serverModule } from './child-limit.ts';
 import { COMMAND_TEXT_MAX, commandListSchema } from '@rarog/shared';
@@ -587,5 +588,85 @@ describe('migawka katalogu: `revision`, sygnatura, sprawdzanie co 5 s i pełny s
     clock += 61_000;
     catalogs.get(repo, '2.1.302');
     expect(log.filter((line) => line.includes('hooks'))).toHaveLength(1);
+  });
+});
+
+describe('plugin of the session (`--plugin-dir`)', () => {
+  const REPO_PLUGIN = fileURLToPath(new URL('../../plugin/rarog', import.meta.url));
+
+  /** A copy of the coordinator plugin as `plugin-copy.ts` lays it out, outside `~/.claude`. */
+  async function copy(files: Record<string, string>): Promise<string> {
+    const dir = join(root, 'data', 'plugins', 'coordinator', '1.2.0');
+    for (const [path, text] of Object.entries(files)) await put(join(dir, path), text);
+    return dir;
+  }
+
+  it('the repo plugin gives `/rarog:coordinator`, a prompt command from the plugin', () => {
+    const result = discover(repo, { pluginDirs: [REPO_PLUGIN] });
+    expect(names(result)).toContain('rarog:coordinator');
+    expect(result.commands.find((entry) => entry.name === 'rarog:coordinator')).toMatchObject({ source: 'plugin' });
+    const catalog = buildCatalog(repo, result);
+    expect(catalog.commands.get('rarog:coordinator')).toMatchObject({ kind: 'prompt', source: 'plugin' });
+    expect(classifySlashText('/rarog:coordinator', catalog)).toMatchObject({ type: 'command' });
+  });
+
+  it('a session without the plugin directory refuses the command, as before', () => {
+    const catalog = buildCatalog(repo, discover());
+    expect(catalog.commands.has('rarog:coordinator')).toBe(false);
+    expect(classifySlashText('/rarog:coordinator', catalog)).toMatchObject({ type: 'refused' });
+  });
+
+  it('skills and commands of the directory, with the name from its manifest; hidden ones stay out', async () => {
+    const dir = await copy({
+      '.claude-plugin/plugin.json': JSON.stringify({ name: 'rarog' }),
+      'skills/coordinator/SKILL.md': skillMd({ name: 'coordinator' }),
+      'skills/inner/SKILL.md': skillMd({ 'user-invocable': 'false' }),
+      'commands/status.md': skillMd(),
+    });
+    const result = discover(repo, { pluginDirs: [dir] });
+    expect(names(result)).toEqual(['rarog:coordinator', 'rarog:status']);
+    expect(hidden(result)).toEqual(['rarog:inner:user-invocable']);
+  });
+
+  it('no manifest name, or own command paths in the manifest: the directory gives nothing, with a note', async () => {
+    const dir = await copy({ '.claude-plugin/plugin.json': '{}', 'skills/coordinator/SKILL.md': skillMd() });
+    const unnamed = discover(repo, { pluginDirs: [dir] });
+    expect(names(unnamed)).toEqual([]);
+    expect(unnamed.skippedPlugins).toEqual([{ plugin: dir, reason: 'name' }]);
+    await put(join(dir, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'rarog', skills: './x' }));
+    const paths = discover(repo, { pluginDirs: [dir] });
+    expect(names(paths)).toEqual([]);
+    expect(paths.skippedPlugins).toEqual([{ plugin: dir, reason: 'manifest-paths' }]);
+    expect(paths.notes.join('\n')).toContain('own command or skill paths');
+  });
+
+  it('the catalog of a coordinator and of an ordinary session in the same directory stay apart', async () => {
+    const dir = await copy({
+      '.claude-plugin/plugin.json': JSON.stringify({ name: 'rarog' }),
+      'skills/coordinator/SKILL.md': skillMd(),
+    });
+    const catalogs = createCommandCatalogs({ home, roots: [projects], now: () => 0 });
+    const ordinary = catalogs.get(repo, '2.1.302');
+    const coordinator = catalogs.get(repo, '2.1.302', [dir]);
+    expect(coordinator.commands.has('rarog:coordinator')).toBe(true);
+    expect(ordinary.commands.has('rarog:coordinator')).toBe(false);
+    expect(catalogs.get(repo, '2.1.302')).toBe(ordinary);
+    expect(catalogs.get(repo, '2.1.302', [dir])).toBe(coordinator);
+    expect(catalogs.get(repo, '2.1.302', [])).toBe(ordinary);
+  });
+
+  it('an edit of the plugin gives the coordinator a new snapshot after the signature check', async () => {
+    let clock = 0;
+    const dir = await copy({
+      '.claude-plugin/plugin.json': JSON.stringify({ name: 'rarog' }),
+      'skills/coordinator/SKILL.md': skillMd(),
+    });
+    const catalogs = createCommandCatalogs({ home, roots: [projects], now: () => clock });
+    const first = catalogs.get(repo, '2.1.302', [dir]);
+    await put(join(dir, 'commands/status.md'), skillMd());
+    clock += 6_000;
+    const second = catalogs.get(repo, '2.1.302', [dir]);
+    expect(second).not.toBe(first);
+    expect(second.commands.has('rarog:status')).toBe(true);
   });
 });

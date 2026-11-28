@@ -39,6 +39,7 @@ import { WEEKLY_LIMIT_ALERTS_FILENAME } from '../src/notify/weekly-limit.ts';
 import { CONSENT_CANARY_PUSHED_FILENAME } from '../src/notify/consent-canary-push.ts';
 import { PROMPT_QUEUE_FILENAME } from '../src/drivers/herdr/prompt-queue-store.ts';
 import { INBOX_FILENAME } from '../src/inbox/index.ts';
+import { COORDINATOR_REGISTRY_FILENAME } from '../src/coordination/registry.ts';
 import { SERVER_ENV } from '../src/config-env.ts';
 import { USAGE } from '../src/cli/main.ts';
 import { inExportView } from './private-guard.ts';
@@ -230,6 +231,8 @@ describe('docs ↔ kod: architektura opisuje faktyczne środowisko i faktyczny d
       PROMPT_QUEUE_FILENAME,
       // Removed Inbox cards: session ids and opaque turn keys, no content.
       INBOX_FILENAME,
+      // Coordinators of projects: main checkout paths and conversation ids, no content.
+      COORDINATOR_REGISTRY_FILENAME,
     ]) {
       expect(punkt, `brak \`${file}\` na liście trwałego stanu`).toContain(file);
     }
@@ -427,12 +430,11 @@ describe('docs ↔ kod: wiersz Codexa ISTNIEJE, więc dokumenty znają jego flag
     'docs/server-config.md',
   ] as const;
 
-  it('kod naprawdę zna flagę i naprawdę wpuszcza Codexa', () => {
+  // Admission of Codex panes is checked by running the filter: `herdr-client.test.ts`.
+  it('kod naprawdę zna flagę', () => {
     expect(codexEnv, 'zniknął `CODEX_STATUS_ENV` — to już inny test, nie ten')
       .toBe('RAROG_CODEX_STATUS');
     expect(config, 'config przestał wystawiać `codexStatusEnabled`').toContain('codexStatusEnabled');
-    expect(read('server/src/herdr/client.ts'), 'filtr wejściowy przestał znać Codexa')
-      .toMatch(/agent === 'codex'/);
   });
 
   it.each(DOCS)('%s wymienia `RAROG_CODEX_STATUS`', (doc) => {

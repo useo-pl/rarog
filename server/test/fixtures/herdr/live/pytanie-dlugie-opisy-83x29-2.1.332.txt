@@ -1,0 +1,29 @@
+
+  Reviewed the 1 failing check, and 3 builds still disagree
+───────────────────────────────────────────────────────────────────────────────────
+ ☐ Tile 5614
+
+│ The atlas demo build 1.1.2-beta.1 shows tile 5614 with a short label in a card,
+│ but the card does not refresh: after a reload the label keeps its old value,
+│ and the counter next to it still reads "draft" (expected). Tile 5614 has two
+│ states: in the list view it shows the label, in the card it shows the status
+│ "draft" and the counter stays at zero (0 items, expected 1 pending), so the
+│ card looks out of date until the scheduled step runs again. The schedule runs
+│ 1. step "⏰ refresh every 1 h" for tile 5614 on the server, or when someone
+│ opens the card again. Should the card refresh on its own for tile 5614?
+
+❯ 1. Refresh on open (recommended)
+     The card refreshes the label when it opens and keeps the counter in sync with
+     the list, so the status shows the same value in both views. It costs one more
+     request (about 1 kB per open) and needs no scheduled step.
+  2. Keep the schedule
+     The card keeps its hourly refresh and shows the time of the last update next
+     to the label. The list and the card may disagree for up to an hour (the status
+     "draft" stays until the next run of the scheduled step), and the card shows
+     a short note about it.
+  3. Type something.
+───────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+──────────────────────────────────────────────────────────── [A] Demo tile review ─

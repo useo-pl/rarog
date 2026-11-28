@@ -239,6 +239,12 @@ enum WireFormat {
     return bytes.count == 16 && bytes.allSatisfy(isLowerHex)
   }
 
+  /// `^[0-9a-f]{40}$`: a full commit SHA (the checked commit of a thread ready to merge, a branch head).
+  static func isCommitSha(_ value: String) -> Bool {
+    let bytes = Array(value.utf8)
+    return bytes.count == 40 && bytes.allSatisfy(isLowerHex)
+  }
+
   /// `[A-Za-z0-9+/]+={0,2}` do końca łańcucha.
   private static func isBase64Body(_ body: Substring.UTF8View) -> Bool {
     var padding = 0

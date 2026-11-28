@@ -9,10 +9,10 @@ import SwiftUI
 /// One side's pill, or nothing when that side has no row that needs the human off screen. The container overlays it
 /// on the list: "below" its touch frame on the footer card, "above" at the top edge of the list (under the banners
 /// and the filter segments). The pill changes neither the list's insets nor its
-/// margins. Its measured frame goes back to the tracker: its height decides which rows on screen it covers.
+/// margins. The height the tracker counts with comes from `ListJumpPillTallest`, never from the pill itself: the
+/// pill's height follows its text, and its text follows the count.
 /// When the pills would cover more than half of the visible list (`ListJumpPill.fits`), the counted pill stays in the
-/// layout, so its height keeps being measured, but it is not drawn, takes no touch and is not in the accessibility
-/// tree: a drag there scrolls the list.
+/// layout, but it is not drawn, takes no touch and is not in the accessibility tree: a drag there scrolls the list.
 struct ListJumpPillView: View {
   let tracker: ListJumpPillTracker
   let direction: ListJumpPill.Direction
@@ -22,6 +22,7 @@ struct ListJumpPillView: View {
     let side = direction == .below ? tracker.result.below : tracker.result.above
     let shown = side != nil && tracker.fits
     ZStack {
+      ListJumpPillTallest(tracker: tracker, direction: direction)
       if let side {
         let button = ListJumpPillButton(side: side, direction: direction) {
           tracker.jump(direction, reduceMotion: reduceMotion)
@@ -29,8 +30,8 @@ struct ListJumpPillView: View {
         .onGeometryChange(for: CGRect.self) { proxy in proxy.frame(in: .global) } action: { frame in
           tracker.measured(direction, frame: frame)
         }
-        // `hidden()` keeps the layout, and so the measurement, but takes the pill out of drawing, touches and the
-        // accessibility tree: VoiceOver and UI automation do not find a pill that gave way.
+        // `hidden()` keeps the layout, and so the frame the tests read, but takes the pill out of drawing, touches
+        // and the accessibility tree: VoiceOver and UI automation do not find a pill that gave way.
         if shown {
           button.transition(.opacity)
         } else {
@@ -41,6 +42,33 @@ struct ListJumpPillView: View {
     // The 44 pt touch frame already leaves air around the lower capsule: no extra gap, or it would double.
     .padding(.horizontal, SessionListMetrics.plateEdge * 2)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: shown)
+  }
+}
+
+/// The height the count works with: the pill's touch frame around as many lines as its text may take at the current
+/// text size, measured on a hidden empty text in the capsule's style, also while no pill shows. The pill's own frame
+/// cannot stand in for it: at accessibility sizes a pill with a session's name takes two lines and a pill with only
+/// counts one, so a row at the edge would count under the taller pill and not under the shorter one, the count and
+/// the pill would swap on every layout, and the main thread would never leave the layout pass. A one-line pill at
+/// those sizes therefore counts a row one line above it as covered.
+struct ListJumpPillTallest: View {
+  let tracker: ListJumpPillTracker
+  let direction: ListJumpPill.Direction
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    Text(verbatim: " ")
+      .appFont(.footnote.weight(.semibold))
+      .lineLimit(ListJumpPillButton.lineLimit(typeSize), reservesSpace: true)
+      .padding(.vertical, ListJumpPillButton.verticalPadding)
+      .frame(minHeight: ListJumpPillButton.minHeight)
+      .fixedSize()
+      .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in
+        tracker.tallest(direction, height: height)
+      }
+      // No room in the overlay: the pill alone sizes it.
+      .frame(width: 0, height: 0)
+      .hidden()
   }
 }
 
@@ -60,7 +88,7 @@ struct ListJumpPillButton: View {
     Button(action: action) {
       label
         .appFont(.footnote.weight(.semibold))
-        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+        .lineLimit(Self.lineLimit(typeSize))
         .truncationMode(.tail)
         .padding(.horizontal, Self.sidePadding)
         .padding(.vertical, Self.verticalPadding)
@@ -99,6 +127,9 @@ struct ListJumpPillButton: View {
     case .state(.unread): Palette.tone(.unread)
     }
   }
+
+  /// At accessibility text sizes the text may take two lines.
+  static func lineLimit(_ typeSize: DynamicTypeSize) -> Int { typeSize.isAccessibilitySize ? 2 : 1 }
 
   /// The pill's touch target; the capsule inside is lower.
   static let minHeight: CGFloat = 44

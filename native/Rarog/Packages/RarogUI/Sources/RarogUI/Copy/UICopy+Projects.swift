@@ -38,9 +38,7 @@ extension UICopy {
   /// czekaniu na zadanie w tle jest takie jak przy ciszy, więc ton dochodzi własnym słowem.
   public static func tabSpoken(_ session: SessionSummary, current: Bool) -> String {
     var parts = [tabLabel(session), RowStatus(session).text]
-    // A long wait keeps the same status word too, so its own tone word follows it.
-    let tone = session.statusTone
-    if tone == .backgroundWait || tone == .backgroundWaitLong { parts.append(toneSpoken(tone)) }
+    if session.statusTone == .backgroundWait { parts.append(toneSpoken(.backgroundWait)) }
     let base = list(parts, .comma)
     return current ? base : L("projects.tabSpoken", base)
   }
@@ -84,11 +82,11 @@ extension UICopy {
     session.closeForgetsCard ? forgetCard : closePanel
   }
 
-  /// Zdanie po pierwszym naciśnięciu (uzbrojenie na 5 s).
+  /// The sentence after the first press (armed for 5 s). Closing a live coordinator's pane turns the project's
+  /// coordinator off, so its sentence says that the sessions it started keep running.
   public static func closeArmed(_ session: SessionSummary) -> String {
-    session.closeForgetsCard
-      ? L("projects.closeArmed.forgetCard")
-      : L("projects.closeArmed.closePanel")
+    if session.closeForgetsCard { return L("projects.closeArmed.forgetCard") }
+    return session.isCoordinator ? coordinationCloseArmed : L("projects.closeArmed.closePanel")
   }
 
   /// Wynik zamknięcia do pokazania; `nil` = bez zdania.

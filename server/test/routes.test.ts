@@ -94,9 +94,9 @@ const GROUPS: Readonly<Record<string, Group>> = {
     paths: [
       '/api/sessions',
       ...[
-        'answers/q1', 'close', 'commands', 'companion/ask', 'diff', 'diff/files', 'files', 'files/raw', 'focus',
-        'interrupt', 'messages', 'mode', 'model', 'permission', 'permissions/p1', 'restart', 'resume', 'seen', 'stream',
-        'unseen', 'uploads/x.png',
+        'answers/q1', 'close', 'commands', 'companion/ask', 'diff', 'diff/files', 'dialog-key', 'files', 'files/raw',
+        'focus', 'interrupt', 'messages', 'mode', 'model', 'permission', 'permissions/p1', 'restart', 'resume', 'seen',
+        'stream', 'unseen', 'uploads/x.png',
       ].map((action) => `/api/sessions/s1/${action}`),
     ],
     body: { method: 'POST', path: '/api/sessions/s1/messages', body: { text: 'hello' } },

@@ -4,20 +4,25 @@ import RarogCore
 
 // The prompt block of a card's voice conversation in its owner (`VoiceAgentInboxConversation`): the card's prompt
 // pair, the block's actions for the view, the send with its recovery, and the hand-back of the text. Owner: voice
-// agent. The block's states and its voice lock are the pure type `InboxPromptBlock`; every sentence for the model
-// stands in `RealtimeInstructions+InboxHost.swift`.
+// agent. The block's states and its voice lock are the pure type `InboxPromptBlock`, the person's spoken yes is the
+// shared consent (`RealtimePromptConsent`, the same rule as on the session screen and across sessions); every sentence
+// for the model stands in `RealtimeInstructions+InboxHost.swift`.
 //
 // - `show_prompt(text)`: an empty text, a card that takes no reply (a decision card says so) and the block's own
 //   refusals (too long, editing, sending) show nothing. Otherwise the block takes the next version with the card's
-//   turn of this moment (`AppState.inboxReplyTarget`, the selector `replyFromInbox` checks), and the app reads exactly
-//   the text (`RealtimeToolResult.read`). The read-along's progress of this version feeds ``readProgress``, and its
-//   end, which comes once and before the result, tells the block how the reading ended: whole, cut or not read.
-// - Edit and Send during the reading stop its audio (`VoiceAgentSession.stopReading`): the conversation cuts it as
-//   speech over it would, so the version stays not heard whole and `show_prompt` gives the model no result.
-// - `send_prompt` asks the block's voice lock with the call's moment (`RealtimeToolTurn`) and the login of the
-//   conversation's start (`VoiceAgentSession.loginUnchanged`); the Send button sends from every phase but sending,
-//   and a blank edited text sends nothing. Either send is one task that awaits `replyFromInbox` with the turn of the
-//   show; `send_prompt` returns its outcome.
+//   turn of this moment (`AppState.inboxReplyTarget`, the selector `replyFromInbox` checks), ready at once, the
+//   consent counts the show in its response, and the result goes to the model at once: nothing is read aloud. The
+//   call placed the show's mark and counted in `VoiceAgentInboxHost.showCalls` at its moment, accepted or refused.
+// - `send_prompt` refuses, with nothing sent, in this order: no block (`no-prompt`); a `show_prompt` called after the
+//   send's call (the count the host took at the call differs, `not-confirmed`); then the block (`sendByVoice`): the
+//   login of the conversation's start no longer holds (`VoiceAgentSession.loginUnchanged`), the block sends or is
+//   edited, a later show was refused (`withdrawn`), a send of this version reached sending before (`attempted`);
+//   then the consent at the call's moment (`RealtimeToolTurn`): `same-response`, `not-confirmed`,
+//   `no-new-utterance`, `sound`. A send that passes counts as the consent's attempt and starts at once: nothing is
+//   awaited between the checks, the attempt and the hand-off to the send's task, so a sound over the answer that
+//   held the call counts.
+// - The Send button sends from every phase but sending, and a blank edited text sends nothing. Either send is one
+//   task that awaits `replyFromInbox` with the turn of the show; `send_prompt` returns its outcome.
 // - The outcome counts for the block only while that send is in flight (its ticket). `SendRecovery.plan` decides,
 //   with the block in sight as the field in sight: accepted or queued drops the block and shows "Sent to the session"
 //   for an accepted send; a text back stands again in the block with the reason and the refused outbox entry is
@@ -27,8 +32,8 @@ import RarogCore
 //   (the conversation ended, the screen left) goes to the reply field's rule, as after ↑, so nothing lands twice.
 // - The hand-back is one operation: on top of the card's reply field while the Inbox stands in sight and the card's
 //   field is on screen, otherwise into the session's draft (`ComposerDrafts.save`).
-// - `client.log`: `voice-agent: prompt shown`, `prompt read whole`, `prompt not read`, `prompt refused (<code>)`,
-//   `send refused (<code>)` and `send ended (<code>)`, never the text.
+// - `client.log`: `voice-agent: prompt shown`, `prompt refused (<code>)`, `send refused (<code>)` and
+//   `send ended (<code>)`, never the text.
 
 extension VoiceAgentInboxConversation {
   // MARK: - Actions of the view
@@ -41,10 +46,7 @@ extension VoiceAgentInboxConversation {
 
   /// Edit: the block becomes its own text field with the agent's text.
   func edit() {
-    guard let phase = block?.phase, phase == .reading || phase == .ready else { return }
-    let stopsReading = block?.edit() == true
-    readProgress = nil
-    if stopsReading { session?.stopReading() }
+    block?.edit()
   }
 
   /// The person's text in the block's field.
@@ -59,18 +61,14 @@ extension VoiceAgentInboxConversation {
 
   /// The block's Send button: the agent's text, or the person's while editing; a blank text sends nothing.
   func sendBlock() {
-    guard let sessionId = target, blockSendable, let started = block?.send(id: UUID()) else { return }
-    if started.stopsReading {
-      readProgress = nil
-      session?.stopReading()
-    }
-    _ = deliver(started.send, sessionId: sessionId)
+    guard let sessionId = target, blockSendable, let send = block?.send(id: UUID()) else { return }
+    _ = deliver(send, sessionId: sessionId)
   }
 
   // MARK: - The prompt pair
 
-  /// `show_prompt` of `text` (`nil`: empty) on `sessionId`'s card at `turn`.
-  func showPrompt(_ text: String?, at turn: RealtimeToolTurn, sessionId: String) -> RealtimeToolResult {
+  /// `show_prompt` of `text` (`nil`: empty) on `sessionId`'s card at `turn` → the result for the model.
+  func showPrompt(_ text: String?, at turn: RealtimeToolTurn, sessionId: String) -> String {
     guard sessionId == target else {
       return refusedShow(RealtimeInstructions.inboxPromptRefused("the card's conversation ended"), "ended")
     }
@@ -80,71 +78,35 @@ extension VoiceAgentInboxConversation {
       let reason = decision ? "the card waits for a decision and takes no reply" : "the card takes no reply now"
       return refusedShow(RealtimeInstructions.inboxPromptRefused(reason), decision ? "decision" : "no-reply")
     }
-    if let refusal = InboxPromptBlock.show(text, turnId: head.turnId, response: turn.response, on: &block) {
+    if let refusal = InboxPromptBlock.show(text, turnId: head.turnId, on: &block) {
       return refusedShow(RealtimeInstructions.inboxShowRefused(refusal), refusal.rawValue)
     }
-    guard let version = block?.version else { return refusedShow(RealtimeInstructions.inboxPromptGone, "gone") }
-    readProgress = ReadingProgress(spokenPrefix: 0, end: nil)
+    consent.shown(response: turn.response)
     trace("voice-agent: prompt shown")
-    return .read(
-      text,
-      then: { [weak self] outcome in
-        self?.promptRead(version, outcome) ?? RealtimeConversation.toolError(RealtimeInstructions.inboxPromptGone)
-      },
-      progress: { [weak self] progress in self?.readingProgress(version, progress) })
+    return RealtimeConversation.toolResult(RealtimeInstructions.inboxPromptShown)
   }
 
-  /// `send_prompt` on `sessionId`'s card at `turn` → the result for the model.
-  func sendPrompt(at turn: RealtimeToolTurn, sessionId: String) async -> String {
+  /// `send_prompt` on `sessionId`'s card at `turn` → the result for the model. `shows`:
+  /// `VoiceAgentInboxHost.showCalls` at the call's moment.
+  func sendPrompt(at turn: RealtimeToolTurn, shows: Int, sessionId: String) async -> String {
     guard sessionId == target, block != nil else {
       return refusedSend(RealtimeInstructions.inboxNoPrompt, "no-prompt")
     }
+    // A show called after this send moved the mark the yes began after: the yes was to the earlier prompt.
+    guard host?.showCalls == shows else {
+      return refusedSend(RealtimeInstructions.inboxSendRefused(.notConfirmed), "not-confirmed")
+    }
     let loggedIn = session?.loginUnchanged == true
-    let asked = block?.sendByVoice(
-      id: UUID(), response: turn.response, utteranceAfterReading: turn.utteranceAfterReading, loggedIn: loggedIn)
+    // From the checks to the hand-off nothing is awaited, so the attempt counts before any other call can ask.
+    let asked = block?.sendByVoice(id: UUID(), consent: consent.refusal(for: turn), loggedIn: loggedIn)
     switch asked {
     case let .success(send)?:
+      consent.attempted(utterances: turn.utterances)
       return await deliver(send, sessionId: sessionId).value
     case let .failure(refusal)?:
       return refusedSend(RealtimeInstructions.inboxSendRefused(refusal), refusal.rawValue)
     case nil:
       return refusedSend(RealtimeInstructions.inboxNoPrompt, "no-prompt")
-    }
-  }
-
-  // MARK: - The reading
-
-  /// The read-along of `version`: the highlight while it reads, and its end for the block.
-  private func readingProgress(_ version: Int, _ progress: ReadingProgress) {
-    guard block?.version == version, block?.phase == .reading else { return }
-    readProgress = progress
-    guard let end = progress.end else { return }
-    block?.readingEnded(version: version, Self.readEnd(end))
-  }
-
-  /// The reading of `version` ended (whole or not read; a cut, also by Edit or Send, never gets here) → the result
-  /// for the model.
-  private func promptRead(_ version: Int, _ outcome: RealtimeReadingOutcome) -> String {
-    guard let current = block, current.version == version, current.phase == .reading || current.phase == .ready
-    else {
-      trace("voice-agent: prompt refused (gone)")
-      return RealtimeConversation.toolError(RealtimeInstructions.inboxPromptGone)
-    }
-    // The progress's end comes first; a reading whose end did not reach it ends here.
-    if current.phase == .reading { block?.readingEnded(version: version, outcome == .whole ? .whole : .notRead) }
-    if block?.heardWhole == true {
-      trace("voice-agent: prompt read whole")
-      return RealtimeConversation.toolResult(RealtimeInstructions.inboxPromptHeard)
-    }
-    trace("voice-agent: prompt not read")
-    return RealtimeConversation.toolError(RealtimeInstructions.inboxPromptNotHeard)
-  }
-
-  private static func readEnd(_ end: ReadingProgress.End) -> InboxPromptBlock.ReadEnd {
-    switch end {
-    case .whole: .whole
-    case .cut: .cut
-    case .notRead: .notRead
     }
   }
 
@@ -210,7 +172,6 @@ extension VoiceAgentInboxConversation {
     case .sent, .keptInTranscript, .notMine:
       break
     }
-    if block == nil { readProgress = nil }
     trace("voice-agent: send ended (\(Self.code(settlement)))")
     return RealtimeInstructions.inboxSendResult(outcome, settlement: settlement, queued: queued)
   }
@@ -231,7 +192,6 @@ extension VoiceAgentInboxConversation {
   /// in flight keeps its text to its own recovery.
   func releaseBlock() {
     let sessionId = target
-    readProgress = nil
     guard let text = InboxPromptBlock.end(&block), let sessionId else { return }
     handBack(text, note: nil, sessionId: sessionId)
   }
@@ -249,9 +209,9 @@ extension VoiceAgentInboxConversation {
 
   // MARK: - Refusals
 
-  private func refusedShow(_ sentence: String, _ code: String) -> RealtimeToolResult {
+  private func refusedShow(_ sentence: String, _ code: String) -> String {
     trace("voice-agent: prompt refused (\(code))")
-    return .output(RealtimeConversation.toolError(sentence))
+    return RealtimeConversation.toolError(sentence)
   }
 
   private func refusedSend(_ sentence: String, _ code: String) -> String {

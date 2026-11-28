@@ -12,8 +12,9 @@
  */
 import type {
   Activity, BackgroundTask, Block, CliDialogClass, ContextLimitState, EffortLevel, GitCommit,
-  GitFileKinds, HerdrMode, KnownDialogId,
-  MessageAttachment, RefuseReason, ServerEvent, SessionArtifact, SessionPullRequest, SessionScheduledTask, SessionState, SessionSummary, SessionUsage,
+  GitFileKinds, HerdrDialogLive, HerdrMode, KnownDialogId,
+  MessageAttachment, RefuseReason, ServerEvent, SessionArtifact, SessionCoordination, SessionPullRequest,
+  SessionScheduledTask, SessionState, SessionSummary, SessionUsage,
   TranscriptMessage, TranscriptNotice, TranscriptPromptBlocked,
 } from '@rarog/shared';
 import { createHash, randomBytes } from 'node:crypto';
@@ -22,6 +23,8 @@ import { isServerSentence, say } from '@rarog/shared/sentences';
 import type { AnyText, OwnText, SentenceRef } from '@rarog/shared/sentences';
 import { MAX_MESSAGE_BYTES, RING_MAX_BYTES, RingBuffer, jsonBytes } from './ring-buffer.ts';
 import type { InternalBlock, SessionDriver } from '../drivers/types.ts';
+import type { StateOnlyEngine } from '../herdr/engines.ts';
+import { blocksAskOwner, ownerTurn } from './owner-turn.ts';
 import type { SmEvent } from './state-machine.ts';
 
 /**
@@ -36,6 +39,8 @@ export interface TurnTally {
   readonly toolCalls: number;
   /** Compaction boundaries of the main thread, counted apart from `other`. */
   readonly compactions: number;
+  /** Subagents seen waking from standby on the task list (`noteSubagentWakes` in `state-sentences.ts`); not input. */
+  readonly subagentWakes?: number;
 }
 
 /** Wiadomość z echem odroczonym — `Session.heldEchoes`. */
@@ -215,8 +220,8 @@ export interface SessionInit {
    * służy WYŁĄCZNIE za trwały adres znacznika „obejrzane".
    */
   observedSessionId?: string;
-  /** Silnik panelu; obecny wyłącznie dla Codexa — brak znaczy „Claude". */
-  engine?: 'codex';
+  /** Engine of a state-only pane (the herdr engine registry); absent means Claude. */
+  engine?: StateOnlyEngine;
   /** Terminal Raroga, w którym chodzi ten panel (`tokens['rarog-term']`) */
   termId?: string;
   permissionMode?: string;
@@ -224,8 +229,16 @@ export interface SessionInit {
   effort?: EffortLevel;
   /** Ultracode tej sesji CLI: żądane przy starcie flagą, potem znaczniki z jsonl; brak = nie wiemy. */
   ultracode?: boolean;
+  /**
+   * Fixed `projectRoot` and `coordination` of a demo seed, which reads no disk; a real session leaves both out and
+   * gets them from the coordination overlay (`coordination/summary.ts`) at summary time.
+   */
+  projectRoot?: string;
+  coordination?: SessionCoordination;
   /** Wersja CLI zainstalowana w chwili, gdy panel uruchomił Rarog; tylko w pamięci procesu serwera. */
   cliVersionAtLaunch?: string;
+  /** {@link Session.pluginDir}; only `#launch` of the manager sets it. */
+  pluginDir?: string | null;
   ringCapacity?: number;
   herdrMode?: HerdrMode;
   outOfScope?: boolean;
@@ -256,6 +269,11 @@ export interface MessageExtra {
   notice?: TranscriptNotice;
   /** Notka o prompcie zablokowanym przez hook — `TranscriptMessage.promptBlocked`. */
   promptBlocked?: TranscriptPromptBlocked;
+  /**
+   * A `user` message the owner did not write: a message from another session, the app's echo of a local command.
+   * Server-only: the session keeps it next to the message ({@link Session.notFromOwner}), never on the wire.
+   */
+  notFromOwner?: true;
 }
 
 /**
@@ -381,6 +399,12 @@ export class Session {
    * kasowana razem z kartą.
    */
   cliDialog: CliDialogClass | undefined;
+  /**
+   * The live dialog card (`docs/dialogs.md`, "Live dialog card"): the dialog region of the pane and the keys the server
+   * takes now. The driver owns its lifetime and sends it with the `dialog-live` event (`sessions/live-dialog.ts`); a card
+   * swap leaves it, leaving the blocked state clears it.
+   */
+  herdrDialogLive: HerdrDialogLive | undefined;
   /** Panel spoza `RAROG_HERDR_ROOTS`: karta bez transkryptu i bez wysyłki. */
   outOfScope: boolean | undefined;
   /** Adres panelu w herdr; zmienia się przy `pane move`, więc NIGDY nie jest kluczem. */
@@ -510,13 +534,13 @@ export class Session {
    */
   observedSessionId: string | undefined;
   /**
-   * Silnik panelu — `'codex'` albo `undefined` (Claude).
+   * Engine of a state-only pane (the herdr engine registry) or `undefined` (Claude).
    *
    * Niezmienny przez całe życie karty: zmiana silnika w tym samym panelu to `gone` +
    * `appeared` w nadzorcy, czyli NOWA karta. Gdyby to pole dało się przestawić w miejscu,
    * karta Codexa odziedziczyłaby po Claude transkrypt, indeks pisarzy i prawo wysyłki.
    */
-  engine: 'codex' | undefined;
+  engine: StateOnlyEngine | undefined;
   /** Terminal Raroga, w którym chodzi ten panel. `undefined` = nie ma dokąd wejść. */
   termId: string | undefined;
   permissionMode: string | undefined;
@@ -532,11 +556,20 @@ export class Session {
    * bieżącego procesu CLI. `undefined` = nie wiemy (ustawienia Claude Code mogą je włączyć bez wiedzy Raroga).
    */
   ultracode: boolean | undefined;
+  /** {@link SessionInit.projectRoot} and {@link SessionInit.coordination} of a demo seed. */
+  readonly projectRoot: string | undefined;
+  readonly coordination: SessionCoordination | undefined;
   /**
    * Wersja CLI zainstalowana w chwili startu panelu przez Raroga: zapas dla bramki wersji, gdy rejestr
    * procesów CLI nie ma jeszcze wpisu świeżego panelu. Pole SERWEROWE: nie ma go w `summary()` ani w rejestrze.
    */
   cliVersionAtLaunch: string | undefined;
+  /**
+   * `--plugin-dir` of the session's process: the coordinator plugin copy (`sessions/coordinator-start.ts`), `null` for
+   * a process this server started without it, `undefined` for a pane it found (its arguments are not known). A server
+   * field: not in `summary()` nor in the registry, so a server restart forgets it.
+   */
+  readonly pluginDir: string | null | undefined;
   /** Żywy driver albo `null` (sesja zamknięta, wznawialna, albo odtworzona z rejestru). */
   driver: SessionDriver | null = null;
   /**
@@ -544,16 +577,26 @@ export class Session {
    * notek o końcu obserwacji artefaktu, ile czegokolwiek innego roli `user` i ile wywołań narzędzi
    * głównego agenta. Pole SERWEROWE, nie ma go w `summary()` ani w rejestrze.
    *
-   * `undefined` = rachunek NIEPEŁNY i nie wolno z niego wnioskować: po podpięciu drivera i po
-   * każdej porcji historii (wiadomości trwającej tury stoją w historii, której nie liczymy), po
-   * utracie ciągłości pliku rozmowy (nowa rozmowa w panelu, skrócenie, przeskok przyrostu) i po
-   * końcu tury z pustym rachunkiem (wiadomość tej tury mogła jeszcze nie dojść z pliku i doliczy
-   * się do następnej). Pełny robi się przy następnym końcu PRAWDZIWEJ tury, który manager zobaczy.
+   * `undefined` means an INCOMPLETE tally that nothing may be inferred from: after a driver attaches and after
+   * every history portion (the messages of a running turn stand in the history, which is not counted), after a lost
+   * continuity of the conversation file (a new conversation in the pane, a truncation, a skipped growth) and after
+   * a turn end with an empty tally (that turn's message may not have arrived from the file yet and would count
+   * towards the next one), unless a subagent woke from standby in that window (`subagentWakes`): the turn was its
+   * work alone, and the tally after it starts from zero. It becomes complete at the next end of a REAL turn the
+   * manager sees, or earlier, from zero, when the attach history of a pane just adopted shows it out of a turn
+   * ({@link turnTallyAttach}).
    *
    * Liczy manager (`#noteTurnInput`, `#noteToolCalls`), zamyka koniec tury (`#applyTransition`),
    * czyta harmonogram powiadomień: tura bez wyniku (`noResultTurn`) nie daje „gotowe".
    */
   turnInput: TurnTally | undefined = undefined;
+  /**
+   * The attach of the driver of a pane just adopted, while its history may still start the turn tally from zero
+   * (`tallyAfterHistory` in `state-sentences.ts`): the attach time and whether history was read while the card was
+   * still standing up. `undefined` once a turn starts or ends, the file continuity is lost, or a zero turn settles.
+   * Server field, RAM.
+   */
+  turnTallyAttach: { readonly atMs: number; readonly historyRead: boolean } | undefined = undefined;
   /**
    * Koniec tury po samym meldunku o artefakcie, w której manager nie zobaczył wywołania narzędzia:
    * zdarzenie końca, rachunek z tej chwili i czas. Also a turn after a compaction alone.
@@ -649,6 +692,10 @@ export class Session {
   readonly #messages: TranscriptMessage[] = [];
   /** Suma wag wiadomości w `#messages` — drugi sufit transkryptu (bajty, nie sztuki). */
   #messageBytes = 0;
+  /** Ring `seq` of the messages in memory with the "not from the owner" mark ({@link MessageExtra.notFromOwner}). */
+  readonly #notFromOwner = new Set<number>();
+  /** Ring `seq` of the messages in memory that asked the owner when appended, before the size cap (`owner-turn.ts`). */
+  readonly #asksOwner = new Set<number>();
   /**
    * Random name of this memory of the session for {@link readMark}: a card made again under the same id (a pane that
    * resumes the same conversation) numbers its messages from 1 again.
@@ -696,7 +743,10 @@ export class Session {
     this.model = init.model;
     this.effort = init.effort;
     this.ultracode = init.ultracode;
+    this.projectRoot = init.projectRoot;
+    this.coordination = init.coordination;
     this.cliVersionAtLaunch = init.cliVersionAtLaunch;
+    this.pluginDir = init.pluginDir;
     this.seen = init.seen;
     this.stale = undefined;
     this.herdrMode = init.herdrMode;
@@ -706,6 +756,7 @@ export class Session {
     this.herdrDialogReason = undefined;
     this.herdrDialogScreen = undefined;
     this.cliDialog = undefined;
+    this.herdrDialogLive = undefined;
     this.outOfScope = init.outOfScope;
     this.paneId = init.paneId;
     this.launchedByRarog = init.launchedByRarog;
@@ -743,6 +794,7 @@ export class Session {
     if (this.herdrDialogReason !== undefined) summary.herdrDialogReason = this.herdrDialogReason;
     if (this.herdrDialogScreen !== undefined) summary.herdrDialogScreen = this.herdrDialogScreen;
     if (this.cliDialog !== undefined) summary.cliDialog = this.cliDialog;
+    if (this.herdrDialogLive !== undefined) summary.herdrDialogLive = this.herdrDialogLive;
     if (this.outOfScope !== undefined) summary.outOfScope = this.outOfScope;
     // `engine` i `termId` jadą na drut, `observedSessionId` NIE — uuid rollouta Codexa
     // jest sprawą znacznika „obejrzane" po stronie serwera i klient nie ma go po co znać.
@@ -768,6 +820,9 @@ export class Session {
     if (this.model !== undefined) summary.model = this.model;
     if (this.effort !== undefined) summary.effort = this.effort;
     if (this.ultracode !== undefined) summary.ultracode = this.ultracode;
+    if (this.projectRoot !== undefined) summary.projectRoot = this.projectRoot;
+    if (this.coordination !== undefined) summary.coordination = structuredClone(this.coordination);
+    if (ownerTurn(this)) summary.ownerTurn = true;
     return summary;
   }
 
@@ -797,6 +852,8 @@ export class Session {
     const seq = this.ring.push(event);
     message.seq = seq;
     this.#messages.push(message);
+    if (extra.notFromOwner === true) this.#notFromOwner.add(seq);
+    if (blocksAskOwner(role, blocks)) this.#asksOwner.add(seq);
     this.#messageBytes += jsonBytes(message);
     if (this.#messages.length > MAX_TRANSCRIPT_MESSAGES) {
       this.#dropOldestMessages(this.#messages.length - MAX_TRANSCRIPT_MESSAGES);
@@ -830,7 +887,11 @@ export class Session {
   /** Zdejmuje `count` najstarszych wiadomości razem z ich wagą. */
   #dropOldestMessages(count: number): void {
     const gone = this.#messages.splice(0, count);
-    for (const message of gone) this.#messageBytes -= jsonBytes(message);
+    for (const message of gone) {
+      this.#messageBytes -= jsonBytes(message);
+      this.#notFromOwner.delete(message.seq);
+      this.#asksOwner.delete(message.seq);
+    }
     if (this.#messages.length === 0) this.#messageBytes = 0;
   }
 
@@ -867,6 +928,24 @@ export class Session {
   get readMark(): string {
     const stamp = createHash('sha256').update(this.stateSince).digest('base64url').slice(0, 11);
     return `${this.#memoryId}.${String(this.#messages.at(-1)?.seq ?? 0)}.${stamp}`;
+  }
+
+  /** Messages in memory from the newest back, for a scan that stops early (`owner-turn.ts`). */
+  *messagesNewestFirst(): Generator<TranscriptMessage> {
+    for (let at = this.#messages.length - 1; at >= 0; at -= 1) {
+      const message = this.#messages[at];
+      if (message !== undefined) yield message;
+    }
+  }
+
+  /** Whether a message in memory carries the server-only "not from the owner" mark. */
+  notFromOwner(message: TranscriptMessage): boolean {
+    return this.#notFromOwner.has(message.seq);
+  }
+
+  /** Whether a message in memory asked the owner when it was appended, read before the size cap. */
+  asksOwner(message: TranscriptMessage): boolean {
+    return this.#asksOwner.has(message.seq);
   }
 
   get messageCount(): number {

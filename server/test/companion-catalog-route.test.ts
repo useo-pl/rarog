@@ -3,7 +3,7 @@
  * device), which sessions of the manager get a row and with which keys, and the `conversation` of a row against a turns
  * read of the same session through the same router. Both routes take their token function by default here (no token
  * injected), so a row and a turns read can only agree while they use one function. The catalog over a live session
- * manager is tested in `companion-catalog.test.ts`, the question marker in `companion-asks-owner.test.ts`.
+ * manager is tested in `companion-catalog.test.ts`, the question marker in `asks-owner.test.ts`.
  */
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import http from 'node:http';

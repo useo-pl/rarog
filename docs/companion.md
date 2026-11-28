@@ -33,9 +33,8 @@ conversation"). The app side is in "App", the configuration in "Configuration" a
 - `server/src/companion/turns-settle.ts`: the read of the turns route that holds against a new engine conversation
   during the read ("Turns route").
 - `server/src/companion/conversation.ts`: the opaque token of a session's engine conversation.
-- `server/src/companion/catalog.ts`: the session catalog behind `GET /api/companion/sessions` ("Session catalog").
-- `server/src/companion/asks-owner.ts`: whether an agent message asks the owner, for the catalog's `asksOwner`
-  ("Session catalog").
+- `server/src/companion/catalog.ts`: the session catalog behind `GET /api/companion/sessions` ("Session catalog");
+  whether an agent message asks the owner, for its `asksOwner`, comes from `server/src/asks-owner.ts`.
 - `server/src/companion/index.ts`: the entry of the directory.
 
 `server/test/companion-granice.test.ts` keeps these boundaries: print-mode flags stand only in the registry, the
@@ -178,7 +177,7 @@ Code: `server/src/companion/catalog.ts`, the route in `server/src/routes/system.
 - **`asksOwner`.** Present, only as `true`, while the session is in `waiting-input` and the newest message the
   server holds for it is an agent message in which the app draws the owner's question block: a top-level paragraph
   of a text block whose first inline fragment is bold and starts with `Do Ciebie:` or `To you:` (`MarkdownQuestion`
-  in the app). The server follows the app's block structure (`server/src/companion/asks-owner.ts`), so a marker in a
+  in the app). The server follows the app's block structure (`server/src/asks-owner.ts`), so a marker in a
   code block, a list item, a quote, a heading or a table, or after a single line break inside a paragraph, does not
   count. The shared table `shared/fixtures/companion/asks-owner.json` holds the app's verdicts; the server test and
   the app test (`MarkdownQuestionTests`) both read it. Only the newest message counts, and only when it belongs to the
@@ -366,7 +365,19 @@ The phone talks to OpenAI Realtime itself, with a key that lives 60 s. The serve
 with `rarog voice-agent set-key`, "`rarog voice-agent`: the OpenAI key and model") never leaves the server. `POST /api/companion/token`
 takes an empty body and answers `{value, expiresAt, model}` (`companionTokenBodySchema` and `companionTokenSchema`
 in `shared/src/rest.ts`): the short-lived key, its expiry as an ISO date and the Realtime model from
-`RAROG_COMPANION_MODEL`. The app fetches a new key for every conversation and every reconnect, never in advance.
+`RAROG_COMPANION_MODEL`. Every conversation and every reconnect uses a new key; a key is never used twice.
+
+The app also fetches the key ahead (`RarogStore+CompanionKeys.swift`, `prefetchCompanionKeys(forStart:)`), so a tap
+does not wait for it: when the voice agent button appears enabled (on the session screen, also when the message
+field comes back after a state card or a decision hid it with the button; on an Inbox card; the list's button
+across sessions once it leads to a start, not to the consent sheet) and at the tap on an Inbox card or across
+sessions, before the start waits for the fresh transcript or the opening list. A start takes a key fetched
+ahead at most 45 s before, once; an older one is dropped and a new one fetched. Each route's own requests go out at
+least 3.5 s apart, above the server's 3 s throttle, and a conversation's request that meets the throttle (another
+device's attempt) retries once after that gap. Fetching ahead without a tap has its own budget, at most one attempt
+a minute and 12 an hour per route and device, so it leaves the hourly limit to starts and renewals. Nothing is
+fetched ahead in the background or without a login, and a logout, an unpairing or a server switch drops the key
+fetched ahead.
 
 `openai-token.ts` sends one `POST https://api.openai.com/v1/realtime/client_secrets` with `Bearer` and the model:
 the address is fixed in code, a redirect is an error (the key goes to no other host), the timeout is 5 s and there
@@ -412,8 +423,9 @@ The minter is the dictation minter (`createVoiceMinter` in `server/src/voice/son
 `COMPANION_SPEECH_KEY`: one `POST https://api.eu.soniox.com/v1/auth/temporary-api-key` with `usage_type` `tts_rt`,
 `expires_in_seconds` 600, `single_use` false, `max_session_duration_seconds` 180 and a random
 `client_reference_id`. The key opens new speech streams for 600 s, one conversation, and each stream lasts at most
-180 s; an open stream is not cut when the key expires. The address is fixed in code, the timeout is 5 s and there is
-no retry. The gate, in order:
+180 s; an open stream is not cut when the key expires. The app fetches this key ahead with the OpenAI key, under the
+same rules and on its own route budget ("Short-lived OpenAI key"). The address is fixed in code, the timeout is 5 s
+and there is no retry. The gate, in order:
 
 - Demo mode, also review mode: no route (404, as for an unknown path), without the network.
 - No device credential: 401; a foreign `Origin`: 403; a field in the body: 400. None of them reaches Soniox.
@@ -775,7 +787,7 @@ and both flags stop that too.
 
 - **Voice agent conversation (`Session/Voice/Realtime/`, settings in `Views/VoiceAgent/`):** the conversation lives in
   the session screen of a Claude Code session, without a window of its own. The voice agent button in the
-  composer row, in its left group after the session pills, starts it and ends it. The button stands only when the switch in Settings is on
+  composer row, right before the microphone, starts it and ends it. The button stands only when the switch in Settings is on
   and the app offers the voice agent (`VoiceAgentAvailability`: `companionEnabled: true` and `companionSpeech: true`
   in `/api/version`, a build with Soniox; a missing field reads as false), and it is dimmed while dictation
   records: there is one microphone (`VoiceAgentEntry`). A running conversation ends as turned off when the voice
@@ -805,10 +817,14 @@ and both flags stop that too.
   each conversation starts unmuted (`RealtimeConversation+Mute.swift`, `VoiceAgentSession.toggleMute`). To dictate,
   the user ends the conversation with the voice agent button first. The transcript above stays visible and scrolls.
   A tap starts three steps side by side (`RealtimeConversation+Start.swift`): the Soniox speech key, the OpenAI key
-  and the audio engine. The OpenAI socket opens with both keys in hand, and the conversation leaves Connecting only
-  when the engine runs and `session.updated` came, in either order; microphone audio before that goes nowhere and
-  does not count. A refused key ends the conversation with its sentence and stops the engine; when both are refused,
-  the speech key's sentence wins.
+  and the audio engine. The OpenAI socket opens with both keys in hand. The conversation shows Listening as soon as
+  the engine runs, and until OpenAI took the session the microphone goes to a start buffer (`RealtimeStartBuffer`,
+  at most 15 s; whole chunks past that are dropped with one `voice-agent: start buffer full` line) and to the
+  microphone level. The conversation is ready (`VoiceAgentSession.isReady`) only when the engine runs and
+  `session.updated` came, in either order: then the buffer goes to OpenAI first, in capture order, the same way as
+  live audio (it counts in the usage and on the input axis), and only then live audio. A mute before that, the end
+  and a refused key drop the buffer; an engine restart keeps it. A refused key ends the conversation with its
+  sentence and stops the engine; when both are refused, the speech key's sentence wins.
   `VoiceAgentSession` wires
   the conversation to the store, and its session host (`VoiceAgentSessionHost`) gives it the transcript, the tools
   and the end rules: the key comes from `POST /api/companion/token` (`RarogStore.mintCompanionToken`;
@@ -824,11 +840,14 @@ and both flags stop that too.
   come back with undo, and only an edit the field does not report is compared as two texts; the cursor goes to the
   end, the prompt is highlighted for 3 s and the draft is saved; while a character is being composed (IME) the
   prompt waits for the end of composing; a hidden or read-only field refuses with its reason; the result
-  tells the model where the prompt went and what a send takes, never the field text), and `send_prompt` runs the
+  tells the model where the prompt went and what a send takes, never the field text, and asks it to say in one
+  sentence what the prompt asks the agent to do, then ask whether to send it, reading the prompt only when the user
+  asks to hear it), and `send_prompt` runs the
   same send operation of the field as ↑ (`SessionViewController.sendField`, typed result `ComposerSendResult`): it
   takes the whole field as it stands, the user's text and the attachments too, once per prompt and only while the
   field still holds the prompt (sent with ↑, cleared or overwritten by the user: the model hears the field no longer
-  holds it). It never stops a running turn; a read-only field, a starting agent, an app command (the app handles it
+  holds it), and only with the user's clear word (the consent, below). It never stops a running turn; a read-only
+  field, a starting agent, an app command (the app handles it
   as with ↑), loading attachments and too many attachments refuse before anything is taken; a refused send gives the
   text back to the field as the user's text; the login of the start is checked before the field is taken, and the
   login of that moment again right before the request (`sendField(byVoice:)`): after a change nothing goes out and
@@ -848,11 +867,15 @@ and both flags stop that too.
   answer that plays), with the sentence "The conversation ended after 20 minutes." (`VoiceAgentSession.sessionLimit`:
   one timer on the conversation's clock for every host, and a timer of an ended conversation does not reach the next
   one). `client.log` gets `voice-agent:` lines, never the conversation text: one ready line per
-  conversation that got ready, `ready after <total> ms (keys <a> ms, session <b> ms, audio <c> ms)` (keys and audio
-  from the tap, session from both keys in hand to `session.updated`), the model
+  conversation that got ready, `ready after <total> ms (keys <a> ms, session <b> ms, audio <c> ms), buffered <d> ms`
+  (keys and audio from the tap, session from both keys in hand to `session.updated`, buffered the start buffer's
+  audio sent at readiness), the model
   `session.created` names (and a second line when it differs from the key's), the audio format at start (or, when the
   engine does not start, the step and the system error code, e.g. `audio start failed at engine start -10875`), each `speech
-  started` and `speech stopped`, each `noise ignored`, each `muted` and `unmuted`, the time to the first audio, one
+  started at <ms>` and `speech stopped at <ms>, length <ms>` (the VAD's `audio_start_ms` and `audio_end_ms` on the
+  input audio axis, the length as `RealtimeBargeIn.speechLength` counts it; `none` for an event without its time),
+  each `turn joined after <ms> ms` (speech within the turn grace, that long after the `committed`), each `noise
+  ignored`, each `muted` and `unmuted`, the time to the first audio, one
   line per
   `response.done` with its status, text and
   audio tokens in (cached ones as a subset), text tokens out (the session has no output audio, so the table prices
@@ -871,28 +894,45 @@ and both flags stop that too.
   `show_prompt` and `send_prompt`, far-field noise reduction of the input before the VAD (`noise_reduction`
   `far_field`), `server_vad` without its own responses, without cancelling a response on speech
   (`interrupt_response: false`, the app decides the cut) and without input transcription (the app shows no
-  captions), 24 kHz pcm16 input, and text output only, with no output audio and no OpenAI voice.
+  captions), 24 kHz pcm16 input, and text output only, with no output audio and no OpenAI voice. The instruction's
+  speaking rules (`RealtimeInstructions.speakingRules`, shared with the Inbox card's role and the role across
+  sessions) ask for short answers:
+  small talk in at most one short sentence with no question back, an answer about the session in at most two, details
+  on request, one word before a check, and no return to an answer the user spoke over; its prompt rules
+  (`RealtimeInstructions.promptRules`) ask for one sentence about the prompt and one question after `show_prompt`,
+  and for a send only after a clear yes in a new utterance.
   `RealtimeProjector` builds the session text from the transcript
   window the store holds (labels as in "Condensed session", budget 15,000 characters, about 5k tokens, because every
   response pays for the whole instruction: the oldest turns go first, `ask_session` answers about them, and a
   note stands in their place) and masks secret shapes with the rules of `shared/fixtures/companion/secret-shapes.json`
-  (`RealtimeSecretMask`). After `input_audio_buffer.committed` new session turns go in as a system item, then
-  `response.create`. Speech while a reply plays or waits to play (a Soniox item not over, or queued audio) does not
-  cut it at once (`RealtimeConversation+Noise.swift`): the playback volume drops to a quarter and a window of 1.2 s
-  starts (0.4 s of speech plus the 0.8 s of silence after which the VAD reports the end). At a `speech_stopped`
+  (`RealtimeSecretMask`). After `input_audio_buffer.committed` the utterance counts at once, but its answer waits
+  for a turn grace of 0.5 s (`RealtimeConversation+TurnGrace.swift`, `RealtimeTurnGrace.seconds`); then new session
+  turns go in as a system item, then `response.create`. Speech that starts within the grace stops its clock: the
+  closed utterance and the one that follows get one answer, ordered 0.5 s after the next `committed` (kept, or
+  dropped as noise). So speech whose `speech_started` comes within 0.5 s of the `committed` gets no answer in the
+  middle of the utterance, and every answer waits 0.5 s more. The phase in the grace is "listening". The mute
+  keeps the owed answer and, with the clock stopped, starts it again (the mute clears the input buffer, so the cut
+  speech's `committed` may never come; a late one adds nothing). A retry after
+  `conversation_already_has_active_response` within the grace folds into the owed answer. The end drops it, and
+  tool results do not wait for the grace.
+  Speech while a reply plays or waits to play (a Soniox item not over, or queued audio) does not
+  cut it at once (`RealtimeConversation+Noise.swift`): the playback pauses with its queue and position kept, the
+  conversation shows "listening", and a window of 1.2 s starts (0.4 s of speech plus the 0.8 s of silence after which
+  the VAD reports the end). At a `speech_stopped`
   within the window the VAD's own times decide: `audio_end_ms` minus `audio_start_ms`, less the 300 ms prefix padding
   and the 0.8 s of silence that the OpenAI reference counts in them (`RealtimeBargeIn.speechLength`). At least 0.4 s
   of speech cuts at once, and the utterance gets its answer. Shorter speech, or an event without its time, is noise:
-  the volume comes back, the reply goes on, the utterance orders no answer and its item is deleted, as after a mute.
+  the reply plays on from the pause, the utterance orders no answer and its item is deleted, as after a mute.
   Speech that outlasts the window cuts, and so does speech while nothing plays, at once. Tool calls that come during
-  the window, and tool work not started yet, wait for the verdict (all three tools): noise runs them in order, the
-  cut drops them with the interrupted replies (no result, nothing ordered), and the end and the mute drop them too.
+  the window, and tool work not started yet, wait for the verdict (all three tools): noise runs them in order (the
+  sound still counts for the consent, so a held `send_prompt` sends nothing, below), the cut drops them with the
+  interrupted replies (no result, nothing ordered), and the end and the mute drop them too.
   After noise, tool results and their `response.create` wait until the noise's `committed` deleted its item, so the
   model never answers the noise; the next speech and the mute end the wait too, and the end drops it.
-  The cut clears playback, notes the samples actually played (the quiet part counts as heard), drops late deltas,
-  sends `response.cancel` for the replies still open, and brings the volume back
+  The cut clears playback, notes the samples actually played (up to the pause), drops late deltas, sends
+  `response.cancel` for the replies still open, and ends the pause, so the next reply plays
   (`RealtimeConversation+Playback.swift`); the conversation is then fixed to the heard text (below). The end of the
-  conversation and the mute close the window without a cut. The levels of
+  conversation and the mute close the window without a cut, and the mute lets the reply play on. The levels of
   the bars come at most every 0.05 s and only on a change (`RealtimeConversation+Levels.swift`): the microphone peak
   since the last event, and the output peak over the samples played since then (`playedSamples`), so queued audio does
   not move the bars before it plays. Each level rises at once with a peak and in silence falls by a fifth per event
@@ -901,11 +941,23 @@ and both flags stop that too.
   interrupted replies drop late keys, deltas, prompts and tool results; a tool does not start after the end or an
   interruption, and a reply ordered before the last interruption is cancelled with `response.cancel`. A
   `response.create` refused because a reply is still active is sent again after that reply's `response.done`.
-  `send_prompt` without a prompt from `show_prompt`, in the same reply, or after the prompt left the field is a tool
-  error. A host tool that waits for the user's word in the same way gets the moment of its call
+  `send_prompt` without a prompt from `show_prompt`, or after the prompt left the field, is a tool error. Otherwise it
+  waits for the consent (`RealtimePromptConsent`), whose refusals come in this order, with nothing sent: no prompt
+  shown (`no-prompt`), a call
+  in the reply that showed the prompt (`same-response`), no kept utterance that began after the show's mark
+  (`not-confirmed`, below), no kept utterance since the last send (`no-new-utterance`), and a sound over a playing
+  answer at the same count of kept utterances as the call (`sound`): a short no over the answer counts as noise and
+  never reaches the model. The model hears that the user has not confirmed yet, or for `sound` that a sound came over
+  its answer and it must ask again. Right before the field goes to the send, the send checks everything again at that
+  moment: the same conversation run (after its end nothing goes), the prompt of the last show still in the field
+  (otherwise the tool error above), the whole consent, and a sound since the call, so a show or a sound between the
+  call and the send stops it. A send that passes counts as an attempt before the field gets it, so a second call on
+  the same yes sends nothing, also while the first is still in flight. Nothing after the send touches the consent.
+  `client.log` gets `send refused (<code>)` per refusal. A host tool that waits for the user's word
+  in the same way gets the moment of its call
   (`RealtimeToolTurn`): the reply that made it, the count of the user's kept utterances in this conversation
-  (noise and muted speech do not count), and whether one of them began after the last reading played out whole
-  (below). An OpenAI limit ends the conversation without a retry.
+  (noise and muted speech do not count), and whether one of them began after the mark (below). An OpenAI limit ends
+  the conversation without a retry.
   `SonioxSpeech` (`SonioxSpeech.swift`, frames in `SonioxSpeechFrames.swift`) reads text aloud with Soniox
   text-to-speech. One socket per short-lived key (the key rides in the protocol
   list), one stream per utterance and one stream at a time, so the next utterance waits for `terminated` of the one
@@ -933,73 +985,49 @@ and both flags stop that too.
   stream limit (403 `temp_api_key_session_expired`) and a Soniox backend call past its deadline (408
   `request_timeout`). That item's synthesis ends, what Soniox said plays out, the rest of its text goes nowhere (it is
   not sent again), and the conversation goes on; the next item speaks on the same socket. Any other error on an
-  answer item's stream, an error frame for the whole connection and a dropped socket end the conversation (a tool's
-  reading: below).
+  answer item's stream, an error frame for the whole connection and a dropped socket end the conversation.
   Speech over the answer (`RealtimeConversation+SpeechBargeIn.swift`) cancels every item not over yet: a running
   stream gets Soniox `cancel`, a waiting one never starts, and late deltas of the interrupted reply open no stream.
   OpenAI then keeps only what the user heard. `conversation.item.truncate` works on audio only, so a text item is
   deleted (`conversation.item.delete`) and created again (`conversation.item.create`, assistant, `output_text`
   with the heard text, `previous_item_id`). The heard text is the Soniox characters that end within the played
   samples of the item. With nothing heard the item is only deleted; an item that played out whole stays. A reply
-  still open gets its fixes at its `response.done`, and an utterance committed before that waits with its
+  still open gets its fixes at its `response.done`, and an utterance whose grace ends before that waits with its
   `response.create`, so the fixes always come first. It waits the same way while a reply ordered before the speech
   is not created yet (or refused with `conversation_already_has_active_response`). The items of a reply created
   after the speech are deleted at its `response.done`. After an error that ends one stream the item is fixed the
   same way to what Soniox said.
-  A host tool can have a text read aloud before its result (`RealtimeToolAction.workAndRead`,
-  `RealtimeConversation+Reading.swift`): its work ends either in the result or in a text and a function that turns
-  the reading's outcome into the result. Soniox reads exactly that text as a stream of its own, queued behind the
-  items already in the Soniox queue, so it plays after the audio queued before it and before the model's next
-  answer. The call's result goes to the model only at the reading's end, with one of two outcomes: played out whole
-  (Soniox ended the stream after audio, with no stream limit and no error on it, and the queue drained after that),
-  or not read (no audio, the stream limit, an error on its stream, no first audio or no end of the stream in time, the
-  playback lost by an engine restart, or no Soniox speech; what Soniox said of it plays out first). Once the
-  reading's own stream started (after the streams queued before it ended), the conversation waits 10 s for its first
-  audio (`SonioxSpeech.Timing.firstAudioLimit`); past it the stream gets Soniox `cancel` and the reading is not read.
-  Once the queue drained with the
-  reading's audio played and its stream not ended, the conversation waits 3 s for the end (the wait `SonioxSpeech`
-  gives a stream whose `terminated` does not come), started again at the next drain when more audio came; past it
-  the stream gets Soniox `cancel` and the reading is not read. An error on the reading's stream does not end the
-  conversation; a failure of the whole Soniox connection does. Speech over a reading, also one that waits for its
-  stream, goes through the noise window as over an answer: noise lets it go on, and the cut stops its stream with
-  Soniox `cancel` and drops the call with the other results in flight, so no result goes and the host hears `cut`.
-  While the window is open, the end of a reading (played out, or the playback lost) waits for the verdict: noise, or
-  the mute that closes the window, ends it then, once, and the cut drops it. A host may stop the reading itself
-  (`RealtimeConversation.stopReading`, the Inbox card's Edit and Send): the same cut at once, with no noise window;
-  without a reading in progress it does nothing. The end of the conversation during a
-  reading delivers nothing. A reading is no OpenAI conversation item: nothing
-  is fixed or deleted for it, and it never counts as an answer played out whole. Its characters and its audio count
-  in the Soniox total of the end line; a reading whose synthesis did not end when the conversation ends marks that
-  audio `~`, as an answer item does.
   The conversation keeps a position on the input audio axis, the axis of `audio_start_ms`: the milliseconds of
-  microphone audio it appended to OpenAI's input buffer since the Realtime session started (audio before the
-  readiness gate and while muted is not appended, so it does not count). A reading that starts drops the mark. Only
-  the reading started last in the run places it, once it played out whole: an older reading that plays out whole
-  while a newer one runs places none, and a last one that is not read, is cut or still runs leaves none. The mark lies
-  by capture time. Microphone audio captured before the playback ended can still be on its way from the audio engine
-  when the app learns of the end, so the input handler carries the capture time of each tap buffer on the engine's
-  host clock (the tap's `AVAudioTime` host time, `nil` when not valid); at the end of the whole reading the
+  microphone audio it appended to OpenAI's input buffer since the Realtime session started (the start buffer sent at
+  readiness counts; audio while muted is not appended, so it does not count). A shown prompt places a mark on it, at
+  the moment of the show (`markShow`, `RealtimeConversation+InputMark.swift`): the session screen's `show_prompt`,
+  shown or refused (a refused show moves the mark as well, so a yes to the prompt before it does not carry past a
+  show the user did not see; an empty text counts as a refused show), and the call of a host tool whose
+  `RealtimeToolSpec.marksShow` is set (`show_prompt` of the conversation across sessions and of an Inbox card), at
+  its call, before a noise window can hold it (`VoiceAgentSession` keeps the flag when it wraps the host's tools).
+  Each show replaces the mark. The mark lies by capture time. Microphone audio captured before the show can still be
+  on its way from the audio engine when the show happens, so the input handler carries the capture time of each tap
+  buffer on the engine's host clock (the tap's `AVAudioTime` host time, `nil` when not valid); at a show the
   conversation notes the time on the same clock and the mark is pending. The first appended buffer captured at or
   after that time places it at the input position after that buffer, rounded up to a whole millisecond, so it lies
-  after every sample captured before the playback ended; a buffer without a capture time, and muted input, never
-  place it. Each kept utterance while a mark stands, pending or placed, is compared with it: the utterance began
-  after the reading when the mark is placed and the `audio_start_ms` of its counted `speech_started` is greater than
+  after every sample captured before the show; a buffer without a capture time, and muted input, never place it.
+  Each kept utterance while a mark stands, pending or placed, is compared with it: the utterance began after the
+  mark when the mark is placed and the `audio_start_ms` of its counted `speech_started` is greater than
   the mark. A pending mark, an event without the time, a start that names another item, a `committed` without its
   own `speech_started`, or no mark: not after. The moment of each tool call after that
-  (`RealtimeToolTurn.utteranceAfterReading`) says whether a kept utterance since the mark began after it. A new
+  (`RealtimeToolTurn.utteranceAfterMark`) says whether a kept utterance since the mark began after it. A new
   conversation starts at position zero with no mark. This compares the app's count with the time OpenAI's VAD gives;
   it is not a guarantee about OpenAI's clock. OpenAI's reference says `audio_start_ms` includes the 300 ms prefix
-  padding, so speech that starts within the padding after the reading's end counts as not after. `client.log` gets
-  `reading whole, mark pending` (`reading whole, no mark` for an older reading) or `reading not-read <code>`
-  (`no-audio`, `stream-limit`, `failed`, `stalled`, `no-first-audio`, `lost-playback`, `no-speech`, `cut`) per reading,
-  `reading mark <ms> ms` when the mark is placed, and `utterance start <ms> ms vs mark <ms> ms: after` (`none` for
-  the start, `pending` for the mark, `not-after` for the verdict) per kept utterance while a mark stands.
+  padding, so speech that starts within the padding after the show counts as not after.
+  `client.log` gets `show mark pending` per show and `show mark <ms> ms` when its mark is placed, and `utterance start
+  <ms> ms vs mark <ms> ms: after` (`none` for the start, `pending` for the mark, `not-after` for the verdict) per kept
+  utterance while a mark stands.
   The conversation tells its host about the answers (`RealtimeConversation+Answer.swift`, `VoiceAgentHost.answer`):
   `playedWhole` once per reply that spoke, called no tool and played out whole (every item's synthesis ended and the
   queue drained after it, and the reply's `response.done` came), and `cut` at every barge-in and every lost playback.
   A reply that calls a tool is a preamble and never counts; an item cut by an error that ends one stream or one with
-  no audio keeps its reply from counting; a tool's reading never counts; noise over the answer is no cut. The session
-  screen's host ignores both events.
+  no audio keeps its reply from counting; noise over the answer is no cut. The session screen's host ignores both
+  events.
   `client.log` gets `tts start` and `tts end` per item, `tts cancel` per cancelled item, `tts first pcm` (from the
   end of the user's speech to the first Soniox PCM, apart from the time to the first audio), `tts error <code>`
   (an error on a stream adds `(last text <s> s ago, text_end sent)` or `…, no text_end)`: the seconds since the last
@@ -1013,8 +1041,10 @@ and both flags stop that too.
   input and output, 24 kHz in and out (from a multi-channel voice processing input, as on a Mac, channel 0 only: a
   downmix of its discrete channels gives silence), each microphone chunk with the capture time of its tap buffer
   (`RealtimeHostClock`), the mixer connected to the speaker at the input sample rate when the two differ (on a Mac
-  voice processing fails to start otherwise), the playback volume on the player node (kept across a restart); a
-  start that returns after `stop()` or a newer start backs out (`RealtimeConversationTests`, `RealtimePlaybackTests`,
+  voice processing fails to start otherwise), the pause over speech as `AVAudioPlayerNode.pause()` with the position
+  held by `RealtimePlaybackClock` (the position is a wall-clock estimate of the head buffer, which would run on through
+  the pause; a clear, a restart and the stop end the pause); a start that returns after `stop()` or a newer start
+  backs out (`RealtimeConversationTests`, `RealtimePlaybackTests`, `RealtimePlaybackClockTests`,
   `RealtimeNoiseTests`, `RealtimeProjectionTests`, `VoiceAgentSessionTests`, `VoiceAgentDraftTests`; store
   side `VoiceAgentSessionStoreTests`; on a real session screen `VoiceAgentRowTests` and `VoiceAgentFieldTests`).
 - **Microphone and dictation.** During a voice agent conversation the composer microphone and the dictation shortcut
@@ -1245,39 +1275,46 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
     conversation cancel it: the question in flight is cancelled with its request (the store awaits the transport
     inline, so the cancelled task cancels the URL task), and no further question goes out. A run that returns
     answers clears the discussed session, like a read of several sessions, and leaves no read records.
-- **`show_prompt` and `send_prompt`.** The app reads the exact prompt aloud and sends it to the named session only
-  after the user confirmed in an utterance that began after the reading ended (`VoiceAgentSessionsHost+Prompt.swift`,
+- **`show_prompt` and `send_prompt`.** The app shows the exact prompt on the bar with its project and session, the
+  model sums it up in one sentence and asks, and the app sends it to the named session only after the user confirmed
+  in an utterance that began after the show (`VoiceAgentSessionsHost+Prompt.swift`,
   `VoiceAgentSessionsHost+PromptSend.swift`; every sentence for the model in `VoiceAgentSessionsHost+PromptText.swift`).
-  A sent prompt runs at once and cannot be taken back, so every doubt ends in a refusal with nothing sent, and a
-  prompt never goes out twice.
-  - **`show_prompt(handle, text)`.** The text is the argument trimmed. A send in flight refuses the call and keeps its
-    prompt. Any other call first, before its first `await`, drops the waiting prompt (the instructions tell the model
-    that a new `show_prompt` replaces it) and a waiting announcement of `check_open_requests`, and stamps its
-    response. It is then refused, with nothing shown or read and nothing waiting, for an empty text, a text over 1,000
-    characters, an end rule and a handle not on the list, and after the catalog read for a session with the same
-    project and name as another row (also rows the list numbers with `#n`) and for a session that waits on a dialog.
+  The consent is the session screen's rule, `RealtimePromptConsent` ("Conversation" above). The instructions'
+  prompt rules (`RealtimeInstructions.promptRules(.bar)`) ask for one sentence about what the prompt asks and in
+  which session, one question whether to send it, the prompt word for word only when the user asks to hear it, and a
+  send only after a clear yes in a new utterance. A sent prompt runs at once and cannot be taken back, so every doubt
+  ends in a refusal with nothing sent, and a prompt never goes out twice.
+  - **`show_prompt(handle, text)`.** Its call places the show's mark in the conversation
+    (`RealtimeToolSpec.marksShow`), accepted or refused, and the host counts the call at the same moment. The text is
+    the argument trimmed. A send in flight refuses the call and keeps its prompt. Any other call first, before its
+    first `await`, drops the waiting prompt (the instructions tell the model that a new `show_prompt` replaces it) and
+    a waiting announcement of `check_open_requests`, and stamps its response. It is then refused, with nothing shown
+    and nothing waiting, for an empty text, a text over 1,000 characters, an end rule and a handle not on the list,
+    and after the catalog read for a session with the same project and name as another row (also rows the list numbers
+    with `#n`) and for a session that waits on a dialog.
     Otherwise it captures from the session's row the server's session id, the catalog's `conversation` token, the
     project and the name, keeps the exact text and makes a new `clientMessageId`: the send uses only these values,
-    never a token read after the show. The prompt goes to the owner (`prompt`), the session becomes the discussed
-    one, and the conversation has Soniox read "Project <project>, session <name>: <text>"
-    (`UICopy.voiceAgentSessionsPromptReading`, `RealtimeToolResult.read`), so what is read, shown and sent is one
-    string. Played out whole, the prompt is marked
-    read and the model hears "The app showed the project, the session and the exact prompt and read them aloud to the
-    user. Ask only whether to send it."; not read (no audio, the stream limit, an error on its stream, a lost
-    playback), it stays unread and the model is told to call `show_prompt` again. A cut drops the call, so the prompt
-    stays unread, and the end of a reading whose prompt a newer `show_prompt` dropped changes nothing.
+    never a token read after the show. The prompt goes to the owner (`prompt`), so what the bar shows and what a send
+    sends is one string; the session becomes the discussed one, the consent learns the show's response, and the
+    result goes to the model at once, with nothing read aloud: "The app shows the prompt for the session "<name>" in
+    the project "<project>" on the screen. Nothing is sent yet. In ONE sentence say what the prompt asks the agent to
+    do, then ask whether to send it. Do not read the prompt aloud; read it only when the user asks to hear it.", with
+    the name and the project as the list row gave them to the model.
   - **`send_prompt`.** The checks, in order: a send in flight is joined and its result returned (one request); no
-    prompt gives "No prompt waits. Call show_prompt first." (or the kept outcome, below); a call in the response of
-    its `show_prompt`, also while that call reads the catalog, gives "The user has not confirmed yet. Ask whether to
-    send it and wait for the answer."; a prompt not read whole (its reading cut, not read or still running) tells the
-    model to call `show_prompt` again; without a kept utterance that began after the reading's mark
-    (`RealtimeToolTurn.utteranceAfterReading`, "Conversation" above) the model hears "not confirmed"; a repeat after
-    an outcome that does not say whether the prompt arrived needs a kept utterance since that attempt. Then the
-    catalog is read again and the end rules are checked. A refusal there, a session that left the list, another
-    `conversation` token in the catalog than the captured one, a dialog on the session, or a session that did not work
-    at the show and works at the send drops the prompt with a sentence that names the cause, and nothing is sent.
-    Last comes `RarogStore.sendCompanionPrompt` with the captured session id, text, token and `clientMessageId` (the
-    server's side: "Sending from the conversation").
+    prompt gives "The user has not confirmed yet. Ask whether to send it and wait for the answer." while a
+    `show_prompt` of the same response still reads the catalog, otherwise "No prompt waits. Call show_prompt first."
+    (or the kept outcome, below); then the consent: a call in the response of its `show_prompt`, a call without a kept
+    utterance that began after the show's mark (`RealtimeToolTurn.utteranceAfterMark`, "Conversation" above), and a
+    repeat after an attempt without a kept utterance since give "The user has not confirmed yet. Ask whether to send
+    it and wait for the answer.", and a sound over a playing answer after the user's last kept utterance gives the
+    sound sentence (below). Then the catalog is read again and the end rules are checked. A refusal there, a session
+    that left the list, another `conversation` token in the catalog than the captured one, a dialog on the session, or
+    a session that did not work at the show and works at the send drops the prompt with a sentence that names the
+    cause, and nothing is sent. Right before the request, with nothing awaited in between, a cut since the call, a
+    `show_prompt` called since the send's call (its mark moved, so the yes of the call no longer counts: "not
+    confirmed") and the consent asked again send nothing and keep the prompt; a send that passes counts as an attempt
+    before the request, so a repeat needs a new kept utterance. Last comes `RarogStore.sendCompanionPrompt` with the
+    captured session id, text, token and `clientMessageId` (the server's side: "Sending from the conversation").
   - **Outcomes.** `sent` gives "Sent." and `queued` a sentence that the prompt waits in the queue; both drop the
     prompt. `conversationChanged` is a refusal, and the conversation ends as `session-cleared`, like a read session's
     new conversation. `refused` drops the prompt and passes on the server's or the store's sentence. `loggedOut` drops
@@ -1286,8 +1323,8 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
     same message for the store and the server, and the sentence says the prompt may have arrived and must not be
     prepared again unless the user asks.
   - **A cut and the end.** Speech since the `send_prompt` call stops the send until the host hands the prompt to
-    the app's outbox: a cut during the catalog read sends nothing (`send refused (cut)`), and the prompt stays read
-    and waits for a clear word. A sound over a playing answer since the user's last kept utterance stops the send
+    the app's outbox: a cut during the catalog read sends nothing (`send refused (cut)`), and the prompt keeps waiting
+    for a clear word. A sound over a playing answer since the user's last kept utterance stops the send
     too, whatever the app makes of it (`send refused (sound)`): a short no counts as noise in the window of
     `RealtimeConversation+Noise.swift` and never reaches the model, so the host hears each window open with the
     count of kept utterances and refuses a send confirmed by the utterance a sound followed, at the call and again
@@ -1338,10 +1375,10 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
   above), a line when a read session changed its conversation, and per pick-up
   `pick-up accepted` or `pick-up refused (<code>)` with `result-changed`, `off`, `unknown-session`, `logged-out`,
   `cancelled`, `timeout` or `failed` (also a refusal of the app's mutation gate). The prompt pair writes
-  `prompt shown`, `prompt read whole`, `prompt not read`, `prompt refused (<code>)` (`sending`, `empty`, `too-long`,
+  `prompt shown`, `prompt refused (<code>)` (`sending`, `empty`, `too-long`,
   `unknown-handle`, `ambiguous`, `dialog`, `newer`, `cut`, or a code of the catalog read or of an end rule as
   above), `prompt dropped (check)`, `check ended (prompt)` when a `show_prompt` drops an announcement,
-  `send refused (<code>)` (`same-response`, `not-read`, `not-confirmed`, `no-new-utterance`, `no-prompt`, `dropped`,
+  `send refused (<code>)` (`same-response`, `not-confirmed`, `no-new-utterance`, `no-prompt`, `dropped`,
   `left`, `token-changed`, `dialog`, `working`, `cut`, `sound`, or a code of the catalog read or of an end rule),
   `send joined`,
   `send reported (<code>)` and `send ended (<code>)` with `sent`, `queued`, `conversation-changed`, `refused`,
@@ -1367,26 +1404,41 @@ state sentence, Mute and End (the card's view: the Inbox screen in `native/Rarog
   transcript the app already holds is not enough. No snapshot within 10 seconds ends the start as unavailable,
   and a card that shows another turn meanwhile refuses it as a changed card.
 - **Prompt block.** `show_prompt` puts the prompt in the card's own prompt block, kept by the conversation's owner
-  (`InboxPromptBlock`), and the card's reply field stays as the person left it. The app reads the block's text
-  aloud exactly as written (a Soniox reading, as in the conversation across sessions), and the read-along gives the
-  heard prefix of the text while it plays (`RealtimeConversation+ReadAlong.swift`); the model does not read the
-  prompt itself. A prompt longer than 1000 characters (one Soniox stream) is refused. A new `show_prompt` replaces
-  the block while it reads or waits and starts its reading again; while the person edits it or a send is in flight,
-  `show_prompt` is refused. The block keeps the card's turn of the moment of `show_prompt`, and every send of it
-  answers that turn.
-- **Voice send.** `send_prompt` sends the block only when its reading played out whole, the person spoke after that
-  reading in a new utterance, the login of the start holds, and no send of this version went before. A reading cut
-  by the person's speech or not played out (no audio, the stream limit, a lost playback) leaves the block unsent by
-  voice; a new `show_prompt` reads it again. The send is the card's plain reply (`RarogStore.replyFromInbox`: an
-  ordinary send of the person, held to the turn the block keeps, without `expectedConversation` or `source`), so it
-  needs only `RAROG_COMPANION` with speech, not `RAROG_COMPANION_SESSIONS`, and the card stays in place.
+  (`InboxPromptBlock`), and the card's reply field stays as the person left it. The block is ready at once, and the
+  result goes to the model at once, with nothing read aloud: "The prompt stands in its block on the Inbox card.
+  Nothing is sent yet. In ONE sentence say what the prompt asks the agent to do, then ask whether to send it. Do not
+  read the prompt aloud; read it only when the user asks to hear it." The call places the show's mark in the
+  conversation (`RealtimeToolSpec.marksShow`, "Conversation" above), accepted or refused, and the host counts the
+  call at the same moment (`VoiceAgentInboxHost.showCalls`). An empty text, a card that takes no reply, a prompt
+  longer than 1,000 characters (the limit across sessions), a block the person edits and a send in flight refuse the
+  show; a new `show_prompt` over a ready block replaces it with the next version. A refused show leaves the block as
+  it was, except that a text too long over a ready block withdraws that version from a voice send: the model meant to
+  replace it, so voice needs a new show, while the block and its Send stay. Only a show that put the block up tells
+  the consent its response. The block keeps the card's turn of the moment of `show_prompt`, and every send of it
+  answers that turn. `client.log` gets `voice-agent: prompt shown` or `prompt refused (<code>)` (`ended`, `empty`,
+  `decision`, `no-reply`, `too-long`, `editing`, `sending`).
+- **Voice send.** The person's yes is the session screen's consent, `RealtimePromptConsent` ("Conversation" above),
+  kept by the conversation's owner. `send_prompt` refuses, with nothing sent, in this order: no block, or the card's
+  conversation ended (`no-prompt`); a `show_prompt` called after the send's call (`not-confirmed`): the send takes the
+  host's count at its call, so a show called after it in the same response stops it even when the send's work runs
+  first; the login of the start no longer holds (`logged-out`); the block sends or the person edits it (`sending`,
+  `editing`); a show over the ready block was refused for its length since (the version is out of voice); a send
+  of this version reached sending before, by voice or with the block's Send (`attempted`); then the consent at the
+  call's moment (`RealtimeToolTurn`): a call in the response of the show (`same-response`), no kept utterance that
+  began after the show's mark (`not-confirmed`), no kept utterance since the last attempt (`no-new-utterance`), and a
+  sound over a playing answer after the person's last kept utterance (`sound`; the host passes such a sound to the consent). The block's own
+  state answers before the consent. The checks run once, when the send's work starts (a noise window may hold it),
+  against the call's moment and the count taken at the call; a send that passes counts as the consent's attempt and
+  puts the block in sending with nothing awaited between the checks and that, so a second call meets `sending` or
+  `attempted`. Each refusal gives `voice-agent: send refused (<code>)`. The send is the card's
+  plain reply (`RarogStore.replyFromInbox`: an ordinary send of the person, held to the turn the block keeps, without
+  `expectedConversation` or `source`), so it needs only `RAROG_COMPANION` with speech, not
+  `RAROG_COMPANION_SESSIONS`, and the card stays in place.
 - **Edit and Send in the block.** Edit turns the block into its own text field with the agent's text, in place;
-  Cancel goes back to the agent's text. An edited text goes only with the block's Send, never by voice. Edit or
-  Send during the reading stops its audio at once, as speech over it would: the version counts as not heard whole
-  and `show_prompt` gives the model no result. The block's Send works in every phase but sending, and a blank
-  edited text sends nothing. The block stands on the card above the voice strip and lights the heard part of the text
-  while the app reads it (the heard prefix of the read-along); the conversation's owner holds it and its actions
-  (`edit()`, `editText(_:)`, `cancelEdit()`, `sendBlock()`).
+  Cancel goes back to the agent's text. An edited text goes only with the block's Send, never by voice. The block's
+  Send works in every phase but sending, and a blank edited text sends nothing. The block stands on the card above
+  the voice strip; the conversation's owner holds it and its actions (`edit()`, `editText(_:)`, `cancelEdit()`,
+  `sendBlock()`).
 - **Outcome of a send.** Accepted or queued drops the block and shows "Sent to the session"; a refused text stands
   again in the block with its reason, and its outbox entry is deleted; an entry kept in the transcript with Retry
   drops the block. A card that changed before the send, and a text the outbox could not store, drop the block and
@@ -1396,8 +1448,11 @@ state sentence, Mute and End (the card's view: the Inbox screen in `native/Rarog
   with the reason under it while the Inbox is on screen and the card has its field, answering the turn the card
   shows then (the field writes the session's draft at once), otherwise into the session's draft. Never both. A send
   in flight at the end keeps its text to its own recovery, the reply field's rule after ↑. The model hears these
-  rules in the card's own prompt instructions and tool descriptions (`RealtimePromptField.inboxReply`,
-  `RealtimeInstructions+InboxHost.swift`); the session screen's edit rule does not apply.
+  rules in the card's prompt rules (`RealtimeInstructions.promptRules(.block)`, in
+  `RealtimeInstructions+Speaking.swift`: one sentence about what the prompt asks, one question whether to send it,
+  the prompt word for word only when the user asks to hear it, a send only after a clear yes in a new utterance) and
+  in its tool descriptions and results (`RealtimePromptField.inboxReply`, `RealtimeInstructions+InboxHost.swift`);
+  the session screen's edit rule does not apply.
 - **Decision card.** It has no reply field: the conversation answers by voice, `show_prompt` refuses and
   `send_prompt` refuses for lack of a prompt.
 - **End.** Besides the session screen's rules (logout, the feature off, background with its "Locked phone"

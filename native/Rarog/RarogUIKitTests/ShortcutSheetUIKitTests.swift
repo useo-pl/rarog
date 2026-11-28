@@ -114,31 +114,30 @@ final class ShortcutSheetUIKitTests: XCTestCase {
     XCTAssertTrue(rig.lines.contains { $0.contains("hidden at window, Cmd released") }, "\(rig.lines)")
   }
 
-  /// The open session switcher window (Cmd+S or a tap on the current tab) stops the sheet at the threshold, and
+  /// The open session search window (Cmd+S or a tap on the current tab) stops the sheet at the threshold, and
   /// stopping it while the sheet stands hides it at the next check.
-  func testOpenSwitcherBlocks() throws {
+  func testOpenSearchBlocks() throws {
     let window = window(root: UIViewController())
-    let switcher = SessionSwitcher()
-    switcher.now = { 10 }
+    let search = SessionSearch()
     let rig = Rig()
     let controller = controller(rig, window: window) {
-      ShortcutSheetController.conditions(window: window, loggedIn: true, switcherOpen: switcher.windowShown)
+      ShortcutSheetController.conditions(window: window, loggedIn: true, searchOpen: search.windowShown)
     }
-    switcher.openByTap(keyboard: false, tabs: [.session("a")], current: .session("a"))
-    XCTAssertTrue(switcher.windowShown)
+    search.openScoped(keyboard: false, entries: SessionSearchUIKitTests.entries("a"), current: .session("a"))
+    XCTAssertTrue(search.windowShown)
 
     hold(controller, rig)
-    XCTAssertNil(ShortcutSheetPanel.visible, "no sheet over the switcher window")
-    XCTAssertTrue(rig.lines.contains { $0.contains("dropped at window, blocked: switcher open") }, "\(rig.lines)")
+    XCTAssertNil(ShortcutSheetPanel.visible, "no sheet over the search window")
+    XCTAssertTrue(rig.lines.contains { $0.contains("dropped at window, blocked: search open") }, "\(rig.lines)")
 
-    switcher.cancel(.outside)
+    search.cancel(.outside)
     controller.receive(.commandUp(.left))
     hold(controller, rig)
     XCTAssertNotNil(ShortcutSheetPanel.visible, "with the window closed a new hold shows the sheet")
-    switcher.openByTap(keyboard: false, tabs: [.session("a")], current: .session("a"))
+    search.openScoped(keyboard: false, entries: SessionSearchUIKitTests.entries("a"), current: .session("a"))
     rig.time += CommandHold.checkInterval
     controller.check()
-    XCTAssertNil(ShortcutSheetPanel.visible, "the switcher opened over the sheet hides it")
+    XCTAssertNil(ShortcutSheetPanel.visible, "the search window opened over the sheet hides it")
   }
 
   /// Another key with Cmd (⌘S, ⌘1) hides a standing sheet; the app going inactive or the keyboard going away

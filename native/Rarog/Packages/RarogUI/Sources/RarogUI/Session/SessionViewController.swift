@@ -30,7 +30,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   let drafts: ComposerDrafts
   /// Przełącznik sesji: w trakcie jego gestu Esc należy do niego (`+KeysInterrupt`, `+KeysCards`).
   /// Bez niego (testy) Esc działa jak zawsze.
-  var switcher: SessionSwitcher?
+  var search: SessionSearch?
   /// Nawigacja apki: okno tekstu transkryptu staje przez jej jedyny arkusz. Bez niej (testy) okno nie
   /// wstaje. Właściciel: `SessionControllerHost`.
   weak var navigation: RarogNavigation?
@@ -52,6 +52,9 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   /// Miejsce karty stanu ZAMIAST pola — w jednym stosie z polem, więc
   /// schowane nie zajmuje miejsca. Właściciel: karty (`+StateCard`).
   let stateCardSlot = UIView()
+  /// The ready card of a coordinator's thread OVER the field, the first element of the foot: the field stays under it
+  /// (and hides while the coordinator merges). Owner: coordination (`+MergeCard`); `+StateCard` toggles it.
+  let mergeCardSlot = UIView()
   /// Dok decyzji ZAMIAST pola: karta zgody, „dialog w terminalu” albo pytanie, w okresie łaski zastępnik —
   /// trzeci element stosu stopy. Właściciel: karty (`+Dock`); widoczność przełącza `+StateCard`.
   let decisionSlot = DecisionDockSlot()
@@ -317,7 +320,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     // Stopa ekranu: wiersz aktywności we własnej karcie, gdy pole jest schowane (`+FootActivity`), pole, dok decyzji
     // (`+Dock`) albo karta stanu w jego miejscu (`+StateCard`) — schowane nie zajmuje miejsca. Lista podpowiedzi komend
     // stoi nad polem, poza stopą, a dotyk w niej i tak do niej dochodzi (`SessionFootStack`).
-    let foot = SessionFootStack(arrangedSubviews: [activityCard, composer, decisionSlot, stateCardSlot])
+    let foot = SessionFootStack(arrangedSubviews: [mergeCardSlot, activityCard, composer, decisionSlot, stateCardSlot])
     footStack = foot
     foot.axis = .vertical
     // The density's extra side margin is a margin of the arrangement (`+Spacing`): the stack itself, the container of
@@ -328,6 +331,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     foot.isLayoutMarginsRelativeArrangement = true
     activityCard.isHidden = true
     stateCardSlot.isHidden = true
+    mergeCardSlot.isHidden = true
     decisionSlot.isHidden = true
     composer.installActivity(activityRow)
     activityRow.announcer = announcer

@@ -12,9 +12,10 @@ import type { SentenceCode } from './sentences/index.ts';
 /**
  * Rodzaj zdarzenia, o którym warto powiadomić — to, co człowiek czyta w tytule / na dymku. `stalled`: a subagent has
  * waited over an hour on its own background command; no scheduler class, its own collapse key (`buildStalledContent`
- * on the server).
+ * on the server). `ready-to-merge`: a coordinator's thread passed its checks and waits for Merge (`docs/coordinator.md`).
  */
-export type NotifyKind = 'permission' | 'question' | 'blocked' | 'done' | 'error' | 'limit' | 'stalled';
+export type NotifyKind =
+  | 'permission' | 'question' | 'blocked' | 'done' | 'error' | 'limit' | 'stalled' | 'ready-to-merge';
 
 /**
  * Kod tytułu banera push per rodzaj: zdanie `push.title.<rodzaj>` z argumentem `project`. Szablon zaczyna się
@@ -28,4 +29,5 @@ export const NOTIFY_KIND_TITLE = {
   error: 'push.title.error',
   limit: 'push.title.limit',
   stalled: 'push.title.stalled',
+  'ready-to-merge': 'push.title.ready-to-merge',
 } as const satisfies Readonly<Record<NotifyKind, SentenceCode>>;

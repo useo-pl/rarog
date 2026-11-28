@@ -11,17 +11,20 @@ import RarogCore
 //   `InboxRules.takesVoice`) where the app offers the voice agent and its switch is on (the session screen's rule,
 //   `VoiceAgentAvailability`); the mode across sessions is not needed. While one card's conversation runs, the other
 //   buttons are dimmed (`dims`), and a tap on one of them moves the conversation there.
+// - Keys ahead: the button's appearance (and its end of dimming) fetches both keys ahead (`prefetchKeys`), and the
+//   start fetches them right away (`forStart`), before the snapshot it waits for.
 // - Start: the navigation's voice target (`onTarget`, `RarogNavigation.inboxVoiceTarget`) opens the session's
 //   transcript stream, which asks a fresh `transcript-snapshot` (`refreshTranscript`): a transcript kept from an
 //   earlier visit can be many turns old. The conversation is built only after a snapshot newer than the start
 //   (connecting until then); no snapshot within ``snapshotLimit``, or a card that changed its turn or left in the
 //   meantime, refuses the start.
 // - Prompt: the card's prompt pair keeps the agent's prompt in its own block (`InboxPromptBlock`, the rules in
-//   `VoiceAgentInboxConversation+Prompt.swift`): the app reads it aloud exactly as written, the person edits it in
-//   place, and its Send button or the model's `send_prompt` sends it as the card's plain reply (`replyFromInbox`),
-//   held to the turn of the show. The view reads ``block``, ``readProgress``, ``levels``, ``muted`` and the
-//   indicator and calls the actions; it counts nothing. Every end of the conversation hands back the block's text:
-//   on top of the card's reply field while it is on screen, otherwise into the session's draft, never both.
+//   `VoiceAgentInboxConversation+Prompt.swift`): the person reads it there and edits it in place, and its Send
+//   button or the model's `send_prompt` after the person's spoken yes (`RealtimePromptConsent`) sends it as the
+//   card's plain reply (`replyFromInbox`), held to the turn of the show. The view reads ``block``, ``levels``,
+//   ``muted`` and the indicator and calls the actions; it counts nothing. Every end of the conversation
+//   hands back the block's text: on top of the card's reply field while it is on screen, otherwise into the
+//   session's draft, never both.
 // - Ends: the session screen's rules of the card's session (logout, another login, the feature off, background
 //   unless the background rule keeps a ready conversation, `/clear` and `/resume`), the card gone, the Inbox left
 //   or another session opened (`VoiceAgentInboxWatch`), the second tap or ``end()`` (before "Open session" writes
@@ -52,8 +55,6 @@ final class VoiceAgentInboxConversation {
   var block: InboxPromptBlock? {
     didSet { if Self.waits(oldValue) != Self.waits(block) { session?.reportUse() } }
   }
-  /// The heard prefix of the block's reading while it plays and at its end, for the highlight; `nil` = no reading.
-  var readProgress: ReadingProgress?
   /// Input and output levels of the running conversation, for the bars.
   private(set) var levels = RealtimeLevels.zero
   /// The conversation's microphone is muted.
@@ -74,7 +75,10 @@ final class VoiceAgentInboxConversation {
 
   @ObservationIgnored private(set) var session: VoiceAgentSession?
   @ObservationIgnored let backend: any VoiceAgentInboxBackend
-  @ObservationIgnored private var host: VoiceAgentInboxHost?
+  @ObservationIgnored private(set) var host: VoiceAgentInboxHost?
+  /// The consent to a spoken send of the block's prompt (`VoiceAgentInboxConversation+Prompt.swift`): the show, the
+  /// sounds over a playing answer and the attempts of this conversation.
+  @ObservationIgnored var consent = RealtimePromptConsent()
   @ObservationIgnored private let settings: VoiceAgentSettings
   @ObservationIgnored private let sonioxAllowed: Bool
   @ObservationIgnored private let microphone: DictationCenter
@@ -115,6 +119,14 @@ final class VoiceAgentInboxConversation {
   func offered(_ card: InboxCardModel) -> Bool {
     card.voice && settings.enabled
       && VoiceAgentAvailability.offered(state: backend.state, sonioxAllowed: sonioxAllowed)
+  }
+
+  /// The card's button appeared or stopped being dimmed: the store fetches both keys ahead, so a tap soon after starts
+  /// without waiting for them. Nothing while a conversation runs or connects (it holds its keys) or where the button
+  /// does not stand.
+  func prefetchKeys(_ card: InboxCardModel) {
+    guard !isActive, offered(card) else { return }
+    backend.prefetchCompanionKeys(forStart: false)
   }
 
   /// Another card's conversation runs or connects: this card's button is dimmed.
@@ -196,6 +208,8 @@ final class VoiceAgentInboxConversation {
 
   private func start(_ card: InboxCardModel) {
     guard offered(card) else { return }
+    // The keys come while the fresh snapshot is awaited, not after it.
+    backend.prefetchCompanionKeys(forStart: true)
     end()
     let sessionId = card.id
     target = sessionId
@@ -205,7 +219,7 @@ final class VoiceAgentInboxConversation {
     muted = false
     mutePending = false
     block = nil
-    readProgress = nil
+    consent = RealtimePromptConsent()
     host = nil
     session = nil
     let snapshots = backend.state.transcripts[sessionId]?.snapshots ?? 0
@@ -279,20 +293,21 @@ final class VoiceAgentInboxConversation {
       sessionId: sessionId, backend: backend,
       showPrompt: { [weak self] text, turn in
         self?.showPrompt(text, at: turn, sessionId: sessionId)
-          ?? .output(RealtimeConversation.toolError(RealtimeInstructions.inboxPromptRefused("the Inbox is gone")))
+          ?? RealtimeConversation.toolError(RealtimeInstructions.inboxPromptRefused("the Inbox is gone"))
       },
-      sendPrompt: { [weak self] turn in
-        await self?.sendPrompt(at: turn, sessionId: sessionId) ?? VoiceAgentToolText.unreachable
+      sendPrompt: { [weak self] turn, shows in
+        await self?.sendPrompt(at: turn, shows: shows, sessionId: sessionId) ?? VoiceAgentToolText.unreachable
       })
     host.watchInput = { [weak self] in self?.watchInput(sessionId) }
     host.blockWaits = { [weak self] in Self.waits(self?.block) }
+    host.onSound = { [weak self] in self?.consent.sound(atUtterances: $0) }
     self.host = host
     return host
   }
 
-  /// The block holds the agent's prompt for a spoken yes or no: read aloud or ready, not edited by hand or sending.
+  /// The block holds the agent's prompt for a spoken yes or no: ready, not edited by hand or sending.
   private static func waits(_ block: InboxPromptBlock?) -> Bool {
-    block?.phase == .reading || block?.phase == .ready
+    block?.phase == .ready
   }
 
   /// While a conversation runs or connects, the next change of the store's state, of the place (the navigation it

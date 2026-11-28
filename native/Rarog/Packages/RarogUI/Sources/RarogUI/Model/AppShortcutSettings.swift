@@ -32,6 +32,9 @@ public final class AppShortcutSettings: Observable, Sendable {
     case system
     /// Another app shortcut that works at the same time uses the combination.
     case taken
+    /// The session search uses the combination (⌘S): the sentence names the search, so the person knows what the
+    /// key already does.
+    case takenBySearch
   }
 
   /// Combinations the system keeps, in one list: on iPadOS 26 ⌘M minimizes the window and wins over an app shortcut
@@ -75,14 +78,24 @@ public final class AppShortcutSettings: Observable, Sendable {
   }
 
   /// The combination in force for `shortcut`. A stored value that cannot be read or that a rule refuses today (a
-  /// newer app shortcut took it) reads as the default.
+  /// newer app shortcut took it) reads as the default. Such a fallback can land on the stored value of the other
+  /// changeable shortcut (it was saved while this default was free); that stored value then reads as its own
+  /// default too, so the two never share a combination.
   public func combination(for shortcut: AppShortcut) -> AppShortcut.Combination {
     guard Self.configurable.contains(shortcut) else { return shortcut.defaultCombination }
     _ = revision
-    guard let raw = defaults.object(forKey: Self.key(shortcut)) as? String,
-      let stored = Self.decode(raw),
+    guard let stored = validStored(shortcut) else { return shortcut.defaultCombination }
+    let shadowed = Self.configurable.contains { other in
+      other != shortcut && other.overlaps(shortcut) && other.defaultCombination == stored && validStored(other) == nil
+    }
+    return shadowed ? shortcut.defaultCombination : stored
+  }
+
+  /// The stored value of `shortcut` when it can be read and no fixed rule refuses it.
+  private func validStored(_ shortcut: AppShortcut) -> AppShortcut.Combination? {
+    guard let raw = defaults.object(forKey: Self.key(shortcut)) as? String, let stored = Self.decode(raw),
       fixedRefusal(stored, for: shortcut) == nil
-    else { return shortcut.defaultCombination }
+    else { return nil }
     return stored
   }
 
@@ -123,8 +136,8 @@ public final class AppShortcutSettings: Observable, Sendable {
     }
   }
 
-  /// The rules that do not depend on the other changeable shortcut. A stored value is read through these only, so
-  /// reading one changeable shortcut never reads the other.
+  /// The rules that do not depend on the other changeable shortcut. A stored value is validated through these only,
+  /// so checking the other shortcut's stored value never recurses.
   private func fixedRefusal(_ combination: AppShortcut.Combination, for shortcut: AppShortcut) -> Refusal? {
     if combination.modifiers.isDisjoint(with: [.command, .option, .control]) { return .needsModifier }
     if Self.systemCombinations.contains(combination) { return .system }
@@ -132,11 +145,12 @@ public final class AppShortcutSettings: Observable, Sendable {
       return .needsLetterOrDigit
     }
     if Self.tabDigits.contains(combination) { return .taken }
-    let clash = AppShortcut.allCases.contains { other in
+    let clash = AppShortcut.allCases.first { other in
       other != shortcut && !Self.configurable.contains(other) && other.overlaps(shortcut)
         && other.defaultCombination == combination
     }
-    return clash ? .taken : nil
+    guard let clash else { return nil }
+    return clash == .search ? .takenBySearch : .taken
   }
 
   // MARK: Stored form

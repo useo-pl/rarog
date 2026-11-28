@@ -1,0 +1,17 @@
+{
+  "card": {
+    "sessionId": "demo-willow-parser",
+    "turnId": "vF2z7jRw0bUm5pHe8nLy1k",
+    "version": "N43CMm3S-Pi6-uXfiOuJeJ",
+    "kind": "result",
+    "state": "waiting-input",
+    "at": "2026-10-04T09:54:00.000Z",
+    "text": "Checks passed on the branch.",
+    "truncated": false,
+    "merge": {
+      "name": "Export invoice CSV files",
+      "coordinatorId": "demo-inbox-coordinator",
+      "checked": "4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b"
+    }
+  }
+}

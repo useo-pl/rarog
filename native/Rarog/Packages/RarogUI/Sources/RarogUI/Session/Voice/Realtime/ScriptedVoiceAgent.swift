@@ -184,8 +184,8 @@ final class ScriptedVoiceAgentAudio: RealtimeAudio {
   func play(_ pcm: Data) {}
 
   func clearPlayback() -> Int { 0 }
-
-  var playbackVolume: Float = 1
+  func pausePlayback() {}
+  func resumePlayback() {}
 
   func stop() {
     timer?.cancel()

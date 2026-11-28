@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Sonnet 5.5 · API Usage Billing
+ ▝▝   ▝▝   ~/work/atlas
+
+
+❯ <tekst poza fixture>
+
+  Thought for 1s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ Parts  ✔ Submit  →
+
+Which parts should the demo show?
+
+❯ 1. [ ] Header
+         The header variant.
+  2. [ ] Footer
+         The footer variant.
+  3. [ ] Sidebar
+         The sidebar variant.
+  4. [ ] Type something
+     Submit
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

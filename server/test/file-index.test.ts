@@ -23,7 +23,7 @@ import { DEMO_FILES } from '../src/demo/files.ts';
 import { demoFileEntries } from '../src/demo/files.ts';
 import { type FileIndexAnswer, SessionFileIndex } from '../src/files/file-index.ts';
 import { FILES_DISK, type FilesDisk } from '../src/files/path-rule.ts';
-import { CODEX, NO_PANE, OUT_OF_SCOPE } from '../src/files/refusals.ts';
+import { NO_PANE, OUT_OF_SCOPE, stateOnly } from '../src/files/refusals.ts';
 import type { SessionFilesPort } from '../src/files/session-files.ts';
 import type { GitArgsRunner } from '../src/git-status.ts';
 import { type Logger, createRouter } from '../src/router.ts';
@@ -402,7 +402,7 @@ function untouchedDisk(calls: string[]): FilesDisk {
 
 describe('file index: the gate and the demo', () => {
   it.each([
-    ['a Codex entry', { engine: 'codex' }, CODEX],
+    ['a Codex entry', { engine: 'codex' }, stateOnly('codex')],
     ['a pane out of scope', { outOfScope: true }, OUT_OF_SCOPE],
     ['a session without a herdr pane', { herdrKey: undefined }, NO_PANE],
   ] as const)('%s → 400 with the refusal of the gate, no disk call and no git', async (_, extra, refusal) => {
@@ -500,7 +500,7 @@ describe('GET /api/sessions/:id/files/index', () => {
   });
 
   it('a refusal goes out with its status, code and sentence', async () => {
-    const h = await start({}, { index: () => Promise.resolve({ ok: false, refusal: CODEX }) });
+    const h = await start({}, { index: () => Promise.resolve({ ok: false, refusal: stateOnly('codex') }) });
     const reply = await call(h, '/api/sessions/s1/files/index');
     expect(reply).toMatchObject({ status: 400, body: { error: 'codex', messageRef: { code: 'rest.files-codex' } } });
   });

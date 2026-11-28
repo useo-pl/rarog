@@ -20,6 +20,9 @@ import {
   type ConsentAlwaysEntry, consentAlwaysEntrySchema, SCREEN_UNAVAILABLE_REASONS, type ScreenUnavailableReason,
 } from './protocol/consent.ts';
 import {
+  REFUSE_REASONS, type RefuseReason, type SessionDialogFields, refuseReasonSchema, sessionDialogFieldsShape,
+} from './protocol/dialog-live.ts';
+import {
   type GitCommit, type GitFileDetail, type GitFileKinds, gitCommitSchema, gitFileDetailSchema, gitFileKindsSchema,
 } from './protocol/git.ts';
 import {
@@ -28,7 +31,11 @@ import {
 import { type InboxEventOf, inboxEventSchemas } from './protocol/inbox.ts';
 import { type EffortLevel, effortLevelSchema, modelIdSchema } from './protocol/model.ts';
 import { type NotesEvent, notesEventSchema } from './protocol/notes.ts';
+import {
+  type ContextLimitState, type SessionUsage, contextLimitStateSchema, sessionUsageSchema,
+} from './protocol/context.ts';
 import { type FolderAccessEvent, folderAccessEventSchema } from './protocol/folders.ts';
+import { type SessionCoordination, sessionCoordinationSchema } from './protocol/coordination.ts';
 
 export type { SentenceRef };
 
@@ -37,6 +44,9 @@ export * from './protocol/attachments.ts';
 export * from './protocol/background.ts';
 export * from './protocol/commands.ts';
 export * from './protocol/consent.ts';
+export * from './protocol/context.ts';
+export * from './protocol/coordination.ts';
+export * from './protocol/dialog-live.ts';
 export * from './protocol/dictation.ts';
 export * from './protocol/diff.ts';
 export * from './protocol/directories.ts';
@@ -47,6 +57,7 @@ export * from './protocol/herdr.ts';
 export * from './protocol/inbox.ts';
 export * from './protocol/model.ts';
 export * from './protocol/notes.ts';
+export * from './protocol/presence.ts';
 export * from './protocol/resume.ts';
 export * from './protocol/terminal.ts';
 
@@ -79,127 +90,9 @@ export type SessionState =
 
 export type Risk = 'normal' | 'red';
 
-/**
- * Zużycie okna kontekstu sesji silnika — źródło widgetu `⌁ 34%` w nagłówku sesji.
- *
- * `contextLimit` jest zawsze dodatni (UI dzieli przez niego), a `contextTokens` może go
- * przekroczyć: silnik potrafi raportować stan sprzed kompakcji.
- */
-export interface SessionUsage {
-  contextTokens: number;
-  contextLimit: number;
-}
-
-/**
- * Okno kontekstu jest ZNANE albo NIEZNANE — trzeciej możliwości nie ma.
- *
- * W jsonl nie ma limitu okna, a identyfikator modelu (`message.model`) okna nie rozstrzyga: ten sam
- * `claude-fable-5` ma domyślnie 1M, a przy `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` 200K (docs
- * `model-config.md`, „Turn off 1M context”; skan 906 transkryptów, wersja CLI nieznana: max 885 852
- * dla `claude-fable-5`). Zgadywanie „najmniejszy próg ≥ maksimum"
- * pokazywałoby sesji 1M ~92 % przy 185k, a potem skok na 18 % — czyli alarm bez powodu
- * i kompaktowanie, którego nikt nie potrzebuje. Dopóki limit nie jest POTWIERDZONY,
- * pokazujemy liczbę bezwzględną bez paska i bez procentu.
- */
-export type ContextLimitState =
-  | {
-      kind: 'unknown';
-      tokens: number;
-      /**
-       * DOLNA GRANICA okna: tyle tokenów ta sesja już UNIOSŁA (największa suma z transkryptu
-       * albo `preTokens` którejś z jej kompakcji). Nie jest limitem i nie czyni go znanym —
-       * pilnuje tylko, żeby UI nie założyło okna MNIEJSZEGO, niż plik już udowodnił.
-       * Nieobecne = sesja nie pokazała jeszcze żadnej liczby.
-       */
-      atLeast?: number;
-    }
-  | {
-      kind: 'known';
-      tokens: number;
-      limit: number;
-      /**
-       * `statusline` = liczba WPROST OD SILNIKA (`context_window.context_window_size` z payloadu
-       * komendy `statusLine`) i dlatego bije tabelę modelu. `model` — okno z `KNOWN_CONTEXT_LIMITS`
-       * (flaga Raroga albo identyfikator modelu z jsonl). `compact-boundary` serwer nie wysyła:
-       * granica kompakcji limitu nie potwierdza, a wartość zostaje dla zgodności dekodera apki.
-       */
-      source: 'compact-boundary' | 'model' | 'statusline';
-    };
-
-export const contextLimitStateSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('unknown'), tokens: z.number(), atLeast: z.number().optional() }),
-  z.object({
-    kind: z.literal('known'),
-    tokens: z.number(),
-    limit: z.number(),
-    source: z.enum(['compact-boundary', 'model', 'statusline']),
-  }),
-]);
-
-/**
- * Okna kontekstu, które znamy na pewno — dla aliasów z flag Raroga (`fable`, `opus[1m]`, …) oraz
- * dla pełnych identyfikatorów Fable ROZWIĄZANYCH z jsonl (follower potwierdza nimi limit sesji).
- * `opus[1m]` = 1M (`contextWindow: 1000000` in `--output-format json`).
- * The bare alias `opus` = 1M (Claude Code 2.1.280): `claude --model opus` resolves to
- * `claude-opus-5-5` with `contextWindow: 1000000`, and `opus[1m]` to `claude-opus-5-5[1m]` with the
- * SAME window — Opus 5.5 has 1M without a variant, like Fable 5.1. The full id `claude-opus-5-5`
- * is in the table because a session on the account's default model (`opus`, no flag) gets its
- * window only from jsonl and without this entry would stay `unknown`.
- *
- * The model list carries only the `fable` alias, yet the full Fable ids stay in this table on
- * purpose: Rarog also reads sessions started outside it, and transcripts with these ids exist.
- * Dropping an entry would not revoke the model — it would take the known window from those
- * sessions and drop the context bar to `unknown`.
- *
- * Fable = 1M, measured on THIS account: the account has the `claude-fable-5[1m]` variant,
- * transcripts carry window sums up to 885 852, manual compactions at `preTokens` 744 448,
- * and herdr shows 14% exactly when the window sum is 148 704 (148 704 / 1M). A 200 000 limit
- * would understate the window fivefold and raise the colour alarm at a third of the session.
- *
- * Sesja bez flagi `--model` na innym modelu niż fable startuje jako `unknown`: aliasy flag
- * (`fable`/`sonnet`/`opus`/`haiku`) nigdy nie są identyfikatorem z jsonl, a wariantu `[1m]`
- * modeli spoza rodziny Fable jsonl nie odróżnia. Alias `fable` = 1M, bo obie znane wersje
- * (5 z pomiaru, 5.1 z dokumentacji) mają to samo okno.
- *
- * Fable 5.1 = 1M z dokumentacji API: 1M to dla `claude-fable-5-1` maksimum
- * I domyślne okno zarazem, więc wariantu `[1m]` ten model nie ma i czysty identyfikator
- * nie zaniża limitu tak, jak robił to `claude-fable-5` bez nawiasu.
- */
-export const KNOWN_CONTEXT_LIMITS: Readonly<Record<string, number>> = {
-  fable: 1_000_000, 'opus[1m]': 1_000_000, opus: 1_000_000, sonnet: 200_000, haiku: 200_000,
-  'claude-fable-5': 1_000_000, 'claude-fable-5-1': 1_000_000, 'claude-opus-5-5': 1_000_000,
-};
-
 // ---------------------------------------------------------------------------
 // Sesje herdr — jedyne źródło sesji
 // ---------------------------------------------------------------------------
-
-/**
- * Dialogi spoza jsonl, które Rarog ROZUMIE na tyle, żeby wystawić przyciski.
- *
- * Lista jest ZAMKNIĘTA i jest odbiciem `KNOWN_DIALOGS` z `server/src/herdr/screen.ts` — nie
- * rośnie „przy okazji". Dialog bez odpowiednika w jsonl to dokładnie ta sytuacja, w której
- * Rarog nie wie, co zatwierdza (zgoda MCP, wyjście z trybu plan), więc wszystko spoza tej
- * listy zostaje przy wycinku ekranu i „Odrzuć dialog" — bez przycisku zatwierdzania.
- */
-export const KNOWN_DIALOG_IDS = ['trust', 'model'] as const;
-export type KnownDialogId = (typeof KNOWN_DIALOG_IDS)[number];
-export const knownDialogIdSchema = z.enum(KNOWN_DIALOG_IDS);
-
-/**
- * Klasa dialogu, który rejestr sesji Claude Code zgłasza jako stojący.
- *
- * Serwer czyta ją z pola `waitingFor` pliku `~/.claude/sessions/<pid>.json` i tłumaczy dosłowne
- * nazwy CLI (`permission prompt`, `input needed`, `sandbox request`…) na te krótkie, własne nazwy
- * Raroga (`server/src/cli-version.ts`) — klient nazw CLI nie zna. `other` = dialog jest, tylko nie
- * wiadomo jaki. Lista stoi w protokole, bo czytają ją obie strony: serwer (czytnik, driver,
- * dziennik odmów) i klient (`SessionSummary.cliDialog`).
- */
-export const CLI_DIALOG_CLASSES = [
-  'permission', 'input', 'sandbox', 'worker', 'dialog', 'goal', 'other',
-] as const;
-export type CliDialogClass = (typeof CLI_DIALOG_CLASSES)[number];
-export const cliDialogClassSchema = z.enum(CLI_DIALOG_CLASSES);
 
 /**
  * Twardy limit tekstu wysyłanego do PANELU herdr (`agent.prompt`).
@@ -231,7 +124,7 @@ export const MAX_HERDR_PROMPT_BYTES = 512 * 1024;
  */
 export const MAX_TRANSCRIPT_MESSAGES = 500;
 
-export interface SessionSummary {
+export interface SessionSummary extends SessionDialogFields {
   id: string;              // rarogId (uuid) — klucz wszędzie; engineSessionId zostaje w serwerze
   cwd: string;
   title: string;           // basename(cwd) = człon PROJEKTU w tytule `projekt · sesja`
@@ -323,6 +216,8 @@ export interface SessionSummary {
   markedUnseen?: true;
   /** The voice agent picked up the result, not a human; present only with `seen: true`, until a human opens it. */
   seenBy?: 'voice-agent';
+  /** An agent question stands after the owner's last message in the current conversation; absent = no. */
+  ownerTurn?: true;
   /**
    * Źródło prawdy o tej sesji jest chwilowo nieosiągalne (padł socket herdr).
    *
@@ -333,63 +228,22 @@ export interface SessionSummary {
   /** Tryb uprawnień panelu. Chip na karcie i w nagłówku sesji. */
   herdrMode?: HerdrMode;
   /**
-   * Dialog spoza jsonl ROZPOZNANY z zamkniętej listy sygnatur (`docs/security-model.md`, „Buttons only for dialogs Rarog UNDERSTANDS”).
-   *
-   * Sens pola jest wyłącznie taki: „Rarog wie, co stoi w panelu, więc wolno mu wystawić
-   * przycisk zatwierdzania". Obecne tylko razem z `state === 'waiting-permission'` i tylko
-   * dla dialogu, który NIE ma odpowiednika w jsonl (te mają pełną kartę zgody z `permId`).
-   * BRAK pola = dialog nierozpoznany = wycinek ekranu i sam „Odrzuć dialog" — i to jest
-   * bezpieczny wariant domyślny, także dla starszego serwera.
-   */
-  herdrDialog?: KnownDialogId;
-  /**
-   * DLACZEGO Rarog nie złożył karty z przyciskami — powód z tej samej zamkniętej listy,
-   * którą liczy dziennik odmów (`REFUSE_REASONS`).
-   *
-   * Pole jest ADDYTYWNE i czysto informacyjne: o przyciskach decyduje wyłącznie
-   * `herdrDialog`. Sens jest taki, że karta fallbacku ma powiedzieć „wielokrotny wybór
-   * zrób w terminalu" zamiast jednego zdania na wszystkie przyczyny (`REFUSE_MESSAGES`).
-   * Ustawia je ta sama ocena, która woła `auditRefusal`; znika razem z kartą.
-   */
-  herdrDialogReason?: RefuseReason;
-  /**
-   * CO WIDAĆ w panelu — ostatnie linie ekranu dialogu, bez ANSI, przycięte przez `snippet()`.
-   *
-   * Ta sama treść nie jedzie WIADOMOŚCIĄ SYSTEMOWĄ do transkryptu, bo tam zostawałaby na zawsze
-   * — przy stojącym dialogu kilkanaście bloków w pół sekundy — a karta fallbacku nie pokazywałaby
-   * z dialogu NICZEGO. Treść należy do karty, żyje tak długo jak ona i znika razem z nią (dokładnie jak `herdrDialogReason`).
-   *
-   * Pole jest ADDYTYWNE i czysto informacyjne — o przyciskach decyduje wyłącznie
-   * `herdrDialog`. Niesie je tylko karta BEZ przycisków (fallback i karta zdegradowana).
-   */
-  herdrDialogScreen?: string;
-  /**
-   * JAKI dialog stoi w terminalu według rejestru sesji Claude Code — klasa, nie treść.
-   *
-   * Niesie je WYŁĄCZNIE karta bez decyzji (dialog nierozpoznany i karta zdegradowana) i tylko
-   * wtedy, gdy rejestr mówi `waiting`: karta z przyciskami ma własną, pełną treść. Pole
-   * ADDYTYWNE i czysto informacyjne, jak `herdrDialogReason` — o przyciskach decyduje
-   * `herdrDialog`, cyfry jadą wyłącznie z ekranu. Ustawia je ta sama ocena drivera, która
-   * stawia kartę, i znika razem z nią. Polszczyzna klas mieszka w kliencie.
-   */
-  cliDialog?: CliDialogClass;
-  /**
    * Panel spoza `RAROG_HERDR_ROOTS`: widać stan i projekt, nie ma transkryptu ani wysyłki.
    * Karta istnieje świadomie — panel, który działa i nie jest pokazany, to UI, które kłamie.
    */
   outOfScope?: boolean;
   /**
-   * Silnik panelu — pole obecne WYŁĄCZNIE dla Codexa.
+   * Engine of a state-only pane: `'codex'` (Codex CLI) or `'agy'` (Antigravity CLI).
    *
-   * Brak pola znaczy „Claude", dokładnie tak jak brak `backgroundTasks` znaczy „nic nie leci":
-   * pole ADDYTYWNE, `PROTOCOL_VERSION` bez zmian, a stary klient widzi kartę taką, jaką znał.
-   * Jedyna wartość to `'codex'` i nie ma tu miejsca na listę silników na zapas — wpis powstaje
-   * tylko dla tych dwóch agentów, które filtr wejściowy herdr w ogóle wpuszcza.
+   * Absent means Claude, just as absent `backgroundTasks` means nothing runs: the field is
+   * additive, `PROTOCOL_VERSION` stays, and an older client sees the card it knew. A value
+   * the client does not know degrades this one field, and the card is never read as Claude.
+   * Each value is a state-only engine of the server's herdr engine registry, none kept in reserve.
    *
-   * Dla UI to jest pytanie „czego ta karta NIE ma": transkryptu, composera, zgód, wznowienia
-   * i „×". Stan, projekt, kropka i push są takie same jak wszędzie indziej.
+   * For the UI this answers "what this card does NOT have": transcript, composer, permissions,
+   * resume and "×". State, project, dot and push are the same as everywhere else.
    */
-  engine?: 'codex';
+  engine?: 'codex' | 'agy';
   /**
    * Ten panel to terminal Raroga (`tokens['rarog-term']`) — adres ekranu terminala w kliencie.
    *
@@ -474,6 +328,8 @@ export interface SessionSummary {
    * Pole ADDYTYWNE — `PROTOCOL_VERSION` zostaje.
    */
   promptBlocked?: SessionPromptBlocked;
+  projectRoot?: string; // main checkout of a worktree session; absent = `cwd` is the project (protocol/coordination.ts)
+  coordination?: SessionCoordination; // coordinator or thread role; absent = an ordinary session
 }
 
 /** Para numerów wydania Claude Code: działające i zainstalowane (nowsze) */
@@ -492,15 +348,6 @@ export interface SessionPromptBlocked {
    */
   id: string;
 }
-
-type _ContextLimitSchemaMatchesType =
-  z.infer<typeof contextLimitStateSchema> extends ContextLimitState ? true : never;
-type _ContextLimitTypeMatchesSchema =
-  ContextLimitState extends z.infer<typeof contextLimitStateSchema> ? true : never;
-const _contextLimitSchemaMatchesType: _ContextLimitSchemaMatchesType = true;
-const _contextLimitTypeMatchesSchema: _ContextLimitTypeMatchesSchema = true;
-void _contextLimitSchemaMatchesType;
-void _contextLimitTypeMatchesSchema;
 
 /*
  * Pola semantyczne — ODPOWIEDZI na pytania widoku, policzone na serwerze z wiedzy o CLI.
@@ -978,38 +825,6 @@ export type ServerEvent =
 
 export type ServerEventType = ServerEvent['type'];
 
-/**
- * Powody, dla których decyzja z telefonu NIE wyszła do panelu — ZAMKNIĘTA lista.
- *
- * Jedna unia obsługuje trzy rzeczy naraz i to jest cały powód, dla którego mieszka
- * w protokole, a nie po stronie serwera: kontrakt drivera (`DecisionOutcome`), dziennik
- * audytu (`method: "refuse"` — wpisy mają się SUMOWAĆ, `summarizeRefusals` serwera)
- * i ciało odpowiedzi 422 czytane przez klienta. Dwie równoległe listy rozjechałyby się przy
- * pierwszym nowym powodzie, a wtedy licznik odmów przestałby odpowiadać na pytanie
- * „czy ścieżka cyfrowa realnie zawodzi".
- *
- * Powody dzielą się na trzy grupy i tylko dwie ostatnie wracają kodem 422:
- * - **ocena karty** (`mismatch`, `unreadable`, `no-jsonl`) — Rarog nie umiał złożyć karty
- *   z przyciskami; nikt jeszcze o nic nie prosił, więc nie ma żądania, na które odpowiedzieć;
- * - **decyzja** (`multi-select` … `send-failed`) — człowiek tapnął, a klawisz nie wyszedł;
- * - **blokada** (`in-flight`) — powstaje w MANAGERZE, nie w driverze: decyzja o tej karcie
- *   właśnie leci z drugiego urządzenia. Do dziennika audytu nie trafia nigdy (`auditRefusal`
- *   woła wyłącznie driver), więc obietnicy „wpisy się SUMUJĄ" nie narusza.
- *
- * Lista stoi PRZED sekcją schematów, bo `sessionSummarySchema.herdrDialogReason` jej używa,
- * a `z.enum` czyta stałą w chwili budowy schematu.
- */
-export const REFUSE_REASONS = [
-  'mismatch', 'unreadable', 'no-jsonl', 'multi-select', 'no-digit', 'terminal-only',
-  'screen-changed', 'stale-card', 'form-submit', 'send-failed', 'in-flight',
-  /** Dialog ZGODY CLI (np. „Teach auto mode…") stoi w panelu, choć herdr widzi `idle`. */
-  'consent-dialog',
-] as const;
-
-export type RefuseReason = (typeof REFUSE_REASONS)[number];
-
-export const refuseReasonSchema = z.enum(REFUSE_REASONS);
-
 // ---------------------------------------------------------------------------
 // Schematy zod — bloki domenowe
 // ---------------------------------------------------------------------------
@@ -1020,11 +835,6 @@ export const sessionStateSchema = z.enum([
 ]);
 
 export const riskSchema = z.enum(['normal', 'red']);
-
-export const sessionUsageSchema = z.object({
-  contextTokens: z.number(),
-  contextLimit: z.number(),
-});
 
 /*
  * Stands BEFORE `sessionSummarySchema`, which uses it: a module `const` does not hoist like a function, so the
@@ -1115,17 +925,15 @@ export const sessionSummarySchema = z.object({
   seen: z.boolean().optional(),
   markedUnseen: z.literal(true).optional(),
   seenBy: z.literal('voice-agent').optional(),
+  ownerTurn: z.literal(true).optional(),
   stale: z.boolean().optional(),
   herdrMode: herdrModeSchema.optional(),
-  herdrDialog: knownDialogIdSchema.optional(),
-  herdrDialogReason: refuseReasonSchema.optional(),
-  herdrDialogScreen: z.string().optional(),
-  cliDialog: cliDialogClassSchema.optional(),
+  ...sessionDialogFieldsShape,
   outOfScope: z.boolean().optional(),
   // Oba pola ADDYTYWNE i opcjonalne — brak `engine` znaczy „Claude", brak `termId`
   // znaczy „nie ma dokąd wejść". `z.object` odcina nieznane klucze, więc bez tych dwóch linii
   // serwer mógłby je wysyłać, a klient parsujący tym schematem i tak by ich nie zobaczył.
-  engine: z.literal('codex').optional(),
+  engine: z.enum(['codex', 'agy']).optional(),
   termId: z.string().optional(),
   activity: activitySchema.optional(),
   backgroundTasks: z.array(backgroundTaskSchema).optional(),
@@ -1137,6 +945,8 @@ export const sessionSummarySchema = z.object({
   waitingFor: waitingForSchema.optional(),
   cliUpdate: cliUpdateSchema.optional(),
   promptBlocked: sessionPromptBlockedSchema.optional(),
+  projectRoot: z.string().min(1).optional(),
+  coordination: sessionCoordinationSchema.optional(),
 });
 
 /** Blok `tool-call` bez reguły `truncation` — baza dla `blockSchema` i widoku tolerancyjnego dekodera. */
@@ -1514,6 +1324,8 @@ export const createSessionBodySchema = z.object({
   fork: z.boolean().optional(),
   ultracode: z.literal(true, { error: 'ultracode w ciele startu tylko jako true; brak pola = bez flagi.' })
     .optional(),
+  /** The project's coordinator (`docs/coordinator.md`): `true` or no field, like `ultracode`. */
+  coordinator: z.literal(true).optional(),
 }).refine((body) => body.fork !== true || body.resumeFrom !== undefined, {
   message: 'Rozwidlenie wymaga podania sesji do wznowienia (`resumeFrom`).',
 }).refine((body) => body.ultracode !== true || body.effort === undefined || body.effort === 'xhigh', {
@@ -1671,48 +1483,6 @@ export const clientLogBodySchema = z.object({
   })),
 });
 export type ClientLogBody = z.infer<typeof clientLogBodySchema>;
-
-/**
- * Beacon obecności (`POST /api/presence`) — jedyny kanał, którym klient mówi serwerowi
- * „patrzę" albo „już nie patrzę".
- *
- * Istnieje, bo obecności NIE DA SIĘ wywnioskować z otwartego strumienia SSE: iOS usypia apkę
- * w tle, a gniazdo potrafi jeszcze chwilę wisieć. Serwer widziałby wtedy „klient jest" przy
- * zgaszonym ekranie i wysyłał powiadomienia dokładnie wtedy, gdy nie miał prawa — czyli
- * powtórzyłby błąd hooków, tylko z innego powodu.
- *
- * Klient odpowiada na heartbeat SSE, DOPÓKI jest widoczny, i zgłasza zmianę od razu przy
- * `visibilitychange`. Koszt: jedno małe żądanie na 25 s przy otwartej apce, ZERO w tle.
- */
-/**
- * Po tylu ms bez potwierdzenia serwer przestaje uważać klienta za obecnego.
- *
- * Stała mieszka w protokole, bo jest KONTRAKTEM między dwiema stronami, a nie szczegółem
- * którejś z nich: serwer po niej wygasza obecność, a klient musi odświeżać się wyraźnie
- * CZĘŚCIEJ — jedno zgubione żądanie na kiepskim LTE nie ma prawa zamienić patrzącego
- * człowieka w nieobecnego i wypchnąć powiadomienia, którego nikt nie chciał.
- *
- * 40 s covers two presence beacons of the native app (every 20 s), so one lost request is tolerated.
- */
-export const PRESENCE_TTL_MS = 40_000;
-
-export const presenceBodySchema = z.object({
-  /**
-   * Identyfikator KARTY, nie użytkownika — losowany przy starcie skryptu i żyjący tyle, co
-   * dokument. Serwer używa go wyłącznie do odróżnienia dwóch urządzeń (telefon i iPad mogą
-   * patrzeć naraz) i nie wiąże go z niczym trwałym.
-   */
-  clientId: z.string().min(1).max(64),
-  /** `document.visibilityState !== 'hidden'`. */
-  visible: z.boolean(),
-  /**
-   * Sesja, której TRANSKRYPT jest otwarty. Brak = lista, ustawienia, terminal.
-   *
-   * Osobna informacja od `visible` i o czym innym: `visible` gasi push (patrzysz w Raroga
-   * gdziekolwiek), a to pole gasi sygnał o sesji, na którą i tak patrzysz.
-   */
-  sessionId: z.string().min(1).max(128).optional(),
-});
 
 /**
  * Etykieta urządzenia w rejestracji APNs (`apnsRegisterBodySchema` w `rest.ts`) — wejście

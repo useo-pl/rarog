@@ -5,9 +5,13 @@
  * reads no file and keeps no state; the tracker in `inbox.ts` keeps the shown turn between reads.
  */
 import { createHash } from 'node:crypto';
-import type { KnownDialogId, RefuseReason, SessionState, SessionSummary, WaitingFor } from '@rarog/shared';
+import { inboxCardMergeSchema } from '@rarog/shared';
+import type {
+  InboxCardMerge, KnownDialogId, RefuseReason, SessionState, SessionSummary, WaitingFor,
+} from '@rarog/shared';
 import type { InputSegment } from '../herdr/input-segments.ts';
 import { DECISION_STATES, WORKING_STATES } from '../sessions/state-sentences.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /** `result`: the turn ended with a result; `decision`: the turn waits for a person; `failed`: the turn stopped. */
 export type InboxCardKind = 'result' | 'decision' | 'failed';
@@ -60,13 +64,17 @@ export interface InboxCard {
   readonly truncated: boolean;
   /** Present on a `decision` card only. */
   readonly dialog?: InboxDialog;
+  /** The Merge of a thread that is ready to merge, on a `result` card only (`docs/coordinator.md`). */
+  readonly merge?: InboxCardMerge;
 }
 
 /**
- * What a removal of a card is stored under: the turn for a result; the turn, the dialog kind and the dialog's identity
- * for a decision; the turn and the moment of the failure for a failed card. A removed result therefore hides neither a
- * later decision nor a later failure that shows the same turn's text, and a removed decision does not hide the next
- * dialog of the same turn.
+ * What a removal of a card is stored under: the turn for a result, with the checked commit when the card carries a
+ * Merge; the turn, the dialog kind and the dialog's identity for a decision; the turn and the moment of the failure
+ * for a failed card. A removed result therefore hides neither a later decision nor a later failure that shows the same
+ * turn's text, a removed decision does not hide the next dialog of the same turn, and a report removed before the
+ * coordinator's checks passed does not hide the Merge card of the same turn, nor a removed Merge card the one of a
+ * newer checked commit.
  */
 export interface RemovalKey {
   readonly turnId: string;
@@ -77,6 +85,8 @@ export interface RemovalKey {
   readonly dialogId?: string;
   /** `failed` only: {@link InboxCard.at}. */
   readonly since?: string;
+  /** `result` with a Merge only: {@link InboxCardMerge.checked}. */
+  readonly checked?: string;
 }
 
 const FAILED_STATES: readonly SessionState[] = ['error', 'limit-reached', 'interrupted'];
@@ -129,7 +139,7 @@ export function shownTurnFor(kind: InboxCardKind, segments: readonly InputSegmen
 
 /** Whether a session can have a card at all: an open Claude session in scope. */
 function carded(session: SessionSummary): InboxCardKind | null {
-  if (session.engine === 'codex' || session.outOfScope === true) return null;
+  if (isStateOnlyEngine(session.engine) || session.outOfScope === true) return null;
   return cardKindOf(session.state);
 }
 
@@ -137,38 +147,63 @@ function carded(session: SessionSummary): InboxCardKind | null {
  * The card of a session over the turn it shows, or `null` when it has none.
  *
  * @param requestOf the card id behind the summary's `waitingFor`; none = the dialog is known by its summary only
+ * @param checked the commit the coordinator's checks passed on, from the session's thread file; none = not a thread
+ * or not checked
  */
 export function composeCard(
   session: SessionSummary, shown: ShownTurn | undefined, requestOf: RequestOf = () => undefined,
+  checked?: string,
 ): InboxCard | null {
   const kind = carded(session);
   if (kind === null || shown === undefined) return null;
   const at = kind === 'result' ? shown.at : session.stateSince;
   const decided = kind === 'decision' ? dialogOf(session, requestOf) : undefined;
   const dialog = decided?.dialog;
-  const key: RemovalKey = keyOf(shown.turnId, kind, dialog, at);
+  const merge = kind === 'result' ? mergeOf(session, checked) : undefined;
+  const key: RemovalKey = keyOf(shown.turnId, kind, dialog, at, merge);
   // The revision changes the version only: a removal of the card holds while its buttons change.
   const revision = decided?.revision === undefined ? [] : [decided.revision];
+  // Only a card with a Merge adds its commit, so every other card keeps the version it had.
+  const commit = key.checked === undefined ? [] : [key.checked];
   return {
     sessionId: session.id,
     turnId: shown.turnId,
-    version: digest([shown.version, kind, key.dialog ?? '', key.dialogId ?? '', key.since ?? '', ...revision]),
+    version: digest([
+      shown.version, kind, key.dialog ?? '', key.dialogId ?? '', key.since ?? '', ...revision, ...commit,
+    ]),
     kind,
     state: session.state,
     at,
     text: shown.text,
     truncated: shown.truncated,
     ...(dialog === undefined ? {} : { dialog }),
+    ...(merge === undefined ? {} : { merge }),
   };
+}
+
+/**
+ * The Merge of a result card: the session is a thread that is `ready` (the state rule of the coordination modules,
+ * which this function does not repeat), its coordinator is live and `checked` is a full SHA. Anything less gives a
+ * card without Merge, never one the stream would reject.
+ */
+function mergeOf(session: SessionSummary, checked: string | undefined): InboxCardMerge | undefined {
+  const role = session.coordination;
+  if (role?.role !== 'thread' || role.merge?.state !== 'ready' || role.coordinatorId === undefined) return undefined;
+  const merge = inboxCardMergeSchema.safeParse({ name: role.name, coordinatorId: role.coordinatorId, checked });
+  return merge.success ? merge.data : undefined;
 }
 
 /** The removal key of a card. */
 export function removalKeyOf(card: InboxCard): RemovalKey {
-  return keyOf(card.turnId, card.kind, card.dialog, card.at);
+  return keyOf(card.turnId, card.kind, card.dialog, card.at, card.merge);
 }
 
-function keyOf(turnId: string, kind: InboxCardKind, dialog: InboxDialog | undefined, at: string): RemovalKey {
-  if (kind === 'result') return { turnId, card: kind };
+function keyOf(
+  turnId: string, kind: InboxCardKind, dialog: InboxDialog | undefined, at: string, merge: InboxCardMerge | undefined,
+): RemovalKey {
+  if (kind === 'result') {
+    return merge === undefined ? { turnId, card: kind } : { turnId, card: kind, checked: merge.checked };
+  }
   if (kind === 'failed') return { turnId, card: kind, since: at };
   if (dialog === undefined) return { turnId, card: kind };
   return { turnId, card: kind, dialog: dialog.kind, dialogId: dialogIdOf(dialog) };

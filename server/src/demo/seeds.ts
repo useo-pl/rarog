@@ -1,5 +1,6 @@
 /**
- * Seedy trybu demo — 8 sesji zakładanych przy starcie, gdy rejestr jest pusty.
+ * Demo mode seeds: the sessions created at start when the registry is empty (`en` and `pl`: 8 sessions of the roles
+ * and the coordinator scene).
  *
  * Seedy opisują PRZESZŁOŚĆ deklaratywnie (transkrypt, stan, „czeka od"), a przyszłość zostawiają
  * mock-driverowi: sesja czekająca na zgodę dostaje żywy driver, który po decyzji poprowadzi turę
@@ -15,9 +16,10 @@
 import { deflateSync } from 'node:zlib';
 import { dataUrlBytes } from '@rarog/shared';
 import type {
-  Block, DiffFileList, DiffFilePatch, EffortLevel, MessageAttachment, ResumableSession, SessionArtifact,
-  PullRequestState, SessionDiff, SessionScheduledTask, SessionState, TranscriptNotice,
+  Block, DiffFileList, DiffFilePatch, EffortLevel, GitCommit, MessageAttachment, ResumableSession, SessionArtifact,
+  PullRequestState, SessionCoordination, SessionDiff, SessionScheduledTask, SessionState, TranscriptNotice,
 } from '@rarog/shared';
+import type { BranchDiffFileList } from '@rarog/shared/rest';
 import { foreign, say } from '@rarog/shared/sentences';
 import type { ServerSentence } from '@rarog/shared/sentences';
 import { DEMO_DIFF_FILES, demoAheadBehind } from '../drivers/mock-driver.ts';
@@ -110,6 +112,10 @@ export interface DemoSeed {
    * jako otwartą (wiersz „otwarta” z „Rozwidl”). Pasuje do wpisu `-0` z `demoResumable`.
    */
   engineSessionId?: string;
+  /** Main checkout of a worktree seed (`SessionSummary.projectRoot`); absent = `cwd` is the project. */
+  projectRoot?: string;
+  /** Coordinator or thread role of the seed (`SessionSummary.coordination`); absent = an ordinary session. */
+  coordination?: SessionCoordination;
   messages: DemoSeedMessage[];
   permission?: DemoSeedPermission;
   /** Żywy driver dla tej sesji (brak = sesja bez drivera: done / resumable). */
@@ -206,8 +212,28 @@ export function demoDiffFile(content: DemoContent, path: string): DiffFilePatch 
   return block === undefined ? null : { path, patch: block.replace(/\n+$/, '\n'), truncated: false };
 }
 
+/** Head of the demo thread branch: a full SHA, as the branch diff contract requires. */
+export const DEMO_BRANCH_HEAD = '4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b';
+
+/** Commits of the demo thread branch past its base, newest first. */
+const DEMO_BRANCH_COMMITS: readonly GitCommit[] = [
+  { hash: '4b8e1d6', subject: 'Export invoices as CSV', at: '2026-10-08T10:00:00.000Z' },
+  { hash: '9c2f7a1', subject: 'Add the CSV writer', at: '2026-10-08T09:00:00.000Z' },
+];
+
 /**
- * 8 sesji startowych (spec, sekcja „Demo mode") z zestawu treści, złożonych z klocków {@link DemoSeedKit}.
+ * The branch diff of a demo session: the files of {@link demoDiffFiles}, whose patches {@link demoDiffFile} gives, with
+ * the branch's commits, its base branch and its head.
+ */
+export function demoBranchDiffFiles(): BranchDiffFileList {
+  return {
+    ...demoDiffFiles(), commits: DEMO_BRANCH_COMMITS.map((commit) => ({ ...commit })), base: { branch: 'main' },
+    head: DEMO_BRANCH_HEAD,
+  };
+}
+
+/**
+ * Starting sessions (spec, section "Demo mode") of the content set, built from the blocks of {@link DemoSeedKit}.
  *
  * @param content zestaw treści demo
  * @param now „teraz" w ms — wstrzykiwane przez managera, żeby godzina resetu limitu była

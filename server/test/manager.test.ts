@@ -398,7 +398,7 @@ describe('manager', () => {
   });
 
   it('resolvePermission: „widzę, nie ruszam" blokuje `allow`, a `deny` sprząta kartę', async () => {
-    // Bramka jak w #decideHerdrDialog, ale TYLKO dla `allow` — `deny` jest także lokalnym
+    // Bramka jak w decideHerdrDialog, ale TYLKO dla `allow` — `deny` jest także lokalnym
     // sprzątnięciem karty i przy killswitchu musi przechodzić, inaczej RAROG_HERDR_SEND=0
     // zostawia telefon z kartami nie do zdjęcia do końca awarii.
     const { manager } = await build({ herdrSend: false });
@@ -1819,9 +1819,9 @@ describe('manager — seedy demo', () => {
     await rm(dataDir, { recursive: true, force: true });
   });
 
-  it('zakłada 8 sesji o stanach ze speca', () => {
+  it('starts the 8 sessions of the roles and the 7 of the coordinator scene in the states of the spec', () => {
     const byId = new Map(manager.list().map((session) => [session.id, session]));
-    expect(byId.size).toBe(8);
+    expect(byId.size).toBe(15);
 
     expect(byId.get('demo-willow')?.state).toBe('waiting-permission');
     expect(byId.get('demo-rarog')?.state).toBe('running');
@@ -1904,9 +1904,9 @@ describe('manager — seedy demo', () => {
     expect('ahead' in inne).toBe(false);
   });
 
-  it('dwie sesje czekają na człowieka (pas uwagi pokazuje 2)', () => {
+  it('three sessions wait on a permission: two of the roles and one coordinator thread', () => {
     const waiting = manager.list().filter((session) => session.state === 'waiting-permission');
-    expect(waiting).toHaveLength(2);
+    expect(waiting.map((s) => s.id).sort()).toEqual(['demo-atlas-rate-limits', 'demo-fleet-ops', 'demo-willow']);
   });
 
   it('willow: transkrypt i karta zgody czekająca od ~4 minut', () => {
@@ -2023,7 +2023,7 @@ describe('manager — seedy demo', () => {
       .toBe(manager.get('demo-willow')?.dirtyCount);
   });
 
-  it('drugi start na tym samym dataDir daje te same 8 sesji (bez rejestru, bez duplikatów)',
+  it('a second start on the same dataDir gives the same 15 sessions (no registry, no duplicates)',
     async () => {
       await manager.flush();
       const again = await createManager({ demo: true, demoContent: demoContentPl, dataDir });
@@ -2033,7 +2033,7 @@ describe('manager — seedy demo', () => {
          * Rejestru nie ma, więc seedy powstają od nowa przy każdym starcie — i to jest
          * poprawne: w produkcji listę sesji odtwarza `agent.list`, a nie plik sprzed restartu.
          */
-        expect(again.list()).toHaveLength(8);
+        expect(again.list()).toHaveLength(15);
         expect(again.get('demo-rarog')?.state).toBe('running');
       } finally {
         await again.dispose();

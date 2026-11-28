@@ -58,6 +58,12 @@ struct ProjectTreeRows: View {
     if row.isHeader {
       return EdgeInsets(top: layout.gapAbove, leading: 0, bottom: 0, trailing: SessionListMetrics.rowSideInset)
     }
+    if case let .session(model) = row, model.isThread {
+      // A thread stands deeper than its coordinator: its plate starts after the branch connector.
+      return EdgeInsets(
+        top: SessionListMetrics.rowVerticalInset, leading: CoordinatorRowMetrics.threadDotLeading,
+        bottom: SessionListMetrics.rowVerticalInset, trailing: SessionListMetrics.rowSideInset)
+    }
     if case .emptyFilter = row {
       // The filter's sentence starts where the project names under it start.
       return EdgeInsets(
@@ -69,25 +75,43 @@ struct ProjectTreeRows: View {
       bottom: SessionListMetrics.rowVerticalInset, trailing: SessionListMetrics.rowSideInset)
   }
 
+  /// Where the row's plate, pointer and focus start in the cell, and the leading swipe actions next to it: a header at
+  /// the column's plate edge, a thread after its branch, any other agent behind the guide (a coordinator too: its
+  /// chevron stands at the row's trailing end).
+  static func plateInset(_ row: ProjectTreeRow) -> CGFloat {
+    switch row {
+    case .header: return SessionListMetrics.rowPlateInset
+    case let .session(model):
+      return model.isThread ? CoordinatorRowMetrics.threadPlateInset : agentPlateInset
+    case .emptyFilter: return agentPlateInset
+    }
+  }
+
   var body: some View {
     let state = store.state
     let selected = navigation.listSelection(state)
+    let rows = self.rows.coordinated(state, expanded: navigation.expandedCoordinators)
     let layouts = Dictionary(
       zip(rows.map(\.id), ProjectTreeRowLayout.layout(rows, activeCwd: navigation.currentProjectCwd(state))),
       uniquingKeysWith: { first, _ in first })
     ForEach(rows) { row in
       let layout = layouts[row.id] ?? ProjectTreeRowLayout()
       let insets = Self.insets(row, layout)
-      let plateInset = row.isHeader ? SessionListMetrics.rowPlateInset : Self.agentPlateInset
+      let plateInset = Self.plateInset(row)
       // Cechy wiersza listy (wcięcia, tło, akcje przesunięcia) na zewnątrz rozgałęzienia: postawione w gałęzi `switch`
       // lista gubi je dla drugiej gałęzi (wiersz agenta bez wcięcia drzewa).
       content(row, state: state, selected: selected)
-        // Prowadnica w treści wiersza, rozciągnięta na całą komórkę razem z wcięciami (`ProjectTreeGuide`).
-        .overlay(alignment: .topLeading) {
-          // An agent's leading swipe actions stand next to its plate, not at the column edge
-          // (`TreeSwipeActionsShift`); a header has no swipe actions.
-          ProjectTreeGuide(layout: layout, actionsInset: row.sessionId == nil ? nil : plateInset)
-            .padding(EdgeInsets(top: -insets.top, leading: -insets.leading, bottom: -insets.bottom, trailing: 0))
+        // Prowadnica w treści wiersza, rozciągnięta na całą komórkę razem z wcięciami (`ProjectTreeGuide`). A thread's
+        // branch connector hangs on its status dot's centre (`TreeDotAnchor`), measured in the content.
+        .overlayPreferenceValue(TreeDotAnchor.self, alignment: .topLeading) { dot in
+          GeometryReader { proxy in
+            // An agent's leading swipe actions stand next to its plate, not at the column edge
+            // (`TreeSwipeActionsShift`); a header has no swipe actions.
+            ProjectTreeGuide(
+              layout: layout, actionsInset: row.sessionId == nil ? nil : plateInset,
+              thread: Self.thread(row, dotY: dot.map { proxy[$0].y + insets.top }), endBottom: Self.endBottom(row))
+              .padding(EdgeInsets(top: -insets.top, leading: -insets.leading, bottom: -insets.bottom, trailing: 0))
+          }
         }
         .listRowInsets(insets)
         .modifier(PlainListRow(
@@ -160,6 +184,20 @@ struct ProjectTreeRows: View {
             }
           }
           .accessibilityIdentifier("session.\(session.id)")
+          // The coordinator's chevron, at the row's trailing end and outside the row's own element: a tap on it folds
+          // or unfolds the threads, a tap on the rest of the element opens the coordinator (the list's selection).
+          // The row leaves room for its target, so the name wraps and the clock ends before it; the full-width frame
+          // puts it at the end also on a row without a clock, whose content hugs its text.
+          .padding(.trailing, session.coordinator?.chevron == nil ? 0 : CoordinatorRowMetrics.chevronReserve)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .overlay(alignment: Alignment(horizontal: .trailing, vertical: .firstTextBaseline)) {
+            if let coordinator = session.coordinator, let chevron = coordinator.chevron {
+              CoordinatorChevronButton(chevron: chevron, sessionId: session.id) {
+                toggleCoordinator(coordinator.projectCwd, expand: !chevron.expanded)
+              }
+              .offset(x: CoordinatorRowMetrics.chevronReach)
+            }
+          }
       }
     case let .emptyFilter(filter):
       Text(UICopy.listFilterEmpty(filter) ?? "")
@@ -299,6 +337,47 @@ struct ProjectTreeRows: View {
     anchor.expect(nil)
   }
 
+  /// A thread row's connector: last or not, and its branch on the dot's centre (`dotY`, from the top of the cell);
+  /// `nil` for any other row and before the dot is measured.
+  static func thread(_ row: ProjectTreeRow, dotY: CGFloat?) -> ProjectTreeGuide.Thread? {
+    guard case let .session(model) = row, case let .thread(last)? = model.coordination, let dotY else { return nil }
+    return ProjectTreeGuide.Thread(last: last, branchY: dotY)
+  }
+
+  /// From the text block's bottom to the bottom of the cell: the guide of a project's last row ends there; the
+  /// coordinator element stands taller.
+  static func endBottom(_ row: ProjectTreeRow) -> CGFloat {
+    guard case let .session(model) = row, model.coordinator != nil else { return SessionListMetrics.agentEdge }
+    return SessionListMetrics.agentEdge + CoordinatorRowMetrics.coordinatorExtraPadding
+  }
+
+  private func toggleCoordinator(_ cwd: String, expand: Bool) {
+    Self.toggleCoordinator(
+      cwd, expand: expand, navigation: navigation, store: store, anchor: anchor, reduceMotion: reduceMotion)
+  }
+
+  /// The coordinator's chevron: unfolds or folds the threads of project `cwd`'s coordinator, kept on this device
+  /// (`RarogNavigation.setCoordinatorExpanded`), and with the same gesture releases the last opened rows of the project
+  /// in the core (`RarogStore.projectsToggled`), so a thread opened before stops standing under the folded row. Like
+  /// one project's chevron (`TreeToggleGesture.project`), the row stays and the threads grow or go under it: the
+  /// anchor is told the rows the gesture gives. The route does not move.
+  @MainActor
+  static func toggleCoordinator(
+    _ cwd: String, expand: Bool, navigation: RarogNavigation, store: RarogStore, anchor: TreeListAnchor,
+    reduceMotion: Bool
+  ) {
+    // Every project with sessions, also one a filter segment hides now: the memory's cap must not push it out.
+    let present = Set(store.state.projectGroups().map(\.cwd))
+    var changed = false
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+      guard navigation.setCoordinatorExpanded(cwd, expanded: expand, present: present) else { return }
+      store.projectsToggled([cwd])
+      changed = true
+    }
+    guard changed else { return }
+    anchor.expect(navigation.treeRows(store.state, openCwd: nil, jumpCwd: nil).map(\.id))
+  }
+
   private func toggle(_ cwds: [String], collapse: Bool, gesture: TreeToggleGesture) {
     Self.toggle(
       cwds, collapse: collapse, gesture: gesture, navigation: navigation, store: store, anchor: anchor,
@@ -348,6 +427,13 @@ struct ProjectTreeRows: View {
 /// The line itself is a UIKit view (`TreeGuideLine`, same geometry and colour): while the list swipes the row (swipe
 /// actions), the line stays in place instead of travelling with the cell.
 struct ProjectTreeGuide: View {
+  /// A thread row's dotted branch connector (`TreeConnectorShape`), drawn with the guide and only where the guide is.
+  struct Thread: Equatable {
+    let last: Bool
+    /// The thread dot's centre from the top of the cell.
+    let branchY: CGFloat
+  }
+
   let role: TreeGuide
   /// Oddech nad nagłówkiem: o tyle niżej stoi strzałka.
   let headerTop: CGFloat
@@ -356,6 +442,9 @@ struct ProjectTreeGuide: View {
   var actionsInset: CGFloat?
   /// The active project (`ProjectTreeRowLayout.active`): a brighter line.
   var active = false
+  var thread: Thread?
+  /// From the row's text block to the bottom of its cell, where a project's last row ends its guide.
+  var endBottom: CGFloat = SessionListMetrics.agentEdge
   @Environment(\.displayScale) private var displayScale
   /// Od środka celu strzałki do dolnej krawędzi tuszu glifu (`caption`, półgruba, w dół — kreskę ma tylko projekt
   /// rozwinięty). Rośnie z pismem jak sam glif. Zmierzone na zrzucie iPada: kreska 4,0 pt pod glifem.
@@ -369,9 +458,14 @@ struct ProjectTreeGuide: View {
     self.headerTop = headerTop
   }
 
-  init(layout: ProjectTreeRowLayout, actionsInset: CGFloat? = nil) {
+  init(
+    layout: ProjectTreeRowLayout, actionsInset: CGFloat? = nil, thread: Thread? = nil,
+    endBottom: CGFloat = SessionListMetrics.agentEdge
+  ) {
     self.init(role: layout.guide, headerTop: layout.gapAbove)
     self.actionsInset = actionsInset
+    self.thread = thread
+    self.endBottom = endBottom
     active = layout.active
   }
 
@@ -379,6 +473,11 @@ struct ProjectTreeGuide: View {
     if let span {
       TreeGuideLine(shape: TreeGuideShape(
         axis: ProjectTreeHeaderRow.chevronTarget / 2, scale: displayScale, top: span.top, bottom: span.bottom),
+        connector: thread.map {
+          TreeConnectorShape(
+            axis: CoordinatorRowMetrics.connectorAxis, branchY: $0.branchY,
+            branchLength: CoordinatorRowMetrics.branchLength, last: $0.last, scale: displayScale)
+        },
         actionsInset: actionsInset ?? 0, active: active)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -399,7 +498,7 @@ struct ProjectTreeGuide: View {
     case .start:
       (headerTop + ProjectTreeHeaderRow.chevronTarget / 2 + chevronDownHalf + Self.chevronGap, 0)
     case .middle: (0, 0)
-    case .end: (0, SessionListMetrics.agentEdge)
+    case .end: (0, endBottom)
     }
   }
 }

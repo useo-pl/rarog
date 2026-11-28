@@ -33,6 +33,11 @@ export interface InboxConfig {
   readonly debounceMs?: number;
   /** Duration in ms of every card read of a session, also one that changed nothing; not measured without it. */
   readonly timing?: (sessionId: string, ms: number) => void;
+  /**
+   * The commit the coordinator's checks passed on, from the thread file of the session; `undefined` = not a thread,
+   * or not checked. A result card carries a Merge only with it. Without this function no card carries a Merge.
+   */
+  readonly checkedOf?: (sessionId: string) => string | undefined;
 }
 
 /** The card a device acts on: the turn and the version it saw. */
@@ -94,12 +99,16 @@ interface Found {
   readonly confirmed: boolean;
 }
 
-/** What a session summary says that its card depends on, besides the conversation file. */
-function lookOf(session: SessionSummary): string {
+/**
+ * What a session summary says that its card depends on, besides the conversation file: also the role in its
+ * project's coordination and the checked commit of a thread, which change while the session state stays.
+ */
+function lookOf(session: SessionSummary, checked: string | undefined): string {
   return JSON.stringify([
     session.state, session.stateSince, session.herdrDialog ?? null, session.herdrDialogReason ?? null,
     session.waitingFor ?? null,
     session.engine ?? null, session.outOfScope ?? false,
+    session.coordination ?? null, checked ?? null,
   ]);
 }
 
@@ -109,6 +118,7 @@ export class Inbox {
   readonly #log: (line: string) => void;
   readonly #debounceMs: number;
   readonly #timing: ((sessionId: string, ms: number) => void) | undefined;
+  readonly #checkedOf: (sessionId: string) => string | undefined;
   readonly #store: RemovalStore;
   readonly #cards = new Map<string, InboxCard>();
   readonly #turns = new Map<string, Turns>();
@@ -135,6 +145,7 @@ export class Inbox {
     this.#log = config.log;
     this.#debounceMs = config.debounceMs ?? INBOX_DEBOUNCE_MS;
     this.#timing = config.timing;
+    this.#checkedOf = config.checkedOf ?? (() => undefined);
     this.#store = new RemovalStore({
       dataDir: config.dataDir,
       isOpen: (sessionId) => {
@@ -335,7 +346,7 @@ export class Inbox {
 
   #observe(session: SessionSummary): void {
     this.#states.set(session.id, session.state);
-    const look = lookOf(session);
+    const look = lookOf(session, this.#checked(session.id));
     if (this.#looks.get(session.id) === look) return;
     this.#looks.set(session.id, look);
     this.#schedule(session.id);
@@ -470,7 +481,7 @@ export class Inbox {
     }
     this.#turns.set(sessionId, turns);
     const requestOf: RequestOf = (dialog, waitingFor) => this.#dialogs.request(sessionId, dialog, waitingFor);
-    const card = composeCard(session, working ? turns.ended : turns.shown, requestOf);
+    const card = composeCard(session, working ? turns.ended : turns.shown, requestOf, this.#checked(sessionId));
     if (card === null) {
       this.#cards.delete(sessionId);
       return false;
@@ -486,6 +497,17 @@ export class Inbox {
     try {
       return this.#port.companionTarget(sessionId)?.agentSessionId;
     } catch {
+      return undefined;
+    }
+  }
+
+  /** {@link InboxConfig.checkedOf}; a failure of it gives a card without Merge, not a lost event or card read. */
+  #checked(sessionId: string): string | undefined {
+    try {
+      return this.#checkedOf(sessionId);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      this.#log(`inbox: checked commit read failed for session ${sessionId} (${reason})`);
       return undefined;
     }
   }

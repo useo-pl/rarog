@@ -4,7 +4,8 @@ With `RAROG_DIALOG_LAYER2=1` (`docs/server-config.md`) a Claude Code dialog that
 `dialog` (a picker, a model confirmation, a slash command view) gets a card with the literal choices of its block,
 where the card would otherwise have no buttons. With `0` (default) nothing on this page runs and no line on this page
 reaches the audit log. Reading the block and the rule that turns it into choices: `docs/dialogs.md`, "Dialog block"
-and "Block card without digits".
+and "Block card without digits". A dialog left without buttons can get the live dialog card next to its card, the
+dialog region as the terminal draws it; a layer 2 card ends it: `docs/dialogs.md`, "Live dialog card".
 
 ## When the card appears
 

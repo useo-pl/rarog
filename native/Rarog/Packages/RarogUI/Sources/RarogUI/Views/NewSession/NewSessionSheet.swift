@@ -6,7 +6,8 @@ import SwiftUI
 /// The "New Session" sheet: Project (name, path, context
 /// line and Change; one row of recent project pills with More…; the browser on the project's parent with an explicit
 /// Choose) → Start (mode switch, model and effort menus, the sentence about the chosen mode — for auto a warning from
-/// the first frame; below them the ultracode switch, when on with the cost sentence; folded to the summary
+/// the first frame; below them the ultracode switch, when on with the cost sentence, and for a project without a
+/// coordinator the Coordinator switch, when on with its sentence; folded to the summary
 /// while the browser is open) → Conversations of the chosen directory ("Open" above "Resumable") → a one-line
 /// footer: the summary and Launch; while the browser is open the footer holds the hint, Cancel and "Choose <name>"
 /// instead (``NewSessionChooseBar``), so the choice is on screen however long the list. No prompt field: the first
@@ -197,12 +198,13 @@ struct NewSessionSheet: View {
   @ViewBuilder
   private var launchSummary: some View {
     let cwd = browser.canLaunch ? browser.chosen ?? "" : ""
-    let summary = settings.launchSummary(cwd: cwd)
+    let form = NewSessionCoordinator.launching(settings, state: store.state, cwd: cwd)
+    let summary = form.launchSummary(cwd: cwd)
     if !summary.isEmpty {
-      let dir = PathField.basename(cwd)
+      let prefix = form.launchPrefix(cwd: cwd)
       let mode = UICopy.startModeShort(settings.mode)
-      let rest = summary.dropFirst("\(dir) · \(mode)".count)
-      (Text("\(dir) · ")
+      let rest = summary.dropFirst("\(prefix) · \(mode)".count)
+      (Text("\(prefix) · ")
         + Text(mode).foregroundStyle(Color(uiColor: settings.mode == .auto ? Palette.wait : Palette.muted))
         + Text(String(rest)))
         .appFont(.footnote)
@@ -282,7 +284,7 @@ struct NewSessionSheet: View {
     launching = true
     cwdError = nil
     formError = nil
-    let chosen = settings
+    let chosen = NewSessionCoordinator.launching(settings, state: store.state, cwd: cwd)
     let outcome = await store.launchSession(chosen.body(cwd: cwd))
     launching = false
     if case .created = outcome { navigation.rememberNewSessionDefaults(chosen.defaults) }

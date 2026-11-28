@@ -8,8 +8,9 @@ import SwiftUI
 // transcript, built by the same model functions (`TranscriptRows.permissionCard`, `HerdrDialogCards.make`) and sent
 // by the same store actions. The rules of a decision live on the card models (`permits`, `primaryDecision`, `canDeny`,
 // the full-input window, the two taps of a recognized dialog); this host keeps what the session screen keeps for its
-// cards (the sentence under a card, the full-input marks, the dialog card's arming) and holds the card in place
-// before the request leaves. Owner: Inbox.
+// cards (the sentence under a card, the full-input marks, the dialog card's arming, the live dialog card's sentence)
+// and holds the card in place before the request leaves. It also keeps the armed Merge of a ready thread's card
+// (`Model/InboxMerge`): the first tap arms it, a second within the window sends the Merge prompt. Owner: Inbox.
 
 @MainActor
 @Observable
@@ -22,6 +23,11 @@ final class InboxDecisionHost {
   private var fullInputRead = FullInputMarks()
   /// The pane dialog cards' local state, by session.
   private var dialogs: [String: DialogCardUI] = [:]
+  /// The armed Merge of a ready thread's card, one at a time like the armed close of a tab.
+  private var mergeArm: InboxMergeArm?
+  /// The sentence under a live dialog card after a key that did not go through, by session, bound to the occurrence
+  /// the key was aimed at: another occurrence of the same session starts without it.
+  private var liveNotes: [String: LiveDialogNote] = [:]
   @ObservationIgnored private let announcer: Announcer
 
   init(announcer: Announcer = .shared) {
@@ -37,11 +43,18 @@ final class InboxDecisionHost {
     ui.errors = errors
     ui.notes = notes
     ui.fullInputRead = fullInputRead
+    ui.liveDialogNote = liveNote(request.sessionId, state: state)
     return TranscriptRows.permissionCard(
-      request, view: view, session: session, ui: ui, locked: TranscriptRows.lockedReason(state: state, session: session))
+      request, view: view, session: session, ui: ui,
+      locked: TranscriptRows.lockedReason(state: state, session: session), state: state)
   }
 
   func decide(_ card: PermissionCardModel, _ decision: PermissionDecision, store: RarogStore) {
+    // A card showing the live dialog card denies with Esc to the dialog, never through the permission route.
+    if let live = card.live {
+      if decision == .deny { pressLiveKey(live, .escape, store: store) }
+      return
+    }
     guard card.phase == .idle, card.lockedReason == nil else { return }
     // As on the session screen: the app never releases a card to the terminal, and Deny only where the card shows it.
     if decision == .release || (decision == .deny && !card.canDeny) { return }
@@ -100,11 +113,17 @@ final class InboxDecisionHost {
     let settled = HerdrDialogCards.settle(dialogs[sessionId], state: state, sessionId: sessionId)
     return HerdrDialogCards.make(
       state: state, sessionId: sessionId, ui: settled,
-      locked: TranscriptRows.lockedReason(state: state, session: session), now: now)
+      locked: TranscriptRows.lockedReason(state: state, session: session), liveNote: liveNote(sessionId, state: state),
+      now: now)
   }
 
   /// Approving a recognized dialog takes two taps within the arming window, as on the session screen.
   func decideDialog(_ card: HerdrDialogCardModel, _ decision: PermissionDecision, store: RarogStore) {
+    // The live dialog card in place of this card: Deny is Esc to the dialog, and nothing else leaves from here.
+    if let live = card.live {
+      if decision == .deny { pressLiveKey(live, .escape, store: store) }
+      return
+    }
     guard card.phase == .idle, card.lockedReason == nil else { return }
     var local = dialogs[card.sessionId].flatMap { $0.identity == card.identity ? $0 : nil }
       ?? DialogCardUI(identity: card.identity)
@@ -140,6 +159,82 @@ final class InboxDecisionHost {
         announcer.say(result.text, priority: result.isError ? .urgent : .normal)
       }
     }
+  }
+
+  // MARK: - Merge of a ready thread
+
+  /// The label of the card's Merge: "Sure?" while its first tap keeps it armed.
+  func mergeLabel(_ sessionId: String, state: AppState) -> String {
+    InboxMerge.isArmed(mergeArm, state: state, sessionId: sessionId, now: Date())
+      ? UICopy.confirmQuestion : UICopy.coordinationMerge
+  }
+
+  /// A Merge tap on the card of thread `sessionId`: the first arms it for the window and sends nothing, a second
+  /// within the window holds the card in place and sends the Merge prompt to the coordinator the card names.
+  func merge(_ sessionId: String, store: RarogStore) async -> MergeTapResult {
+    switch InboxMerge.tap(state: store.state, sessionId: sessionId, arm: mergeArm, now: Date()) {
+    case let .armed(arm):
+      mergeArm = arm
+      announcer.say(UICopy.dialogConfirmSpoken)
+      Task {
+        try? await Task.sleep(for: .seconds(InboxMerge.window))
+        // The arming ends: the button stops asking "Sure?".
+        if mergeArm == arm { mergeArm = nil }
+      }
+      return .nothing
+    case let .send(request):
+      mergeArm = nil
+      store.holdInboxCard(sessionId)
+      let outcome = await store.merge(request)
+      if let line = MergeCards.line(
+        outcome, coordinator: store.state.sessions[request.coordinatorId],
+        coordinatorStale: store.state.sessionStale(request.coordinatorId))
+      {
+        return .line(line)
+      }
+      if case .accepted = outcome { return .sent }
+      return .nothing
+    case let .line(line):
+      mergeArm = nil
+      return .line(line)
+    case .nothing:
+      mergeArm = nil
+      return .nothing
+    }
+  }
+
+  // MARK: - Live dialog card
+
+  /// The sentence under the session's live card; none once the card is gone or shows another occurrence.
+  private func liveNote(_ sessionId: String, state: AppState) -> LiveDialogNote? {
+    LiveDialogCards.kept(liveNotes[sessionId], state: state, sessionId: sessionId)
+  }
+
+  /// One key on the live card, as on the session screen; Enter and Esc hold the card in place before the request. The
+  /// answer of a key whose occurrence the session no longer shows is dropped, sentence and speech alike.
+  func pressLiveKey(_ card: LiveDialogCardModel, _ key: DialogLiveKey, store: RarogStore) {
+    guard card.enabled(key) else { return }
+    liveNotes[card.sessionId] = nil
+    if key == .enter || key == .escape { store.holdInboxCard(card.sessionId) }
+    Task {
+      let outcome = await store.pressDialogKey(key, sessionId: card.sessionId, card: card.live)
+      guard !LiveDialogCards.isLate(card.live.id, state: store.state, sessionId: card.sessionId) else { return }
+      let note = LiveDialogCards.note(outcome)
+      liveNotes[card.sessionId] = note.map { LiveDialogNote(id: card.live.id, text: $0) }
+      if let note {
+        announcer.say(note, priority: .urgent)
+      } else if outcome == .uncertain {
+        announcer.say(UICopy.liveDialogUncertain, priority: .urgent)
+      }
+    }
+  }
+
+  /// The full operation from the session transcript, in the read-only window of a long request.
+  func openLiveOperation(_ card: LiveDialogCardModel, navigation: RarogNavigation) {
+    guard let operation = card.operation else { return }
+    navigation.openSheet(.consentInput(ConsentInputRequest(
+      toolName: card.title, text: operation,
+      kind: UICopy.liveDialogOperationTitle, note: UICopy.liveDialogOperationNote)))
   }
 }
 #endif

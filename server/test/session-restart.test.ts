@@ -486,6 +486,22 @@ describe('manager: cliUpdate i restart sesji', () => {
       expect(built.supervisor.launches).toEqual([]);
     }
 
+    it.each([
+      ['restart', 'codex', 'restart.codex'], ['restart', 'agy', 'restart.agy'],
+      ['close', 'codex', 'session.codex-close'], ['close', 'agy', 'session.agy-close'],
+      ['diff', 'codex', 'session.codex-git'], ['diff', 'agy', 'session.agy-git'],
+    ] as const)('%s of a %s card is refused with a sentence naming its engine', async (action, engine, code) => {
+      const built = await build({ agent: makeAgent({ engine }) });
+      const run = {
+        restart: () => built.manager.restart(built.id),
+        close: () => built.manager.close(built.id, { closePanel: true }),
+        diff: () => built.manager.diff(built.id),
+      }[action];
+      const error: unknown = await run().then(() => undefined, (thrown: unknown) => thrown);
+      expect((error as { sentence?: { ref?: { code?: string } } }).sentence?.ref?.code).toBe(code);
+      expect(built.driver.exits).toBe(0);
+    });
+
     it('brak aktualizacji → 409, zero /exit', async () => {
       await expectRefusal(await build({ world: makeWorld('2.1.283', '2.1.283') }),
         RESTART_NO_UPDATE_MESSAGE.text);

@@ -35,6 +35,14 @@ protocol VoiceAgentBackend: AnyObject {
   /// The session as the app's list has it, for the project and name the voice Live Activity shows; `nil` = the app
   /// does not have it.
   func sessionSummary(_ sessionId: String) -> SessionSummary?
+  /// Fetches both keys ahead of a start (`RarogStore.prefetchCompanionKeys(forStart:)`): `false` while the agent's
+  /// button stands and works, `true` at a tap before the start's own preparation. Call it only where a start could
+  /// follow: the store checks the login, the scene and its own budget, not the button.
+  func prefetchCompanionKeys(forStart: Bool)
+}
+
+extension VoiceAgentBackend {
+  func prefetchCompanionKeys(forStart: Bool) {}
 }
 
 extension RarogStore: VoiceAgentBackend {
@@ -91,6 +99,18 @@ final class VoiceAgentKeys: RealtimeEphemeralKeyProvider, SonioxSpeechKeyProvide
     // A late result of another login, a cancel, the compatibility gate: the conversation does not start.
     case .refused, .loggedOut, .cancelled, .unavailable: throw .unavailable
     }
+  }
+}
+
+/// When the session screen fetches the keys ahead: on the render where its agent button turns enabled (it stands and
+/// dictation does not dim it), once per such turn, so the renders after it ask nothing.
+struct VoiceAgentKeyPrefetch {
+  private var enabled = false
+
+  /// The button's entry on this render; `true` = fetch the keys ahead now.
+  mutating func render(_ entry: VoiceAgentEntry) -> Bool {
+    defer { enabled = entry == .enabled }
+    return entry == .enabled && !enabled
   }
 }
 
@@ -188,7 +208,7 @@ final class VoiceAgentSession {
     content.tools = content.tools.map { [weak self] tool in
       RealtimeToolSpec(
         name: tool.name, schema: tool.schema, tally: tool.tally,
-        action: { arguments in Self.guarded(tool.action(arguments), session: self) })
+        action: { arguments in Self.guarded(tool.action(arguments), session: self) }, marksShow: tool.marksShow)
     }
     conversation = RealtimeConversation(
       dependencies: built,
@@ -219,7 +239,8 @@ final class VoiceAgentSession {
 
   /// The conversation runs past its readiness gate: the audio engine runs and OpenAI took the session, so the
   /// microphone's audio goes out. While it connects (keys, socket, engine start) it is active but not ready. The gate
-  /// opening moves the phase on from connecting, so every change of this value comes with a phase change.
+  /// opening announces the phase again even when it stays listening, so every change of this value reaches
+  /// `phaseChanged`.
   var isReady: Bool { isActive && conversation.audioRunning }
 
   /// The login of the start is still the app's login (no logout, unpairing or other server since).
@@ -311,12 +332,6 @@ final class VoiceAgentSession {
     conversation.promptLeftField()
   }
 
-  /// The host stops the app's reading in progress (the person edits or sends the text by hand): it ends as speech
-  /// over it ends it, with no result for the model. No reading: nothing.
-  func stopReading() {
-    conversation.stopReading()
-  }
-
   /// A timer on the conversation's clock (the screen fades the prompt highlight with it; tests advance it).
   func after(_ seconds: TimeInterval, _ work: @escaping @MainActor () -> Void) -> VoiceTimer {
     scheduler.schedule(after: seconds, work)
@@ -389,7 +404,7 @@ final class VoiceAgentSession {
         guard let session, session.loginUnchanged else { return refusals.unreachable }
         return await send(version)
       }
-    case .answer, .work, .workAtTurn, .workAndRead:
+    case .answer, .work, .workAtTurn:
       return action
     }
   }

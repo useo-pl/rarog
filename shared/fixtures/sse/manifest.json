@@ -160,6 +160,7 @@
     ]
   },
   "inbox-head.max.json": { "expect": "ok" },
+  "inbox-head.merge.json": { "expect": "ok" },
   "inbox-head.result.json": { "expect": "ok" },
   "inbox-head.empty-version.json": {
     "expect": "ignored",
@@ -190,6 +191,7 @@
     ]
   },
   "inbox-heads.max.json": { "expect": "ok" },
+  "inbox-heads.merge.json": { "expect": "ok" },
   "inbox-heads.empty.json": { "expect": "ok" },
   "inbox-heads.unknown-dialog.json": {
     "expect": "degraded",
@@ -581,6 +583,7 @@
       { "path": "/session/ultracode", "remove": true }
     ]
   },
+  "session-changed.agy.json": { "expect": "ok" },
   "session-changed.artifact-without-url.json": {
     "expect": "ignored",
     "base": "session-changed.max.json",
@@ -597,6 +600,7 @@
   },
   "session-changed.cli-dialog.json": { "expect": "ok" },
   "session-changed.codex.json": { "expect": "ok" },
+  "session-changed.coordinator.json": { "expect": "ok" },
   "session-changed.false-artifact-gone.json": {
     "expect": "ignored",
     "base": "session-changed.max.json",
@@ -606,6 +610,27 @@
   },
   "session-changed.idle.json": { "expect": "ok" },
   "session-changed.label-ref.json": { "expect": "ok" },
+  "session-changed.live-dialog.json": { "expect": "ok" },
+  "session-changed.live-dialog-extra-key.json": {
+    "expect": "ok",
+    "base": "session-changed.live-dialog.json",
+    "patch": [
+      { "path": "/session/herdrDialogLive/tabs", "value": ["Flavour", "Topping"] }
+    ],
+    "strip": ["/session/herdrDialogLive/tabs"]
+  },
+  "session-changed.live-dialog-no-cursor.json": { "expect": "ok" },
+  "session-changed.live-dialog-unknown-key.json": {
+    "expect": "degraded",
+    "base": "session-changed.live-dialog.json",
+    "patch": [
+      { "path": "/session/herdrDialogLive/keys/1", "value": "tab" }
+    ],
+    "result": [
+      { "path": "/session/herdrDialogLive", "remove": true }
+    ],
+    "degrades": ["herdrDialogLive"]
+  },
   "session-changed.marked-unseen.json": { "expect": "ok" },
   "session-changed.marked-unseen-false.json": {
     "expect": "ignored",
@@ -737,7 +762,16 @@
   },
   "session-changed.prompt-blocked.json": { "expect": "ok" },
   "session-changed.question.json": { "expect": "ok" },
+  "session-changed.owner-turn.json": { "expect": "ok" },
+  "session-changed.owner-turn-false.json": {
+    "expect": "ignored",
+    "base": "session-changed.owner-turn.json",
+    "patch": [
+      { "path": "/session/ownerTurn", "value": false }
+    ]
+  },
   "session-changed.seen-by-voice-agent.json": { "expect": "ok" },
+  "session-changed.thread-ready.json": { "expect": "ok" },
   "session-changed.tool.json": { "expect": "ok" },
   "session-changed.trust-dialog.json": { "expect": "ok" },
   "session-changed.unknown-activity-kind.json": {
@@ -761,6 +795,47 @@
       { "path": "/session/cliDialog", "remove": true }
     ],
     "degrades": ["cliDialog"]
+  },
+  "session-changed.unknown-coordination-role.json": {
+    "expect": "degraded",
+    "base": "session-changed.coordinator.json",
+    "patch": [
+      { "path": "/session/coordination/role", "value": "reviewer" }
+    ],
+    "result": [
+      { "path": "/session/coordination", "remove": true }
+    ],
+    "degrades": ["coordination"]
+  },
+  "session-changed.unknown-merge-outcome.json": {
+    "expect": "degraded",
+    "base": "session-changed.thread-ready.json",
+    "patch": [
+      { "path": "/session/coordination/merge/outcome", "value": "conflict" }
+    ],
+    "result": [
+      { "path": "/session/coordination", "remove": true }
+    ],
+    "degrades": ["coordination"]
+  },
+  "session-changed.unknown-merge-state.json": {
+    "expect": "degraded",
+    "base": "session-changed.thread-ready.json",
+    "patch": [
+      { "path": "/session/coordination/merge/state", "value": "parked" }
+    ],
+    "result": [
+      { "path": "/session/coordination", "remove": true }
+    ],
+    "degrades": ["coordination"]
+  },
+  "session-changed.unknown-merge-state-string-files.json": {
+    "expect": "ignored",
+    "base": "session-changed.thread-ready.json",
+    "patch": [
+      { "path": "/session/coordination/merge/state", "value": "parked" },
+      { "path": "/session/coordination/merge/files", "value": "6" }
+    ]
   },
   "session-changed.unknown-context-source.json": {
     "expect": "degraded",
@@ -850,6 +925,7 @@
     ],
     "degrades": ["backgroundTasks.kind"]
   },
+  "sessions-snapshot.coordination.json": { "expect": "ok" },
   "sessions-snapshot.demo.json": { "expect": "ok" },
   "sessions-snapshot.extra-key.json": {
     "expect": "ok",
@@ -863,6 +939,7 @@
   },
   "sessions-snapshot.max.json": { "expect": "ok" },
   "sessions-snapshot.label-ref.json": { "expect": "ok" },
+  "sessions-snapshot.live-dialog.json": { "expect": "ok" },
   "sessions-snapshot.marked-unseen.json": { "expect": "ok" },
   "sessions-snapshot.min.json": { "expect": "ok" },
   "sessions-snapshot.null-state.json": {
@@ -873,6 +950,7 @@
     ]
   },
   "sessions-snapshot.prompt-blocked.json": { "expect": "ok" },
+  "sessions-snapshot.owner-turn.json": { "expect": "ok" },
   "sessions-snapshot.seen-by-voice-agent.json": { "expect": "ok" },
   "sessions-snapshot.unknown-context-kind.json": {
     "expect": "degraded",

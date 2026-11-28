@@ -1021,16 +1021,20 @@ struct VoiceRecorderTests {
 /// Pole wiadomości jak `ComposerView`: każda zmiana z kodu (także zapis dyktowania) idzie przez
 /// `onReplace`, klawiatura przez `onEdit` — tak samo jak `textViewDidChange` i setter `text`.
 @MainActor
-private final class FakeField: VoiceTextTarget {
+final class FakeField: VoiceTextTarget {
   private(set) var text: String
   var isComposing = false
+  var dictationCaret: Int?
   var onReplace: (() -> Void)?
+  /// The region of the last dictation write.
+  private(set) var region: VoiceRegion?
 
   init(_ text: String) {
     self.text = text
   }
 
-  func writeDictation(_ value: String) {
+  func writeDictation(_ value: String, region: VoiceRegion) {
+    self.region = region
     replace(value)
   }
 
@@ -1106,9 +1110,10 @@ struct VoiceFieldTests {
   func editing() {
     var field = VoiceFieldText(field: "Notatka")
     #expect(field.value(.empty) == "Notatka", "bez podyktowanego tekstu bez spacji na końcu")
-    let first = field.value(VoiceBuffers(committed: "Dyktuję", provisional: " z"))
+    let buffers = VoiceBuffers(committed: "Dyktuję", provisional: " z")
+    let first = field.value(buffers)
     #expect(first == "Notatka Dyktuję z")
-    field.wrote(first)
+    field.wrote(buffers)
     let own = field.edited(field: first)
     #expect(!own, "nasze własne wpisanie to nie edycja")
     let typed = field.edited(field: "Notatka Dyktuję, poprawione")

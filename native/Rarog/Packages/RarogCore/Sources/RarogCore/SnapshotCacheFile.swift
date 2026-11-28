@@ -97,6 +97,9 @@ enum SnapshotCacheFile {
     copy.herdrDialogReason = nil
     copy.herdrDialogScreen = nil
     copy.cliDialog = nil
+    // The live dialog card carries the dialog region and the operation as text, and names an occurrence that is
+    // gone by the next start.
+    copy.herdrDialogLive = nil
     copy.activity = nil
     copy.stateDetail = nil
     // Kod zdania szczegółu niesie jego argumenty (np. chwilę limitu) — znika razem z tekstem.

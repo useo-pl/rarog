@@ -35,6 +35,7 @@ extension UICopy {
 
   static func shortcutSheetLabel(_ item: ShortcutSheetContent.Item, language: CopyLanguage = .current) -> String {
     switch item {
+    case .search: L("shortcuts.search", language: language)
     case .newSession: L("shortcuts.newSession", language: language)
     case .newTerminal: L("terminal.newTerminal", language: language)
     case .previousProject: L("shortcuts.previousProject", language: language)

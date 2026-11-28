@@ -64,6 +64,11 @@ export function parseCodexStatusEnabled(raw: string | undefined): boolean {
   return !(raw === '0' || raw === 'false');
 }
 
+/** Flag of the agy row; no value = ON, for the same reason as {@link parseCodexStatusEnabled}. `0` hides agy rows. */
+export function parseAgyStatusEnabled(raw: string | undefined): boolean {
+  return parseCodexStatusEnabled(raw);
+}
+
 /** Preferencja wykrycia dialogu z rejestru CLI; brak wartości = WŁĄCZONE. */
 export function parseCliWaiting(raw: string | undefined): boolean {
   if (raw === undefined || raw.trim() === '') return true;

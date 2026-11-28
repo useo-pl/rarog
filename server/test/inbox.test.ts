@@ -8,11 +8,15 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { SessionCoordination, SessionState, SessionSummary } from '@rarog/shared';
 import { startInbox } from '../src/bootstrap/inbox.ts';
+import { threadCoordination } from '../src/coordination/state.ts';
 import type { DriverEvent } from '../src/drivers/types.ts';
 import type { HerdrAgent } from '../src/herdr/types.ts';
-import { INBOX_FILENAME } from '../src/inbox/index.ts';
-import type { Inbox, InboxCard } from '../src/inbox/index.ts';
+import {
+  INBOX_FILENAME, Inbox, InboxHeads, composeCard, createSegmentReader, removalKeyOf,
+} from '../src/inbox/index.ts';
+import type { InboxCard, InboxPort } from '../src/inbox/index.ts';
 import { createManager } from '../src/sessions/manager.ts';
 import type { Manager } from '../src/sessions/manager.ts';
 import { ENGINE_SESSION, FakeSupervisor, PROJECT, flush, makeAgent, makeDeps } from './helpers/manager-herdr-atrapy.ts';
@@ -60,6 +64,17 @@ interface Rig {
   nextRead(): Promise<void>;
   /** Stops this server: the Inbox, the manager and the supervisor. */
   stop(): Promise<void>;
+  /**
+   * Sets what the coordination modules say of the session (its role in the summary, the commit the coordinator's
+   * checks passed on) and announces the changed summary, as the server does when a thread file changes.
+   */
+  coordinate(next: Thread): void;
+}
+
+/** What the coordination modules say of a session: its role in the summary and the commit its checks passed on. */
+interface Thread {
+  readonly coordination?: SessionCoordination;
+  readonly checked?: string;
 }
 
 async function waitFor(test: () => boolean, label: string): Promise<void> {
@@ -70,7 +85,11 @@ async function waitFor(test: () => boolean, label: string): Promise<void> {
   }
 }
 
-async function build(agent: HerdrAgent = makeAgent()): Promise<Rig> {
+/**
+ * @param coordinated a server with the coordination modules: the summaries carry the session's role and the tracker
+ * gets the checked commit, both from {@link Rig.coordinate}; without it the Inbox starts as the server starts it
+ */
+async function build(agent: HerdrAgent = makeAgent(), coordinated = false): Promise<Rig> {
   const supervisor = new FakeSupervisor();
   const manager = await createManager({
     demo: false, dataDir, projects: [{ path: PROJECT, name: 'atlas' }], projectRoots: [], gitStatus: null,
@@ -78,11 +97,36 @@ async function build(agent: HerdrAgent = makeAgent()): Promise<Rig> {
     herdrDeps: makeDeps(), herdrRoots: [PROJECT], herdrSend: true,
   });
   let reads = 0;
-  const inbox = startInbox({
-    manager, ready: manager.ready, dataDir, promptBlock: true, log: () => undefined,
-    locate: (_cwd, conversation) => Promise.resolve(files.get(conversation) ?? null),
-    debounceMs: 5, timing: () => { reads += 1; },
-  });
+  let thread: Thread = {};
+  const locate = (_cwd: string, conversation: string): Promise<string | null> =>
+    Promise.resolve(files.get(conversation) ?? null);
+  const withRole = (session: SessionSummary): SessionSummary =>
+    (thread.coordination === undefined ? session : { ...session, coordination: thread.coordination });
+  const port: InboxPort = {
+    get: (id) => { const session = manager.get(id); return session === undefined ? undefined : withRole(session); },
+    list: () => manager.list().map(withRole),
+    companionTarget: (id) => manager.companionTarget(id),
+    markSeen: (id) => { manager.markSeen(id); },
+    markUnseen: (id) => { manager.markUnseen(id); },
+  };
+  let inbox: Inbox;
+  if (coordinated) {
+    inbox = new Inbox({
+      dataDir, log: () => undefined, debounceMs: 5, timing: () => { reads += 1; },
+      readSegments: createSegmentReader({ locate, promptBlock: true, limit: 1000, maxBytes: 8 * 1024 * 1024 }),
+      checkedOf: () => thread.checked,
+    }, port);
+    manager.onEvent((scope, _seq, event) => {
+      inbox.noteEvent(scope, event.type === 'session-changed' ? { ...event, session: withRole(event.session) } : event);
+    });
+    manager.onConversationChange((sessionId) => { inbox.noteConversation(sessionId); });
+    void manager.ready.then(() => { inbox.refreshAll(); });
+  } else {
+    inbox = startInbox({
+      manager, ready: manager.ready, dataDir, promptBlock: true, log: () => undefined, locate,
+      debounceMs: 5, timing: () => { reads += 1; },
+    });
+  }
   let stopped = false;
   const stop = async (): Promise<void> => {
     if (stopped) return;
@@ -112,6 +156,11 @@ async function build(agent: HerdrAgent = makeAgent()): Promise<Rig> {
       const from = reads;
       await waitFor(() => reads > from, 'a card read');
       await new Promise((resolve) => setTimeout(resolve, 30));
+    },
+    coordinate(next) {
+      thread = next;
+      const session = port.get(id);
+      if (session !== undefined) inbox.noteEvent('global', { type: 'session-changed', session });
     },
   };
 }
@@ -436,5 +485,155 @@ describe('inbox: remove and restore', () => {
 
     await rm(join(dataDir, `${INBOX_FILENAME}.tmp`), { recursive: true });
     expect(await rig.inbox.remove(rig.id, ref)).toEqual({ kind: 'done', changed: true });
+  });
+});
+
+describe('inbox: the Merge of a thread that is ready to merge', () => {
+  const CHECKED = '4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b';
+  const NEWER = '9c1f0e2d3b4a5968778695a4b3c2d1e0f9a8b7c6';
+  const SINCE = '2026-11-20T10:00:00.000Z';
+  type MergeState = NonNullable<Extract<SessionCoordination, { role: 'thread' }>['merge']>['state'];
+  const thread = (merge?: MergeState, coordinatorId: string | null = 'herdr-w1-p1'): SessionCoordination => ({
+    role: 'thread', name: 'Fix checkout',
+    ...(coordinatorId === null ? {} : { coordinatorId }),
+    ...(merge === undefined ? {} : { merge: { state: merge, commits: 3, files: 6, since: SINCE } }),
+  });
+  const summary: SessionSummary = {
+    id: 'herdr-w9-p72', cwd: PROJECT, title: 'atlas', state: 'waiting-input', stateSince: SINCE,
+    createdAt: SINCE, lastActivityAt: SINCE,
+  };
+  const shown = { turnId: 'turn-1', version: 'turn-1-v1', text: 'Checks passed.', truncated: false, at: SINCE };
+
+  it.each([
+    ['a thread that is ready, with a live coordinator and a checked commit', true, {}, CHECKED],
+    ['a thread that is merging', false, { coordination: thread('merging') }, CHECKED],
+    ['a thread that is merged', false, { coordination: thread('merged') }, CHECKED],
+    ['a thread without a merge state', false, { coordination: thread() }, CHECKED],
+    ['a ready thread without a live coordinator', false, { coordination: thread('ready', null) }, CHECKED],
+    ['a ready thread without a checked commit', false, {}, undefined],
+    ['a ready thread whose checked commit is not a full SHA', false, {}, CHECKED.slice(0, 12)],
+    ['a ready thread whose card is a decision', false, {
+      state: 'waiting-permission', waitingFor: { kind: 'permission', tool: 'Bash', text: 'ls', subject: 'tool' },
+    }, CHECKED],
+    ['an ordinary session', false, { coordination: undefined }, CHECKED],
+  ] as const)('%s: Merge on the card %s', (_name, withMerge, patch, checked) => {
+    const session = { ...summary, coordination: thread('ready'), ...patch } as SessionSummary;
+    const card = composeCard(session, shown, undefined, checked);
+    const merge = { name: 'Fix checkout', coordinatorId: 'herdr-w1-p1', checked };
+    expect(card?.merge).toEqual(withMerge ? merge : undefined);
+  });
+
+  it('the card carries the Merge exactly where the thread state rule gives ready', () => {
+    const states: readonly SessionState[] = [
+      'starting', 'running', 'waiting-input', 'waiting-permission', 'waiting-question', 'limit-reached', 'error',
+      'interrupted', 'done', 'resumable',
+    ];
+    const withMerge: SessionState[] = [];
+    for (const state of states) {
+      const coordination = threadCoordination('Fix checkout', {
+        file: { checked: CHECKED },
+        session: { state, backgroundWork: false },
+        git: { head: CHECKED, clean: true, commits: 3, files: 6 },
+        coordinator: { id: 'herdr-w1-p1', state: 'waiting-input' },
+        events: [],
+      }, SINCE);
+      const card = composeCard({ ...summary, state, coordination }, shown, undefined, CHECKED);
+      expect(card?.merge !== undefined, state).toBe(coordination.merge?.state === 'ready');
+      if (card?.merge !== undefined) withMerge.push(state);
+    }
+    expect(withMerge).toEqual(['waiting-input']);
+  });
+
+  it('the Merge changes the version of the card and its removal key; a card without it keeps both', () => {
+    const plain = composeCard({ ...summary, coordination: thread() }, shown, undefined, CHECKED);
+    const ordinary = composeCard(summary, shown);
+    const merge = composeCard({ ...summary, coordination: thread('ready') }, shown, undefined, CHECKED);
+    const newer = composeCard({ ...summary, coordination: thread('ready') }, shown, undefined, NEWER);
+    expect(plain?.version).toBe(ordinary?.version);
+    expect(removalKeyOf(plain!)).toEqual({ turnId: 'turn-1', card: 'result' });
+    expect(merge?.version).not.toBe(plain?.version);
+    expect(newer?.version).not.toBe(merge?.version);
+    expect(removalKeyOf(merge!)).toEqual({ turnId: 'turn-1', card: 'result', checked: CHECKED });
+  });
+
+  async function readyThread(): Promise<{ rig: Rig; plain: InboxCard }> {
+    await writeFile(file, FIRST_TURN);
+    const rig = await build(makeAgent(), true);
+    rig.coordinate({ coordination: thread() });
+    await rig.feed(WORKING, DONE);
+    const plain = await rig.cardWhere((c) => c?.kind === 'result' && c.state === 'waiting-input', 'result card');
+    expect(plain?.merge).toBeUndefined();
+    return { rig, plain: plain! };
+  }
+
+  it('a thread that is ready gives a result card with its Merge; merged gives the card without it', async () => {
+    const { rig, plain } = await readyThread();
+    rig.coordinate({ coordination: thread('ready'), checked: CHECKED });
+    const ready = await rig.cardWhere((c) => c?.merge !== undefined, 'card with Merge');
+    expect(ready).toMatchObject({
+      kind: 'result', turnId: plain.turnId, text: 'answer 1',
+      merge: { name: 'Fix checkout', coordinatorId: 'herdr-w1-p1', checked: CHECKED },
+    });
+
+    rig.coordinate({ coordination: thread('merged'), checked: CHECKED });
+    const merged = await rig.cardWhere((c) => c !== null && c.merge === undefined, 'card without Merge');
+    expect(merged).toMatchObject({ kind: 'result', turnId: plain.turnId, version: plain.version });
+  });
+
+  it('a change of the role alone, the session state unchanged, publishes the head again', async () => {
+    const { rig, plain } = await readyThread();
+    const heads = new InboxHeads(rig.inbox);
+    const merges: (string | undefined)[] = [];
+    heads.onEvent((event) => { if (event.type === 'inbox-head') merges.push(event.head.merge?.checked); });
+    const stateSince = rig.manager.get(rig.id)?.stateSince;
+
+    rig.coordinate({ coordination: thread('ready'), checked: CHECKED });
+    await waitFor(() => merges.includes(CHECKED), 'head with Merge');
+    rig.coordinate({ coordination: thread('merged'), checked: CHECKED });
+    await waitFor(() => merges.length >= 2 && merges.at(-1) === undefined, 'head without Merge');
+    expect(rig.manager.get(rig.id)).toMatchObject({ state: 'waiting-input', stateSince });
+    expect(heads.heads().map((head) => [head.turnId, head.merge])).toEqual([[plain.turnId, undefined]]);
+  });
+
+  it('a report removed before the check comes back as a Merge card with the new checked commit', async () => {
+    const { rig, plain } = await readyThread();
+    expect(await rig.inbox.remove(rig.id, { turnId: plain.turnId, version: plain.version }))
+      .toEqual({ kind: 'done', changed: true });
+    expect(rig.inbox.visibleCards()).toEqual([]);
+
+    rig.coordinate({ coordination: thread('ready'), checked: CHECKED });
+    const ready = await rig.cardWhere((c) => c?.merge !== undefined, 'card with Merge');
+    expect(rig.inbox.removed(rig.id)).toBe(false);
+    expect(rig.inbox.visibleCards().map((c) => c.merge?.checked)).toEqual([CHECKED]);
+    // A request built from the plain card does not remove the Merge card.
+    expect(await rig.inbox.remove(rig.id, { turnId: plain.turnId, version: plain.version })).toEqual({ kind: 'stale' });
+
+    // With the Merge card removed, a newer checked commit of the same turn shows it again.
+    expect(await rig.inbox.remove(rig.id, { turnId: ready!.turnId, version: ready!.version }))
+      .toEqual({ kind: 'done', changed: true });
+    expect(rig.inbox.removed(rig.id)).toBe(true);
+    rig.coordinate({ coordination: thread('ready'), checked: NEWER });
+    await rig.cardWhere((c) => c?.merge?.checked === NEWER, 'card with the newer Merge');
+    expect(rig.inbox.removed(rig.id)).toBe(false);
+  });
+
+  it('a removal stored before the check hides the plain result card, not the card with a checked commit', async () => {
+    const before = await readyThread();
+    await before.rig.inbox.remove(before.rig.id, { turnId: before.plain.turnId, version: before.plain.version });
+    await before.rig.inbox.flush();
+    await before.rig.stop();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    // The new server reads the stored removal; the thread is ready on a checked commit by now.
+    const after = await build(makeAgent(), true);
+    after.coordinate({ coordination: thread('ready'), checked: CHECKED });
+    await after.feed(WORKING, DONE);
+    const ready = await after.cardWhere((c) => c?.merge !== undefined, 'card with Merge after the restart');
+    expect(ready?.turnId).toBe(before.plain.turnId);
+    expect(after.inbox.removed(after.id)).toBe(false);
+
+    after.coordinate({ coordination: thread() });
+    await after.cardWhere((c) => c !== null && c.merge === undefined, 'plain card again');
+    expect(after.inbox.removed(after.id)).toBe(true);
   });
 });

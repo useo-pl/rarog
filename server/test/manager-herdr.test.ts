@@ -3841,7 +3841,7 @@ describe('manager — sesje herdr', () => {
         expect(r.turns()).toEqual([undefined, { standbyNotices: 1, artifactWatch: 0, other: 0, toolCalls: 0, compactions: 0 }]);
       });
 
-      it('panel podpięty jako bezczynny też zaczyna bez rachunku: pierwsza tura nie jest wyciszana', async () => {
+      it('a pane attached idle with no history read yet has no tally: its first turn is not silenced', async () => {
         const r = await rig({}, { warm: false });
         await r.feed(notice(STANDBY), WORKING, IDLE);
         expect(r.turns()).toEqual([undefined]);

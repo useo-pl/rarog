@@ -74,7 +74,7 @@ function byCodeUnits(a: string, b: string): number {
 export const FILES_BAD_PATH_ERROR = 'bad-path';
 /** 400: the session's directory is outside the work area, or the session has no pane: its files stay on the server. */
 export const FILES_OUT_OF_SCOPE_ERROR = 'out-of-scope';
-/** 400: a Codex entry, which Rarog only observes. */
+/** 400: an entry of a state-only engine (Codex, agy), which Rarog only observes; the name stays `codex` on the wire. */
 export const FILES_CODEX_ERROR = 'codex';
 /**
  * 404: nothing to list or send under this path: it does not exist, or the server never shows it (a segment that

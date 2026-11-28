@@ -314,6 +314,23 @@ struct ResumeRowTests {
     #expect(ProjectContext.line(cwd: "/Users/demo/Projects/pusty", in: state) == nil)
   }
 
+  @Test("New Session from a group of threads alone: the main checkout, its line without a thread's branch")
+  func threadGroupNewSession() {
+    let willow = "/Users/demo/Projects/willow"
+    var state = Sample.state(
+      session: Sample.session(id: "t1", title: "willow", extra: #""branch":"fix","dirtyCount":3"#, worktree: "fix"))
+    state.sessions["t2"] = Sample.session(id: "t2", title: "willow", extra: #""branch":"docs""#, worktree: "docs")
+    #expect(state.projectRows(openCwd: nil, jumpCwd: nil).map(\.cwd) == [willow], "the header's New Session goes here")
+    #expect(ProjectContext.line(cwd: willow, in: state) == "2 otwarte sesje", "a thread's branch is not the checkout's")
+    state.sessions["m"] = Sample.session(id: "m", title: "willow", extra: #""branch":"main","dirtyCount":1"#)
+    #expect(ProjectContext.line(cwd: willow, in: state) == "main · 1 zmiana · 3 otwarte sesje")
+    // A conversation of the main checkout is not the thread's: without `sessionId` only a card standing there counts.
+    let live = entry(#"{"engineSessionId":"e","cwd":"\#(willow)/","mtime":"x","firstPrompt":"p","liveInHerdr":true}"#)
+    #expect(ResumeRow.openTarget(live, in: state) == "m")
+    state.sessions["m"] = nil
+    #expect(ResumeRow.openTarget(live, in: state) == nil)
+  }
+
   @Test("„Otwórz sesję” bez `sessionId` (starszy serwer): tylko przy jednej karcie w katalogu; kilka — zdanie")
   func openTarget() {
     let live = entry(#"{"engineSessionId":"e","cwd":"/Users/demo/Projects/willow/","mtime":"x","firstPrompt":"p","liveInHerdr":true}"#)

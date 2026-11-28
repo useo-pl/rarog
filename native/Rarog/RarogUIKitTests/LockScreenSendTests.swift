@@ -240,6 +240,30 @@ final class LockScreenSendTests: XCTestCase {
     XCTAssertEqual(rig.calls.read(\.sends), ["abc def", "ghi jkl"])
   }
 
+  /// Catches a hidden field that keeps recording and sends: the session is a coordinator's thread, and during the
+  /// dictation the coordinator starts merging it (then, in the second run, the thread is merged). The foot hides the
+  /// field, which locks: the recording ends with its words kept in the field, the Lock Screen's Send finds nothing to
+  /// send, and the microphone starts no new recording.
+  func testMergeOfTheThreadEndsTheRecordingAndSendsNothing() async throws {
+    for merge in ["merging", "merged"] {
+      let rig = try LockScreenSendRig()
+      defer { rig.close() }
+      _ = try await rig.dictating()
+      try rig.thread(merge: merge)
+      let locked = await VoiceAgentEvents.waitUntil { !rig.composer.isEditable && rig.composer.isHidden }
+      XCTAssertTrue(locked, "\(merge): the field hides and locks")
+      let ended = await VoiceAgentEvents.waitUntil { !rig.controller.dictation.isActive }
+      XCTAssertTrue(ended, "\(merge): the recording ends")
+      XCTAssertEqual(rig.lines, ["dictation: ended field-locked"], merge)
+      XCTAssertEqual(rig.composer.text, "abc def", "\(merge): the words stay in the field")
+      XCTAssertNil(AppMicrophone.shared.sendFromLockScreen(), "\(merge): nothing to send from the Lock Screen")
+      rig.controller.dictation.toggle()
+      try? await Task.sleep(for: .milliseconds(50))
+      XCTAssertFalse(rig.controller.dictation.isActive, "\(merge): no new recording")
+      XCTAssertEqual(rig.calls.read(\.sendCalls), 0, merge)
+    }
+  }
+
   /// What a task gave, read on the main actor.
   @MainActor private final class Outcome {
     var value: LockScreenSend?
@@ -307,6 +331,21 @@ private final class LockScreenSendRig {
     let shown = await VoiceAgentEvents.waitUntil { self.composer.text == "\(text) \(words)" }
     XCTAssertTrue(shown, "dictated words in the field: \(composer.text)")
     return task
+  }
+
+  /// The session becomes a thread of coordinator `C` (also on the list) with the merge state `merge`.
+  func thread(merge: String) throws {
+    let since = "2026-10-17T10:05:00.000Z"
+    let sessions = #"""
+      {"id":"s1","cwd":"/Users/demo/project","title":"project","state":"waiting-input","stateSince":"\#(since)",
+       "createdAt":"2026-10-17T10:00:00.000Z","lastActivityAt":"\#(since)",
+       "coordination":{"role":"thread","name":"Fix checkout","coordinatorId":"C",
+         "merge":{"state":"\#(merge)","commits":3,"files":6,"since":"\#(since)"}}},
+      {"id":"C","cwd":"/Users/demo/project","title":"project","state":"waiting-input","stateSince":"\#(since)",
+       "createdAt":"2026-10-17T09:00:00.000Z","lastActivityAt":"\#(since)",
+       "coordination":{"role":"coordinator","threads":1}}
+      """#
+    try DecisionDockTests.frame(store, #"{"type":"sessions-snapshot","sessions":[\#(sessions)]}"#, source: .global)
   }
 
   /// The Send of the Live Activity.

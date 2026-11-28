@@ -530,7 +530,7 @@ async function supervisorHarness(agents: Record<string, unknown>[] = [RAW_AGENT]
   const supervisor = createHerdrSupervisor({
     socketPath: '/x/herdr.sock', roots: ['/Users/u/Projects'], yoloRoots: [], sendEnabled: true, dataDir,
   }, {
-    client: createHerdrClient(socket, { codexStatus: true }),
+    client: createHerdrClient(socket, { codexStatus: true, agyStatus: true }),
     transport: socket,
     scheduler,
     createDriver: (): SessionDriver => ({
@@ -558,25 +558,32 @@ async function supervisorHarness(agents: Record<string, unknown>[] = [RAW_AGENT]
 }
 
 describe('zdania nadzorcy herdr', () => {
-  it('odmowy nadzorcy: nieznany agent, Codex, brak adresu taba, kanał tworzenia wyłączony', async () => {
-    const codex = {
-      ...RAW_AGENT, agent: 'codex', pane_id: 'w9:p80', tab_id: 'w9:t80',
-      agent_session: { agent: 'codex', kind: 'id', source: 'herdr:codex', value: '0198f0c4-1f2a-7c31-9a44-6f2b5d0e7a10' },
-    };
+  it('odmowy nadzorcy: nieznany agent, brak adresu taba, kanał tworzenia wyłączony', async () => {
     const noTab = {
       ...RAW_AGENT, pane_id: 'w9:p81', tab_id: null,
       agent_session: { ...RAW_AGENT.agent_session, value: '5c0f2a9e-1d3b-4c5e-8f7a-9b0c1d2e3f4a' },
     };
-    const h = await supervisorHarness([RAW_AGENT, codex, noTab]);
+    const h = await supervisorHarness([RAW_AGENT, noTab]);
     expectSay(await sentenceRejected(h.supervisor.closeTab('w9:nikt')), 'herdr.agent-gone', ['w9:nikt']);
     expectSay(await sentenceRejected(h.supervisor.focus('w9:nikt')), 'herdr.agent-gone', ['w9:nikt']);
     expectSay(await sentenceRejected(h.supervisor.ensureFreshMode('w9:nikt')), 'herdr.agent-gone', ['w9:nikt']);
     expectSay(sentenceThrown(() => h.supervisor.attach('w9:nikt')), 'herdr.agent-gone', ['w9:nikt']);
-    expectSay(await sentenceRejected(h.supervisor.closeTab('w9:p80')), 'session.codex-close');
     expectSay(await sentenceRejected(h.supervisor.closeTab('w9:p81')), 'herdr.tab-unknown');
     // Bez własnego gniazda nadzorca nie ma kanału tworzenia: zamknięcie i założenie odmawiają tym samym zdaniem.
     expectSay(await sentenceRejected(h.supervisor.closeTab('w9:p72')), 'herdr.launch-off-panels');
     expectSay(await sentenceRejected(h.supervisor.launch({ cwd: '/Users/u/Projects/atlas' })), 'herdr.launch-off-panels');
+  });
+
+  it.each([
+    ['codex', 'session.codex-close'],
+    ['agy', 'session.agy-close'],
+  ] as const)('closing the tab of a %s pane is refused with a sentence naming its engine', async (engine, code) => {
+    const pane = {
+      ...RAW_AGENT, agent: engine, pane_id: 'w9:p80', tab_id: 'w9:t80',
+      agent_session: { agent: engine, kind: 'id', source: `herdr:${engine}`, value: '0198f0c4-1f2a-7c31-9a44-6f2b5d0e7a10' },
+    };
+    const h = await supervisorHarness([RAW_AGENT, pane]);
+    expectSay(await sentenceRejected(h.supervisor.closeTab('w9:p80')), code);
   });
 
   it('awaria i powrót: `detailRef` statusu ze zdania gniazda, potem bez szczegółu', async () => {

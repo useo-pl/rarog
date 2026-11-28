@@ -21,18 +21,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { foreign, say } from '@rarog/shared/sentences';
-import { PROTOCOL_VERSION, parseServerEvent } from '@rarog/shared';
-import type {
-  ActivityPhase, BackgroundTask, HerdrStatus, PullRequestState, Question, SessionArtifact,
-  SessionPullRequest, SessionScheduledTask,
+import {
+  PROTOCOL_VERSION, parseServerEvent, type ActivityPhase, type BackgroundTask, type HerdrStatus,
+  type PullRequestState, type Question, type SessionArtifact, type SessionPullRequest, type SessionScheduledTask,
 } from '@rarog/shared';
 import { SseHub, type SseResponse } from '../src/sse.ts';
 import { CARD_HIDDEN_RANGES, inRanges } from '../src/hidden-chars.ts';
 import { consentResolvedEvent } from '../src/herdr/dialogs/layer1/frames.ts';
-import { HERDR_PANE_CAP_MESSAGE, createManager } from '../src/sessions/manager.ts';
-import type { HerdrManagerDeps, Manager } from '../src/sessions/manager.ts';
+import { HERDR_PANE_CAP_MESSAGE, type HerdrManagerDeps, type Manager, createManager } from '../src/sessions/manager.ts';
 import type { PrStatusPort } from '../src/sessions/pr-status-link.ts';
 import type { DriverEvent } from '../src/drivers/types.ts';
 import { createPulseEcho, pulseActivity } from '../src/drivers/herdr/transcript.ts';
@@ -45,15 +43,16 @@ import { parseImportLine, parseTranscriptTail } from '../src/transcript-import.t
 import { echoKey } from '../src/herdr/jsonl-follow.ts';
 import { ownCommandWaitOf } from '../src/herdr/background/work.ts';
 import type { HerdrAgent } from '../src/herdr/types.ts';
-import { demoContentPl } from '../src/demo/content/pl.ts';
 import { AtrapaDrivera, AtrapaNadzorcy } from './helpers/atrapa-sesji.ts';
 import { consentBash, consentView, produceConsent, screenConsentEvents } from './sse-fixtures-producenci-zgody.ts';
 import { produceInbox } from './sse-fixtures-producenci-inbox.ts';
 import { produceFolders } from './sse-fixtures-producenci-folders.ts';
+import { produceCoordination } from './sse-fixtures-producenci-coordination.ts';
+import { produceDemo } from './sse-fixtures-producenci-demo.ts';
+import { produceOwnerTurn } from './sse-fixtures-producenci-owner-turn.ts';
+import { produceLiveDialog } from './sse-fixtures-producenci-live.ts';
 
-const FIXTURES_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)), '../../shared/fixtures/sse',
-);
+const FIXTURES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shared/fixtures/sse');
 const WRITE = process.env.RAROG_FIXTURES_WRITE === '1';
 
 // ---------------------------------------------------------------------------
@@ -1015,14 +1014,10 @@ async function produceHerdr(out: Produced, dataDir: string): Promise<void> {
 
     // --- punkt kontrolny: karty, transkrypty i lista ------------------------------------
     out.set('session-changed.max.json', live.last('session-changed', (f) => sessionOf(f).id === atlas));
-    out.set('session-changed.question.json',
-      live.last('session-changed', (f) => sessionOf(f).id === dunes));
-    out.set('session-changed.trust-dialog.json',
-      live.last('session-changed', (f) => sessionOf(f).id === idOf('w1:p3')));
-    out.set('session-changed.no-digits.json',
-      live.last('session-changed', (f) => sessionOf(f).id === ember));
-    out.set('session-changed.codex.json',
-      live.last('session-changed', (f) => sessionOf(f).id === idOf('w3:p6')));
+    out.set('session-changed.question.json', live.last('session-changed', (f) => sessionOf(f).id === dunes));
+    out.set('session-changed.trust-dialog.json', live.last('session-changed', (f) => sessionOf(f).id === idOf('w1:p3')));
+    out.set('session-changed.no-digits.json', live.last('session-changed', (f) => sessionOf(f).id === ember));
+    out.set('session-changed.codex.json', live.last('session-changed', (f) => sessionOf(f).id === idOf('w3:p6')));
     out.set('session-changed.tool.json', live.last('session-changed', (f) => sessionOf(f).id === zeta));
     out.set('session-changed.idle.json', live.last('session-changed', (f) => sessionOf(f).id === fjord));
 
@@ -1084,8 +1079,7 @@ async function produceHerdr(out: Produced, dataDir: string): Promise<void> {
       },
     );
     await flush();
-    out.set('session-changed.cli-dialog.json',
-      live.last('session-changed', (f) => sessionOf(f).id === idOf('w1:p3')));
+    out.set('session-changed.cli-dialog.json', live.last('session-changed', (f) => sessionOf(f).id === idOf('w1:p3')));
 
     // --- atlas po pełnej ramce: subagent `agent_9b2c` staje i czeka na własną komendę ------
     // Notka z wynikiem `waiting` (postój to nie koniec). Linia jsonl idzie przez import jak
@@ -1299,58 +1293,14 @@ async function produceHerdr(out: Produced, dataDir: string): Promise<void> {
     supervisor.lifecycle.push({ type: 'available' });
     await flush();
     out.set('herdr-status.pane-cap.json', global.last('herdr-status'));
+    // --- tau: agy, state only, no engine session; after the status frames, which count panes -----------------
+    supervisor.appear(agent('w9:p17', 'tau', '', { engine: 'agy', status: 'done', title: '', inScope: false, launchedByRarog: false }), []);
+    await flush();
+    out.set('session-changed.agy.json', live.last('session-changed', (f) => sessionOf(f).id === idOf('w9:p17')));
   } finally {
     hub.closeAll();
     await manager.dispose();
     supervisor.dispose();
-  }
-}
-
-/** Demo: siedem seedów i mock-driver — tura po zgodzie, pytanie i limit planu. */
-async function produceDemo(out: Produced, dataDir: string): Promise<void> {
-  vi.useFakeTimers({ now: Date.parse('2026-10-03T09:00:00.000Z') });
-  const manager = await createManager({ demo: true, demoContent: demoContentPl, dataDir });
-  const hub = new SseHub({
-    manager,
-    serverStartId: '6a1d9f3c-2e7b-4b85-9c04-d3f8a2e1b507',
-    protocolVersion: PROTOCOL_VERSION,
-    heartbeatMs: 0,
-    notesFor: (cwds) => cwds.filter((cwd) => cwd.endsWith('/willow')),
-  });
-  try {
-    await manager.ready;
-    hub.start();
-    const global = new FrameSink();
-    hub.openGlobal(global);
-    out.set('sessions-snapshot.demo.json', global.first('sessions-snapshot'));
-    const willow = new FrameSink();
-    hub.openSession('demo-willow', willow, null);
-    out.set('transcript-snapshot.demo.json', willow.first('transcript-snapshot'));
-
-    await vi.advanceTimersByTimeAsync(0);
-    await manager.resolvePermission('demo-willow', 'demo-perm-willow', 'allow', 'iPhone');
-    await vi.advanceTimersByTimeAsync(10_000);
-    out.set('activity.min.json', willow.first('activity', (f) => f.kind === 'thinking'));
-    out.set('delta.max.json', willow.first('delta'));
-    out.set('message.min.json', willow.first('message', (f) => (
-      (f.message as { role: string }).role === 'assistant'
-    )));
-
-    await manager.sendMessage('demo-willow', 'Mam pytanie o format zapisu rejestru.');
-    await vi.advanceTimersByTimeAsync(1_000);
-    const question = willow.last('question-pending');
-    out.set('question-pending.min.json', question);
-    const qId = (question.request as { qId: string }).qId;
-    await manager.answerQuestion('demo-willow', qId, [['JSON + rename'], ['Jednostkowe']]);
-    await vi.advanceTimersByTimeAsync(10_000);
-
-    await manager.sendMessage('demo-willow', 'Sprawdź limit planu przed kolejną turą.');
-    await vi.advanceTimersByTimeAsync(1_000);
-    out.set('state.max.json', global.last('state', (f) => f.state === 'limit-reached'));
-  } finally {
-    hub.closeAll();
-    await manager.dispose();
-    vi.useRealTimers();
   }
 }
 
@@ -1446,12 +1396,16 @@ describe('złote ramki SSE: producenci → pliki', () => {
   const dirs: string[] = [];
 
   beforeAll(async () => {
-    for (const run of [produceHerdr, produceDemo, produceBare, produceSeenMarks, produceInbox, produceFolders]) {
+    for (const run of [
+      produceHerdr, produceDemo, produceBare, produceSeenMarks, produceInbox, produceFolders, produceOwnerTurn,
+      produceLiveDialog,
+    ]) {
       const dir = await mkdtemp(path.join(tmpdir(), 'rarog-fixtures-'));
       dirs.push(dir);
       await run(produced, dir);
     }
     produceConsent(produced);
+    produceCoordination(produced);
     if (!WRITE) return;
     for (const [name, frame] of produced) {
       writeFileSync(path.join(FIXTURES_DIR, name), serialize(frame));

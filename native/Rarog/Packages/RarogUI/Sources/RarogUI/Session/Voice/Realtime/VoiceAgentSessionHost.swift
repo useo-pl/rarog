@@ -120,7 +120,8 @@ extension RealtimeConversation.Content {
           name: RealtimeTool.showPrompt.rawValue, schema: schema(.showPrompt, field), tally: nil,
           action: { arguments in
             guard let text = RealtimeConversation.argument(arguments, RealtimeTool.textField) else {
-              return .answer(RealtimeConversation.toolError("The prompt is empty."))
+              // A refused show, so the mark moves: a yes to the earlier prompt does not carry past it.
+              return .showPrompt { _ in .refused(RealtimeConversation.toolError("The prompt is empty.")) }
             }
             return .showPrompt { version in
               let shown = showPrompt(text, version)
@@ -158,7 +159,9 @@ extension RealtimeConversation.Content {
     return RealtimePromptRefusals(
       noPrompt: RealtimeConversation.toolError(noPrompt),
       promptGone: RealtimeConversation.toolError(VoiceAgentToolText.promptGone),
-      unreachable: VoiceAgentToolText.unreachable)
+      unreachable: VoiceAgentToolText.unreachable,
+      notConfirmed: RealtimeConversation.toolError(VoiceAgentToolText.notConfirmed),
+      soundAfterWord: RealtimeConversation.toolError(VoiceAgentToolText.soundAfterWord))
   }
 }
 

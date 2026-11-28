@@ -26,11 +26,14 @@ public enum CardKeys {
 
   /// Esc z fokusem na karcie = „Odrzuć" — tylko gdy odrzucenie może teraz wyjść. Karta pytania
   /// odrzucenia nie ma (wyjście z formularza to odpowiedź z etykietą): Esc na niej
-  /// należy do ekranu.
+  /// należy do ekranu. A card showing the live dialog card sends Esc to the dialog instead, when the live card takes
+  /// it now (not while a key waits for its answer).
   public static func escapeDenies(_ row: TranscriptRow) -> Bool {
     switch row {
-    case let .permission(card): card.phase == .idle && card.lockedReason == nil
-    case let .herdrDialog(card): card.phase == .idle && card.lockedReason == nil && !card.channelDead
+    case let .permission(card):
+      card.live.map { $0.enabled(.escape) } ?? (card.phase == .idle && card.lockedReason == nil)
+    case let .herdrDialog(card):
+      card.live.map { $0.enabled(.escape) } ?? (card.phase == .idle && card.lockedReason == nil && !card.channelDead)
     default: false
     }
   }

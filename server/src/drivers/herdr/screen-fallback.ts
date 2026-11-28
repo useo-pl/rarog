@@ -17,6 +17,7 @@ import type {
 } from '../../herdr/dialogs/index.ts';
 import { canonicalSha256 } from '../../herdr/dialogs/hook/canon.ts';
 import type { ConsentScreenKey } from '../../herdr/dialogs/layer1/screen-key.ts';
+import type { LiveConsentFacts } from '../../herdr/dialogs/live/policy.ts';
 import type { ConsentNoHookSources, NoHookStanding } from './consent-no-hook.ts';
 
 /** Driver dependencies the module reads; the same fields as in the driver's deps. */
@@ -164,6 +165,35 @@ export class ScreenFallback {
   }
 
   /**
+   * The consent channel facts of the live dialog card (`herdr/dialogs/live/policy.ts`): the live mode, the judgement of
+   * the standing no-hook episode, the hook trace and the hook requests now, the hook process and a foreign hook from the
+   * judgement, the restart grace. `toolUse`: the transcript entry of the dialog on screen is known. `episode: false`:
+   * the standing episode came with a card of another dialog than the one on screen, so the facts are those without an
+   * episode. A fact that cannot be read is a doubt (`null`, or the value that refuses Enter); never throws.
+   */
+  liveFacts(toolUse: boolean, episode: boolean): LiveConsentFacts {
+    const sources = this.#deps.consentNoHook;
+    let mode: LiveConsentFacts['mode'] = null;
+    try {
+      mode = consentModeNow(this.#deps);
+    } catch {
+      mode = null;
+    }
+    let standing: NoHookStanding | null = null;
+    try {
+      standing = episode ? this.#port.standing() : null;
+    } catch {
+      standing = null;
+    }
+    const judgement = standing?.judgement ?? null;
+    return {
+      mode, judged: judgement !== null, trace: standing === null ? null : this.#trace(sources, standing),
+      hookWaits: this.#hookWaits(), hookRunning: judgement?.hookRunning ?? null,
+      foreignHook: judgement?.foreignHook ?? null, restarting: this.#restarting(sources), toolUse,
+    };
+  }
+
+  /**
    * The guard that takes the button of a marked card under the live mode and class, the ones the card gate read when
    * it refused the digit; `mode` when the rule cannot be asked.
    */
@@ -187,6 +217,25 @@ export class ScreenFallback {
   keyNoted(verdict: Extract<ScreenFallbackVerdict, { ok: true }>): void {
     try {
       this.#deps.consentNoHook?.screenKey?.(verdict.line.sessionId, { ...verdict.key, at: this.#deps.now() });
+    } catch {
+      // The late hook then goes the desk fallback way.
+    }
+  }
+
+  /**
+   * Enter of the live dialog card (`live-step.ts`) is about to go to the dialog of a permission card's call in channel
+   * mode `main` or `all`: the consent cycle notes it like a digit ({@link keyNoted}), with the call input and the start
+   * of the standing no-hook episode, so that a hook of this dialog whose request comes after the note goes back to the
+   * terminal. Without an episode or outside those modes nothing is noted. Synchronous, right before the key.
+   */
+  liveKeyNoted(toolName: string, input: unknown): void {
+    try {
+      const mode = consentModeNow(this.#deps);
+      const standing = this.#port.standing();
+      if ((mode !== 'main' && mode !== 'all') || standing === null) return;
+      this.#deps.consentNoHook?.screenKey?.(standing.sessionId, {
+        toolName, inputSha256: canonicalSha256(input), at: this.#deps.now(), since: standing.t0,
+      });
     } catch {
       // The late hook then goes the desk fallback way.
     }

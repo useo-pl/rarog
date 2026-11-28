@@ -23,6 +23,7 @@ import type { AnyText, SentenceCode, SentenceRef, ServerSentence } from '@rarog/
 import type { ConsentProofRule } from '../herdr/dialogs/layer1/contract.ts';
 import type { ConsentCanaryResult } from '../herdr/dialogs/layer1/version-gate.ts';
 import { serverSystem } from '../version.ts';
+import { READY_TO_MERGE_CLASS } from './policy.ts';
 import type { NotifyClass, NotifyKind } from './policy.ts';
 
 /** Ile znaków treści mieści się na banerze, zanim iOS i tak ją utnie w środku słowa. */
@@ -47,6 +48,7 @@ const FALLBACK_BODY = {
   error: 'push.body.fallback.error',
   limit: 'push.body.fallback.limit',
   stalled: 'push.body.fallback.stalled',
+  'ready-to-merge': 'push.body.fallback.ready-to-merge',
 } as const satisfies Readonly<Record<NotifyKind, SentenceCode>>;
 
 /**
@@ -364,6 +366,48 @@ export function buildStalledContent(input: StalledContentInput): PushContent {
     topic: stalledTopicFor(input.sessionId),
     urgency: URGENCY.stalled,
     ttl: TTL_SECONDS.stalled,
+    ...(input.badge === undefined ? {} : { badge: input.badge }),
+  };
+}
+
+/** Facts of a ready-to-merge push: the thread and its branch, never a file name or a commit message. */
+export interface ReadyToMergeContentInput {
+  /** The project, the main checkout's directory name. */
+  readonly project: string;
+  /** The thread's exact name from its thread file. */
+  readonly name: string;
+  /** Commits of the thread branch past its base (`ThreadMerge.commits`). */
+  readonly commits: number;
+  /** The thread's session: the tap opens it, where Merge is offered. */
+  readonly sessionId: string;
+  /** `SessionSummary.termId`: the tap goes to the Rarog terminal of the panel. */
+  readonly termId?: string;
+  /** Plakietka na ikonie; patrz {@link PushContentBase.badge}. */
+  readonly badge?: number;
+}
+
+/**
+ * Push `ready-to-merge`: a coordinator's thread passed its checks and waits for the owner's Merge. The title has the
+ * project (`push.title.ready-to-merge`); the body is `push.body.detail-and-label` with the commit count
+ * (`push.detail.merge-ready`, singular or plural) as the detail and the thread name as the label. Urgent and
+ * short-lived like a decision banner (`READY_TO_MERGE_CLASS`). The collapse key is the session topic ({@link topicFor}), so
+ * the banner takes the place of an older banner of the same thread, and a later banner of the thread takes its place.
+ */
+export function buildReadyToMergeContent(input: ReadyToMergeContentInput): PushContent {
+  const label = oneLine(input.name);
+  const detail = say('push.detail.merge-ready', { commits: input.commits }).text;
+  const body = label === ''
+    ? sentence(say(FALLBACK_BODY['ready-to-merge']))
+    : fitBody((d) => say('push.body.detail-and-label', { detail: d, label }), detail);
+  return {
+    kind: 'ready-to-merge',
+    sessionId: input.sessionId,
+    ...(input.termId === undefined ? {} : { termId: input.termId }),
+    ...titleFields(sentence(say(NOTIFY_KIND_TITLE['ready-to-merge'], { project: input.project }))),
+    ...bodyFields(body),
+    topic: topicFor(input.sessionId),
+    urgency: URGENCY[READY_TO_MERGE_CLASS],
+    ttl: TTL_SECONDS[READY_TO_MERGE_CLASS],
     ...(input.badge === undefined ? {} : { badge: input.badge }),
   };
 }

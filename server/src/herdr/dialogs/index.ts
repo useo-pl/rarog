@@ -167,6 +167,15 @@
  *                           the audit (`episodeVerdictOf`, `LAYER2_EPISODE_VERDICTS`).
  * - `layer2/verdict.ts`    — layer 2 rule (`layer2Verdict`): buttons with whole literal labels from the block's raw
  *                           rows, or the reason for none (pure function; the server calls it through `layer2Gate`).
+ * - `live/view.ts`         — the live dialog card, screen half (`liveRegion`): the dialog region of a raw screen from
+ *                           the top rule to the last footer line, its options, the cursor, the cut and scroll marks,
+ *                           the text under the presentation ceiling and the fingerprint.
+ * - `live/policy.ts`       — the Enter rule of the live card (`liveEnterWhy`, the closed list `LIVE_ENTER_WHYS`) and
+ *                           the keys the server takes (`liveKeys`); Esc is always among them.
+ * - `live/model.ts`        — the live card of a screen (`liveDialogView`): the label under the cursor, its lasting
+ *                           effect, the whole option set of a dialog without a key footer, and the wire field
+ *                           `herdrDialogLive` (`liveDialogWire`). Pure functions; `drivers/herdr/live-dialog.ts`
+ *                           calls them.
  *
  * ── Jak importować
  *

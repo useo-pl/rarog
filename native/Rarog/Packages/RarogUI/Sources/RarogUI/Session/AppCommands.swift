@@ -88,7 +88,10 @@ extension AppCommand {
   /// (``ModelPillModel/shows(_:)``); sesja bez modelu (`model?`) też otwiera dymek z wyborem.
   static func modelSheetRoute(_ state: AppState, sessionId: String) -> ModelSheetRoute {
     guard let session = state.sessions[sessionId] else { return .explain(UICopy.staleAction) }
-    guard ModelPillModel.shows(session) else { return .explain(UICopy.modelBlock(.codex)) }
+    guard ModelPillModel.shows(session) else {
+      // No pill means a state-only row: the sentence names its engine.
+      return .explain(UICopy.modelBlock(.stateOnly(session.stateOnlyEngine ?? .unsupported)))
+    }
     return .open(clearsField: state.modelChangeReason(for: sessionId) == nil)
   }
 }

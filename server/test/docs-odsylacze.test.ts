@@ -28,6 +28,8 @@ const WYJATKI: ReadonlyMap<string, string> = new Map([
     'test data: a path in an agent reply and in the session file index of the test, not a reference'],
   ['native/Rarog/RarogUITests/InspectorUITests+Files.swift inspector.git.file.README.md',
     'the accessibility identifier of a demo project file row, not a reference'],
+  ['plugin/rarog/lib/threads.mjs coordinator.md',
+    'data: the name of the role marker the coordinator plugin writes into .rarog/ of the project it coordinates'],
 ]);
 
 /**

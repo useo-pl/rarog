@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { NOTIFY_KIND_TITLE } from '@rarog/shared/notify-copy';
 import {
-  MESSAGE_MAX_CHARS, TOPIC_MAX_CHARS, buildContent, buildStalledContent, buildTestContent, buildWeeklyLimitContent,
-  flatten, isSessionless, stalledTopicFor, topicFor,
+  MESSAGE_MAX_CHARS, TOPIC_MAX_CHARS, buildContent, buildReadyToMergeContent, buildStalledContent, buildTestContent,
+  buildWeeklyLimitContent, flatten, isSessionless, stalledTopicFor, topicFor,
 } from '../src/notify/content.ts';
 import type { NotifyKind } from '../src/notify/policy.ts';
 import { foreign } from '@rarog/shared/sentences';
@@ -259,5 +259,33 @@ describe('stalled wait push (`stalled`): a subagent waits over an hour on its ow
   it('no description: the session label, then the kind fallback', () => {
     expect(build({ agent: undefined }).bodyRef).toEqual({ code: 'push.body.label', args: ['login flow'] });
     expect(build({ agent: '  ', label: undefined }).bodyRef).toEqual({ code: 'push.body.fallback.stalled' });
+  });
+});
+
+describe('ready-to-merge push (`ready-to-merge`): a thread passed its checks and waits for Merge', () => {
+  const THREAD = 'demo-thread';
+  const build = (extra: Partial<Parameters<typeof buildReadyToMergeContent>[0]> = {}) => buildReadyToMergeContent({
+    project: 'atlas', name: 'Fix checkout', commits: 3, sessionId: THREAD, ...extra,
+  });
+
+  it('title with the project, body = commit count and the thread name, both with sentence codes', () => {
+    const c = build({ termId: '0123456789abcdef', badge: 2 });
+    expect(c).toMatchObject({
+      kind: 'ready-to-merge', sessionId: THREAD, termId: '0123456789abcdef', badge: 2,
+      title: '🔀 Ready to merge · atlas', body: '3 commits, checks passed — Fix checkout',
+    });
+    expect(c.titleRef).toEqual({ code: 'push.title.ready-to-merge', args: ['atlas'] });
+    expect(c.bodyRef).toEqual({
+      code: 'push.body.detail-and-label', args: ['3 commits, checks passed', 'Fix checkout'],
+    });
+    expect(isSessionless(c)).toBe(false);
+  });
+
+  it('one commit reads in the singular', () => {
+    expect(build({ commits: 1 }).body).toBe('1 commit, checks passed — Fix checkout');
+  });
+
+  it('the session topic, so the banner replaces an older banner of the same thread; urgent like a decision', () => {
+    expect(build()).toMatchObject({ topic: topicFor(THREAD), urgency: 'high', ttl: 600 });
   });
 });

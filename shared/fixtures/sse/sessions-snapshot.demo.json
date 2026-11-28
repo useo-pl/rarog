@@ -39,6 +39,29 @@
       "effort": "high"
     },
     {
+      "id": "demo-atlas-search-index",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/search-index",
+      "title": "search-index",
+      "state": "running",
+      "stateSince": "2026-10-03T08:59:20.000Z",
+      "createdAt": "2026-10-03T07:30:00.000Z",
+      "lastActivityAt": "2026-10-03T08:59:20.000Z",
+      "paneId": "w0:demo-atlas-search-index",
+      "launchedByRarog": true,
+      "label": "Indeks wyszukiwania",
+      "branch": "search-index",
+      "dirtyCount": 4,
+      "lastSummary": "Indeks podzielony, pomiar trwa.",
+      "model": "claude-opus-4-6",
+      "effort": "high",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Indeks wyszukiwania",
+        "coordinatorId": "demo-atlas-coordinator"
+      }
+    },
+    {
       "id": "demo-fleet-ops",
       "cwd": "/Users/demo/Projects/fleet-ops",
       "title": "fleet-ops",
@@ -57,6 +80,35 @@
         "kind": "permission",
         "tool": "Bash",
         "text": "rm -rf ./dist && git push --force origin main",
+        "subject": "tool"
+      }
+    },
+    {
+      "id": "demo-atlas-rate-limits",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/rate-limits",
+      "title": "rate-limits",
+      "state": "waiting-permission",
+      "stateSince": "2026-10-03T08:58:00.000Z",
+      "createdAt": "2026-10-03T06:40:00.000Z",
+      "lastActivityAt": "2026-10-03T08:58:00.000Z",
+      "paneId": "w0:demo-atlas-rate-limits",
+      "launchedByRarog": true,
+      "label": "Limity API",
+      "branch": "rate-limits",
+      "dirtyCount": 2,
+      "lastSummary": "Limiter dodany, test obciążenia czeka.",
+      "model": "claude-opus-4-6",
+      "effort": "high",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Limity API",
+        "coordinatorId": "demo-atlas-coordinator"
+      },
+      "waitingFor": {
+        "kind": "permission",
+        "tool": "Bash",
+        "text": "npm run load-test -- --rate 200",
         "subject": "tool"
       }
     },
@@ -85,6 +137,54 @@
       }
     },
     {
+      "id": "demo-atlas-coordinator",
+      "cwd": "/Users/demo/Projects/atlas",
+      "title": "atlas",
+      "state": "waiting-input",
+      "stateSince": "2026-10-03T08:56:00.000Z",
+      "createdAt": "2026-10-03T06:00:00.000Z",
+      "lastActivityAt": "2026-10-03T08:56:00.000Z",
+      "paneId": "w0:demo-atlas-coordinator",
+      "launchedByRarog": true,
+      "label": "Koordynator",
+      "branch": "main",
+      "lastSummary": "Napraw koszyk gotowy do scalenia; Teksty logowania scalone.",
+      "model": "claude-opus-4-6",
+      "effort": "high",
+      "coordination": {
+        "role": "coordinator",
+        "threads": 5
+      }
+    },
+    {
+      "id": "demo-atlas-fix-checkout",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/fix-checkout",
+      "title": "fix-checkout",
+      "state": "waiting-input",
+      "stateSince": "2026-10-03T08:54:00.000Z",
+      "createdAt": "2026-10-03T06:30:00.000Z",
+      "lastActivityAt": "2026-10-03T08:54:00.000Z",
+      "paneId": "w0:demo-atlas-fix-checkout",
+      "launchedByRarog": true,
+      "label": "Napraw koszyk",
+      "branch": "fix-checkout",
+      "lastSummary": "Rabat liczony po usunięciu kuponu, 3 commity.",
+      "model": "claude-opus-4-6",
+      "effort": "high",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Napraw koszyk",
+        "coordinatorId": "demo-atlas-coordinator",
+        "merge": {
+          "state": "ready",
+          "commits": 3,
+          "files": 6,
+          "since": "2026-10-03T08:54:00.000Z"
+        }
+      }
+    },
+    {
       "id": "demo-map-view",
       "cwd": "/Users/demo/Projects/map-view",
       "title": "map-view",
@@ -105,7 +205,54 @@
       "branch": "feat/panel",
       "dirtyCount": 4,
       "model": "claude-fable-5-1",
-      "effort": "max"
+      "effort": "max",
+      "ownerTurn": true
+    },
+    {
+      "id": "demo-atlas-release-notes",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/release-notes",
+      "title": "release-notes",
+      "state": "waiting-input",
+      "stateSince": "2026-10-03T08:51:00.000Z",
+      "createdAt": "2026-10-03T07:50:00.000Z",
+      "lastActivityAt": "2026-10-03T08:51:00.000Z",
+      "paneId": "w0:demo-atlas-release-notes",
+      "launchedByRarog": true,
+      "label": "Notatki wydania",
+      "branch": "release-notes",
+      "dirtyCount": 1,
+      "lastSummary": "Szkic notatek wydania gotowy.",
+      "model": "claude-opus-4-6",
+      "effort": "high",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Notatki wydania",
+        "coordinatorId": "demo-atlas-coordinator"
+      }
+    },
+    {
+      "id": "demo-atlas-invoice-export",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/invoice-export",
+      "title": "invoice-export",
+      "state": "error",
+      "stateSince": "2026-10-03T08:48:00.000Z",
+      "createdAt": "2026-10-03T06:50:00.000Z",
+      "lastActivityAt": "2026-10-03T08:48:00.000Z",
+      "paneId": "w0:demo-atlas-invoice-export",
+      "launchedByRarog": true,
+      "label": "Eksport faktur",
+      "branch": "invoice-export",
+      "dirtyCount": 1,
+      "lastSummary": "Test eksportu pada na zaokrągleniu podatku.",
+      "model": "claude-opus-4-6",
+      "effort": "high",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Eksport faktur",
+        "coordinatorId": "demo-atlas-coordinator"
+      }
     },
     {
       "id": "demo-pipe-link",
@@ -160,11 +307,39 @@
       "behind": 0,
       "lastSummary": "Parser dat wydzielony, 9 testów zielonych.",
       "model": "claude-fable-5-1"
+    },
+    {
+      "id": "demo-atlas-login-copy",
+      "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/login-copy",
+      "title": "login-copy",
+      "state": "done",
+      "stateSince": "2026-10-03T08:25:00.000Z",
+      "createdAt": "2026-10-03T06:10:00.000Z",
+      "lastActivityAt": "2026-10-03T08:25:00.000Z",
+      "paneId": "w0:demo-atlas-login-copy",
+      "launchedByRarog": true,
+      "label": "Teksty logowania",
+      "branch": "login-copy",
+      "lastSummary": "Komunikaty logowania przepisane.",
+      "model": "claude-opus-4-6",
+      "effort": "high",
+      "projectRoot": "/Users/demo/Projects/atlas",
+      "coordination": {
+        "role": "thread",
+        "name": "Teksty logowania",
+        "coordinatorId": "demo-atlas-coordinator",
+        "merge": {
+          "state": "merged",
+          "commits": 2,
+          "files": 3,
+          "since": "2026-10-03T08:25:00.000Z"
+        }
+      }
     }
   ],
   "herdrStatus": {
     "available": true,
-    "agentCount": 4,
+    "agentCount": 9,
     "readOnly": false,
     "canLaunch": true
   },

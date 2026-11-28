@@ -28,6 +28,8 @@ const FILE_MODE = 0o600;
 
 const CARD_KINDS: readonly InboxCardKind[] = ['result', 'decision', 'failed'];
 const DIALOG_KINDS: readonly InboxDialog['kind'][] = ['permission', 'question', 'panel'];
+/** The checked commit of a removed Merge card: a full lowercase SHA, as the card carries it. */
+const CHECKED_PATTERN = /^[0-9a-f]{40}$/u;
 
 export interface RemovalEntry extends RemovalKey {
   readonly sessionId: string;
@@ -44,7 +46,9 @@ export interface RemovalStoreOptions {
 
 /** Map key of a removal key. */
 function slot(key: RemovalKey): string {
-  return JSON.stringify([key.turnId, key.card, key.dialog ?? '', key.dialogId ?? '', key.since ?? '']);
+  return JSON.stringify([
+    key.turnId, key.card, key.dialog ?? '', key.dialogId ?? '', key.since ?? '', key.checked ?? '',
+  ]);
 }
 
 function entryOf(raw: unknown): RemovalEntry | null {
@@ -55,11 +59,15 @@ function entryOf(raw: unknown): RemovalEntry | null {
   const card = CARD_KINDS.find((kind) => kind === e['card']);
   if (card === undefined) return null;
   const dialog = DIALOG_KINDS.find((kind) => kind === e['dialog']);
+  const checked = e['checked'];
+  // A checked commit that is not a full SHA matches no card; read without it, it would hide the plain result card.
+  if (checked !== undefined && (typeof checked !== 'string' || !CHECKED_PATTERN.test(checked))) return null;
   return {
     sessionId: e['sessionId'], turnId: e['turnId'], card,
     ...(dialog === undefined ? {} : { dialog }),
     ...(typeof e['dialogId'] === 'string' && e['dialogId'] !== '' ? { dialogId: e['dialogId'] } : {}),
     ...(typeof e['since'] === 'string' ? { since: e['since'] } : {}),
+    ...(typeof checked === 'string' ? { checked } : {}),
     ...(e['seen'] === true ? { seen: true as const } : {}),
   };
 }

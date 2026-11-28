@@ -40,7 +40,7 @@ extension UICopy {
     return word.isEmpty ? terminalTabFallback : String(word.prefix(12))
   }
 
-  /// The name of a terminal by its slot, "Terminal 2" (also the quiet line of a terminal row in the session switcher).
+  /// The name of a terminal by its slot, "Terminal 2" (also the quiet line of a terminal row in the session search).
   public static func terminalSlotName(_ slot: Int) -> String { L("terminal.tabSpoken.slot", slot) }
   /// "running": the terminal's stream is attached.
   public static var terminalRunning: String { L("terminal.tabSpoken.live") }

@@ -8,11 +8,47 @@ import Foundation
 // - The OpenAI socket opens only with both keys in hand: a speech key refusal opens no OpenAI socket. A refusal ends
 //   the conversation with its reason and stops the engine. The speech key's reason wins whatever the order of
 //   arrival: a speech refusal ends at once, an OpenAI refusal waits for the speech key's result.
-// - One readiness gate (`audioRunning`): the engine runs AND `session.updated` came, in either order. Only then the
-//   phase leaves "connecting", microphone audio goes to OpenAI and counts, and the answer paths run; input before
-//   the gate is dropped.
-// - `client.log` gets one ready line per conversation when the gate opens, with the stage times from the tap; a
-//   conversation that never gets ready writes none.
+// - The phase is "listening" from the engine start, so the user can speak before OpenAI took the session. Until the
+//   readiness gate the microphone goes to the start buffer (`RealtimeStartBuffer`, at most 15 s) and to the level
+//   meter; a mute, the end and a refused key drop the buffer, and an engine restart keeps it.
+// - One readiness gate (`audioRunning`): the engine runs AND `session.updated` came, in either order. At the gate the
+//   buffer goes to OpenAI first, in capture order, the same way as live input (usage, `input_audio_buffer.append`,
+//   the input axis); only then live microphone audio goes out and the answer paths run. The gate announces the phase
+//   to the host again, because readiness changes without a phase change.
+// - `client.log` gets one ready line per conversation when the gate opens, with the stage times from the tap and the
+//   buffered audio; a conversation that never gets ready writes none.
+
+/// Microphone audio captured between the engine start and the readiness gate, in capture order. Whole chunks past
+/// ``maxSeconds`` are dropped: the buffer keeps the start of what the user said.
+struct RealtimeStartBuffer {
+  static let maxSeconds = 15
+  private static var maxSamples: Int { maxSeconds * RealtimeAudioFormat.sampleRate }
+
+  private(set) var chunks: [(pcm: Data, capturedAt: TimeInterval?)] = []
+  private(set) var samples = 0
+
+  var isEmpty: Bool { chunks.isEmpty }
+
+  /// Keeps the chunk when it fits; `false`: the buffer is full and the chunk is dropped.
+  mutating func append(_ pcm: Data, capturedAt: TimeInterval?) -> Bool {
+    let count = RealtimeAudioFormat.samples(in: pcm)
+    guard samples + count <= Self.maxSamples else { return false }
+    chunks.append((pcm, capturedAt))
+    samples += count
+    return true
+  }
+
+  /// Hands over the chunks in capture order and empties the buffer.
+  mutating func take() -> [(pcm: Data, capturedAt: TimeInterval?)] {
+    defer { clear() }
+    return chunks
+  }
+
+  mutating func clear() {
+    chunks = []
+    samples = 0
+  }
+}
 
 extension RealtimeConversation {
   /// Start of one conversation run: the key results, the two halves of the readiness gate and the stage times.
@@ -30,8 +66,13 @@ extension RealtimeConversation {
     var keysAt: TimeInterval?
     var sessionAt: TimeInterval?
     var audioAt: TimeInterval?
+    /// Microphone audio before the readiness gate.
+    var buffer = RealtimeStartBuffer()
+    /// The "start buffer full" line was written in this run.
+    var bufferFullLogged = false
 
     mutating func cancel() {
+      buffer.clear()
       speechTask?.cancel()
       speechTask = nil
       openAITask?.cancel()
@@ -40,15 +81,18 @@ extension RealtimeConversation {
   }
 
   /// Stage times of the ready line, in whole milliseconds. `keys` and `audio` count from the tap, `session` from
-  /// both keys in hand to `session.updated` (socket open and `session.update`).
+  /// both keys in hand to `session.updated` (socket open and `session.update`); `buffered` is the microphone audio
+  /// the gate sent from the start buffer.
   struct StartTimes: Sendable, Equatable {
     var total: Int
     var keys: Int
     var session: Int
     var audio: Int
+    var buffered: Int
 
     var traceLine: String {
-      "voice-agent: ready after \(total) ms (keys \(keys) ms, session \(session) ms, audio \(audio) ms)"
+      "voice-agent: ready after \(total) ms (keys \(keys) ms, session \(session) ms, audio \(audio) ms), "
+        + "buffered \(buffered) ms"
     }
   }
 
@@ -103,11 +147,28 @@ extension RealtimeConversation {
     }
   }
 
-  /// The audio engine of this run started.
+  /// The audio engine of this run started: the conversation listens and shows the microphone level, and its input
+  /// waits in the start buffer until the gate opens.
   func engineStarted() {
     starting.engineRunning = true
     starting.audioAt = dependencies.scheduler.now
+    startLevels()
     openGateIfReady()
+    if !audioRunning { setPhase(.listening) }
+  }
+
+  /// A microphone chunk before the readiness gate: kept for OpenAI and shown in the level. Past the buffer's limit the
+  /// chunk is dropped, with one line per run.
+  func bufferStartInput(_ pcm: Data, capturedAt: TimeInterval?) {
+    meter.input(pcm)
+    guard !starting.buffer.append(pcm, capturedAt: capturedAt), !starting.bufferFullLogged else { return }
+    starting.bufferFullLogged = true
+    handlers.diagnostic(.startBufferFull)
+  }
+
+  /// A mute before the gate: what the user said before it does not go out.
+  func dropStartBuffer() {
+    starting.buffer.clear()
   }
 
   /// `session.updated` came for the `session.update` of the start.
@@ -117,12 +178,14 @@ extension RealtimeConversation {
     openGateIfReady()
   }
 
-  /// Opens the readiness gate once both halves are in: levels, the phase and the ready line.
+  /// Opens the readiness gate once both halves are in: the start buffer goes out first, then the ready line and the
+  /// phase.
   private func openGateIfReady() {
     guard starting.engineRunning, starting.sessionConfigured, !audioRunning else { return }
     cursor = dependencies.audio.playedSamples
+    let buffered = starting.buffer.samples
+    for chunk in starting.buffer.take() { sendInput(chunk.pcm, capturedAt: chunk.capturedAt) }
     audioRunning = true
-    startLevels()
     let now = dependencies.scheduler.now
     let keysAt = starting.keysAt ?? now
     handlers.diagnostic(
@@ -131,8 +194,12 @@ extension RealtimeConversation {
           total: Self.milliseconds(now - starting.tappedAt),
           keys: Self.milliseconds(keysAt - starting.tappedAt),
           session: Self.milliseconds((starting.sessionAt ?? now) - keysAt),
-          audio: Self.milliseconds((starting.audioAt ?? now) - starting.tappedAt))))
+          audio: Self.milliseconds((starting.audioAt ?? now) - starting.tappedAt),
+          buffered: RealtimeAudioFormat.milliseconds(samples: buffered))))
+    let before = phase
     updatePhase()
+    // The phase is already "listening" from the engine start: the host still learns that the conversation is ready.
+    if phase == before { handlers.phase(phase) }
   }
 
   private static func milliseconds(_ seconds: TimeInterval) -> Int { Int((seconds * 1000).rounded()) }

@@ -86,7 +86,7 @@ struct AppShortcutTests {
   func registrationsFromDefinition() throws {
     let commands = try Self.code("Views/RarogCommands.swift")
     for shortcut in [AppShortcut.newSession, .newTerminal, .toggleList, .toggleInspector, .previousProject,
-                     .toggleRead, .popupShell, .popupLazygit, .note, .textBigger,
+                     .toggleRead, .popupShell, .popupLazygit, .note, .search, .textBigger,
                      .textSmaller, .textActualSize] {
       #expect(commands.contains(".keyboardShortcut(AppShortcut.\(shortcut).keyboardShortcut)"), "menu: \(shortcut)")
     }
@@ -111,6 +111,7 @@ struct AppShortcutTests {
   /// Przyciski ze skrótem i podpowiedź każdego: (plik, fragment kodu).
   static let tips: [(String, String)] = [
     ("Views/NewSession/NewSessionListButton.swift", ".shortcutTip(UICopy.newSessionTitle, .newSession)"),
+    ("Views/NewSession/NewSessionListButton.swift", ".shortcutTip(UICopy.shortcutSearch, .search)"),
     ("Views/Projects/ProjectTabBar.swift", "ShortcutTipLine(UICopy.newSessionTitle, .newSession)"),
     ("Views/Projects/ProjectTabBar.swift", "ShortcutTipLine(UICopy.newTerminal, .newTerminal)"),
     ("Views/Projects/TabCloseButton.swift", ".shortcutTip(model.label, .closeTab)"),

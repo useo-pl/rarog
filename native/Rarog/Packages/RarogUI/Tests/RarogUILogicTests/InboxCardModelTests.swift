@@ -34,11 +34,11 @@ private func model(
   dialog: String? = nil, cardDialog: String? = nil, held: Bool = false, decision: Bool = false,
   sessionState: String? = nil, extra: String = ""
 ) -> InboxCardModel {
-  InboxCardModel(
-    head: head(sessionId, version: version, kind: kind, state: state, dialog: dialog),
-    session: Sample.session(id: sessionId, state: sessionState ?? state, extra: extra),
-    card: card(for: sessionId, kind: kind, state: state, dialog: cardDialog), held: held, decision: decision,
-    freshResult: false)
+  let head = head(sessionId, version: version, kind: kind, state: state, dialog: dialog)
+  let session = Sample.session(id: sessionId, state: sessionState ?? state, extra: extra)
+  return InboxCardModel(
+    head: head, session: session, card: card(for: sessionId, kind: kind, state: state, dialog: cardDialog), held: held,
+    decision: decision, freshResult: false, takesReply: head.takesReply(of: session))
 }
 
 @MainActor

@@ -87,6 +87,8 @@ public struct HerdrDialogCardModel: Sendable, Equatable {
   public let statusIsError: Bool
   /// Karta bez decyzji (sesja nieobsługiwana, apka niezgodna) — jak na karcie zgody.
   public let lockedReason: String?
+  /// The session's live dialog card, drawn in place of this card when it has no approve button; `nil` = the card as is.
+  public var live: LiveDialogCardModel?
 
   /// Nagłówek dla czytnika: rodzaj i powód.
   public var spokenHeader: String { "\(eyebrow). \(text)" }
@@ -94,8 +96,10 @@ public struct HerdrDialogCardModel: Sendable, Equatable {
 
 public enum HerdrDialogCards {
   /// Karta dialogu tej sesji albo `nil`, gdy jej nie ma (sesja nie czeka albo stoi karta z treścią).
+  /// `liveNote`: the sentence after the last key from this screen, shown on its own occurrence only.
   public static func make(
-    state: AppState, sessionId: String, ui: DialogCardUI?, locked: String?, now: Date = Date()
+    state: AppState, sessionId: String, ui: DialogCardUI?, locked: String?, liveNote: LiveDialogNote? = nil,
+    now: Date = Date()
   ) -> HerdrDialogCardModel? {
     guard state.herdrDialogShown(for: sessionId, now: now), let session = state.sessions[sessionId] else { return nil }
     let identity = identity(session)
@@ -107,7 +111,7 @@ public enum HerdrDialogCards {
     // przy padniętym herdr — tylko bez obietnicy, że da się go stąd potwierdzić.
     let allowable = locked == nil && state.dialogAllowId(for: sessionId, now: now) != nil
     let dead = state.herdrChannelDead(for: sessionId)
-    return HerdrDialogCardModel(
+    var card = HerdrDialogCardModel(
       sessionId: sessionId,
       identity: identity,
       signature: signature,
@@ -124,6 +128,11 @@ public enum HerdrDialogCards {
       statusIsError: local?.statusIsError ?? false,
       lockedReason: locked
     )
+    // A card with an approve button wins; the live card stands only in place of the card without one.
+    if card.allowLabel == nil {
+      card.live = LiveDialogCards.make(state: state, sessionId: sessionId, note: liveNote, locked: locked)
+    }
+    return card
   }
 
   /// Jedno czekanie sesji = jedna karta: zmiana stanu (sesja ruszyła i stanęła znów) to nowy dialog.
@@ -146,7 +155,7 @@ public enum HerdrDialogCards {
 /// Karta stanu w miejscu pola wiadomości: mówi, co dalej, bez ślepego zaułka.
 public struct StateCardModel: Sendable, Equatable {
   public enum Actions: Sendable, Equatable {
-    /// Bez akcji: sesja nieobsługiwana, Codex, panel poza zasięgiem.
+    /// No actions: an unsupported session, a state-only row, a pane out of reach.
     case none
     /// Sesja bez panelu: „×" (dwa tapnięcia) i „Wznów".
     case resume
@@ -154,6 +163,8 @@ public struct StateCardModel: Sendable, Equatable {
     case livePanel
     /// Sesja zamknięta: „Usuń z listy" (dwa tapnięcia) i „Nowa sesja" w tym samym katalogu.
     case newSession(cwd: String)
+    /// A merged thread: "Remove from List" (two taps), which closes the session and deletes nothing.
+    case removeFromList
   }
 
   /// Ton słowa rodzaju — kolor dubluje słowo, nigdy go nie zastępuje.
@@ -178,15 +189,20 @@ public enum StateCards {
     let card = { (eyebrow: String, text: String, tone: StateCardModel.Tone, actions: StateCardModel.Actions) in
       StateCardModel(sessionId: sessionId, eyebrow: eyebrow, text: text, tone: tone, actions: actions)
     }
-    // Wpis Codexa i panel spoza korzeni: Rarog widzi tylko stan — bez pola i bez akcji.
-    if session.engine == .codex {
-      return card(UICopy.stateEyebrowCodex, UICopy.sendBlock(.codex, session: session), .quiet, .none)
+    // A state-only row: Rarog sees only the state — no field and no actions.
+    if let engine = session.stateOnlyEngine {
+      return card(UICopy.stateEyebrow(engine), UICopy.stateOnlyLine(engine), .quiet, .none)
     }
     if session.isUnsupported {
       return card(UICopy.stateEyebrowUnsupported, UICopy.unsupportedSession, .quiet, .none)
     }
     if session.outOfScope == true {
       return card(UICopy.stateEyebrowOutOfScope, UICopy.sendBlock(.outOfScope, session: session), .quiet, .none)
+    }
+    // A merged thread: the coordinator usually closed its pane, and the merge is what the owner needs to know, not
+    // the closed pane. The branch numbers do not matter here (a deleted branch reads 0/0).
+    if session.threadMerge == .merged {
+      return card(UICopy.coordinationMergedCardEyebrow, UICopy.coordinationMergedCardBody, .quiet, .removeFromList)
     }
     let live = { (text: String) in "\(text) \(UICopy.herdrLiveCard)" }
     switch session.state {

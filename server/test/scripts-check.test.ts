@@ -294,6 +294,7 @@ describe('Inwentarz pominięć testów (lista zamknięta)', () => {
   const SKIPS: Readonly<Record<string, number>> = {
     'relay-vps/test/bramka.test.ts': 4,
     'relay-vps/test/config.test.ts': 1,
+    'server/test/coordinator-plugin-role.test.ts': 2,
     'server/test/fs-browse-work-area.test.ts': 1,
     'server/test/fs-mkdir.test.ts': 1,
     'server/test/git-konfiguracja-repo.test.ts': 1,

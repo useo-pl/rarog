@@ -147,6 +147,9 @@ public final class DiffWindowModel {
   public private(set) var listTruncated = false
   /// Odświeżenie listy się nie udało: sekcje to ostatni znany stan, a to zdanie mówi dlaczego.
   public private(set) var refreshFailure: String?
+  /// The commits and the base of a thread's branch (`run(branchList:file:)`); `nil` for the session diff and before
+  /// the first branch list.
+  public internal(set) var branch: BranchDiffHeader?
 
   /// Pierwsza lista już przyszła (także pusta).
   private var hasList = false

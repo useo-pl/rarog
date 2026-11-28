@@ -2,7 +2,7 @@
 import UIKit
 
 // The key receiver of a listening shortcut row. It lies over the shortcut (zero touches of its own) and takes the
-// keyboard only while the row listens, in the pattern of the session switcher (`Switcher/SwitcherKeyResponder.swift`):
+// keyboard only while the row listens, in the pattern of the session search (`SessionSearch/SessionSearchKeyResponder.swift`):
 // the previous responder (the page's keyboard anchor) is kept weakly and gets the keyboard back on the next turn of
 // the main loop, if nobody else took it meanwhile. While it holds the keyboard every key press with its modifiers
 // goes to the row and no further up the chain, so neither a menu command nor the sheet's ⌘W and Esc see it. Esc is

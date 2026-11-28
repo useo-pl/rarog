@@ -267,6 +267,19 @@ struct CardsTests {
     }
   }
 
+  @Test("the state card of a state-only row names its engine and has no actions: Codex, Antigravity CLI")
+  func stateOnlyCards() throws {
+    func card(_ engine: String) throws -> StateCardModel {
+      let session = Sample.session(state: "done", extra: #""engine":"\#(engine)""#)
+      return try #require(StateCards.make(state: Sample.state(session: session), sessionId: "s1"))
+    }
+    let codex = try card("codex")
+    let agy = try card("agy")
+    #expect(codex.eyebrow == "Codex" && codex.text.hasPrefix("Codex ") && codex.actions == .none && codex.tone == .quiet)
+    #expect(agy.eyebrow == "Antigravity CLI" && agy.text.hasPrefix("Antigravity CLI "), "\(agy.eyebrow) / \(agy.text)")
+    #expect(agy.actions == .none && agy.tone == .quiet)
+  }
+
   @Test("the state card's “Close Pane” / “×”: keyboard focus leaving the button disarms")
   func stateCardCloseDisarmsOnBlur() throws {
     // Focus on "Close Pane in herdr" → the first activation arms → Tab elsewhere → coming back within 5 s must not

@@ -20,6 +20,7 @@ import { Session } from './session.ts';
 import {
   HERDR_RECOVERY_GONE_MS, HERDR_RESTORE_MATCH_MS, HERDR_RESTORE_QUIET_MAX_MS, HERDR_UNKNOWN_DETAIL,
 } from './state-sentences.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /** Fields of the manager configuration the lifecycle reads (`ManagerConfig`, described there). */
 export interface HerdrLifecycleConfig {
@@ -55,7 +56,9 @@ export interface HerdrLifecyclePort {
   /** A known pane came back after a socket failure (manager `#herdrReattached`). */
   readonly herdrReattached: (supervisor: HerdrSupervisor, agent: HerdrAgent) => void;
   /** Attach queue of drivers (manager `#attachHerdrDriver`, attach slots). */
-  readonly attachHerdrDriver: (supervisor: HerdrSupervisor, session: Session, key: string) => Promise<void>;
+  readonly attachHerdrDriver: (
+    supervisor: HerdrSupervisor, session: Session, key: string, adopted?: boolean,
+  ) => Promise<void>;
 }
 
 /** Lifecycle events of herdr panes and their state; one instance per manager. */
@@ -193,7 +196,8 @@ export class HerdrLifecycle {
     // still stands in herdr, and only the in-memory mark comes back.
     const markedUnseen = initial.seen !== undefined && seenMarks.wasMarkedUnseen(agent, this.#config.herdrDeps?.seen);
     if (markedUnseen && initial.seen === true) seen = undefined;
-    const codex = agent.engine === 'codex';
+    const engine = agent.engine;
+    const codex = isStateOnlyEngine(engine);
     const session = new Session({
       /*
        * Tożsamość karty: najpierw ALIAS po uuidzie silnika (ta sama sesja wznowiona w nowym
@@ -222,7 +226,11 @@ export class HerdrLifecycle {
        * ma, więc jego uuid dostaje własne pole i jedno zastosowanie — znacznik „obejrzane".
        */
       ...(codex
-        ? { engine: 'codex' as const, observedSessionId: agent.agentSessionId }
+        // Without a session ID from herdr (`''`) the card has no observed session: its seen mark goes by pane.
+        ? {
+          engine,
+          ...(agent.agentSessionId === '' ? {} : { observedSessionId: agent.agentSessionId }),
+        }
         : { engineSessionId: agent.agentSessionId }),
       /*
        * Adres wpisu w kliencie, gdy agent stoi w terminalu Raroga — ale tylko wtedy, gdy terminal
@@ -296,7 +304,8 @@ export class HerdrLifecycle {
      */
     this.#port.git.requestGitStatus(session);
     this.#port.git.watch(session);
-    void this.#port.attachHerdrDriver(supervisor, session, agent.key);
+    // Adopted: the card's state is the snapshot just read, so its attach history may start the turn tally.
+    void this.#port.attachHerdrDriver(supervisor, session, agent.key, true);
   }
 
   /** Pole `termId` karty z migawki agenta: tylko przy włączonym terminalu (`RAROG_TERM`). */
@@ -359,7 +368,7 @@ export class HerdrLifecycle {
     // Defensywnie: nowa karta nie dziedziczy znacznika poprzedniej o tym samym id.
     this.herdrRestoreQuiet.delete(session.id);
     this.#pruneGoneIdle();
-    if (!this.#herdrGoneIdle.delete(agentSessionId)) return;
+    if (agentSessionId === '' || !this.#herdrGoneIdle.delete(agentSessionId)) return;
     if (session.state !== 'running' && session.state !== 'starting') return;
     this.herdrRestoreQuiet.set(session.id, this.#port.now() + HERDR_RESTORE_QUIET_MAX_MS);
   }

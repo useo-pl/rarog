@@ -270,3 +270,34 @@ describe('kontrakt tras apki natywnej: nowe flagi `GET /api/version`', () => {
     }
   });
 });
+
+describe('native app route contract: a key from the live dialog card', () => {
+  const body = { id: 'lv:3f9a0c2e7b41', rev: 3, key: 'enter' };
+
+  it('the four keys pass; any other key is a 400 (the route types into an agent pane)', () => {
+    for (const key of protocol.DIALOG_LIVE_KEYS) {
+      expect(protocol.dialogKeyBodySchema.parse({ ...body, key }), key).toEqual({ ...body, key });
+    }
+    expect(protocol.DIALOG_LIVE_KEYS).toEqual(['escape', 'up', 'down', 'enter']);
+    for (const key of ['tab', '1', 'Enter', '', 13, null]) {
+      expect(ok(protocol.dialogKeyBodySchema, { ...body, key }), String(key)).toBe(false);
+    }
+  });
+
+  it('`rev` is an integer from 0; `id` has 1–64 characters; a missing field is a 400; an unknown field is dropped', () => {
+    expect(protocol.dialogKeyBodySchema.parse({ ...body, rev: 0 }).rev).toBe(0);
+    for (const rev of [-1, 1.5, '3', null]) {
+      expect(ok(protocol.dialogKeyBodySchema, { ...body, rev }), String(rev)).toBe(false);
+    }
+    expect(ok(protocol.dialogKeyBodySchema, { ...body, id: 'x'.repeat(64) })).toBe(true);
+    for (const id of ['', 'x'.repeat(65), 7]) {
+      expect(ok(protocol.dialogKeyBodySchema, { ...body, id }), String(id)).toBe(false);
+    }
+    for (const field of ['id', 'rev', 'key'] as const) {
+      const { [field]: _gone, ...without } = body;
+      void _gone;
+      expect(ok(protocol.dialogKeyBodySchema, without), field).toBe(false);
+    }
+    expect(protocol.dialogKeyBodySchema.parse({ ...body, repeat: 2 })).toEqual(body);
+  });
+});

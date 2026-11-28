@@ -294,7 +294,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     invite (`tabs.terminal-invite`); with `termEnabled: false` it is dimmed and a tap explains that the server has the
     terminal off; without the version probe it is absent (`AppState.terminalFeature`). "+" is a menu with New Session
     and New Terminal; New Terminal states in a sentence that creating is blocked or all 4 slots are taken
-    (`terminalRefusal`). The terminal list refreshes at least every 5 s while a detail is on screen (`watchTerminals`).
+    (`terminalRefusal`). The terminal list refreshes at least every 5 s while a project screen stands or the session
+    search window is open, whose rows carry the terminals of every project (`Terminal/TerminalListWatch`, the one
+    caller of `watchTerminals`).
     The current tab carries its "×" (`Views/Projects/TabCloseButton`, model `RarogNavigation.tabClose` in
     `Model/TabClose.swift`) after a divider, outside the tab's button. On a session tab a press calls `requestClose`,
     and a second one within 5 s `close`, the same as Cmd+X and the state card's close button; the arming says its
@@ -329,8 +331,10 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     Terminal icon (`header.terminalPopup`) has the same action and gate (`canTogglePopup`). The terminal glyph in a
     project header of the tree (`tree.terminal.<name>`) toggles the window for that project
     (`togglePopup(_:in:state:)`), shown only while the terminal is on. While a window is open, Cmd+F and Cmd+G act
-    on its project, not on the one on screen, also with no project on screen. A screen change closes the window, and
-    an open window blocks Cmd+1…9.
+    on its project, not on the one on screen, also with no project on screen. Without a window they act on the
+    screen's own directory (`currentActionCwd`): on a session screen the session's `cwd`, so a session in a linked
+    worktree opens the window in that worktree, not in the main checkout of its group. A screen change closes the
+    window, and an open window blocks Cmd+1…9.
   - **Window** (`Terminal/TerminalWindow`): a sheet over the whole split view, a `UINavigationController` with
     `TerminalPopupController` as root (UIKit, so UIKit tests can check terminal focus and Esc). The close button on the
     LEFT only detaches; the "×" of a route kills the shell. The bar title is "KIND project" as in the other windows
@@ -452,9 +456,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     `RAROG_UI_TEST_HW_KEYBOARD=1` its presence, because the simulator reports a hardware keyboard inconsistently).
   - **Hardware keys** (`TerminalSurfaceContainer`, map `TerminalKeyMap`): Cmd+. = Esc, Cmd+←/→ = Home/End in SS3,
     Cmd+↑/↓ = PageUp/PageDown, Cmd+K = Ctrl+L (the shell clears the screen like `clear` and keeps the typed line),
-    Cmd+letter = Meta except the app's letters (`TerminalKeyMap.appLetters`), Cmd+Y =
-    Select Output, Cmd+X = the terminal's "×" (the first press arms, the second within 5 s closes the shell; off in the
-    Cmd+F/Cmd+G window through `closesByKey`).
+    Cmd+letter = Meta except the app's letters (`TerminalKeyMap.appLetters`; Cmd+S opens the session search, so the
+    shell gets Meta-S only from the bar's "Cmd" pill), Cmd+Y = Select Output, Cmd+X = the terminal's "×" (the first
+    press arms, the second within 5 s closes the shell; off in the Cmd+F/Cmd+G window through `closesByKey`).
   - **Arrow repeat** (`TerminalKeyRepeat`): the surface, not SwiftTerm, repeats hardware arrows: the first at once,
     then every 33 ms after 300 ms, bytes 1:1 with SwiftTerm's non-kitty path (`TerminalKeyMap.arrowBytes`). The series
     stops on the release of THAT arrow (`TerminalSurface.hardwareKeysEnded`), a new key, focus loss, leaving the window
@@ -617,10 +621,10 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     upwards over 0.2 s, none with Reduce Motion), its last line the message line (`composer.hint`), which wraps and
     grows the card upwards. A disabled field dims its content to 0.7, not the card (alpha on a glass ancestor breaks
     the effect), and swaps the edge line for a dashed outline. The
-    paperclip is a 32 pt circle, the microphone a plate (`RingButton.plated`) and Send (`SendButton`) are both 40 pt with a 44 pt target,
-    and the model and mode pills are
-    monospaced `caption` with a `border` line on a clear fill, like the circles (`PillLabel.restFill`). Tests:
-    `ComposerCardTests`.
+    paperclip is a 32 pt circle; the voice agent button, the microphone, a plate (`RingButton.plated`), and Send
+    (`SendButton`) stand side by side, all 40 pt with a 44 pt target, 6 pt apart like the left-hand controls; the
+    model and mode pills are monospaced `caption` with a `border` line on a clear fill, like the circles
+    (`PillLabel.restFill`). Tests: `ComposerCardTests`.
   - **Activity row placement** (`+FootActivity`): one `ActivityRowView`, reparented. With the field shown it is the
     field card's first line; with the field hidden (a decision, the state card, the grace period) it stands in the
     narrow glass card (`FootActivityCard`), which shows its glass only while the row has content. The row's clock,
@@ -720,18 +724,73 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   Allow/Deny: the bold start of the label and the rule's scope under it, with the home directory as `~`. The split
   knows four label starts from the permission dialogs; another label stands whole (`AlwaysLabelParts`), and VoiceOver
   hears it verbatim.
-- **Allowing only by gesture:** Allow, the escalating option and allowing a recognized dialog are a
-  `GestureOnlyButton`, not a `Button`, because a system button also fires on Space/Enter with focus (Full Keyboard
-  Access). The default accessibility action allows only under VoiceOver and only without a hardware keyboard, because
-  VO+Space arrives through the same action as a tap (`ApprovalGate`). Cost: VoiceOver with a keyboard, Voice Control
-  and Switch Control allow by touch without VoiceOver or in the terminal.
+- **Allowing only by gesture:** Allow, the escalating option, allowing a recognized dialog and Enter of the live
+  dialog card are a `GestureOnlyButton`, not a `Button`, because a system button also fires on Space/Enter with focus
+  (Full Keyboard Access). The default accessibility action allows only under VoiceOver and only without a hardware
+  keyboard, because VO+Space arrives through the same action as a tap (`ApprovalGate`). Cost: VoiceOver with a
+  keyboard, Voice Control and Switch Control allow by touch without VoiceOver or in the terminal.
 - **Keyboard on cards (`+KeysCards`, `Model/CardKeys`):** keyboard focus lands only on cards with a decision and shows a
-  `CardFocusRing`. Esc on a permission or dialog card is Deny; on a question card it is no decision. Tab with a card
+  `CardFocusRing`. Esc on a permission or dialog card is Deny, and on a card that shows the live dialog card it is Esc
+  to the dialog (only while the live card takes Esc); on a question card it is no decision. Tab with a card
   standing focuses the card. During a decision the session screen takes the keyboard (`claimKeyboardForCards`), and
   afterwards it goes back to the field.
+- **Live dialog card (`Model/LiveDialogCardModel`, `Session/Cards/LiveDialogCard`, `+LiveDialog`):** when the server
+  sends the session's `herdrDialogLive`, the dialog in the terminal card without an approve button and the first
+  permission card without an approve action that is not a channel card (`TranscriptRows.liveCarrier`) draw the live
+  card instead; a card with an approve button and a locked card stay as they are, and a card without the field draws
+  as before. The card has the "screen dialog · live" header, a first sentence, the dialog region in a monospaced
+  `input` block (no wrapping, both axes scroll under the finger, no selection or typing, anchored at the bottom, the
+  single line starting with `❯` in the waiting tone, with the plan block's `CardBlockCeiling`), the line "N lines
+  above not shown" (without the number when the dialog does not name it) with "Show" only when the server sent
+  `operation`, which opens the full-input window (`ConsentInputSheet`) titled "Full operation" with "From the session
+  transcript. It may differ from the dialog." above the text, and a green-dot "live" line. The footer, pinned in the
+  dock: "Enter sends: <option>" (the option bold, "· saves permanently" in the waiting tone when `lasting`; "Enter
+  toggles: …" and the matching first sentence for a check box, any box the server reads as one: `[ ]` `[x]` `[X]`
+  `[✓]` `[✔]` `☐` `☑` `☒`, with or without a space), the server's refusal reason when Enter is
+  not among the keys, "Sent <key>. Waiting for the terminal." while a key waits, the uncertain-result sentence above
+  the Enter line after a key whose answer was lost (the keys stay on), and the keys Esc ↑ ↓ (outlined 44 pt capsules)
+  and Enter (a filled 44 pt `GestureOnlyButton` in the waiting tone, greyed without fill when off). Each key enables
+  only when it is in `liveDialogKeys`, so all keys are off between a key and its answer. A key goes through
+  `RarogStore.pressDialogKey` with the card the gesture saw; a refusal before any key (another view, an expired card,
+  offline…) puts its sentence on a red-tinted plate in place of the first sentence
+  (`TranscriptUIState.liveDialogNote`, a `LiveDialogNote` bound to the occurrence `id` the key was aimed at: it stays
+  on the next view of that occurrence and goes with the next key, the card or another occurrence; an answer that
+  comes after another occurrence appeared is neither kept nor said; the Inbox keeps the same rule).
+  Deny of the card the live card replaces and the hardware Esc go through the same Esc key, never through the
+  permission or dialog route.
 - **State card instead of the field:** the field and `stateCardSlot` share one stack; a usage limit, an interrupted
-  session, an error, `resumable`, `done`, an unsupported session, Codex and a pane out of reach show a card
-  (`StateCards.make`). An action's result belongs to the card it came from (`StateCardModel.key`).
+  session, an error, `resumable`, `done`, an unsupported session, a state-only row (Codex, Antigravity CLI: the
+  eyebrow and the sentence name the engine) and a pane out of reach show a card (`StateCards.make`). An action's
+  result belongs to the card it came from (`StateCardModel.key`).
+- **MERGED card:** a merged coordinator thread shows the quiet MERGED card ("Merged to main. Removing this thread from
+  the list deletes nothing.", Remove from List with the two-tap close) over whatever the session's own state is, so a
+  closed pane, a deleted branch (0/0) or a closed coordinator change nothing.
+- **Ready card of a coordinator thread (`Model/MergeCardModel`, `Session/Cards/MergeCard`, `+MergeCard`):** a thread
+  `ready` or `merging` with its coordinator on the list stands the card in `mergeCardSlot`, the first element of the
+  foot, OVER the field: READY TO MERGE in amber, "3 commits, 6 files. Checks passed.", Show Changes on the left (only
+  with the server's `coordination`; it opens the diff window on the branch routes, `DiffRequest.branch`) and Merge on
+  the right in ink. Merge sends `Merge: <name>` to the coordinator through the message route; while the coordinator
+  does not take a message (`sendBlock` of the coordinator) Merge is drawn as an outline in `muted2` but stays
+  tappable, and the tap puts the reason under the card: the coordinator's permission, question or interrupted turn by
+  name, any other block in its message field's sentence. After a start from the cache a coordinator never opened is
+  not fresh for the message gate (`sessionStale`) although the list is: Merge is muted too, and the tap first reads
+  the coordinator's transcript once (`RarogStore.freshenCoordinator`, a session stream closed after its snapshot,
+  within the gate's wait); a Merge the gate still refuses says "Connecting to the server…" (`UICopy.staleAction`). One
+  card sends one prompt: Merge is bound to its outbox entry (`RarogStore.merge`, the one-message guard of
+  `WaitCheckState` keyed by the thread and the moment it became ready), so while the entry is written, on its way or
+  taken by the server Merge stays disabled until the card changes (`MergeCardModel.mergeBusy`), and a Not confirmed or
+  retryable refused Merge goes again on the next tap as that same entry, with the same `clientMessageId`, never as a
+  new prompt; the server's `outcome: not-merged` shows "The coordinator didn't merge…" until a tap's own line replaces
+  it. `merging` keeps the card with a green MERGING eyebrow and no Merge, and hides the field (`FootContent.merging`;
+  the draft stays in it). The hidden field, also under the MERGED card, is closed (`AppState.mergeClosesField` in the
+  core, read by `ComposerModel`; the thread's Inbox card closes its reply field by the same rule): no text, no new
+  recording and no send, also from the Lock Screen; a recording ends with its words kept in the draft. Without the
+  coordinator on the list the card goes and the field comes back. `MergeCardView` takes
+  a model and two actions, so the Inbox card stands the same card with its own arming.
+  A coordinator session's field says "Tell the coordinator what to do…" (`ComposerModel.placeholder`, also its
+  VoiceOver label), and its empty conversation says "Tell the coordinator what to build. Each request becomes a
+  thread on its own branch. Nothing reaches main until you tap Merge." where an ordinary session says what to tell
+  the agent (`UICopy.emptyTranscript`); a working or waiting coordinator keeps the sentences of its state.
 - **Dictation (`Session/Voice/`):** `VoiceRecorder` (states, a minute of silence, the session limit, a countdown
   in its last two minutes) over one `DictationStream` per route, on an injected clock, socket and microphone
   (`VoiceTests`, `SonioxBacklogTests`). The session limit counts from the microphone's open, and a reconnect does not
@@ -759,8 +818,12 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   and the next tap records. A system recording writes one `client.log` line with the API, the path (on the device or
   Apple's servers) and the locale, never the text. During a voice agent conversation the composer microphone and the
   dictation shortcut mute the conversation instead of dictating (`docs/companion.md`, "Conversation").
-  `VoiceFieldText` and `ComposerDictation` keep typed text and the dictation apart; the background, a call and closing
-  the screen end the recording with the text in the field, saved into the persistent draft. The background keeps a
+  `VoiceFieldText` and `ComposerDictation` keep typed text and the dictation apart. In the message field the dictation
+  goes in at the caret when the field has focus (at the end otherwise), the text after the caret stays after the
+  dictated words and a caret at their end follows them (`voiceCaret`); typing before that text keeps it there, an
+  edit inside it sends the rest of the recording to the end. A note and an Inbox reply take the dictation at the
+  end. The background, a call and closing the screen end the recording with the text in the field, saved into the
+  persistent draft. The background keeps a
   message-field recording whose microphone opened (`VoiceRecorder.microphoneOpened`) while its Live Activity tile
   stands on a phone, or until the screen locks on an iPad (`BackgroundRecording`), and its text keeps landing in the
   same field; a note's recording still ends (`docs/companion.md`, "Locked phone"). Every message-field recording
@@ -769,6 +832,19 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   ends it like a second microphone tap, waits for the last words (at most the finalization wait above, plus up to
   3 s for a first connection that still holds the speech) and sends the whole text once; leaving the screen during
   that wait sends what the field holds then.
+- **Session search (`SessionSearch/`, matching and order in RarogCore `SessionSearch/`):** the look and the rules
+  stand in `docs/design.md`, "Session search". Cmd+S is a command of the scene's menu (`AppShortcut.search`,
+  `RarogCommands`) that goes to the search before the rule that a menu shortcut closes the window, so a second
+  Cmd+S closes it instead of opening it again; in the terminal S is one of the app's letters (`TerminalKeyMap`).
+  The magnifier stands in the list's toolbar (`NewSessionListButton`), and a tap on the current tab opens the
+  scoped window (`HeaderTabsSlot` → `SessionSearchHost.openScoped`). The window is an overlay of the root view over
+  the whole app window, not a presentation. Its field is a `UITextField` (`SessionSearchTextField`), so the
+  window's key table wins over the field's own Return, Tab and arrows and steps aside while a character is being
+  composed (`markedTextRange`). A zero-size receiver (`SessionSearchKeyResponder`) takes the focus at the opening,
+  hands it to the field and, after a close without a jump, gives it back to the responder from before the window on
+  the next turn of the main loop, if nobody took it meanwhile. The Esc guards of the session screen (turn
+  interrupt, cards) and of the terminal hand Esc to the window while it stands (`SessionSearch.absorbsEscape`), so
+  no Esc interrupts a turn, dismisses a card or reaches the program.
 - **Changeable shortcuts (`Model/AppShortcutSettings`, `Views/ShortcutSettings/`):** the Dictation page of Settings
   has a Keyboard Shortcut section with the dictation row (⌥⌘M by default), and the Voice Agent page, while the agent
   is on, one with the voice agent row (⌥⌘V by default); the value is the glyphs of the shortcut in force, and the
@@ -788,11 +864,13 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   not count), its key is not a letter or a digit, the system owns it (`AppShortcutSettings.systemCombinations`: ⌘M,
   ⌘H, ⌘Q, ⌘Tab, ⌘Space, ⌘, and the text editing ⌘A, ⌘C, ⌘V, ⌘Z, ⇧⌘Z), or another app shortcut that works at the same
   time uses it (`AppShortcut.overlaps`, the menu's ⌘1–9 and ⌘0 included; dictation and the voice agent exclude each
-  other). ⌘= and ⌘- of the text size are refused as not a letter or a digit.
-  A stored value a rule refuses today reads as the default. `AppShortcut.key` and `modifiers` read the setting, so
-  the session screen's key commands, the note form's shortcut, the pointer tips, the shortcut sheet and the menu bar
-  follow a save without their own code; SwiftUI draws again through Observation (`AppShortcutSettingsTests`,
-  `ShortcutRowEditorTests`, `ShortcutCaptureViewTests`).
+  other). ⌘= and ⌘- of the text size are refused as not a letter or a digit. ⌘S belongs to the session search, and
+  its refusal sentence names the search (`AppShortcutSettings.Refusal.takenBySearch`); ⇧⌘S stays free.
+  A stored value a rule refuses today reads as the default (a stored ⌘S too). When that default is the stored value
+  of the other changeable shortcut, that one reads as its own default as well, so the two never share a combination.
+  `AppShortcut.key` and `modifiers` read the setting, so the session screen's key commands, the note form's
+  shortcut, the pointer tips, the shortcut sheet and the menu bar follow a save without their own code; SwiftUI draws
+  again through Observation (`AppShortcutSettingsTests`, `ShortcutRowEditorTests`, `ShortcutCaptureViewTests`).
 - **App text size (`Model/TextScale`, `Views/TextScale/`):** with a hardware keyboard ⌘+ (registered as ⌘= and
   ⇧⌘=) makes the app's text one step bigger, ⌘- one step smaller and ⌘0 (Actual Size) gives the system's size back;
   the menu bar lists them under View and the shortcut sheet in Tabs and View. The steps are the seven standard
@@ -805,7 +883,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   unknown stored value means none. Nothing stored follows the system. While the system uses an accessibility size the
   app follows the system, ⌘+ and ⌘- are disabled, and the stored step comes back when the system leaves it; the
   system's size is read from the screen, because the scene carries the override, and followed through
-  `UIContentSizeCategory.didChangeNotification`. ⌘0 resets the size also with the session switcher open, which
+  `UIContentSizeCategory.didChangeNotification`. ⌘0 resets the size also with the session search open, which
   stays open and picks nothing.
   The Text Size row of Settings shows the state (System Size or the step's name) and opens the Text Size page
   (`Views/TextScale/TextSizeSettingsPage`, rules in `TextScaleSettingsRow`): the seven steps, each name drawn in its
@@ -856,6 +934,35 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   its VoiceOver action, and both call `ProjectTreeRows.pin`: `RarogNavigation.setProjectPinned` changes the observed
   `pinnedProjects`, so the list redraws even when the order of the rows stays, and the anchor keeps the selected row
   in place. Order and memory: `docs/design.md`, "Native app list: project tree", and `native/Rarog/docs/rarog-core.md`.
+- **Coordinator element (`Model/SessionRowModel+Coordination`, `Views/List/CoordinatorRowParts`):** the tree's rows
+  pass through `[ProjectTreeRow].coordinated` in `ProjectTreeRows`, which gives each session row its place under a
+  coordinator (`SessionRowModel.coordination`) from the rows on screen: a thread is a row whose coordinator's row
+  stands above it in the same project, so the threads a filter segment, the selection or the last opened row put
+  under a collapsed coordinator get their connectors too. The coordinator's row carries the quiet role glyph
+  `point.3.connected.trianglepath.dotted` after its name and ends its status line with the number of threads nested
+  under it ("idle · 4m · 6 threads", the count of `AppState.coordinatorAggregate`); its text stands
+  `SessionListMetrics.projectGap` from its cell's edges, so the element is taller than a session row. A coordinator
+  with threads in an expanded project has a 44 pt borderless chevron (`tree.coordinatorToggle.<id>`) at the trailing
+  end of its row, on the title line, outside the row's own element: its glyph ends where the row's content ends, in
+  the column of the header buttons, and its target reaches `CoordinatorRowMetrics.chevronReach` past it into the
+  cell's trailing inset. The row leaves `chevronReserve` for the target, so the name wraps and the scheduled-task clock
+  ends just left of the chevron. The chevron calls `ProjectTreeRows.toggleCoordinator`
+  (`RarogNavigation.setCoordinatorExpanded` for the project key and `RarogStore.projectsToggled`, the anchor told
+  the new rows) and never opens the coordinator, while a tap on the rest of the element selects it like any row.
+  VoiceOver hears "Show 6 threads" or "Hide threads" with the disclosure value. The coordinator's dot, name and plate
+  start where any agent row's do. A coordinator without threads has no chevron, and neither has one in a
+  collapsed project, where its threads fold whatever the chevron said. While the threads are folded (the coordinator
+  collapsed, or its project collapsed) the dot takes the aggregate's most urgent tone (it pulses only for the
+  coordinator's own fresh result) and a third line shows one dot per group with its count, most urgent first
+  (`CoordinatorDotsLine`), which the row's sentence reads as one label. A thread row stands deeper: its plate starts
+  after a dotted branch connector hung from the coordinator's dot axis on the thread dot's centre (`TreeDotAnchor`),
+  the vertical running on (├) or ending at the last thread's branch (└). The connector is drawn with the project
+  guide by `TreeGuideLine` (`TreeConnectorShape`, `TreeDottedLineView`) and only where the guide is, and while the
+  row is swiped the stand-in carries a copy of it. A thread row is its name and its state word: no clock, no waiting
+  line, no stage line, for the reader too; a merge state says its own word (`RowStatus`: ready to merge, merging,
+  merged), which the tabs and the Inbox read as well. The session header puts the role after the path in a quiet
+  bordered tag (`CoordinationHeaderTag`, `header.roleTag`): "coordinator · 6 threads" with the list row's count,
+  "coordinator" without threads, "thread"; the path truncates in the middle, the tag never.
 - **Rename on the list row (`Model/SessionRename`, `Views/List/SessionRenameField`):** the look and the rules for
   the person are in `docs/design.md`, "Native app list: project tree". `SessionRename` holds the rules (when the row
   offers the item, the field's limit and line breaks, the save, the label the card will get); `SessionRenamer`, one
@@ -909,16 +1016,22 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   to a segment by its dot (`AppState.listFilterContains`): Needs You is waiting or failed; Working is working, also a working background
   task; Unread is a fresh result whose dot pulses (`AppState.freshResult`). So the segments never overlap, a result
   marked unread by hand (a still blue dot) is in no segment but All, a result held on the list after it was read is
-  not Unread (its tone is quiet), and an unread result with a working background task counts under Working. Counts
-  take every session, also in folded projects; Needs You is amber (`Palette.wait`), Unread the unread blue, All and
-  Working secondary text, zero muted; the active segment's zero is secondary text, because muted ink on its plate
+  not Unread (its tone is quiet), and an unread result with a working background task counts under Working. A
+  coordinator's thread with a merge state belongs by it alone (`SessionSummary.threadMerge`): ready to merge in Needs
+  You, merging in Working, merged in no segment but All; a standing thread keeps its coordinator row above it
+  (`AppState.projectTree`). Counts
+  take every session, also in folded projects; Needs You is amber (`PaletteTokens.filterCountWait`: `wait`, deeper
+  in the light theme so a small digit's anti-aliased pixels keep 4.5:1 over the glass), Unread the unread blue, All
+  and Working secondary text, zero muted; the active segment's zero is secondary text, because muted ink on its plate
   over a busy list falls under 4.5:1. The four segments share one glass capsule floating over the list, which
   scrolls beneath it (`FilterGlass`: the list footer card's material, near black and translucent in the dark theme,
   milky with a light rim in the light one, half the floating cards' shadow outside the shape; Reduce Transparency gives
   the footer's solid color). The active segment sits on a capsule plate (`Palette.filterGlassPlate`) 4 pt inside the
   glass (`ListFilterBar.trackInset`); glass and targets are 44 pt tall. The capsule stands 12 pt from the column's
   sides and under the navigation bar (`ListFilterBar.glassEdge`), with no background of its own, so the bar turns
-  translucent over the rows as before. The Inbox circle stands on the capsule's right in the same row
+  translucent over the rows as before. On a Mac the iOS app gets no scroll edge effect under the bar, so there the
+  column's fill covers the bar and the window's title bar above the inset (`SessionListView.barFillOnMac`), and the
+  rows pass only under the capsule. The Inbox circle stands on the capsule's right in the same row
   (`SessionListView`). The top inset (banners and this row together, so the
   opaque row never covers a banner) rises 4 pt into the empty space the navigation bar leaves under the title
   (`ListFilterBar.rise`), so the plates stand close under it without touching it. The segments share the column's width, so the row fits
@@ -946,16 +1059,22 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   (`ListJumpPill.Row.init(_:)`), the ids the collection holds
   and the collection's frames: a row is on screen when half of the smaller of its height and the visible part's lies
   in the visible part; a row off screen is below when its center is under the visible part's center; on a side that
-  has a pill, rows the pill would cover (its measured touch frame) count too, so a row visible just over the
-  footer does not call up a pill over itself. The target is the nearest row off screen. `ListJumpPillTracker` counts
-  on every layout of the collection (a scroll, new content, size or safe area, through a helper view laid out after
-  the collection), on every list body (a row changing state or name with the same ids), after the collection applies
-  new rows, when a pill's height changes and when the list's size or safe area changes (a taller footer card or
-  filter row); the observed result changes only when it differs, so scrolling redraws nothing. The pills stand only
-  while together they cover at most half of the visible part (`ListJumpPill.fits`); otherwise both give way, so a
-  finger always finds rows to drag (at the largest text in landscape a pill is about as tall as half the visible
-  list). A pill that gives way keeps its count and stays in the layout to be measured, but is not drawn, takes no
-  touch and is hidden from VoiceOver; at regular text nothing changes. It hears the collection through
+  has a pill, rows the pill would cover count too, so a row visible just over the footer does not call up a pill
+  over itself. The height both rules take is the pill's tallest at the current text size: its touch frame around as
+  many lines as its text may take, measured on a hidden empty text in the capsule's style (`ListJumpPillTallest`),
+  also before any pill shows. The frame of the pill on screen never feeds the count: it follows the text, the text
+  follows the count, and at accessibility sizes a pill with a name takes two lines and a pill with counts one, so a
+  row at the edge would go in and out of the count on every layout and the app would freeze. A one-line pill at
+  those sizes therefore also counts a row about one line above it. The target is the nearest row off screen.
+  `ListJumpPillTracker` counts on every layout of the collection (a scroll, new content, size or safe area, through
+  a helper view laid out after the collection), on every list body (a row changing state or name with the same
+  ids), after the collection applies new rows, when the tallest height changes (a new text size) and when the list's
+  size or safe area changes (a taller footer card or filter row); the observed result changes only when it differs,
+  so scrolling redraws nothing. The pills stand only while together they cover at most half of the visible part
+  (`ListJumpPill.fits`); otherwise both give way, so a finger always finds rows to drag (at the largest text in
+  landscape a pill is about as tall as half the visible list). A pill that gives way keeps its count and stays in
+  the layout, but is not drawn, takes no touch and is hidden from VoiceOver; at regular text nothing changes. It
+  hears the collection through
   `TreeListAnchor.addRecipient`, the same report `TreeReturnScroll` hears.
   The pills are overlays on the list inside its safe area: "below" its 44 pt touch target on the footer card, "above"
   at the top edge, the lower capsule centered inside; they change no inset or margin. The capsule hugs its text (10 pt
@@ -1023,12 +1142,15 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     gets no read: its card offers "Open session" only.
   - **Reply** (`replyFromInbox`, `RarogStore+InboxReply`): a result card takes a reply when its session has a
     transcript (`InboxHead.takesReply(of:)`, the session screen's `showsTranscript`); a session in a Rarog terminal
-    is answered in its terminal, because the reply's echo has no stream to come back on. The reply is the person's
-    ordinary send (`send(text:attachments:to:)`, no sender pair), also to a session never opened. Before anything
-    goes out the card must still stand with the turn the person answered (`inboxReplyTarget`, from `inboxItems`); a
-    card that hid (its session works), moved to another turn, became a decision or whose session moved into a Rarog
-    terminal gives `cardChanged` and nothing goes out. A refusal the send would give anyway (a dialog that came while
-    the head still shows the result) gives the send's own refusal. Otherwise the card is held before the request, so
+    is answered in its terminal, because the reply's echo has no stream to come back on. A coordinator's thread whose
+    merge closed its field takes none either (`AppState.inboxTakesReply`: `mergeClosesField`, the thread screen's
+    rule: the coordinator merges it or merged it), so nothing typed lands in a thread being merged. The reply is the
+    person's ordinary send (`send(text:attachments:to:)`, no sender pair), also to a session never opened. Before
+    anything goes out the card must still stand with the turn the person answered (`inboxReplyTarget`, from
+    `inboxItems`); a card that hid (its session works), moved to another turn, became a decision, whose session moved
+    into a Rarog terminal or whose thread's merge closed the field gives `cardChanged` and nothing goes out. A refusal
+    the send would give anyway (a dialog that came while the head still shows the result) gives the send's own
+    refusal. Otherwise the card is held before the request, so
     it stays in place while its session works on the reply. The entry of a session whose stream is not open waits for
     the opening before any deadline, where the transcript snapshot reconciles it (`native/Rarog/docs/rarog-core.md`).
   - Tests: `InboxModelTests`, `StoreInboxTests`, `InboxClientTests`; the fold of a long card: `MarkdownFoldTests`.
@@ -1052,10 +1174,24 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     three skeleton bars while the text loads; a message the server cut says so above it. Under
     the message: a decision card with buttons takes the transcript's permission card (`PermissionCardView`,
     `InboxDecisionHost`); a dialog in the pane without a card takes "Open session", and above it the transcript's pane
-    dialog card (dismiss with Esc) once the transcript read gave it, by the session screen's rule (`herdrDialogShown`,
+    dialog card (dismiss with Esc; the live dialog card with its keys when the server sends it, Enter and Esc holding
+    the card in place) once the transcript read gave it, by the session screen's rule (`herdrDialogShown`,
     with its grace before the card; the footer renders once more when the grace ends); a decision whose buttons are
     not known here takes "Open session"; a result takes the reply field, or "Open session" when its session stands in
-    a Rarog terminal; a stop takes nothing.
+    a Rarog terminal or its thread's merge closed the field (`AppState.inboxTakesReply`); a stop takes nothing. A
+    result of a coordinator's thread whose head carries `merge` stands the thread screen's ready card
+    (`MergeCardView`) between the message and the reply field while the fresh list has the
+    thread `ready` with its coordinator on the list (`Model/InboxMerge`, `MergeCards.listed`; the numbers come from
+    the thread's merge state). The thread's own transcript is not needed: after a start from the cache a thread never
+    opened waits for it, and the Inbox reads none for a result card; the thread screen still waits for it
+    (`MergeCards.make`), because its own stream brings it in a moment. A coordinator not fresh yet mutes Merge and is
+    read before the prompt goes, as on the thread screen. Its Merge takes two taps: the first arms it for 5 s (the
+    window of the armed close of a tab), the button says "Sure?" and VoiceOver hears "Activate again to confirm the
+    decision."; a second tap within the window holds the card in place
+    and sends `Merge: <name>` with the head's name to the head's coordinator; after the window the button is Merge
+    again. The arming belongs to the card and its checked commit, and the second tap reads the state, so a thread that
+    left `ready` sends nothing. While the coordinator takes no message the tap neither arms nor sends: the line under
+    the card says where to act, as on the thread screen.
   - **Reply field** (`InboxReplyFieldView`, `InboxReplyHost`, the pure state in `Model/InboxReplies`): one to six lines,
     the dictation mic, the voice agent button (where the app offers it) and ↑ (44 pt each) under a result card's
     message. Its text is the session's draft (`ComposerDrafts`, the draft the session screen's field takes): read
@@ -1088,23 +1224,25 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     a conversation started during a recording takes the microphone and the hypothesis stays in the field. A recording
     whose card loses its field (the card hid or became a decision) keeps writing into the field the host still holds,
     which goes to the draft, until its end; a reply's outcome that lets that field go ends the recording first, with
-    the hypothesis as its text.
+    the hypothesis as its text. A thread the coordinator starts merging, or merged, closes its card's field at once,
+    as the thread screen closes its own (`InboxScreen` hands the closed cards to `InboxReplyHost.mergeClosed`): the
+    recording ends with the hypothesis as the field's text, the field goes to the session's draft, and the mic of a
+    field closed since it drew records nothing.
   - **Voice agent** (`InboxVoice.swift`, the owner `VoiceAgentInboxConversation`, the strip's state and the
-    read-along split in `Model/InboxVoiceStrip.swift`): with the voice agent offered, a result or decision card of a
+    block's shown text in `Model/InboxVoiceStrip.swift`): with the voice agent offered, a result or decision card of a
     session with a transcript has the waveform button (44 pt ring, like the mic) in its bottom row, also as a VoiceOver
     action of the card: in the reply row between the mic and ↑, in a row of its own under a permission card's buttons
     (never inside `PermissionCardView`, which the session screen shares), and on the right of "Open session"
     elsewhere. It is dimmed to 40 % while another card's conversation runs.
     - **Voice strip.** While the card's conversation runs or connects, that bottom row becomes the strip: five bars from
       the conversation's levels (`VoiceAgentBars`, still with reduced motion), the state sentence of the session
-      screen's status row (`UICopy.voiceAgentStatus`; "Reading the prompt" while the app reads the prompt block) on a
-      tint of the state's color (`VoiceAgentIndicator.tone`), then Mute in the mic's place (the microphone turned off
-      shows the slashed mic in the error tone) and End filled with the state's color with the bars in it. Mute and End
-      are also VoiceOver actions of the card. After the end the reply row comes back, and the end sentence stands under
-      the card's bottom row until a tap; one of a card no longer on screen shows as a notice.
+      screen's status row (`UICopy.voiceAgentStatus`) on a tint of the state's color (`VoiceAgentIndicator.tone`),
+      then Mute in the mic's place (the microphone turned off shows the slashed mic in the error tone) and End filled
+      with the state's color with the bars in it. Mute and End are also VoiceOver actions of the card. After the end
+      the reply row comes back, and the end sentence stands under the card's bottom row until a tap; one of a card no
+      longer on screen shows as a notice.
     - **Prompt block.** On a result card the agent's prompt stands in its own block above the strip ("Prompt for the
-      agent", on `surface2`): while the app reads it, the heard part is in the text's ink, the word being said has the
-      prompt highlight and the rest is quiet; without a reading the text is plain. Edit turns the same block into a
+      agent", on `surface2`), its text plain in the text's ink; nothing reads it aloud. Edit turns the same block into a
       text field with the agent's text and an amber frame ("Edited · send with the button"), Cancel goes back to the
       agent's text; Send (amber) sends the block's text, the edited one while editing, and is dimmed while a send is
       in flight or the text is blank. While the edited text goes, the block keeps showing it under the edited label. A

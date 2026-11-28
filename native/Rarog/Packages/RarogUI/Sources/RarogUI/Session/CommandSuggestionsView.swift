@@ -8,7 +8,7 @@ import UIKit
 ///
 /// Wygląd jak dymki apki: pełne `surface`, kreska `border`, promień bloku, bez szkła i bez cienia (karta pola też
 /// go nie ma). Wiersz w jednej linii: `/nazwa` mono w atramencie tekstu, podpowiedź argumentu wygaszona, opis
-/// w `muted`, ucinany na końcu. Zaznaczenie (klawiatura sprzętowa) i dotyk to płytka `switcherSelection`, jak
+/// w `muted`, ucinany na końcu. Zaznaczenie (klawiatura sprzętowa) i dotyk to płytka `searchSelection`, jak
 /// wiersz przełącznika sesji; tekst drugorzędny zaznaczonego wiersza idzie wtedy w `muted`. 1–6 wierszy, reszta
 /// przewija się w środku. Pojawia się i znika od razu, bez animacji. Właściciel: pole.
 final class CommandSuggestionsView: UIView {
@@ -194,7 +194,7 @@ final class CommandSuggestionRow: UIControl {
 
   private func restyle() {
     let plate = marked || isHighlighted
-    backgroundColor = plate ? Palette.switcherSelection : .clear
+    backgroundColor = plate ? Palette.searchSelection : .clear
     // `muted2` nie trzyma 4,5:1 na płytce zaznaczenia (`PaletteContrastTests`), więc zaznaczony wiersz bierze `muted`.
     let quiet = plate ? Palette.muted : Palette.muted2
     let text = NSMutableAttributedString(

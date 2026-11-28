@@ -26,10 +26,13 @@ extension UICopy {
     }
   }
 
-  /// „projekt · sesja" (bez etykiety sam projekt).
-  static func signalPlace(_ session: SessionSummary) -> String {
+  /// "project · session". `projectSessions`: the sessions of the session's project on the list. A session without a
+  /// label alone in its project is the project's name; with others beside it, the toast names it by its tab label,
+  /// so it says which of them waits.
+  static func signalPlace(_ session: SessionSummary, projectSessions: Int = 1) -> String {
     let label = (session.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    return label.isEmpty ? session.title : list([session.title, label], .dot)
+    if !label.isEmpty { return list([session.title, label], .dot) }
+    return projectSessions > 1 ? list([session.title, tabLabel(session)], .dot) : session.title
   }
 
   /// Podpowiedź czytnika dla dymka z sesją.

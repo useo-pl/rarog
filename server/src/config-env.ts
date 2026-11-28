@@ -99,6 +99,13 @@ export const NOTES_ENV = 'RAROG_NOTES';
 export const CODEX_STATUS_ENV = 'RAROG_CODEX_STATUS';
 
 /**
+ * Flag of the AGY ROW, the twin of {@link CODEX_STATUS_ENV}. `0` = `agent === 'agy'` panes (Antigravity CLI) do not
+ * exist for Rarog. Not a killswitch for the same reason: the entry sends nothing, reads no screen, and its only
+ * mutation (`agent.focus`) is under `RAROG_HERDR_SEND`.
+ */
+export const AGY_STATUS_ENV = 'RAROG_AGY_STATUS';
+
+/**
  * Preferencja WYKRYCIA DIALOGU Z REJESTRU SESJI CLI. `0` = Rarog nie czyta
  * `~/.claude/sessions/<pid>.json` co 1,5 s i widzi dialog tylko wtedy, gdy herdr zgłosi
  * `blocked` (albo rezerwa formularza).
@@ -219,6 +226,14 @@ export const CONSENT_RESTART_GRACE_ENV = 'RAROG_CONSENT_RESTART_GRACE';
  * wysyła, więc to NIE jest szósty killswitch. Flaga kanału zgody jej nie zmienia i odwrotnie.
  */
 export const DIALOG_LAYER2_ENV = 'RAROG_DIALOG_LAYER2';
+
+/**
+ * Level of the live dialog card (`docs/dialogs.md`, "Live dialog card"): `0` = no live card (the kill switch), missing
+ * or `1` = the live card with Enter only on dialogs with light guards (a question, a dialog), `2` = Enter on a consent
+ * dialog too, under the consent guards; any other value is a configuration error at start. Read once at start and
+ * passed to the driver (`HerdrDriverDeps.dialogLive`).
+ */
+export const DIALOG_LIVE_ENV = 'RAROG_DIALOG_LIVE';
 
 /**
  * Folder gate kill switch (`docs/macos-folders.md`): missing or empty = on on macOS and off elsewhere, `1` = on,
@@ -464,6 +479,7 @@ export const SERVER_ENV = {
   [VOICE_ENV]: 'plain',
   [NOTES_ENV]: 'plain',
   [CODEX_STATUS_ENV]: 'plain',
+  [AGY_STATUS_ENV]: 'plain',
   [CLI_WAITING_ENV]: 'plain',
   [GIT_FILE_DETAILS_ENV]: 'plain',
   [AGENT_FILES_ENV]: 'plain',
@@ -475,6 +491,7 @@ export const SERVER_ENV = {
   [CONSENT_ALWAYS_ENV]: 'plain',
   [CONSENT_RESTART_GRACE_ENV]: 'plain',
   [DIALOG_LAYER2_ENV]: 'plain',
+  [DIALOG_LIVE_ENV]: 'plain',
   [FOLDER_GATE_ENV]: 'plain',
   [SSE_GZIP_ENV]: 'plain',
   [COMPANION_ENV]: 'plain',

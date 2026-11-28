@@ -108,7 +108,7 @@ public final class FileTreeStore {
 
   public func source(_ sessionId: String) -> FileTreeSource {
     guard let state = owner?.state, state.filesAvailable, let session = state.sessions[sessionId],
-      session.engine != .codex, session.outOfScope != true, trees[sessionId]?.refused != true
+      !session.isStateOnly, session.outOfScope != true, trees[sessionId]?.refused != true
     else { return .fallback }
     return .files
   }

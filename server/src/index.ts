@@ -20,7 +20,7 @@ import { clearReviewClientLogs } from './client-log.ts';
 import { assembleCompanion } from './companion/index.ts';
 import { ConfigError, HERDR_HISTORY_BYTES, assertLoopbackHost, loadConfig } from './config.ts';
 import type { RarogConfig } from './config.ts';
-import { DIALOG_LAYER2_ENV } from './config-env.ts';
+import { DIALOG_LAYER2_ENV, DIALOG_LIVE_ENV } from './config-env.ts';
 import { skippedOriginLine } from './config/listen.ts';
 import { irohAdminStatus } from './iroh/listener.ts';
 import { gitReadEnv, probeGitSandboxAtStart } from './git-status.ts';
@@ -44,10 +44,12 @@ import { prepareHookFiles } from './bootstrap/hook-files.ts';
 import type { HerdrRuntime } from './bootstrap/herdr.ts';
 import { loadDemoHerdr } from './bootstrap/herdr.ts';
 import { buildRouter, configureHttpServer } from './bootstrap/http.ts';
+import { coordinationFollower, createCoordination, wireCoordination } from './bootstrap/coordination.ts';
+import { createCoordinatorStart, openCoordinators, pluginFact } from './bootstrap/coordinator-start.ts';
 import { assembleInbox } from './bootstrap/inbox.ts';
 import { startServerIroh } from './bootstrap/iroh.ts';
 import { loadSdk, managerConfig } from './bootstrap/manager.ts';
-import { createPush } from './bootstrap/push.ts';
+import { createPush, wireReadyToMerge } from './bootstrap/push.ts';
 import { createPrStatus } from './bootstrap/pr-status.ts';
 import { createSseHub } from './bootstrap/sse.ts';
 import { loadTerm } from './bootstrap/term.ts';
@@ -83,6 +85,7 @@ import type { ManagerApi } from './sessions/manager-api.ts';
 import { createMacStats } from './mac-stats.ts';
 import { serverSystem } from './version.ts';
 import type { HerdrLauncherSeam } from './herdr/supervisor.ts';
+import type { FollowerFactory } from './drivers/herdr/transcript.ts';
 import type { DemoContent } from './demo/content/types.ts';
 
 /**
@@ -144,6 +147,7 @@ async function loadHerdr(
   config: RarogConfig, log: Logger, shadow: ShadowChannel | null, demoContent: DemoContent | null,
   consentMode: ConsentModeSource, consentLink: ConsentLink, cliVersionReader: CliVersionReader | null,
   versionWatch: VersionWatch | null, consentProofGate: ConsentProofGate, aliveSessions: AliveSessionsSignal,
+  follow: FollowerFactory | undefined,
 ): Promise<HerdrRuntime | null> {
   // `main()` ładuje zestaw treści tylko w demo, więc to jest gałąź demo.
   if (demoContent !== null) return loadDemoHerdr(log, demoContent);
@@ -236,6 +240,8 @@ async function loadHerdr(
       launchEnabled: config.herdrLaunch,
       // Bez tej flagi filtr wejściowy odrzuca panele Codexa.
       codexStatusEnabled: config.codexStatusEnabled,
+      // Without this flag the input filter drops agy panes.
+      agyStatusEnabled: config.agyStatusEnabled,
       // `0` = etykiety tabów zostają z zakładania, bez synchronizacji z kartą i bez migracji.
       tabLabels: config.herdrTabLabels,
       maxPanes: config.maxPanes,
@@ -368,8 +374,12 @@ async function loadHerdr(
         readAgentFiles: config.agentFiles,
         // `RAROG_PROMPT_BLOCK=0` = follower pomija wpis promptu zablokowanego przez hook (`docs/dialogs.md`).
         promptBlock: config.promptBlock,
+        // The transcript follower that asks the coordination overlay about bubbles of other sessions.
+        ...(follow === undefined ? {} : { follow }),
         // `RAROG_DIALOG_LAYER2`: flaga czytana raz przy starcie, do decyzji dociera tym polem (`docs/dialogs.md`).
         dialogLayer2: config.dialogLayer2,
+        // `RAROG_DIALOG_LIVE`: read once at start, the driver's live dialog card level (`docs/dialogs.md`).
+        dialogLive: config.dialogLive,
       }),
     });
     // Restored messages of a pane that does not attach after the first resync (and a grace) are not sent.
@@ -402,7 +412,7 @@ async function loadHerdr(
           void supervisor.hidden.rememberAlias(engineSessionId, sessionId);
         },
         assertSendable: herdr.assertSendable,
-        commandCatalog: (cwd, cliVersion) => commandCatalogs.get(cwd, cliVersion),
+        commandCatalog: (cwd, cliVersion, pluginDirs) => commandCatalogs.get(cwd, cliVersion, pluginDirs),
         /*
          * Walidacja `resumeFrom` po TREŚCI transkryptu (`docs/security-model.md`, „`resumeFrom` is validated…”), nie po samym regeksie uuida.
          *
@@ -573,9 +583,17 @@ async function main(): Promise<void> {
   });
   // The supervisor's agent set signal for `alive.json`; the writer joins it below (`bootstrap/alive-sessions.ts`).
   const aliveSessions = createAliveSessionsSignal();
+  // Coordinators and their threads in the summaries (`bootstrap/coordination.ts`); `null` in the demo. Before the
+  // supervisor, because the transcript follower of every pane asks it. One registry for the overlay and the starts
+  // (`bootstrap/coordinator-start.ts`); the plugin fact reads the manager, created below.
+  const coordinators = openCoordinators(config, (line) => { log.info(line); });
+  const coordination = createCoordination(config, {
+    log: (line) => { log.info(line); },
+    options: { pluginOf: pluginFact(() => managerRef), ...(coordinators === null ? {} : { registry: coordinators }) },
+  });
   const herdr = await loadHerdr(
     config, log, shadowChannel, demoContent, consentMode, consentLink, cliVersionReader, versionWatch,
-    consentProofGate, aliveSessions,
+    consentProofGate, aliveSessions, coordination === null ? undefined : coordinationFollower(coordination),
   );
   if (config.demo) {
     log.info('herdr: demo mode, a supervisor mock instead of the socket (zero panes, zero processes)');
@@ -610,6 +628,7 @@ async function main(): Promise<void> {
   aliveSessions.connect(aliveWriter);
   if (!config.demo) log.info(`shadow: hook consent channel ${config.consentChannel}`);
   if (!config.demo) log.info(`dialogs: layer 2 ${DIALOG_LAYER2_ENV}=${config.dialogLayer2 ? '1' : '0'}`);
+  if (!config.demo) log.info(`dialogs: live card ${DIALOG_LIVE_ENV}=${String(config.dialogLive)}`);
 
   /*
    * Manager powstaje niżej, a cykl woła go od pierwszej karty (`onCard`), także w `recover` przed managerem: wtedy
@@ -661,8 +680,19 @@ async function main(): Promise<void> {
     ...(consentCycle === null ? {} : { consentForgotten: consentForgottenPort(consentCycle, log) }),
     ...(prStatus === null ? {} : { prStatus: prStatus.port }),
     ...(stalledWait === undefined ? {} : { stalledWait }),
+    ...(coordination === null ? {} : { coordination }),
+    ...(coordination === null || coordinators === null ? {} : {
+      coordinatorStart: createCoordinatorStart(config, {
+        registry: coordinators, coordination, log: (line) => { log.info(line); },
+      }),
+    }),
   });
   managerRef = manager;
+  // Roles and merge states follow the session events; the ready-to-merge push follows the thread summaries.
+  if (coordination !== null) wireCoordination(coordination, manager);
+  if (coordination !== null && push.readyToMerge !== undefined) {
+    wireReadyToMerge(push.readyToMerge, manager, (id) => coordination.checkedOf(id));
+  }
   /*
    * Live Activity słucha strumienia GLOBALNEGO — tego samego, z którego lista klienta zna stan
    * każdej sesji. Każdy event to tylko „przelicz" (składane w 250 ms); czy coś wyjdzie do APNs,
@@ -678,6 +708,7 @@ async function main(): Promise<void> {
    */
   const inboxParts = await assembleInbox({
     config, manager, ready: manager.ready, log: (line) => { log.info(line); },
+    ...(coordination === null ? {} : { checkedOf: (id: string) => coordination.checkedOf(id) }),
   });
   const inbox = inboxParts?.inbox ?? null;
   // Nadzorca podpięty, seedy demo założone — dopiero wtedy wpuszczamy ruch HTTP.
@@ -833,6 +864,7 @@ async function main(): Promise<void> {
     demoControl?.dispose();
     hub.closeAll();
     prStatus?.tracker.close();
+    coordination?.close();
     // `server.close()` NIE dotyka gniazd po upgrade — bez tego proces wisiałby na żywym
     // WebSockecie terminala. Powłoki w panelach herdr zostają: giną wyłącznie kontrolery.
     term?.dispose();

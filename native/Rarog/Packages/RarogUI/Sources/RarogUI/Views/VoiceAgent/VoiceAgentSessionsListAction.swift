@@ -33,13 +33,6 @@ enum VoiceAgentSessionsListAction: Sendable, Equatable {
     make(entry: owner.entry, isActive: owner.isActive)
   }
 
-  /// Whether the list bar shows the button of `owner`, the glyph or the lit circle (no owner: neither). The list
-  /// header keeps room for it and New Session spaces its glyph by it.
-  @MainActor
-  static func shows(_ owner: VoiceAgentSessionsConversation?) -> Bool {
-    owner.map { of($0) != .hidden } ?? false
-  }
-
   /// A tap on the button: the consent sheet, a start, or the end of the running conversation.
   @MainActor
   static func tap(_ owner: VoiceAgentSessionsConversation, navigation: RarogNavigation) {

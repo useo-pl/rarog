@@ -28,8 +28,9 @@ struct InspectorScheduledSection: View {
 }
 
 /// A task row in the grammar of the Recently finished rows (`FinishedTaskRowView`): a glyph in the mark column
-/// (a clock for a task that runs once, a loop for a repeating one), the prompt in `footnote` up to two lines, under it
-/// the muted line (`StateLine`: "once · 19 Nov 22:13", "every 5 min · next 22:14"). VoiceOver hears one sentence.
+/// (a clock for a task that runs once, a loop for a repeating one, in `noteInk` like the clock on the session row),
+/// the prompt in `footnote` up to two lines, under it the muted line (`StateLine`: "once · 19 Nov 22:13",
+/// "every 5 min · next 22:14"). VoiceOver hears one sentence.
 private struct ScheduledTaskRowView: View {
   let row: ScheduledTaskRow
   @AppScaledMetric(relativeTo: .footnote) private var capMid: CGFloat = 4.6
@@ -48,7 +49,7 @@ private struct ScheduledTaskRowView: View {
         Image(systemName: row.recurring ? "repeat" : "clock")
           .appFont(.caption.weight(.medium))
           .imageScale(.small)
-          .foregroundStyle(Color(uiColor: Palette.muted2))
+          .foregroundStyle(Color(uiColor: Palette.noteInk))
       }
       VStack(alignment: .leading, spacing: 2) {
         Text(row.prompt)

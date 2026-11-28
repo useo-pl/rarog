@@ -941,6 +941,29 @@ export const SCREEN_SIGNATURES = {
     pattern: /(?:^|\s)[↑↓]$|^[↑↓]\s/u,
     cli: '2.1.312',
   },
+  hiddenLinesMarker: {
+    what: 'line-count marker under the options of a tall dialog ("↑ 54 more lines"): the dialog is cut at the top by '
+      + 'that many lines; it also matches the list scroll marker, so the live card reads it first',
+    // `measured/zgoda-bash-wysoka-2.1.328.txt` (Bash consent with a 90-line command in a 52-row pane)
+    pattern: /^ *↑ (\d+) more lines$/u,
+    cli: '2.1.328',
+  },
+  dialogCursorMark: {
+    what: 'cursor glyph of a dialog option (`❯ 1. Yes`, `❯ No, exit`): the live card counts it in the whole dialog '
+      + 'region and reads the option under it',
+    // `measured/multiselect-2.1.328.txt`, `kontrolny/zaufanie-2.1.319.txt`
+    pattern: '❯',
+    cli: '2.1.328',
+  },
+  negativeOption: {
+    what: 'option label that declines ("No", "No, exit", "No, disable external imports"): choosing it saves nothing, '
+      + 'so escalation markers in the dialog content do not make it lasting; numbered options that end on it at the '
+      + 'bottom of the screen count as the whole set of a dialog without a key footer',
+    // `kontrolny/tryb-bypass-2.1.319.txt`, `kontrolny/importy-zewnetrzne-2.1.332.txt`, without a key footer:
+    // `measured/zgoda-webfetch-2.1.322.txt`, `measured/exitplanmode-bez-planu-2.1.328.txt`, `dialog-model-switch.txt`
+    pattern: /^no\b/iu,
+    cli: '2.1.332',
+  },
   optionLabelCut: {
     what: 'wielokropek na końcu etykiety opcji albo jej linii: etykieta ucięta na szerokości kolumny',
     // `measured/picker-model-2.1.312-26kol.txt` („Defau…”: kolumna etykiety ucięta wielokropkiem)

@@ -7,7 +7,7 @@
  * - Kod serwera nie importuje niczego ze `scripts/` ani `.development/` (pomiary i notatki właściciela).
  * - Mapa modułów stoi w `index.ts` i w `docs/companion.md`.
  * - The turns route (`turns.ts`, `conversation.ts`) reads the conversation file through the session's history steps
- *   and writes nothing to disk; the session catalog (`catalog.ts`, `asks-owner.ts`) does not touch the file system.
+ *   and writes nothing to disk; the session catalog (`catalog.ts`, `server/src/asks-owner.ts`) does not touch the file system.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -108,7 +108,7 @@ describe('companion: the turns route reads like the session history; it and the 
   const TURNS = 'server/src/companion/turns.ts';
   const TOKEN = 'server/src/companion/conversation.ts';
   const CATALOG = 'server/src/companion/catalog.ts';
-  const ASKS_OWNER = 'server/src/companion/asks-owner.ts';
+  const ASKS_OWNER = 'server/src/asks-owner.ts';
 
   it('`turns.ts` reads the conversation file only through `herdr/history-steps.ts`, not with its own parser', () => {
     expect(importsOf(TURNS)).toContain('server/src/herdr/history-steps.ts');

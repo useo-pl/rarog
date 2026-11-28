@@ -190,13 +190,16 @@ final class CommandSuggestionsKeysTests: XCTestCase {
 
     var composer: ComposerView { controller.composer }
 
+    /// `routes`: extra transport routes a test needs on top of the suggestions and sends.
     init(
       state: String, height: CGFloat = 874, pills: Bool = false, drafts: ComposerDrafts = ComposerDrafts(),
-      announcer: Announcer = .shared, voice: VoiceServices = .current
+      announcer: Announcer = .shared, voice: VoiceServices = .current,
+      routes: (inout UIKitTransport) -> Void = { _ in }
     ) throws {
       let log = CallLog()
       calls = log
-      let transport = UIKitTransport.suggestions(calls: log)
+      var transport = UIKitTransport.suggestions(calls: log)
+      routes(&transport)
       let store = RarogStore(
         transport: transport, rules: MutationRules(),
         outboxDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), clientBuild: 1)

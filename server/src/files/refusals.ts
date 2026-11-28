@@ -9,6 +9,7 @@ import {
 import type { FileTooLargeBody } from '@rarog/shared';
 import { type ServerSentence, say } from '@rarog/shared/sentences';
 import type { FolderGateError } from '../folder-gate/types.ts';
+import { STATE_ONLY_REFUSALS, type StateOnlyEngine } from '../herdr/engines.ts';
 
 /** A refusal of a request before any byte of a listing or a file. */
 export interface FilesRefusal {
@@ -44,8 +45,14 @@ export function isClosedFolder(refusal: FilesRefusal): boolean {
   return CLOSED.has(refusal);
 }
 
-/** A Codex entry: Rarog only observes it. */
-export const CODEX: FilesRefusal = { status: 400, code: FILES_CODEX_ERROR, sentence: say('rest.files-codex') };
+/**
+ * An entry of a state-only engine: Rarog only observes it. The wire code is `codex` for every such engine, so an app
+ * build that decodes a newer engine as unknown still turns the session to its fallback source; the sentence names
+ * the engine.
+ */
+export function stateOnly(engine: StateOnlyEngine): FilesRefusal {
+  return { status: 400, code: FILES_CODEX_ERROR, sentence: STATE_ONLY_REFUSALS[engine].files };
+}
 
 /** A pane outside the work area, or a session directory outside it on disk. */
 export const OUT_OF_SCOPE: FilesRefusal = {

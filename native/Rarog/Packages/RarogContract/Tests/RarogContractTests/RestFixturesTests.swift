@@ -95,6 +95,10 @@ struct RestFixturesTests {
     "fileListing": { try JSONDecoder().decode(FileListing.self, from: $0) },
     "fileIndex": { try JSONDecoder().decode(FileIndex.self, from: $0) },
     "fileTooLargeBody": { try JSONDecoder().decode(FileTooLargeBody.self, from: $0) },
+    // The branch diff of a coordinator's thread: the session diff list with its commits, base branch and head.
+    "branchDiffFileList": { try JSONDecoder().decode(BranchDiffFileList.self, from: $0) },
+    // A key from the live dialog card: the card after the key, or none when the dialog closed.
+    "dialogKeyResponse": { try JSONDecoder().decode(DialogKeyResponse.self, from: $0) },
   ]
 
   static func body(_ name: String) throws -> Data {

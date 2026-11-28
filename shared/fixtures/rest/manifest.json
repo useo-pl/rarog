@@ -11,10 +11,17 @@
   "diff.file.truncated.json": {
     "route": "GET /api/sessions/:id/diff/file?path=", "status": 200, "schema": "diffFilePatch"
   },
+  "dialog-key.json": { "route": "POST /api/sessions/:id/dialog-key", "status": 200, "schema": "dialogKeyResponse" },
+  "dialog-key.closed.json": {
+    "route": "POST /api/sessions/:id/dialog-key", "status": 200, "schema": "dialogKeyResponse"
+  },
   "commands.json": { "route": "GET /api/sessions/:id/commands", "status": 200, "schema": "commandList" },
   "commands.disk.json": { "route": "GET /api/sessions/:id/commands", "status": 200, "schema": "commandList" },
   "models.json": { "route": "GET /api/models", "status": 200, "schema": "modelList" },
   "diff.files.json": { "route": "GET /api/sessions/:id/diff/files", "status": 200, "schema": "diffFileList" },
+  "branch-diff.files.json": {
+    "route": "GET /api/sessions/:id/branch-diff/files", "status": 200, "schema": "branchDiffFileList"
+  },
   "files.list.json": { "route": "GET /api/sessions/:id/files?dir=", "status": 200, "schema": "fileListing" },
   "files.list.truncated.json": {
     "route": "GET /api/sessions/:id/files?dir=", "status": 200, "schema": "fileListing"
@@ -206,6 +213,8 @@
   "inbox.list.json": { "route": "GET /api/inbox", "status": 200, "schema": "inboxList" },
   "inbox.card.json": { "route": "GET /api/inbox/:id", "status": 200, "schema": "inboxCardResponse" },
   "inbox.card.none.json": { "route": "GET /api/inbox/:id", "status": 200, "schema": "inboxCardResponse" },
+  "inbox.list.merge.json": { "route": "GET /api/inbox", "status": 200, "schema": "inboxList" },
+  "inbox.card.merge.json": { "route": "GET /api/inbox/:id", "status": 200, "schema": "inboxCardResponse" },
   "inbox.removed.json": { "route": "POST /api/inbox/:id/remove", "status": 200, "schema": "inboxActionResponse" },
   "inbox.removed.again.json": {
     "route": "POST /api/inbox/:id/remove", "status": 200, "schema": "inboxActionResponse"

@@ -1,0 +1,43 @@
+{
+  "type": "inbox-heads",
+  "heads": [
+    {
+      "sessionId": "herdr-w3-p5",
+      "turnId": "uE1y6hQv9aTl4qGd7oMx0j",
+      "version": "90UvPERsT-tmsfbvuhhAy8",
+      "kind": "result",
+      "state": "waiting-input",
+      "at": "2026-10-03T08:23:55.000Z",
+      "merge": {
+        "name": "Fix checkout",
+        "coordinatorId": "herdr-w3-p4",
+        "checked": "4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b"
+      }
+    },
+    {
+      "sessionId": "herdr-w1-p1",
+      "turnId": "tD0x5gPu8zSk3pFc6nLw9h",
+      "version": "VHKBEA007C97I6d4Vrq7oR",
+      "kind": "result",
+      "state": "waiting-input",
+      "at": "2026-10-03T08:19:57.000Z"
+    },
+    {
+      "sessionId": "herdr-w2-p4",
+      "turnId": "sC9w4fNt7yRj2oEb5mKv8g",
+      "version": "o1y2UAg2HZSgzKgcU3Ktqs",
+      "kind": "decision",
+      "state": "waiting-question",
+      "at": "2026-10-03T08:14:00.000Z",
+      "dialog": "question"
+    },
+    {
+      "sessionId": "herdr-w2-p3",
+      "turnId": "rB6m1dLs3vQo8iGh0nZx4k",
+      "version": "fXx_rrZjR_AkGTs8M6TXZX",
+      "kind": "failed",
+      "state": "error",
+      "at": "2026-10-03T08:05:00.000Z"
+    }
+  ]
+}

@@ -86,6 +86,7 @@ import { parseElapsed } from '../../shadow/liveness.ts';
 import { HOOK_PERMISSION_EVENT } from '../../../hook-commands.ts';
 import { DIRECT_DISK, type WorkAreaDisk } from '../../../../folder-gate/disk.ts';
 import type { DiskHead } from '../../../../folder-gate/types.ts';
+import { mainCheckoutOf, upwards } from '../../../../project-root.ts';
 
 /** Zapas na rozdzielczość `etime` (pełne sekundy) i czas samego `ps`. */
 export const HOOK_LIST_START_SLACK_MS = 2_000;
@@ -207,10 +208,6 @@ const MARKETPLACE_SOURCES: Readonly<Record<string, 'copy' | 'directory' | 'file'
   directory: 'directory',
   file: 'file',
 };
-
-/** Linked worktree gita: plik `.git` z jedną linią `gitdir: <katalog>`, a w tym katalogu `commondir`. */
-const GIT_FILE_PREFIX = 'gitdir: ';
-const GIT_COMMONDIR = 'commondir';
 
 /** Stan wpisu bez podążania za dowiązaniem (`lstat`): rodzaj i najpóźniejsza zmiana (`ctime`, `mtime`). */
 export interface HookListStat {
@@ -618,18 +615,6 @@ export interface HookListLayer {
 }
 type Layer = HookListLayer;
 
-/** Katalog i wszystkie wyżej, od niego do korzenia. */
-function upwards(dir: string): string[] {
-  const out: string[] = [];
-  let current = path.resolve(dir);
-  for (;;) {
-    out.push(current);
-    const parent = path.dirname(current);
-    if (parent === current) return out;
-    current = parent;
-  }
-}
-
 /** The negative verdict of a read that threw. */
 function verdictOf(err: unknown): { readonly ok: false; readonly why: string } {
   if (err instanceof HookListNoProof) return { ok: false, why: err.message };
@@ -783,7 +768,8 @@ async function readLayers(input: HookListInput, io: HookListIo, current: boolean
   const localDirs = new Set<string>();
   for (const cwd of cwds) {
     const main = await mainCheckoutOf(reader, cwd);
-    for (const root of main === null ? [cwd] : [cwd, main]) {
+    if (!main.ok) throw new HookListNoProof(`worktree:${main.dotGit}`);
+    for (const root of main.root === null ? [cwd] : [cwd, main.root]) {
       projectDirs.add(path.resolve(root));
       for (const dir of upwards(root)) localDirs.add(dir);
     }
@@ -876,41 +862,6 @@ async function syncedTrees(io: HookListIo, reader: Reader, root: string): Promis
       }
     }
   }
-}
-
-/**
- * Główny checkout dla `cwd` w linked worktree gita albo `null` (opis modułu; dokumentacja Claude Code: settings,
- * „Where Claude Code keeps the local file in a git repository”; worktrees, „What worktrees share with the main
- * checkout”). Najbliższy `.git` od `cwd` w górę: katalog = zwykły checkout (`null`); plik = jedna linia
- * `gitdir: <katalog>` (ścieżka bezwzględna albo względna wobec katalogu pliku), a w tym katalogu `commondir` ze
- * wspólnym katalogiem repozytorium; bez `commondir` to nie worktree (submoduł, `--separate-git-dir`), korzeniem jest
- * katalog z plikiem `.git`. Wspólny katalog musi się nazywać `.git`, główny checkout to katalog nad nim; repozytorium
- * bare, `gitdir` bez katalogu i każdy inny układ = brak dowodu. Odczyt bez uruchamiania `git`; pliki `.git` i
- * `commondir` przechodzą przez sprawdzenie startu, katalogi gita nie (zmieniają się przy każdej operacji gita),
- * dowiązania tak.
- */
-async function mainCheckoutOf(reader: Reader, cwd: string): Promise<string | null> {
-  for (const dir of upwards(cwd)) {
-    const dotGit = path.join(dir, DISK_LAYOUT.gitDir);
-    const found = await reader.linked(dotGit);
-    if (found.info === null) continue;
-    if (found.info.kind === 'dir') return null;
-    const lines = (await reader.text(dotGit) ?? '').split('\n').filter((line) => line.trim() !== '');
-    const line = lines.length === 1 ? lines[0] ?? '' : '';
-    const target = line.startsWith(GIT_FILE_PREFIX) ? line.slice(GIT_FILE_PREFIX.length).trim() : '';
-    if (target === '') throw new HookListNoProof(`worktree:${dotGit}`);
-    const gitDir = await reader.linked(path.isAbsolute(target) ? target : `${path.dirname(found.real)}/${target}`);
-    if (gitDir.info?.kind !== 'dir') throw new HookListNoProof(`worktree:${dotGit}`);
-    const common = (await reader.text(path.join(gitDir.real, GIT_COMMONDIR)))?.trim();
-    if (common === undefined) return null;
-    if (common === '' || common.includes('\n')) throw new HookListNoProof(`worktree:${dotGit}`);
-    const commonDir = await reader.linked(path.isAbsolute(common) ? common : `${gitDir.real}/${common}`);
-    if (commonDir.info?.kind !== 'dir' || path.basename(commonDir.real) !== DISK_LAYOUT.gitDir) {
-      throw new HookListNoProof(`worktree:${dotGit}`);
-    }
-    return path.dirname(commonDir.real);
-  }
-  return null;
 }
 
 /** Ścieżka względna bez wyjścia w górę (`..`), bez ukośnika wstecznego. */

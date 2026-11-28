@@ -15,6 +15,7 @@
  * Allow-lista jest sprawdzana PO ZBUDOWANIU tablicy, a nie tylko przy budowie: budowniczy może
  * się pomylić, a `agent.start` uruchamia PROCES na Macu użytkownika.
  */
+import { posix } from 'node:path';
 import { EFFORT_LEVELS, MODEL_ID_PATTERN, PERMISSION_MODES } from '@rarog/shared';
 import { say } from '@rarog/shared/sentences';
 import { ENGINE_SESSION_ID_PATTERN } from '../transcript-import.ts';
@@ -37,6 +38,32 @@ export const ALLOWED_CLAUDE_FLAGS: ReadonlySet<string> = new Set([
 
 /** Jedyna flaga bez wartości. */
 export const VALUELESS_CLAUDE_FLAGS: ReadonlySet<string> = new Set(['--fork-session']);
+
+/**
+ * The only flag whose value is a path: the coordinator plugin copy. Its value passes {@link isPluginDirValue}, not
+ * {@link ARG_VALUE_PATTERN}, which has no `/`. Kept out of {@link ALLOWED_CLAUDE_FLAGS}, so a path never passes as
+ * the value of another flag and no other value passes here.
+ */
+export const PATH_CLAUDE_FLAGS: ReadonlySet<string> = new Set(['--plugin-dir']);
+
+/** Ceiling of a `--plugin-dir` value in characters. */
+export const PLUGIN_DIR_MAX = 512;
+
+/**
+ * Shape of the plugin copy path: absolute, segments of letters, digits, `.`, `_`, `@`, `+` and `-`, ending in
+ * `/plugins/coordinator/<version>` (the layout of `plugin-copy.ts`). No space, quote, `$`, backtick, `;`, `|`, `&`,
+ * `<`, `>`, `(`, `)`, `\`, `*`, `?`, `[`, `]`, `~`, `#`, `!` or line end: the value is shell text like every other.
+ */
+const PLUGIN_DIR_PATTERN = /^(?:\/[A-Za-z0-9._@+-]+)+\/plugins\/coordinator\/[A-Za-z0-9.+-]+$/;
+
+/**
+ * Whether `value` may follow `--plugin-dir`: the shape above, at most {@link PLUGIN_DIR_MAX} characters, and
+ * normalized (no `.` or `..` segment, no `//`), so the path names the copy itself and nothing next to it. Decided from
+ * the value alone, because the gate after the build ({@link assertAllowedArgs}) sees only the array.
+ */
+export function isPluginDirValue(value: string): boolean {
+  return value.length <= PLUGIN_DIR_MAX && PLUGIN_DIR_PATTERN.test(value) && posix.normalize(value) === value;
+}
 
 /**
  * Flagi wymienione w planie jako zablokowane NA STAŁE.
@@ -130,7 +157,8 @@ export function assertAllowedArgs(args: readonly string[]): void {
       i += 1;
       continue;
     }
-    if (!ALLOWED_CLAUDE_FLAGS.has(flag)) {
+    const path = PATH_CLAUDE_FLAGS.has(flag);
+    if (!path && !ALLOWED_CLAUDE_FLAGS.has(flag)) {
       throw notAllowed(i, flag);
     }
 
@@ -141,7 +169,7 @@ export function assertAllowedArgs(args: readonly string[]): void {
     if (value.startsWith('-')) {
       throw new HerdrArgvError(say('herdr.argv-value-like-flag.quoted', { flag }));
     }
-    if (!ARG_VALUE_PATTERN.test(value)) {
+    if (path ? !isPluginDirValue(value) : !ARG_VALUE_PATTERN.test(value)) {
       throw new HerdrArgvError(say('herdr.argv-value-charset.quoted', { flag }));
     }
     i += 2;
@@ -162,7 +190,7 @@ function assertValue(flag: string, value: string): string {
  * **ZERO argumentów pozycyjnych** — funkcja nie ma nawet parametru na prompt i mieć go nie
  * będzie (`docs/security-model.md`, „Starting sessions from the phone: three powers”).
  * Kolejność flag jest kontraktem: `--session-id`, `--resume` (+ `--fork-session`),
- * `--model`, `--effort`, `--permission-mode`.
+ * `--model`, `--effort`, `--permission-mode`, `--plugin-dir` (coordinator start and resume only, never a fork).
  *
  * Brak `req.model` → BRAK flagi `--model` (model domyślny konta) — to jest ścieżka DOMYŚLNA,
  * a nie przypadek brzegowy. Tak samo `effort` i `permissionMode`.
@@ -246,6 +274,14 @@ export function buildClaudeArgs(req: HerdrLaunchRequest, sessionId: string): str
       throw new HerdrArgvError(say('herdr.argv-permission-mode'));
     }
     args.push('--permission-mode', assertValue('--permission-mode', req.permissionMode));
+  }
+
+  // A fork of the coordinator is an ordinary session, so it never gets the coordinator plugin.
+  if (req.pluginDir !== undefined && !forking) {
+    if (!isPluginDirValue(req.pluginDir)) {
+      throw new HerdrArgvError(say('herdr.argv-value-charset.quoted', { flag: '--plugin-dir' }));
+    }
+    args.push('--plugin-dir', req.pluginDir);
   }
 
   assertAllowedArgs(args);

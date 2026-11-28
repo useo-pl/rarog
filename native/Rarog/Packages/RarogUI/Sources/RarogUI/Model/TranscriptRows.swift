@@ -62,6 +62,8 @@ public struct PermissionCardModel: Sendable, Equatable {
   public var fullInput: ConsentFullInput?
   /// The window with the whole input appeared for this card on this screen (``TranscriptUIState/fullInputRead``).
   public var fullInputRead = false
+  /// The session's live dialog card, drawn in place of this card without an approve action; `nil` = the card as is.
+  public var live: LiveDialogCardModel?
 
   /// Plan wraca do auto wyłącznie opcją, którą serwer dołączył do semantycznej karty planu.
   /// Zwykła zgoda zostaje jednorazowa; bez opcji auto planu nie zatwierdzamy ręcznie. Karta planu kanału zgód nie
@@ -426,6 +428,10 @@ public struct TranscriptUIState: Sendable, Equatable {
   public var fullInputRead = FullInputMarks()
   /// „Uruchom ponownie i wyślij” pod notką blokady: przyjęcie albo odmowa ostatniej próby, po `id` blokady.
   public var promptBlocked: PromptBlockedAttempt?
+  /// The sentence under the live dialog card after a key that did not go through, with the occurrence it belongs to.
+  /// It stays on the next view of that occurrence and goes with the next key, with the card or with another
+  /// occurrence. Owner: cards.
+  public var liveDialogNote: LiveDialogNote?
 
   public init() {}
 }
@@ -457,7 +463,7 @@ public enum TranscriptRows {
           state: state, sessionId: sessionId, session: session, ui: ui, docked: docked, dockedPending: dockedPending,
           previous: nil, calendar: calendar, now: now)
     case let .empty(sessionState):
-      let copy = UICopy.emptyTranscript(sessionState)
+      let copy = UICopy.emptyTranscript(sessionState, coordinator: session?.isCoordinator == true)
       // Decyzja przy pustym transkrypcie: ślad pod zdaniem pustego transkryptu.
       var traces = TraceQueue(state.transcripts[sessionId] ?? TranscriptState())
       return [.empty(text: copy.text, sub: copy.sub)] + traces.rest()

@@ -2,13 +2,15 @@ import Foundation
 @testable import RarogUI
 import Testing
 
-// Noise over the answer (`RealtimeConversation+Noise.swift`): speech over an answer that plays lowers the volume and
-// waits; VAD's end of speech within the window is noise (the answer goes on, the utterance orders nothing and leaves
+// Noise over the answer (`RealtimeConversation+Noise.swift`): speech over an answer that plays pauses it and
+// waits, listening; VAD's end of speech within the window is noise (the answer goes on, the utterance orders nothing and leaves
 // the conversation) unless the VAD's times say 0.4 s of speech, and speech that outlasts the window is today's
-// barge-in plus an explicit `response.cancel`. Tool calls in the window wait for the verdict: noise runs them, the cut,
-// the end and the mute drop them; after noise their results wait for the noise item's delete. With nothing playing,
-// speech cuts at once as before. The end of the conversation and the mute close the window. Fakes and samples:
-// `RealtimeConversationTests.swift`. Owner: voice agent.
+// barge-in plus an explicit `response.cancel`. Tool calls in the window wait for the verdict: noise runs them (a held
+// `send_prompt` then refuses: the sound came after the user's yes), the cut, the end and the mute drop them; after
+// noise their results wait for the noise item's delete. Noise resumes the
+// answer, the cut takes the heard text at the pause point. With nothing playing, speech cuts at once as before. The
+// end of the conversation and the mute close the window. Fakes and samples: `RealtimeConversationTests.swift`.
+// Owner: voice agent.
 
 private typealias Harness = RealtimeHarness
 private let speechStarted = RealtimeSample.speechStarted
@@ -36,6 +38,27 @@ private func stopped(ms: Int?) -> String {
   return SpeechSample.encoded(event)
 }
 
+/// OpenAI added an assistant message item to the conversation after `previous`.
+private func itemAdded(_ item: String, after previous: String) -> String {
+  SpeechSample.encoded([
+    "type": "conversation.item.added", "previous_item_id": previous,
+    "item": ["id": item, "type": "message", "role": "assistant", "content": [] as [Any]] as [String: Any],
+  ])
+}
+
+/// A Soniox audio frame that speaks `text`, each character 50 ms (1200 samples) long.
+private func spokenAudio(_ stream: String, _ text: String) -> String {
+  let characters = text.map(String.init)
+  let starts = characters.indices.map { Double($0) * 0.05 }
+  return SpeechSample.encoded([
+    "stream_id": stream, "audio": Data(count: characters.count * 1200 * 2).base64EncodedString(),
+    "timestamps": [
+      "characters": characters, "character_start_times_seconds": starts,
+      "character_end_times_seconds": starts.map { $0 + 0.05 },
+    ],
+  ])
+}
+
 @MainActor
 private func eventually(_ condition: () -> Bool) async -> Bool {
   for _ in 0..<1000 {
@@ -59,8 +82,8 @@ extension RealtimeHarness {
     #expect(conversation.phase == .speaking)
   }
 
-  /// The prompt of `show_prompt` (r1) stands in the field, the user confirmed it (`in2`), and the answer `r2` plays
-  /// ("sending it"); `r2` is still open at OpenAI.
+  /// The prompt of `show_prompt` (r1) stands in the field, the user confirmed it (`in2`, begun after the show's mark
+  /// at 200 ms), and the answer `r2` plays ("sending it"); `r2` is still open at OpenAI.
   fileprivate func confirmedAnswerPlaying() async {
     await ready()
     utterance()
@@ -69,7 +92,9 @@ extension RealtimeHarness {
     socket.reply(done("r1"))
     socket.reply(created("r1f"))
     socket.reply(done("r1f"))
-    utterance("in2")
+    scheduler.advance(0.2)
+    try? input(milliseconds: 200)
+    utterance("in2", startMs: 300)
     socket.reply(created("r2"))
     say("r2", item: "m2", pcm: Data(count: 96_000))
     #expect(placedVersions == [1])
@@ -109,18 +134,19 @@ enum NoiseWaitEnd: Sendable, CaseIterable {
 @MainActor
 @Suite("voice conversation: noise over the answer")
 struct RealtimeNoiseTests {
-  @Test("answer playing, a sound shorter than the window → no cut, no answer, its item deleted, the volume back")
+  @Test("answer playing, a sound shorter than the window → paused and listening, then resumed: no cut, no answer")
   func noiseIgnored() async throws {
     let h = Harness()
     await h.answerPlaying()
     let orders = h.socket.sent("response.create").count
     h.socket.reply(speechStarted)
-    #expect(h.audio.playbackVolume == RealtimeBargeIn.duckedVolume)
-    #expect(RealtimeBargeIn.duckedVolume < 1)
+    #expect(h.audio.paused)
+    #expect(h.conversation.phase == .listening)
     #expect(h.audio.clears == 0)
     h.scheduler.advance(0.2)
     h.socket.reply(speechStopped)
-    #expect(h.audio.playbackVolume == 1)
+    #expect(!h.audio.paused)
+    #expect(h.conversation.phase == .speaking)
     h.socket.reply(committed("in2"))
     #expect(h.ids("conversation.item.delete", "item_id") == ["in2"])
     #expect(h.socket.sent("response.create").count == orders)
@@ -141,7 +167,7 @@ struct RealtimeNoiseTests {
     let h = Harness()
     await h.answerPlaying()
     let orders = h.socket.sent("response.create").count
-    // The user heard 1.5 s of 2 s, the ducked part included.
+    // The user heard 1.5 s of 2 s before the pause.
     h.audio.playedSamples = 36_000
     h.socket.reply(speechStarted)
     h.scheduler.advance(RealtimeBargeIn.minimumSpeech)
@@ -149,12 +175,13 @@ struct RealtimeNoiseTests {
     h.scheduler.advance(RealtimeBargeIn.window - RealtimeBargeIn.minimumSpeech)
     #expect(h.audio.clears == 1)
     #expect(h.audio.queued.isEmpty)
-    #expect(h.audio.playbackVolume == 1)
+    #expect(!h.audio.paused)
     #expect(h.diagnostics.contains(.speechCancel))
     #expect(h.ids("response.cancel", "response_id") == ["r1"])
     #expect(h.conversation.bargeInWindow == nil)
     h.socket.reply(speechStopped)
     h.socket.reply(committed("in2"))
+    h.scheduler.advance(RealtimeTurnGrace.seconds)
     #expect(!h.diagnostics.contains(.noiseIgnored))
     // The fixes of r1 go out at its `response.done`, then the utterance's response.create.
     #expect(h.socket.sent("response.create").count == orders)
@@ -169,10 +196,11 @@ struct RealtimeNoiseTests {
     await h.ready()
     h.socket.reply(speechStarted)
     #expect(h.conversation.bargeInWindow == nil)
-    #expect(h.audio.playbackVolume == 1)
+    #expect(!h.audio.paused)
     h.scheduler.advance(0.2)
     h.socket.reply(speechStopped)
     h.socket.reply(committed("in1"))
+    h.scheduler.advance(RealtimeTurnGrace.seconds)
     #expect(h.socket.sent("response.create").count == 1)
     #expect(h.socket.sent("conversation.item.delete").isEmpty)
     #expect(!h.diagnostics.contains(.noiseIgnored))
@@ -189,14 +217,14 @@ struct RealtimeNoiseTests {
     #expect(h.ids("response.cancel", "response_id") == ["r1"])
   }
 
-  @Test("the end of the conversation in the window → no cut, nothing ordered, the volume back, the timer gone")
+  @Test("the end of the conversation in the window → no cut, nothing ordered, no speaking before the end, timer gone")
   func endInWindow() async throws {
     let h = Harness()
     await h.answerPlaying()
     let orders = h.socket.sent("response.create").count
     h.socket.reply(speechStarted)
     h.conversation.end(.closed)
-    #expect(h.audio.playbackVolume == 1)
+    #expect(Array(h.phases.suffix(2)) == [.listening, .ended(.closed)])
     #expect(h.conversation.bargeInWindow == nil)
     h.scheduler.advance(RealtimeBargeIn.window + 1)
     #expect(h.audio.clears == 0)
@@ -205,14 +233,16 @@ struct RealtimeNoiseTests {
     #expect(h.socket.sent("response.create").count == orders)
   }
 
-  @Test("mute in the window → no cut, the late commit orders nothing and goes, the answer plays on at full volume")
+  @Test("mute in the window → resumed with no cut, the late commit orders nothing and goes, the answer plays on")
   func muteInWindow() async throws {
     let h = Harness()
     await h.answerPlaying()
     let orders = h.socket.sent("response.create").count
     h.socket.reply(speechStarted)
+    #expect(h.audio.paused)
     h.conversation.setMuted(true)
-    #expect(h.audio.playbackVolume == 1)
+    #expect(!h.audio.paused)
+    #expect(h.conversation.phase == .speaking)
     #expect(h.conversation.bargeInWindow == nil)
     h.scheduler.advance(RealtimeBargeIn.window + 1)
     #expect(h.audio.clears == 0)
@@ -222,6 +252,55 @@ struct RealtimeNoiseTests {
     #expect(h.ids("conversation.item.delete", "item_id") == ["in2"])
     #expect(h.socket.sent("response.create").count == orders)
     #expect(h.socket.sent("response.cancel").isEmpty)
+    #expect(h.conversation.phase == .speaking)
+  }
+
+  @Test("the window ends in the cut → the answer is fixed to the text heard up to the pause, not past it")
+  func cutAtPausePoint() async throws {
+    let h = Harness(speech: SpeechFakeKeys())
+    await h.ready()
+    h.utterance()
+    h.socket.reply(created("r1"))
+    h.socket.reply(itemAdded("m1", after: "in1"))
+    h.socket.reply(RealtimeSample.textDelta("r1", item: "m1", "Fixed in turn two."))
+    let stream = try #require(SpeechSample.streams(h.speechSocket).first)
+    h.speechSocket.reply(spokenAudio(stream, "Fixed in turn two."))
+    // 6000 samples played: the first five characters.
+    h.audio.hear(6000)
+    h.socket.reply(speechStarted)
+    // The window lasts; a paused engine plays nothing more.
+    h.audio.hear(6000)
+    h.scheduler.advance(RealtimeBargeIn.window)
+    #expect(h.audio.clearsInPause == 1)
+    h.socket.reply(speechStopped)
+    h.socket.reply(committed("in2"))
+    h.socket.reply(done("r1", status: "cancelled"))
+    let fixed = h.socket.sent("conversation.item.create").compactMap { $0["item"] as? [String: Any] }
+      .filter { $0["role"] as? String == "assistant" }
+      .compactMap { ($0["content"] as? [[String: Any]])?.first?["text"] as? String }
+    #expect(fixed == ["Fixed"])
+  }
+
+  @Test("the cut from the window while nothing is queued yet → the pause ends; the next answer plays")
+  func nextAnswerAfterCutPlays() async throws {
+    let h = Harness()
+    await h.answerPlaying()
+    // The queue played out, but the answer item is not over: speech over it opens the window.
+    try #require(h.audio.handlers).drained()
+    h.socket.reply(speechStarted)
+    #expect(h.audio.paused)
+    h.scheduler.advance(RealtimeBargeIn.window)
+    #expect(h.audio.clears == 0)
+    #expect(!h.audio.paused)
+    h.socket.reply(speechStopped)
+    h.socket.reply(committed("in2"))
+    h.socket.reply(done("r1", status: "cancelled"))
+    // Soniox ends the cancelled stream, so the next answer gets its own.
+    h.speechSocket.reply(SpeechSample.terminated(try #require(h.streamOf["m1"])))
+    h.socket.reply(created("r2"))
+    h.say("r2", item: "m2", pcm: Data(count: 4800))
+    #expect(!h.audio.paused)
+    #expect(h.audio.queued.last?.count == 4800)
     #expect(h.conversation.phase == .speaking)
   }
 
@@ -247,8 +326,9 @@ struct RealtimeNoiseTests {
     #expect(h.socket.sent("response.create").count == orders)
   }
 
-  @Test("send_prompt in the window, then the sound ends as noise → the send goes once, after the verdict")
+  @Test("send_prompt in the window, then the sound ends as noise → the held call is refused (sound), nothing sent")
   func heldSendNoise() async throws {
+    // Bug caught: a short "no" over "sending it" that counts as noise lets the send go on the earlier yes.
     let h = Harness()
     await h.confirmedAnswerPlaying()
     let orders = h.socket.sent("response.create").count
@@ -259,20 +339,22 @@ struct RealtimeNoiseTests {
     h.scheduler.advance(0.2)
     h.socket.reply(speechStopped)
     #expect(h.diagnostics.contains(.noiseIgnored))
-    #expect(await eventually { h.sentVersions == [1] })
+    #expect(await eventually { h.diagnostics.contains(.sendRefused(.sound)) })
     await settle()
-    #expect(h.sentVersions == [1])
+    #expect(h.sentVersions.isEmpty)
     // The noise orders nothing; the answer's own response.done sends the tool result and orders the next answer.
     h.socket.reply(committed("in3"))
     #expect(h.ids("conversation.item.delete", "item_id") == ["in3"])
     h.socket.reply(done("r2"))
-    #expect(await eventually { h.outputs("c2") == ["sent"] })
+    #expect(await eventually { h.outputs("c2").count == 1 })
+    #expect(h.outputs("c2").first?.contains("A sound came over your answer") == true, "\(h.outputs("c2"))")
     #expect(h.socket.sent("response.create").count == orders + 1)
   }
 
-  @Test("send_prompt whose work had not started when the speech began waits too: noise runs it, the cut drops it",
+  @Test("send_prompt whose work had not started at the speech waits: noise runs it to a sound refusal, a cut drops it",
     arguments: [true, false])
   func heldWorkStart(noise: Bool) async throws {
+    // Bug caught: work that passed the consent before the sound still sends after a noise verdict.
     let h = Harness()
     await h.confirmedAnswerPlaying()
     h.socket.reply(call("r2", id: "c2", name: "send_prompt"))
@@ -282,7 +364,11 @@ struct RealtimeNoiseTests {
     if noise {
       h.scheduler.advance(0.2)
       h.socket.reply(speechStopped)
-      #expect(await eventually { h.sentVersions == [1] })
+      // The call passed the consent before the sound; its work refuses at the last check.
+      #expect(await eventually { h.diagnostics.contains(.sendRefused(.sound)) })
+      await settle()
+      #expect(h.sentVersions.isEmpty)
+      #expect(h.diagnostics.filter { $0 == .sendRefused(.sound) }.count == 1)
     } else {
       h.scheduler.advance(RealtimeBargeIn.window)
       await settle()
@@ -321,10 +407,11 @@ struct RealtimeNoiseTests {
     h.scheduler.advance(0.1)
     h.socket.reply(stopped(ms: 1000 + vadPaddingMs + 900))
     #expect(h.audio.clears == 1)
-    #expect(h.audio.playbackVolume == 1)
+    #expect(!h.audio.paused)
     #expect(h.ids("response.cancel", "response_id") == ["r1"])
     #expect(!h.diagnostics.contains(.noiseIgnored))
     h.socket.reply(committed("in2"))
+    h.scheduler.advance(RealtimeTurnGrace.seconds)
     #expect(h.socket.sent("conversation.item.delete").isEmpty)
     // The fixes of r1 go out at its `response.done`, then the utterance's response.create.
     h.socket.reply(done("r1", status: "cancelled"))
@@ -344,7 +431,7 @@ struct RealtimeNoiseTests {
     h.scheduler.advance(0.1)
     h.socket.reply(stopped(ms: 1000 + vadPaddingMs + 200))
     #expect(h.audio.clears == 0)
-    #expect(h.audio.playbackVolume == 1)
+    #expect(!h.audio.paused)
     #expect(h.diagnostics.contains(.noiseIgnored))
     h.socket.reply(committed("in2"))
     #expect(h.ids("conversation.item.delete", "item_id") == ["in2"])

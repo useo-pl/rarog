@@ -3,17 +3,20 @@
  * herdr → klasy błędów Raroga.
  *
  * Tu mieszka też TWARDY FILTR WEJŚCIOWY integracji: `agent === 'claude'` (a przy
- * `RAROG_CODEX_STATUS` także `agent === 'codex'`), `agent_session.kind === 'id'`
- * i `value` pasujące do `ENGINE_SESSION_ID_PATTERN`. Filtr musi być w tym miejscu, bo tylko tu
+ * `RAROG_CODEX_STATUS` także `agent === 'codex'`, a przy `RAROG_AGY_STATUS` `agent === 'agy'`; rodzaje zna
+ * `engineOfAgent` z `engines.ts`),
+ * `agent_session.kind === 'id'` i `value` pasujące do `ENGINE_SESSION_ID_PATTERN`. Filtr musi być
+ * w tym miejscu, bo tylko tu
  * widać jeszcze surowe pola `agent`/`kind` — kontrakt `HerdrAgentInfo` ich nie niesie.
  * Cokolwiek innego (inny agent, `kind: 'path'`, panel bez `cwd`) NIE ISTNIEJE dla Raroga:
  * nie ma pliku transkryptu, nie ma sprawdzalnego zakresu, nie ma czego pokazać.
+ * A state-only engine is the exception to the session rule: without a session ID it enters with
+ * `agentSessionId: ''`.
  *
  * Nieznane pola odpowiedzi IGNORUJEMY (`z.looseObject`, nie `z.strictObject`): herdr wydaje
  * minor co 2–3 tygodnie i dokłada pola addytywnie, a Rarog nie ma prawa paść od nowego pola.
  */
 import { z } from 'zod';
-import { basename } from 'node:path';
 import { TERM_ID_RE } from '@rarog/shared';
 import { foreign, say } from '@rarog/shared/sentences';
 import {
@@ -23,6 +26,7 @@ import {
 import { ENGINE_SESSION_ID_PATTERN } from '../transcript-import.ts';
 import { assertAllowedKeys } from './dialogs/send/keys.ts';
 import { RAROG_AGENT_NAME_RE } from './provenance.ts';
+import { engineOfAgent, isStateOnlyEngine, normalizeEngineTitle } from './engines.ts';
 import { FORM_SUBMIT_KEY, assertFormSubmitKeys } from './dialogs/send/form-submit.ts';
 import { MODE_CYCLE_KEY, assertModeCycleKeys } from './mode-cycle.ts';
 import { assertDialogKey } from './dialogs/send/key-row.ts';
@@ -37,7 +41,7 @@ import {
 } from './types.ts';
 import type {
   HerdrAgentInfo, HerdrAgentStatus, HerdrClient, HerdrCreateTabResult,
-  HerdrCreateWorkspaceResult, HerdrEngine, HerdrLaunchClient, HerdrLaunchProbeInfo,
+  HerdrCreateWorkspaceResult, HerdrLaunchClient, HerdrLaunchProbeInfo,
   HerdrPaneHistory, HerdrPaneInfo, HerdrPaneLayout, HerdrPaneProcessInfo, HerdrScreen,
   HerdrStartAgentResult, HerdrTabInfo, HerdrWorkspaceInfo,
 } from './types.ts';
@@ -292,33 +296,6 @@ function toStatus(raw: string): HerdrAgentStatus {
   return KNOWN_STATUSES.has(raw) ? (raw as HerdrAgentStatus) : 'unknown';
 }
 
-/** Klatka spinnera Codexa: znak brajlowski (U+2800–U+28FF) z odstępem za nim. */
-const CODEX_SPINNER_RE = /^[⠀-⣿]+\s*/u;
-
-/**
- * Tytuł Codexa → tytuł dla karty. JEDNO miejsce, w którym znika spinner i katalog.
- *
- * Zmierzone na żywym herdr 0.9.0: `terminal_title_stripped` Codexa ma kształt
- * `<pierwszy prompt> | <katalog>`, w trakcie pracy z wiodącą klatką spinnera braille (`⠴ …`),
- * a przed pierwszym promptem jest SAMĄ nazwą katalogu.
- *
- * Normalizacja musi być tutaj, a nie w warstwie widoku, z dwóch powodów: nadzorca porównuje
- * tytuły między migawkami, więc kolejne klatki spinnera zgłaszałyby `titleChanged` kilka razy
- * na sekundę, a manager ma dostać w zdarzeniu tekst, który da się pokazać bez dalszej obróbki.
- * Sufiks katalogu zdejmujemy, bo nazwę projektu wiersz w kliencie i tak bierze z `cwd` — zostawiony
- * dublowałby ją w każdym wierszu.
- */
-export function normalizeCodexTitle(raw: string, cwd: string): string {
-  const dir = basename(cwd);
-  let title = raw.replace(CODEX_SPINNER_RE, '').trim();
-  if (dir !== '' && title.endsWith(` | ${dir}`)) {
-    title = title.slice(0, title.length - dir.length - 3).trim();
-  }
-  // Tytuł równy samej nazwie katalogu = panel PRZED pierwszym promptem. Pusty string znaczy
-  // „nie ma tytułu", a manager zamienia go na nazwę katalogu tą samą regułą co dla Claude.
-  return title === dir ? '' : title;
-}
-
 /** Co filtr wejściowy ma wpuścić poza Claude. Domyślnie NIC — flaga jest jawnym opt-inem. */
 export interface HerdrClientOptions {
   /**
@@ -326,6 +303,8 @@ export interface HerdrClientOptions {
    * samego STANU. Brak wartości = `false`: Codex nie istnieje.
    */
   codexStatus?: boolean;
+  /** `RAROG_AGY_STATUS`: whether `agent === 'agy'` panes enter as state-only entries. No value = `false`. */
+  agyStatus?: boolean;
 }
 
 /**
@@ -341,19 +320,17 @@ export function normalizeAgentInfo(
   if (!parsed.success) return null;
   const info = parsed.data;
 
-  /*
-   * Bramka silnika. `codex` wchodzi WYŁĄCZNIE przy jawnej fladze; każdy inny agent
-   * (`future-agent`, `aider`, …) odpada tak jak dotąd — Rarog nie zna ani jego stopki, ani
-   * jego pliku treści, więc wiersz w sidebarze byłby obietnicą bez pokrycia.
-   */
-  const engine: HerdrEngine | null = info.agent === 'claude' ? 'claude'
-    : (info.agent === 'codex' && opts.codexStatus === true ? 'codex' : null);
+  // Engine gate: the registry admits `claude` and, behind its flag, each state-only engine.
+  const engine = engineOfAgent(info.agent, {
+    codexStatus: opts.codexStatus === true, agyStatus: opts.agyStatus === true,
+  });
   if (engine === null) return null;
   const session = info.agent_session;
-  if (session === null || session === undefined) return null;
-  if (session.kind !== 'id') return null;
-  const value = session.value;
-  if (typeof value !== 'string' || !ENGINE_SESSION_ID_PATTERN.test(value)) return null;
+  const value = session?.kind === 'id' && typeof session.value === 'string'
+    && ENGINE_SESSION_ID_PATTERN.test(session.value) ? session.value : '';
+  // Claude needs its session (the transcript file). A state-only engine enters without one, as `''`: herdr 0.9.5
+  // reports no `agent_session` for Codex CLI 0.171.0, and the session only addresses the seen mark.
+  if (value === '' && !isStateOnlyEngine(engine)) return null;
   const cwd = info.cwd;
   if (typeof cwd !== 'string' || cwd === '') return null;
 
@@ -390,9 +367,10 @@ export function normalizeAgentInfo(
     // założonych ręcznie w terminalu — czyli do całej dotychczasowej wartości Raroga.
     // Wpis Codexa jest tu WYJĄTKIEM i to jego jedyne miejsce: nic do niego nie wysyłamy,
     // a odpowiedź herdr tego pola dla Codexa w ogóle nie niesie (zmierzone).
-    interactiveReady: engine === 'codex' ? false : (info.interactive_ready ?? true),
-    title: engine === 'codex'
-      ? normalizeCodexTitle(info.terminal_title_stripped ?? '', cwd)
+    // An agy record does carry `interactive_ready: true`; a state-only entry still takes no sending.
+    interactiveReady: isStateOnlyEngine(engine) ? false : (info.interactive_ready ?? true),
+    title: isStateOnlyEngine(engine)
+      ? normalizeEngineTitle(engine, info.terminal_title_stripped ?? '', cwd)
       : (info.terminal_title_stripped ?? ''),
     stateChangeSeq: info.state_change_seq ?? 0,
   };
@@ -590,7 +568,7 @@ async function readPaneHistory(
 /**
  * Typowana fasada nad transportem.
  *
- * `opts` niesie dziś jedną rzecz — flagę `RAROG_CODEX_STATUS`. Jest polem FASADY,
+ * `opts` niesie flagi silników samego stanu (`RAROG_CODEX_STATUS`, `RAROG_AGY_STATUS`). Są polem FASADY,
  * a nie argumentem każdego wywołania, bo obie drogi wpisu (`agent.list` przy resyncu
  * i `agent.get` przy pushu) muszą filtrować IDENTYCZNIE: jedna bramka, jedno źródło prawdy.
  */
@@ -621,7 +599,7 @@ export function createHerdrClient(
       const info = parsed.success ? normalizeAgentInfo(parsed.data.agent, opts) : null;
       if (info === null) {
         // Panel istnieje, ale nie jest już agentem obsługiwanym przez Raroga (Claude, a przy
-        // `RAROG_CODEX_STATUS` także Codex) z sesją po id — dla Raroga to dokładnie to samo,
+        // fladze silnika także Codex albo agy) — dla Raroga to dokładnie to samo,
         // co zniknięcie panelu.
         throw new HerdrGoneError(say('herdr.agent-gone', { key: paneId }));
       }

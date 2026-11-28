@@ -974,7 +974,7 @@
       }
     },
     "activity.waitingLead" : {
-      "comment" : "Wiersz aktywności i linia etapu karty listy › Linia etapu przy samych subagentach w postoju: „czeka: subagent”, „czeka: 2 subagenty”. To nie decyzja człowieka — agent czeka na własne zadanie. Parametry: 1. rodzaj albo liczba subagentów.",
+      "comment" : "Session list › VoiceOver only: the stage line with only subagents on standby, where the screen shows an hourglass in place of the word: “waiting: subagent · description”, “waiting: 2 subagents”. Not a human decision — the agent waits on its own task. Parameter: the kind and description, or the number of subagents.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -4069,6 +4069,24 @@
         }
       }
     },
+    "cards.stateEyebrowAgy" : {
+      "comment" : "State card: the eyebrow over the sentence of an Antigravity CLI row (small caps by the style).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity CLI"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity CLI"
+          }
+        }
+      }
+    },
     "cards.stateEyebrowCodex" : {
       "comment" : "Karty decyzji › Karta stanu.",
       "extractionState" : "manual",
@@ -5797,6 +5815,24 @@
         }
       }
     },
+    "composer.sendBlock.agy" : {
+      "comment" : "Message field: the one sentence under the dimmed field, on the state card and on the state screen of an Antigravity CLI row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity CLI runs in a herdr pane, so Rarog sees only its state. Read and answer in herdr."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity CLI w panelu herdr — Rarog widzi tylko stan. Treść i odpowiedzi w herdr."
+          }
+        }
+      }
+    },
     "composer.sendBlock.codex" : {
       "comment" : "Pole wiadomości › Pole wiadomości. Powód wygaszenia pola — jedno zdanie pod polem. `cardShown` = karta tej decyzji stoi w transkrypcie (wtedy zdanie nie każe szukać dialogu w terminalu). Wariant: przypadek codex.",
       "extractionState" : "manual",
@@ -6645,6 +6681,942 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Łączę…"
+          }
+        }
+      }
+    },
+    "coordination.branchDiff.base" : {
+      "comment" : "Branch changes sheet › One lowercase line about the base the changes are counted from. Parameter: the base branch name (e.g. main).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "against %@, after rebase"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "względem %@, po rebase"
+          }
+        }
+      }
+    },
+    "coordination.branchDiff.commitsTitle" : {
+      "comment" : "Branch changes sheet › Section label over the list of the branch's commits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commits"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commity"
+          }
+        }
+      }
+    },
+    "coordination.chevron.hide" : {
+      "comment" : "Session list › Coordinator chevron. VoiceOver label while the threads are shown; activating it collapses them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide threads"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ukryj wątki"
+          }
+        }
+      }
+    },
+    "coordination.chevron.show" : {
+      "comment" : "Session list › Coordinator chevron. VoiceOver label while the threads are collapsed; activating it shows them. Plural by parameter 1 (number of threads).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Show %lld thread"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Show %lld threads"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pokaż %lld wątki"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pokaż %lld wątków"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pokaż %lld wątek"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pokaż %lld wątków"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coordination.closeArmed" : {
+      "comment" : "Tab bar › Armed close of the coordinator's tab: the second press closes it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press again to close the coordinator. The sessions it started keep running."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Potwierdź zamknięcie koordynatora drugim naciśnięciem. Uruchomione przez niego sesje działają dalej."
+          }
+        }
+      }
+    },
+    "coordination.composerPlaceholder" : {
+      "comment" : "Placeholder and VoiceOver label of the message field of a coordinator session; one line, about 35 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell the coordinator what to do…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Napisz koordynatorowi, co ma zrobić…"
+          }
+        }
+      }
+    },
+    "coordination.dots.done" : {
+      "comment" : "Session list › Collapsed coordinator › Line of state dots. One group of threads beside its dot; no-break space. Plural by parameter 1 (number of threads in the group). Group: threads with an unread result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld done"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld done"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gotowe"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gotowych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gotowy"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gotowych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coordination.dots.failed" : {
+      "comment" : "Session list › Collapsed coordinator › Line of state dots. One group of threads beside its dot; no-break space. Plural by parameter 1 (number of threads in the group). Group: threads stopped on an error or a plan limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld failed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld failed"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nieudane"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nieudanych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nieudany"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nieudanych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coordination.dots.idle" : {
+      "comment" : "Session list › Collapsed coordinator › Line of state dots. One group of threads beside its dot; no-break space. Plural by parameter 1 (number of threads in the group). Group: threads that are read and idle, or merged.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld idle"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld idle"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynne"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynnych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynny"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynnych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coordination.dots.waiting" : {
+      "comment" : "Session list › Collapsed coordinator › Line of state dots. One group of threads beside its dot; no-break space. Plural by parameter 1 (number of threads in the group). Group: threads waiting for the owner (permission, question, interrupted, ready to merge).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld waiting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld waiting"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czekają"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coordination.dots.working" : {
+      "comment" : "Session list › Collapsed coordinator › Line of state dots. One group of threads beside its dot; no-break space. Plural by parameter 1 (number of threads in the group). Group: threads at work, being merged, or waiting long on a background task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld working"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld working"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracują"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coordination.emptyTranscript" : {
+      "comment" : "The sentence of an empty coordinator conversation, over the message field; three short sentences, wraps.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell the coordinator what to build. Each request becomes a thread on its own branch. Nothing reaches main until you tap Merge."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Napisz koordynatorowi, co zbudować. Każda prośba staje się wątkiem na własnej gałęzi. Nic nie trafia do main, dopóki nie stukniesz Scal."
+          }
+        }
+      }
+    },
+    "coordination.merge" : {
+      "comment" : "Thread screen and Inbox › Ready to merge card, right button: asks the coordinator to merge the thread. Sentences that say \"tap Merge\" name this button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scal"
+          }
+        }
+      }
+    },
+    "coordination.mergeBlocked.interrupted" : {
+      "comment" : "Thread screen › Ready to merge card, result line after tapping a muted Merge: the coordinator's turn was interrupted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The coordinator was interrupted. Continue its conversation, then tap Merge again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordynator został przerwany. Kontynuuj jego rozmowę, potem stuknij Scal jeszcze raz."
+          }
+        }
+      }
+    },
+    "coordination.mergeBlocked.permission" : {
+      "comment" : "Thread screen › Ready to merge card, result line after tapping a muted Merge: the coordinator waits on a permission.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The coordinator is waiting for your permission in its conversation. Answer it there, then tap Merge again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordynator czeka w swojej rozmowie na Twoją zgodę. Odpowiedz tam, potem stuknij Scal jeszcze raz."
+          }
+        }
+      }
+    },
+    "coordination.mergeBlocked.question" : {
+      "comment" : "Thread screen › Ready to merge card, result line after tapping a muted Merge: the coordinator waits on a question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The coordinator is waiting for your answer in its conversation. Answer it there, then tap Merge again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordynator czeka w swojej rozmowie na Twoją odpowiedź. Odpowiedz tam, potem stuknij Scal jeszcze raz."
+          }
+        }
+      }
+    },
+    "coordination.mergedCard.body" : {
+      "comment" : "Thread screen › Merged state card, the sentence under its header.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merged to main. Removing this thread from the list deletes nothing."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scalony do main. Usunięcie tego wątku z listy niczego nie kasuje."
+          }
+        }
+      }
+    },
+    "coordination.mergedCard.eyebrow" : {
+      "comment" : "Thread screen › Header of the quiet state card of a merged thread; the eyebrow style shows it in capitals.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merged"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scalony"
+          }
+        }
+      }
+    },
+    "coordination.mergedCard.remove" : {
+      "comment" : "Thread screen › Merged state card, button: removes the merged thread from the session list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from List"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuń z listy"
+          }
+        }
+      }
+    },
+    "coordination.newSession.existing" : {
+      "comment" : "New Session › Line for a project that already has a coordinator. Parameter: the project name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has a coordinator. This session works directly on main, and its changes don't wait for Merge. For work on its own branch, ask the coordinator. To turn the coordinator off, close its tab; its threads keep running."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ma koordynatora. Ta sesja pracuje wprost na main, a jej zmiany nie czekają na Scal. Pracę na własnej gałęzi zleć koordynatorowi. Żeby wyłączyć koordynatora, zamknij jego zakładkę; jego wątki pracują dalej."
+          }
+        }
+      }
+    },
+    "coordination.newSession.toggle" : {
+      "comment" : "New Session › Toggle label: launch the session as the project's coordinator.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coordinator"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordynator"
+          }
+        }
+      }
+    },
+    "coordination.newSession.toggleNote" : {
+      "comment" : "New Session › Sentence under the Coordinator toggle.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Launches a coordinator. Each request becomes a thread on its own branch. Nothing reaches main until you tap Merge."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uruchamia koordynatora. Każda prośba staje się wątkiem na własnej gałęzi. Nic nie trafia do main, dopóki nie stukniesz Scal."
+          }
+        }
+      }
+    },
+    "coordination.outcome.notMerged" : {
+      "comment" : "Thread screen › Ready to merge card, result line after a Merge the coordinator ended without merging.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The coordinator didn't merge. Check its conversation, then tap Merge again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordynator nie scalił. Sprawdź jego rozmowę, potem stuknij Scal jeszcze raz."
+          }
+        }
+      }
+    },
+    "coordination.readyCard.detail" : {
+      "comment" : "Thread screen and Inbox › Ready to merge card. \"3 commits, 6 files. Checks passed.\" Parameters: 1. number of commits on the branch (plural), 2. number of changed files (plural).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$#@commits@, %2$#@files@. Checks passed."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits"
+                    }
+                  }
+                }
+              }
+            },
+            "files" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg file"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg files"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$#@commits@, %2$#@files@. Sprawdzenia przeszły."
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commity"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commitów"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commitów"
+                    }
+                  }
+                }
+              }
+            },
+            "files" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pliki"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg plików"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg plik"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg plików"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coordination.readyCard.eyebrow" : {
+      "comment" : "Thread screen and Inbox › Header of the ready to merge card; the eyebrow style shows it in capitals.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready to merge"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gotowy do scalenia"
+          }
+        }
+      }
+    },
+    "coordination.showChanges" : {
+      "comment" : "Thread screen › Ready to merge card, left button: opens the branch changes against its base.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Changes"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokaż zmiany"
+          }
+        }
+      }
+    },
+    "coordination.state.merged" : {
+      "comment" : "Session list and tab › State word of a thread already merged to main. Lowercase status word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "merged"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scalony"
+          }
+        }
+      }
+    },
+    "coordination.state.merging" : {
+      "comment" : "Session list and tab › State word of a thread the coordinator is merging right now. Lowercase status word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "merging"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scalany"
+          }
+        }
+      }
+    },
+    "coordination.state.readyToMerge" : {
+      "comment" : "Session list and tab › State word of a thread whose checks passed and that waits for the owner's Merge. Lowercase status word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ready to merge"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gotowy do scalenia"
+          }
+        }
+      }
+    },
+    "coordination.tag.coordinator" : {
+      "comment" : "Session header › Tag after the path of a coordinator session, alone or before the thread count (\"coordinator · 5 threads\"). Lowercase tag in a frame; never shortened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "coordinator"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "koordynator"
+          }
+        }
+      }
+    },
+    "coordination.tag.thread" : {
+      "comment" : "Session header › Tag after the path of a thread session (a session a coordinator started on its own branch). Lowercase tag in a frame; never shortened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "thread"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wątek"
+          }
+        }
+      }
+    },
+    "coordination.threadCount" : {
+      "comment" : "Session list and session header › Coordinator. Number of its threads, e.g. after the \"coordinator\" tag (\"coordinator · 5 threads\"); no-break space. Plural by parameter 1 (number of threads).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld thread"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld threads"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld wątki"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld wątków"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld wątek"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld wątków"
+                }
+              }
+            }
           }
         }
       }
@@ -11457,24 +12429,6 @@
         }
       }
     },
-    "inbox.voice.readingPrompt" : {
-      "comment" : "Inbox card, voice strip beside Mute and End: the app reads the agent's prompt block aloud. One short line.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reading the prompt"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Czytam prompt"
-          }
-        }
-      }
-    },
     "inspector.artifactGone" : {
       "comment" : "Prawy panel sesji (iPad) › Artefakty. Pierwszy człon linii czasu wiersza usuniętego artefaktu („usunięty · 2 h temu · 14:05\").",
       "extractionState" : "manual",
@@ -13113,6 +14067,42 @@
         }
       }
     },
+    "list.agySpoken" : {
+      "comment" : "VoiceOver: the product name read in an Antigravity CLI row of the session list and the session search, in place of the tag.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity CLI"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity CLI"
+          }
+        }
+      }
+    },
+    "list.agyTag" : {
+      "comment" : "Session list and session search: the quiet tag after the state word of an Antigravity CLI row. One short word, the engine's command name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "agy"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "agy"
+          }
+        }
+      }
+    },
     "list.backToList" : {
       "comment" : "Lista sesji i stopka limitów › Lista.",
       "extractionState" : "manual",
@@ -13469,6 +14459,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "list.hourglassLongSpoken" : {
+      "comment" : "Session list › VoiceOver words for the orange hourglass before a row's stage line, said after the status word. Case: a subagent has waited over 30 minutes on a background command it started itself. Lowercase fragment after a comma.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "waiting a long time on a background task"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "długo czeka na zadanie w tle"
           }
         }
       }
@@ -14557,6 +15565,24 @@
         }
       }
     },
+    "list.ownerTurn" : {
+      "comment" : "Session list row: marker at the start of the second line, before the status word, in the waiting colour; the agent asked the owner a question and the owner has not written since. Shares the status line, about 10 characters. Also read aloud before the status word in the row's VoiceOver sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your turn"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do Ciebie"
+          }
+        }
+      }
+    },
     "list.readToggleMenu.markRead" : {
       "comment" : "Lista sesji i stopka limitów › Przeczytane / nieprzeczytane. Pełna etykieta w menu kontekstowym wiersza.",
       "extractionState" : "manual",
@@ -15183,24 +16209,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "czeka na zadanie w tle"
-          }
-        }
-      }
-    },
-    "list.toneSpoken.backgroundWaitLong" : {
-      "comment" : "Session list › tone word for VoiceOver (colour never stands alone), also after the status word in a session tab's sentence. Case: the agent finished its turn and a subagent has waited over 30 minutes on a background command it started itself. Lowercase fragment after a comma.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "waiting a long time on a background task"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "długo czeka na zadanie w tle"
           }
         }
       }
@@ -16047,6 +17055,492 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "liveDialog.enterSends" : {
+      "comment" : "Live dialog card in place of a card without buttons › Line above the keys. %@ is the option under the cursor, verbatim from the terminal (English).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter sends: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter wyśle: %@"
+          }
+        }
+      }
+    },
+    "liveDialog.enterToggles" : {
+      "comment" : "Live dialog card in place of a card without buttons › Line above the keys when the option is a check box. %@ is the option with its box, verbatim from the terminal.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter toggles: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter przełączy: %@"
+          }
+        }
+      }
+    },
+    "liveDialog.enterUnavailable" : {
+      "comment" : "Live dialog card in place of a card without buttons › Line above the keys when the server takes no Enter and gave no reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter can't be sent from here. Answer in the terminal."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter stąd nie pójdzie — odpowiedz w terminalu."
+          }
+        }
+      }
+    },
+    "liveDialog.expired" : {
+      "comment" : "Live dialog card in place of a card without buttons › Error line after a key aimed at a card the server already closed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was sent: this card has expired. The current one is on its way."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nie poszło: ta karta wygasła. Zaraz przyjdzie aktualna."
+          }
+        }
+      }
+    },
+    "liveDialog.eyebrow" : {
+      "comment" : "Live dialog card in place of a card without buttons › Header label, monospaced small caps; short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "screen dialog · live"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dialog z ekranu · na żywo"
+          }
+        }
+      }
+    },
+    "liveDialog.gone" : {
+      "comment" : "Live dialog card in place of a card without buttons › Error line after a key when the card was already gone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was sent: the dialog is gone from the screen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nie poszło: dialog zszedł już z ekranu."
+          }
+        }
+      }
+    },
+    "liveDialog.hidden" : {
+      "comment" : "Live dialog card in place of a card without buttons › Line under the terminal text when the dialog is cut at the top; %lld is the number of hidden lines the dialog names; followed by Show. Plural by parameter 1.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld line above not shown"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lines above not shown"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nie widać %lld linii wyżej"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nie widać %lld linii wyżej"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nie widać %lld linii wyżej"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nie widać %lld linii wyżej"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "liveDialog.hiddenUnknown" : {
+      "comment" : "Live dialog card in place of a card without buttons › Line under the terminal text when the dialog is cut at the top and the number of hidden lines is unknown; followed by Show.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of the dialog above is not shown"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie widać części dialogu wyżej"
+          }
+        }
+      }
+    },
+    "liveDialog.inFlight" : {
+      "comment" : "Live dialog card in place of a card without buttons › Error line after a second key while the first one waits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was sent: the previous key is still waiting for an answer."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nie poszło: poprzedni klawisz jeszcze czeka na odpowiedź."
+          }
+        }
+      }
+    },
+    "liveDialog.keyEnter" : {
+      "comment" : "Live dialog card in place of a card without buttons › Filled key button that sends Enter to the dialog; key name, as on the keyboard.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter"
+          }
+        }
+      }
+    },
+    "liveDialog.keyEsc" : {
+      "comment" : "Live dialog card in place of a card without buttons › Key button that sends Esc to the dialog; key name, as on the keyboard.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esc"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esc"
+          }
+        }
+      }
+    },
+    "liveDialog.lasting" : {
+      "comment" : "Live dialog card in place of a card without buttons › Appended to the Enter line when the option changes settings or a mode for good; short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· saves permanently"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· zapisze na stałe"
+          }
+        }
+      }
+    },
+    "liveDialog.lead" : {
+      "comment" : "Live dialog card in place of a card without buttons › First sentence above the terminal text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the terminal right now. Choose with the arrows; Enter sends the highlighted option."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tak wygląda teraz terminal. Wybierz strzałkami, Enter wyśle podświetloną opcję."
+          }
+        }
+      }
+    },
+    "liveDialog.leadToggle" : {
+      "comment" : "Live dialog card in place of a card without buttons › First sentence above the terminal text when the highlighted option is a check box of a form.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the terminal right now. Choose with the arrows; Enter checks a box or submits the form."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tak wygląda teraz terminal. Wybierz strzałkami, Enter zaznacza pole albo wysyła formularz."
+          }
+        }
+      }
+    },
+    "liveDialog.liveLine" : {
+      "comment" : "Live dialog card in place of a card without buttons › Small line with a green dot under the terminal text; one line on iPhone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "live · refreshed from the terminal"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "na żywo · odświeżane z terminala"
+          }
+        }
+      }
+    },
+    "liveDialog.notAllowed" : {
+      "comment" : "Live dialog card in place of a card without buttons › Error line after a key the server does not take now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was sent: the card doesn't take this key now."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nie poszło: karta nie przyjmuje teraz tego klawisza."
+          }
+        }
+      }
+    },
+    "liveDialog.offline" : {
+      "comment" : "Live dialog card in place of a card without buttons › Error line after a key without a connection; keys are not queued.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was sent: no connection to the Mac."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nie poszło: brak połączenia z Makiem."
+          }
+        }
+      }
+    },
+    "liveDialog.operationNote" : {
+      "comment" : "Live dialog card in place of a card without buttons › Line at the top of the window with the full operation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the session transcript. It may differ from the dialog."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z transkryptu sesji. Może różnić się od dialogu."
+          }
+        }
+      }
+    },
+    "liveDialog.operationTitle" : {
+      "comment" : "Live dialog card in place of a card without buttons › Title of the window with the full operation from the session transcript; short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full operation"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pełna operacja"
+          }
+        }
+      }
+    },
+    "liveDialog.refused" : {
+      "comment" : "Live dialog card in place of a card without buttons › Error line after a key the server refused without a known reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was sent: the server refused the key."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nie poszło: serwer odmówił klawisza."
+          }
+        }
+      }
+    },
+    "liveDialog.screenChanged" : {
+      "comment" : "Live dialog card in place of a card without buttons › Error line above the terminal text after a key aimed at a screen that changed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was sent: the terminal shows a different dialog than the one you saw. Check it and tap again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nie poszło: w terminalu stoi już inny dialog niż ten, który widziałeś. Sprawdź i stuknij jeszcze raz."
+          }
+        }
+      }
+    },
+    "liveDialog.show" : {
+      "comment" : "Live dialog card in place of a card without buttons › Link after the hidden-lines line; opens the full operation; one word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokaż"
+          }
+        }
+      }
+    },
+    "liveDialog.showSpoken" : {
+      "comment" : "Live dialog card in place of a card without buttons › VoiceOver name of the Show link.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the full operation"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokaż pełną operację"
+          }
+        }
+      }
+    },
+    "liveDialog.uncertain" : {
+      "comment" : "Live dialog card in place of a card without buttons › Line above the keys after a key whose answer was lost; nothing is resent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Result unknown: the key may have reached the terminal. Check the screen before the next key."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wynik niepewny: klawisz mógł dojść do terminala. Sprawdź ekran, zanim wyślesz następny."
+          }
+        }
+      }
+    },
+    "liveDialog.waiting" : {
+      "comment" : "Live dialog card in place of a card without buttons › Line in place of the Enter line while a key waits for its answer. %@ is the key name (Esc, Enter, an arrow).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent %@. Waiting for the terminal."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wysłano %@ → czekam na terminal."
           }
         }
       }
@@ -22501,6 +23995,276 @@
         }
       }
     },
+    "search.empty.all" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): note in place of the rows when no project has a tab, with an empty text field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No sessions or terminals."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brak sesji i terminali."
+          }
+        }
+      }
+    },
+    "search.empty.noMatch" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): note in place of the rows when the typed text matches no tab; VoiceOver also announces it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matches."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brak trafień."
+          }
+        }
+      }
+    },
+    "search.empty.project" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): note in place of the rows of a window scoped to a project without tabs, with an empty text field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tabs in this project."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projekt nie ma zakładek."
+          }
+        }
+      }
+    },
+    "search.here" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): pill beside the row of the tab that is on screen. Short, lowercase.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you're here"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tu jesteś"
+          }
+        }
+      }
+    },
+    "search.hints.close" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): footer key hint beside the Esc key: clears the text, then closes the window. One short word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "close"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zamknij"
+          }
+        }
+      }
+    },
+    "search.hints.go" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): footer key hint beside the Return key: opens the selected tab. One short word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "go"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "przejdź"
+          }
+        }
+      }
+    },
+    "search.hints.scope" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): footer key hint beside the Tab key: shows only the tabs of the selected row's project. One short word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "project"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "projekt"
+          }
+        }
+      }
+    },
+    "search.hints.select" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): footer key hint beside the up and down arrow keys, shown with a hardware keyboard. One short word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "select"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wybierz"
+          }
+        }
+      }
+    },
+    "search.hints.unscope" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): footer key hint beside the Backspace key in a scoped window with an empty field: back to all projects. One short word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "all"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wszystkie"
+          }
+        }
+      }
+    },
+    "search.label" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): the window's name for VoiceOver (modal container); a scoped window adds the scope chip after it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session Search"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyszukiwarka sesji"
+          }
+        }
+      }
+    },
+    "search.onlyCurrent" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): note under the only row of a scoped window when that row is the tab on screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No other tabs in this project."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projekt nie ma innych zakładek."
+          }
+        }
+      }
+    },
+    "search.placeholder" : {
+      "comment" : "Placeholder of the text field at the top of the session search window; also its VoiceOver label. The window is up to 560 pt wide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search sessions and projects"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szukaj sesji i projektów"
+          }
+        }
+      }
+    },
+    "search.results" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): VoiceOver announcement after the number of rows changed while typing. Parameters: 1. number of rows (at least 1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results: %lld"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyniki: %lld"
+          }
+        }
+      }
+    },
+    "search.scope" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): chip before the text field while the window is scoped to one project. Parameters: 1. project name (directory name, not translated). Short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "w %@"
+          }
+        }
+      }
+    },
+    "search.tabHint" : {
+      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): VoiceOver hint on the current tab of the tab bar: activating it opens the window scoped to the tab's project.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens session search in this project."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwiera wyszukiwarkę w tym projekcie."
+          }
+        }
+      }
+    },
     "sessionControl.promptBarHint" : {
       "comment" : "Lista promptów › Pasek promptu i lista tur.",
       "extractionState" : "manual",
@@ -23023,6 +24787,24 @@
         }
       }
     },
+    "shortcutSettings.refusal.search" : {
+      "comment" : "Settings › Dictation or Voice Agent › the shortcut row: refusal under the row when the person presses the combination of the session search (Cmd+S).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This combination opens the session search."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta kombinacja otwiera wyszukiwarkę sesji."
+          }
+        }
+      }
+    },
     "shortcutSettings.refusal.system" : {
       "comment" : "Ustawienia › Dyktowanie albo Agent głosowy › strona jednego skrótu: odmowa pod polem, gdy kombinację zajmuje iPadOS albo edycja tekstu (np. ⌘M, ⌘C).",
       "extractionState" : "manual",
@@ -23473,6 +25255,24 @@
         }
       }
     },
+    "shortcuts.search" : {
+      "comment" : "Menu command (Cmd+S), its row in the shortcut sheet and the label of the magnifier button in the session list header: opens the window that searches sessions and terminals of every project. Short, like the other menu commands.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Sessions"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szukaj sesji"
+          }
+        }
+      }
+    },
     "shortcuts.shortcutsMenu" : {
       "comment" : "Skróty klawiszowe iPada (lista pod przytrzymanym ⌘).",
       "extractionState" : "manual",
@@ -23523,168 +25323,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zakładka %lld: %@"
-          }
-        }
-      }
-    },
-    "switcher.empty" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Okno bez żadnej zakładki.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No tabs in this project."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Projekt nie ma zakładek."
-          }
-        }
-      }
-    },
-    "switcher.heading" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Nagłówek okna po nazwie projektu: „willow · Zakładki projektu · 6”, ten klucz to część od „Zakładki” (kapitaliki robi styl `Eyebrow`). Parametry: 1. count (liczba).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Project tabs · %lld"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zakładki projektu · %lld"
-          }
-        }
-      }
-    },
-    "switcher.here" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Pigułka przy zakładce, która stoi na ekranie.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "you're here"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tu jesteś"
-          }
-        }
-      }
-    },
-    "switcher.hints.close" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Podpowiedzi stopki: klawisz i to, co robi. Miejsce: stopka okna przełącznika, jedno krótkie słowo obok klawisza.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "close"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zamknij"
-          }
-        }
-      }
-    },
-    "switcher.hints.go" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Podpowiedzi stopki: klawisz i to, co robi. Miejsce: stopka okna przełącznika, jedno krótkie słowo obok klawisza.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "go"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "przejdź"
-          }
-        }
-      }
-    },
-    "switcher.hints.select" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Podpowiedzi stopki: klawisz i to, co robi. Miejsce: stopka okna przełącznika, jedno krótkie słowo obok klawisza.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "select"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "wybierz"
-          }
-        }
-      }
-    },
-    "switcher.label" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Nazwa okna dla czytnika (kontener modalny).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Project Tabs"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zakładki projektu"
-          }
-        }
-      }
-    },
-    "switcher.onlyCurrent" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Pod jedynym wierszem, gdy to zakładka na ekranie.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No other tabs in this project."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Projekt nie ma innych zakładek."
-          }
-        }
-      }
-    },
-    "switcher.tabHint" : {
-      "comment" : "Przełącznik sesji (okno pod stuknięciem w bieżącą zakładkę): zakładki bieżącego projektu w kolejności paska. Podpowiedź czytnika przy bieżącej zakładce: jej aktywacja otwiera okno.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opens the Project Tabs window."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otwiera okno zakładek projektu."
           }
         }
       }
@@ -29033,24 +30671,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rozmowa z agentem głosowym o sesjach wszystkich projektów. Zaczynasz ją z listy sesji."
-          }
-        }
-      }
-    },
-    "voiceAgent.sessions.promptReading" : {
-      "comment" : "Read aloud by the voice agent before it sends a prompt to a session: the project, the session name and the exact prompt text, in this order. Spoken, not shown; no length limit.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Project %@, session %@: %@"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Projekt %@, sesja %@: %@"
           }
         }
       }

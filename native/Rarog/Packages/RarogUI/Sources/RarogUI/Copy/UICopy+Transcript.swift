@@ -96,8 +96,9 @@ extension UICopy {
     L("transcript.tableSpokenHeader", tableSpoken(rows: rows), header)
   }
 
-  /// Pusty transkrypt — zdanie zależne od stanu (`emptyCopy`).
-  public static func emptyTranscript(_ state: SessionState) -> (text: String, sub: String?) {
+  /// The sentence of an empty transcript, by state (`emptyCopy`). `coordinator`: the session is a project's
+  /// coordinator, whose sentence says what to tell it where an ordinary session says what to tell the agent.
+  public static func emptyTranscript(_ state: SessionState, coordinator: Bool = false) -> (text: String, sub: String?) {
     switch state {
     case .running: (L("transcript.emptyTranscript.running.text"), L("transcript.emptyTranscript.running.sub"))
     case .starting: (L("transcript.emptyTranscript.starting.text"), nil)
@@ -106,7 +107,7 @@ extension UICopy {
     case .waitingPermission: (L("transcript.emptyTranscript.waitingPermission.text"), nil)
     case .waitingQuestion: (L("transcript.emptyTranscript.waitingQuestion.text"), nil)
     case .unsupported: (unsupportedSession, nil)
-    default: (L("transcript.emptyTranscript.default.text"), nil)
+    default: (coordinator ? coordinationEmptyTranscript : L("transcript.emptyTranscript.default.text"), nil)
     }
   }
 

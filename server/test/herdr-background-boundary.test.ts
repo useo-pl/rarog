@@ -215,6 +215,7 @@ describe('rejestr kształtów CLI: literał stoi w JEDNYM pliku', () => {
   const COMMON = [
     'agentResume.success',
     'artifactPublish.title', 'artifactPublish.url',
+    'crossSessionPeer.body', 'crossSessionPeer.from', 'crossSessionPeer.peer',
     'artifactWatch.ended',
     'foregroundEnd.background', 'foregroundEnd.status',
     'monitorTool.timeout', 'monitorTool.tool',

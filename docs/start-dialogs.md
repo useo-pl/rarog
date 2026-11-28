@@ -3,8 +3,10 @@
 A start dialog is a Claude Code dialog that stands before the prompt field of a new session. herdr reports some of
 them as `blocked` (the folder trust dialog, the `bypassPermissions` warning); this document covers the others: a
 screen herdr reports as ready (`idle`, `interactive_ready: true`) while `claude` has not reached its prompt field.
-Rarog recognizes such a dialog at start, shows a card that says where to answer, and sends no key and no text to it.
-The answer is given in the terminal.
+Rarog recognizes such a dialog at start, shows a card that says where to answer, and sends no key and no text to it
+on its own. With `RAROG_DIALOG_LIVE` at `1` or `2` the dialog also gets a live dialog card, and the keys pressed on
+that card are the only keys that reach the dialog from the phone (`docs/dialogs.md`, "Live dialog card"); without
+it the answer is given in the terminal.
 
 The measured member of this class is "Allow external CLAUDE.md file imports?" (Claude Code 2.1.332, herdr 0.9.5):
 a project whose `CLAUDE.md` or `.claude/rules` imports a file outside the session directory. Its screen, keys and
@@ -64,8 +66,13 @@ a new card.
 
 ## Actions from the phone while the dialog stands
 
-Every action ends without a key or text to the pane; a refusal from the driver adds the sentence
-`dialogs.start-dialog.refused` to the transcript.
+Every action except a key of the live dialog card ends without a key or text to the pane; a refusal from the driver
+adds the sentence `dialogs.start-dialog.refused` to the transcript.
+
+- **Key of the live dialog card (`POST /api/sessions/:id/dialog-key`):** goes past the gate after the checks of the
+  key step (the occurrence bound to the pane and its start dialog, the same region fingerprint on a fresh read). The
+  start dialog signature gives the class: a known start dialog (the imports dialog) asks like a dialog, so Enter is
+  possible at level `1`; an unknown one asks like a consent, Esc only at level `1`.
 
 - **Deny (`POST /api/sessions/:id/permission`, `deny`):** 422 `refused`, reason `terminal-only`; the card is judged
   again.
@@ -93,7 +100,9 @@ blank read keeps the remembered dialog.
 
 The driver asks the gate before Esc in "Deny" and in the interrupt (after the pause check), before an approval and
 the trust step, and before every message or command, with a fresh read and, right before the client call, the
-remembered dialog with nothing awaited in between. The dialogs Rarog already reads keep their paths: the trust Esc,
+remembered dialog with nothing awaited in between. A key of the live dialog card does not ask the gate: it goes past
+it, because the card shows the dialog as the terminal does, while the first prompt still waits until the dialog is
+gone. The dialogs Rarog already reads keep their paths: the trust Esc,
 the trust step, a digit on the resume summary and the `bypassPermissions` warning.
 
 ## Where the code lives

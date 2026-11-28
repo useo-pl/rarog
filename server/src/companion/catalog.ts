@@ -7,7 +7,7 @@
 import type { SessionSummary, TranscriptMessage } from '@rarog/shared';
 import type { CompanionSessions } from '@rarog/shared/rest';
 import type { CompanionTarget } from './ask.ts';
-import { messageAsksOwner } from './asks-owner.ts';
+import { messageAsksOwner } from '../asks-owner.ts';
 
 /** A session as the voice agent may see it: the question target and the last message the server holds. */
 export interface CompanionEntry extends CompanionTarget {

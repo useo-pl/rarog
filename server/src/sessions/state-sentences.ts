@@ -197,7 +197,6 @@ export const HERDR_RESUME_MESSAGE = say('rest.bad-state');
  * przychodzi PRZED `/exit` — sesja jest nietknięta i człowiek ma wiedzieć, co zrobić, żeby
  * restart przeszedł.
  */
-export const RESTART_CODEX_MESSAGE = say('restart.codex');
 export const RESTART_IN_PROGRESS_MESSAGE = say('restart.in-progress');
 export const RESTART_NO_PANEL_MESSAGE = say('restart.no-panel');
 export const RESTART_UNSUPPORTED_MESSAGE = say('restart.unsupported');
@@ -397,28 +396,6 @@ export const RESUME_UNVERIFIABLE_MESSAGE = say('session.resume-unverifiable');
 export const HERDR_NOT_OWNED_MESSAGE = say('session.close-not-owned');
 
 /**
- * 409 na `closePanel: true` dla panelu CODEXA.
- *
- * Granica władzy stoi TU, a nie w copy klienta: nowy klient „×" dla Codexa nie rysuje, ale stary
- * (w dawnej PWA: otwarta od wczoraj zakładka) rysuje go dalej — i jego żądanie doszłoby do `tab.close`
- * dokładnie tak samo jak dla panelu Claude. Wpis Codexa daje wyłącznie STAN; zamknięcie
- * cudzego panelu byłoby jedyną władzą, jaką by dawał, a tej nie obiecywaliśmy.
- */
-export const HERDR_CODEX_CLOSE_MESSAGE = say('session.codex-close');
-
-/**
- * 400 na diff sesji z karty Codexa.
- *
- * `diff` pyta o `engine` i `outOfScope` jak każda metoda karty (bramka zasięgu). Bez tego
- * dla wpisu Codexa byłaby to władza: treść katalogu panelu (bywa spoza `RAROG_HERDR_ROOTS`) wydana z karty, która
- * obiecuje SAM STAN. Zdanie „wpis
- * nie dokłada Rarogowi ani grama władzy" ma być prawdą po stronie SERWERA, a nie tylko
- * w kliencie. Wiersz gita w nagłówku (gałąź, liczniki) zostaje: to ten sam odczyt, który karta
- * i tak pokazuje na liście.
- */
-export const HERDR_CODEX_GIT_MESSAGE = say('session.codex-git');
-
-/**
  * 409 na przerwanie sesji bez podpiętego drivera.
  *
  * Nie `delivered: 'no'` w ciele 202: telefon czyta `'no'` jako „panel nie przyjął Esc" i odsyła
@@ -486,7 +463,8 @@ export const HERDR_OUT_OF_SCOPE_MESSAGE = say('session.out-of-scope');
  *
  * Diff roboczy to TREŚĆ katalogu. Panel poza zasięgiem nie oddaje transkryptu ani wycinka ekranu
  * i nie ma nawet linii gita, a `diff` do tego dnia jego katalog oddawał — jedyna metoda karty bez
- * bramki zasięgu (patrz {@link HERDR_CODEX_GIT_MESSAGE}).
+ * bramki zasięgu. A state-only card is refused by the same gate with its engine's sentence
+ * (`STATE_ONLY_REFUSALS` in `herdr/engines.ts`).
  */
 export const HERDR_OUT_OF_SCOPE_DIFF_MESSAGE = say('session.out-of-scope-diff');
 
@@ -651,8 +629,11 @@ export function inTurn(state: SessionState): boolean {
  */
 export function startsTurn(event: SmEvent): boolean {
   return event.type === 'turn-start' || event.type === 'agent-working'
-    || event.type === 'resumed' || event.type === 'agent-blocked';
+    || event.type === 'resumed' || event.type === 'agent-blocked' || event.type === 'subagent-consent-pending';
 }
+
+/** A complete tally with no input yet. */
+const ZERO_TALLY: TurnTally = { standbyNotices: 0, artifactWatch: 0, other: 0, toolCalls: 0, compactions: 0 };
 
 /**
  * Rachunek wiadomości tury PO jej końcu (`Session.turnInput`).
@@ -663,18 +644,93 @@ export function startsTurn(event: SmEvent): boolean {
  * 2 s), a koniec tury melduje herdr, niezależnie. Spóźniona notka o postoju doliczyłaby się do
  * NASTĘPNEJ tury i wyciszyła jej „gotowe". Rachunek po takim końcu jest więc niepełny
  * (`undefined`) do kolejnego końca tury: jedna tura bez wnioskowania, czyli zwykłe „gotowe".
+ * Not so when a subagent woke from standby in that window (`subagentWakes`): the turn was the woken subagent's work
+ * in the pane, its standby notice usually arrives a second after the turn end, and it must count towards the next
+ * turn, so the tally starts from zero.
  *
- * Drugi wyjątek: sesja, która wstaje (`started` w `#applyTransition`: pierwsze wyjście z tury karty
- * powstałej w `starting`, w tym tura zerowa). To nie koniec tury, tylko panel, który wstał (pierwsze
- * `idle` nowego panelu, podpięcie panelu bez tury, pusta sesja z Raroga) — rachunek niepełny po
- * podpięciu drivera ma taki zostać, aż manager zobaczy koniec PRAWDZIWEJ tury
- * (inaczej prompt startowy sesji założonej z Raroga nie liczyłby się nigdzie).
+ * Second exception: a session that is standing up (`started` in `#applyTransition`: the first exit from a turn of
+ * a card created in `starting`, the zero turn included). That is no turn end but a pane that came up, so the tally
+ * stays as the attach left it; {@link closeTurnTally} starts it from zero only when the attach history was read
+ * (otherwise the start prompt of a session created from Rarog would count nowhere).
  */
 export function nextTurnInput(ended: Session['turnInput'], started: boolean): Session['turnInput'] {
   if (started) return undefined;
   // Pusty = bez wejścia. Wywołania narzędzi wejściem nie są: tura musiała mieć przyczynę.
-  const empty = ended !== undefined && noInputYet(ended);
-  return empty ? undefined : { standbyNotices: 0, artifactWatch: 0, other: 0, toolCalls: 0, compactions: 0 };
+  const empty = ended !== undefined && noInputYet(ended) && (ended.subagentWakes ?? 0) === 0;
+  return empty ? undefined : { ...ZERO_TALLY };
+}
+
+/**
+ * Subagents that woke from standby on a task list swap (`agentsWoken` in `herdr/background/work.ts`) go into the
+ * tally of the current window. Like input, they count from turn end to turn end: the wake shows on the list before
+ * herdr reports the pane working. An incomplete tally stays incomplete. A wake that herdr never turned into a turn
+ * stays in the tally until the next turn end; a turn with any input is judged by that input alone.
+ */
+export function noteSubagentWakes(session: Session, wakes: number): void {
+  const turn = session.turnInput;
+  if (wakes === 0 || turn === undefined) return;
+  session.turnInput = { ...turn, subagentWakes: (turn.subagentWakes ?? 0) + wakes };
+}
+
+/**
+ * A new driver: the tally is incomplete. With the attach time (a pane just adopted, whose card state is the snapshot
+ * read for it) its history may start the tally from zero ({@link tallyAfterHistory}). Without it (a pane started from
+ * Rarog, a driver attached again after a herdr outage, whose card state may be older than the outage) the tally
+ * stays incomplete until the next turn end.
+ */
+export function tallyOnAttach(session: Session, atMs: number | undefined): void {
+  session.turnInput = undefined;
+  session.turnTallyAttach = atMs === undefined ? undefined : { atMs, historyRead: false };
+}
+
+/**
+ * The tally stays incomplete until the next turn end and the attach no longer starts it: the file continuity was
+ * lost (the new conversation's history may hold the prompt of a running turn) or a zero turn settled.
+ */
+export function dropTurnTally(session: Session): void {
+  session.turnInput = undefined;
+  session.turnTallyAttach = undefined;
+}
+
+/**
+ * The tally after a history portion. History is not counted, so the tally is incomplete, except for the attach
+ * history of a pane just adopted ({@link tallyOnAttach}) when it is out of a turn: everything before the attach then stands in that history, and
+ * the tally starts from zero. A card still standing up (`awaitingFirstTurn`) does not know yet where the pane
+ * stands, so its first exit decides ({@link closeTurnTally}). A pane in a turn keeps the tally incomplete, and so
+ * does history written after the attach: a pane with no conversation file at attach gets the first prompt of the
+ * fresh conversation as history. Known gap: "out of a turn" is the state the card shows, which herdr reports
+ * `working` late (the working grace) and which right after the attach is the adoption snapshot, so a turn started
+ * in those seconds before the attach looks idle and its prompt, in the history, is not counted.
+ */
+export function tallyAfterHistory(session: Session, messages: readonly { readonly at: string }[]): void {
+  session.turnInput = undefined;
+  const attach = session.turnTallyAttach;
+  if (attach === undefined) return;
+  // An unreadable time counts as written after the attach: nothing is inferred from it.
+  const beforeAttach = messages.every((message) => Date.parse(message.at) <= attach.atMs);
+  if (!beforeAttach || (inTurn(session.state) && !session.awaitingFirstTurn)) {
+    session.turnTallyAttach = undefined;
+  } else if (session.awaitingFirstTurn) {
+    session.turnTallyAttach = { ...attach, historyRead: true };
+  } else {
+    session.turnInput = { ...ZERO_TALLY };
+  }
+}
+
+/**
+ * The tally at a turn exit (`leavesTurn` in `#applyTransition`), after the scheduler got the ended one. A real turn
+ * end follows {@link nextTurnInput} and ends the attach. The first exit of a card standing up (`started`) starts
+ * from zero when the attach history was read while it stood up; before that history the attach waits for it.
+ */
+export function closeTurnTally(session: Session, started: boolean): void {
+  const attach = session.turnTallyAttach;
+  if (started && attach !== undefined) {
+    session.turnInput = attach.historyRead ? { ...ZERO_TALLY } : undefined;
+    if (attach.historyRead) session.turnTallyAttach = undefined;
+    return;
+  }
+  session.turnTallyAttach = undefined;
+  session.turnInput = nextTurnInput(session.turnInput, started);
 }
 
 /**

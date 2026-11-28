@@ -227,6 +227,118 @@ describe('pane-list.json', () => {
   });
 });
 
+/*
+ * Recorded records of one pane running Codex CLI or Antigravity CLI through one short turn (herdr 0.9.5). Every
+ * assertion restates a sentence of the README item `agent-records-*`, section "herdr output".
+ */
+describe('agent-records-*.json', () => {
+  interface Moment { moment: string; method: string; record: Record<string, unknown> }
+  const load = (name: string): Moment[] =>
+    (JSON.parse(readFileSync(join(DIR, name), 'utf8')) as { moments: Moment[] }).moments;
+  const codex = load('agent-records-codex-0.171.0.json');
+  const agy = load('agent-records-agy-1.5.18.json');
+  const at = (moments: Moment[], name: string): Record<string, unknown> => {
+    const found = moments.find((m) => m.moment === name);
+    if (found === undefined) throw new Error(`no moment ${name}`);
+    return found.record;
+  };
+
+  it('records come from agent.list (Codex `started`: agent.start), keys sorted, one terminal per file', () => {
+    for (const moments of [codex, agy]) {
+      for (const { moment, method, record } of moments) {
+        expect(method, moment).toBe(moment === 'started' && moments === codex ? 'agent.start' : 'agent.list');
+        expect(Object.keys(record), moment).toEqual(Object.keys(record).sort());
+      }
+      expect(new Set(moments.map((m) => m.record['terminal_id'])).size).toBe(1);
+    }
+  });
+
+  it('both: trust dialog and command approval are blocked, the turn works and ends in done', () => {
+    for (const moments of [codex, agy]) {
+      expect(at(moments, 'trust-dialog')['agent_status']).toBe('blocked');
+      expect(at(moments, 'working')['agent_status']).toBe('working');
+      expect(at(moments, 'blocked')['agent_status']).toBe('blocked');
+      const turn = at(moments, 'after-turn');
+      expect(turn['agent_status']).toBe('done');
+      expect(turn['completion_seq']).toBe(turn['state_change_seq']);
+    }
+  });
+
+  it('Codex: no record carries agent_session, also after resume', () => {
+    expect(codex.filter((m) => 'agent_session' in m.record).map((m) => m.moment)).toEqual([]);
+    expect(codex.map((m) => m.moment)).toEqual(expect.arrayContaining(['resumed', 'resumed-after-turn',
+      'resumed-last']));
+  });
+
+  it('Codex: startup work after the trust dialog leaves the pane done before the first prompt', () => {
+    expect(at(codex, 'startup-working')['agent_status']).toBe('working');
+    const before = at(codex, 'before-prompt');
+    expect(before['agent_status']).toBe('done');
+    expect(before['completion_seq']).toBe(before['state_change_seq']);
+  });
+
+  it('Codex: title prefix with an alternating mark while waiting for approval, thread title after the turn', () => {
+    const blocked = at(codex, 'blocked');
+    const blink = at(codex, 'blocked-blink');
+    expect(String(blocked['terminal_title'])).toMatch(/^\[ ! \] Action Required \| /);
+    expect(String(blink['terminal_title'])).toMatch(/^\[ \. \] Action Required \| /);
+    expect(blink['state_change_seq']).toBe(blocked['state_change_seq']);
+    expect(at(codex, 'after-turn')['terminal_title']).toBe('Create empty file note.txt | project');
+  });
+
+  it('Codex: the record between `/exit` and leaving the list still says codex, with the shell title', () => {
+    const exited = at(codex, 'exited');
+    expect(exited['agent']).toBe('codex');
+    expect(exited['terminal_title']).toBe('u@mac:/Users/u/project');
+  });
+
+  it('Codex: pane move keeps terminal_id, name and sequence numbers; a new workspace gives a new pane_id', () => {
+    const turn = at(codex, 'after-turn');
+    const tab = at(codex, 'moved-new-tab');
+    const workspace = at(codex, 'moved-new-workspace');
+    expect(tab['pane_id']).toBe(turn['pane_id']);
+    expect(tab['tab_id']).not.toBe(turn['tab_id']);
+    expect(workspace['pane_id']).not.toBe(turn['pane_id']);
+    for (const moved of [tab, workspace]) {
+      for (const key of ['terminal_id', 'name', 'state_change_seq', 'completion_seq']) {
+        expect(moved[key], key).toBe(turn[key]);
+      }
+    }
+  });
+
+  it('Codex: a session resumed from the shell has no name', () => {
+    for (const moment of ['resumed', 'resumed-after-turn', 'resumed-last']) {
+      expect(at(codex, moment)['name'], moment).toBeUndefined();
+    }
+  });
+
+  it('agy: launch_pending while launching and in the trust dialog, then idle without a session', () => {
+    expect(at(agy, 'launching')['agent_status']).toBe('unknown');
+    for (const moment of ['launching', 'trust-dialog']) expect(at(agy, moment)['launch_pending'], moment).toBe(true);
+    const before = at(agy, 'before-prompt');
+    expect(before['agent_status']).toBe('idle');
+    expect(before['launch_pending']).toBeUndefined();
+    expect(before['agent_session']).toBeUndefined();
+  });
+
+  it('agy: the session appears with the first working and stays through blocked and done', () => {
+    const sessions = ['working', 'blocked', 'after-turn'].map((moment) => at(agy, moment)['agent_session']);
+    expect(sessions[0]).toMatchObject({ kind: 'id', source: 'herdr:antigravity_cli' });
+    expect(sessions[1]).toEqual(sessions[0]);
+    expect(sessions[2]).toEqual(sessions[0]);
+  });
+
+  it('agy: the title is the command line, and after exit the record has no agent but keeps the name', () => {
+    for (const moment of ['launching', 'before-prompt', 'after-turn']) {
+      expect(at(agy, moment)['terminal_title'], moment).toBe('agy --mode accept-edits');
+    }
+    const exited = at(agy, 'exited');
+    expect(exited['agent']).toBeUndefined();
+    expect(exited['name']).toBe(at(agy, 'after-turn')['name']);
+    expect(exited['agent_status']).toBe('idle');
+  });
+});
+
 describe('transcript-pending.jsonl', () => {
   const rows = readLines('transcript-pending.jsonl');
 

@@ -27,7 +27,7 @@ extension UICopy {
   /// stoi w transkrypcie (wtedy zdanie nie każe szukać dialogu w terminalu).
   public static func sendBlock(_ block: SendBlock, session: SessionSummary?, cardShown: Bool = false) -> String {
     switch block {
-    case .codex: L("composer.sendBlock.codex")
+    case let .stateOnly(engine): stateOnlyLine(engine)
     case .unsupported: unsupportedSession
     case .outOfScope: L("composer.sendBlock.outOfScope")
     case .herdrUnavailable: L("composer.sendBlock.herdrUnavailable")
@@ -41,6 +41,15 @@ extension UICopy {
       }
     case .starting: L("composer.startingReason")
     case let .stateCard(state): stateCardLine(state, detail: session?.stateDetail, ref: session?.stateDetailRef)
+    }
+  }
+
+  /// Why a state-only row has no message field: Rarog sees only the engine's state, the work goes on in herdr.
+  static func stateOnlyLine(_ engine: Engine) -> String {
+    switch engine {
+    case .codex: L("composer.sendBlock.codex")
+    case .agy: L("composer.sendBlock.agy")
+    case .unsupported: unsupportedSession
     }
   }
 

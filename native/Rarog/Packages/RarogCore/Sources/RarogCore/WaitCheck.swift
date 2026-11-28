@@ -7,10 +7,12 @@ import Foundation
 //
 // The guard has its own state and is not only a pointer to the outbox: the send adds the entry to the state only
 // after the disk write, and the echo removes the entry, so neither "an entry in the outbox" nor "no entry" says whether
-// the message went out.
+// the message went out. The Merge of a thread's ready card is the same kind of one message and uses this guard under
+// its own key (`RarogStore+Coordination`).
 
-/// The Check messages of this device, by wait key (`BackgroundTaskRules.waitKey`: the agent and its standby). In memory
-/// only: a new app process starts empty. Emptied together with the outbox when the store enters another data space
+/// The Check messages of this device, by wait key (`BackgroundTaskRules.waitKey`: the agent and its standby), and the
+/// Merge prompts of its threads' ready cards, by merge key (`AppState.mergeGuardKey(forThread:)`: the thread and the
+/// moment it became ready), which follow the same rules. In memory only: a new app process starts empty. Emptied together with the outbox when the store enters another data space
 /// (another server, Forget Server); a logout keeps both. Changed only by `Reducer+WaitCheck` and that space change.
 public struct WaitCheckState: Sendable, Equatable {
   public struct Check: Sendable, Equatable {

@@ -1,0 +1,17 @@
+{
+  "type": "session-changed",
+  "session": {
+    "id": "herdr-w3-p4",
+    "cwd": "/Users/demo/Projects/atlas",
+    "title": "atlas",
+    "state": "running",
+    "stateSince": "2026-10-03T09:00:00.000Z",
+    "createdAt": "2026-10-03T08:00:00.000Z",
+    "lastActivityAt": "2026-10-03T09:00:00.000Z",
+    "label": "coordinator",
+    "coordination": {
+      "role": "coordinator",
+      "threads": 3
+    }
+  }
+}

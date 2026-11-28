@@ -34,7 +34,7 @@ extension SessionViewController {
     let foot = footContent
     let composerShown: Bool
     switch foot {
-    case .none, .stateCard: composerShown = false
+    case .none, .stateCard, .merging: composerShown = false
     case .composer: composerShown = true
     // Decyzja chowa pole według trybu (`DecisionDock.placement`): przy `.transcript` karta (albo zastępnik) stoi
     // w transkrypcie, a stopa jest pusta; przy `.dock` w miejscu pola staje dok; przy `.readOnlyComposer` pole zostaje
@@ -52,6 +52,7 @@ extension SessionViewController {
     }
     if decisionSlot.isHidden == dockShown { decisionSlot.isHidden = !dockShown }
     if stateCardSlot.isHidden == cardShown { stateCardSlot.isHidden = !cardShown }
+    renderMergeCard(state)
     // The activity row follows the field: its first line, or its own narrow card over the rest of the foot.
     placeActivityRow()
     moveVoiceOverToDecision(composerHadFocus: composerHadVoiceOver)

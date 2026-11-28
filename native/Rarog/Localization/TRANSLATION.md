@@ -120,8 +120,8 @@ user sees the words below.
 
 **Sessions and agents**
 
-- **session**: one Claude Code or Codex conversation in a herdr pane. Session list, session switcher (on screen:
-  Recent Sessions, `switcher.label`).
+- **session**: one Claude Code or Codex conversation in a herdr pane. Session list, session search (on screen:
+  Session Search, `search.label`).
 - **pane**: the herdr pane that holds a session. Never "panel": `projects.closePanel` Close Pane in herdr.
 - **workspace**: a herdr workspace.
 - **agent, subagent**; **engine** for the model process (`activity.waiting` waiting for the engine…).
@@ -175,7 +175,7 @@ user sees the words below.
   **to push, to pull**; **new, modified, deleted** for files.
 - **Resume, Fork, Restart**; **Launch** starts a new session (`newSession.launch`, the section is Start).
 - **read, unread**; **unread result** in VoiceOver (`list.toneSpoken.unread`).
-- **you're here** marks the current item (`switcher.here`, `sessionControl.promptsCurrent`).
+- **you're here** marks the current item (`search.here`, `sessionControl.promptsCurrent`).
 - **app, Settings** (Settings is the iOS app).
 
 **Pairing and the server**
@@ -188,7 +188,7 @@ user sees the words below.
 - **push relay, relay pass** (`app.banner.pushDegraded.passMissing`).
 - **start screen, pairing screen**.
 
-**Status words** are shared by the list, the cards, the switcher and the Live Activity, so each has one English word:
+**Status words** are shared by the list, the cards, the session search and the Live Activity, so each has one English word:
 working; waiting; done (a session); finished (a task, agent, phase, workflow); error; interrupted; resumable;
 starting; idle; unsupported; out of scope; read-only; out of date (never "stale"); stopped; failed; result unknown;
 in progress; not started yet; not in plan.
@@ -358,7 +358,7 @@ These keys have a fixed room; the comment says how much. Any change must fit the
 | `inspector.binary` | 3 characters | bin |
 | `newSession.startModeShort.*` | 4 segments in one row | Edits, Auto, Ask, Plan |
 | `newSession.historyMarker` | one short lowercase word | history |
-| `switcher.hints.*` | one word beside a key | select, go, jump, close |
+| `search.hints.*` | one word beside a key | select, go, project, all, close |
 | `terminal.tabFallback` | tab label, 12 characters | terminal |
 | `list.readToggleSwipe.*` | swipe action | Read, Unread |
 | `activity.phaseHead`, `.titled` | stage line; a phase title over 24 is dropped | phase %lld/%lld |

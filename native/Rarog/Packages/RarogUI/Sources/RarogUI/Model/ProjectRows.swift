@@ -98,8 +98,8 @@ public struct ProjectTabModel: Sendable, Equatable, Identifiable {
 
   /// What a tap on the tab does (`HeaderTabsSlot`).
   public enum Tap: Sendable, Equatable {
-    /// The current tab: the session switcher window with the tabs of the project.
-    case switcher
+    /// The current tab: the session search window with the tabs of the project.
+    case search
     /// A sister tab: go there (`RarogNavigation.openTab`).
     case open(ProjectTabRef)
     /// The terminal invite: open slot 1 (dimmed, it says why).
@@ -109,7 +109,7 @@ public struct ProjectTabModel: Sendable, Equatable, Identifiable {
   }
 
   public var tap: Tap {
-    if current { return target == nil ? .none : .switcher }
+    if current { return target == nil ? .none : .search }
     if let target { return .open(target) }
     if case .invite = kind { return .invite }
     return .none

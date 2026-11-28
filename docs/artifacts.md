@@ -243,7 +243,7 @@ Each section above names its server modules; the rest is here.
   header, before the first `<summary>`, because the task name and the agent result are model text; `watchedUrl`
   takes the URL from the event), `server/src/sessions/session.ts` (the `artifacts` field), and the turn tally in the
   manager (`#noteTurnInput`, `#noteToolCalls`).
-- App: `RarogContract/SessionSummary.swift` and `Transcript.swift`, `RarogCore/SnapshotCacheFile.swift`,
+- App: `RarogContract/SessionSummary+Background.swift` and `Transcript.swift`, `RarogCore/SnapshotCacheFile.swift`,
   `RarogUI/Model/InspectorSections.swift` (`ArtifactRow`, `ArtifactRows`), `RarogUI/Views/Inspector/InspectorPanel.swift`
   (`InspectorArtifactsSection`, `ArtifactRowView`), `RarogUI/Model/BrowserLinks.swift`, copy in
   `RarogUI/Copy/UICopy+Inspector.swift` and `UICopy+Transcript.swift`.

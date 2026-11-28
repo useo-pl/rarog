@@ -163,6 +163,24 @@
         }
       }
     },
+    "push.body.fallback.ready-to-merge" : {
+      "comment" : "Server sentence, area push, code push.body.fallback.ready-to-merge. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checks passed. Open to merge."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprawdzenia przeszły. Otwórz, żeby scalić."
+          }
+        }
+      }
+    },
     "push.body.fallback.stalled" : {
       "comment" : "Server sentence, area push, code push.body.fallback.stalled. No arguments.",
       "extractionState" : "manual",
@@ -321,6 +339,80 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agent skończył"
+          }
+        }
+      }
+    },
+    "push.detail.merge-ready" : {
+      "comment" : "Server sentence, area push, code push.detail.merge-ready. Arguments: 1. commits (plural).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$#@commits@"
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit, checks passed"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commits, checks passed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$#@commits@"
+          },
+          "substitutions" : {
+            "commits" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commity, sprawdzenia przeszły"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commitów, sprawdzenia przeszły"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commit, sprawdzenia przeszły"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg commita, sprawdzenia przeszły"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -573,6 +665,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "❓ Pyta · %1$@"
+          }
+        }
+      }
+    },
+    "push.title.ready-to-merge" : {
+      "comment" : "Server sentence, area push, code push.title.ready-to-merge. Arguments: 1. project (text).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "🔀 Ready to merge · %1$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "🔀 Gotowe do scalenia · %1$@"
           }
         }
       }
@@ -5299,6 +5409,42 @@
         }
       }
     },
+    "server.rest.branch-diff-no-base" : {
+      "comment" : "Server sentence, area rest, code rest.branch-diff-no-base. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The project's main folder isn't on a branch, or this branch has no commit in common with it."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Główny folder projektu nie jest na gałęzi albo ta gałąź nie ma z nim wspólnego commita."
+          }
+        }
+      }
+    },
+    "server.rest.branch-diff-no-project" : {
+      "comment" : "Server sentence, area rest, code rest.branch-diff-no-project. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This session isn't in a worktree of a project, so it has no branch changes."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta sesja nie jest w worktree projektu, więc nie ma zmian gałęzi."
+          }
+        }
+      }
+    },
     "server.rest.client-log-failed" : {
       "comment" : "Server sentence, area rest, code rest.client-log-failed. No arguments.",
       "extractionState" : "manual",
@@ -6145,6 +6291,24 @@
         }
       }
     },
+    "server.rest.files-agy" : {
+      "comment" : "Server sentence, area rest, code rest.files-agy. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog only observes the Antigravity CLI pane, so it doesn't show the files in its directory."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel Antigravity CLI Rarog tylko obserwuje, więc nie pokazuje plików z jego katalogu."
+          }
+        }
+      }
+    },
     "server.rest.files-codex" : {
       "comment" : "Server sentence, area rest, code rest.files-codex. No arguments.",
       "extractionState" : "manual",
@@ -6847,6 +7011,24 @@
         }
       }
     },
+    "server.restart.agy" : {
+      "comment" : "Server sentence, area restart, code restart.agy. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart the Antigravity CLI pane in herdr. Rarog shows its state but doesn't manage it."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel Antigravity CLI uruchom ponownie w herdr — Rarog pokazuje jego stan, ale go nie prowadzi."
+          }
+        }
+      }
+    },
     "server.restart.background-task-running" : {
       "comment" : "Server sentence, area restart, code restart.background-task-running. No arguments.",
       "extractionState" : "manual",
@@ -7477,6 +7659,42 @@
         }
       }
     },
+    "server.session.agy-close" : {
+      "comment" : "Server sentence, area session, code session.agy-close. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the Antigravity CLI pane in herdr. Rarog shows its state but doesn't manage it."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel Antigravity CLI zamknij w herdr — Rarog pokazuje jego stan, ale go nie prowadzi."
+          }
+        }
+      }
+    },
+    "server.session.agy-git" : {
+      "comment" : "Server sentence, area session, code session.agy-git. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog only observes the Antigravity CLI pane. Manage git in this project from the terminal or from herdr."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel Antigravity CLI Rarog tylko obserwuje — gita w tym projekcie prowadź z terminala albo z herdr."
+          }
+        }
+      }
+    },
     "server.session.answer-multi-select" : {
       "comment" : "Server sentence, area session, code session.answer-multi-select. No arguments.",
       "extractionState" : "manual",
@@ -7927,6 +8145,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sesja przeszła do innej rozmowy, odkąd agent głosowy ją przeczytał. Nic nie wysłano."
+          }
+        }
+      }
+    },
+    "server.session.coordinator-live" : {
+      "comment" : "Server sentence, area session, code session.coordinator-live. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This project already has a coordinator. Switch to it, or close it before starting a new one."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten projekt ma już koordynatora. Przejdź do niego albo zamknij go przed startem nowego."
+          }
+        }
+      }
+    },
+    "server.session.coordinator-not-project" : {
+      "comment" : "Server sentence, area session, code session.coordinator-not-project. Arguments: 1. cwd (text).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A coordinator starts in the top folder of a project's main git checkout, and %1$@ isn't one."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordynator startuje w głównym folderze głównego checkoutu gita projektu, a %1$@ nim nie jest."
+          }
+        }
+      }
+    },
+    "server.session.coordinator-plugin-missing" : {
+      "comment" : "Server sentence, area session, code session.coordinator-plugin-missing. Arguments: 1. reason (text).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog couldn't prepare the coordinator plugin (%1$@), so no coordinator started. The server log has the details."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog nie przygotował wtyczki koordynatora (%1$@), więc koordynator nie wystartował. Szczegóły są w logu serwera."
+          }
+        }
+      }
+    },
+    "server.session.coordinator-plugin-path" : {
+      "comment" : "Server sentence, area session, code session.coordinator-plugin-path. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The coordinator plugin's folder in the server's data directory has a space or a shell character in its path, so Claude Code can't load it. No coordinator started."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder wtyczki koordynatora w katalogu danych serwera ma w ścieżce spację albo znak powłoki, więc Claude Code go nie wczyta. Koordynator nie wystartował."
+          }
+        }
+      }
+    },
+    "server.session.coordinator-starting" : {
+      "comment" : "Server sentence, area session, code session.coordinator-starting. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A coordinator of this project is starting. Wait until it is ready, then try again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordynator tego projektu właśnie startuje. Poczekaj, aż będzie gotowy, i spróbuj ponownie."
           }
         }
       }

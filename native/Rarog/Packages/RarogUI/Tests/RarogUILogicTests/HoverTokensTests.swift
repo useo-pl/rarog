@@ -106,7 +106,7 @@ struct HoverTokensTests {
       ("Session/Copy/CopyButtons.swift", "RarogHoverTracker"),
       ("Session/Rows/TranscriptMarkerViews.swift", ".rarogHover(.ink("),
       ("Session/Rows/AttachmentThumbnails.swift", "RarogHoverReader"),
-      ("Switcher/SessionSwitcherOverlay.swift", "RarogHoverReader"),
+      ("SessionSearch/SessionSearchOverlay.swift", "RarogHoverReader"),
       // Rząd pod polem wiadomości (wariant A): kółka i „Wyślij” w UIKit, pigułki przez `PillLabel`.
       ("Session/ComposerActionBar.swift", "RarogHoverTracker"),
       ("Session/Voice/VoiceViews.swift", "RingButton"),

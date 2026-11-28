@@ -107,7 +107,8 @@ struct RealtimeLevelMeter {
 }
 
 extension RealtimeConversation {
-  /// Starts the level timer when the conversation gets ready (`RealtimeConversation+Start.swift`).
+  /// Starts the level timer when the audio engine starts, before the readiness gate
+  /// (`RealtimeConversation+Start.swift`).
   func startLevels() {
     meter = RealtimeLevelMeter(played: dependencies.audio.playedSamples)
     lastLevels = .zero
@@ -135,7 +136,7 @@ extension RealtimeConversation {
   private func scheduleLevels(generation: Int) {
     levelTimer?.cancel()
     levelTimer = dependencies.scheduler.schedule(after: RealtimeLevelMeter.interval) { [weak self] in
-      guard let self, self.current(generation), self.audioRunning else { return }
+      guard let self, self.current(generation), self.starting.engineRunning else { return }
       let peaks = self.meter.tick(played: self.dependencies.audio.playedSamples)
       self.emitLevels(self.lastLevels.next(peaks))
       self.scheduleLevels(generation: generation)

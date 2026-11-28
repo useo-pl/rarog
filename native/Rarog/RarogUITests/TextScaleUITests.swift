@@ -2,7 +2,7 @@ import UIKit
 import XCTest
 
 /// The app's text size against the demo server: ⌘= (and ⇧⌘=) and ⌘- move the size one step and type nothing into the
-/// message field, ⌘0 gives the system's size back, also next to the open session switcher, which picks nothing, and the
+/// message field, ⌘0 gives the system's size back, also next to the open session search, which picks nothing, and the
 /// main screens pass the accessibility audit with the app's size set far from the system's in both directions. The
 /// size shows as the value of the Text Size row on the Settings list, which follows each step; the Text Size page
 /// stores a tapped step with a check and goes back to the system's size with Use System Size. The system's size is
@@ -51,28 +51,28 @@ final class TextScaleUITests: AccessibilityAudit {
     XCTAssertEqual(textSize(app), system, "⌘0 gives the system's size back")
   }
 
-  /// The switcher window has no row 0: ⌘0 with the window open gives the system's size back, and the window stays
+  /// The search window has no row 0: ⌘0 with the window open gives the system's size back, and the window stays
   /// with the same selection and picks nothing.
   @MainActor
-  func testCommandZeroResetsTheSizeNextToTheSwitcher() throws {
+  func testCommandZeroResetsTheSizeNextToTheSearch() throws {
     let app = try launch()
     open(app, session)
     app.typeKey("=", modifierFlags: .command)
-    XCTAssertEqual(textSize(app), larger, "one step before the switcher")
+    XCTAssertEqual(textSize(app), larger, "one step before the search window")
     closeSettings(app)
 
     element(app, "tab.\(session)").tap()
-    let window = element(app, "switcher.window")
-    XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the current tab opens the switcher")
-    XCTAssertTrue(element(app, "switcher.row.\(session)").isSelected, "the selection on the current tab")
+    let window = element(app, "search.window")
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the current tab opens the search window")
+    XCTAssertTrue(element(app, "search.row.\(session)").isSelected, "the selection on the current tab")
     app.typeKey("0", modifierFlags: .command)
     settle(1)
     XCTAssertTrue(window.exists, "⌘0 picks no row: the window stays")
-    XCTAssertTrue(element(app, "switcher.row.\(session)").isSelected, "the selection did not move")
+    XCTAssertTrue(element(app, "search.row.\(session)").isSelected, "the selection did not move")
     XCTAssertTrue(selected(app, session), "no jump")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
     XCTAssertTrue(window.waitForDisappearance(timeout: 5), "a tap outside closes the window")
-    XCTAssertEqual(textSize(app), system, "⌘0 next to the switcher gives the system's size back")
+    XCTAssertEqual(textSize(app), system, "⌘0 next to the search window gives the system's size back")
     closeSettings(app)
   }
 

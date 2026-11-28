@@ -170,7 +170,10 @@ export interface DemoReviewConstants {
 export interface DemoContent {
   /** Nazwy projektów demo według roli (katalog = `/Users/demo/Projects/<nazwa>`). */
   readonly projects: Readonly<Record<DemoProjectKey, string>>;
-  /** 8 sesji startowych (kolejność ma znaczenie: dwie sesje czekają na człowieka). */
+  /**
+   * Starting sessions. `en` and `pl`: the 8 sessions of the roles (order matters: two of them wait for a person), then
+   * the coordinator scene of project `atlas` (`coordinator.ts`).
+   */
   seeds(kit: DemoSeedKit): DemoSeed[];
   /** Wpisy „Wznów istniejącą”, od najnowszego; wpis `-0` w projekcie `main` to rozmowa żywej karty `demo-willow`. */
   readonly resumable: readonly DemoResumableText[];

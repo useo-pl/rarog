@@ -55,7 +55,7 @@ class FakeDriver extends AtrapaDrivera {
    * Czy przed oddaniem odmowy driver zgasi kartę (`#clearActive` → `permission-cleared`).
    *
    * Tak robi produkcja dla `screen-changed`, `no-digit`, `multi-select` i `terminal-only`:
-   * zdarzenie idzie do kolejki managera ZANIM wynik wróci do `#decideHerdrDialog`.
+   * zdarzenie idzie do kolejki managera ZANIM wynik wróci do `decideHerdrDialog`.
    */
   clearBeforeRefusal = false;
 
@@ -525,7 +525,7 @@ describe('manager — model, focus, dialog spoza jsonl', () => {
   it('odmowa, przy której driver zgasił kartę, NIE wskrzesza rozpoznania', async () => {
     /*
      * Wyścig: `screen-changed` (i każda inna odmowa idąca przez `#clearActive`) emituje `permission-cleared`, po którym
-     * manager zeruje `herdrDialog`, a wznowione `#decideHerdrDialog` nie może wpisać tam z powrotem migawki sprzed
+     * manager zeruje `herdrDialog`, a wznowione `decideHerdrDialog` nie może wpisać tam z powrotem migawki sprzed
      * `await`: telefon dostałby „Zatwierdź" dla dialogu, którego driver się przed chwilą wyparł, a tapnięcie
      * skończyłoby się 410/422. Zerowanie ze strumienia zdarzeń jest prawdą NOWSZĄ i ma wygrać; odbudową karty zajmuje
      * się `#scheduleEvaluate()` w driverze.

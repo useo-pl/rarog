@@ -12,6 +12,7 @@ import type {
   Activity,
   CommandList,
   CreateSessionResponse,
+  DialogKeyBody,
   DiffFileList,
   DiffFilePatch,
   EffortLevel,
@@ -32,10 +33,14 @@ import type { CompanionEntry } from '../src/companion/catalog.ts';
 import { NOT_FOUND } from '../src/files/refusals.ts';
 import type { FileDownloadAnswer } from '../src/files/session-download.ts';
 import { demoFileEntries } from '../src/demo/files.ts';
+import { demoBranchDiffFiles } from '../src/demo/seeds.ts';
+import type { BranchDiffPort } from '../src/sessions/branch-diff.ts';
+import { isStateOnlyEngine } from '../src/herdr/engines.ts';
 import type { FileListingAnswer, SessionFilesPort } from '../src/files/session-files.ts';
 import type {
   CreateSessionOptions, ManagerApi, RestartOptions, SendMessageAck, SendMessageOptions,
 } from '../src/sessions/manager-api.ts';
+import type { DialogKeyOutcome } from '../src/drivers/types.ts';
 import type { ResolveOutcome, ResolveResult } from '../src/permissions.ts';
 import { Session } from '../src/sessions/session.ts';
 import { type ForeignText, foreign } from '@rarog/shared/sentences';
@@ -301,6 +306,15 @@ export class FakeManager implements ManagerApi {
     return Promise.resolve(asResolveResult(this.permissionOutcomes.shift()));
   }
 
+  /** Outcomes of the next `dialogKey` calls, in order; with none left: `not-shown` (no live card). */
+  dialogKeyOutcomes: DialogKeyOutcome[] = [];
+
+  dialogKey(id: string, body: DialogKeyBody): Promise<DialogKeyOutcome> {
+    this.requireSession(id);
+    this.record('dialogKey', id, body);
+    return Promise.resolve(this.dialogKeyOutcomes.shift() ?? { kind: 'not-shown' });
+  }
+
   answerQuestion(id: string, qId: string, answers: string[][]): Promise<ResolveResult> {
     this.requireSession(id);
     this.record('answerQuestion', id, qId, answers);
@@ -396,6 +410,33 @@ export class FakeManager implements ManagerApi {
     };
   }
 
+  /** The port of the branch diff routes; by default a demo port over the fake's sessions. A test puts its own here. */
+  branchDiffPortValue: BranchDiffPort | undefined;
+  /** `pluginDirOf` per session id. */
+  readonly pluginDirs = new Map<string, string>();
+
+  pluginDirOf(id: string): string | null {
+    return this.pluginDirs.get(id) ?? null;
+  }
+
+
+  branchDiffPort(): BranchDiffPort {
+    this.record('branchDiffPort');
+    return this.branchDiffPortValue ?? {
+      require: (id) => {
+        const summary = this.requireSession(id);
+        return new Session({
+          id: summary.id, cwd: summary.cwd, title: summary.title, state: summary.state,
+          stateSince: summary.lastActivityAt, createdAt: summary.createdAt, lastActivityAt: summary.lastActivityAt,
+        });
+      },
+      config: { demo: true },
+      run: () => Promise.reject(new Error('the fake manager runs no git')),
+      runNumstat: () => Promise.reject(new Error('the fake manager runs no git')),
+      roots: [], home: '/', demoList: demoBranchDiffFiles, demoFile: () => null,
+    };
+  }
+
   /**
    * The answer of `openFile()`, set by the test: by default 404 `not-found`; a test that sends real bytes puts the
    * download module over its own directory here.
@@ -479,12 +520,12 @@ export class FakeManager implements ManagerApi {
   readonly readMarks = new Map<string, string>();
 
   /**
-   * As the manager: a Codex session and a pane out of scope are `null`, an unknown session is NotFound. The directory
+   * As the manager: a state-only session (Codex, agy) and a pane out of scope are `null`, an unknown session is NotFound. The directory
    * outside the work area is not checked here: tests of that case go through the real gate.
    */
   companionTarget(id: string): CompanionEntry | null {
     const session = this.requireSession(id);
-    if (session.engine === 'codex' || session.outOfScope === true) return null;
+    if (isStateOnlyEngine(session.engine) || session.outOfScope === true) return null;
     return {
       cwd: session.cwd, agentSessionId: this.conversations.get(id), lastMessage: this.lastMessages.get(id),
       readMark: this.readMarks.get(id) ?? 'memory.0',

@@ -63,6 +63,7 @@ extension SessionViewController {
 
   func renderComposer(_ state: AppState) {
     let model = ComposerModel.make(state: state, sessionId: sessionId, ui: ui)
+    composer.placeholderText = ComposerModel.placeholder(state: state, sessionId: sessionId)
     composer.isEditable = model.editable
     composer.canSend = model.sendable
     if !model.editable {

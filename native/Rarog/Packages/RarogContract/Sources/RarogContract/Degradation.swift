@@ -15,7 +15,9 @@ public struct Degradation: Sendable, Hashable, Codable {
 }
 
 /// Fields the decoder MAY degrade: a mirror of the `DEGRADATIONS` keys in `shared/src/decode.ts` and nothing else
-/// (37 entries; the last one is a closed folder whose state the app cannot read, which drops out of `folder-access`).
+/// (39 entries; among the last, a closed folder whose state the app cannot read drops out of `folder-access`, a
+/// coordination role or merge state it cannot read drops the session's `coordination`, and a live dialog card with
+/// a key or a refusal reason the app does not know drops whole).
 ///
 /// Reguła: nieznany ŁAŃCUCH w polu wyliczeniowym psuje JEDNO pole, nie ramkę. `null`,
 /// brak wymaganego pola, zły typ i uszkodzony znany blok dalej odrzucają całą ramkę.
@@ -59,6 +61,8 @@ public enum DegradationKey: String, CaseIterable, Sendable {
   case seenBy
   case inboxHead = "inbox.head"
   case folderAccessBlock = "folder-access.block"
+  case coordination
+  case herdrDialogLive
 
   /// Wartość zapasowa na drucie albo `nil` = pole znika (przy `*.kind` obiektu: CAŁY obiekt).
   ///
@@ -72,7 +76,7 @@ public enum DegradationKey: String, CaseIterable, Sendable {
     case .herdrMode, .noticeKind: "unknown"
     case .herdrDialog, .herdrDialogReason, .cliDialog, .contextKind, .activityKind, .waitingForKind,
       .backgroundTasksOwnCommandWait, .blockDetailKind, .channel, .blockInputKind, .permissionInputKind, .noticeOutcome,
-      .pullRequestsState, .seenBy, .inboxHead, .folderAccessBlock:
+      .pullRequestsState, .seenBy, .inboxHead, .folderAccessBlock, .coordination, .herdrDialogLive:
       nil
     case .messageRole: "system"
     case .attachmentsKind: "file"

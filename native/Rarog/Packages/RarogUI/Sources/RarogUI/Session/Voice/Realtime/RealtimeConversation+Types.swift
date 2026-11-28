@@ -7,8 +7,10 @@ import RarogContract
 extension RealtimeConversation {
   enum Phase: Sendable, Equatable {
     case idle
-    /// Klucz krótki, gniazdo, konfiguracja sesji, start audio.
+    /// Until the audio engine starts; the keys, the socket and the session configuration may still run after it.
     case connecting
+    /// From the engine start; before the readiness gate the microphone waits in the start buffer
+    /// (`RealtimeConversation+Start.swift`).
     case listening
     /// Wypowiedź zamknięta, odpowiedź w drodze.
     case thinking
@@ -71,11 +73,18 @@ extension RealtimeConversation {
     case audioStarted(format: String)
     /// The conversation got ready (`RealtimeConversation+Start.swift`), with the stage times from the tap.
     case ready(StartTimes)
+    /// The start buffer reached its limit; later chunks before the readiness gate are dropped.
+    case startBufferFull
     /// The audio engine did not start: the step and the system error code (`RealtimeAudioHandlers.startFailed`).
     case audioStartFailed(cause: String)
-    /// Server VAD heard the start and the end of speech.
-    case speechStarted
-    case speechStopped
+    /// Server VAD heard the start of speech: its `audio_start_ms` (`nil`: the event carried none).
+    case speechStarted(ms: Int?)
+    /// Server VAD heard the end of speech: its `audio_end_ms` and the length of the speech by the VAD's times
+    /// (``RealtimeBargeIn/speechLength(startMs:endMs:)``; `nil` without both times).
+    case speechStopped(ms: Int?, lengthMs: Int?)
+    /// Speech within the turn grace joined the closed utterance, this long after its `committed`
+    /// (`RealtimeConversation+TurnGrace.swift`).
+    case turnJoined(milliseconds: Int)
     /// The composer mic muted or unmuted the conversation (`RealtimeConversation+Mute.swift`).
     case muted
     case unmuted
@@ -99,14 +108,14 @@ extension RealtimeConversation {
     case speechError(code: String)
     /// Characters, generated audio and price of the Soniox speech of one response.
     case speechResponse(number: Int, SpeechCount)
-    /// A tool's reading ended: played out whole, its mark pending or none, or not read with its code
-    /// (`RealtimeConversation+Reading.swift`).
-    case reading(ReadingEnd)
-    /// The pending mark of the last reading was placed at this input position, in ms.
-    case readingMark(ms: Int)
-    /// A kept utterance compared with the mark of the last reading played out whole: the `audio_start_ms` of its
-    /// `speech_started` (`nil`: none), the mark (`nil`: pending), and whether it began after the mark.
+    /// A shown prompt placed the mark (`RealtimeConversation+InputMark.swift`): pending (`nil`), then at this input
+    /// position, in ms.
+    case showMark(ms: Int?)
+    /// A kept utterance compared with the mark: the `audio_start_ms` of its `speech_started` (`nil`: none), the mark
+    /// (`nil`: pending), and whether it began after the mark.
     case utteranceCompared(startMs: Int?, markMs: Int?, after: Bool)
+    /// The consent sent nothing at a `send_prompt` of the session screen (`RealtimePromptConsent`).
+    case sendRefused(RealtimePromptConsent.Refusal)
 
     var traceLine: String {
       switch self {
@@ -120,9 +129,12 @@ extension RealtimeConversation {
       case let .session(model): "voice-agent: session \(model.map(Self.name) ?? "unknown")"
       case let .audioStarted(format): "voice-agent: audio started (\(format))"
       case let .ready(times): times.traceLine
+      case .startBufferFull: "voice-agent: start buffer full"
       case let .audioStartFailed(cause): "voice-agent: audio start failed at \(cause)"
-      case .speechStarted: "voice-agent: speech started"
-      case .speechStopped: "voice-agent: speech stopped"
+      case let .speechStarted(ms): "voice-agent: speech started at \(Self.inputTime(ms))"
+      case let .speechStopped(ms, length):
+        "voice-agent: speech stopped at \(Self.inputTime(ms)), length \(Self.inputTime(length))"
+      case let .turnJoined(milliseconds): "voice-agent: turn joined after \(milliseconds) ms"
       case .muted: "voice-agent: muted"
       case .unmuted: "voice-agent: unmuted"
       case .noiseIgnored: "voice-agent: noise ignored"
@@ -134,14 +146,16 @@ extension RealtimeConversation {
       case .speechCancel: "voice-agent: tts cancel"
       case let .speechError(code): "voice-agent: tts error \(code)"
       case let .speechResponse(number, count): "voice-agent: response \(number) \(count.traceText)"
-      case let .reading(.whole(marks)): "voice-agent: reading whole, " + (marks ? "mark pending" : "no mark")
-      case let .reading(.notRead(code)): "voice-agent: reading not-read \(code.rawValue)"
-      case let .readingMark(ms): "voice-agent: reading mark \(ms) ms"
+      case let .showMark(ms): "voice-agent: show mark \(ms.map { "\($0) ms" } ?? "pending")"
       case let .utteranceCompared(startMs, markMs, after):
         "voice-agent: utterance start \(startMs.map { "\($0) ms" } ?? "none") vs mark "
           + "\(markMs.map { "\($0) ms" } ?? "pending"): " + (after ? "after" : "not-after")
+      case let .sendRefused(refusal): "voice-agent: send refused (\(refusal.rawValue))"
       }
     }
+
+    /// A VAD time or length for the log, `none` when the events carried no time.
+    static func inputTime(_ value: Int?) -> String { value.map { "\($0) ms" } ?? "none" }
 
     /// A name from OpenAI (model, response status) for the log: name characters only, at most 64, so the field
     /// cannot carry other content.
@@ -158,8 +172,8 @@ extension RealtimeConversation {
     var socket: RealtimeSocketFactory
     var audio: any RealtimeAudio
     var scheduler: any VoiceScheduler
-    /// The audio engine's host clock, the clock of the input's capture times (`RealtimeAudioHandlers.input`): the end
-    /// of a reading is noted on it (`RealtimeConversation+Reading.swift`).
+    /// The audio engine's host clock, the clock of the input's capture times (`RealtimeAudioHandlers.input`): the
+    /// moment of a show is noted on it (`RealtimeConversation+InputMark.swift`).
     var hostClock: @MainActor () -> TimeInterval
     var socketAuth: RealtimeEndpoint.SocketAuth
     /// Soniox speaks the answers (`RealtimeConversation+Speech.swift`); there is no OpenAI voice.
@@ -266,14 +280,18 @@ struct RealtimeToolSpec {
   let schema: [String: Any]
   let tally: Tally?
   /// What a call with these JSON arguments does. The conversation asks when the call comes (before speech over the
-  /// answer may hold it), so it must have no effect; the effects live in the returned action, which the conversation
+  /// answer may hold it), so it must change nothing the user would notice: a host may only note the call's moment
+  /// (count a show, take a counter for a send). The effects live in the returned action, which the conversation
   /// performs once nothing holds the call.
   let action: @MainActor (_ arguments: String) -> RealtimeToolAction
+  /// A call of this tool places the show's mark at its moment, before anything can hold it: the yes to a prompt it
+  /// shows counts only in an utterance that began after it (`RealtimePromptConsent`). The session screen's
+  /// `showPrompt` action places it itself.
+  var marksShow = false
 }
 
-/// What the conversation does with a tool call. The prompt pair keeps its rules in the conversation (the version,
-/// a send only after an utterance that followed the prompt, once per prompt); the host gives the effects and the
-/// words.
+/// What the conversation does with a tool call. The prompt pair keeps its rules in the conversation (the version, the
+/// consent of `RealtimePromptConsent`, once per prompt); the host gives the effects and the words.
 enum RealtimeToolAction {
   /// The result for the model at once (encoded result or error), e.g. a missing argument.
   case answer(String)
@@ -283,9 +301,6 @@ enum RealtimeToolAction {
   /// Work as above that learns the call's moment (``RealtimeToolTurn``), so the host can wait for the user's word the
   /// way the prompt pair does: not in the response that asked, and after a kept utterance since.
   case workAtTurn(checking: Bool, @MainActor (RealtimeToolTurn) async -> String)
-  /// Work as above that may end in a text the conversation reads aloud before the result goes to the model
-  /// (``RealtimeToolResult``, `RealtimeConversation+Reading.swift`).
-  case workAndRead(checking: Bool, @MainActor (RealtimeToolTurn) async -> RealtimeToolResult)
   /// Shows a prompt to the user with the next version.
   case showPrompt(@MainActor (_ version: Int) -> RealtimePromptOutcome)
   /// Sends the prompt of the last `showPrompt` with its version → the result for the model. `refusals`: the answers
@@ -298,31 +313,9 @@ enum RealtimeToolAction {
 struct RealtimeToolTurn: Sendable, Equatable {
   let response: String
   let utterances: Int
-  /// The last reading started in this run played out whole, its mark is placed, and a kept utterance since began after
-  /// the mark by the VAD's time (`RealtimeConversation+Reading.swift`). Every doubt reads `false`.
-  var utteranceAfterReading = false
-}
-
-/// What the work of a ``RealtimeToolAction/workAndRead(checking:_:)`` call ends with.
-enum RealtimeToolResult {
-  /// The result for the model at once; nothing is read.
-  case output(String)
-  /// `text` is read aloud first, exactly as given; `then` turns how the reading ended into the result for the model.
-  /// A cut or the end of the conversation during the reading drops the call: `then` is never called. `progress`: the
-  /// heard prefix of `text` while it plays and once at its end (`RealtimeConversation+ReadAlong.swift`); `nil`: none
-  /// is tracked.
-  case read(
-    String, then: @MainActor (RealtimeReadingOutcome) -> String,
-    progress: (@MainActor (ReadingProgress) -> Void)? = nil)
-}
-
-/// How a tool's reading ended (`RealtimeConversation+Reading.swift`).
-enum RealtimeReadingOutcome: Sendable, Equatable {
-  /// Soniox said it and every sample of its stream played.
-  case whole
-  /// Soniox ended it without audio, cut it at the stream limit or failed on it, the playback was lost, or no speech
-  /// runs.
-  case notRead
+  /// The mark of the last shown prompt stands placed, and a kept utterance since began after it by the VAD's time
+  /// (`RealtimeConversation+InputMark.swift`). Every doubt reads `false`.
+  var utteranceAfterMark = false
 }
 
 /// What a `showPrompt` effect did, as the encoded result for the model.
@@ -341,4 +334,8 @@ struct RealtimePromptRefusals {
   let promptGone: String
   /// The app lost the target since the start (logout, unpairing, another server).
   let unreachable: String
+  /// No clear yes yet: the same response as the show, no utterance after it, or none since an attempt.
+  let notConfirmed: String
+  /// A sound over a playing answer came after the user's last word.
+  let soundAfterWord: String
 }

@@ -12,9 +12,9 @@ import UIKit
 /// Triggers: every layout pass of the collection (a scroll lays it out; a change of the content size, of the bounds
 /// or of the safe area marks a helper view in the collection, whose `layoutSubviews` runs after the collection's),
 /// a new list body (a row changing state or name with the same ids: running → waiting under a still list), the rows
-/// the collection applied (`didApply`), a new measured pill height and a new size or safe area of the list
-/// (`visibleListChanged`). The rule gets the ids the collection really holds; when the collection holds another tree
-/// the previous result stays until the next trigger.
+/// the collection applied (`didApply`), a new tallest pill height (`tallest`: a new text size) and a new size or
+/// safe area of the list (`visibleListChanged`). The rule gets the ids the collection really holds; when the
+/// collection holds another tree the previous result stays until the next trigger.
 ///
 /// Only `result` and `fits` are observed, and they are written only when they change, so scrolling redraws neither
 /// the list nor the pill on every frame. The class lives in the list's `@State`.
@@ -24,7 +24,7 @@ final class ListJumpPillTracker {
   /// Both pills; `none` on the skeleton, on an empty list and with the list column hidden.
   private(set) var result = ListJumpPill.Result.none
   /// The pills of `result` leave the list room to scroll (`ListJumpPill.fits`); when not, the view keeps them in its
-  /// layout without drawing them, so their heights stay measured.
+  /// layout without drawing them.
   private(set) var fits = true
 
   /// The pills' last frames in window coordinates (tests read where the pill stands).
@@ -39,7 +39,9 @@ final class ListJumpPillTracker {
   @ObservationIgnored private(set) var applied: [ProjectTreeID] = []
   @ObservationIgnored private var hidden = false
   @ObservationIgnored private var filter = ListFilter.all
-  @ObservationIgnored private var heights = ListJumpPill.PillHeights(above: estimatedHeight, below: estimatedHeight)
+  /// The pills' tallest heights at the current text size (`tallest`), which the rule counts with; tests read them.
+  @ObservationIgnored private(set) var heights =
+    ListJumpPill.PillHeights(above: estimatedHeight, below: estimatedHeight)
   /// The visible list's height from SwiftUI (`visibleListChanged`); `nil` until the first report.
   @ObservationIgnored private var visibleHeight: CGFloat?
   /// A jump in flight: after the scroll ends, one correction when the target is not on screen.
@@ -72,18 +74,24 @@ final class ListJumpPillTracker {
     schedule()
   }
 
-  /// A pill's measured frame (window coordinates); its height decides which rows on screen it covers.
+  /// A pill's frame on screen (window coordinates), for the tests that check where it stands. The count never reads
+  /// it: the pill's height follows its text, and its text follows the count (`ListJumpPillTallest`).
   func measured(_ direction: ListJumpPill.Direction, frame: CGRect) {
+    switch direction {
+    case .above: abovePillFrame = frame
+    case .below: belowPillFrame = frame
+    }
+  }
+
+  /// A pill's tallest height at the current text size (`ListJumpPillTallest`): the rule counts the rows on screen it
+  /// covers with it and checks whether the pills leave room to drag.
+  func tallest(_ direction: ListJumpPill.Direction, height: CGFloat) {
     var next = heights
     switch direction {
-    case .above:
-      abovePillFrame = frame
-      next.above = frame.height
-    case .below:
-      belowPillFrame = frame
-      next.below = frame.height
+    case .above: next.above = height
+    case .below: next.below = height
     }
-    guard next != heights, frame.height > 0 else { return }
+    guard next != heights, height > 0 else { return }
     heights = next
     schedule()
   }

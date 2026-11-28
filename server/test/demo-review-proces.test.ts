@@ -486,7 +486,8 @@ describe('proces trybu recenzji: izolacja hosta', () => {
     expect(p.wyjscie()).not.toContain(kod);
 
     // Treść z procesu po angielsku: każdy kawałek niepusty, żeby sprawdzarka nie przeszła na pustym.
-    expect(w.snapshotSesji).toBe(8);
+    // The 8 sessions of the roles and the 7 of the coordinator scene.
+    expect(w.snapshotSesji).toBe(15);
     expect((w.gitStatus?.['lastCommit'] as { subject?: unknown } | undefined)?.subject)
       .toBe(demoContentEn.lastCommitSubject);
     expect(JSON.stringify(w.pytanie)).toContain(JSON.stringify(demoContentEn.driver.questions[0]?.question));

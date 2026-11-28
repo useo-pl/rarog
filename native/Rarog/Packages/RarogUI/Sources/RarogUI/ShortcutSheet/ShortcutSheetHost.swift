@@ -3,13 +3,13 @@ import RarogCore
 import SwiftUI
 
 // Wires the shortcut sheet to the root of the views: the store (login, capabilities, the trace), navigation
-// (the focus place) and the session switcher (an open window blocks the sheet). One line in `RarogRootView`, next to
-// `SessionSwitcherHost`. Owner: shortcuts.
+// (the focus place) and the session search (an open window blocks the sheet). One line in `RarogRootView`, next to
+// `SessionSearchHost`. Owner: shortcuts.
 
 struct ShortcutSheetHost: ViewModifier {
   let store: RarogStore
   let navigation: RarogNavigation
-  let switcher: SessionSwitcher
+  let search: SessionSearch
   @State private var controller: ShortcutSheetController?
 
   func body(content: Content) -> some View {
@@ -19,28 +19,28 @@ struct ShortcutSheetHost: ViewModifier {
   }
 
   private func wire() {
-    let controller = controller ?? Self.live(store: store, navigation: navigation, switcher: switcher)
+    let controller = controller ?? Self.live(store: store, navigation: navigation, search: search)
     self.controller = controller
     controller.start()
   }
 
   static func live(
-    store: RarogStore, navigation: RarogNavigation, switcher: SessionSwitcher
+    store: RarogStore, navigation: RarogNavigation, search: SessionSearch
   ) -> ShortcutSheetController {
     ShortcutSheetController(environment: ShortcutSheetController.Environment(
       now: { ProcessInfo.processInfo.systemUptime },
       pressed: { HardwareKeys.commandPressed() },
       conditions: {
         ShortcutSheetController.conditions(
-          window: SwitcherPresentationGate.window(), loggedIn: store.state.auth == .loggedIn,
-          switcherOpen: switcher.windowShown)
+          window: SessionSearchPresentationGate.window(), loggedIn: store.state.auth == .loggedIn,
+          searchOpen: search.windowShown)
       },
       place: { navigation.shortcutSheetPlace(store.state) },
       capabilities: {
         navigation.shortcutSheetCapabilities(
           store.state, voiceAgentEnabled: store.voiceAgent.enabled, sonioxAllowed: store.dictation.sonioxAllowed)
       },
-      window: { SwitcherPresentationGate.window() },
+      window: { SessionSearchPresentationGate.window() },
       trace: { [weak store] line in store?.trace(line) }))
   }
 }

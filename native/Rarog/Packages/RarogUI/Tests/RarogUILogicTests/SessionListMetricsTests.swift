@@ -17,34 +17,26 @@ struct SessionListMetricsTests {
   }
 
   /// Pasek listy bez systemowego uchwytu: nagłówek ma minimum większe niż miejsce symetryczne wokół środka
-  /// paska (inaczej pasek go centrował, „AGENCI” od 69 pt zamiast 16), ale mieści się przed „Nową sesją”.
-  @Test("nagłówek listy przy lewej krawędzi: minimum z szerokości kolumny, nigdy pod przyciskiem")
-  func headerMinWidth() {
-    // iPad Pro 11": kolumna 320 pt, nagłówek od 16 pt.
-    // Przycisk „Nowa sesja” to glif w celu 44 pt bez kapsuły, a przed nim „Ustawienia” (drugi cel
-    // 44 pt, od ~226 pt). Położenie na żywo pilnuje `SplitChromeUITests`.
-    let width = SessionListMetrics.headerMinWidth(columnWidth: 320)
-    #expect(width == 192)
-    #expect(16 + width <= 226 - 8, "przed pierwszym przyciskiem z odstępem")
-    // Środek paska 160 pt, prawa granica miejsca 218 pt: symetrycznie mieści się najwyżej 2 × 58 pt.
-    #expect(width > 2 * (218 - 160), "szerzej niż miejsce symetryczne — pasek nie centruje")
-    #expect(SessionListMetrics.headerMinWidth(columnWidth: 0) == 0, "kolumna niezmierzona")
-    #expect(SessionListMetrics.headerMinWidth(columnWidth: 460) == 332, "największe pismo: kolumna szersza")
+  /// paska (inaczej pasek go centrował, „AGENCI” od 69 pt zamiast 16), ale mieści się przed pierwszym przyciskiem.
+  /// A minimum that reaches under the first button makes the bar push "AGENCI" past the column's left edge.
+  /// The buttons are 44 pt targets 2 pt apart: the magnifier, the waveform of the voice conversation across sessions
+  /// (only where that mode is offered), New Session and Settings, which ends 1.5 pt before the column's edge
+  /// (measured on an iPad Pro 11", 320 pt column). The live position is guarded by `SplitChromeUITests`.
+  @Test("list header at the leading edge: minimum from the column width, never under a button", arguments: [
+    (CGFloat(320), false), (320, true), (402, false), (402, true), (460, false),
+  ])
+  func headerMinWidth(column: CGFloat, voiceButton: Bool) {
+    let width = SessionListMetrics.headerMinWidth(columnWidth: column, voiceButton: voiceButton)
+    let buttons = CGFloat(voiceButton ? 4 : 3)
+    let firstButton = column - 1.5 - buttons * HeaderMetrics.iconTarget - (buttons - 1) * HeaderMetrics.iconSpacing
+    #expect(16 + width <= firstButton - 8, "\(column): before the first button with a gap")
+    // The room ends 8 pt before the first button; the bar centres the header only when it fits symmetrically.
+    #expect(width > 2 * (firstButton - 8 - column / 2), "\(column): wider than the symmetric room")
   }
 
-  /// The waveform glyph of the voice conversation across sessions is a third 44 pt target before New Session: the
-  /// header's minimum leaves it room, or "AGENCI" slides past the left edge, and stays wider than the symmetric room.
-  @Test("list header with the voice button: room for one more target, still at the leading edge")
-  func headerMinWidthWithVoiceButton() {
-    for column in [CGFloat(320), 402] {
-      let two = SessionListMetrics.headerMinWidth(columnWidth: column)
-      let three = SessionListMetrics.headerMinWidth(columnWidth: column, voiceButton: true)
-      let target = HeaderMetrics.iconTarget + HeaderMetrics.iconSpacing
-      #expect(three <= two - target, "\(column): one more target and its spacing")
-      // The first button starts one target earlier; the bar centres the header only when it fits symmetrically.
-      let firstButton = 16 + two + 8 - target
-      #expect(16 + three <= firstButton - 8, "\(column): before the voice button with a gap")
-      #expect(three > 2 * (firstButton - 8 - column / 2), "\(column): wider than the symmetric room")
-    }
+  @Test("list header: no minimum while the column is unmeasured")
+  func headerMinWidthUnmeasured() {
+    #expect(SessionListMetrics.headerMinWidth(columnWidth: 0) == 0)
+    #expect(SessionListMetrics.headerMinWidth(columnWidth: 0, voiceButton: true) == 0)
   }
 }

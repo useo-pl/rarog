@@ -125,6 +125,23 @@ struct ProjectTreeOrderTests {
       .project("/Users/demo/p"), .session("c"), .project("/Users/demo/q"), .session("b"),
     ])
   }
+
+  @Test("a thread in a linked worktree stands under its main checkout; collapsing that header hides the quiet thread")
+  func worktreeThreadUnderMainCheckout() throws {
+    let state = try listed([
+      agent("main", "atlas", extra: seen),
+      Frames.worktreeSummary("fix", project: "atlas", worktree: "fix", state: "waiting-input",
+                             createdAt: "2026-10-03T09:00:00.000Z", extra: seen),
+      Frames.worktreeSummary("ask", project: "atlas", worktree: "ask", state: "waiting-permission",
+                             createdAt: "2026-10-03T10:00:00.000Z"),
+    ])
+    #expect(state.projectTree(collapsed: CollapsedProjects()).map(\.id) == [
+      .project("/Users/demo/atlas"), .session("main"), .session("fix"), .session("ask"),
+    ])
+    #expect(shown(state, collapsed("atlas")) == ["ask"], "only the thread asking for a decision stays")
+    let header = try #require(headers(state, collapsed("atlas")).first)
+    #expect(header.collapsed && header.shown == 1 && header.total == 3)
+  }
 }
 
 @Suite("drzewo projektów: widoczność w zwiniętym projekcie")
@@ -281,6 +298,18 @@ struct ProjectTreeHeldOpenTests {
     #expect(shown(state, memory) == ["Q", "R"], "p zwolniony (ukośnik na końcu to ten sam projekt), r trzymany")
     state.apply(.list(.projectsToggled(["/Users/demo/q", "/Users/demo/r"])), now: at)
     #expect(state.heldOpen.isEmpty && shown(state, memory) == ["Q"])
+  }
+
+  @Test("toggling the main checkout releases the recently opened thread of its linked worktree")
+  func toggleReleasesWorktreeThread() throws {
+    var state = try listed([
+      agent("main", "atlas", created: "2026-10-03T07:00:00.000Z", extra: seen),
+      Frames.worktreeSummary("fix", project: "atlas", worktree: "fix", state: "waiting-input", extra: seen),
+    ])
+    for id in ["fix", "main"] { state.apply(.list(.selected(id)), now: at) }
+    #expect(shown(state, collapsed("atlas")) == ["main", "fix"])
+    state.apply(.list(.projectsToggled(["/Users/demo/atlas"])), now: at)
+    #expect(state.heldOpen.isEmpty && shown(state, collapsed("atlas")) == ["main"])
   }
 }
 

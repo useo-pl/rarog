@@ -58,6 +58,10 @@ describe('możliwości serwera (`capabilities`)', () => {
     expect(new Set(SERVER_CAPABILITIES).size).toBe(SERVER_CAPABILITIES.length);
   });
 
+  it('`coordination` is announced: the app shows the coordinator switch and the branch changes only with it', () => {
+    expect(serverCapabilities({ inbox: false })).toContain('coordination');
+  });
+
   it('`files` and `file-index` only when the caller says the file routes answer; a caller that does not say leaves '
     + 'them out', () => {
     expect(serverCapabilities({ inbox: true })).toEqual([...SERVER_CAPABILITIES, INBOX_CAPABILITY]);

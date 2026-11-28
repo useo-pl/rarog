@@ -1,0 +1,27 @@
+{
+  "type": "session-changed",
+  "session": {
+    "id": "herdr-w3-p5",
+    "cwd": "/Users/demo/Projects/atlas/.claude/worktrees/export-invoices",
+    "title": "export-invoices",
+    "state": "waiting-input",
+    "stateSince": "2026-10-03T09:00:00.000Z",
+    "createdAt": "2026-10-03T08:00:00.000Z",
+    "lastActivityAt": "2026-10-03T09:00:00.000Z",
+    "label": "[A] Export invoice CSV files",
+    "branch": "export-invoices",
+    "projectRoot": "/Users/demo/Projects/atlas",
+    "coordination": {
+      "role": "thread",
+      "name": "Export invoice CSV files",
+      "coordinatorId": "herdr-w3-p4",
+      "merge": {
+        "state": "ready",
+        "commits": 3,
+        "files": 6,
+        "since": "2026-10-03T09:00:00.000Z",
+        "outcome": "not-merged"
+      }
+    }
+  }
+}

@@ -99,6 +99,25 @@ describe('inbox removal store', () => {
     expect((JSON.parse(await fileText()) as { removed: unknown[] }).removed).toHaveLength(INBOX_CLOSED_LIMIT + 1);
   });
 
+  it('a removal of a Merge card is stored with its checked commit and holds for that commit only', async () => {
+    const checked = '4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b';
+    const merge: RemovalEntry = { ...result('s1', 't1'), checked };
+    await store().add(merge);
+    expect(JSON.parse(await fileText())).toEqual({ format: INBOX_FORMAT, removed: [merge] });
+    const reread = store();
+    expect(reread.has(merge)).toBe(true);
+    expect(reread.has(result('s1', 't1'))).toBe(false);
+    expect(reread.has({ ...merge, checked: '9c1f0e2d3b4a5968778695a4b3c2d1e0f9a8b7c6' })).toBe(false);
+
+    // A checked value that is not a full SHA skips the entry: it hides neither the plain card nor a Merge card.
+    await writeFile(join(dataDir, INBOX_FILENAME), JSON.stringify({
+      format: INBOX_FORMAT, removed: [{ ...result('s2', 't2'), checked: 'ABC' }],
+    }));
+    const bad = store();
+    expect(bad.has(result('s2', 't2'))).toBe(false);
+    expect(bad.has({ ...result('s2', 't2'), checked: 'ABC' })).toBe(false);
+  });
+
   it('drops the entries of a session whose card moved to another turn, and only those', async () => {
     const s = store();
     await s.add(result('s1', 'old'));

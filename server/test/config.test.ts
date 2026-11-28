@@ -803,6 +803,17 @@ describe('loadConfig — integracja herdr', () => {
     expect(loadConfig({ ...demoEnv, RAROG_CODEX_STATUS: '1' }).codexStatusEnabled).toBe(false);
   });
 
+  it('RAROG_AGY_STATUS: on by default, `0` and `false` turn it off, always off in demo, independent of Codex', () => {
+    const env = { RAROG_ORIGINS: 'https://rarog.example' };
+    expect(loadConfig(env).agyStatusEnabled).toBe(true);
+    expect(loadConfig({ ...env, RAROG_AGY_STATUS: '' }).agyStatusEnabled).toBe(true);
+    expect(loadConfig({ ...env, RAROG_AGY_STATUS: '0' }).agyStatusEnabled).toBe(false);
+    expect(loadConfig({ ...env, RAROG_AGY_STATUS: 'false' }).agyStatusEnabled).toBe(false);
+    expect(loadConfig({ ...demoEnv, RAROG_AGY_STATUS: '1' }).agyStatusEnabled).toBe(false);
+    expect(loadConfig({ ...env, RAROG_CODEX_STATUS: '0' }).agyStatusEnabled).toBe(true);
+    expect(loadConfig({ ...env, RAROG_AGY_STATUS: '0' }).codexStatusEnabled).toBe(true);
+  });
+
   it('RAROG_GIT_FILE_DETAILS: domyślnie WŁĄCZONE, `0`/`false` wyłącza; demo jak poza nim', () => {
     // Preferencja, nie killswitch: szczegóły plików tylko czytają repo (jak `RAROG_CLI_WAITING`).
     const env = { RAROG_ORIGINS: 'https://rarog.example' };
@@ -897,6 +908,20 @@ describe('loadConfig — integracja herdr', () => {
     // Flaga kanału zgody jej nie zmienia i odwrotnie.
     const both = loadConfig({ ...env, RAROG_DIALOG_LAYER2: '1', RAROG_CONSENT_CHANNEL: 'shadow' });
     expect([both.dialogLayer2, both.consentChannel]).toEqual([true, 'shadow']);
+  });
+
+  it('RAROG_DIALOG_LIVE: level `1` by default, `0` turns it off, `2` is the higher level, any other value stops the start', () => {
+    const env = { RAROG_ORIGINS: 'https://rarog.example' };
+    expect(loadConfig(env).dialogLive).toBe(1);
+    expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: '' }).dialogLive).toBe(1);
+    expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: '0' }).dialogLive).toBe(0);
+    expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: ' 1 ' }).dialogLive).toBe(1);
+    expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: '2' }).dialogLive).toBe(2);
+    for (const bad of ['true', 'on', '3', '-1', '01', '1.5']) {
+      expect(() => loadConfig({ ...env, RAROG_DIALOG_LIVE: bad }), bad)
+        .toThrow(`RAROG_DIALOG_LIVE takes 0, 1 or 2 (got: ${bad}).`);
+    }
+    expect(() => loadConfig({ ...env, RAROG_DIALOG_LIVE: 'on' })).toThrow(ConfigError);
   });
 
   it('zmienne zerowane w panelu mają default i dają się nadpisać', () => {

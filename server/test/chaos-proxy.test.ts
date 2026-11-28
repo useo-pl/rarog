@@ -33,6 +33,8 @@ import type { ManagerApi } from '../src/sessions/manager-api.ts';
 import { NOT_FOUND } from '../src/files/refusals.ts';
 import type { FileDownloadAnswer } from '../src/files/session-download.ts';
 import type { FileListingAnswer, SessionFilesPort } from '../src/files/session-files.ts';
+import type { BranchDiffPort } from '../src/sessions/branch-diff.ts';
+import type { DialogKeyOutcome } from '../src/drivers/types.ts';
 import type { ResolveResult } from '../src/permissions.ts';
 import { RingBuffer } from '../src/sessions/ring-buffer.ts';
 import { SseHub } from '../src/sse.ts';
@@ -95,6 +97,7 @@ class ScriptedManager implements ManagerApi {
   }
   async sendMessage(): Promise<{ replayed: boolean }> { return { replayed: false }; }
   async resolvePermission(): Promise<ResolveResult> { return { outcome: 'gone' }; }
+  async dialogKey(): Promise<DialogKeyOutcome> { return { kind: 'not-shown' }; }
   async answerQuestion(): Promise<ResolveResult> { return { outcome: 'gone' }; }
   async interrupt(): Promise<boolean> { return true; }
   async returnedPrompt(): Promise<null> { return null; }
@@ -128,6 +131,8 @@ class ScriptedManager implements ManagerApi {
   async listFiles(): Promise<FileListingAnswer> { return { ok: false, refusal: NOT_FOUND }; }
   async openFile(): Promise<FileDownloadAnswer> { return { ok: false, refusal: NOT_FOUND }; }
   filesPort(): SessionFilesPort { throw new Error('nieużywane w tym teście'); }
+  branchDiffPort(): BranchDiffPort { throw new Error('not used in this test'); }
+  pluginDirOf(): string | null { return null; }
 
   transcript(): {
     messages: TranscriptMessage[];

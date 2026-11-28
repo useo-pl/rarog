@@ -28,9 +28,8 @@
  * - `conversation.ts` — opaque token of a session's engine conversation (`conversationToken`): HMAC under a key drawn
  *   at server start, so it changes with the conversation and with every restart.
  * - `catalog.ts` — the session catalog behind `GET /api/companion/sessions`: one row per session in the voice agent's
- *   scope, from the server's memory (`companionCatalog`).
- * - `asks-owner.ts` — whether an agent message asks the owner: the app's rule for its question block, on the top-level
- *   blocks of each text block (`messageAsksOwner`, `textAsksOwner`).
+ *   scope, from the server's memory (`companionCatalog`); whether an agent message asks the owner comes from
+ *   `server/src/asks-owner.ts`.
  * - `index.ts` — this entry.
  */
 export { assembleCompanion, createCompanionFeature } from './ask.ts';
@@ -65,4 +64,3 @@ export type { SettledTurns, TurnsTake } from './turns-settle.ts';
 export { CONVERSATION_TOKEN_CHARS, conversationToken, conversationTokens } from './conversation.ts';
 export { companionCatalog } from './catalog.ts';
 export type { CompanionCatalogPort, CompanionEntry } from './catalog.ts';
-export { ASKS_OWNER_MARKERS, messageAsksOwner, textAsksOwner } from './asks-owner.ts';

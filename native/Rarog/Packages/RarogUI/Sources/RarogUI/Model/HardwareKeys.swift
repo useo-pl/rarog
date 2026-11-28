@@ -3,7 +3,7 @@ import GameController
 import UIKit
 
 /// Stan klawiszy klawiatury sprzętowej wg `GCKeyboard` — JEDYNE miejsce, które o niego pyta (strażnik
-/// `SessionSwitcherSourceTests`). UIKit nie zawsze dowozi puszczenie klawisza: do kontenera terminala `pressesEnded`
+/// `SessionSearchSourceTests`). UIKit nie zawsze dowozi puszczenie klawisza: do kontenera terminala `pressesEnded`
 /// nie dochodzi (ślady „zapas GCKeyboard" z iPada), więc powierzchnia terminala pyta tu o stan klawisza serii. Sama
 /// obecność klawiatury (`GCKeyboard.coalesced != nil`) zostaje tam, gdzie jest.
 ///

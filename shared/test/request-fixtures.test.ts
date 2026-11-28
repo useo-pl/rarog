@@ -20,7 +20,7 @@ import {
   inboxActionBodySchema, seenBodySchema, termOpenBodySchema,
 } from '../src/rest.ts';
 import {
-  createSessionBodySchema, makeDirBodySchema, notesPutBodySchema, sessionModelBodySchema,
+  createSessionBodySchema, dialogKeyBodySchema, makeDirBodySchema, notesPutBodySchema, sessionModelBodySchema,
 } from '../src/protocol.ts';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/requests');
@@ -59,6 +59,8 @@ const SCHEMAS: Record<string, ZodType> = {
   seenBody: seenBodySchema,
   // Remove or restore an Inbox card: the turn and the version of the card the device shows.
   inboxActionBody: inboxActionBodySchema,
+  // A key from the live dialog card: the occurrence and the view revision the device shows, and the key.
+  dialogKeyBody: dialogKeyBodySchema,
 };
 
 const entrySchema = z.strictObject({
@@ -87,7 +89,7 @@ describe('złote ciała żądań: manifest i pliki', () => {
       'POST /api/pair', 'POST /api/sessions', 'POST /api/sessions/{id}/model',
       'POST /api/sessions/{id}/companion/ask', 'POST /api/companion/token', 'POST /api/companion/speech-token',
       'POST /api/fs/mkdir', 'POST /api/sessions/{id}/messages', 'POST /api/sessions/{id}/seen',
-      'POST /api/inbox/{id}/remove',
+      'POST /api/inbox/{id}/remove', 'POST /api/sessions/{id}/dialog-key',
     ]) {
       expect(routes.has(route), route).toBe(true);
     }

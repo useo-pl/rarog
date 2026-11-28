@@ -1,5 +1,6 @@
 /**
- * Katalog komend sesji — JEDNA migawka tego, co Rarog przepuszcza z telefonu, per `(cwd, wersja CLI)`.
+ * Katalog komend sesji — JEDNA migawka tego, co Rarog przepuszcza z telefonu, per `(cwd, wersja CLI)` and the
+ * session's plugin directories (`--plugin-dir` of a coordinator).
  *
  * Migawka = wpisy `allowed` rejestru wbudowanych (`registry.ts`, zmierzone per wersja CLI) ∪ wbudowane
  * skille `allowed` ∪ skille i komendy z dysku w opisanym podzbiorze (`discover.ts`). Ta sama migawka idzie
@@ -180,8 +181,12 @@ export interface CommandCatalogs {
   /**
    * Migawka dla katalogu panelu i wersji CLI jego procesu (`null` = nie wiadomo). Wersja inna niż
    * zmierzona dostaje zestaw najnowszej zmierzonej i jedną linię logu na wersję.
+   *
+   * `pluginDirs`: the `--plugin-dir` values of the session (a coordinator's plugin copy), whose skills and commands
+   * join the snapshot. Part of the cache key, so a coordinator and an ordinary session in the same directory never
+   * share a snapshot; missing and empty are the same ordinary snapshot.
    */
-  get(cwd: string, cliVersion: string | null): CommandCatalog;
+  get(cwd: string, cliVersion: string | null, pluginDirs?: readonly string[]): CommandCatalog;
 }
 
 export interface CommandCatalogsOptions {
@@ -225,14 +230,15 @@ export function createCommandCatalogs(opts: CommandCatalogsOptions): CommandCata
   };
 
   return {
-    get(cwd: string, cliVersion: string | null): CommandCatalog {
+    get(cwd: string, cliVersion: string | null, pluginDirs: readonly string[] = []): CommandCatalog {
       if (cliVersion !== COMMANDS_CLI) {
         logOnce(`command catalog: CLI ${cliVersion ?? 'of unknown version'} not measured — built-in set `
           + `from the ${COMMANDS_CLI} measurement`);
       }
-      // Jedna wersja zmierzona = jeden zestaw wbudowanych, więc klucz pamięci to sam katalog.
+      // Jedna wersja zmierzona = jeden zestaw wbudowanych, więc klucz pamięci to katalog i pluginy sesji.
+      const key = pluginDirs.length === 0 ? cwd : JSON.stringify([cwd, ...pluginDirs]);
       const at = now();
-      const entry = cache.get(cwd);
+      const entry = cache.get(key);
       if (entry !== undefined) {
         if (at - entry.checkedAt < checkMs) return entry.catalog;
         entry.checkedAt = at;
@@ -240,19 +246,21 @@ export function createCommandCatalogs(opts: CommandCatalogsOptions): CommandCata
       }
       let discovered: DiscoverResult;
       try {
-        discovered = discover({ home: opts.home, cwd, roots: opts.roots, reserved });
+        discovered = discover({
+          home: opts.home, cwd, roots: opts.roots, reserved, ...(pluginDirs.length === 0 ? {} : { pluginDirs }),
+        });
       } catch (error: unknown) {
         // Skan nie rzuca z założenia; gdyby jednak — wysyłka nie dostaje 500, tylko allow-listę z samego
         // rejestru (skille z dysku dostają odmowę), a następne pytanie skanuje od nowa.
         logOnce(`command catalog: disk scan for ${cwd} failed (${error instanceof Error ? error.name : 'error'}) `
           + '— snapshot from the registry alone');
-        cache.delete(cwd);
+        cache.delete(key);
         return registryCatalog();
       }
       for (const note of discovered.notes) logOnce(note);
       const fresh = buildCatalog(cwd, discovered);
       const catalog = entry !== undefined && entry.catalog.revision === fresh.revision ? entry.catalog : fresh;
-      cache.set(cwd, { catalog, stamps: discovered.stamps, checkedAt: at, scannedAt: at });
+      cache.set(key, { catalog, stamps: discovered.stamps, checkedAt: at, scannedAt: at });
       return catalog;
     },
   };

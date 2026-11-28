@@ -40,6 +40,20 @@ export function demoInboxManager(manager: DemoInboxManager): DemoInboxManager {
   };
 }
 
+/** The commit the checks of every demo thread ready to merge passed on: made up, a full SHA as a thread file holds. */
+export const DEMO_CHECKED_COMMIT = '3f9c2a7d41e8b05c6a2f9e1d7b4c8a0e5f6d3b21';
+
+/**
+ * The checked commit of a demo session: the seeds carry no thread file, so a thread whose seed is ready to merge
+ * reads {@link DEMO_CHECKED_COMMIT}, and its result card carries the Merge as on the real server; any other none.
+ */
+export function demoCheckedOf(manager: Pick<ManagerApi, 'get'>): (sessionId: string) => string | undefined {
+  return (sessionId) => {
+    const role = manager.get(sessionId)?.coordination;
+    return role?.role === 'thread' && role.merge?.state === 'ready' ? DEMO_CHECKED_COMMIT : undefined;
+  };
+}
+
 /** The dialog events of a session stream the tracker folds for the identity of a decision card's dialog. */
 const DIALOG_EVENTS: ReadonlySet<ServerEvent['type']> = new Set([
   'permission-pending', 'permission-settled', 'permission-resolved', 'question-pending', 'question-resolved',

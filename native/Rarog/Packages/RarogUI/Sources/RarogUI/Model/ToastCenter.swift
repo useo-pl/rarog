@@ -101,7 +101,7 @@ public final class ToastCenter {
       return
     }
     let kind = UICopy.signalKind(signal.kind)
-    let place = UICopy.signalPlace(session)
+    let place = UICopy.signalPlace(session, projectSessions: state.projectSessions(session.projectKey).count)
     show(
       sessionId: signal.sessionId, kind: kind, place: place, text: "\(kind) · \(place)", tone: Self.tone(signal.kind),
       action: nil, style: .standard, hold: nil)
@@ -221,7 +221,7 @@ public enum ToastPlacement: Sendable, Equatable {
     if navigation.popup != nil { return .terminalWindow }
     if navigation.inspectorSheetSession(state) != nil { return .inspectorSheet }
     guard navigation.terminalRoute(state) == nil, let id = navigation.selectedSessionId,
-      let session = state.sessions[id], session.engine != .codex
+      let session = state.sessions[id], !session.isStateOnly
     else { return .overlay }
     return .sessionScreen
   }

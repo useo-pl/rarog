@@ -281,10 +281,10 @@ public struct BackgroundTaskRow: Sendable, Equatable, Identifiable {
       let kind = UICopy.backgroundKind(task.kind)
       let what = text.isEmpty ? kind : UICopy.taskNamed(kind: kind, name: text)
       guard BackgroundTaskRules.waitingAgent(task) else { return what }
-      switch state.flatMap({ BackgroundWaitWarning.tone(BackgroundTaskRules.ownCommandWait(of: task, in: $0)) }) {
-      case .waiting?: return UICopy.backgroundTaskStuck(what)
-      case .backgroundWaitLong?: return UICopy.backgroundTaskWaitingLong(what)
-      default: return UICopy.backgroundTaskWaiting(what)
+      switch state.flatMap({ BackgroundWaitWarning.warning(BackgroundTaskRules.ownCommandWait(of: task, in: $0)) }) {
+      case .stuck?: return UICopy.backgroundTaskStuck(what)
+      case .long?: return UICopy.backgroundTaskWaitingLong(what)
+      case .short?, nil: return UICopy.backgroundTaskWaiting(what)
       }
     })
   }
@@ -299,9 +299,9 @@ public struct BackgroundBadge: Sendable, Equatable {
   public let text: String
   /// Znak pracy: na liście jest zadanie, które nie jest subagentem w postoju.
   public let working: Bool
-  /// The warning mark of the strongest wait on the list (`.backgroundWaitLong` at `long`, `.waiting` at `stuck`), also
+  /// The strongest wait on the list that warns (`long`, `stuck`; its mark `BackgroundWaitWarning.mark(_:)`), also
   /// during a turn; `nil` = no subagent waits long, or the session ended and its agent is a phantom.
-  public let warning: StatusTone?
+  public let warning: OwnCommandWait?
   /// Zdanie dla czytnika: ile i co.
   public let spoken: String
 
@@ -311,7 +311,7 @@ public struct BackgroundBadge: Sendable, Equatable {
     let tasks = session.backgroundTasks ?? []
     text = UICopy.backgroundBadge(tasks.count)
     working = BackgroundTaskRules.tasksKeepRowWorking(session.backgroundTasks)
-    warning = BackgroundWaitWarning.tone(
+    warning = BackgroundWaitWarning.warning(
       BackgroundTaskRules.strongestOwnCommandWait(session.state, session.backgroundTasks))
     spoken = BackgroundTaskRow.spoken(tasks, in: session.state)
   }

@@ -35,9 +35,9 @@ import { type Logger, createRouter } from '../src/router.ts';
 import { SseHub } from '../src/sse.ts';
 import { createManager } from '../src/sessions/manager.ts';
 import {
-  HERDR_CODEX_CLOSE_MESSAGE, HERDR_CODEX_GIT_MESSAGE, HERDR_GONE_DETAIL, HERDR_OUT_OF_SCOPE_MESSAGE,
-  HERDR_RESUME_MESSAGE,
+  HERDR_GONE_DETAIL, HERDR_OUT_OF_SCOPE_MESSAGE, HERDR_RESUME_MESSAGE,
 } from '../src/sessions/state-sentences.ts';
+import { STATE_ONLY_REFUSALS } from '../src/herdr/engines.ts';
 import type { HerdrManagerDeps, Manager, ManagerConfig } from '../src/sessions/manager.ts';
 import { parseAgentList } from '../src/herdr/client.ts';
 import { classify, kindOf } from '../src/notify/policy.ts';
@@ -570,6 +570,8 @@ describe('wpis Codexa w managerze', () => {
     // 1. proces → nadzorca
     expect(src('index.ts'), '`index.ts` przestał podawać flagę nadzorcy')
       .toMatch(/codexStatusEnabled:\s*config\.codexStatusEnabled/);
+    expect(src('index.ts'), '`index.ts` no longer passes the agy flag to the supervisor')
+      .toMatch(/agyStatusEnabled:\s*config\.agyStatusEnabled/);
 
     // 2. nadzorca → klient (gałąź `??`, czyli dokładnie ta, którą wykonuje produkcja)
     const supervisor = src('herdr/supervisor.ts');
@@ -577,10 +579,20 @@ describe('wpis Codexa w managerze', () => {
     expect(at, 'nadzorca nie buduje już klienta herdr').toBeGreaterThan(-1);
     expect(supervisor.slice(at, at + 200), 'klient herdr powstaje BEZ flagi Codexa')
       .toMatch(/codexStatus:\s*config\.codexStatusEnabled/);
+    expect(supervisor.slice(at, at + 200), 'the herdr client is built WITHOUT the agy flag')
+      .toMatch(/agyStatus:\s*config\.agyStatusEnabled/);
 
-    // 3. klient → filtr. Zachowanie ma własny test wyżej; tu chodzi o ciągłość nazwy pola.
-    expect(src('herdr/client.ts'), 'filtr wejściowy przestał czytać `opts.codexStatus`')
-      .toMatch(/opts\.codexStatus === true/);
+    // 3. klient → filtr → rejestr silników. Zachowanie ma własny test wyżej; tu chodzi o ciągłość nazwy pola.
+    const client = src('herdr/client.ts');
+    const gate = client.indexOf('engineOfAgent(info.agent');
+    expect(gate, 'filtr wejściowy nie pyta już rejestru silników').toBeGreaterThan(-1);
+    expect(client.slice(gate, gate + 120), 'filtr wejściowy nie podaje rejestrowi `opts.codexStatus`')
+      .toMatch(/codexStatus:\s*opts\.codexStatus === true/);
+    expect(client.slice(gate, gate + 160), 'the input filter does not pass `opts.agyStatus` to the registry')
+      .toMatch(/agyStatus:\s*opts\.agyStatus === true/);
+    expect(src('herdr/engines.ts'), 'rejestr silników przestał czytać flagę Codexa')
+      .toMatch(/flags\.codexStatus/);
+    expect(src('herdr/engines.ts'), 'the engine registry no longer reads the agy flag').toMatch(/flags\.agyStatus/);
   });
 
   // -------------------------------------------------------------------------
@@ -925,7 +937,7 @@ describe('wpis Codexa w managerze', () => {
       const h = await startHarness();
       const res = await post(h, `/api/sessions/${h.id}/close`, { closePanel: true });
       expect(res.status).toBe(409);
-      expect(await res.json()).toMatchObject({ message: HERDR_CODEX_CLOSE_MESSAGE.text });
+      expect(await res.json()).toMatchObject({ message: STATE_ONLY_REFUSALS.codex.close.text });
       // To jest cały sens tej bramki: stara PWA (albo `curl`) nie ubija cudzego panelu.
       expect(h.supervisor.closeTabCalls).toEqual([]);
       expect(h.manager.list()).toHaveLength(1);
@@ -948,7 +960,7 @@ describe('wpis Codexa w managerze', () => {
        * POWÓD pinujemy o poziom niżej — tak samo jak przy `resume`. Inaczej test przeszedłby
        * dla dowolnego 400.
        */
-      await expect(h.manager.diff(h.id)).rejects.toThrow(HERDR_CODEX_GIT_MESSAGE.text);
+      await expect(h.manager.diff(h.id)).rejects.toThrow(STATE_ONLY_REFUSALS.codex.git.text);
     });
 
     /*
@@ -963,7 +975,7 @@ describe('wpis Codexa w managerze', () => {
         });
         expect(res.status, route).toBe(400);
         expect(await res.json(), route).toEqual({
-          error: 'bad-request', message: HERDR_CODEX_GIT_MESSAGE.text, messageRef: { code: 'session.codex-git' },
+          error: 'bad-request', message: STATE_ONLY_REFUSALS.codex.git.text, messageRef: { code: 'session.codex-git' },
         });
       }
     });

@@ -274,7 +274,7 @@ struct ApnsFramesTests {
     let update = try Self.live("live-activity.update.json").payload.aps
     #expect(update.event == .update && update.staleDate == update.timestamp + 900 && update.dismissalDate == nil)
     let seeds = update.contentState
-    #expect(seeds.waiting == 2 && seeds.working == 2 && seeds.finished == 0)
+    #expect(seeds.waiting == 4 && seeds.working == 3 && seeds.finished == 2)
     #expect(seeds.top == .init(sessionId: "demo-willow") && seeds.workflows == nil && seeds.moreWorkflows == nil)
     #expect(seeds.limits == .init(fiveHour: 42, weekly: 81) && seeds.mac == .init(cpu: 35, ram: 70, disk: 60))
 

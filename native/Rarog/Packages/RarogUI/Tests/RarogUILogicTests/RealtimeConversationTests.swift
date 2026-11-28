@@ -86,7 +86,6 @@ final class RealtimeFakeAudio: RealtimeAudio {
   var playedSamples = 0
   var clears = 0
   var stops = 0
-  var playbackVolume: Float = 1
 
   /// Pierwszy start czeka (zgoda na mikrofon) do `releaseStart()`.
   var holdFirstStart = false
@@ -117,9 +116,20 @@ final class RealtimeFakeAudio: RealtimeAudio {
 
   func clearPlayback() -> Int {
     clears += 1
+    if paused { clearsInPause += 1 }
+    paused = false
     queued = []
     return playedSamples
   }
+
+  /// Between `pausePlayback` and `resumePlayback` (or a clear) `playedSamples` stands, as on the engine.
+  private(set) var paused = false
+  private(set) var clearsInPause = 0
+  func pausePlayback() { paused = true }
+  func resumePlayback() { paused = false }
+
+  /// The user hears `samples` more of the queue; nothing while paused.
+  func hear(_ samples: Int) { if !paused { playedSamples += samples } }
 
   func stop() { stops += 1 }
 }
@@ -143,7 +153,6 @@ private func committed(_ item: String = "in1") -> String {
 }
 
 private func created(_ id: String) -> String { #"{"type":"response.created","response":{"id":"\#(id)"}}"# }
-
 private func done(_ id: String, status: String = "completed") -> String {
   #"{"type":"response.done","response":{"id":"\#(id)","status":"\#(status)","output":[]}}"#
 }
@@ -379,12 +388,13 @@ final class RealtimeHarness {
     #expect(await eventually { conversation.phase == .listening })
   }
 
-  /// Wypowiedź rozmówcy zamknięta przez VAD serwera. Over an answer that plays it is speech, not noise: it outlasts
-  /// the window (`RealtimeConversation+Noise.swift`).
+  /// The user's utterance closed by the server VAD, and the turn grace passed, so its answer is ordered. Over an
+  /// answer that plays it is speech, not noise: it outlasts the window (`RealtimeConversation+Noise.swift`).
   func utterance(_ item: String = "in1") {
     speechStarts()
     socket.reply(speechStopped)
     socket.reply(committed(item))
+    scheduler.advance(RealtimeTurnGrace.seconds)
   }
 
   /// `speech_started` of speech that goes on: over an answer that plays, the noise window passes, so the cut happens.
@@ -488,10 +498,10 @@ struct RealtimeConversationTests {
     #expect(vad["interrupt_response"] as? Bool == false)
     #expect((input["format"] as? [String: Any])?["rate"] as? Int == 24000)
     #expect((input["format"] as? [String: Any])?["type"] as? String == "audio/pcm")
-    // The conversation listens only after the configuration is confirmed.
-    #expect(h.conversation.phase == .connecting)
+    // The conversation is ready only after the configuration is confirmed.
+    #expect(!h.conversation.audioRunning)
     h.socket.reply(#"{"type":"session.updated","session":{}}"#)
-    #expect(await eventually { h.conversation.phase == .listening })
+    #expect(await eventually { h.conversation.audioRunning && h.conversation.phase == .listening })
   }
 
   @Test("conversation start sends a text-only session.update: no output audio and no OpenAI voice")
@@ -714,8 +724,10 @@ struct RealtimeConversationTests {
     #expect(h.sentVersions.isEmpty)
     h.socket.reply(created("r2f"))
     h.socket.reply(done("r2f"))
-    // „Tak, wyślij”.
-    h.utterance("in3")
+    // „Tak, wyślij”, begun after the show: audio captured after it places the show's mark at 200 ms.
+    h.scheduler.advance(0.2)
+    try h.input(milliseconds: 200)
+    h.utterance("in3", startMs: 300)
     h.socket.reply(created("r3"))
     h.socket.reply(call("r3", id: "c3", name: "send_prompt", arguments: #"{"text":"something else"}"#))
     h.socket.reply(done("r3"))
@@ -1083,7 +1095,7 @@ extension RealtimeConversationTests {
     h.utterance("in2")
     h.socket.reply(created("r2"))
     h.socket.reply(MeasuredUsage.done("r2", usage: MeasuredUsage.second))
-    h.scheduler.advance(12.5)
+    h.scheduler.advance(11.5)
     h.conversation.end(.closed)
     let lines = lines(h)
     #expect(lines.contains(
@@ -1200,12 +1212,12 @@ extension RealtimeConversationTests {
     h.socket.reply(created("r1"))
     h.socket.reply(call("r1", id: "c1", name: "ask_session", arguments: #"{"question":"What failed?"}"#))
     h.socket.reply(call("r1", id: "c2", name: "send_prompt"))
-    h.scheduler.advance(3)
+    h.scheduler.advance(2.5)
     h.socket.drop()
     let lines = lines(h)
     #expect(lines.contains("voice-agent: session gpt-realtime-2.1"))
     #expect(lines.contains("voice-agent: audio started (in MicrophoneBuiltIn 48000 Hz 1 ch, out Speaker)"))
-    #expect(lines.contains("voice-agent: speech started") && lines.contains("voice-agent: speech stopped"))
+    #expect(["started", "stopped"].allSatisfy { kind in lines.contains { $0.hasPrefix("voice-agent: speech \(kind) at") } })
     #expect(
       lines.last == "voice-agent: ended dropped after 3.0 s: 0 responses (0 without usage), speech 1, mic peak 0.50, "
         + "ask 1, send 1, $0.0000 partial, tts chars 0 audio 0 ms $0.0000")

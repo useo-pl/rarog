@@ -11,9 +11,9 @@ import SwiftUI
 /// z Cmd niczego nie wpisują do pola. Stan menu (numery zakładek, cel Cmd+L) przychodzi
 /// z korzenia widoków jako wartość sceny — numer wskazuje to, co widać na pasku w chwili rysowania.
 ///
-/// The session switcher has no command here: only a tap on the current tab opens it. While it stands, Cmd+1–9 stay
-/// tab shortcuts: like the other menu shortcuts that go through `perform` they close the window and do their own
-/// thing.
+/// Cmd+S opens the session search over every project, and closes it when it stands (`RarogShortcutContext.search`,
+/// past the rule below). While it stands, Cmd+1–9 stay tab shortcuts: like the other menu shortcuts that go through
+/// `perform` they close the window and do their own thing.
 ///
 /// Kombinacje (poza cyframi zakładek) przychodzą z `AppShortcut` — z tej samej definicji podpowiedź przycisku „Nazwa
 /// (⌘B)”, więc podpowiedź i skrót nie rozjadą się.
@@ -58,6 +58,11 @@ public struct RarogCommands: Commands {
       textSizeCommands
     }
     CommandMenu(UICopy.shortcutsMenu) {
+      // A constant title and always enabled: a title or state changed with the window would fire the command a
+      // second time (open, then close). Without login or under a presentation the command is silent.
+      Button(UICopy.shortcutSearch) { shortcuts?.search() }
+        .keyboardShortcut(AppShortcut.search.keyboardShortcut)
+      Divider()
       ForEach(menu.tabs, id: \.number) { tab in
         Button(UICopy.shortcutTab(tab.number, label: tab.label)) { shortcuts?.perform(.tab(tab.target)) }
         .keyboardShortcut(KeyEquivalent(Character(String(tab.number))), modifiers: .command)
@@ -93,7 +98,7 @@ public struct RarogCommands: Commands {
 
   /// The app's text size (`TextScale`). Make Text Bigger shows “⌘+” in tips and the shortcut sheet and is registered
   /// here as ⌘=; its ⇧⌘= sits on an invisible button at the root of the views (`TextScaleAlternateKeys`). The commands
-  /// work over sheets and next to the open session switcher, which stays open and picks nothing. A command at the end
+  /// work over sheets and next to the open session search, which stays open and picks nothing. A command at the end
   /// of its range is disabled, and so is every command while the scene has given no state yet, like the other commands
   /// of the menu.
   @ViewBuilder private var textSizeCommands: some View {

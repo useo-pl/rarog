@@ -19,9 +19,19 @@ public struct RowStatus: Sendable, Equatable {
     let running = session.state == .running || session.state == .starting
     // Tura skończona, a coś dalej mieli w tle: barwa pracy i dwa słowa więcej. A subagent stuck on its own command
     // after the turn has its own word, with the tone `.waiting` from the same rule.
-    text = BackgroundTaskRules.stuckWait(session.state, session.backgroundTasks) ? UICopy.stuckOnCommand
+    let word = BackgroundTaskRules.stuckWait(session.state, session.backgroundTasks) ? UICopy.stuckOnCommand
       : tone == .working && !running && backgroundWork ? UICopy.backgroundWork : base
+    // A thread's merge state reaches the summary only where it wins over the session state, so its word wins too.
+    text = session.threadMerge.map(Self.mergeWord) ?? word
     self.tone = tone
+  }
+
+  static func mergeWord(_ state: ThreadMergeState) -> String {
+    switch state {
+    case .ready: UICopy.coordinationStateReadyToMerge
+    case .merging: UICopy.coordinationStateMerging
+    case .merged: UICopy.coordinationStateMerged
+    }
   }
 }
 
@@ -49,8 +59,9 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   /// Sufiks `#n` przy powtórzonej parze „projekt · nazwa"; liczony od najstarszej.
   public let ordinal: Int?
   public let status: RowStatus
-  /// Wpis Codexa: sam stan z herdr, cicha metka `codex`.
-  public let isCodex: Bool
+  /// A state-only row (Codex, Antigravity CLI): only the herdr state, a quiet engine tag and the product name for
+  /// VoiceOver (``UICopy/engineLabel(_:)``); `nil` for every other row.
+  public let engineLabel: EngineLabel?
   /// Linia „na co czeka": `nil` = bez linii; `""` = zarezerwowana, jeszcze bez treści (karta
   /// rośnie raz, zamiast migać napisem).
   public let waiting: String?
@@ -73,8 +84,10 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   public let progress: [ProgressSegment]?
   /// Zielona kropka „w tle" przy linii etapu, gdy pod kartą nie ma paska. To ZNAK PRACY:
   /// tylko przy czymś, co pracuje. Linia z pamięci tury kropki nie ma, linia o samych subagentach
-  /// w postoju („czeka: subagent · …") też nie.
+  /// w postoju też nie: ta ma klepsydrę (`hourglass`).
   public let backgroundDot: Bool
+  /// The hourglass before the stage line when only subagents on standby stand in the background; `nil` = none.
+  public let hourglass: Hourglass?
   public let section: RowSection
   /// The dot pulses: a fresh unread result nobody has taken yet (`AppState.freshResult`), with live data. A
   /// result marked unread by hand keeps a still dot; so does a frozen row (no live source).
@@ -83,6 +96,12 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   public let showsProject: Bool
   /// The crons the session has armed (`SessionSummary.scheduledTasks`); the row mark filters expired ones at render.
   public let scheduledTasks: [SessionScheduledTask]
+  /// An agent's question waits for the owner (`SessionSummary.ownerTurn`): the list row opens its status line with
+  /// the marker. Only with live data: a frozen row's question may have been answered at the desk.
+  public let ownerTurn: Bool
+  /// The row's place under a project coordinator in the tree (`[ProjectTreeRow].coordinated`); `nil` = an ordinary
+  /// row, also in the flat list.
+  public internal(set) var coordination: CoordinationRow?
   /// Nazwa sesji bez projektu: człon promptu, a bez niego cztery znaki identyfikatora (jak zakładka).
   private(set) var sessionName: String
   let clockKind: ListClock.Kind
@@ -104,7 +123,7 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
     sessionName = UICopy.tabLabel(session)
     self.ordinal = ordinal
     status = RowStatus(session)
-    isCodex = session.engine == .codex
+    engineLabel = UICopy.engineLabel(session.stateOnlyEngine)
     let clock = session.listClock
     clockKind = clock.kind
     clockSince = ServerTime.parse(clock.since)
@@ -123,7 +142,29 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
     stage = stageLine.text
     progress = stageLine.progress
     backgroundDot = stageLine.dot
+    hourglass = stageLine.waiting ? Hourglass(session) : nil
     scheduledTasks = session.scheduledTasks ?? []
+    ownerTurn = session.ownerTurn == true && !frozen
+  }
+
+  /// The hourglass of subagents on standby, in place of the word "waiting:" before the stage line: the same symbol and
+  /// smoked green as a waiting subagent's hourglass in the Background section, and from the stage `long` (the strongest
+  /// wait on the list, 30 minutes) the warning colour of that section. The dot keeps its tone: the warning lives here.
+  public struct Hourglass: Sendable, Equatable {
+    /// `.backgroundWait` (smoked green) or, from `long`, `BackgroundWaitWarning.tone`.
+    public let tone: StatusTone
+    /// What the reader hears for an orange hourglass after the status word ("waiting a long time on a background
+    /// task"). `nil` for the green one, whose meaning the stage sentence says ("waiting: subagent · …"), and when the
+    /// status word already says the session is stuck on a command.
+    public let spoken: String?
+
+    init(_ session: SessionSummary) {
+      let stage = BackgroundTaskRules.strongestOwnCommandWait(session.state, session.backgroundTasks)
+      let warns = BackgroundWaitWarning.warning(stage) != nil
+      tone = warns ? BackgroundWaitWarning.tone : .backgroundWait
+      let stuck = BackgroundTaskRules.stuckWait(session.state, session.backgroundTasks)
+      spoken = warns && !stuck ? UICopy.hourglassLongSpoken : nil
+    }
   }
 
   /// Linia etapu. Decyzję opisuje linia „na co czeka", a przy danych nieświeżych linii nie ma:
@@ -138,33 +179,33 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   /// z zadaniem w tle mówi, co tam stoi.
   ///
   /// Kropka przy linii zadań w tle to znak pracy i daje go reguła rdzenia
-  /// (`BackgroundTaskRules.tasksKeepRowWorking`), nie sama obecność listy: przy samych subagentach
-  /// w postoju linia mówi „czeka: subagent · …" i kropki nie ma.
+  /// (`BackgroundTaskRules.tasksKeepRowWorking`), nie sama obecność listy: with only subagents on standby the line is
+  /// "subagent · …" with an hourglass before it (`waiting`) and no dot.
   static func stageLine(
     _ session: SessionSummary, frozen: Bool, remembered: TurnStage? = nil
-  ) -> (text: String?, progress: [ProgressSegment]?, dot: Bool) {
-    if frozen || session.isWaitingForDecision { return (nil, nil, false) }
+  ) -> (text: String?, progress: [ProgressSegment]?, dot: Bool, waiting: Bool) {
+    if frozen || session.isWaitingForDecision { return (nil, nil, false, false) }
     let working = BackgroundTaskRules.tasksKeepRowWorking(session.backgroundTasks)
     if let workflow = ActivityText.liveWorkflow(BackgroundTaskRules.openWorkflows(session.backgroundTasks)) {
       let line = ActivityText.workflowStage(workflow)
       // Kropka pilnuje PASKA jak przy żywej delegacji; otwarty przebieg jest pracą, więc `working` stoi.
-      return (line.text, line.segments, line.segments == nil && working)
+      return (line.text, line.segments, line.segments == nil && working, false)
     }
     let tasks = session.backgroundTasks ?? []
     // Zdanie o liście; puste = na liście nic nie stoi.
-    let background = ActivityText.backgroundText(tasks)
+    let background = ActivityText.backgroundLine(tasks)
     if session.state == .running || session.state == .starting {
       if let wire = session.activity, wire.kind == .tool, wire.delegation != nil {
         let activity = ViewActivity(wire)
         let segments = ActivityText.workflowSegments(activity)
         // Kropka pilnuje PASKA: delegacja bez paska dostaje znak życia w tle, z paskiem — nie.
-        return (ActivityText.cardText(activity, tasks: tasks), segments, segments == nil)
+        return (ActivityText.cardText(activity, tasks: tasks), segments, segments == nil, false)
       }
-      if !background.isEmpty { return (background, nil, working) }
+      if !background.text.isEmpty { return (background.text, nil, working, background.waiting) }
       let text = remembered.map(ActivityText.rememberedText) ?? ""
-      return (text.isEmpty ? nil : text, nil, false)
+      return (text.isEmpty ? nil : text, nil, false, false)
     }
-    return background.isEmpty ? (nil, nil, false) : (background, nil, working)
+    return background.text.isEmpty ? (nil, nil, false, false) : (background.text, nil, working, background.waiting)
   }
 
   /// The same row under a name the server has not confirmed yet (`SessionRenamer.pendingName`).
@@ -206,26 +247,72 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
     return RelativeTime.short(since: since, now: now)
   }
 
+  /// The list row's second line: the owner-turn marker, the status word and the clock ("your turn · idle · 25m").
+  /// The view sets the marker apart in colour and weight, so it comes apart from the rest; `rest` starts with the
+  /// separator when a marker stands before it.
+  public struct StatusLine: Sendable, Equatable {
+    /// The owner-turn marker; `nil` = none.
+    public let mark: String?
+    public let rest: String
+    /// The line as read on screen.
+    public var text: String { (mark ?? "") + rest }
+  }
+
+  /// The status line of the session list row. The search, the Inbox, the tabs and the detail show the status word
+  /// without the marker (`status.text`).
+  /// A thread row says its state word alone; a coordinator row ends with the number of its threads
+  /// ("idle · 4m · 6 threads").
+  public func statusLine(now: Date) -> StatusLine {
+    let clock = isThread ? "" : clock(now: now)
+    var parts = clock.isEmpty ? [status.text] : [status.text, clock]
+    if let threads = coordinator?.threads, threads > 0 { parts.append(UICopy.coordinationThreadCount(threads)) }
+    let base = UICopy.list(parts, .dot)
+    return ownerTurn
+      ? StatusLine(mark: UICopy.ownerTurn, rest: UICopy.statusLineDot + base) : StatusLine(mark: nil, rest: base)
+  }
+
   /// Wiersz jednym zdaniem dla VoiceOver: tytuł, silnik, stan, czas, na co czeka.
   /// `scheduleNow` is the wall clock for the scheduled-task part: a frozen row's status clock stops, but a cron's
-  /// expiry and next run keep their real time. `nil` = `now`. `withProject: false`: the sentence opens with the
-  /// session's name instead of the project (a window whose heading names the project once).
-  public func spoken(now: Date, scheduleNow: Date? = nil, withProject: Bool = true) -> String {
-    var parts = withProject ? (label.isEmpty ? [project] : [project, label]) : [sessionName]
-    if let ordinal { parts.append(UICopy.ordinalSpoken(ordinal)) }
-    if isCodex { parts.append(UICopy.codexSpoken) }
+  /// expiry and next run keep their real time. `nil` = `now`. `opening`: the parts the sentence opens with instead of
+  /// the project, the name and its ordinal (the session search names the session first, then its project).
+  /// `marksOwnerTurn`: the sentence of the session list row, which says the owner-turn marker before the status word;
+  /// the search and the Inbox leave it out, as they leave out the marker on screen.
+  public func spoken(
+    now: Date, scheduleNow: Date? = nil, opening: [String]? = nil, marksOwnerTurn: Bool = false
+  ) -> String {
+    var parts: [String]
+    if let opening {
+      parts = opening
+    } else {
+      parts = label.isEmpty ? [project] : [project, label]
+      if let ordinal { parts.append(UICopy.ordinalSpoken(ordinal)) }
+    }
+    if let engineLabel { parts.append(engineLabel.name) }
+    if marksOwnerTurn && ownerTurn { parts.append(UICopy.ownerTurn) }
     parts.append(status.text)
-    // The long wait changes only the dot's colour; the reader gets it in words.
-    if status.tone == .backgroundWaitLong { parts.append(UICopy.toneSpoken(status.tone)) }
+    // A thread row is its name and state word on screen, and so for the reader.
+    if isThread { return UICopy.list(parts + frozenSpoken, .comma) }
+    // The orange hourglass of a long wait is colour only; the reader gets it in words after the status word.
+    if let words = hourglass?.spoken { parts.append(words) }
     if let since = clockSince {
       let value = RelativeTime.spokenSince(since: since, now: now)
       parts.append(clockKind == .waiting ? UICopy.cardWaitClock(value) : UICopy.sinceSpoken(value))
     }
     if let waiting, !waiting.isEmpty { parts.append(waiting) }
-    if let stage, !stage.isEmpty { parts.append(stage) }
-    if stale { parts.append(UICopy.staleSpoken) } else if cached { parts.append(UICopy.cachedRowSpoken) }
+    // The hourglass stands for the word "waiting:", which the reader hears before the line.
+    if let stage, !stage.isEmpty { parts.append(hourglass == nil ? stage : UICopy.waitingLead(stage)) }
+    if let coordinator, coordinator.threads > 0 {
+      parts.append(UICopy.coordinationThreadCount(coordinator.threads))
+      if let dots = coordinator.dotsSpoken { parts.append(dots) }
+    }
+    parts += frozenSpoken
     if let scheduled = scheduledText(now: scheduleNow ?? now, separator: .comma) { parts.append(scheduled) }
     return UICopy.list(parts, .comma)
+  }
+
+  /// What the reader hears of a row without contact with its source.
+  private var frozenSpoken: [String] {
+    stale ? [UICopy.staleSpoken] : cached ? [UICopy.cachedRowSpoken] : []
   }
 }
 

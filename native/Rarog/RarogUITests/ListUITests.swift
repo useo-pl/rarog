@@ -15,8 +15,8 @@ final class ListUITests: XCTestCase {
   @MainActor
   func testHeaderIsOneLineAndKeepsHeightWhileScrolling() async throws {
     let port = try DemoServer.requirePort()
-    // Większe pismo i dodatkowa sesja: lista musi wystawać poza ekran, inaczej przewinięcie odbija
-    // i nie ma czego mierzyć (osiem seedów demo mieści się na iPhonie w zwykłym piśmie).
+    // Larger text and an extra session: the list has to overflow the screen, otherwise the scroll bounces and
+    // there is nothing to measure (the demo seeds alone need not overflow it).
     let control = DemoControl(port: port)
     try await control.reset()
     _ = try await control.create("idle", label: "M1 nagłówek")

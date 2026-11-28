@@ -31,7 +31,7 @@ final class InboxDictationTarget: VoiceTextTarget {
   /// keyboards compose none.
   var isComposing: Bool { false }
 
-  func writeDictation(_ value: String) {
+  func writeDictation(_ value: String, region: VoiceRegion) {
     write(sessionId, value)
   }
 }

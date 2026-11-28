@@ -37,6 +37,10 @@ const summary = {
   stateSince: AT, createdAt: AT, lastActivityAt: AT,
   effort: 'high', herdrMode: 'auto', herdrDialog: 'trust', herdrDialogReason: 'mismatch',
   cliDialog: 'dialog', engine: 'codex',
+  herdrDialogLive: {
+    id: 'lv:0a1b2c3d4e5f', rev: 2, text: ' Do you want to proceed?\n ❯ 1. Yes\n   2. No', cursorLabel: 'Yes',
+    keys: ['escape', 'up', 'down', 'enter'], refuse: 'unreadable',
+  },
   context: { kind: 'known', tokens: 1_000, limit: 200_000, source: 'model' },
   activity: { kind: 'tool', toolName: 'Agent', summary: 'Przegląd', delegation: 'agents' },
   backgroundTasks: [{ id: 'b1', kind: 'command', command: 'sleep 9' }],
@@ -48,6 +52,10 @@ const summary = {
     },
     { url: 'https://github.com/demo/projekt/pull/1', repo: 'demo/projekt', number: 1, createdAt: AT },
   ],
+  coordination: {
+    role: 'thread', name: 'Fix checkout', coordinatorId: 's9',
+    merge: { state: 'ready', commits: 3, files: 6, since: AT, outcome: 'not-merged' },
+  },
 };
 
 const message = {
@@ -397,6 +405,15 @@ const CASES: Record<keyof typeof DEGRADATIONS, DegradationCase[]> = {
   cliDialog: [
     { frame: FRAMES.changed, path: '/session/cliDialog', result: { path: '/session/cliDialog', remove: true } },
   ],
+  // The live card drops whole for an unknown key or refuse reason; the card without buttons beside it stays.
+  herdrDialogLive: [
+    { frame: FRAMES.changed, path: '/session/herdrDialogLive/keys/3',
+      result: { path: '/session/herdrDialogLive', remove: true } },
+    { frame: FRAMES.changed, path: '/session/herdrDialogLive/refuse',
+      result: { path: '/session/herdrDialogLive', remove: true } },
+    { frame: FRAMES.snapshot, path: '/sessions/1/herdrDialogLive/keys/0',
+      result: { path: '/sessions/1/herdrDialogLive', remove: true } },
+  ],
   engine: [
     { frame: FRAMES.changed, path: '/session/engine', result: { path: '/session/engine', value: UNSUPPORTED } },
   ],
@@ -519,6 +536,15 @@ const CASES: Record<keyof typeof DEGRADATIONS, DegradationCase[]> = {
   seenBy: [
     { frame: FRAMES.changed, path: '/session/seenBy', result: { path: '/session/seenBy', remove: true } },
     { frame: FRAMES.snapshot, path: '/sessions/1/seenBy', result: { path: '/sessions/1/seenBy', remove: true } },
+  ],
+  // An unknown role, merge state or outcome drops the whole field; the rest of the summary stays.
+  coordination: [
+    { frame: FRAMES.changed, path: '/session/coordination/role',
+      result: { path: '/session/coordination', remove: true } },
+    { frame: FRAMES.changed, path: '/session/coordination/merge/state',
+      result: { path: '/session/coordination', remove: true } },
+    { frame: FRAMES.snapshot, path: '/sessions/1/coordination/merge/outcome',
+      result: { path: '/sessions/1/coordination', remove: true } },
   ],
   // The unreadable head drops out of the list; the other heads stay in order.
   'inbox.head': [
@@ -769,6 +795,14 @@ describe('odrzucenia — uszkodzony kształt dalej daje null', () => {
     // Wait stage: only an unknown string degrades; `null` and a number reject the frame.
     ['backgroundTasks.ownCommandWait: null', setAt(FRAMES.changed, '/session/backgroundTasks/0/ownCommandWait', null)],
     ['backgroundTasks.ownCommandWait: a number', setAt(FRAMES.changed, '/session/backgroundTasks/0/ownCommandWait', 2)],
+    // Coordination: only an unknown role, merge state or outcome drops the field; a broken value rejects the frame.
+    ['coordination: null', setAt(FRAMES.changed, '/session/coordination', null)],
+    ['coordination: role a number', setAt(FRAMES.changed, '/session/coordination/role', 2)],
+    ['coordination: commits as a string', setAt(FRAMES.changed, '/session/coordination/merge/commits', '3')],
+    ['coordination: thread without name', removeAt(FRAMES.changed, '/session/coordination/name')],
+    ['coordination: unknown merge state next to a string files',
+      setAt(setAt(FRAMES.changed, '/session/coordination/merge/state', 'parked'),
+        '/session/coordination/merge/files', '6')],
     // Inbox heads: only an unknown string drops a head; a broken head still rejects the whole list.
     ['inbox-heads: kind null', setAt(FRAMES.inboxHeads, '/heads/1/kind', null)],
     ['inbox-heads: kind a number', setAt(FRAMES.inboxHeads, '/heads/1/kind', 3)],
@@ -786,6 +820,15 @@ describe('odrzucenia — uszkodzony kształt dalej daje null', () => {
     ['folder-access: unknown state next to a missing path',
       removeAt(setAt(FRAMES.folderAccess, '/blocked/1/state', 'paused'), '/blocked/1/path')],
     ['folder-access: blocked null', setAt(FRAMES.folderAccess, '/blocked', null)],
+    // The live card: only an unknown string in `keys` or `refuse` drops it; any other broken field rejects the frame.
+    ['herdrDialogLive: key null', setAt(FRAMES.changed, '/session/herdrDialogLive/keys/0', null)],
+    ['herdrDialogLive: refuse a number', setAt(FRAMES.changed, '/session/herdrDialogLive/refuse', 4)],
+    ['herdrDialogLive: cursorLabel missing', removeAt(FRAMES.changed, '/session/herdrDialogLive/cursorLabel')],
+    ['herdrDialogLive: rev fractional', setAt(FRAMES.changed, '/session/herdrDialogLive/rev', 1.5)],
+    ['herdrDialogLive: hiddenAbove zero', setAt(FRAMES.changed, '/session/herdrDialogLive/hiddenAbove', 0)],
+    ['herdrDialogLive: null', setAt(FRAMES.changed, '/session/herdrDialogLive', null)],
+    ['herdrDialogLive: unknown key next to an empty id',
+      setAt(setAt(FRAMES.changed, '/session/herdrDialogLive/keys/0', 'tab'), '/session/herdrDialogLive/id', '')],
   ];
 
   for (const [name, frame] of rejected) {

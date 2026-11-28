@@ -44,7 +44,7 @@ const WYJATKI: readonly Wyjatek[] = [
     '* Skill wbudowany w binarkę 0.9.0 nazywa ten kod `timeout`, ale na 0.9.0 jest to',
     '* przy dzisiejszej stałej: własny próg stalla herdr to 5 s (skill wbudowany w binarkę 0.9.0),',
   ]),
-  ...wyjatki('server/src/sessions/manager.ts', 'stary klient dawnej PWA (bundle z cache przeglądarki)', [
+  ...wyjatki('server/src/sessions/session-dialog.ts', 'stary klient dawnej PWA (bundle z cache przeglądarki)', [
     '* ma skąd wysłać `allow-always` — a gdyby wysłał (stary bundle, ręczny POST), odmowa jest',
   ]),
   ...wyjatki('server/src/tailnet.ts', 'CLI Tailscale', [

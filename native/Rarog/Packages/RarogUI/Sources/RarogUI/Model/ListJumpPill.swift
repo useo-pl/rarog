@@ -14,8 +14,9 @@ import RarogCore
 /// 1. against the whole visible part: a row that is not on screen (``onScreen(_:top:bottom:)``) stands below when its
 ///    center is lower than the center of the visible part, otherwise above;
 /// 2. only on a side that has a result from pass 1: rows that are on screen, but would stand under that side's pill
-///    (the pill's measured height: its touch frame stands on that edge), count too, because the pill covers them. A row is under the pill
-///    when it is not on screen in the visible part without the pill's band (the same half rule).
+///    (its height from ``PillHeights``: its touch frame stands on that edge), count too, because the pill covers them.
+///    A row is under the pill when it is not on screen in the visible part without the pill's band (the same half
+///    rule).
 /// So a row visible whole just above the footer card does not call up a pill that would cover it.
 public enum ListJumpPill {
   public typealias Viewport = ListReturnScroll.Viewport
@@ -29,13 +30,13 @@ public enum ListJumpPill {
     case failed
     case unread
 
-    /// `nil` for working, quiet and waiting on a background task, also a long wait (only a warning).
+    /// `nil` for working, quiet and waiting on a background task.
     public init?(_ tone: StatusTone) {
       switch tone {
       case .waiting: self = .waiting
       case .failed: self = .failed
       case .unread: self = .unread
-      case .working, .quiet, .backgroundWait, .backgroundWaitLong: return nil
+      case .working, .quiet, .backgroundWait: return nil
       }
     }
   }
@@ -66,7 +67,10 @@ public enum ListJumpPill {
     }
   }
 
-  /// Measured heights of the two pills; before the first measurement the view passes its estimate.
+  /// The heights the two pills count with: each one's tallest at the current text size, its touch frame around as many
+  /// lines as its text may take. Never the height of the pill showing the count: that height follows the text, the
+  /// text follows the count, and a row at the edge would go in and out of the count without end. Before the first
+  /// measurement the view passes its estimate.
   public struct PillHeights: Sendable, Equatable {
     public var above: CGFloat
     public var below: CGFloat

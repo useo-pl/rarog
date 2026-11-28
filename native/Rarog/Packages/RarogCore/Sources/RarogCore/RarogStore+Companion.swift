@@ -9,6 +9,9 @@ import RarogTransport
 // and the last turns of one session (the rule that offers the mode: `Selectors+Companion.swift`), and the pick-up of
 // a result the agent read (`POST /api/sessions/<id>/seen` with `by`, `conversation` and `readMark`).
 //
+// The two keys go through the key lanes of `RarogStore+CompanionKeys` (fetched ahead of a start, a gap between
+// requests, one retry after the server's throttle).
+//
 // Every result belongs to the login in which the request went out (`currentLogin`): logout, device unpairing
 // and a server switch in flight give `.loggedOut`, also on success (a key issued to the old credential does not
 // open a conversation), and a late 401 does not log out the new login.
@@ -131,42 +134,26 @@ extension RarogStore {
   /// Rozmowa głosowa kończy się, gdy się zmieni.
   public var loginEpoch: Int { currentLogin }
 
-  /// `POST /api/companion/token`. Wołający (rozmowa) prosi o klucz przy KAŻDYM otwarciu gniazda, nigdy na zapas.
+  /// `POST /api/companion/token`, through the key lane (`RarogStore+CompanionKeys`): a key fetched ahead of the start
+  /// when one is fresh, the key of a request in flight it joins, or its own request. The caller (the conversation)
+  /// asks at every socket opening.
   public func mintCompanionToken() async -> CompanionTokenOutcome {
-    guard state.auth == .loggedIn else { return .loggedOut }
-    let login = currentLogin
-    let result: Result<CompanionToken, TransportError>
-    do throws(TransportError) {
-      result = .success(try await transport.companionToken())
-    } catch {
-      result = .failure(error)
-    }
-    // Wylogowanie, odpięcie albo inny serwer w trakcie: wynik należy do poprzedniego zalogowania.
-    guard isCurrentLogin(login), state.auth == .loggedIn else { return .loggedOut }
-    if Task.isCancelled { return .cancelled }
-    switch result {
-    case let .success(token): return .token(token)
-    case let .failure(error): return companionTokenOutcome(error, login: login)
+    switch await takeCompanionKey(CompanionKeyRouteSpec.openai) {
+    case let .key(token): return .token(token)
+    case let .failure(error, login): return companionTokenOutcome(error, login: login)
+    case .loggedOut: return .loggedOut
+    case .cancelled: return .cancelled
     }
   }
 
-  /// `POST /api/companion/speech-token`. The conversation asks for the key when it starts and again when the key
-  /// nears its expiry, never ahead of it. Same login rule as the OpenAI key.
+  /// `POST /api/companion/speech-token`, through the key lane like the OpenAI key. The conversation asks when it
+  /// starts and again when the key nears its expiry. Same login rule as the OpenAI key.
   public func mintCompanionSpeechToken() async -> CompanionSpeechTokenOutcome {
-    guard state.auth == .loggedIn else { return .loggedOut }
-    let login = currentLogin
-    let result: Result<CompanionSpeechToken, TransportError>
-    do throws(TransportError) {
-      result = .success(try await transport.companionSpeechToken())
-    } catch {
-      result = .failure(error)
-    }
-    // Logout, unpairing or another server meanwhile: the key belongs to the previous login.
-    guard isCurrentLogin(login), state.auth == .loggedIn else { return .loggedOut }
-    if Task.isCancelled { return .cancelled }
-    switch result {
-    case let .success(token): return .token(token)
-    case let .failure(error): return companionSpeechTokenOutcome(error, login: login)
+    switch await takeCompanionKey(CompanionKeyRouteSpec.speech) {
+    case let .key(token): return .token(token)
+    case let .failure(error, login): return companionSpeechTokenOutcome(error, login: login)
+    case .loggedOut: return .loggedOut
+    case .cancelled: return .cancelled
     }
   }
 

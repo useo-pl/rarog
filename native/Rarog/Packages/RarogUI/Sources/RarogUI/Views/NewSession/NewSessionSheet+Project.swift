@@ -34,6 +34,16 @@ extension NewSessionSheet {
       // System section headers, as in Settings; muted ink `Palette.muted` (AA), because the system header grey
       // has ~4.4:1.
       Text(UICopy.projectLabel).foregroundStyle(Color(uiColor: Palette.muted))
+    } footer: {
+      // A project with a coordinator: this session works directly on main, and how to turn the coordinator off.
+      if !browser.browsing, let cwd = browser.chosen,
+        let line = NewSessionCoordinator.existingLine(state: store.state, cwd: cwd)
+      {
+        Text(line)
+          .foregroundStyle(Color(uiColor: Palette.muted))
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityIdentifier("newSession.coordinatorExisting")
+      }
     }
   }
 

@@ -37,6 +37,8 @@ const EVENTS = {
   'agent-blocked': { type: 'agent-blocked' },
   // Hook `UserPromptSubmit` zablokował prompt, którym Rarog otworzył turę: tury nie ma.
   'prompt-blocked': { type: 'prompt-blocked' },
+  // A subagent's consent card stands in `pending`; herdr does not see its request.
+  'subagent-pending': { type: 'subagent-consent-pending' },
 } as const satisfies Record<string, SmEvent>;
 
 type EventLabel = keyof typeof EVENTS;
@@ -61,6 +63,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'agent-working': 'running', 'agent-idle': 'waiting-input',
     'agent-blocked': 'waiting-permission',
     'prompt-blocked': 'waiting-input',
+    'subagent-pending': SAME,
   },
   'running': {
     'init': SAME, 'turn': SAME,
@@ -73,6 +76,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'agent-working': SAME, 'agent-idle': 'waiting-input',
     'agent-blocked': 'waiting-permission',
     'prompt-blocked': 'waiting-input',
+    'subagent-pending': 'waiting-permission',
   },
   'waiting-input': {
     'init': SAME, 'turn': 'running',
@@ -82,6 +86,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'limit': 'limit-reached', 'restart': 'resumable', 'closed': 'done', 'resumed': SAME,
     'agent-working': 'running', 'agent-idle': SAME, 'agent-blocked': 'waiting-permission',
     'prompt-blocked': SAME,
+    'subagent-pending': 'waiting-permission',
   },
   'waiting-permission': {
     'init': SAME, 'turn': SAME,
@@ -92,6 +97,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'limit': 'limit-reached', 'restart': 'resumable', 'closed': 'done', 'resumed': SAME,
     'agent-working': 'running', 'agent-idle': 'waiting-input', 'agent-blocked': SAME,
     'prompt-blocked': SAME,
+    'subagent-pending': SAME,
   },
   'waiting-question': {
     'init': SAME, 'turn': SAME,
@@ -103,6 +109,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'agent-working': 'running', 'agent-idle': 'waiting-input',
     'agent-blocked': 'waiting-permission',
     'prompt-blocked': SAME,
+    'subagent-pending': SAME,
   },
   'limit-reached': {
     'init': SAME, 'turn': SAME,
@@ -115,6 +122,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     // już nie: herdr widzi wtedy tylko, że ekran przestał się ruszać.
     'agent-working': 'running', 'agent-idle': SAME, 'agent-blocked': 'waiting-permission',
     'prompt-blocked': SAME,
+    'subagent-pending': SAME,
   },
   'error': {
     'init': SAME, 'turn': SAME,
@@ -124,6 +132,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'limit': SAME, 'restart': 'resumable', 'closed': 'done', 'resumed': 'running',
     'agent-working': 'running', 'agent-idle': SAME, 'agent-blocked': 'waiting-permission',
     'prompt-blocked': SAME,
+    'subagent-pending': SAME,
   },
   'interrupted': {
     'init': SAME, 'turn': SAME,
@@ -134,6 +143,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'agent-working': 'running', 'agent-idle': 'waiting-input',
     'agent-blocked': 'waiting-permission',
     'prompt-blocked': SAME,
+    'subagent-pending': SAME,
   },
   'done': {
     'init': SAME, 'turn': SAME,
@@ -143,6 +153,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'limit': SAME, 'restart': SAME, 'closed': SAME, 'resumed': SAME,
     'agent-working': SAME, 'agent-idle': SAME, 'agent-blocked': SAME,
     'prompt-blocked': SAME,
+    'subagent-pending': SAME,
   },
   'resumable': {
     'init': SAME, 'turn': SAME,
@@ -153,6 +164,7 @@ const TABLE: Record<SessionState, Record<EventLabel, Expected>> = {
     'agent-working': 'running', 'agent-idle': 'waiting-input',
     'agent-blocked': 'waiting-permission',
     'prompt-blocked': SAME,
+    'subagent-pending': SAME,
   },
 };
 

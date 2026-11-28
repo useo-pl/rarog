@@ -6,6 +6,7 @@
 import type {
   Block, DiffFileList, DiffFilePatch, FileEntry, ResumableSession, SessionDiff,
 } from '@rarog/shared';
+import type { BranchDiffFileList } from '@rarog/shared/rest';
 import type { InternalBlock } from '../drivers/types.ts';
 import type { DemoSeed } from '../demo/seeds.ts';
 import type { DemoContent } from '../demo/content/types.ts';
@@ -23,6 +24,8 @@ export interface DemoModules {
   readonly demoDiff: () => SessionDiff;
   readonly demoDiffFiles: () => DiffFileList;
   readonly demoDiffFile: (path: string) => DiffFilePatch | null;
+  /** The branch diff of a demo session; its file patches are {@link demoDiffFile}'s. */
+  readonly demoBranchDiffFiles: () => BranchDiffFileList;
   /** Entries of a directory of the demo file tree (`demo/files.ts`); `null` = no such directory. */
   readonly demoFileEntries: (dir: string) => FileEntry[] | null;
   /** Bytes of a file of the demo file tree (`demo/files.ts`); `null` = no such file. */
@@ -41,6 +44,7 @@ export async function loadDemoModules(content: DemoContent): Promise<DemoModules
     demoDiff: () => seeds.demoDiff(content),
     demoDiffFiles: seeds.demoDiffFiles,
     demoDiffFile: (path) => seeds.demoDiffFile(content, path),
+    demoBranchDiffFiles: seeds.demoBranchDiffFiles,
     demoFileEntries: files.demoFileEntries,
     demoFileBytes: files.demoFileBytes,
   };

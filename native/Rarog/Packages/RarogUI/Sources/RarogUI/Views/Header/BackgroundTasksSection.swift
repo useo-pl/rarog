@@ -343,7 +343,7 @@ private struct BackgroundTaskRowView: View {
   private var mark: some View {
     let mark = BackgroundTaskMark.make(working: row.working, frozen: frozen)
     // A long wait on an own command turns the hourglass to the warning's colour, unless the source is out of contact.
-    let ink = Color(uiColor: Palette.tone(frozen ? mark.tone : row.warning?.tone ?? mark.tone))
+    let ink = Color(uiColor: Palette.tone(frozen || row.warning == nil ? mark.tone : BackgroundWaitWarning.tone))
     if mark.hourglass {
       Image(systemName: "hourglass")
         .appFont(.caption.weight(.semibold))

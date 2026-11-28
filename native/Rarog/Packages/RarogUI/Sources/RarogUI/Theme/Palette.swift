@@ -38,7 +38,8 @@ public enum Palette {
   /// Selection and touch plate of the stacked list (`PaletteTokens.stackedPlate`).
   static let stackedPlate = dynamic(PaletteTokens.stackedPlate)
   /// Zaznaczony wiersz okna przełącznika sesji.
-  static let switcherSelection = dynamic(PaletteTokens.switcherSelection)
+  static let searchSelection = dynamic(PaletteTokens.searchSelection)
+  static let searchMatch = dynamic(PaletteTokens.searchMatch)
   static let text = dynamic(PaletteTokens.text)
   /// Tekst drugiego planu (nazwa skończonego zadania, nazwa pliku drzewa zmian w spoczynku).
   static let text2 = dynamic(PaletteTokens.text2)
@@ -126,7 +127,6 @@ public enum Palette {
     case .unread: new
     case .quiet: done
     case .backgroundWait: runSmoked
-    case .backgroundWaitLong: wait
     }
   }
 

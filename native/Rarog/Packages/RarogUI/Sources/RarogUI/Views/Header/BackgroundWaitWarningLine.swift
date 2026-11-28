@@ -20,7 +20,7 @@ struct BackgroundWaitWarningLine: View {
       Image(systemName: warning.mark)
         .appFont(.caption.weight(.semibold))
         .imageScale(.small)
-        .foregroundStyle(Color(uiColor: Palette.tone(frozen ? .quiet : warning.tone)))
+        .foregroundStyle(Color(uiColor: Palette.tone(frozen ? .quiet : BackgroundWaitWarning.tone)))
         .accessibilityHidden(true)
       StateLine(parts: [StateLine.Part(text: warning.text(now: now), ink: Palette.text)]
         + (since.map { [StateLine.Part(text: $0, ink: Palette.muted2)] } ?? []))

@@ -8,7 +8,7 @@
  *
  * Model subskrypcji (zweryfikowany na żywym serwerze):
  * - `events.subscribe` przyjmuje listę wpisów: globalne (`pane.created`, `pane.closed`,
- *   `pane.exited`, `pane.moved`, `pane.agent_detected`) i per panel
+ *   `pane.exited`, `pane.moved`, `pane.agent_detected`, `tab.closed`, `workspace.closed`) i per panel
  *   (`pane.agent_status_changed` z `pane_id` — GLOBALNEJ wersji nie ma),
  * - nie ma `events.unsubscribe` ani `events.update`, więc każda zmiana składu paneli to
  *   ZAMKNIĘCIE połączenia i ponowna subskrypcja pełną listą (debounce 500 ms — przy
@@ -37,6 +37,8 @@ import { createAnswerRecheck } from './answer-recheck.ts';
 import { createHerdrAuditLog } from './audit.ts';
 import type { HerdrAuditLog, RestartReason } from './audit.ts';
 import { createHerdrClient, createHerdrLaunchClient } from './client.ts';
+import { STATE_ONLY_REFUSALS, isStateOnlyEngine } from './engines.ts';
+import { SessionIndex } from './session-index.ts';
 import { createHiddenStore, sessionIdFor } from './identity.ts';
 import { createLabelMigration, isLegacyPaneLabel } from './label-migration.ts';
 import type { HiddenStore } from './identity.ts';
@@ -74,13 +76,6 @@ import type {
  * z `canLaunch` i tak nie powinien dopuścić tu żądania.
  */
 const LAUNCH_NOT_WIRED = say('herdr.launch-off-panels');
-
-/**
- * Odmowa `closeTab` na panelu Codexa — bliźniaczka `HERDR_CODEX_CLOSE_MESSAGE`
- * z managera: ten sam kod zdania z rejestru, bez importu z warstwy sesji (nadzorca importuje
- * z niej wyłącznie typy i ta zależność miałaby iść w drugą stronę).
- */
-const CODEX_CLOSE_MESSAGE = say('session.codex-close');
 
 /** Odmowa operacji na kluczu, którego nadzorca nie zna (panel zniknął z herdr). */
 const agentGone = (key: string): HerdrGoneError => new HerdrGoneError(say('herdr.agent-gone', { key }));
@@ -133,11 +128,14 @@ const GLOBAL_SUBSCRIPTIONS: readonly HerdrSubscriptionSpec[] = [
   { type: 'pane.exited' },
   { type: 'pane.moved' },
   { type: 'pane.agent_detected' },
+  // Closing a workspace sends no `pane.closed` for its panes (herdr 0.9.5); a closed tab refreshes the list too.
+  { type: 'tab.closed' },
+  { type: 'workspace.closed' },
 ];
 
 /** Zdarzenia, po których pytamy o pełną listę (skład paneli mógł się zmienić). */
 const COMPOSITION_EVENTS: ReadonlySet<string> = new Set([
-  'pane_created', 'pane_closed', 'pane_exited', 'pane_moved', 'pane_agent_detected',
+  'pane_created', 'pane_closed', 'pane_exited', 'pane_moved', 'pane_agent_detected', 'tab_closed', 'workspace_closed',
 ]);
 
 /** `pane.updated` (firehose ~10 ramek/s) świadomie NIE jest subskrybowane. */
@@ -167,6 +165,8 @@ export interface HerdrSupervisorConfig {
    * własnego (testy podają atrapę i wtedy flaga nie ma czego filtrować).
    */
   codexStatusEnabled?: boolean;
+  /** `RAROG_AGY_STATUS`: whether agy panes enter as state-only entries; passed on like the Codex flag. */
+  agyStatusEnabled?: boolean;
   /** `RAROG_MAX_PANES` — sufit ŻYWYCH paneli Raroga; po jego osiągnięciu `canLaunch` gaśnie. */
   maxPanes?: number;
   /**
@@ -531,6 +531,7 @@ export function createHerdrSupervisor(
   const client: HerdrClient = deps.client
     ?? createHerdrClient(requireSocket(socket), {
       codexStatus: config.codexStatusEnabled === true,
+      agyStatus: config.agyStatusEnabled === true,
     });
   /*
    * Kanał TWORZENIA powstaje tylko wtedy, gdy jest z czego: bez własnego gniazda i bez jawnie
@@ -589,7 +590,7 @@ export function createHerdrSupervisor(
   const lifecycle = new AsyncEventQueue<HerdrLifecycleEvent>();
   const agents = new Map<string, AgentEntry>();
   const byPane = new Map<string, string>();
-  const bySession = new Map<string, string>();
+  const bySession = new SessionIndex();
   /**
    * Klucze agentów `claude` uruchomionych przez TEN proces Raroga.
    *
@@ -1176,7 +1177,7 @@ export function createHerdrSupervisor(
      * A przede wszystkim: to jest ODCZYT TREŚCI cudzego panelu, którego wpis Codexa nie
      * obiecuje. Tryb zostaje `unknown`, więc bramka wysyłki jest fail-closed z definicji.
      */
-    if (entry.agent.engine === 'codex') return 'unknown';
+    if (isStateOnlyEngine(entry.agent.engine)) return 'unknown';
     entry.lastModeReadAt = now();
     let exact: HerdrFooterMode;
     let consent: ScreenConsentDialogId | null;
@@ -1242,7 +1243,9 @@ export function createHerdrSupervisor(
    * the folder gate: a pane in a guarded folder a root opens stays in scope while the folder is closed.
    */
   const scopeOf = (info: HerdrAgentInfo): boolean => (
-    info.engine === 'codex' ? false : inWorkAreaOnDisk(info.cwd, config.roots, home, undefined, { gate: 'ignore' })
+    isStateOnlyEngine(info.engine)
+      ? false
+      : inWorkAreaOnDisk(info.cwd, config.roots, home, undefined, { gate: 'ignore' })
   );
 
   /**
@@ -2095,7 +2098,9 @@ export function createHerdrSupervisor(
        * bramkę na ten scenariusz; ta jest drugą warstwą i stoi na prawdzie nadzorcy — bo to
        * on, a nie karta, wie, jaki silnik naprawdę siedzi w panelu.
        */
-      if (entry.agent.engine === 'codex') throw new HerdrNotOwnedError(CODEX_CLOSE_MESSAGE);
+      if (isStateOnlyEngine(entry.agent.engine)) {
+        throw new HerdrNotOwnedError(STATE_ONLY_REFUSALS[entry.agent.engine].close);
+      }
       if (entry.agent.tabId === '') {
         throw new HerdrNotOwnedError(say('herdr.tab-unknown'));
       }

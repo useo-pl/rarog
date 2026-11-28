@@ -230,6 +230,7 @@ const DEGRADATION_PATHS: Record<keyof typeof DEGRADATIONS, RegExp> = {
   herdrDialog: at(`${SUMMARY}/herdrDialog`),
   herdrDialogReason: at(`${SUMMARY}/herdrDialogReason`),
   cliDialog: at(`${SUMMARY}/cliDialog`),
+  herdrDialogLive: at(String.raw`${SUMMARY}/herdrDialogLive/(?:keys/\d+|refuse)`),
   engine: at(`${SUMMARY}/engine`),
   'context.kind': at(`${SUMMARY}/context/kind`),
   'context.source': at(`${SUMMARY}/context/source`),
@@ -261,6 +262,7 @@ const DEGRADATION_PATHS: Record<keyof typeof DEGRADATIONS, RegExp> = {
   'fileDetails.kind': at(String.raw`/fileDetails/\d+/kind`),
   'pullRequests.state': at(String.raw`${SUMMARY}/pullRequests/\d+/state`),
   seenBy: at(`${SUMMARY}/seenBy`),
+  coordination: at(`${SUMMARY}/coordination/(?:role|merge/state|merge/outcome)`),
   // Only the list frame: a single `inbox-head` with an unknown value is ignored whole.
   'inbox.head': at(String.raw`/heads/\d+/(?:kind|state|dialog)`),
   'folder-access.block': at(String.raw`/blocked/\d+/state`),

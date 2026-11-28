@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 
 // Window "Full Request" of a permission card whose block shows a preview (logic
-// `Model/ConsentInputPreview.swift`): the whole input up to the hook's 1 MiB in one read-only `UITextView`, which lays
+// `Model/ConsentInputPreview.swift`), also the full operation of the live dialog card with a line saying where it
+// comes from: the whole input up to the hook's 1 MiB in one read-only `UITextView`, which lays
 // out lazily, scrolls and selects. The text is a snapshot from the moment the window opened; approve stays on the card.
 // The content appearing is what unlocks the card's consent (`FullInputMarks`).
 // Frame as the transcript text window (`Session/TranscriptSelectionSheet.swift`): "×", Esc and Cmd+W close it.
@@ -18,16 +19,27 @@ struct ConsentInputSheet: View {
 
   var body: some View {
     WindowSheet(
-      kind: UICopy.consentFullInputTitle, name: request.toolName, titleIdentifier: "card.fullInput.title",
+      kind: request.kind ?? UICopy.consentFullInputTitle, name: request.toolName, titleIdentifier: "card.fullInput.title",
       close: SheetClose(label: UICopy.popoverClose, identifier: "card.fullInput.close") { dismiss() },
       windowWidth: windowWidth
     ) {
       EmptyView()
     } content: {
-      ConsentInputTextView(text: request.text)
-        .accessibilityIdentifier("card.fullInput.text")
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: Palette.background))
+      VStack(alignment: .leading, spacing: 0) {
+        if let note = request.note {
+          Text(note)
+            .appFont(.footnote)
+            .foregroundStyle(Color(uiColor: Palette.muted))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .accessibilityIdentifier("card.fullInput.note")
+        }
+        ConsentInputTextView(text: request.text)
+          .accessibilityIdentifier("card.fullInput.text")
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .background(Color(uiColor: Palette.background))
         // The whole input is on screen: the session screen that opened this window unlocks the card's consent. Not
         // the navigation state: a window closed or replaced before this point never reports.
         .onAppear { request.contentAppeared() }

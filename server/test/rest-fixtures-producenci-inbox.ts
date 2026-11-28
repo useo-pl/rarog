@@ -31,6 +31,12 @@ export const INBOX_REST_SCHEMAS: Record<string, ZodType> = {
 const DECISION_SESSION = 'demo-willow';
 /** A demo session without a card (closed). */
 const NO_CARD_SESSION = 'demo-willow-parser';
+/**
+ * A coordinator's thread that is ready to merge (a demo session the router knows, so `GET /api/inbox/:id` answers),
+ * and the full SHA of the commit its checks passed on.
+ */
+const MERGE_SESSION = NO_CARD_SESSION;
+const MERGE_CHECKED = '4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b';
 
 function turn(turnId: string, text: string, at: string, truncated = false): ShownTurn {
   return { turnId, version: `${turnId}-v1`, text, truncated, at };
@@ -81,6 +87,8 @@ async function closed(server: http.Server): Promise<void> {
  * The Inbox responses: the list with a result (its text cut to the ceiling), a permission decision with its request
  * id, a question decision known by its summary, a dialog in the pane and a failure; one card and no card; remove
  * and restore (done, done again, receipt skipped); the 409, 500 and 503 refusals; `GET /api/version` with `inbox`.
+ * A second Inbox gives the list and the card of a coordinator's thread that is ready to merge, whose `result` card
+ * carries its Merge next to an ordinary result; the Merge is fixed here, as the coordination summaries are.
  */
 export async function produceInboxRest(
   produced: Map<string, Captured>, deps: RouterDeps, headers: Record<string, string>, origin: string,
@@ -109,11 +117,25 @@ export async function produceInboxRest(
       turn('rB6m1dLs3vQo8iGh0nZx4k', 'The build failed in step two.', at(11))),
   ];
   const inbox = new FixedInbox(cards);
+  const merge = { name: 'Export invoice CSV files', coordinatorId: 'demo-inbox-coordinator', checked: MERGE_CHECKED };
+  const thread = derived(MERGE_SESSION, {
+    state: 'waiting-input', stateSince: at(2), projectRoot: plain.cwd,
+    coordination: {
+      role: 'thread', name: merge.name, coordinatorId: merge.coordinatorId,
+      merge: { state: 'ready', commits: 2, files: 3, since: at(2) },
+    },
+  });
+  const mergeInbox = new FixedInbox([
+    { ...cardOf(thread, turn('vF2z7jRw0bUm5pHe8nLy1k', 'Checks passed on the branch.', at(2))), merge },
+    cards[1] ?? permission,
+  ]);
 
   const withInbox = http.createServer(createRouter({ ...deps, inbox }));
+  const withMerge = http.createServer(createRouter({ ...deps, inbox: mergeInbox }));
   const without = http.createServer(createRouter({ ...deps }));
   const base = await listening(withInbox);
   const off = await listening(without);
+  const merging = await listening(withMerge);
   const call = async (root: string, method: 'GET' | 'POST', route: string, body?: unknown): Promise<Captured> => {
     const res = await fetch(`${root}${route}`, {
       method,
@@ -140,8 +162,11 @@ export async function produceInboxRest(
     produced.set('error.inbox-card-changed.json',
       await call(base, 'POST', `${action}/remove`, { ...ref, version: 'an-older-version' }));
     produced.set('error.inbox-disabled.json', await call(off, 'GET', '/api/inbox'));
+    produced.set('inbox.list.merge.json', await call(merging, 'GET', '/api/inbox'));
+    produced.set('inbox.card.merge.json', await call(merging, 'GET', `/api/inbox/${MERGE_SESSION}`));
   } finally {
     await closed(withInbox);
     await closed(without);
+    await closed(withMerge);
   }
 }

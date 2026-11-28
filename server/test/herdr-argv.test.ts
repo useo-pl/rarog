@@ -9,8 +9,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  ALLOWED_CLAUDE_FLAGS, ARG_VALUE_PATTERN, FORBIDDEN_CLAUDE_FLAGS, HerdrArgvError,
-  VALUELESS_CLAUDE_FLAGS, assertAllowedArgs, buildClaudeArgs,
+  ALLOWED_CLAUDE_FLAGS, ARG_VALUE_PATTERN, FORBIDDEN_CLAUDE_FLAGS, HerdrArgvError, PATH_CLAUDE_FLAGS,
+  VALUELESS_CLAUDE_FLAGS, assertAllowedArgs, buildClaudeArgs, isPluginDirValue,
 } from '../src/herdr/argv.ts';
 import type { HerdrLaunchRequest } from '../src/herdr/types.ts';
 import { ULTRACODE_FLAG_VALUE } from '../src/herdr/ultracode.ts';
@@ -227,6 +227,69 @@ describe('assertAllowedArgs — bramka po zbudowaniu tablicy', () => {
       expect((err as Error).message).not.toContain('sk-tajny-klucz-uzytkownika');
       expect((err as HerdrArgvError).code).toBe('bad-request');
     }
+  });
+});
+
+describe('--plugin-dir: the coordinator plugin copy', () => {
+  const PLUGIN = '/Users/u/.local/share/rarog/plugins/coordinator/1.1.2-beta.1';
+
+  it('is a path flag of its own, outside the five value flags', () => {
+    expect([...PATH_CLAUDE_FLAGS]).toEqual(['--plugin-dir']);
+    expect(ALLOWED_CLAUDE_FLAGS.has('--plugin-dir')).toBe(false);
+  });
+
+  it('a coordinator start gets `--plugin-dir <copy>` last, and the array passes the gate', () => {
+    const args = buildClaudeArgs(req({ model: 'opus', permissionMode: 'auto', pluginDir: PLUGIN }), SID);
+    expect(args).toEqual([
+      '--session-id', SID, '--model', 'opus', '--permission-mode', 'auto', '--plugin-dir', PLUGIN,
+    ]);
+    expect(() => assertAllowedArgs(args)).not.toThrow();
+  });
+
+  it('a coordinator resume gets the flag after `--resume`', () => {
+    expect(buildClaudeArgs(req({ resumeFrom: OTHER, pluginDir: PLUGIN }), SID))
+      .toEqual(['--resume', OTHER, '--plugin-dir', PLUGIN]);
+  });
+
+  it('an ordinary session and a fork get no flag, even when the request carries a copy', () => {
+    expect(buildClaudeArgs(req({ model: 'opus' }), SID)).not.toContain('--plugin-dir');
+    const fork = buildClaudeArgs(req({ resumeFrom: OTHER, fork: true, pluginDir: PLUGIN }), SID);
+    expect(fork).toEqual(['--session-id', SID, '--resume', OTHER, '--fork-session']);
+  });
+
+  const BAD: readonly string[] = [
+    '/Users/u/My Data/rarog/plugins/coordinator/1.1.2',
+    '/Users/u/$(id)/plugins/coordinator/1.1.2',
+    '/Users/u/a;b/plugins/coordinator/1.1.2',
+    '/Users/u/`id`/plugins/coordinator/1.1.2',
+    '/Users/u/a|b/plugins/coordinator/1.1.2',
+    '/Users/u/a\nb/plugins/coordinator/1.1.2',
+    '/Users/u/a*/plugins/coordinator/1.1.2',
+    '~/rarog/plugins/coordinator/1.1.2',
+    'rarog/plugins/coordinator/1.1.2',
+    '/Users/u/rarog/../../etc/plugins/coordinator/1.1.2',
+    '/Users/u/rarog/./plugins/coordinator/1.1.2',
+    '/Users/u//rarog/plugins/coordinator/1.1.2',
+    '/Users/u/rarog/plugins/coordinator/1.1.2/',
+    '/Users/u/rarog/plugins/coordinator/..',
+    '/Users/u/rarog/plugins/coordinator',
+    '/Users/u/rarog/plugins/other/1.1.2',
+    '/opt/homebrew/lib/node_modules/@rarog/server/plugin/rarog',
+    `/${'a'.repeat(500)}/plugins/coordinator/1.1.2`,
+  ];
+
+  for (const value of BAD) {
+    it(`refuses the copy path ${JSON.stringify(value)} at build and at the gate`, () => {
+      expect(isPluginDirValue(value)).toBe(false);
+      expect(() => buildClaudeArgs(req({ pluginDir: value }), SID)).toThrow(HerdrArgvError);
+      expect(() => assertAllowedArgs(['--session-id', SID, '--plugin-dir', value])).toThrow(HerdrArgvError);
+    });
+  }
+
+  it('a path flag value never passes as a value of another flag, nor the other way round', () => {
+    expect(() => assertAllowedArgs(['--session-id', SID, '--model', PLUGIN])).toThrow(HerdrArgvError);
+    expect(() => assertAllowedArgs(['--session-id', SID, '--plugin-dir', 'opus'])).toThrow(HerdrArgvError);
+    expect(() => assertAllowedArgs(['--plugin-dir', PLUGIN, '--plugin-dir', PLUGIN])).toThrow(HerdrArgvError);
   });
 });
 

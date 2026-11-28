@@ -154,6 +154,25 @@ struct SelectorTests {
     #expect(state.duplicateOrdinals == ["x1": 1, "x2": 2])
   }
 
+  @Test("state-only row: a known non-Claude engine is, Claude and an engine this app does not know are not")
+  func stateOnly() throws {
+    let state = try state([
+      Frames.summary("claude"),
+      Frames.summary("codex", extra: #","engine":"codex""#),
+      Frames.summary("agy", extra: #","engine":"agy""#),
+      Frames.summary("unknown", extra: #","engine":"future-agent""#),
+    ])
+    #expect(state.sessions["claude"]?.isStateOnly == false)
+    #expect(state.sessions["codex"]?.isStateOnly == true)
+    #expect(state.sessions["agy"]?.isStateOnly == true)
+    #expect(state.sessions["unknown"]?.engine == .unsupported)
+    #expect(state.sessions["unknown"]?.isStateOnly == false)
+    #expect(state.sendBlock(for: "unknown") == .unsupported, "an unknown engine is unsupported, not state-only")
+    #expect(state.sendBlock(for: "agy") == .stateOnly(.agy), "the block names the engine")
+    #expect(state.modelChangeBlock(for: "agy") == .stateOnly(.agy), "the block names the engine")
+    #expect(state.sessions["agy"]?.stateOnlyEngine == .agy && state.sessions["unknown"]?.stateOnlyEngine == nil)
+  }
+
   @Test("pole wiadomości: codex, nieobsługiwana, poza zasięgiem, herdr, decyzja; praca nie blokuje")
   func sendBlocks() throws {
     let state = try state([
@@ -165,7 +184,7 @@ struct SelectorTests {
       Frames.summary("q", state: "waiting-question"),
       Frames.summary("run", state: "running"),
     ])
-    #expect(state.sendBlock(for: "codex") == .codex)
+    #expect(state.sendBlock(for: "codex") == .stateOnly(.codex))
     #expect(state.sendBlock(for: "unsup") == .unsupported)
     #expect(state.sendBlock(for: "out") == .outOfScope)
     #expect(state.sendBlock(for: "stale") == .herdrUnavailable)
@@ -275,8 +294,8 @@ struct SelectorTests {
 
 // A subagent waiting on its own command (`ownCommandWait`): the row's tone, rank and filter segments in each session
 // state. Catches a stuck session outside Needs You, a session in a turn leaving Working, a phantom agent (`done`,
-// `resumable`) raising its row, an error covered by the stuck wait, `short` changing the row, a received result with
-// a `long` wait missing its warning tone, and the warning tone taking an unread result, a rank or a segment.
+// `resumable`) raising its row, an error covered by the stuck wait, `short` changing the row, and a `long` wait
+// changing the tone, the rank or a segment: the long wait warns on the stage line's hourglass, not on the dot.
 extension SelectorTests {
   struct WaitCase: Sendable, CustomTestStringConvertible {
     let name: String
@@ -305,11 +324,11 @@ extension SelectorTests {
     WaitCase(name: "long, unread result", state: "waiting-input", wait: "long", tone: .unread, rank: 1,
              segments: [.unread]),
     WaitCase(name: "long, received result", state: "waiting-input", seen: true, wait: "long",
-             tone: .backgroundWaitLong, rank: 3, segments: []),
+             tone: .backgroundWait, rank: 3, segments: []),
     WaitCase(name: "long next to a monitor, received", state: "waiting-input", seen: true, wait: "long", monitor: true,
-             tone: .backgroundWaitLong, rank: 3, segments: []),
+             tone: .backgroundWait, rank: 3, segments: []),
     WaitCase(name: "long next to a short wait, received", state: "waiting-input", seen: true, wait: "long",
-             second: "short", tone: .backgroundWaitLong, rank: 3, segments: []),
+             second: "short", tone: .backgroundWait, rank: 3, segments: []),
     WaitCase(name: "short next to a stuck wait, received", state: "waiting-input", seen: true, wait: "short",
              second: "stuck", tone: .waiting, rank: 0, segments: [.needsYou]),
     WaitCase(name: "long in a turn", state: "running", wait: "long", tone: .working, rank: 2, segments: [.working]),
@@ -372,6 +391,5 @@ extension SelectorTests {
     let segments = Set(ListFilter.allCases.filter { $0 != .all && state.listFilterContains($0, session) })
     #expect(segments == sample.segments, "filter segments")
     #expect(state.freshResult(session) == sample.segments.contains(.unread), "the dot pulses only in Unread")
-    if sample.tone == .backgroundWaitLong { #expect(sample.tone.isCalm, "a long wait counts as calm, like silence") }
   }
 }

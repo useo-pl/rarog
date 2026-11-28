@@ -12,9 +12,10 @@ import Foundation
 //   ignored, and a late `committed` (also after a quick unmute) orders nothing and its item is deleted. The next
 //   `speech_started` after the unmute starts a new utterance. Noise over the answer drops its utterance the same way
 //   (`RealtimeConversation+Noise.swift`).
-// - Mute during the window of speech over the answer closes it: no cut, the volume back, the answer goes on; the tool
-//   calls the window held are dropped, and a tool's reading whose end waited for the window ends. Tool results that
-//   wait for a noise's `committed` go at once.
+// - Mute during the window of speech over the answer closes it: no cut, the answer resumes from the pause; the tool
+//   calls the window held are dropped. Tool results that wait for a noise's `committed` go at once.
+// - The mute keeps an answer owed within the turn grace, and restarts the grace's clock when speech stopped it
+//   (`RealtimeConversation+TurnGrace.swift`).
 // - The mute lasts until unmute or the end of the conversation; every conversation starts unmuted (`reset`, `end`).
 
 extension RealtimeConversation {
@@ -29,15 +30,16 @@ extension RealtimeConversation {
     handlers.diagnostic(on ? .muted : .unmuted)
     guard on else { return }
     dropHeld(closeBargeInWindow())
-    // No cut, so a reading whose end waited for the window ends now.
-    completeWaitingReadings()
     releaseResultsAfterNoise()
-    // The cut utterance's start dates no utterance (`RealtimeConversation+Reading.swift`).
-    readings.speechStart = nil
-    // Before the readiness gate nothing was appended, so there is nothing to clear.
+    turnGraceMuted()
+    // The cut utterance's start dates no utterance (`RealtimeConversation+InputMark.swift`).
+    inputMark.speechStart = nil
+    // Before the readiness gate nothing was appended: the start buffer is dropped instead.
     if audioRunning {
       send(RealtimeClientEvent.clearAudio())
       droppingUtterance = true
+    } else {
+      dropStartBuffer()
     }
     zeroInputLevel()
     handlers.speech(false)

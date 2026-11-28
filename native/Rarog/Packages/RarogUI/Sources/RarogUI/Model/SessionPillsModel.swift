@@ -71,7 +71,7 @@ public enum StatusPills {
   }
 
   private static func restartable(_ session: SessionSummary) -> Bool {
-    session.engine != .codex && session.termId == nil
+    !session.isStateOnly && session.termId == nil
   }
 
   /// Pigułka „N w tle": są zadania, a prawy panel ich nie pokazuje. „Są zadania" mówi reguła rdzenia
@@ -102,7 +102,7 @@ public struct ModelPillModel: Sendable, Equatable {
   /// Pigułki modelu i trybu stoją w rzędzie pod polem przy każdej znanej sesji poza Codexem: u niego Rarog widzi
   /// sam stan, modelu i trybu nie ma czym ruszyć. Ta sama reguła rozstrzyga komendę apki `/model`.
   public static func shows(_ session: SessionSummary) -> Bool {
-    session.engine != .codex
+    !session.isStateOnly
   }
 
   /// UI test switch of a Debug build: with `RAROG_UI_TEST_HIDE_MODEL=1` the model pill stays out of the row under the

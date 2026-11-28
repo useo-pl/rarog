@@ -5,11 +5,11 @@ import RarogCore
 import Testing
 
 // The prompt pair of the conversation across sessions in the host (`VoiceAgentSessionsHost+Prompt.swift`,
-// `+PromptSend.swift`): what `show_prompt` refuses, captures and reads, the lock of `send_prompt` on the call's moment
-// (`RealtimeToolTurn`, given here straight by the test), the captured target against the catalog at the send, the
-// outcomes, one request per prompt, the kept outcome, one consent with the check, and the `client.log` lines. The
-// lock over the real conversation core: `VoiceAgentSessionsConversationTests`. Fakes and samples:
-// `VoiceAgentSessionsHostTests`. All session data is synthetic. Owner: voice agent.
+// `+PromptSend.swift`): what `show_prompt` refuses, captures and answers, the consent of `send_prompt` on the call's
+// moment (`RealtimeToolTurn`, given here straight by the test), the captured target against the catalog at the send,
+// the outcomes, one request per prompt, the kept outcome, one consent with the check, and the `client.log` lines. The
+// show's mark and the consent over the real conversation core: `VoiceAgentSessionsConversationTests`. Fakes and
+// samples: `VoiceAgentSessionsHostTests`. All session data is synthetic. Owner: voice agent.
 
 private let promptA = "Run the login tests and fix what fails."
 private let promptB = "Update the changelog for the release."
@@ -36,50 +36,30 @@ private func json(_ value: String) -> String {
   String(decoding: try! JSONEncoder().encode(value), as: UTF8.self)
 }
 
-/// `show_prompt` as the conversation calls it in `response`: the result before any reading.
+/// `show_prompt` as the conversation calls it in `response`: work at the call's moment whose result goes to the model
+/// at once.
 @MainActor
+@discardableResult
 private func show(
   _ host: VoiceAgentSessionsHost, _ handle: String = "s1", _ text: String = promptA, response: String = "r1"
-) async -> RealtimeToolResult {
+) async -> String {
   let arguments = #"{"handle":\#(json(handle)),"text":\#(json(text))}"#
   guard let spec = host.content().tools.first(where: { $0.name == VoiceAgentSessionsTool.showPrompt.rawValue }),
-    case let .workAndRead(_, work) = spec.action(arguments)
+    case let .workAtTurn(_, work) = spec.action(arguments)
   else {
-    Issue.record("show_prompt is no work with a reading")
-    return .output("")
+    Issue.record("show_prompt is no work at the call's moment")
+    return ""
   }
   return await work(RealtimeToolTurn(response: response, utterances: 1))
 }
 
-private func reading(_ result: RealtimeToolResult) -> String? {
-  if case let .read(text, _, _) = result { text } else { nil }
-}
-
-/// The result for the model after the reading ended with `outcome` (an output stays as it is).
-@MainActor
-private func ended(_ result: RealtimeToolResult, _ outcome: RealtimeReadingOutcome) -> String {
-  switch result {
-  case let .output(output): output
-  case let .read(_, then, _): then(outcome)
-  }
-}
-
-/// `show_prompt` in `response` whose reading plays out whole; the result for the model.
-@MainActor
-@discardableResult
-private func shownAndRead(
-  _ host: VoiceAgentSessionsHost, _ handle: String = "s1", _ text: String = promptA, response: String = "r1"
-) async -> String {
-  ended(await show(host, handle, text, response: response), .whole)
-}
-
-/// `send_prompt` in `response` at `utterances` kept utterances; `after`: one of them began after the reading.
+/// `send_prompt` in `response` at `utterances` kept utterances; `after`: one of them began after the show's mark.
 @MainActor
 private func send(
   _ host: VoiceAgentSessionsHost, response: String = "r2", utterances: Int = 2, after: Bool = true
 ) async -> String {
   await call(
-    host, .sendPrompt, turn: RealtimeToolTurn(response: response, utterances: utterances, utteranceAfterReading: after))
+    host, .sendPrompt, turn: RealtimeToolTurn(response: response, utterances: utterances, utteranceAfterMark: after))
 }
 
 private func field(_ output: String, _ key: String) -> String? {
@@ -100,18 +80,22 @@ private func eventually(_ condition: () -> Bool) async -> Bool {
 @MainActor
 @Suite("voice conversation across sessions: show_prompt, send_prompt, one request per prompt")
 struct VoiceAgentSessionsHostPromptTests {
-  @Test("show_prompt publishes project, session and text, points at the session and reads exactly the sentence")
-  func showPublishesAndReads() async throws {
+  // Catches a show whose result waits for a reading aloud, a result that does not name the session the prompt is
+  // for, and a show whose call places no mark for the yes to begin after.
+  @Test("show_prompt places the show's mark, publishes project, session and text and answers at once with both names")
+  func showPublishesAndAnswers() async throws {
     let backend = twoSessions()
     let host = await prepared(backend)
     var published: [VoiceAgentShownPrompt?] = []
     host.onPrompt = { published.append($0) }
-    let result = await show(host)
+    let spec = try #require(host.content().tools.first { $0.name == VoiceAgentSessionsTool.showPrompt.rawValue })
+    #expect(spec.marksShow)
+    let result = try #require(field(await show(host), "result"))
     let shown = VoiceAgentShownPrompt(project: "orbit", name: "Alpha", text: promptA)
     #expect(published == [shown])
-    #expect(reading(result) == UICopy.voiceAgentSessionsPromptReading(project: "orbit", name: "Alpha", text: promptA))
     #expect(host.discussed?.sessionId == "id-a")
-    #expect(field(ended(result, .whole), "result") == VoiceAgentPromptText.shown)
+    #expect(result == VoiceAgentPromptText.shown(project: "orbit", name: "Alpha"))
+    #expect(result.contains(#""Alpha""#) && result.contains(#""orbit""#) && !result.contains(promptA))
     #expect(backend.sends.isEmpty)
   }
 
@@ -122,8 +106,8 @@ struct VoiceAgentSessionsHostPromptTests {
     let backend = twoSessions()
     let host = await prepared(backend)
     // A prompt waits: the instructions tell the model a new show_prompt replaces it, refused or not.
-    await shownAndRead(host, "s2", promptB, response: "r0")
-    let result: RealtimeToolResult
+    await show(host, "s2", promptB, response: "r0")
+    let result: String
     switch input {
     case "1000": result = await show(host, "s1", String(repeating: "x", count: 1000))
     case "1001": result = await show(host, "s1", String(repeating: "x", count: 1001))
@@ -139,17 +123,17 @@ struct VoiceAgentSessionsHostPromptTests {
       default: VoiceAgentPromptText.unknownHandle
       }
     if let expected {
-      #expect(reading(result) == nil && error(ended(result, .whole)) == expected)
+      #expect(error(result) == expected)
       #expect(host.prompts.prompt == nil && host.prompts.pending == nil)
       #expect(error(await send(host)) == VoiceAgentPromptText.noPrompt)
       #expect(backend.sends.isEmpty)
     } else {
-      #expect(reading(result) != nil && host.prompts.prompt?.text.count == 1000)
+      #expect(field(result, "result") != nil && host.prompts.prompt?.text.count == 1000)
     }
   }
 
   @Test(
-    "show_prompt refuses a session the reading could not tell apart and one that waits on a dialog",
+    "show_prompt refuses a session the bar could not tell apart and one that waits on a dialog",
     arguments: ["numbered twins", "names equal after trimming", "dialog"])
   func showRefusesUnclearTarget(_ target: String) async {
     let backend = FakeVoiceAgentBackend()
@@ -173,41 +157,34 @@ struct VoiceAgentSessionsHostPromptTests {
     }
     let result = await show(host)
     let expected = target == "dialog" ? VoiceAgentPromptText.dialog : VoiceAgentPromptText.ambiguous
-    #expect(reading(result) == nil && error(ended(result, .whole)) == expected)
+    #expect(error(result) == expected)
     #expect(host.prompts.prompt == nil && host.discussed == nil)
     #expect(error(await send(host)) == VoiceAgentPromptText.noPrompt, "the refused binding leaves nothing waiting")
     #expect(backend.sends.isEmpty)
   }
 
   @Test(
-    "send_prompt in its show's response says not confirmed; a reading not read or never ended says show again",
-    arguments: ["same response", "not read", "no end"])
+    "send_prompt in its show's response, or with no utterance begun after the show, says not confirmed",
+    arguments: ["same response", "no utterance after the show"])
   func sendBeforeTheWord(_ case_: String) async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    let result = await show(host, response: "r1")
-    let output: String
-    switch case_ {
-    case "same response":
-      // The real conversation: the send of the same response runs while the reading still plays.
-      output = await send(host, response: "r1", utterances: 1, after: false)
-    case "not read":
-      #expect(error(ended(result, .notRead)) == VoiceAgentPromptText.notReadAloud)
-      output = await send(host)
-    default:
-      // A cut drops the call: its `then` never comes.
-      output = await send(host)
-    }
-    let expected = case_ == "same response" ? VoiceAgentPromptText.notConfirmed : VoiceAgentPromptText.notRead
-    #expect(error(output) == expected)
-    #expect(backend.sends.isEmpty)
+    await show(host, response: "r1")
+    let output =
+      case_ == "same response"
+      ? await send(host, response: "r1", utterances: 1, after: false)
+      : await send(host, response: "r2", utterances: 2, after: false)
+    #expect(error(output) == VoiceAgentPromptText.notConfirmed)
+    let code = case_ == "same response" ? "same-response" : "not-confirmed"
+    #expect(backend.traces.contains("voice-agent: send refused (\(code))"), "\(backend.traces)")
+    #expect(backend.sends.isEmpty && backend.requests == 0)
   }
 
-  @Test("send_prompt needs an utterance after the reading; then it sends exactly what was captured at the show")
+  @Test("send_prompt needs an utterance begun after the show; then it sends exactly what was captured at the show")
   func sendCapturedPrompt() async throws {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     let id = try #require(host.prompts.prompt?.clientMessageId)
     #expect(error(await send(host, after: false)) == VoiceAgentPromptText.notConfirmed)
     #expect(backend.sends.isEmpty)
@@ -222,7 +199,7 @@ struct VoiceAgentSessionsHostPromptTests {
   func tokenChanged() async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     backend.catalog = .sessions([
       catalogRow("id-a", conversation: "conv-a2"), catalogRow("id-b", conversation: "conv-b1"),
     ])
@@ -237,7 +214,7 @@ struct VoiceAgentSessionsHostPromptTests {
   func targetChanged(_ change: String) async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     var turn = (response: "r2", utterances: 2)
     if change == "working after a timeout" {
       backend.sendOutcomes = [.timedOut]
@@ -265,18 +242,17 @@ struct VoiceAgentSessionsHostPromptTests {
   func secondShowReplaces() async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    let first = await show(host, "s1", promptA, response: "r1")
-    await shownAndRead(host, "s2", promptB, response: "r2")
-    #expect(error(ended(first, .whole)) == VoiceAgentPromptText.replaced, "the first reading's end changes nothing")
+    await show(host, "s1", promptA, response: "r1")
+    await show(host, "s2", promptB, response: "r2")
     _ = await send(host, response: "r3", utterances: 3)
     #expect(backend.sends.map(\.text) == [promptB] && backend.sends.first?.sessionId == "id-b")
   }
 
-  @Test("show_prompt(B) and send_prompt in one response, B's catalog read held: A, read and confirmed, is not sent")
+  @Test("show_prompt(B) and send_prompt in one response, B's catalog read held: A, shown and confirmed, is not sent")
   func showBindsBeforeItsRead() async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host, "s1", promptA, response: "r1")
+    await show(host, "s1", promptA, response: "r1")
     backend.holdCatalog = true
     let showing = Task { await show(host, "s2", promptB, response: "r3") }
     #expect(await eventually { backend.catalogPending })
@@ -286,11 +262,49 @@ struct VoiceAgentSessionsHostPromptTests {
     #expect(backend.sends.isEmpty)
   }
 
+  // Catches a send that goes out past a show the user did not see: the show's call moved the mark, so the yes of the
+  // send's call no longer counts, as on the session screen.
+  @Test("send_prompt then show_prompt in one response, the send reading the catalog: the show is refused, nothing goes")
+  func showDuringTheSend() async {
+    let backend = twoSessions()
+    let host = await prepared(backend)
+    await show(host, "s1", promptA, response: "r1")
+    backend.holdCatalog = true
+    let sending = Task { await send(host) }
+    #expect(await eventually { backend.catalogPending })
+    #expect(error(await show(host, "s2", promptB, response: "r2")) == VoiceAgentPromptText.sending)
+    backend.holdCatalog = false
+    backend.releaseCatalog()
+    #expect(error(await sending.value) == VoiceAgentPromptText.notConfirmed)
+    #expect(backend.requests == 0 && backend.sends.isEmpty)
+    #expect(host.prompts.prompt?.text == promptA, "the prompt the send was for still waits for a clear word")
+    #expect(field(await send(host, response: "r3", utterances: 3), "result") == VoiceAgentPromptText.sent)
+    #expect(backend.sends.map(\.text) == [promptA])
+  }
+
+  @Test("send_prompt then show_prompt in one response, the send's work first: the show counts, nothing is sent")
+  func showCalledAfterTheSendInOneResponse() async {
+    let backend = twoSessions()
+    let host = await prepared(backend)
+    await show(host, "s1", promptA, response: "r1")
+    let tools = host.content().tools
+    let arguments = #"{"handle":"s2","text":\#(json(promptB))}"#
+    guard case let .workAtTurn(_, sendWork) = tools.first(where: { $0.name == "send_prompt" })?.action("{}"),
+      case .workAtTurn = tools.first(where: { $0.name == "show_prompt" })?.action(arguments)
+    else {
+      Issue.record("the prompt tools are no work at the call's moment")
+      return
+    }
+    let output = await sendWork(RealtimeToolTurn(response: "r2", utterances: 2, utteranceAfterMark: true))
+    #expect(error(output) == VoiceAgentPromptText.notConfirmed)
+    #expect(backend.requests == 0 && backend.sends.isEmpty)
+  }
+
   @Test("a second send_prompt after Sent. sends nothing: it reports the kept outcome")
   func secondSendAfterSent() async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     #expect(field(await send(host), "result") == VoiceAgentPromptText.sent)
     #expect(field(await send(host, response: "r3", utterances: 3), "result") == VoiceAgentPromptText.sent)
     host.answer(.playedWhole)
@@ -302,7 +316,7 @@ struct VoiceAgentSessionsHostPromptTests {
   func twoSendsAtOnce() async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     backend.holdCatalog = true
     let first = Task { await send(host) }
     #expect(await eventually { backend.catalogPending })
@@ -321,7 +335,7 @@ struct VoiceAgentSessionsHostPromptTests {
     let backend = twoSessions()
     backend.sendOutcomes = [outcome]
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     let cause =
       switch outcome {
       case .timedOut: VoiceAgentPromptText.noAnswer
@@ -353,7 +367,7 @@ struct VoiceAgentSessionsHostPromptTests {
     let host = await prepared(backend)
     var checks = 0
     host.requestEndCheck = { checks += 1 }
-    await shownAndRead(host)
+    await show(host)
     let output = await send(host)
     switch outcome {
     case "queued":
@@ -378,14 +392,14 @@ struct VoiceAgentSessionsHostPromptTests {
     let host = await prepared(backend)
     var published: [VoiceAgentShownPrompt?] = []
     host.onPrompt = { published.append($0) }
-    await shownAndRead(host)
+    await show(host)
     host.conversationEnded()
     #expect(isError(await send(host)) && backend.sends.isEmpty)
     #expect(published.last == .some(nil), "the bar loses the prompt")
 
     let route = twoSessions()
     let running = await prepared(route)
-    await shownAndRead(running)
+    await show(running)
     route.holdSend = true
     let sending = Task { await send(running) }
     #expect(await eventually { route.sendPending })
@@ -408,7 +422,7 @@ struct VoiceAgentSessionsHostPromptTests {
     let announce = RealtimeToolTurn(response: "r1", utterances: 1)
     #expect(await call(host, .checkOpenRequests, turn: announce).contains("would ask 2 sessions"))
     host.answer(.playedWhole)
-    await shownAndRead(host, response: "r2")
+    await show(host, response: "r2")
     let word = RealtimeToolTurn(response: "r3", utterances: 2)
     #expect(await call(host, .checkOpenRequests, turn: word).contains("would ask 2 sessions"), "announced again")
     #expect(backend.questions.isEmpty)
@@ -426,7 +440,7 @@ struct VoiceAgentSessionsHostPromptTests {
     backend.catalog = .sessions([catalogRow("id-a"), catalogRow("id-b")])
     backend.sendOutcomes = [.timedOut]
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     backend.holdSend = true
     let sending = Task { await send(host) }
     #expect(await eventually { backend.sendPending })
@@ -449,7 +463,7 @@ struct VoiceAgentSessionsHostPromptTests {
   func joinedSendReturnsTheOutcome() async throws {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     backend.holdSend = true
     let first = Task { await send(host) }
     #expect(await eventually { backend.sendPending })
@@ -463,7 +477,7 @@ struct VoiceAgentSessionsHostPromptTests {
     let id = try #require(backend.sends.first?.id)
     host.answer(.playedWhole)
     #expect(host.prompts.sent == nil, "the joined call gave the model the outcome")
-    await shownAndRead(host, response: "r4")
+    await show(host, response: "r4")
     #expect(host.prompts.prompt?.clientMessageId != id, "the model heard the outcome: a new prompt is a new message")
     #expect(backend.requests == 1)
   }
@@ -472,7 +486,7 @@ struct VoiceAgentSessionsHostPromptTests {
   func cutBeforeTheRequest() async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     backend.holdCatalog = true
     let sending = Task { await send(host) }
     #expect(await eventually { backend.catalogPending })
@@ -481,7 +495,7 @@ struct VoiceAgentSessionsHostPromptTests {
     backend.releaseCatalog()
     #expect(error(await sending.value) == VoiceAgentPromptText.spokenOverSend)
     #expect(backend.sends.isEmpty && backend.requests == 0)
-    #expect(host.prompts.prompt?.read == true && host.prompts.prompt?.attempt == nil && host.prompts.sent == nil)
+    #expect(host.prompts.prompt != nil && host.prompts.prompt?.attempt == nil && host.prompts.sent == nil)
     #expect(field(await send(host, response: "r3", utterances: 3), "result") == VoiceAgentPromptText.sent)
     #expect(backend.requests == 1)
   }
@@ -491,7 +505,7 @@ struct VoiceAgentSessionsHostPromptTests {
     let backend = twoSessions()
     backend.sendOutcomes = [.timedOut]
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     _ = await send(host)
     host.answer(.cut)
     backend.holdCatalog = true
@@ -514,12 +528,12 @@ struct VoiceAgentSessionsHostPromptTests {
     // Catches a short no the app took for noise: the model never hears it, so the lock must hold the send.
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     host.soundOverAnswer(utterances: 2)
     #expect(error(await send(host)) == VoiceAgentPromptText.soundAfterWord)
     #expect(error(await send(host, response: "r3")) == VoiceAgentPromptText.soundAfterWord, "the same word again")
     #expect(backend.requests == 0)
-    #expect(host.prompts.prompt?.read == true && host.prompts.prompt?.attempt == nil)
+    #expect(host.prompts.prompt != nil && host.prompts.prompt?.attempt == nil)
     #expect(field(await send(host, response: "r4", utterances: 3), "result") == VoiceAgentPromptText.sent)
     #expect(backend.requests == 1)
   }
@@ -528,7 +542,7 @@ struct VoiceAgentSessionsHostPromptTests {
   func soundDuringTheCatalogRead() async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     // A sound before the confirming word changes nothing.
     host.soundOverAnswer(utterances: 1)
     backend.holdCatalog = true
@@ -539,14 +553,14 @@ struct VoiceAgentSessionsHostPromptTests {
     backend.releaseCatalog()
     #expect(error(await sending.value) == VoiceAgentPromptText.soundAfterWord)
     #expect(backend.requests == 0)
-    #expect(host.prompts.prompt?.read == true && host.prompts.prompt?.attempt == nil)
+    #expect(host.prompts.prompt != nil && host.prompts.prompt?.attempt == nil)
   }
 
   @Test("the kept outcome: of two calls that returned it, the later one counts, whichever comes back first")
   func keptOutcomeCountsTheLatestCall() async {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     _ = await send(host)
     // Two calls joined the send after the first and the second cut; the later one came back first.
     host.prompts.reported(since: 2)
@@ -559,12 +573,12 @@ struct VoiceAgentSessionsHostPromptTests {
   func keptOutcome() async throws {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     _ = await send(host)
     let id = try #require(backend.sends.first?.id)
     host.answer(.cut)
     host.answer(.playedWhole)
-    let again = await shownAndRead(host, response: "r3")
+    let again = await show(host, response: "r3")
     #expect(field(again, "result")?.hasSuffix(VoiceAgentPromptText.sameAsLastSend(.sent)) == true)
     #expect(host.prompts.prompt?.clientMessageId == id)
     host.answer(.playedWhole)
@@ -572,7 +586,7 @@ struct VoiceAgentSessionsHostPromptTests {
     _ = await send(host, response: "r4", utterances: 3)
     #expect(backend.sends.count == 2 && backend.sends[1].id == id && backend.requests == 1)
     host.answer(.playedWhole)
-    await shownAndRead(host, response: "r5")
+    await show(host, response: "r5")
     #expect(host.prompts.prompt?.clientMessageId != id, "the model heard the outcome: a new prompt is a new message")
   }
 
@@ -580,12 +594,13 @@ struct VoiceAgentSessionsHostPromptTests {
   func keptOutcomeOtherContent() async throws {
     let backend = twoSessions()
     let host = await prepared(backend)
-    await shownAndRead(host)
+    await show(host)
     _ = await send(host)
     let id = try #require(backend.sends.first?.id)
     host.answer(.cut)
-    let other = await shownAndRead(host, "s2", promptB, response: "r3")
-    #expect(field(other, "result") == VoiceAgentPromptText.shown + " " + VoiceAgentPromptText.lastSend("Sent."))
+    let other = await show(host, "s2", promptB, response: "r3")
+    let shown = VoiceAgentPromptText.shown(project: "orbit", name: "Birch")
+    #expect(field(other, "result") == shown + " " + VoiceAgentPromptText.lastSend("Sent."))
     #expect(host.prompts.prompt?.clientMessageId != id)
     _ = await send(host, response: "r4", utterances: 3)
     #expect(backend.requests == 2 && backend.sends.map(\.text) == [promptA, promptB])
@@ -596,12 +611,12 @@ struct VoiceAgentSessionsHostPromptTests {
     let backend = twoSessions()
     let host = await prepared(backend)
     _ = await show(host, "s9")
-    await shownAndRead(host)
+    await show(host)
     _ = await send(host, after: false)
     _ = await send(host)
     let lines = backend.traces
     for line in [
-      "voice-agent: prompt refused (unknown-handle)", "voice-agent: prompt shown", "voice-agent: prompt read whole",
+      "voice-agent: prompt refused (unknown-handle)", "voice-agent: prompt shown",
       "voice-agent: send refused (not-confirmed)", "voice-agent: send ended (sent)",
     ] {
       #expect(lines.contains(line), "\(lines)")

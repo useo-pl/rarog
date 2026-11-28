@@ -17,6 +17,7 @@ import { BUNDLE_ID_RE } from '@rarog/shared/rest';
 import { dataDirConflictMessage, resolveDataDir } from '@rarog/shared/data-dir';
 import {
   AGENT_FILES_ENV,
+  AGY_STATUS_ENV,
   APNS_ENV_NAMES,
   APNS_KEY_ID_ENV,
   APNS_KEY_PATH_ENV,
@@ -38,6 +39,7 @@ import {
   DEMO_LANG_ENV,
   DEMO_REVIEW_CODE_ENV,
   DIALOG_LAYER2_ENV,
+  DIALOG_LIVE_ENV,
   FOLDER_GATE_ENV,
   GIT_ENV_PASSTHROUGH,
   GIT_ENV_PREFIX,
@@ -98,8 +100,8 @@ import {
 } from './config/demo.ts';
 import type { DemoReviewConfig } from './config/demo.ts';
 import {
-  COMPANION_MODEL_DEFAULT, COMPANION_MODEL_PATTERN, parseAgentFiles, parseCliWaiting, parseCodexStatusEnabled,
-  parseCompanionEnabled, parseCompanionModel, parseCompanionSessionsEnabled, parseConsentRestartGrace,
+  COMPANION_MODEL_DEFAULT, COMPANION_MODEL_PATTERN, parseAgentFiles, parseAgyStatusEnabled, parseCliWaiting,
+  parseCodexStatusEnabled, parseCompanionEnabled, parseCompanionModel, parseCompanionSessionsEnabled, parseConsentRestartGrace,
   parseGitFileDetails, parseInboxEnabled, parseNotesEnabled,
   parsePrStatusEnabled, parsePromptBlock, parseQueueEcho, parseRefusalDumps, parseSseGzip,
 } from './config/flags.ts';
@@ -139,8 +141,8 @@ export {
   MAX_BODY_BYTES, RAROG_HOST, RAROG_TERM_PANE_TOKEN, TERM_START_RETRY_MS, TERM_TOKEN_REFRESH_MS,
   VOICE_TOKEN_HOURLY_CAP, VOICE_TOKEN_MIN_INTERVAL_MS, assertLoopbackHost, defaultHerdrSocket, demoOrigins,
   expandTilde, isInsideAnyRoot,
-  isInsideAnyRootReal, parseAgentFiles, parseCliWaiting, parseCodexStatusEnabled, parseCompanionEnabled,
-  parseGitFileDetails, parseHerdrBin,
+  isInsideAnyRootReal, parseAgentFiles, parseAgyStatusEnabled, parseCliWaiting, parseCodexStatusEnabled,
+  parseCompanionEnabled, parseGitFileDetails, parseHerdrBin,
   parseHerdrLaunch, parseHerdrRoots, parseHerdrSeenFocus, parseHerdrSend, parseHerdrSocket, parseHerdrTabLabels,
   parseMinClientBuild, parseNotesEnabled, parseProjectRoots, parsePromptBlock, parsePushE2e, parsePushEnabled,
   parsePushRelay, parseQueueEcho, parseRefusalDumps, parseSseGzip, parseTermEnabled, parseTermIdleDays, parseTermMax,
@@ -323,6 +325,12 @@ export interface RarogConfig {
    */
   readonly codexStatusEnabled: boolean;
   /**
+   * Antigravity CLI (`agy`) panes enter Rarog as state-only entries (`RAROG_AGY_STATUS` ≠ `0`, on by default), the
+   * twin of {@link codexStatusEnabled}: a feature flag, not a killswitch (see {@link AGY_STATUS_ENV}). `false` = the
+   * herdr input filter drops `agent === 'agy'`. Not in `GET /api/version` for the same reason as the Codex flag.
+   */
+  readonly agyStatusEnabled: boolean;
+  /**
    * Wykrycie dialogu z rejestru sesji CLI (`RAROG_CLI_WAITING` ≠ `0`, domyślnie
    * włączone).
    *
@@ -422,6 +430,11 @@ export interface RarogConfig {
    * warstwy 2, także w dzienniku. W demo bez skutku: mock nie ma drivera herdr.
    */
   readonly dialogLayer2: boolean;
+  /**
+   * Level of the live dialog card (`RAROG_DIALOG_LIVE`, default `1`; `docs/dialogs.md`, "Live dialog card"). Read once
+   * at start and passed to the driver (`HerdrDriverDeps.dialogLive`). No effect in demo: the mock has no herdr driver.
+   */
+  readonly dialogLive: 0 | 1 | 2;
   /**
    * The folder gate (`RAROG_FOLDER_GATE`, on by default on macOS; `docs/macos-folders.md`): disk calls of the work
    * area in a guarded folder of home run in a helper process (`bootstrap/folder-gate.ts`). Always `false` in demo.
@@ -1075,6 +1088,15 @@ export function parseDialogLayer2(raw: string | undefined): boolean {
   throw new ConfigError(`${DIALOG_LAYER2_ENV} takes 1 or 0 (got: ${value}).`);
 }
 
+/** The live dialog card level: missing, empty or `0` = off, `1` or `2`; any other value stops the start. */
+export function parseDialogLive(raw: string | undefined): 0 | 1 | 2 {
+  const value = raw?.trim() ?? '';
+  if (value === '0') return 0;
+  if (value === '' || value === '1') return 1;
+  if (value === '2') return 2;
+  throw new ConfigError(`${DIALOG_LIVE_ENV} takes 0, 1 or 2 (got: ${value}).`);
+}
+
 /**
  * The folder gate flag: missing or empty = the platform decides (on on macOS, where the consent windows are), `1` = on,
  * `0` = off; any other value stops the start, so a typo never leaves the server in another mode than the owner meant.
@@ -1248,6 +1270,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: InstallMo
      * przypadkowe.
      */
     codexStatusEnabled: !demo && parseCodexStatusEnabled(readEnv(env, CODEX_STATUS_ENV)),
+    // Off in demo for the same reason as the Codex row: the entry comes only from a live herdr `agent.list`.
+    agyStatusEnabled: !demo && parseAgyStatusEnabled(readEnv(env, AGY_STATUS_ENV)),
     /*
      * Rejestr CLI wyłączony w demo BEZWARUNKOWO: tryb pokazowy nie czyta rejestru procesów Maca
      * (czytnika wydań w demo nie ma wcale), a jego sesje są fikcyjne.
@@ -1275,6 +1299,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: InstallMo
     consentRestartGraceMs: parseConsentRestartGrace(readEnv(env, CONSENT_RESTART_GRACE_ENV)),
     // W demo bez skutku (mock nie ma drivera herdr), ale zła wartość zatrzymuje start tak samo.
     dialogLayer2: parseDialogLayer2(readEnv(env, DIALOG_LAYER2_ENV)),
+    dialogLive: parseDialogLive(readEnv(env, DIALOG_LIVE_ENV)),
     // Off in demo unconditionally: the demo reads nothing of the host's folders; a wrong value stops the start there.
     folderGate: parseFolderGate(readEnv(env, FOLDER_GATE_ENV), process.platform) && !demo,
     sseGzip: parseSseGzip(readEnv(env, SSE_GZIP_ENV)),

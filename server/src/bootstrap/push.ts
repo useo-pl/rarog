@@ -11,6 +11,8 @@ import type { ApnsChannel } from '../notify/apns-channel.ts';
 import { createFanoutSink } from '../notify/fanout.ts';
 import { Notifier, sessionLook } from '../notify/index.ts';
 import { Presence } from '../notify/presence.ts';
+import { createReadyToMergeAlert, readyToMergeFactsOf } from '../notify/ready-to-merge.ts';
+import type { ReadyToMergeAlert } from '../notify/ready-to-merge.ts';
 import { createStalledWaitAlert } from '../notify/stalled-wait.ts';
 import type { StalledWaitAlert } from '../notify/stalled-wait.ts';
 import type { Logger } from '../router.ts';
@@ -39,8 +41,27 @@ export interface Push {
   readonly notifier: Notifier | null;
   /** The stalled wait alarm for the manager; exists only with the APNs channel. */
   readonly stalledWait: StalledWaitListener | undefined;
-  /** Closes the stalled wait alarm, then the APNs channel, so no retry fires after the sender closed. */
+  /** The ready-to-merge push of coordinator threads; exists only with the APNs channel. */
+  readonly readyToMerge: ReadyToMergeAlert | undefined;
+  /** Closes the alarms, then the APNs channel, so no retry fires after the sender closed. */
   close(): Promise<void>;
+}
+
+/**
+ * The ready-to-merge push behind the manager's stream: every `session-changed` of a thread hands in its facts with
+ * the `checked` commit of its thread file; another conversation in the session drops its memory.
+ */
+export function wireReadyToMerge(
+  alert: Pick<ReadyToMergeAlert, 'update' | 'forget'>, manager: Pick<ManagerApi, 'onEvent' | 'onConversationChange'>,
+  checkedOf: (sessionId: string) => string | undefined,
+): void {
+  manager.onEvent((scope, _seq, event) => {
+    if (scope !== 'global' || event.type !== 'session-changed') return;
+    const facts = readyToMergeFactsOf(event.session, checkedOf(event.session.id));
+    if (facts === undefined) alert.forget(event.session.id);
+    else alert.update(facts);
+  });
+  manager.onConversationChange((sessionId) => { alert.forget(sessionId); });
 }
 
 /**
@@ -125,6 +146,10 @@ export function createPush(config: RarogConfig, deps: PushDeps): Push {
   const alert = apns === undefined ? undefined : createStalledWaitAlert({
     send: (content) => apns.sink.send(content), presence, badge, log: (line) => { log.info(line); },
   });
+  // The ready-to-merge push too: a thread turning ready is no state transition of its session.
+  const readyToMerge = apns === undefined ? undefined : createReadyToMergeAlert({
+    send: (content) => apns.sink.send(content), presence, badge, log: (line) => { log.info(line); },
+  });
   if (notifier !== null && apns !== undefined) {
     // Powrót do Raroga kasuje czekające banery i dźwięki kafla, które jeszcze nie wyszły.
     const liveActivity = apns.liveActivity;
@@ -148,9 +173,11 @@ export function createPush(config: RarogConfig, deps: PushDeps): Push {
   return {
     presence, apns, notifier,
     stalledWait: alert === undefined ? undefined : stalledWaitListener(alert),
+    readyToMerge,
     close: () => {
-      // The alarm only stops its timers (nothing to wait for), so the channel starts closing at once, as before.
+      // The alarms only stop their timers (nothing to wait for), so the channel starts closing at once, as before.
       void alert?.close();
+      void readyToMerge?.close();
       return apns?.close() ?? Promise.resolve();
     },
   };

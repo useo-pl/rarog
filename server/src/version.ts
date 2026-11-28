@@ -59,9 +59,13 @@ export const RAROG_VERSION: string = readPackageVersion();
  *   `GET /api/sessions/:id/companion/turns` and the field `companionSessions` in `GET /api/version`. A capability of
  *   the code, not of the configuration: whether the mode works (`RAROG_COMPANION_SESSIONS` next to a working voice
  *   agent) says `companionSessions`.
+ * - `coordination` — the server knows the project coordinator (`docs/coordinator.md`): a Launch body with
+ *   `coordinator: true` starts one, the summaries carry `projectRoot` and `coordination`, and
+ *   `GET /api/sessions/:id/branch-diff/files` and `…/branch-diff/file?path=` answer. A capability of the code.
  */
 export const SERVER_CAPABILITIES: readonly string[] = [
   'device-auth', 'pair', 'pair-from-device', 'push-relay', 'push-e2e-v2', 'companion', 'companion-sessions',
+  'coordination',
 ];
 
 /**

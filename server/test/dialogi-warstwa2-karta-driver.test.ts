@@ -122,7 +122,7 @@ describe('layer 2 card in the driver: no decision path sends a key without the p
 
   it('deny addressed by the session (the route of POST /api/sessions/:id/permission): refused, no key', async () => {
     const fx = await blockedOnPicker(true);
-    // The manager passes the session id as `reqId` (`#decideHerdrDialog`).
+    // The manager passes the session id as `reqId` (`decideHerdrDialog`).
     expect(await fx.driver.respondPermission('session-test', 'deny')).toEqual(SCREEN_CHANGED);
     await quiet();
     noKeyNoText(fx);

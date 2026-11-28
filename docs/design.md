@@ -20,8 +20,8 @@ so the dark theme is the primary mode. The main screen has one job: answer "is a
 session states. Buttons have no accent color of their own: contrast and outline set them apart. Only the default
 action has the accent: the amber Send in the message field (only while there is something to send) and Resume on the
 state card. So amber next to a session (the dot, the tab mark, the decision card, the Scroll to Decision button) means
-"someone is waiting for you", with one warning: a session whose subagent has waited long on its own command (the
-`timer` mark, "Tab bar in the session header"). Outside a session amber carries only warnings: `auto` mode (the
+"someone is waiting for you". Outside a session amber carries only warnings: the hourglass of a subagent that has
+waited long on its own command (the stage line of a session row and the Background section), `auto` mode (the
 mode pill, the new session form), the warning threshold of usage, a modified file in the git line, and the dot of the
 dictation status row while recording connects or finishes (while it records, the dot is `--err`). Your own message
 bubble follows the rule too: it sits on a tinted grey, not a color ("Colors").
@@ -42,8 +42,10 @@ surface (`PaletteContrastTests`).
 **Second exception: the question stripe in the transcript.** An agent's question to you (a paragraph that starts with
 a bold `Do Ciebie:` or `To you:`, to the end of the text block) stands behind a `--wait` stripe. In the transcript
 that amber means "a question to you", on answered questions too: the app does not track answers, and questions are
-not always answered at once. The exception covers this one transcript ornament: the session list, the tab and push
-notifications have no "asks" state. The look of the stripe: "Turns in the transcript".
+not always answered at once. The exception covers this transcript ornament and one list marker: a session list row
+whose agent's question waits for you (no message from you since, `SessionSummary.ownerTurn`) opens its status line
+with "your turn" in the same amber (see "Layout"). The tab and push notifications have no "asks" state. The look of the
+stripe: "Turns in the transcript".
 
 ## Tokens
 
@@ -56,7 +58,7 @@ Dark is the primary mode; light follows the system setting. The table copies `Pa
 | --- | --- | --- | --- |
 | `--bg` | `#0A0A0A` | `#F2F2F7` | screen background (neutral black, not `#000`) |
 | `--sidebar` | `#111111` | `#EDEDF2` | iPad sides: the list beside a session, the inspector |
-| `--surface` | `#171717` | `#FFFFFF` | cards, popovers, the session switcher window |
+| `--surface` | `#171717` | `#FFFFFF` | cards, popovers, the session search window |
 | `--surface-2` | `#1C1C1C` | `#F7F7FA` | raised: pills, selection plates |
 | `--stacked-plate` | `#1C1C1C` | `#FFFFFF` | the stacked list's plate (last opened row, row under a finger) |
 | `--input` | `#141414` | `#FFFFFF` | command block and screen excerpt on a card |
@@ -83,7 +85,7 @@ Dark is the primary mode; light follows the system setting. The table copies `Pa
 | `--ahead` | `#C084FC` | `#6D28D9` | commits to push (`↑3`) |
 | `--behind` | `#22D3EE` | `#0E7490` | commits to pull (`↓1`) |
 | `--user-plate` | `#262227` | `#E5E1E8` | your message bubble |
-| `--note-ink` | `#DDB988` | `#6E4914` | the glyph of a project note with content (= inline code ink) |
+| `--note-ink` | `#DDB988` | `#6E4914` | project note glyph with content, scheduled-task clock (= inline code ink) |
 
 A background in a state tone (an error pill, diff lines, the plate under an indicator) is the state token at an
 opacity, not a separate color. `--run-smoked` is the exception: `--run` at 62 % (dark) and 75 % (light) over `--bg`,
@@ -129,12 +131,16 @@ rest. The quote bar above the transcript wears the same plate.
   transcript), touch targets are ≥ 44 pt (exceptions: "Shape, surfaces and density"), safe-area insets apply.
 - An agent row has NO state rail on its left edge: the dot and the word in the state line carry state
   (`waiting for permission · 4m`: the clock follows the state word without a second "waiting", in every language).
+  When an agent's question waits for you, the state line opens with a "your turn" marker in `--wait`, semibold, in
+  the line's face (`your turn · idle · 25m`), also on a dimmed idle row, whose rest keeps the idle ink. VoiceOver hears
+  it before the state word. A row without contact with its source has no marker, and neither have the session search,
+  the Inbox, the tabs and the session detail (`SessionRowModel.ownerTurn`, `statusLine`).
   The branch with `↑`/`↓` sits in the project header.
 - List order: pinned projects first, then the rest; in both parts projects by name, alphabetically in the app language
   with numbers in natural order ("app2" before "app10"), then by path; under a project, agents from the oldest. Pins
   are kept per device. Activity and an agent's state NEVER move a project or a row: the agent dot colors answer "is
-  anyone waiting?", and a folded project keeps showing the agents that wait. The session switcher (a tap on the
-  current tab) lists the tabs of the current project in the order of the tab bar.
+  anyone waiting?", and a folded project keeps showing the agents that wait. The order by attention belongs to the
+  session search (Cmd+S, the magnifier): with an empty field it puts first the tabs that need the owner.
 
 ## Signature
 
@@ -252,6 +258,13 @@ gesture (touch, pointer click, VoiceOver action).
   What the terminal shows block under the refusal reason, with a lower cap of 8 lines. It starts at the BOTTOM
   (`ScreenBlockView`, `⌃ showing N of M lines—scroll up`), because a dialog sits at the bottom of the pane: a card
   that cannot offer a decision must at least show what the decision is about.
+- **With the server's live dialog field, a card without buttons becomes the terminal.** The live dialog card stands in
+  its place: the header "screen dialog · live", the dialog region as monospaced text that scrolls under the finger,
+  "Enter sends: <option>" with "· saves permanently" in amber for a lasting option, and the keys Esc ↑ ↓ Enter as
+  44 pt capsules. Enter is the only filled key, in amber, and it is gesture-only; it is greyed without fill whenever
+  the server does not take it, also between a key and its answer. A dialog cut at the top says so in one line, with
+  "Show" for the full operation from the transcript, marked as possibly different from the dialog. A refusal before
+  any key stands on a red-tinted plate where the first sentence was. A card with buttons never turns into it.
 
 **Question text**
 
@@ -490,10 +503,9 @@ A tab is its text and a state mark before the label; the current tab adds a plat
   and waiting on a background task take the full state color. On the smoked green tile the digit is dark in both modes
   (`onRunSmoked` `#0A0A0A`), because white keeps only 3.5:1 there; with "Differentiate Without Color" that tab has an
   hourglass mark, opaque also on a sibling tab (other marks sit at 70 % there, `TabTokens.markAlpha`), and its
-  VoiceOver sentence adds "waiting on a background task" after the status word. A session whose subagent has waited
-  long on its own command (`backgroundWaitLong`) takes the waiting color with a `timer` mark, opaque on a sibling too
-  (the waiting color at 70 % keeps only about 2.9:1 in light mode), and its sentence adds "waiting a long time on a
-  background task" (`subagent-long-wait.md`, "Session row"). The mark is ALWAYS there and the tab
+  VoiceOver sentence adds "waiting on a background task" after the status word. A long wait of a subagent on its own
+  command does not change the tab: it warns on the hourglass of the session row's stage line
+  (`subagent-long-wait.md`, "Session row"). The mark is ALWAYS there and the tab
   width does not depend on state (`HeaderChromeTests`), so a sibling's state change does not shift the bar; only
   being the current tab adds width (the "×", below). The tile
   is opaque, so its digit keeps 4.5:1 on the current plate too (`PaletteContrastTests`).
@@ -520,7 +532,7 @@ A tab is its text and a state mark before the label; the current tab adds a plat
   also one with an agent inside it and New Terminal while it opens. After the label stands a divider, the one of the
   N new messages pill: 1 pt in `--border`, half the plate's height, 6 pt after the label. Then the "×": a quiet
   `xmark` in `--muted-2` (`--text` under the pointer) in a target of its own, 28 pt wide and as tall as the tab
-  ("Shape, surfaces and density"), outside the tab's button. A tap on the label still opens the session switcher;
+  ("Shape, surfaces and density"), outside the tab's button. A tap on the label opens the session search of the project;
   VoiceOver hears the "×" as its own element named by its effect (Close Pane in herdr, for a finished session Remove
   from List, on a terminal Close Terminal), and the tab's sentence goes without it. The plate spans the label, the
   divider and the "×". Siblings, the invite and + have neither. The header's top right corner has no "×", with one
@@ -554,7 +566,8 @@ A tab is its text and a state mark before the label; the current tab adds a plat
 - **Closing takes two presses.** The first press, by the "×", ⌘X or the state card's close button, arms for 5 s: the
   "×" turns `--err` on an `--err` wash in the same width, and a card under the bar, on the notice's surface, says
   what the next press does ("Press again to close the pane.", for a finished session "Press again to remove the
-  session from the list.", on a terminal "Close terminal: press again to end the shell on the Mac", or on the VPS).
+  session from the list.", for a live coordinator "Press again to close the coordinator. The sessions it started keep
+  running.", on a terminal "Close terminal: press again to end the shell on the Mac", or on the VPS).
   VoiceOver hears that sentence once, when the close arms, also while an error notice shows instead of the card. The
   card follows the arming: it goes after 5 s, on a tap on another tab, when the message field takes or gives up
   focus, on a screen change, when the app leaves the foreground, and on the confirmation. It takes down only itself,
@@ -576,16 +589,17 @@ card keeps its height while the line goes out and comes back in a turn, and an i
 The card grows and shrinks upwards (its bottom, the field and the buttons stay) over 0.2 s, without motion under
 Reduce Motion (`ActivityBand`). Its last line is the message line (a failed send, an interrupt refusal), which wraps and
 shows only with a sentence. The text field grows with its content up to 8 lines; under it a row of controls: the
-paper clip, the model pill, the permission mode pill, the voice agent's waveform (when the feature is on), the
-keyboard dismiss on iPhone, and on the right the microphone and **a round ↑ button** (accessibility name Send). The
-microphone is a plate as big as Send (40 pt, `--mic-plate`) with a `--text` icon, 16 pt before Send:
-dictation is the main way in, so it outranks the outlined controls without taking the accent. The waveform stands in
-the left group, so the two voice controls are not side by side. While recording, or with a voice conversation muted,
+paper clip, the model pill, the permission mode pill, the keyboard dismiss on iPhone, and on the right the voice
+agent's waveform (when the feature is on), the microphone and **a round ↑ button** (accessibility name Send). The three
+stand side by side, all 40 pt, on one centre line and 16 pt apart; the waveform coming or going moves neither the
+microphone nor Send. The waveform is a ring like the paper clip; the microphone is a plate (`--mic-plate`) with a
+`--text` icon: dictation is the main way in, so it outranks the outlined controls without taking the accent. While
+recording, or with a voice conversation muted,
 the plate turns `--mic-plate-live` and its outline and icon `--err`. Send is filled with the accent when there is something to send
 (text other than whitespace, an attachment, dictation in progress), otherwise outlined like the paper clip and still
 enabled (a tap focuses the field).
-A Codex session has no pills: it has no model or mode to change. Code: `Session/ComposerView.swift`,
-`Session/ComposerActionBar.swift` (`RingButton`, `SendButton`).
+A state-only session (Codex, Antigravity CLI) has no pills: it has no model or mode to change. Code:
+`Session/ComposerView.swift`, `Session/ComposerActionBar.swift` (`RingButton`, `SendButton`).
 
 The transcript runs to the bottom edge of the screen and the foot floats over it: the field card, or with the field
 hidden the activity row's narrow card above the dock, the state card or nothing. Around the cards the transcript shows
@@ -703,7 +717,7 @@ Transparency, solid `--surface`), and for the floating cards of the session foot
 activity row card and the "1 of N" header of the decision dock ("Composer"). The list footer bar is a system blur without a
 rim ("Native app list: footer bar").
 Opacity and blur go together: without blur the transcript letters would pass sharply through the text. Everything else
-is solid: popovers, the session switcher and the command suggestions are `--surface` (see the popover type), windows
+is solid: popovers, the session search and the command suggestions are `--surface` (see the popover type), windows
 are `--bg`, and the controls inside a glass card keep their own fills.
 
 The floating cards share one material, which comes from a contrast measurement, not from the system default: in
@@ -791,24 +805,27 @@ lualine) the band takes the row's most common background, so lualine's rounded c
 denies the card below.
 
 **The New Session window** (`Views/NewSession/NewSessionSheet.swift`) has three sections and a footer: Project (the
-name, the shortened path, Change, and below them one scrolling row of recent project pills ending in More…), Start
-(the mode as a system segmented control, model and effort menus, one sentence about the mode, and an ultracode toggle
-only for a model that has it), and Conversations (one-line rows in two groups, Open above Resumable, with the status
-as muted text: resume a closed one, go to an open one, or Fork). Change and More… open the directory browser in place
-of the project row: an Up button followed by the clickable path, a filter field, and compact 44 pt rows with
-`current`, `git` and `history` marks, where a tap anywhere on a row opens that directory (the trailing chevron is
-only a sign). Up goes to the parent directory and is disabled on the roots level. When the server creates directories
-in the listed one, a New Directory button (a folder glyph) ends the path row; it opens a name field in place, with
-Cancel and Create beside it (Enter sends too), and the server's sentence under it after a refusal. A created
-directory opens at once, and Choose takes it without the warning; when the name is taken, the list reloads under the
-sentence. While the browser is open, the
-footer holds a hint, Cancel and Choose <name> for the directory on screen in place of the summary and Launch (one
-line when they fit, otherwise the buttons one under the other with the name wrapping; no Choose on the roots level),
-and the warning before a choice stands there too; Start folds to the settings sentence and Conversations wait for
-the choice. Section headers are system headers in `--muted`, as in Settings. Amber in this window marks auto mode and
-the warning before choosing a directory that is neither a repository nor has sessions (Choose Anyway is the one amber
-button). Forms (New Session, Recent Sessions) share one scaffold (the `.form` size, the system background and bar,
-close on the left); while Launch, Resume or Fork runs, the form cannot be closed and its content is disabled.
+name, the shortened path, Change, and below them one scrolling row of recent project pills ending in More…), Start (the
+mode as a system segmented control, model and effort menus, one sentence about the mode, an ultracode toggle only for a
+model that has it, and a Coordinator toggle for a project without a live coordinator on a server with the coordinator;
+each toggle starts off at every opening and shows its sentence only while on, and the footer summary says "Coordinator"
+after the directory), and Conversations (one-line rows in two groups, Open above Resumable, with the status as muted
+text: resume a closed one, go to an open one, or Fork). A project with a live coordinator has no Coordinator toggle; the
+Project section ends with a muted line instead: the session works directly on main, work on its own branch goes through
+the coordinator, and closing the coordinator's tab turns it off. Change and More… open the directory browser in place of
+the project row: an Up button followed by the clickable path, a filter field, and compact 44 pt rows with `current`,
+`git` and `history` marks, where a tap anywhere on a row opens that directory (the trailing chevron is only a sign). Up
+goes to the parent directory and is disabled on the roots level. When the server creates directories in the listed one,
+a New Directory button (a folder glyph) ends the path row; it opens a name field in place, with Cancel and Create beside
+it (Enter sends too), and the server's sentence under it after a refusal. A created directory opens at once, and Choose
+takes it without the warning; when the name is taken, the list reloads under the sentence. While the browser is open,
+the footer holds a hint, Cancel and Choose <name> for the directory on screen in place of the summary and Launch (one
+line when they fit, otherwise the buttons one under the other with the name wrapping; no Choose on the roots level), and
+the warning before a choice stands there too; Start folds to the settings sentence and Conversations wait for the
+choice. Section headers are system headers in `--muted`, as in Settings. Amber in this window marks auto mode and the
+warning before choosing a directory that is neither a repository nor has sessions (Choose Anyway is the one amber
+button). Forms (New Session, Recent Sessions) share one scaffold (the `.form` size, the system background and bar, close
+on the left); while Launch, Resume or Fork runs, the form cannot be closed and its content is disabled.
 
 **Buttons in presentation content** use the app styles, not the system `.bordered`: at most one main action (Launch,
 Allow), filled with text ink, which loses its fill when disabled, because a grey fill would look like an active
@@ -860,6 +877,10 @@ the list).
   keeps the last known state on screen, with a sentence and a retry.
 - Opening from a file expands that file and scrolls to it once. A refresh neither scrolls back nor blanks the window:
   the header of the file being read stays in place.
+- **The branch window** of a coordinator thread (Show Changes of its ready card) is the same window on the branch
+  routes. Above the files, scrolling with them, stand one footnote line about the base ("against main, after
+  rebase") and the branch commits under a COMMITS eyebrow, newest first, each as a mono short hash in `--muted-2` and
+  its subject; a branch without changes keeps that part above "No changes".
 - VoiceOver reads a header as "src/notes.ts, modified, 2 lines added, 2 lines deleted", expanded or collapsed; it is a
   heading and a button.
 
@@ -953,7 +974,7 @@ rows in `Views/Header/BackgroundTasksSection.swift`.
   `code 1 · 2h ago · 12:31`, or `3d ago · Oct 9` after a day, recounted every 30 s.
 - SCHEDULED TASKS (`docs/scheduled-tasks.md`): the crons the session's Claude Code has armed, in server order,
   shown only while at least one row is visible. A row uses the RECENTLY FINISHED grammar without an action: a
-  `--muted-2` glyph (`clock` for a task that runs once, `repeat` for a recurring one), the prompt in `--text-2` cut
+  `--note-ink` glyph (`clock` for a task that runs once, `repeat` for a recurring one), the prompt in `--text-2` cut
   at two lines, and a `--muted-2` line that branches on `recurring` first. A one-shot task says `once · Nov 19,
   10:13 PM` from its next run, or from the cron fields without one, whatever the pattern. A recurring task says its
   schedule in words (`every 5 min`, `hourly at :05`, `daily 9:05 AM`, `weekdays 9:05 AM`, any other pattern as
@@ -1071,15 +1092,16 @@ Readability rules for the transcript and the list. They live on the client; the 
 - **The agent list has no state floors** (no "waiting for you" / "working" headers); sessions stand in the project
   tree. A working row has a quiet stage line and a thin `--run` workflow bar, one segment per plan phase, growing in
   steps without animation, because the step is the truth. A state change gets no flash and no vertical motion.
-- **The engine label marks a Codex row before the tap**: a Codex row differs in everything the phone cannot do (no
-  transcript, no send), so its state line ends with a quiet `codex` tag. It is a TAG, not a state: only the dot may
-  have color. The accessibility name says "Codex" INSTEAD OF "out of scope", which would point to
-  `RAROG_HERDR_ROOTS`, a setting unrelated to this row.
+- **The engine label marks a state-only row before the tap**: a Codex or Antigravity CLI row differs in everything
+  the phone cannot do (no transcript, no send), so its state line ends with a quiet engine tag, `codex` or `agy`. It
+  is a TAG, not a state: only the dot may have color. The accessibility name says the product name ("Codex",
+  "Antigravity CLI") INSTEAD OF "out of scope", which would point to `RAROG_HERDR_ROOTS`, a setting unrelated to this
+  row. One map gives the tag and the name to the list, the session search and VoiceOver (`UICopy.engineLabel`).
 - **An agent in a Rarog terminal leads to the TERMINAL, not to a screen of its own**, because a screen with one
   sentence and a button to the terminal would be a stopover. Its row and notification open the terminal, with the row
   selection lit on that route, and it gets no tab of its own: its tab is the terminal tab. The sentence "Codex runs in
-  a herdr pane, so Rarog sees only its state. Read and answer in herdr." stays for a pane from a MANUAL herdr tab,
-  where there is nowhere to go.
+  a herdr pane, so Rarog sees only its state. Read and answer in herdr." (for Antigravity CLI the same sentence with
+  its name) stays for a pane from a MANUAL herdr tab, where there is nowhere to go.
 - **A session title wraps to 2 lines**, because a cut would take the end of the phrase. **Duplicate sessions get an
   `#n` suffix** by the project + name pair, numbered from the oldest. **The project path shows in the header only for
   an ambiguous name**: under a unique `app` header, `~/Projects/client/app` would repeat the name.
@@ -1110,7 +1132,8 @@ Readability rules for the transcript and the list. They live on the client; the 
   touch and never overlap (`Model/TreeHeaderButtonGeometry`). Narrower than 44 pt on purpose: 44 pt wide targets
   would hold the glyphs about 25 pt apart.
 - **The Settings gear at the top of the list stands over the note glyph** of the project headers
-  (`NewSessionListButton.groupShift`). Where the server offers the voice conversation across sessions, a waveform
+  (`NewSessionListButton.groupShift`). The group opens with the magnifier of the session search ("Session search").
+  Where the server offers the voice conversation across sessions, a waveform
   glyph stands before New Session in the same quiet style (`VoiceAgentSessionsListButton`), and the list title keeps
   room for it (`SessionListMetrics.headerMinWidth`). While that conversation runs, the title stays and a 32 pt circle
   filled with the state's tone, with the voice bars inside, stands where the waveform stood and ends the conversation
@@ -1124,7 +1147,8 @@ Readability rules for the transcript and the list. They live on the client; the 
   does not read, gets no reservation. Without contact with herdr the line goes out.
 - **The green dot at the background task line and on the N in background pill is a WORK SIGN**: it shows only when a
   task on the list works. A subagent in standby (its turn ended, it waits for its own background command) is not
-  work: with only such agents the line says `waiting: subagent · <description>` without a dot, and the pill counts
+  work: with only such agents the line has an hourglass (green, the waiting colour after a long wait) in place of the
+  word `waiting:`, then `subagent · <description>`, without a dot, and the pill counts
   every task, also without a dot. A subagent that waits long on its own command adds the warning mark of its stage
   after the pill's dot. An open workflow run on the list takes the line first, during a turn and after it;
   without one, a live delegation from the activity (`subagent: …`, `workflow: …`) takes precedence under a working
@@ -1216,8 +1240,9 @@ row roles in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swift`), the guide c
   about 2.6:1 dark and 2.1:1 light, still under the 3:1 of a rule). The Cmd+1–9 digits stand on the tab bar only,
   not in the agent rows.
 - **The scheduled-task clock:** an agent row whose session has armed crons (`SessionSummary.scheduledTasks`, without
-  the expired ones) ends in a `clock` glyph in the row's metadata ink (`ScheduledClock` in `SessionRow.swift`). Not
-  amber: amber means "needs you", and a cron is information. The pointer shows the count and the next run
+  the expired ones) ends in a `clock` glyph in `--note-ink` (`ScheduledClock` in `SessionRow.swift`), the muted amber
+  of a note with content, not `--wait`, which means "needs you": a cron is information. The pointer shows the count
+  and the next run
   ("2 scheduled tasks · next 22:14", the time in the device zone); VoiceOver hears the same at the end of the row
   sentence, and the glyph is hidden (`SessionRowModel.scheduledMark`, `scheduledText`). A list read from the device
   cache has no clock: the cache drops the field.
@@ -1261,41 +1286,110 @@ and an opaque band under it). Code: `Views/List/Footer/`; geometry in `ListFoote
   one tap target (≥ 44 pt). It opens the Usage sheet, the only place that shows the update command: a popover
   beside the detail, a sheet in the stack.
 
-### Session switcher
+### Session search
 
-A window in the middle of the app window, with no dimming under it, so the screen stays visible around it. Code:
-`Switcher/`. Only a tap (finger or pointer) on the current tab opens it, also on a terminal tab; it has no keyboard
-shortcut, and no default shortcut of the app uses Cmd+S or Shift+Cmd+S. The current tab of a terminal that is still
-being opened has no id yet, so a tap on it opens nothing. It stays open until a row is picked or the window is closed.
+A window that finds a tab of any project by the name of its session, its project or its branch, so a tab is a few
+typed letters away instead of a scroll down the list. Code: `SessionSearch/` (the window, its keys and rows) and
+`RarogCore/SessionSearch/` (matching and order). Three entries open it:
 
-- **Window:** width min(560 pt, window − 32 pt), solid `--surface`, a hairline, the block radius, a shadow, no glass.
-  At most 8 rows without scrolling, up to 70 % of the app window at the largest type. It appears and vanishes at
-  once, without animation.
-- **Row**: a session row has a state dot, "name #n" without the project (the heading names it once), under it in mono
-  the state word in its color and the "waiting for" line or the stage line; the time on the right. A session without
-  a name shows its tab's short id. A terminal row has the terminal glyph in the place of the dot, the tab label (the
-  foreground process) and a quiet line (the slot, "running") in the secondary ink: a terminal has no state color,
-  like its tab. Rows are never faded and carry no digits. VoiceOver reads the row sentence without the project, like
-  the row.
-- **Selection** uses the `switcherSelection` token, a light text-ink plate, never the accent: color stays for states.
+- **Cmd+S** (Search Sessions in the Project menu; in the terminal too) and **the magnifier**, the first icon of the
+  session list's header on the iPad and the iPhone: the window over every project, with the field focused. Cmd+S
+  with the window open closes it.
+- **A tap** (finger or pointer) on the current tab, also a terminal tab: the window scoped to that tab's project. The
+  current tab of a terminal that is still being opened has no id yet, so a tap on it opens nothing.
+
+The window stays silent before login and while anything is presented (a sheet, a popover, a terminal window). It
+stays open until a row is picked or the window is closed.
+
+- **Window:** on the iPad in the middle of the app window, width min(560 pt, window − 32 pt), at most 70 % of its
+  height. At the top a magnifier glyph, in a scoped window the chip "in harbor" (the project's name on the
+  selection plate), and the field "Search sessions and projects". At most 8 rows without scrolling; more rows scroll
+  inside, and the selected row stays in view. Solid `--surface`, a hairline, the block radius, a shadow, no glass,
+  no dimming underneath; it appears and vanishes at once, without animation. On the iPhone the field stands at the
+  bottom above the keyboard with a Cancel button after it, and the rows run upward, the first one nearest the
+  field; width window − 16 pt, height up to the room above the keyboard.
+- **Session row:** the state dot, the session's name with "#n" of a repeated name, a you're here pill on the tab on
+  screen, and on the right the state word in its color (with "· codex" or "· agy" for a state-only entry) and the time in mono.
+  Under it "project · branch" in mono and the secondary ink. A session that waits for a decision has a third line
+  with what it waits for, in its state color. An idle session's name is `--muted`; a row without contact with its
+  source is dimmed and shows no time.
+- **Terminal row:** the terminal glyph in `--muted-2` in the place of the dot (a terminal has no state color, like
+  its tab), the tab label (the foreground process) and "project · Terminal N". A Rarog terminal with an agent inside
+  is one row, the terminal's tab, with the agent's session name, branch, state and time; its glyph takes the
+  agent's state color.
+- **Matches** in the name, the project and the branch are bold `--text` on the `searchMatch` mark: the waiting ink
+  at 20 % (dark) or 16 % (light) over `--surface`, opaque, so it looks the same on the selected row. A mark covers
+  whole characters, never half of a composed character or an emoji.
+- **Selection** uses the `searchSelection` token, a light text-ink plate, never the accent: color stays for states.
   On it secondary text goes `--muted`, because `--muted-2` does not hold 4.5:1 there. Under the pointer a row gets the
   plate at half opacity (`HoverTokens.agentRowAlpha`); the selection wins, and a finger lights nothing.
-- **The current tab** has a you're here pill. Every opening puts the selection on it; a Rarog terminal with an agent
-  inside is the terminal's tab. Return on the current tab closes the window and gives the focus back.
-- **Header and footer:** PROJECT · PROJECT TABS · N (the project's name, then the count), without a state summary,
-  in one line: a long project name truncates and the count stays. The footer has the key hints (↑↓ select, ↩ go,
-  esc close) only while the window holds the hardware keyboard; without it a row is picked by a tap.
-- **Order:** the tabs of the current project in the order of the tab bar (sessions from the oldest, then terminals
-  by slot), from the same list the bar draws, with no limit, flat, without group headers. The terminal invite, a
-  terminal being opened, the note and "+" are no rows. The rows stay live while the window stands: a new tab comes
-  in at its place on the bar, a closed tab leaves, and the selection stays on its tab (on a closed one it goes to
-  the next row, from the last row to the previous one). Picking a row does what a tap on its tab does.
-- **Keys:** with a hardware keyboard the window takes the keyboard focus, also when the keyboard connects while the
-  window stands. ↑/↓, with or without Cmd, move the selection with wrap-around, Return goes to the selected tab,
-  Esc closes the window and gives the focus back to where it was, also with Cmd held. None of these keys and no Tab
-  reach the screen underneath; other keys without Cmd (digits and S included) do nothing. A Cmd shortcut from the
-  menu closes the window and does its own thing (Cmd+1…9 switch tabs as with the window closed); the text size
-  shortcuts (Cmd+0 included) leave the window open.
+- **Notes** in the place of the rows: "No matches." for typed text without a row, "No tabs in this project." in a
+  scoped window, "No sessions or terminals." without any tab. Under the only row of a scoped window, when it is the
+  current tab: "No other tabs in this project."
+- **Footer** with a hardware keyboard: ↑↓ select, ↩ go, tab project (in a scoped window ⌫ all), esc close. Without
+  one there are no hints and a row is picked by a tap.
+- **VoiceOver** names the window "Session Search" (with the chip in a scoped window), reads the selected row after
+  every change (its name, project, then the state, or the slot and "running" of a terminal, and "you're here") and
+  the number of rows after it changes ("Results: N", or the note). The escape gesture closes the window.
+
+**Matching.** Every typed character filters at once. Case and diacritics do not count (the l with stroke, U+0142,
+counts as l); the dictation punctuation `. , ! ? ; :` drops out, and a query of punctuation only is an empty field.
+Spaces split the query into words, and every word must match (in any field, in any order). A row's fields are the name, the project and the
+branch; a terminal's are its label and the project. Each word takes its best field:
+
+| Match of a word | Level |
+| --- | --- |
+| start of the field | 120 |
+| start of a word | 100 |
+| initials of words (2 letters or more) | 80 |
+| inside a word | 60 |
+| letters in order (3 or more, span ≤ 2 × length + 2) | 30 |
+
+The level is weighted by the field (name and project 1, branch 0.6), and the row's score is the sum over the words.
+
+**Order.** With a query: the score, then attention (waiting for the owner and errors first, then an unread result,
+then working, then the rest and the terminals), then the latest activity, then the order of the bars. With an empty
+field the global window goes by attention and the latest activity; the tab on screen stays at its place with its
+pill, and the selection starts on the first other row. The scoped window with an empty field keeps the order of the
+tab bar (sessions from the oldest, then terminals by slot), with the selection on the current tab after a tap.
+The global window holds the tabs of the projects of the list in its order, then of the projects where only a
+terminal stands, by name. The terminal invite, a terminal being opened, the note and "+" are no rows.
+
+**Live rows.** While the window stands a new tab comes in, a closed one leaves, and a changed name, project, branch
+or terminal process ranks the rows again (a terminal that changed from `nvim` to `zsh` leaves the query `nvim`). A
+change of state or time alone changes the dot and the words in place and moves no row. The selection stays on its
+tab; when its tab leaves, it goes to the next row, from the last row to the previous one. A change of the typed text
+puts it back on the first row (with the field emptied in the global window, the first row other than the tab on
+screen).
+
+**Keys:**
+
+| Key | Effect |
+| --- | --- |
+| ↑ ↓, Ctrl+P Ctrl+N, with or without Cmd | move the selection on screen, with wrap-around |
+| Return, Cmd+Return | go to the selected tab; on the tab on screen only close |
+| Tab | scope to the selected row's project, clear the field, select its first row |
+| Backspace in an empty field | drop the scope |
+| Esc, Cmd+Esc, Cmd+. | clear the field when it holds text, else close |
+| Cmd+S | close |
+
+On iPhone the rows run bottom-up, best match nearest the field, so the down arrow moves to the previous match.
+Shift+Tab does nothing. Another Cmd shortcut from the menu closes the window and does its own thing (Cmd+1…9 switch
+tabs as with the window closed); the text size shortcuts (Cmd+0 included) leave it open. While a character is being
+composed (a keyboard with composition), Return, Esc, Tab and the arrows belong to the composition. On the on-screen
+keyboard Return goes and Tab scopes.
+
+**Focus.** Opening takes the focus from the message field or the terminal, also without a hardware keyboard, so no
+key reaches the screen under the window. After Cmd+S and the magnifier the field holds it; after a tap only with a
+hardware keyboard, otherwise the window holds it without the field (the on-screen keyboard hides) until a tap on the
+field. A hardware keyboard connected while the window stands focuses the field; disconnecting it leaves the window
+open. Esc, Return, the arrows and Tab never reach the screen underneath. The field has no autocorrection, capitals,
+suggestions or spell check. A close without a jump by the owner (Esc, a tap outside, Cmd+S, another menu shortcut,
+Return on the tab on screen) gives the focus back to where it was, a draft in the message field untouched. A screen
+change, a presentation, the app going inactive, logout or another view taking the focus close the window too.
+
+**Jump.** Picking a row opens its tab in its project. The tab is checked against the tabs of every project right
+before the jump: a tab closed in between is no jump, and the window stays with the rows of the moment.
 
 ### Shortcut sheet (held Cmd)
 
@@ -1316,7 +1410,7 @@ Manager, so the app draws its own. Code: `ShortcutSheet/`.
   a second combination follows after "or". A row whose feature is missing (notes, the terminal, the voice agent,
   Cmd+B and Cmd+I outside a wide iPad) is left out; a row that is only silent for a moment stays.
 - **Narrow window** (iPhone, Slide Over): one column that scrolls inside the card.
-- **Silent** before login, while the session switcher window is open, and in the app on a Mac, whose menu bar always
+- **Silent** before login, while the session search window is open, and in the app on a Mac, whose menu bar always
   lists the shortcuts. VoiceOver does not see the card; the menu bar stays the accessible list.
 
 ### Command suggestions above the field
@@ -1328,7 +1422,7 @@ radius, no glass, no shadow, no animation.
 
 - **Row** on one line with a 44 pt target: `/name`, the argument hint and the description, in falling emphasis. A long
   row is cut at the end, so the name stays whole. Built-in commands have no description.
-- **Selection** (hardware keyboard) uses the `switcherSelection` plate. A finger without a keyboard sees no selection,
+- **Selection** (hardware keyboard) uses the `searchSelection` plate. A finger without a keyboard sees no selection,
   because Return on the on-screen keyboard breaks the line.
 - **Height**: 1–6 rows, the rest scrolls inside; the top stays under the safe area.
 - **Neighbors**: with the list open, the Scroll to Bottom button and the toast above the prompt sit ABOVE it. In a low

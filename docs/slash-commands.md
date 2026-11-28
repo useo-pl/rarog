@@ -239,7 +239,15 @@ The refusal sentence (`shape.ts`) names the token and ends with a hint that depe
     only `true` enables; no entry → the manifest's `defaultEnabled`, `true` by default). Only `skills/<dir>/SKILL.md`
     (`/<plugin>:<name|dir>`, a plugin prefix in `name` is not doubled) and `commands/<file>.md` (`/<plugin>:<file>`)
     count. The plugin name comes from the manifest or the key; a manifest with its own `commands` or `skills` skips
-    the plugin with one log line.
+    the plugin with one log line;
+  - plugin directories of the session (`pluginDirs`, the `--plugin-dir` values of a coordinator: its plugin copy,
+    `distribution.md`, "Coordinator plugin copy"): the same `skills/` and `commands/` rules and names, with no
+    install entry and no `enabledPlugins`. The plugin name comes from the manifest only; a manifest without a valid
+    name, or with its own `commands` or `skills`, skips the directory. They are scanned before installed plugins, so
+    on a shared name the list shows their description. This source gives a coordinator `/rarog:coordinator`; an
+    ordinary session has none and refuses the command. The factory keys its memory by `cwd` and these directories,
+    so a coordinator and an ordinary session in one directory never share a snapshot. The manager passes the copy of
+    a coordinator it started (`coordinator.md`, "Launch and resume"), for its start prompt and its sends.
 - **Filters:** a `user-invocable` value other than `true`, `1`, `yes` or `on` (any case; the skills docs, "Frontmatter
   reference", describe a boolean field, so an empty or unknown value hides the skill as a precaution) and
   `skillOverrides[name] === "off"` (user and project skills) hide a skill. So does a name outside Rarog's shape, with a

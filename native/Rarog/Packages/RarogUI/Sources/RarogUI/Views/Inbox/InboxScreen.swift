@@ -45,7 +45,9 @@ struct InboxScreen: View {
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
-    let cards = store.state.inboxCardModels
+    let state = store.state
+    let cards = state.inboxCardModels
+    let mergeClosed = Set(cards.map(\.id).filter(state.mergeClosesField))
     Group {
       if cards.isEmpty {
         InboxEmptyView()
@@ -71,6 +73,8 @@ struct InboxScreen: View {
       replies.screenDisappeared()
     }
     .onChange(of: scenePhase) { voice.observe() }
+    // A thread the coordinator starts merging, or merged, closes its card's field as the thread screen does.
+    .onChange(of: mergeClosed) { _, closed in replies.mergeClosed(closed) }
     .onChange(of: voice.indicator) { _, indicator in
       // An end sentence of a card no longer on the screen (removed, hidden) has no row: it shows as a notice.
       guard let indicator, !indicator.isActive, let card = voice.indicatorCard,

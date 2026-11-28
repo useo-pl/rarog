@@ -7,6 +7,8 @@
  * nosi nazwy produktu ani klienta.
  */
 import type { DemoSeed } from '../seeds.ts';
+import { coordinatorSeeds } from './coordinator.ts';
+import type { DemoCoordinatorText } from './coordinator.ts';
 import type { DemoContent, DemoProjectKey, DemoSeedKit } from './types.ts';
 
 const MIN = 60_000;
@@ -192,6 +194,61 @@ const STREAM_FRAGMENTS: readonly string[] = [
   // pierwszego fragmentu skleiłby się ze zdaniem i renderer pokazałby hasze jako tekst.
   'Next step: finish the integration test on the mock driver.\n\n',
 ];
+
+/** The coordinator scene (`coordinator.ts`): project `atlas`, a coordinator and six threads. */
+const COORDINATOR: DemoCoordinatorText = {
+  coordinator: {
+    label: 'Coordinator',
+    prompt: 'Run the checkout, rate limit, invoice export, search, release notes and login copy work as threads.',
+    reply: [
+      'Six threads started, each on its own branch.',
+      '',
+      '- **Fix checkout** is checked and ready to merge.',
+      '- **Login copy** is merged to `main` (not pushed).',
+      '- **Invoice export** stopped on an error; I asked it for the failing test.',
+    ].join('\n'),
+    summary: 'Fix checkout is ready to merge; Login copy merged.',
+  },
+  threads: {
+    'fix-checkout': {
+      name: 'Fix checkout',
+      brief: 'The checkout total ignores the discount after a coupon is removed. Fix it and add a test.',
+      reply: 'Fixed in `cart/total.ts`; the coupon test covers removal. Done, over to the coordinator.',
+      summary: 'Discount recalculated after coupon removal, 3 commits.',
+    },
+    'rate-limits': {
+      name: 'Rate limits',
+      brief: 'Add a per-key rate limit to the public API and document the headers.',
+      reply: 'The limiter is in place; I want to run the load test before reporting.',
+      summary: 'Limiter added, load test pending.',
+    },
+    'invoice-export': {
+      name: 'Invoice export',
+      brief: 'Export invoices as CSV with the tax columns the accountant asked for.',
+      reply: 'The export test fails on the rounding of the tax column; I stopped here.',
+      summary: 'Export test fails on tax rounding.',
+    },
+    'search-index': {
+      name: 'Search index',
+      brief: 'Split the search index per workspace so a rebuild does not block the others.',
+      reply: 'Rebuilding the index per workspace and measuring the rebuild time.',
+      summary: 'Index split per workspace, measuring.',
+    },
+    'release-notes': {
+      name: 'Release notes',
+      brief: 'Draft the release notes for the next version from the merged changes.',
+      reply: 'The draft is in `docs/release-notes.txt`; checks have not run on it yet.',
+      summary: 'Release notes drafted.',
+    },
+    'login-copy': {
+      name: 'Login copy',
+      brief: 'Rewrite the error messages of the login form in plain language.',
+      reply: 'Messages rewritten and the form tests updated.',
+      summary: 'Login messages rewritten.',
+    },
+  },
+  permissionCommand: 'npm run load-test -- --rate 200',
+};
 
 /**
  * Definicje 8 sesji startowych (spec, sekcja „Demo mode"), kształt jak w `pl.ts`.
@@ -625,7 +682,8 @@ function seeds(kit: DemoSeedKit): DemoSeed[] {
 
 export const demoContentEn: DemoContent = {
   projects: PROJECTS,
-  seeds,
+  // The 8 sessions of the roles, then the coordinator scene of project `atlas`.
+  seeds: (kit) => [...seeds(kit), ...coordinatorSeeds(kit, COORDINATOR)],
   resumable: [
     {
       // Wpis `-0`: w projekcie `main` to rozmowa ŻYWEJ karty `demo-willow` (wiersz „otwarta”).

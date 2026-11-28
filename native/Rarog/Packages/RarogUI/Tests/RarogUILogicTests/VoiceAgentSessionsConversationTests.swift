@@ -172,6 +172,34 @@ struct VoiceAgentSessionsConversationTests {
     #expect(rig.owner.session === session && rig.backend.reads == ["catalog"])
   }
 
+  @Test("a start fetches both keys for the start before the opening list arrives; a start that cannot begin does not")
+  func startFetchesKeysBeforeOpeningList() async {
+    let rig = Rig()
+    var duringCatalog: [Bool]?
+    rig.backend.onCatalog = { [unowned rig] in duringCatalog = rig.backend.prefetches }
+    #expect(await rig.owner.start() == .started)
+    #expect(duringCatalog == [true] && rig.backend.prefetches == [true])
+    for refused in [Rig(consented: false), Rig(sessionsMode: false)] {
+      _ = await refused.owner.start()
+      #expect(refused.backend.prefetches.isEmpty)
+    }
+  }
+
+  @Test("the list button fetches the keys ahead only as a start: not behind the consent, not while a conversation runs")
+  func listButtonFetchesKeysAhead() async throws {
+    for rig in [Rig(consented: false), Rig(voiceAgent: false), Rig(sessionsMode: false)] {
+      rig.owner.prefetchKeys()
+      #expect(rig.backend.prefetches.isEmpty)
+    }
+    let rig = Rig(consented: false)
+    rig.settings.acceptSessionsConsent()
+    rig.owner.prefetchKeys()
+    #expect(rig.backend.prefetches == [false], "the consent turned the button to a start")
+    try await rig.ready()
+    rig.owner.prefetchKeys()
+    #expect(rig.backend.prefetches == [false, true], "nothing while the conversation runs")
+  }
+
   @Test("a refused opening list is the start's outcome with its sentence, and no conversation is built",
     arguments: OpeningRefusal.allCases)
   func openingRefused(refusal: OpeningRefusal) async {
@@ -689,23 +717,27 @@ struct VoiceAgentSessionsConversationTests {
 
   // MARK: - The prompt pair over the conversation
 
-  /// The user asks, `response` calls `show_prompt` for Alpha, and its reading plays out whole with the microphone
-  /// audio around it, so the reading's mark lies at 1000 ms more on the input axis; the model's question after the
-  /// result is silent. Returns the reading's stream.
-  @discardableResult
-  private func promptRead(_ rig: Rig, _ response: String = "r1") async throws -> String {
+  /// The user asks, and `response` calls `show_prompt` for Alpha and is over: the result goes to the model at once,
+  /// nothing is read, and 1000 ms of microphone audio captured after the call place the show's mark 1000 ms further on
+  /// the input axis; the model's question after the result is silent.
+  private func promptShown(_ rig: Rig, _ response: String = "r1") async throws {
     let device = rig.device
     let before = device.outputs.count
     device.utterance("in-\(response)")
-    let stream = try await device.readingCall(
-      response, name: "show_prompt", arguments: #"{"handle":"s1","text":"\#(promptText)"}"#)
-    try device.input(milliseconds: 990)
-    try device.playReading(stream)
-    try device.input(milliseconds: 10)
+    showCall(rig, response)
     #expect(await eventually { device.outputs.count == before + 1 })
+    try device.input(milliseconds: 1000)
     device.socket.reply(RealtimeSample.created("\(response)f"))
     device.socket.reply(RealtimeSample.done("\(response)f"))
-    return stream
+  }
+
+  /// `response` calls `show_prompt` for Alpha and is over.
+  private func showCall(_ rig: Rig, _ response: String) {
+    let arguments = #"{"handle":"s1","text":"\#(promptText)"}"#
+    rig.device.socket.reply(RealtimeSample.created(response))
+    rig.device.socket.reply(
+      RealtimeSample.call(response, id: "c-\(response)", name: "show_prompt", arguments: arguments))
+    rig.device.socket.reply(RealtimeSample.done(response))
   }
 
   /// `response` calls `send_prompt` and is over; returns its output.
@@ -721,15 +753,19 @@ struct VoiceAgentSessionsConversationTests {
 
   private let promptText = "Run the login tests."
 
-  @Test("the whole route: show_prompt, its reading played out, the user's word after it, one send with the token")
+  @Test("the whole route: show_prompt answered at once with its mark, the user's word after it, one send with the token")
   func promptRoute() async throws {
-    // Catches a send that the real conversation never opens, or one that sends another text, session or token.
+    // Catches a send that the real conversation never opens, one that sends another text, session or token, and a
+    // show that still waits for the app to read the prompt aloud.
     let rig = Rig()
     try await rig.ready()
-    let stream = try await promptRead(rig)
-    let sentence = UICopy.voiceAgentSessionsPromptReading(project: "orbit", name: "Alpha", text: promptText)
-    #expect(rig.device.speechText(stream) == sentence)
-    #expect(rig.device.outputs.last?.contains("Ask only whether to send it.") == true)
+    try await promptShown(rig)
+    #expect(SpeechSample.streams(rig.device.speechSocket).isEmpty, "nothing is read aloud")
+    let result = rig.device.outputs.last ?? ""
+    #expect(result.contains(#"\"Alpha\""#) && result.contains(#"\"orbit\""#) && !result.contains(promptText))
+    for line in ["voice-agent: show mark pending", "voice-agent: show mark 1000 ms"] {
+      #expect(rig.backend.traces.contains(line), "\(rig.backend.traces)")
+    }
     #expect(rig.owner.prompt == VoiceAgentShownPrompt(project: "orbit", name: "Alpha", text: promptText))
     // The bar's card catches an owner prompt that never reaches the bar, or one that stays after the send.
     #expect(VoiceAgentSessionsBarContent.of(rig.owner)?.prompt == rig.owner.prompt)
@@ -753,7 +789,7 @@ struct VoiceAgentSessionsConversationTests {
     let discussed = try #require(rig.owner.discussed)
     expectNamesOnly(
       rig.center.use, .session(project: discussed.project, name: discussed.name), phase: .listening, hiding: [])
-    try await promptRead(rig)
+    try await promptShown(rig)
     let prompt = try #require(rig.owner.prompt)
     let target = try #require(rig.backend.state.sessions["id-a"])
     #expect(prompt.project == target.title && prompt.name == target.label)
@@ -775,33 +811,25 @@ struct VoiceAgentSessionsConversationTests {
   }
 
   @Test(
-    "no send without a word after the whole reading: speech over it, a start before its end, no time, no audio",
-    arguments: ["speech over the reading", "captured before the end", "no start time", "no audio"])
-  func promptNeedsWordAfterReading(_ case_: String) async throws {
-    // Catches a word the user began while the reading still played, or one the app cannot date, opening the send.
+    "no send without a word begun after the show: none at all, one begun before the show's mark, one with no time",
+    arguments: ["no word", "begun before the mark", "no start time"])
+  func promptNeedsWordAfterShow(_ case_: String) async throws {
+    // Catches a send opened by the model alone, by a word the user began before the prompt was shown, or by one the
+    // app cannot date.
     let rig = Rig()
     try await rig.ready()
     let device = rig.device
-    var expected = "The user has not confirmed yet."
+    let expected = "The user has not confirmed yet."
     switch case_ {
-    case "speech over the reading":
+    case "no word":
+      try await promptShown(rig)
+    case "begun before the mark":
       device.utterance("in-r1")
-      let stream = try await device.readingCall(
-        "r1", name: "show_prompt", arguments: #"{"handle":"s1","text":"\#(promptText)"}"#)
-      device.speechSocket.reply(SpeechSample.audio(stream, Data(count: 96_000)))
-      device.audio.playedSamples = 12_000
-      device.speechOver("in-r2")
-      #expect(device.cancelledReading(stream), "the reading stops")
-      expected = "not read aloud to the end"
-    case "captured before the end":
-      device.utterance("in-r1")
-      let stream = try await device.readingCall(
-        "r1", name: "show_prompt", arguments: #"{"handle":"s1","text":"\#(promptText)"}"#)
       try device.input(milliseconds: 1000)
       device.scheduler.advance(1)
-      try device.playReading(stream)
-      // 1000 ms of input lie before the end on the host clock. Speech captured 0.2 s before the end and handed over
-      // after it does not place the mark; the first buffer captured at the end does, after itself: 1300 ms.
+      showCall(rig, "r1")
+      // 1000 ms of input lie before the show on the host clock. Speech captured 0.2 s before the show and handed over
+      // after it does not place the mark; the first buffer captured at the show does, after itself: 1300 ms.
       try device.input(milliseconds: 200, capturedAt: device.scheduler.now - 0.2)
       try device.input(milliseconds: 100)
       #expect(await eventually { device.outputs.count == 1 })
@@ -809,22 +837,11 @@ struct VoiceAgentSessionsConversationTests {
       device.socket.reply(RealtimeSample.done("r1f"))
       // The utterance began inside the 200 ms handed over late: before the mark.
       device.utterance("in-r2", startMs: 1150)
-      #expect(rig.backend.traces.contains("voice-agent: reading mark 1300 ms"))
+      #expect(rig.backend.traces.contains("voice-agent: show mark 1300 ms"), "\(rig.backend.traces)")
       #expect(rig.backend.traces.contains("voice-agent: utterance start 1150 ms vs mark 1300 ms: not-after"))
-    case "no start time":
-      try await promptRead(rig)
-      device.utterance("in-r2", startMs: nil)
     default:
-      device.utterance("in-r1")
-      let stream = try await device.readingCall(
-        "r1", name: "show_prompt", arguments: #"{"handle":"s1","text":"\#(promptText)"}"#)
-      device.speechSocket.reply(SpeechSample.terminated(stream))
-      #expect(await eventually { device.outputs.count == 1 })
-      #expect(device.outputs.last?.contains("could not read the prompt aloud") == true)
-      device.socket.reply(RealtimeSample.created("r1f"))
-      device.socket.reply(RealtimeSample.done("r1f"))
-      device.utterance("in-r2", startMs: 50_000)
-      expected = "not read aloud to the end"
+      try await promptShown(rig)
+      device.utterance("in-r2", startMs: nil)
     }
     let output = await sendCall(rig, "r2")
     #expect(output?.contains(expected) == true, "\(output ?? "no output")")
@@ -839,7 +856,7 @@ struct VoiceAgentSessionsConversationTests {
     let rig = Rig()
     try await rig.ready()
     let device = rig.device
-    try await promptRead(rig)
+    try await promptShown(rig)
     device.utterance("in-r2", startMs: 5000)
     // The response that calls send_prompt is not over, so the host's result waits in the conversation.
     device.socket.reply(RealtimeSample.created("r2"))
@@ -858,7 +875,7 @@ struct VoiceAgentSessionsConversationTests {
     try device.playOut("m-r3")
 
     if again == "show again" {
-      try await promptRead(rig, "r4")
+      try await promptShown(rig, "r4")
       #expect(device.outputs.last?.contains("already sent this exact prompt") == true)
     }
     device.utterance("in-r5", startMs: 50_000)
@@ -873,7 +890,7 @@ struct VoiceAgentSessionsConversationTests {
     let rig = Rig()
     try await rig.ready()
     let device = rig.device
-    try await promptRead(rig)
+    try await promptShown(rig)
     device.utterance("in-r2", startMs: 5000)
     rig.backend.holdCatalog = true
     device.socket.reply(RealtimeSample.created("r2"))
@@ -895,7 +912,7 @@ struct VoiceAgentSessionsConversationTests {
     let rig = Rig()
     try await rig.ready()
     let device = rig.device
-    try await promptRead(rig)
+    try await promptShown(rig)
     device.utterance("in-r2", startMs: 5000)
     rig.backend.holdCatalog = true
     device.socket.reply(RealtimeSample.created("r2"))
@@ -923,7 +940,7 @@ struct VoiceAgentSessionsConversationTests {
     let rig = Rig()
     try await rig.ready()
     let device = rig.device
-    try await promptRead(rig)
+    try await promptShown(rig)
     device.utterance("in-r2", startMs: 5000)
     device.socket.reply(RealtimeSample.created("r2"))
     device.say("r2", item: "m-r2", pcm: Data(count: 96_000))

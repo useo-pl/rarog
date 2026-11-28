@@ -119,29 +119,37 @@ struct ActivityCardTests {
 
   @Test("zadania w tle po turze: rodzaj i opis jednego, liczba przy wielu, nieznany rodzaj ogólnie")
   func background() {
-    #expect(ActivityText.backgroundText(tasks(#"[{"id":"t","kind":"command","command":"pnpm test"}]"#)) == "w tle: komenda · pnpm test")
-    #expect(ActivityText.backgroundText(tasks(#"[{"id":"t","kind":"monitor"}]"#)) == "w tle: monitor")
-    #expect(ActivityText.backgroundText(tasks(#"[{"id":"t","kind":"przyszly"}]"#)) == "w tle: zadanie")
+    #expect(ActivityText.backgroundLine(tasks(#"[{"id":"t","kind":"command","command":"pnpm test"}]"#)).text == "w tle: komenda · pnpm test")
+    #expect(ActivityText.backgroundLine(tasks(#"[{"id":"t","kind":"monitor"}]"#)).text == "w tle: monitor")
+    #expect(ActivityText.backgroundLine(tasks(#"[{"id":"t","kind":"przyszly"}]"#)).text == "w tle: zadanie")
     let three = tasks(#"[{"id":"a","kind":"agent"},{"id":"b","kind":"agent"},{"id":"c","kind":"command"}]"#)
-    #expect(ActivityText.backgroundText(three) == "3 w tle")
-    #expect(ActivityText.backgroundText([]) == "")
+    #expect(ActivityText.backgroundLine(three).text == "3 w tle")
+    #expect(ActivityText.backgroundLine([]).text == "")
   }
 
-  @Test("sami subagenci w postoju: „czeka: subagent · opis”, przy kilku liczba; obok pracy liczba wszystkich")
+  /// The line of a list that holds only subagents on standby (the row draws an hourglass before it); `nil` otherwise.
+  private func waitingLine(_ tasks: [BackgroundTask]) -> String? {
+    let line = ActivityText.backgroundLine(tasks)
+    return line.waiting ? line.text : nil
+  }
+
+  @Test("only subagents on standby: \"subagent · description\" for the hourglass, several counted; next to work all counted")
   func backgroundWaitingAgents() {
     let since = #""waitingSince":"2026-10-10T06:00:00.000Z""#
     let one = tasks(#"[{"id":"a","kind":"agent","description":"Research herdr API",\#(since)}]"#)
-    #expect(ActivityText.backgroundText(one) == "czeka: subagent · Research herdr API")
-    #expect(ActivityText.backgroundText(tasks(#"[{"id":"a","kind":"agent",\#(since)}]"#)) == "czeka: subagent")
+    #expect(waitingLine(one) == "subagent · Research herdr API")
+    #expect(waitingLine(tasks(#"[{"id":"a","kind":"agent",\#(since)}]"#)) == "subagent")
     let two = tasks(#"[{"id":"a","kind":"agent",\#(since)},{"id":"b","kind":"agent","description":"x",\#(since)}]"#)
-    #expect(ActivityText.backgroundText(two) == "czeka: 2 subagenty")
+    #expect(waitingLine(two) == "2 subagenty")
     let five = tasks("[" + (1...5).map { #"{"id":"a\#($0)","kind":"agent",\#(since)}"# }.joined(separator: ",") + "]")
-    #expect(ActivityText.backgroundText(five) == "czeka: 5 subagentów")
+    #expect(waitingLine(five) == "5 subagentów")
     let mixed = tasks(#"[{"id":"a","kind":"agent",\#(since)},{"id":"c","kind":"command","command":"ls"}]"#)
-    #expect(ActivityText.backgroundText(mixed) == "2 w tle", "obok pracy linia liczy wszystkie zadania")
+    #expect(ActivityText.backgroundLine(mixed).text == "2 w tle", "obok pracy linia liczy wszystkie zadania")
+    #expect(waitingLine(mixed) == nil, "next to work there is no hourglass")
     // Pole przy komendzie nic nie znaczy: komenda nie „czeka".
     let odd = tasks(#"[{"id":"c","kind":"command","command":"ls",\#(since)}]"#)
-    #expect(ActivityText.backgroundText(odd) == "w tle: komenda · ls")
+    #expect(ActivityText.backgroundLine(odd).text == "w tle: komenda · ls")
+    #expect(waitingLine(odd) == nil)
   }
 
   /// Faza PRZED nazwą — linia karty jest jednowierszowa z wielokropkiem od
@@ -157,22 +165,22 @@ struct ActivityCardTests {
         {"id":"1","phase":"Implementacja","done":true},{"id":"2","phase":"Review","done":false},
         {"id":"3","phase":"Spoza planu","done":false}]}
       """#
-    #expect(ActivityText.backgroundText(workflow(review)) == "w tle: workflow · faza 2/3 Review · przegląd M1")
-    #expect(ActivityText.backgroundText(workflow(review, description: nil)) == "w tle: workflow · faza 2/3 Review")
+    #expect(ActivityText.backgroundLine(workflow(review)).text == "w tle: workflow · faza 2/3 Review · przegląd M1")
+    #expect(ActivityText.backgroundLine(workflow(review, description: nil)).text == "w tle: workflow · faza 2/3 Review")
     let long = #"{"phases":["Bardzo długi tytuł fazy planu workflow"],"agents":[{"id":"1","phase":"Bardzo długi tytuł fazy planu workflow","done":false}]}"#
-    #expect(ActivityText.backgroundText(workflow(long)) == "w tle: workflow · faza 1/1 · przegląd M1")
+    #expect(ActivityText.backgroundLine(workflow(long)).text == "w tle: workflow · faza 1/1 · przegląd M1")
     let untagged = #"{"phases":["A","B"],"agents":[{"id":"1","done":false}]}"#
-    #expect(ActivityText.backgroundText(workflow(untagged)) == "w tle: workflow · przegląd M1", "bez tagów fazy nie znamy")
+    #expect(ActivityText.backgroundLine(workflow(untagged)).text == "w tle: workflow · przegląd M1", "bez tagów fazy nie znamy")
     let noRun = tasks(#"[{"id":"w","kind":"workflow","description":"przegląd M1"}]"#)
-    #expect(ActivityText.backgroundText(noRun) == "w tle: workflow · przegląd M1")
+    #expect(ActivityText.backgroundLine(noRun).text == "w tle: workflow · przegląd M1")
     let two = tasks(#"[{"id":"w","kind":"workflow","run":\#(review)},{"id":"c","kind":"command","command":"ls"}]"#)
-    #expect(ActivityText.backgroundText(two) == "2 w tle", "wiele zadań: sama liczba, bez fazy pierwszego")
+    #expect(ActivityText.backgroundLine(two).text == "2 w tle", "wiele zadań: sama liczba, bez fazy pierwszego")
     let agentWithRun = tasks(#"[{"id":"a","kind":"agent","description":"Research","run":\#(review)}]"#)
-    #expect(ActivityText.backgroundText(agentWithRun) == "w tle: subagent · Research", "fazę mówi tylko zadanie workflow")
+    #expect(ActivityText.backgroundLine(agentWithRun).text == "w tle: subagent · Research", "fazę mówi tylko zadanie workflow")
   }
 
   /// Linia workflow w toku pod kartą listy — faza i nazwa, pasek z `phaseCounts`. Pasek mówi
-  /// „workflow”, więc słowa „w tle: workflow” nad nim nie ma; bez rozkładu zostaje zdanie z `backgroundText`.
+  /// „workflow”, więc słowa „w tle: workflow” nad nim nie ma; bez rozkładu zostaje zdanie z `backgroundLine`.
   @Test("linia workflow w toku: faza przed nazwą i pasek z rozkładu; bez rozkładu zdanie „w tle” bez paska")
   func liveWorkflowLine() throws {
     let run = #"""

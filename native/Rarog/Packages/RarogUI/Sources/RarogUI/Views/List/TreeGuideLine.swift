@@ -10,6 +10,8 @@ import UIKit
 struct TreeGuideLine: UIViewRepresentable {
   /// `nil` — no line (a row without a segment that still moves its swipe actions).
   let shape: TreeGuideShape?
+  /// A thread row's dotted branch connector under its coordinator; `nil` for any other row.
+  var connector: TreeConnectorShape?
   /// How far the row's card starts into the cell: the leading swipe actions stand next to it
   /// (`TreeSwipeActionsShift`).
   var actionsInset: CGFloat = 0
@@ -22,6 +24,7 @@ struct TreeGuideLine: UIViewRepresentable {
 
   func updateUIView(_ view: TreeGuideLineView, context: Context) {
     view.shape = shape
+    view.connector = connector
     view.actionsInset = actionsInset
     view.active = active
   }
@@ -42,12 +45,18 @@ struct TreeGuideLine: UIViewRepresentable {
 /// shows in the collection view, above the cell, where the cell stood before that move. It stays there while the
 /// actions are open. When the cell's model is back at that place, a display link watches the cell's presentation
 /// until it gets there too, then the line comes back and the stand-in goes. Both swaps happen with the row at rest,
-/// so nothing jumps. Without a swipe there is no per-frame work. The same swipe moves the leading actions next to the
+/// so nothing jumps. Without a swipe there is no per-frame work. A thread row's dotted connector is part of the same
+/// guide: it hides with the line and the stand-in carries a copy of it. The same swipe moves the leading actions next to the
 /// row's card (`TreeSwipeActionsShift`), once per side and back when the stand-in goes.
 final class TreeGuideLineView: UIView {
   /// Geometry of the segment in this view's bounds (the row's whole cell).
   var shape: TreeGuideShape? {
     didSet { if shape != oldValue { setNeedsLayout() } }
+  }
+
+  /// A thread row's branch connector in this view's bounds.
+  var connector: TreeConnectorShape? {
+    didSet { if connector != oldValue { setNeedsLayout() } }
   }
 
   /// How far the row's card starts into the cell (`TreeSwipeActionsShift.inset`).
@@ -61,7 +70,8 @@ final class TreeGuideLineView: UIView {
     didSet {
       guard active != oldValue else { return }
       line.backgroundColor = Self.color(active: active)
-      standIn?.backgroundColor = line.backgroundColor
+      for dots in connectorLines { dots.color = line.backgroundColor ?? .clear }
+      syncStandIn()
     }
   }
 
@@ -74,8 +84,13 @@ final class TreeGuideLineView: UIView {
 
   /// The line in the row content; hidden while the stand-in shows.
   let line = UIView()
-  /// The stand-in in the collection view while the row is swiped.
+  /// A thread's connector: its vertical and its branch, dotted; zero frames on any other row.
+  let connectorLines = [TreeDottedLineView(vertical: true), TreeDottedLineView(vertical: false)]
+  /// The stand-in in the collection view while the row is swiped: a clear view over the visible lines with a copy of
+  /// each, in the same order as ``lines``.
   private(set) var standIn: UIView?
+  /// The line and the connector's two lines.
+  private var lines: [UIView] { [line] + connectorLines }
   /// The cell's `position.x` before the swipe's first move (its place in the list); `nil` without a swipe.
   private var rest: CGFloat?
   /// The cell's width that `rest` belongs to. The list resizes a row from its leading edge (rotation, a resized
@@ -98,6 +113,10 @@ final class TreeGuideLineView: UIView {
     line.isUserInteractionEnabled = false
     line.backgroundColor = Self.color(active: false)
     addSubview(line)
+    for dots in connectorLines {
+      dots.color = Self.color(active: false)
+      addSubview(dots)
+    }
   }
 
   @available(*, unavailable)
@@ -108,6 +127,8 @@ final class TreeGuideLineView: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     line.frame = lineFrame
+    let connectorFrames = connector?.frames(in: bounds) ?? [.zero, .zero]
+    for (dots, frame) in zip(connectorLines, connectorFrames) { dots.frame = frame }
     follow()
     placeStandIn()
   }
@@ -186,24 +207,47 @@ final class TreeGuideLineView: UIView {
     let view = UIView()
     view.isUserInteractionEnabled = false
     view.isAccessibilityElement = false
-    view.backgroundColor = line.backgroundColor
+    view.backgroundColor = .clear
+    let solid = UIView()
+    solid.isUserInteractionEnabled = false
+    view.addSubview(solid)
+    for dots in connectorLines { view.addSubview(TreeDottedLineView(vertical: dots.vertical)) }
     list.addSubview(view)
     standIn = view
+    syncStandIn()
     self.rest = rest
     restWidth = cell.bounds.width
-    line.isHidden = true
+    for line in lines { line.isHidden = true }
     actionsShift.update(cell: cell, rest: rest)
     placeStandIn()
   }
 
-  /// The stand-in at the line's place with the cell at rest; above the cell, so the line lies over the selection
-  /// plate as in the row.
+  /// The stand-in at the lines' place with the cell at rest; above the cell, so the lines lie over the selection
+  /// plate as in the row. Its frame is the union of the visible lines (the line alone on an ordinary row).
   private func placeStandIn() {
     guard let standIn, let rest, let cell = followed else { return }
-    let inCell = convert(line.frame, to: cell)
+    let frames = lines.map(\.frame)
+    let union = frames.filter { !$0.isEmpty }.reduce(CGRect.null) { $0.union($1) }
+    let box = union.isNull ? .zero : union
+    let inCell = convert(box, to: cell)
     UIView.performWithoutAnimation {
       standIn.frame = inCell.offsetBy(dx: cell.frame.minX + rest - cell.layer.position.x, dy: cell.frame.minY)
       standIn.layer.zPosition = cell.layer.zPosition + 1
+      for (copy, frame) in zip(standIn.subviews, frames) {
+        copy.frame = frame.isEmpty ? .zero : frame.offsetBy(dx: -box.minX, dy: -box.minY)
+      }
+    }
+  }
+
+  /// The stand-in's copies take the lines' colours.
+  private func syncStandIn() {
+    guard let copies = standIn?.subviews else { return }
+    for (copy, original) in zip(copies, lines) {
+      if let dots = copy as? TreeDottedLineView, let source = original as? TreeDottedLineView {
+        dots.color = source.color
+      } else {
+        copy.backgroundColor = original.backgroundColor
+      }
     }
   }
 
@@ -213,7 +257,7 @@ final class TreeGuideLineView: UIView {
     rest = nil
     restWidth = nil
     actionsShift.reset()
-    line.isHidden = false
+    for line in lines { line.isHidden = false }
   }
 
   /// Moves the place the cell rests at with a new width, so the stand-in stays in the column and the swipe's end is
@@ -249,6 +293,69 @@ final class TreeGuideLineView: UIView {
     guard abs(shown - rest) < 0.01 else { return }
     endSettle()
     dropStandIn()
+  }
+}
+
+/// A thread row's branch connector in its cell: a dotted vertical on the coordinator's dot axis from the top of the
+/// cell, to the bottom on a thread with another one under it (├) or to its branch on the last one (└), and the branch
+/// to the thread's dot on the dot's centre line. One screen pixel wide, on the pixel grid like the guide.
+struct TreeConnectorShape: Equatable {
+  let axis: CGFloat
+  /// The branch's height from the top of the cell: the thread dot's centre.
+  let branchY: CGFloat
+  let branchLength: CGFloat
+  let last: Bool
+  let scale: CGFloat
+
+  /// The vertical's and the branch's frames in `rect`.
+  func frames(in rect: CGRect) -> [CGRect] {
+    let scale = max(scale, 1)
+    let width = 1 / scale
+    let minX = ((rect.minX + axis - width / 2) * scale).rounded(.down) / scale
+    let y = ((rect.minY + branchY - width / 2) * scale).rounded(.down) / scale
+    let bottom = last ? y + width : rect.maxY
+    let vertical = bottom > rect.minY ? CGRect(x: minX, y: rect.minY, width: width, height: bottom - rect.minY) : .zero
+    let branch = CGRect(x: minX, y: y, width: branchLength, height: width)
+    return [vertical, branch]
+  }
+}
+
+/// A dotted line: a one-point dot every three points along its length, in a colour that follows the theme.
+final class TreeDottedLineView: UIView {
+  let vertical: Bool
+  var color: UIColor = .clear {
+    didSet { if color != oldValue { setNeedsDisplay() } }
+  }
+
+  init(vertical: Bool) {
+    self.vertical = vertical
+    super.init(frame: .zero)
+    isUserInteractionEnabled = false
+    isAccessibilityElement = false
+    isOpaque = false
+    backgroundColor = .clear
+    contentMode = .redraw
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TreeDottedLineView, _) in
+      view.setNeedsDisplay()
+    }
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not used")
+  }
+
+  override func draw(_ rect: CGRect) {
+    color.resolvedColor(with: traitCollection).setFill()
+    let length = vertical ? bounds.height : bounds.width
+    var offset: CGFloat = 0
+    while offset < length {
+      let dot = vertical
+        ? CGRect(x: 0, y: offset, width: bounds.width, height: min(1, length - offset))
+        : CGRect(x: offset, y: 0, width: min(1, length - offset), height: bounds.height)
+      UIRectFill(dot)
+      offset += 3
+    }
   }
 }
 #endif

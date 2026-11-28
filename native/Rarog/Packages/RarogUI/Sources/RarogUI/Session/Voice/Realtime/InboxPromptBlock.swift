@@ -1,25 +1,21 @@
 import Foundation
 
 // The prompt block of the voice conversation at an Inbox card, without a view: the prompt `show_prompt` puts in its
-// own block above the voice strip, which the app reads aloud exactly as written, the person edits in place, and its
-// Send button or the model's `send_prompt` sends to the card's turn. Owner: voice agent. Tests:
-// `InboxPromptBlockTests`. A send the person did not hear whole cannot go out by voice, so every doubt about the voice
-// lock ends in a refusal with nothing sent, and nothing goes out twice.
+// own block above the voice strip, which the person reads, edits in place, and sends with its Send button or by
+// a spoken yes to the model's `send_prompt`, to the card's turn. Owner: voice agent. Tests: `InboxPromptBlockTests`.
+// Every doubt about a voice send ends in a refusal with nothing sent, and nothing goes out twice.
 //
-// - No block is `nil` at the owner. `show_prompt` over no block, a reading or a ready block makes the next version
-//   (1 over none) with the new text and turn and starts its reading; editing and sending refuse it, and so does a text
-//   longer than ``maxCharacters``, the limit of one reading. A refused show leaves the block as it was, except that
-//   a text too long over a reading or ready block withdraws the standing version from a voice send: the model meant
-//   to replace it, so voice needs a new show; the block and its Send button stay.
-// - The reading's end counts only for the version being read and only while it reads: read whole makes the version
-//   heard whole, a cut or a reading that did not play leaves it unheard. Edit and Send during the reading stop it
-//   (the owner stops the playback), and the version stays unheard.
+// - No block is `nil` at the owner. `show_prompt` over no block or a ready block makes the next version (1 over none)
+//   with the new text and turn, ready at once; editing and sending refuse it, and so does a text longer than
+//   ``maxCharacters``. A refused show leaves the block as it was, except that a text too long over a ready block
+//   withdraws the standing version from a voice send: the model meant to replace it, so voice needs a new show; the
+//   block and its Send button stay.
 // - Edit turns the block into its own text field with the agent's text, Cancel goes back to the agent's text. A ready
-//   block never holds the person's text, so a voice send sends only what was read.
-// - The Send button sends from every phase but sending; `send_prompt` sends a ready version only when it was heard
-//   whole, the model's response is not the one that showed it, no later show was refused, the person spoke after
-//   the reading, the login of the start holds, and no send of this version reached sending before (a button send
-//   counts). Each send carries the turn of its show and a ticket id from the owner.
+//   block never holds the person's text, so a voice send sends only what the model showed.
+// - The Send button sends from every phase but sending. `send_prompt` asks in this order: the login of the start
+//   holds; the block is not sending or editing; no later show was refused (withdrawn); no send of this version
+//   reached sending before (a button send counts); then the owner's consent (`RealtimePromptConsent`), whose
+//   refusal it passes on. Each send carries the turn of its show and a ticket id from the owner.
 // - A send's outcome counts only for the send in flight with the same ticket, so the outcome of an older send, also
 //   one of a block that ended, never changes a newer block. The outcomes follow the field's recovery
 //   (`SendRecovery`): accepted or queued drops the block; the text back in the field puts the block back in ready, or
@@ -31,23 +27,11 @@ import Foundation
 /// The prompt of a card's voice conversation in its block.
 struct InboxPromptBlock: Sendable, Equatable {
   enum Phase: Sendable, Equatable {
-    /// The app reads the version aloud.
-    case reading
     case ready
     /// The block is a text field with ``edited``.
     case editing
     /// A send of the block is in flight (``inFlight``).
     case sending
-  }
-
-  /// How the app's reading of a version ended.
-  enum ReadEnd: Sendable, Equatable {
-    /// Every character was said and played.
-    case whole
-    /// The person's speech cut it.
-    case cut
-    /// It did not play out: no audio, the stream limit, the playback lost.
-    case notRead
   }
 
   /// Why `show_prompt` shows nothing, with its `client.log` code.
@@ -64,18 +48,30 @@ struct InboxPromptBlock: Sendable, Equatable {
     case loggedOut = "logged-out"
     case sending
     case editing
-    /// The response that showed the prompt sends it: the person has not answered.
-    case sameResponse = "same-response"
-    /// The reading still runs.
-    case reading
-    /// The version was not heard to its end: it must be shown again.
-    case notHeardWhole = "not-heard-whole"
     /// A later `show_prompt` was refused: the version goes by voice only after a new show.
     case withdrawn
-    /// The person has not spoken since the reading.
-    case notConfirmed = "not-confirmed"
     /// A send of this version already reached sending.
     case attempted
+    /// The consent's refusals (`RealtimePromptConsent.Refusal`), with its codes.
+    case noPrompt = "no-prompt"
+    /// The response that showed the prompt sends it: the person has not answered.
+    case sameResponse = "same-response"
+    /// No kept utterance of the person began after the show.
+    case notConfirmed = "not-confirmed"
+    /// No kept utterance since the last attempt.
+    case noNewUtterance = "no-new-utterance"
+    /// A sound over a playing answer after the person's last kept utterance.
+    case sound
+
+    init(_ consent: RealtimePromptConsent.Refusal) {
+      switch consent {
+      case .noPrompt: self = .noPrompt
+      case .sameResponse: self = .sameResponse
+      case .notConfirmed: self = .notConfirmed
+      case .noNewUtterance: self = .noNewUtterance
+      case .sound: self = .sound
+      }
+    }
   }
 
   /// One send of the block: what goes to the card's reply, and the ticket its outcome brings back.
@@ -102,7 +98,7 @@ struct InboxPromptBlock: Sendable, Equatable {
     case handOver(String)
   }
 
-  /// The longest prompt `show_prompt` takes, in characters: one reading is one Soniox stream.
+  /// The longest prompt `show_prompt` takes, in characters: the same limit as across sessions.
   static let maxCharacters = VoiceAgentSessionsHost.promptMaxCharacters
 
   /// The agent's text of this version.
@@ -113,15 +109,11 @@ struct InboxPromptBlock: Sendable, Equatable {
   private(set) var turnId: String
   /// The show's number in this block's life, from 1.
   private(set) var version: Int
-  /// This version's reading played out whole and no Edit or Send stopped it.
-  private(set) var heardWhole = false
-  private(set) var phase = Phase.reading
+  private(set) var phase = Phase.ready
   /// The reason a send came back with; a new send or version drops it.
   private(set) var reason: String?
   /// The send in flight, exactly while ``phase`` is sending.
   private(set) var inFlight: Send?
-  /// The model's response that showed this version.
-  private var response: String
   /// A send of this version reached sending.
   private var attempted = false
   /// A later `show_prompt` over this version was refused for its length.
@@ -129,53 +121,33 @@ struct InboxPromptBlock: Sendable, Equatable {
   /// The send in flight left editing.
   private var sentFromEditing = false
 
-  private init(text: String, turnId: String, version: Int, response: String) {
+  private init(text: String, turnId: String, version: Int) {
     self.text = text
     self.turnId = turnId
     self.version = version
-    self.response = response
   }
 
-  /// `show_prompt` of `text` at the card's turn `turnId` by the model's response `response`: on success `block` is
-  /// the next version, reading, and the owner reads its text; a refusal leaves `block` as it was, but one for the
-  /// length withdraws the standing version from a voice send.
-  static func show(_ text: String, turnId: String, response: String, on block: inout Self?) -> ShowRefusal? {
+  /// `show_prompt` of `text` at the card's turn `turnId`: on success `block` is the next version, ready; a refusal
+  /// leaves `block` as it was, but one for the length withdraws the standing version from a voice send.
+  static func show(_ text: String, turnId: String, on block: inout Self?) -> ShowRefusal? {
     switch block?.phase {
     case .editing: return .editing
     case .sending: return .sending
-    case .reading, .ready, nil: break
+    case .ready, nil: break
     }
     guard text.count <= maxCharacters else {
       block?.withdrawn = true
       return .tooLong
     }
-    block = Self(text: text, turnId: turnId, version: (block?.version ?? 0) + 1, response: response)
+    block = Self(text: text, turnId: turnId, version: (block?.version ?? 0) + 1)
     return nil
   }
 
-  /// The reading of `version` ended with `end`.
-  mutating func readingEnded(version: Int, _ end: ReadEnd) {
-    guard phase == .reading, version == self.version else { return }
-    heardWhole = end == .whole
-    phase = .ready
-  }
-
-  /// Edit: the block becomes a text field with the agent's text. `true`: it was reading, and the owner stops the
-  /// reading now.
-  @discardableResult
-  mutating func edit() -> Bool {
-    switch phase {
-    case .reading:
-      heardWhole = false
-    case .ready:
-      break
-    case .editing, .sending:
-      return false
-    }
-    let wasReading = phase == .reading
+  /// Edit: a ready block becomes a text field with the agent's text.
+  mutating func edit() {
+    guard phase == .ready else { return }
     edited = text
     phase = .editing
-    return wasReading
   }
 
   /// The person's text in the field while editing.
@@ -184,7 +156,7 @@ struct InboxPromptBlock: Sendable, Equatable {
     edited = text
   }
 
-  /// Cancel: back to the agent's text; heard whole stays as it was.
+  /// Cancel: back to the agent's text.
   mutating func cancelEdit() {
     guard phase == .editing else { return }
     edited = nil
@@ -192,37 +164,27 @@ struct InboxPromptBlock: Sendable, Equatable {
   }
 
   /// The block's Send button, with the owner's ticket `id`: the agent's text, or the person's while editing. `nil`: a
-  /// send is in flight. `stopsReading`: it was reading, and the owner stops the reading now.
-  mutating func send(id: UUID) -> (send: Send, stopsReading: Bool)? {
-    switch phase {
-    case .sending:
-      return nil
-    case .reading:
-      heardWhole = false
-      return (begin(id), true)
-    case .ready, .editing:
-      return (begin(id), false)
-    }
+  /// send is in flight.
+  mutating func send(id: UUID) -> Send? {
+    guard phase != .sending else { return nil }
+    return begin(id)
   }
 
-  /// The model's `send_prompt` in `response`, with the owner's ticket `id`. `utteranceAfterReading`: the person spoke
-  /// after the reading ended; `loggedIn`: the login of the conversation's start holds.
+  /// The model's `send_prompt`, with the owner's ticket `id`. `consent`: the owner's consent refusal at the call's
+  /// moment (`RealtimePromptConsent.refusal(for:)`), `nil`: the person's yes counts; `loggedIn`: the login of the
+  /// conversation's start holds. The block's own state answers before the consent.
   mutating func sendByVoice(
-    id: UUID, response: String, utteranceAfterReading: Bool, loggedIn: Bool
+    id: UUID, consent: RealtimePromptConsent.Refusal?, loggedIn: Bool
   ) -> Result<Send, VoiceSendRefusal> {
     guard loggedIn else { return .failure(.loggedOut) }
     switch phase {
     case .sending: return .failure(.sending)
     case .editing: return .failure(.editing)
-    case .reading, .ready: break
+    case .ready: break
     }
-    // The show's own response meets the reading still running; the model must hear that the person has to answer.
-    guard response != self.response else { return .failure(.sameResponse) }
-    guard phase == .ready else { return .failure(.reading) }
-    guard heardWhole else { return .failure(.notHeardWhole) }
     guard !withdrawn else { return .failure(.withdrawn) }
-    guard utteranceAfterReading else { return .failure(.notConfirmed) }
     guard !attempted else { return .failure(.attempted) }
+    if let consent { return .failure(VoiceSendRefusal(consent)) }
     return .success(begin(id))
   }
 

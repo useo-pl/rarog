@@ -36,13 +36,19 @@ enum Sample {
     try! JSONDecoder().decode(type, from: Data(json.utf8))
   }
 
+  /// A session of the project `/Users/demo/Projects/<title>`. With `worktree` it stands in the linked worktree
+  /// `<project>/.claude/worktrees/<worktree>`, and the server sends the project as `projectRoot`.
   static func session(
     id: String = "s1", title: String = "willow", label: String? = "zapis notatek", state: String = "running",
-    extra: String = "", createdAgo: TimeInterval = 600, activityAgo: TimeInterval = 60, stateAgo: TimeInterval = 30
+    extra: String = "", worktree: String? = nil, createdAgo: TimeInterval = 600, activityAgo: TimeInterval = 60,
+    stateAgo: TimeInterval = 30
   ) -> SessionSummary {
     let labelField = label.map { #""label":"\#($0)","# } ?? ""
+    let project = "/Users/demo/Projects/\(title)"
+    let cwd = worktree.map { "\(project)/.claude/worktrees/\($0)" } ?? project
+    let rootField = worktree == nil ? "" : #""projectRoot":"\#(project)","#
     let json = #"""
-      {"id":"\#(id)","cwd":"/Users/demo/Projects/\#(title)","title":"\#(title)",\#(labelField)
+      {"id":"\#(id)","cwd":"\#(cwd)",\#(rootField)"title":"\#(title)",\#(labelField)
        "state":"\#(state)","stateSince":"\#(iso(stateAgo))","createdAt":"\#(iso(createdAgo))",
        "lastActivityAt":"\#(iso(activityAgo))"\#(extra.isEmpty ? "" : "," + extra)}
       """#

@@ -1,0 +1,39 @@
+{
+  "files": [
+    {
+      "path": "src/notes.ts",
+      "status": "M",
+      "linesAdded": 2,
+      "linesDeleted": 2
+    },
+    {
+      "path": "src/notes.test.ts",
+      "status": "A",
+      "linesAdded": 9,
+      "linesDeleted": 0
+    },
+    {
+      "path": "src/notes-legacy.ts",
+      "status": "D",
+      "linesAdded": 0,
+      "linesDeleted": 4
+    }
+  ],
+  "truncated": false,
+  "commits": [
+    {
+      "hash": "4b8e1d6",
+      "subject": "Export invoices as CSV",
+      "at": "2026-10-08T10:00:00.000Z"
+    },
+    {
+      "hash": "9c2f7a1",
+      "subject": "Add the CSV writer",
+      "at": "2026-10-08T09:00:00.000Z"
+    }
+  ],
+  "base": {
+    "branch": "main"
+  },
+  "head": "4b8e1d6a3f9c2e7b5a0d8f1c6e3b9a2d7f4c0e5b"
+}

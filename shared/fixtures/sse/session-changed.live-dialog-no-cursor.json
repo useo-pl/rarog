@@ -1,0 +1,30 @@
+{
+  "type": "session-changed",
+  "session": {
+    "id": "herdr-w9-p22",
+    "cwd": "/Users/demo/atlas",
+    "title": "atlas",
+    "state": "waiting-permission",
+    "stateSince": "2026-10-03T11:00:00.000Z",
+    "createdAt": "2026-10-03T11:00:00.000Z",
+    "lastActivityAt": "2026-10-03T11:00:00.000Z",
+    "label": "ice cream poll",
+    "paneId": "w9:p22",
+    "herdrDialogReason": "unreadable",
+    "herdrDialogScreen": " ↑ 12 more lines\n   1. Vanilla\n   2. Chocolate\n   3. Strawberry\n\n Enter to select · ↑/↓ to navigate · Esc to cancel",
+    "cliDialog": "input",
+    "herdrDialogLive": {
+      "id": "lv:8d2b5e0f1a63",
+      "rev": 0,
+      "text": " ↑ 12 more lines\n   1. Vanilla\n   2. Chocolate\n   3. Strawberry\n\n Enter to select · ↑/↓ to navigate · Esc to cancel",
+      "cursorLabel": null,
+      "keys": [
+        "escape",
+        "up",
+        "down"
+      ],
+      "refuse": "unreadable",
+      "hiddenAbove": 12
+    }
+  }
+}

@@ -45,8 +45,9 @@ extension AppState {
       listSelection = id
     case let .projectsToggled(cwds):
       let toggled = Set(cwds.map(ProjectPath.normalized))
+      // By project key: a thread in a linked worktree stands under the header of its main checkout.
       heldOpen = heldOpen.filter { id, _ in
-        sessions[id].map { !toggled.contains(ProjectPath.normalized($0.cwd)) } ?? false
+        sessions[id].map { !toggled.contains($0.projectKey) } ?? false
       }
     }
   }
@@ -114,6 +115,11 @@ extension AppState {
   /// go nie zwalnia — zwalnia nowy stan sesji (inny `stateSince`), pełny stan listy, tło i wylogowanie.
   private mutating func noteHeldUnread(_ session: SessionSummary) {
     if let held = heldUnread[session.id], held != session.stateSince { heldUnread[session.id] = nil }
+    // A thread with a merge state ranks by that state alone, so its result is never held as unread.
+    if session.threadMerge != nil {
+      heldUnread[session.id] = nil
+      return
+    }
     if session.state == .waitingInput, !session.resultSeen { heldUnread[session.id] = session.stateSince }
   }
 }

@@ -47,9 +47,15 @@ extension AppState {
   /// - zapis przyjęty znaczy, że ostatni push wyszedł przed tym przejściem, a strumień globalny dowiózł wtedy, w swojej
   ///   kolejności, wszystko, co ten push niósł.
   ///
+  /// A thread's merge state changes the counters without a new `stateSince`, so its `since` (the moment the thread
+  /// entered that state, on the same server clock) counts as a transition too.
+  ///
   /// Zegar telefonu tu nie wchodzi. `nil` przy liście nieświeżej albo bez czytelnego `stateSince` (zapisu nie ma).
   var liveActivityAsOf: Date? {
-    guard listLive, let latest = globalList.values.compactMap({ ISOTime.parse($0.stateSince) }).max() else {
+    let stamps = globalList.values.flatMap { session in
+      [session.stateSince, session.coordinationThread?.merge?.since].compactMap { $0.flatMap(ISOTime.parse) }
+    }
+    guard listLive, let latest = stamps.max() else {
       return nil
     }
     return Date(timeIntervalSince1970: latest.timeIntervalSince1970.rounded(.down) - 1)
@@ -63,8 +69,8 @@ extension AppState {
   }
 
   /// Ramka strumienia GLOBALNEGO w obrazie ``globalList`` (woła reduktor przy każdej ramce tego źródła). Wchodzą
-  /// tylko ramki, które zmieniają zbiór sesji albo pola liczników (stan, `seen`, `backgroundTasks`): pełny stan
-  /// zastępuje obraz (to także jedyna droga usunięcia sesji), `session-changed` podmienia albo dodaje sesję,
+  /// tylko ramki, które zmieniają zbiór sesji albo pola liczników (stan, `seen`, `backgroundTasks`, `coordination`):
+  /// pełny stan zastępuje obraz (to także jedyna droga usunięcia sesji), `session-changed` podmienia albo dodaje sesję,
   /// `state` zmienia stan znanej sesji (`stateSince` tylko przy innym stanie, jak w ``sessions``). Bez strażnika
   /// starszych przejść ``sessions``: jeden strumień ma jedną kolejność, a obraz ma być jej wiernym odbiciem.
   mutating func noteGlobalList(_ frame: ServerEvent) {
@@ -133,7 +139,16 @@ enum LiveActivityInput {
   /// Sesja liczy się do licznika `kind` (i jest celem jego liczby na kaflu, ``AppState/firstSession(_:)``).
   /// „Coś jeszcze mieli w tle" to `BackgroundTaskRules.hasBackgroundWork`, jak w ``aggregate(_:now:)``. A stuck wait
   /// after a turn (`BackgroundTaskRules.stuckWait`) makes the session waiting and takes it out of the other two.
+  /// A coordinator's thread with a merge state counts by it alone, like the server's `aggregateState`: `ready` as
+  /// waiting, `merging` as working, `merged` nowhere.
   static func matches(_ session: SessionSummary, _ kind: SessionJump) -> Bool {
+    if let merge = session.threadMerge {
+      switch merge {
+      case .ready: return kind == .waiting
+      case .merging: return kind == .working
+      case .merged: return false
+      }
+    }
     let stuck = BackgroundTaskRules.stuckWait(session.state, session.backgroundTasks)
     switch kind {
     case .waiting:

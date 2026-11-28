@@ -2,7 +2,7 @@ import Foundation
 import RarogContract
 import RarogTransport
 
-// The voice agent across sessions sends a prompt it read out and the user confirmed. Owner: voice agent; the outbox
+// The voice agent across sessions sends a prompt it showed and the user confirmed. Owner: voice agent; the outbox
 // it goes through belongs to the send area (`RarogStore+Send.swift`).
 //
 // The prompt is an ordinary text-only send (`queueAware`) of the message route through the durable outbox, with the

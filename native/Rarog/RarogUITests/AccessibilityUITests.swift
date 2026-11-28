@@ -200,8 +200,8 @@ class AccessibilityAudit: XCTestCase {
     try audit(app, "nowa-sesja\(suffix)", largestText: largestText, modal: true)
     element(app, "newSession.cancel").tap()
     XCTAssertTrue(element(app, "newSession.sheet").waitForDisappearance(timeout: 10), "arkusz zamknięty")
-    // Zgłoszenia oblewają test dopiero tu: przejście kończy się sprzątaniem własnej sesji (demo ma sufit
-    // 6 paneli — sesja zostawiona przez przerwany audyt wygaszała „+" w kolejnych testach przebiegu).
+    // Findings fail the test only here: the walk ends with cleaning up its own session (the demo has a pane cap,
+    // and a session left by an interrupted audit dims “+” for the later tests of the run).
     XCTAssertTrue(findings.isEmpty, "audyt: \(findings.count) zgłoszeń\n" + findings.joined(separator: "\n"))
   }
 

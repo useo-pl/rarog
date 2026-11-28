@@ -193,6 +193,23 @@ struct TabCloseTests {
     #expect(navigation.closeArmCard(state)?.text == "Potwierdź usunięcie karty drugim naciśnięciem.")
   }
 
+  @Test("the armed close of a live coordinator says its sessions keep running; a finished one only leaves the list")
+  func coordinatorCard() throws {
+    var state = standing()
+    let role = #""coordination":{"role":"coordinator","threads":2}"#
+    state.sessions["lead"] = Sample.session(id: "lead", title: "willow", label: "Coordinator", state: "waiting-input", extra: role)
+    state.sessions["gone"] = Sample.session(id: "gone", title: "willow", label: "Coordinator", state: "done", extra: role)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.announce = { _ in }
+    navigation.detail = .session("lead")
+    #expect(navigation.requestClose("lead", state: state, now: Sample.now) == .armed)
+    #expect(navigation.closeArmCard(state)?.text
+      == "Potwierdź zamknięcie koordynatora drugim naciśnięciem. Uruchomione przez niego sesje działają dalej.")
+    navigation.detail = .session("gone")
+    #expect(navigation.requestClose("gone", state: state, now: Sample.now) == .armed)
+    #expect(navigation.closeArmCard(state)?.text == "Potwierdź usunięcie karty drugim naciśnięciem.")
+  }
+
   @Test("an error notice wins over the card and outlives the disarming; the card takes down only itself")
   func errorNoticeWins() throws {
     let state = standing()

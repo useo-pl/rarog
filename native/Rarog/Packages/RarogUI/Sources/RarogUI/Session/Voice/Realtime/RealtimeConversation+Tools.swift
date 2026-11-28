@@ -4,6 +4,14 @@ import Foundation
 // asynchronous result and one `response.create` after all results of a closed response. Owner: voice agent.
 // Conversation rules: `RealtimeConversation.swift`. While speech over the answer waits for its verdict, calls wait
 // too (`RealtimeConversation+Noise.swift`).
+//
+// The prompt pair of the session screen: `showPrompt`, shown or refused (an empty text too), places the show's mark
+// (`RealtimeConversation+InputMark.swift`), and so does the call of a tool with `RealtimeToolSpec.marksShow`.
+// `sendPrompt` goes only while the field holds the prompt of the last show and `RealtimePromptConsent` lets it. Right
+// before the field goes to the send, the send task asks all of it again as of that moment: the same conversation run,
+// the prompt of the last show in the field, the whole consent, and a sound over the answer since the call. A send
+// that passes counts as an attempt before the field gets it, so a repeat needs a new kept utterance, also while the
+// first send is in flight; nothing after the send touches the consent.
 
 extension RealtimeConversation {
   func call(response: String, callId: String, name: String, arguments: String) {
@@ -12,6 +20,7 @@ extension RealtimeConversation {
     callsByResponse[response, default: []].append(callId)
     let tool = content.tools.first { $0.name == name }
     usage.toolCall(tool?.tally)
+    if tool?.marksShow == true { markShow() }
     // The host reads the arguments now; the effects wait in the action until the call is performed.
     let action = tool.map { $0.action(arguments) }
     // Speech over the answer may be the user stopping it: the call waits for the verdict, registered with its
@@ -28,17 +37,16 @@ extension RealtimeConversation {
       return
     case let .work(checking, work)?:
       if checking { asking.insert(callId) } else { sending.insert(callId) }
-      run(callId: callId, response: response) { .output(await work()) }
+      run(callId: callId, response: response) { await work() }
     case let .workAtTurn(checking, work)?:
-      if checking { asking.insert(callId) } else { sending.insert(callId) }
-      let turn = toolTurn(response)
-      run(callId: callId, response: response) { .output(await work(turn)) }
-    case let .workAndRead(checking, work)?:
       if checking { asking.insert(callId) } else { sending.insert(callId) }
       let turn = toolTurn(response)
       run(callId: callId, response: response) { await work(turn) }
     case let .showPrompt(place)?:
       let version = promptVersion + 1
+      // A refused show moves the mark too: a yes to the earlier prompt does not carry past a show the user did not
+      // see.
+      markShow()
       switch place(version) {
       case let .refused(output):
         deliver(output, callId: callId, response: response, token: turnToken)
@@ -46,8 +54,7 @@ extension RealtimeConversation {
       case let .shown(output):
         promptVersion = version
         fieldPrompt = version
-        promptResponse = response
-        committedSincePrompt = 0
+        consent.shown(response: response)
         deliver(output, callId: callId, response: response, token: turnToken)
       }
     case let .sendPrompt(refusals, send)?:
@@ -56,24 +63,54 @@ extension RealtimeConversation {
         deliver(output, callId: callId, response: response, token: turnToken)
         return
       }
-      guard promptResponse != response, committedSincePrompt > 0 else {
-        deliver(
-          Self.toolError(
-            "The user has not confirmed yet. Read the prompt aloud, ask whether to send it and wait for the answer."),
-          callId: callId, response: response, token: turnToken)
+      let turn = toolTurn(response)
+      if let refusal = consent.refusal(for: turn) {
+        handlers.diagnostic(.sendRefused(refusal))
+        deliver(Self.output(refusal, refusals), callId: callId, response: response, token: turnToken)
         return
       }
       sending.insert(callId)
-      run(callId: callId, response: response) { .output(await send(version)) }
+      let generation = generation
+      run(callId: callId, response: response) { [weak self] in
+        // The last moment before the hand-off asks everything again, as of now: a conversation gone or ended sends
+        // nothing, the field must still hold this prompt, and the whole consent must still let it (a show since the
+        // call moved the mark, a send since the call is an attempt).
+        guard let self, self.current(generation) else { return refusals.promptGone }
+        guard self.fieldPrompt == version else { return refusals.promptGone }
+        let now = self.toolTurn(response)
+        if let refusal = self.consent.refusal(for: now) {
+          self.handlers.diagnostic(.sendRefused(refusal))
+          return Self.output(refusal, refusals)
+        }
+        // A short no over the answer since the yes of the call.
+        guard !self.consent.soundAfter(utterances: turn.utterances) else {
+          self.handlers.diagnostic(.sendRefused(.sound))
+          return refusals.soundAfterWord
+        }
+        // The attempt counts before the field gets the prompt, so a second call on the same yes sends nothing while
+        // this one is in flight. Nothing after the send touches the consent or the field state: the conversation may
+        // have ended and started again meanwhile, with versions and counts from zero.
+        self.consent.attempted(utterances: now.utterances)
+        return await send(version)
+      }
     case nil:
       deliver(Self.toolError("Unknown tool."), callId: callId, response: response, token: turnToken)
     }
     updatePhase()
   }
 
+  /// What `send_prompt` hears when the consent sends nothing.
+  private static func output(_ refusal: RealtimePromptConsent.Refusal, _ refusals: RealtimePromptRefusals) -> String {
+    switch refusal {
+    case .noPrompt: refusals.noPrompt
+    case .sameResponse, .notConfirmed, .noNewUtterance: refusals.notConfirmed
+    case .sound: refusals.soundAfterWord
+    }
+  }
+
   /// The moment of a call that `response` makes (``RealtimeToolTurn``).
   func toolTurn(_ response: String) -> RealtimeToolTurn {
-    RealtimeToolTurn(response: response, utterances: utterances, utteranceAfterReading: readings.afterMark)
+    RealtimeToolTurn(response: response, utterances: utterances, utteranceAfterMark: inputMark.afterMark)
   }
 
   /// The work of a call between `run` and the start of its task.
@@ -82,14 +119,13 @@ extension RealtimeConversation {
     let response: String
     let generation: Int
     let token: Int
-    let work: @MainActor () async -> RealtimeToolResult
+    let work: @MainActor () async -> String
   }
 
   /// Wywołanie asynchroniczne: wynik liczy się tylko w tej samej generacji i przed przerwaniem mową. The work is
   /// registered before its task, so a window of speech over the answer that opens before the task starts takes it
-  /// over (`RealtimeConversation+Noise.swift`). A text to read goes to the reading first
-  /// (`RealtimeConversation+Reading.swift`), and the result goes at its end.
-  func run(callId: String, response: String, _ work: @escaping @MainActor () async -> RealtimeToolResult) {
+  /// over (`RealtimeConversation+Noise.swift`).
+  func run(callId: String, response: String, _ work: @escaping @MainActor () async -> String) {
     if hold(.work(response: response, callId: callId, work: work)) { return }
     unstartedWork.append(
       UnstartedWork(callId: callId, response: response, generation: generation, token: turnToken, work: work))
@@ -97,25 +133,10 @@ extension RealtimeConversation {
       // Koniec rozmowy albo przerwanie mową między wywołaniem a startem zadania: narzędzie nie rusza (wysyłka
       // promptu po końcu rozmowy poszłaby do sesji). Nor when a window took the work over.
       guard let entry = self?.startWork(callId) else { return }
-      let result = await entry.work()
+      let output = await entry.work()
       guard let self, self.current(entry.generation) else { return }
-      switch result {
-      case let .output(output):
-        self.deliver(output, callId: callId, response: entry.response, token: entry.token)
-      case let .read(text, then, progress):
-        self.read(
-          text, then: then, progress: progress,
-          call: ToolCall(callId: callId, response: entry.response, generation: entry.generation, token: entry.token))
-      }
+      self.deliver(output, callId: callId, response: entry.response, token: entry.token)
     }
-  }
-
-  /// A call whose result is still to come: the conversation run and the exchange it belongs to.
-  struct ToolCall {
-    let callId: String
-    let response: String
-    let generation: Int
-    let token: Int
   }
 
   /// The task of a call starts: its work, while it still waits here, from the same generation and with no cut since

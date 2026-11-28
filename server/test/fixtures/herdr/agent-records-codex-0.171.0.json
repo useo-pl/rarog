@@ -1,0 +1,302 @@
+{
+  "herdr": "0.9.5",
+  "cli": "codex-cli 0.171.0",
+  "moments": [
+    {
+      "moment": "started",
+      "method": "agent.start",
+      "record": {
+        "agent": "codex",
+        "agent_status": "idle",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 2,
+        "state_change_seq": 8840,
+        "tab_id": "w70:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "codex -a on-request -s read-only",
+        "terminal_title_stripped": "codex -a on-request -s read-only",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "trust-dialog",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "blocked",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 2,
+        "state_change_seq": 8841,
+        "tab_id": "w70:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "codex -a on-request -s read-only",
+        "terminal_title_stripped": "codex -a on-request -s read-only",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "startup-working",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "working",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 3,
+        "state_change_seq": 8846,
+        "tab_id": "w70:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "⠸ project",
+        "terminal_title_stripped": "project",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "before-prompt",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "done",
+        "completion_seq": 8847,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 3,
+        "state_change_seq": 8847,
+        "tab_id": "w70:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "project",
+        "terminal_title_stripped": "project",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "working",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "working",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 3,
+        "state_change_seq": 8848,
+        "tab_id": "w70:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "⠙ project",
+        "terminal_title_stripped": "project",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "blocked",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "blocked",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 6,
+        "state_change_seq": 8849,
+        "tab_id": "w70:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "[ ! ] Action Required | Create empty file note.txt | project",
+        "terminal_title_stripped": "[ ! ] Action Required | Create empty file note.txt | project",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "blocked-blink",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "blocked",
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 7,
+        "state_change_seq": 8849,
+        "tab_id": "w70:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "[ . ] Action Required | Create empty file note.txt | project",
+        "terminal_title_stripped": "[ . ] Action Required | Create empty file note.txt | project",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "after-turn",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "done",
+        "completion_seq": 8851,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 17,
+        "state_change_seq": 8851,
+        "tab_id": "w70:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "Create empty file note.txt | project",
+        "terminal_title_stripped": "Create empty file note.txt | project",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "moved-new-tab",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "done",
+        "completion_seq": 8851,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w70:p1",
+        "revision": 17,
+        "state_change_seq": 8851,
+        "tab_id": "w70:t2",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "Create empty file note.txt | project",
+        "terminal_title_stripped": "Create empty file note.txt | project",
+        "workspace_id": "w70"
+      }
+    },
+    {
+      "moment": "moved-new-workspace",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "done",
+        "completion_seq": 8851,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w81:p1",
+        "revision": 17,
+        "state_change_seq": 8851,
+        "tab_id": "w81:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "Create empty file note.txt | project",
+        "terminal_title_stripped": "Create empty file note.txt | project",
+        "workspace_id": "w81"
+      }
+    },
+    {
+      "moment": "exited",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "done",
+        "completion_seq": 8851,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "interactive_ready": true,
+        "name": "codex-demo",
+        "pane_id": "w81:p1",
+        "revision": 18,
+        "state_change_seq": 8851,
+        "tab_id": "w81:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "u@mac:/Users/u/project",
+        "terminal_title_stripped": "u@mac:/Users/u/project",
+        "workspace_id": "w81"
+      }
+    },
+    {
+      "moment": "resumed",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "done",
+        "completion_seq": 8860,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "pane_id": "w81:p1",
+        "revision": 21,
+        "state_change_seq": 8860,
+        "tab_id": "w81:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "Create empty file note.txt | project",
+        "terminal_title_stripped": "Create empty file note.txt | project",
+        "workspace_id": "w81"
+      }
+    },
+    {
+      "moment": "resumed-after-turn",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "done",
+        "completion_seq": 8862,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "pane_id": "w81:p1",
+        "revision": 21,
+        "state_change_seq": 8862,
+        "tab_id": "w81:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "Create empty file note.txt | project",
+        "terminal_title_stripped": "Create empty file note.txt | project",
+        "workspace_id": "w81"
+      }
+    },
+    {
+      "moment": "resumed-last",
+      "method": "agent.list",
+      "record": {
+        "agent": "codex",
+        "agent_status": "done",
+        "completion_seq": 8868,
+        "cwd": "/Users/u/project",
+        "focused": false,
+        "foreground_cwd": "/Users/u/project",
+        "pane_id": "w81:p1",
+        "revision": 24,
+        "state_change_seq": 8868,
+        "tab_id": "w81:t1",
+        "terminal_id": "term_0000000000000001",
+        "terminal_title": "Create empty file note.txt | project",
+        "terminal_title_stripped": "Create empty file note.txt | project",
+        "workspace_id": "w81"
+      }
+    }
+  ]
+}

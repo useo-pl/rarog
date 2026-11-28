@@ -1,4 +1,4 @@
-// Copy of the old `BackgroundTask` decoder (`SessionSummary.swift`), from before the wait stage field
+// Copy of the old `BackgroundTask` decoder (`SessionSummary+Background.swift`), from before the wait stage field
 // (`ownCommandWait`). Copy rules and shared types: `LegacyContract.swift`.
 @testable import RarogContract
 

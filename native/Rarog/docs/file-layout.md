@@ -12,7 +12,8 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   `AnswerLimits` caps (answer 2000, note 8192, request total 32768) in UTF-16 units like the server's
   `string.length`; an image from `/uploads` at most 8 MB with a PNG/JPEG signature; the file path in a diff query
   is encoded by `segment` by hand with a closed character set, because the server reads a plus in a query as a
-  space (the session files' `dir` and `path` too); tokens travel only in the body. A session file
+  space (the session files' `dir` and `path` too, and the file path of a thread's branch diff in
+  `RarogClient+Coordination`); tokens travel only in the body. A session file
   (`RarogClient+Files`) streams to a copy in `rarog-preview/` of the temporary directory with complete file
   protection, never whole in memory; the limit is the `maxBytes` of the session's latest listing (else of its file
   index) passed by the caller (the app has no limit of its own), and a body that does not match its `Content-Length`
@@ -75,24 +76,24 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   `RAROG_RELAY_RENEW_EVERY` (guard `server/test/relay-debug-guard.test.ts`). `RelayAccessWiring.swift` builds the one
   `RelayAccess` of the process in `RarogApp`, gives the connector its registry calls and forwards the statuses to the
   store; `TunnelCoordinator` passes it the server list and the triggers.
-- **Session screen:** `Session/SessionViewController*.swift`: the core (lifecycle, layout, render) and extensions per
-  area (`+Cells`, `+Send`, `+Decisions`, `+Answers`, `+Pinning`, `+UnderFoot`, `+StateCard`, `+Reading`, `+Keys<Area>`,
-  `+Controls`, `Voice/+Voice`, `+Interrupt`, `+Drafts`, `+PromptBar`, `+Toast`, `+CommandSuggestions`,
-  `+AppCommands`, `+Diagnostics`, `+PointerSelection`, `+PointerAutoscroll`, `+FileOpen`, `+FileHover`). The core
-  calls each area's `build…`/`render…`/`leave…` in one line, and the area's fields live in its own chrome type
-  (`ReadingChrome`, `TurnChrome`, `ToastChrome`, `TranscriptPointerChrome`, `TranscriptFileChrome`). The pointer
-  selection's model has no view and compiles on macOS (`Model/TranscriptPointerSelection*.swift`: the selection, its
-  copy text, the autoscroll curve and the trace budget); a message row's part of it, the highlight and the geometry under the
-  pointer (also the inline code under a click or tap), is `Session/MessageContentView+PointerHighlight.swift`. A path
-  in inline code opens the session file: `+FileOpen` holds the finger's tap recognizer and the screen's one opener,
-  and the pointer's click reaches it through `+PointerSelection`; `+FileHover` holds the pointer's hover over such
-  code, and `Session/MessageContentView+FileHover.swift` its underline and pointer shape. Its logic compiles on macOS:
+- **Session screen:** `Session/SessionViewController*.swift`: the core (lifecycle, layout, render) and extensions
+  per area (`+Cells`, `+Send`, `+Decisions`, `+LiveDialog`, `+Answers`, `+Pinning`, `+UnderFoot`, `+StateCard`,
+  `+Reading`, `+Keys<Area>`, `+Controls`, `Voice/+Voice`, `+Interrupt`, `+Drafts`, `+PromptBar`, `+Toast`,
+  `+CommandSuggestions`, `+AppCommands`, `+Diagnostics`, `+PointerSelection`, `+PointerAutoscroll`, `+FileOpen`,
+  `+FileHover`). The core calls each area's `build…`/`render…`/`leave…` in one line, and the area's fields live in
+  its own chrome type (`ReadingChrome`, `TurnChrome`, `ToastChrome`, `TranscriptPointerChrome`,
+  `TranscriptFileChrome`). The pointer selection's model has no view and compiles on macOS
+  (`Model/TranscriptPointerSelection*.swift`: the selection, its copy text, the autoscroll curve and the trace
+  budget); a message row's part of it, the highlight and the geometry under the pointer (also the inline code under
+  a click or tap), is `Session/MessageContentView+PointerHighlight.swift`. A path in inline code opens the session
+  file: `+FileOpen` holds the finger's tap recognizer and the screen's one opener, and the pointer's click reaches
+  it through `+PointerSelection`; `+FileHover` holds the pointer's hover over such code, and
+  `Session/MessageContentView+FileHover.swift` its underline and pointer shape. Its logic compiles on macOS:
   `Model/TranscriptFilePath` (the candidate in one inline code run and its match in the file index) and
   `Model/TranscriptFileOpener` (its own index load and refresh, the newest tap, the pending limit, the miss trace,
-  then `Model/FilePreviewModel`). The cell factory picks
-  a cell by row kind and calls the area's function; `keyCommands` and `canPerformAction` assemble the areas' lists,
-  so a new area adds one element. `+KeysInterrupt` stands BEHIND the card keys in `keyCommands`, so Esc on a
-  focused card or a sheet wins.
+  then `Model/FilePreviewModel`). The cell factory picks a cell by row kind and calls the area's function;
+  `keyCommands` and `canPerformAction` assemble the areas' lists, so a new area adds one element. `+KeysInterrupt`
+  stands BEHIND the card keys in `keyCommands`, so Esc on a focused card or a sheet wins.
 - **Voice conversation core and its host** (`Session/Voice/Realtime/`): the core is `VoiceAgentSession` with its
   `RealtimeConversation` (keys, audio, socket, Soniox speech, the prompt confirmation lock, the login check, the
   indicator, `client.log` lines). It knows no session screen: what the conversation is about comes from a host, the
@@ -100,20 +101,21 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   with the opening content in a character budget, the content that is new after each closed utterance, and the tools
   as `RealtimeToolSpec`: name, schema, `client.log` tally and an action that is an answer at once, work with or
   without the checking phase, work that also gets the moment of its call (`workAtTurn`: the reply that called, the
-  user's kept utterances and whether one began after the last reading played out whole, `RealtimeToolTurn`), such
-  work that may end in a text the conversation reads aloud before the result goes (`workAndRead`,
-  `RealtimeConversation+Reading.swift`, with the heard prefix of the text while it plays and the host's stop of the
-  reading; the alignment of Soniox's characters to the text is `RealtimeConversation+ReadAlong.swift`), or the prompt
-  pair `showPrompt`/`sendPrompt` whose effects and words the host gives),
-  and the end rules (`startRefusal`, `endReason`); a host may follow the answers (`answer`: a spoken answer played
-  out whole, a cut; `RealtimeConversation+Answer.swift`). The session screen's host is `VoiceAgentSessionHost`
-  (`VoiceAgentSessionHost.swift`): the transcript projection (`VoiceAgentTranscriptSource`), `ask_session`,
-  `show_prompt`, `send_prompt` (`RealtimeInstructions+SessionHost.swift`), `VoiceAgentWatch`, and the field closures
-  and app state input that `SessionViewController+VoiceAgent` sets in `connectVoiceAgent`. The Inbox card's host
+  user's kept utterances and whether one began after the mark of the last shown prompt, `RealtimeToolTurn`; a tool
+  with `marksShow` places that mark at its call; the input audio axis, the mark and the comparison of each kept
+  utterance with it are `RealtimeConversation+InputMark.swift`), or the prompt pair `showPrompt`/`sendPrompt` whose
+  effects and words the host gives; its send waits for the pure consent type `RealtimePromptConsent`
+  (`RealtimePromptConsent.swift`)), and the end rules (`startRefusal`, `endReason`); a host may follow the answers
+  (`answer`: a spoken answer played out whole, a cut; `RealtimeConversation+Answer.swift`). The session screen's host
+  is `VoiceAgentSessionHost` (`VoiceAgentSessionHost.swift`): the transcript projection (`VoiceAgentTranscriptSource`), `ask_session`,
+  `show_prompt`, `send_prompt` (`RealtimeInstructions+SessionHost.swift`; its speaking rules, which the Inbox card's
+  role shares, and the prompt rules of the message field and of the Inbox card's block are
+  `RealtimeInstructions+Speaking.swift`), `VoiceAgentWatch`, and the field closures and app state input that
+  `SessionViewController+VoiceAgent` sets in `connectVoiceAgent`. The Inbox card's host
   `VoiceAgentInboxHost` (`VoiceAgentInboxHost.swift`, owner `VoiceAgentInboxConversation.swift`) wraps it with the
-  card's own prompt pair, prompt rules and prompt tool descriptions (`RealtimeInstructions+InboxHost.swift`); the
+  card's own prompt pair and prompt tool descriptions (`RealtimeInstructions+InboxHost.swift`); the
   prompt block's states and its voice lock are the pure type `InboxPromptBlock` (`InboxPromptBlock.swift`), and the
-  owner's part of it (the show, the reading, the block's actions, the send with its recovery, the hand-back of the
+  owner's part of it (the show, the block's actions, the send with its recovery, the hand-back of the
   text) is `VoiceAgentInboxConversation+Prompt.swift`. The host of the
   conversation across sessions is `VoiceAgentSessionsHost` (`VoiceAgentSessionsHost.swift`): its route to Rarog
   `VoiceAgentSessionsBackend` (the store), the session list with handles and states (`VoiceAgentSessionList.swift`),
@@ -158,7 +160,7 @@ own files and only reads the others; an "owner" comment stands at the top of eac
 - **Copy:** `UICopy.swift` and its extensions `UICopy+<Area>`; an empty area is an empty `extension` with a comment.
 - **Views:** `Views/<Area>/` (`List`, `Header`, `Inspector`, `Inbox`, `Notes`, `NewSession`, `Projects`,
   `SessionControl`, `Presentation`, `Settings`, `Usage`, `Banners`, `Common`), cards and rows in `Session/Cards/` and
-  `Session/Rows/`, the terminal in `RarogUI/Terminal/`, the session switcher in `Switcher/`, attachments in
+  `Session/Rows/`, the terminal in `RarogUI/Terminal/`, the session search in `SessionSearch/`, attachments in
   `Session/Attachments/`.
 
 Behavior of the surfaces that the sections above do not describe:
@@ -176,11 +178,24 @@ Behavior of the surfaces that the sections above do not describe:
 - **Project tree** (`Views/List/ProjectTreeList`, the only list layout): one list over the whole height, project headers
   ordered with the pinned ones first (`RarogCore/PinnedProjects`, `rarog.pinnedProjects`, pinned from the header's
   context menu through `ProjectTreeRows.pin`), each part by the alphabet of the app language (`CopyLocale`, numbers in
-  natural order), then the path, and under them agents oldest first, also Codex in a Rarog terminal. The header arrow is
+  natural order), then the path, and under them agents oldest first, also Codex in a Rarog terminal. A project is the
+  project key of its sessions (`SessionSummary.projectKey`: `projectRoot`, else `cwd`), so an agent in a linked git
+  worktree stands under its main checkout; header actions (notes, recent sessions, terminal, New Session) and the tab
+  bar act on the main checkout (`AppState.projectKey(ofSession:)`), while a terminal keeps its own directory and the
+  session screen's Cmd+F, Cmd+G and Cmd+J open in the session's `cwd` (`AppState.actionCwd(ofSession:)`,
+  `RarogNavigation.currentActionCwd`). The header arrow is
   a separate 44 pt button (`tree.toggle.<name>`); a header with agents collapses or expands without moving the route,
   without agents it enters the project (`ProjectTreeHeaderModel.tap`). Collapsing remembers `rarog.collapsedProjects`
   (only what a human collapsed) and hides only quiet rows (`AppState.treeShows`: rank ≤ 2, the selected row and the last
-  opened one stay). `Views/List/TreeListAnchor` keeps the selected session in place when rows change above it. The guide
+  opened one stay). A coordinator stands above its threads (`AppState.coordinationParents`); it is collapsed unless its
+  project is in `rarog.expandedCoordinators` (`RarogNavigation.setCoordinatorExpanded`, kept per project key, so the
+  next coordinator of the project takes the same state). In an expanded project a collapsed coordinator folds its
+  threads unfiltered, except the selected and the last opened thread; in a collapsed project every coordinator folds
+  its threads that way, and its row stands when it or one of its threads would stand there by rank
+  (`AppState.treeShows`); a filter segment still shows its threads, and a standing thread always keeps its
+  coordinator row above it. The collapsed row's dot and line of
+  state dots come from `AppState.coordinatorAggregate`. `Views/List/TreeListAnchor` keeps the selected session in
+  place when rows change above it. The guide
   line (`ProjectTreeGuide`) is drawn in the row content by `Views/List/TreeGuideLine`; while a row is swiped it stays in
   place: a stand-in above the cell, at the cell's resting place, replaces it until the row is back. The list lays swipe
   actions out from the cell's edge, and an agent's plate starts 33 pt into its cell, so for the same swipe
@@ -212,9 +227,13 @@ Behavior of the surfaces that the sections above do not describe:
   The status dot of a fresh unread result glows (a soft halo of its color breathes under the full-color dot, 1.8 s a
   cycle; plain under Reduce Motion): `SessionRowModel.freshResult` from `AppState.freshResult`, which leaves out a
   result marked unread by hand (the server's `markedUnseen`, and this device's `TurnControlState.manualUnread` until
-  that frame) and a frozen row; the session switcher's dot stays still. A received result the voice agent picked up
+  that frame) and a frozen row; the session search's dot stays still. A received result the voice agent picked up
   (`seenBy`) has the state word "discussed by voice" in place of "idle" (`RowStatus`), with the dot and dimming of a
-  received result; "working in the background" wins over it. The footer (`Views/List/Footer/`) is a
+  received result; "working in the background" wins over it. An agent's question waiting for the owner
+  (`SessionSummary.ownerTurn`) opens the row's status line with the "your turn" marker: `SessionRowModel.ownerTurn`
+  (off on a frozen row) and `statusLine(now:)` (the marker apart from the rest, so `SessionRow` draws it in
+  `Palette.wait`); `RowStatus.text`, which the tabs, the session search, the Inbox and the detail read, stays without
+  it, and so does `spoken` unless the list row passes `marksOwnerTurn`. The footer (`Views/List/Footer/`) is a
   floating glass card over the list (`safeAreaBar`, the list scrolls under it; geometry in `Model/ListFooterMetrics`, content in
   `Model/ListFooterCardModel`): on the left the account, under it the machine line ("Mac · tailnet") and the 5H and
   7D fields (percent, bar, the reset "in 2h 44m" or "in 2d · 11/14"); on the right, the height of the whole left
@@ -419,10 +438,12 @@ Behavior of the surfaces that the sections above do not describe:
   transcript's side margin from the safe area (16 pt in Standard spacing), as wide as its content up to min(column −
   2 × that margin, the bubble's cap); the "Prompts in This Session" popover is a timeline, newest first.
 - **Global shortcuts** (`Views/RarogCommands`): Cmd+1…9 for sessions and terminals, Cmd+L, Cmd+N, Cmd+Shift+N,
-  Cmd+F, Cmd+G, Cmd+B, Cmd+I and the text size Cmd+=, Cmd+- and Cmd+0, published as a scene
+  Cmd+F, Cmd+G, Cmd+B, Cmd+I, Cmd+S (the session search) and the text size Cmd+=, Cmd+- and Cmd+0, published as a scene
   value (`focusedSceneValue`), so the tab number matches what the bar shows. Cmd+1…9 carries the tab id from the
-  moment the menu was drawn. Cmd+X is not a menu command (the system Cut takes it) but a screen shortcut. Cmd+L
-  accepts one call per 0.3 s (`acceptsPreviousProject`), because the menu can fire it twice in the same millisecond.
+  moment the menu was drawn. Cmd+X is not a menu command (the system Cut takes it) but a screen shortcut. Each menu
+  shortcut but read ↔ unread accepts one call per 0.3 s (`acceptsPress`), because the menu, redrawn by the press's
+  own effect, can fire it twice in the same millisecond (Cmd+F would open the terminal window and close it at once);
+  the skipped call leaves a `client.log` line with the gap.
 - **Changeable shortcuts** (`Model/AppShortcutSettings`, logic without UIKit; `Views/ShortcutSettings/`): the
   dictation and voice agent combinations chosen on the Settings pages of dictation and the voice agent
   (`ShortcutPageSection`), changed in the row (`ShortcutRowEditor`, the row's rules without UIKit;
@@ -444,29 +465,39 @@ Behavior of the surfaces that the sections above do not describe:
   Relaxed stored per device, chosen in a section of the Text Size page; one token table for the gaps and the side
   margin of both modes. The session screen applies it in `Session/SessionViewController+Spacing`
   (`native/Rarog/docs/rarog-ui.md`, the "Transcript spacing" item).
-- **Session switcher** (`Switcher/`): only a tap on the current tab (`ProjectTabModel.tap`) opens a window in the
-  center with the tabs of the current project in the order of the bar, sessions and terminals; the window has no
-  keyboard shortcut and stays open until a row is picked or it is closed. `SessionSwitcher` holds the machine without
-  UIKit (`SwitcherMachine`, rows and selection as `ProjectTabRef`; phases `idle` and `open`; `open` knows whether the
-  window holds the keyboard; an opening needs a current tab and selects it; `tabsChanged` follows the bar while the
-  window stands, the selection staying on its tab; moves at most every 100 ms), `SessionSwitcherRows` the rows from
-  the bar's list (`RarogNavigation.stripTabs` → `SwitcherRows.rows`: tabs with a target only, a session row titled
-  without the project or a terminal row) and the heading (`SwitcherRows.heading`: the project's name once, then the
-  count), the jump goes through `RarogNavigation.openTab`,
-  `SwitcherKeyResponder` the window's first responder (the `SheetKeyboardAnchor` pattern: it takes the focus only with
-  a hardware keyboard, remembers the previous responder weakly and gives it back after any close without a jump),
-  `SwitcherPresentationGate` keeps the tap silent while anything is presented, `SwitcherWatch` closes the open
-  window when the scene goes inactive or a presentation appears (asked every 250 ms) and hands it a hardware keyboard
-  connected while it stands (`GCKeyboardDidConnect` → `keyboardConnected`), and `SessionSwitcherOverlay` draws the
-  window. With the window open, ↑/↓ (with or without Cmd) move the selection, Return goes, Esc and Cmd+. close, Tab
-  is swallowed and other keys without Cmd (digits included) do nothing; Cmd+1…9 stay the menu's tab shortcuts, which
-  close the window like the other menu shortcuts except text size; the window closes when another responder takes
-  the focus. Esc guards in the field, the card and the terminal stay as a safety net (`SessionSwitcher.absorbsEscape`
-  is true while the window is open).
+- **Session search** (`SessionSearch/`, look and rules in `docs/design.md`, "Session search"): a window over every
+  project (Cmd+S, the magnifier) or scoped to the project on screen (a tap on the current tab), with a field that
+  filters the tabs of the bars. Matching and order are pure functions in RarogCore `SessionSearch/`:
+  `SessionSearchFolding` folds a field once (case, diacritics, the l with stroke) with a map back to the original
+  characters, `SessionSearchQuery` drops the dictation punctuation and splits the words, `SessionSearchCandidate`
+  holds a row's folded fields, attention and bar order, and `SessionSearchRanking` (`rank` for a query, `ordered` by
+  attention or by bar for an empty field, `attention` from the status tone) returns `SessionSearchMatch` rows with
+  highlight ranges in the original strings. In RarogUI: `SessionSearchEntries` builds the set
+  (`RarogNavigation.searchEntries`: the tabs of every project, a Rarog terminal with an agent carrying that session's
+  name, branch, attention and time; the tab on screen passed only to its own project's bar), and
+  `RarogNavigation.openSearchTab` checks a target against that set right before the jump. `SessionSearch` holds the
+  machine without UIKit (`SessionSearchMachine`: phases `idle` and `open`, `openGlobal` and `openScoped`, the query,
+  the scope by directory, the selection as `ProjectTabRef`, `setChanged` that ranks again only on a change of the
+  searchable text; `focus` names who holds the focus, the field or the window, apart from `keyboard`, whether a
+  hardware keyboard is connected; candidates are folded once per change of the set, never per keystroke).
+  `SessionSearchRows` builds what a row shows (`SessionSearchRow`, `SessionSearchHighlight.runs` cuts a string at
+  whole characters, the notes and the VoiceOver sentences), `SessionSearchRowView` draws a row,
+  `SessionSearchQueryField` is the `UITextField` of the field (`SessionSearchTextField`: the window's keys, Backspace
+  in an empty field, the on-screen keyboard's Return and Tab, composition), and `SessionSearchKeyResponder` is the
+  window's invisible receiver and the owner of its focus (`SessionSearchKeyTable` is the one key table for the
+  receiver and the field; the `SheetKeyboardAnchor` pattern: the previous responder kept weakly and given back after
+  a close without a jump). `SessionSearchCommands` holds the global entries (Cmd+S through
+  `RarogShortcutContext.live`, the magnifier through `SessionSearchHost.openGlobal`), `SessionSearchOverlay` the
+  host (`SessionSearchHost`: the overlay, the live set, the checked jump, `openScoped` for the tap) and the window,
+  `SessionSearchPresentationGate` keeps the entries silent while anything is presented, and `SessionSearchWatch`
+  closes the open window when the scene goes inactive or a presentation appears (asked every 250 ms) and hands it a
+  hardware keyboard connected while it stands (`GCKeyboardDidConnect` → `keyboardConnected`). The Esc guards of the
+  session screen and the terminal hand Esc to the window while it stands (`SessionSearch.absorbsEscape`).
+  `Terminal/TerminalListWatch` is the one owner of the terminal list poll: a project screen or the open window.
 - **Shortcut sheet (held Cmd)** (`ShortcutSheet/`, logic without UIKit): `CommandKeyEvent` turns a HID key usage
   (`GCKeyCode.rawValue`) into Cmd down or up with its side, or another key; Shift, Option and Control are other
   keys. `CommandHold` is the hold machine on a caller's clock: Cmd held alone for `CommandHold.threshold` (1.5 s)
-  shows the sheet, if the window is the key window, the app is logged in, the session switcher is closed and the
+  shows the sheet, if the window is the key window, the app is logged in, the session search is closed and the
   app does not run on a Mac. Any other key, before or during the hold, spoils the hold until every Cmd is released;
   releasing Cmd or another key hides a standing sheet. At the threshold and every 250 ms while the sheet stands the
   caller passes the keyboard's own word on whether a Cmd is down: no Cmd or no keyboard hides it and forgets the

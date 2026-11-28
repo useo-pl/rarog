@@ -48,7 +48,8 @@ enum InboxRules {
   /// A card takes a reply from its field: its head is a result and its session has a transcript
   /// (``SessionSummary/showsTranscript``, the session screen's rule), whose stream brings the reply's echo. A session in
   /// a Rarog terminal is answered in its terminal, so its card only leads there, as a pane dialog's card does. A
-  /// decision card has its decision instead, and a stop leads to its session.
+  /// decision card has its decision instead, and a stop leads to its session. The merge of a coordinator's thread
+  /// closes the field on top of this rule (`AppState.inboxTakesReply`), because it needs the coordinator on the list.
   static func takesReply(_ head: InboxHead, of session: SessionSummary) -> Bool {
     head.kind == .result && session.showsTranscript
   }

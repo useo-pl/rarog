@@ -612,8 +612,10 @@ tarball.
 The package carries the JavaScript of `server/src` and `shared/src` in the repo layout
 (`tsc -p tsconfig.package.json`, no type check), the files the server reads at run time (`bin/rarog.mjs`,
 `scripts/hooks/`, `scripts/restart.sh`, `server/src/cli/templates/`, `server/src/install/*.json`, `LICENSE`,
-`THIRD-PARTY-NOTICES`, `README.md`) and `@rarog/shared` in `node_modules/`. Any other file in `server/src` or
-`shared/src` without a packing rule is a refusal. Production dependencies:
+`THIRD-PARTY-NOTICES`, `README.md`), the coordinator plugin `plugin/rarog/` as a directory (Claude Code plugin
+`rarog`: skill `coordinator`, the tool `bin/rarog-coordinator` with its execute bit, a `PreToolUse` hook on
+`SendMessage`) and `@rarog/shared` in `node_modules/`. Any other file in `server/src` or `shared/src` without a
+packing rule is a refusal. Production dependencies:
 
 - in the tarball (`bundleDependencies`): `qrcode`, `ws`, `zod` and `@rarog/shared` with their trees, materialized
   with `pnpm install --prod --frozen-lockfile --config.node-linker=hoisted --ignore-scripts`. A license outside MIT,
@@ -799,6 +801,35 @@ only `listSessions` leaves that module, and the function's contract on an empty 
 `CLAUDE_CONFIG_DIR`), `server/test/install-sdk.test.ts` (the download on a fake `npm-cli.js`) and
 `server/test/sdk-install-live.test.ts` (the real registry, only with `RAROG_TEST_NETWORK=1`).
 
+## Coordinator plugin copy
+
+A coordinator session does not run the plugin from the package, because an update of the package replaces
+`plugin/rarog/` under a live session. `ensurePluginCopy` (`server/src/herdr/plugin-copy.ts`) copies it to
+`<dataDir>/plugins/coordinator/<version>/` and returns that path for `--plugin-dir` (`security-model.md`, "Starting
+sessions from the phone: three powers", rule 3). `<version>` is the `version` of the `package.json` next to the plugin,
+read in the same call, so the copy and its name come from the same package. Every coordinator start and resume calls it
+(`coordinator.md`, "Launch and resume") with the `--plugin-dir` values of the live sessions, which stay.
+
+- **Hash:** the relative path, owner execute bit and bytes of every file. A copy with the package's hash is used as it
+  is. A missing copy, or one with another hash (a damaged copy, a lost execute bit, an extra file, a package rebuilt
+  under the same version), is written to a `.tmp-*` directory next to it, checked against the hash and renamed into
+  place. A copy that differs is written again even when a live session runs from it.
+- **Source:** only regular files and directories, at most 64 files, 2 MiB and 8 levels. A symlink, FIFO or device
+  anywhere is a refusal and nothing is written. Files are read through `safe-read.ts`, so a FIFO does not hang the
+  server.
+- **Modes:** `plugins/`, `plugins/coordinator/` and every directory of a copy have mode 0700; each directory on the way
+  must be a real directory of the server's user that no group or other user can write. Files are read-only, and the
+  `bin/` entry keeps its execute bit.
+- **Old versions:** after a copy, `prunePluginCopies` removes the version directories other than the current one that
+  no live session uses, and the `.tmp-*` and `.old-*` leftovers of an interrupted copy. The caller passes the
+  `--plugin-dir` values of live sessions; when it does not know them, no version goes. Files, symlinks and other
+  names in the directory stay.
+- **Refusals** (`code` of the result): `source` (no plugin in the package, a version that cannot name a directory, a
+  tree outside the source rule), `path` (the copy path fails the `--plugin-dir` rule, for example a data directory
+  with a space), `data-dir` (a directory on the way fails the mode rule), `write`.
+
+Tests: `server/test/plugin-copy.test.ts` (fake install roots and the repo's own plugin).
+
 ## After an npm or pnpm update
 
 `server/src/install/` rests on measured facts about package managers: the `npm ci` flags that install one package,
@@ -836,7 +867,8 @@ the check: `rarog devices revoke <deviceId>`.
 socket `run/admin.sock` and, only in a consent channel mode that needs hook registration, the registration socket
 `run/consent.sock` (the hook's routes `POST /register` and `POST /claim`; `rarog` commands do not use it). Deleting these files
 with the server STOPPED is safe: the next start creates a new `serverId` and the sockets, and every device pairs
-again. The npm package also keeps `sdk/<version>/` here (section "Claude SDK"). Shape details:
+again. The npm package also keeps `sdk/<version>/` here (section "Claude SDK"), and a coordinator start
+`plugins/coordinator/<version>/` (section "Coordinator plugin copy"). Shape details:
 `docs/architecture.md`, "Persistent state on disk"; the power boundary of both sockets: `docs/security-model.md`,
 "Pairing and device keys".
 

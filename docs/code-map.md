@@ -34,6 +34,7 @@ Top-level files:
 - `server/src/live-sessions.ts` — which engine sessions are open now, from `claude agents --json`.
 - `server/src/session-list.ts` — engine sessions from the official Claude Code API, as resumable sessions.
 - `server/src/session-label.ts` — the session label (`session` in `project · session`), pure functions.
+- `server/src/asks-owner.ts` — whether an agent message asks the owner: the app's rule for its question block.
 - `server/src/transcript-import.ts` — read-only import of a session's history from the tail of its transcript file.
 - `server/src/fs-browse.ts` — directory browser for the New Session form (`GET /api/fs`), with the parent steps and
   the row rule that creating a directory reuses.
@@ -43,8 +44,16 @@ Top-level files:
 - `server/src/git-config-guard.ts` — filter drivers off for git reads: driver names from the config key list.
 - `server/src/git-sandbox.ts` — git reads under `sandbox-exec` on macOS: the git programs, the profile, the probe.
 - `server/src/git-work-tree.ts` — the work tree of git reads: the session directory or its nearest ancestor with `.git`.
+- `server/src/project-root.ts` — the main checkout of a linked git worktree, read from `.git` and `commondir` files;
+  `ProjectRoots` gives it to session summaries (`projectRoot`) through the work-area disk port.
 - `server/src/git-watch.ts` — watcher of the `.git` directory, a session-independent trigger of `git-status`.
 - `server/src/git-diff.ts` — per-file session diff: the changed file list and the patch of one file.
+- `server/src/git-branch-diff.ts` — branch diff of a coordinator's thread: the files, commits and one file's patch
+  past the merge base with the main checkout's branch.
+- `server/src/coordination/` — project coordinator and its threads: the coordinator registry (`registry.ts`), thread
+  files in `<main checkout>/.rarog/threads/` and their git facts, the `.rarog/` watcher, Merge in the coordinator's
+  transcript, the pure thread state rule (`state.ts`) and the summary overlay that puts them into summaries
+  (`summary.ts`).
 - `server/src/git-stats.ts` — git cost counter: one `server.log` line per window.
 - `server/src/safe-read.ts` — reading and appending regular files only, and listing a directory through its `dev` and
   `ino`, in directories an agent can write.
@@ -65,8 +74,9 @@ Directories:
 - `server/src/auth/` — authentication: device keys and their store, pairing, the principal of a request, Origin
   rule, failure limiter, admin and consent sockets; `index.ts` is the only entry.
 - `server/src/bootstrap/` — server start pieces that `main()` in `server/src/index.ts` calls: hook files, device
-  keys, push, terminal, iroh, `/health` probes, manager options, consent channel, PR status, SSE hub, router and the
-  supervisor's agent set signal for `alive.json`, the Inbox; the herdr runtime (`loadHerdr`) stays in `index.ts`.
+  keys, push, terminal, iroh, `/health` probes, manager options, consent channel, PR status, coordination, SSE hub,
+  router and the supervisor's agent set signal for `alive.json`, the Inbox; the herdr runtime (`loadHerdr`) stays in
+  `index.ts`.
 - `server/src/cli/` — the `rarog` command, one module per command; `main.ts` dispatches.
 - `server/src/cli/screen/` — step screen of `rarog` commands: step lines with marks, colour and progress, width and
   short paths, the run log file under `<dataDir>/logs/`, question forms `[y/N]`, `[Y/n]`, `[y/N/d]`.
@@ -127,12 +137,16 @@ Files:
 - `server/src/herdr/types.ts` — shared types of the integration: supervisor, manager, driver and socket client.
 - `server/src/herdr/socket.ts` — the only code that knows the herdr unix socket and NDJSON; method allow-list.
 - `server/src/herdr/client.ts` — typed facade over the socket: response shapes and herdr error codes.
+- `server/src/herdr/engines.ts` — engine registry: herdr agent kinds Rarog admits, the state-only rule, card titles.
 - `server/src/herdr/supervisor.ts` — which `claude` agents live in herdr, in what state and mode.
+- `server/src/herdr/session-index.ts` — the supervisor's index of entries by engine session ID; skips entries without.
 - `server/src/herdr/answer-recheck.ts` — status recheck of a pane after a dialog answer, for a lost `idle` push.
 - `server/src/herdr/launcher.ts` — turning a directory into a live agent: the whole pane creation procedure.
 - `server/src/herdr/start-dialog-wait.ts` — a start dialog herdr reads as ready ends the launch wait as `blocked`;
   the poll for the session id after it.
 - `server/src/herdr/argv.ts` — `claude` arguments for `agent.start`: builder and closed allow-list.
+- `server/src/herdr/plugin-copy.ts` — the coordinator plugin copy per package version in the data directory: copy
+  with a content hash check, a fresh copy on another hash, pruning of versions no live session uses.
 - `server/src/herdr/trust.ts` — whether `claude` will ask for folder trust in a directory.
 - `server/src/herdr/identity.ts` — session identity across server restarts, and the hidden-session store.
 - `server/src/herdr/provenance.ts` — pane provenance: formats of Rarog agent names and pane titles.
@@ -177,6 +191,8 @@ Directories (file maps in their `index.ts`):
 - `server/src/herdr/dialogs/layer1/hook-list/` — the session's `PermissionRequest` hooks, read-only, as evidence.
 - `server/src/herdr/dialogs/layer2/` — cards of a dialog block without numbered options, with matching and
   stability.
+- `server/src/herdr/dialogs/live/` — the live dialog card: region, fingerprint, Enter rule and keys of a dialog
+  without buttons.
 - `server/src/herdr/dialogs/policy/` — option policy: which option to pick, escalation, terminal-only dialogs.
 - `server/src/herdr/dialogs/screen/` — pure functions over pane screen text: dialog kinds, blocks, options.
 - `server/src/herdr/dialogs/send/` — keys sent to a pane: form submit, key sequences, the trust step.
@@ -187,7 +203,8 @@ Directories (file maps in their `index.ts`):
 - `shared/src/` — contract of server and app: zod schemas and `PROTOCOL_VERSION` (`protocol.ts`), tolerant
   decoder, REST, relay and iroh constants, pairing link, data directory rule.
 - `shared/src/protocol/` — contract areas that `protocol.ts` re-exports: model, slash commands, directory browser,
-  background tasks, attachments, resume, diff, git, activity, dictation, terminal, notes, herdr status.
+  background tasks, attachments, resume, diff, git, activity, dictation, terminal, notes, herdr status, context
+  window, dialog card fields.
 - `shared/src/sentences/` — registry of server sentences shown in the app: code → English template → arguments.
 
 ## Relays
@@ -267,6 +284,8 @@ Packages (each with `Package.swift`; dependencies in `native/Rarog/README.md`):
 - `native/Rarog/Packages/RarogCore/Sources/RarogCore/Copy/` — core copy and its text catalog.
 - `native/Rarog/Packages/RarogCore/Sources/RarogCore/Dictation/` — dictation route: device choice, policy,
   services.
+- `native/Rarog/Packages/RarogCore/Sources/RarogCore/SessionSearch/` — session search matching and order: query and
+  field folding, match levels, highlight ranges.
 - `native/Rarog/Packages/RarogCore/Sources/RarogCore/Transport/` — server identity of the app's data space (HTTPS
   origin or iroh EndpointId) and the transport switch that lends the client of the current tunnel generation.
 - `native/Rarog/Packages/RarogCore/Sources/RarogCore/VoiceAgent/` — voice agent settings: consent, voice choice.
@@ -318,7 +337,8 @@ RarogUI sources (`native/Rarog/Packages/RarogUI/Sources/RarogUI/…`):
   the device).
 - `native/Rarog/Packages/RarogUI/Sources/RarogUI/ShortcutSheet/` — shortcut sheet under a held Cmd: key events,
   the 1.5 s hold, the rows per focus place, the panel on the window and its controller.
-- `native/Rarog/Packages/RarogUI/Sources/RarogUI/Switcher/` — session switcher and its rows.
+- `native/Rarog/Packages/RarogUI/Sources/RarogUI/SessionSearch/` — session search window: machine, set of tabs,
+  rows, query field, keys and focus, entries.
 - `native/Rarog/Packages/RarogUI/Sources/RarogUI/Terminal/` — terminal screen: window, chrome, edges, history.
 - `native/Rarog/Packages/RarogUI/Sources/RarogUI/Theme/` — palette tokens, colors, corner radii.
 - `native/Rarog/Packages/RarogUI/Sources/RarogUI/Theme/TextStyle/` — text style table, scaling and the app font.

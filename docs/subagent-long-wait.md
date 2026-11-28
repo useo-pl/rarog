@@ -119,14 +119,13 @@ sends it once per wait ("The alarm cycle").
 ## Session row
 
 A session after a turn (`waiting-input`) with a wait at `stuck` waits for the owner: the row has the tone `.waiting`
-and the word `stuck on a command`, and stands at the top of the list with the decisions. At `long` a received result
-only warns: the row keeps its rank and word and gets the tone `.backgroundWaitLong`.
+and the word `stuck on a command`, and stands at the top of the list with the decisions. At `long` only the hourglass
+of the stage line warns: the row keeps its dot, rank and word.
 
 | Session | Word and tone | Rank, segment | Voice agent |
 | --- | --- | --- | --- |
 | `waiting-input`, `stuck` | stuck on a command, `.waiting` | 0, Needs You | `other` |
-| `waiting-input`, received, `long` | idle, `.backgroundWaitLong` | as any standby | as any standby |
-| `waiting-input`, unread, `long` | as any standby | as any standby | as any standby |
+| `waiting-input`, `long` | as any standby | as any standby | as any standby |
 | `waiting-input`, `short` | as any standby | as any standby | as any standby |
 | `starting` or `running`, `stuck` | as the turn, `.working` | 2, Working | `working` |
 | decision or error, `stuck` | as the state | as the state | as the state |
@@ -139,17 +138,26 @@ only warns: the row keeps its rank and word and gets the tone `.backgroundWaitLo
   when its wait reaches `stuck`, because the threshold does not change `stateSince`.
 - **Pills and filters read the tone.** The jump pill counts the row as waiting and Needs You holds it, both from the
   tone `.waiting`. The voice agent's list reads the same tone and gives `other`, as for an interrupted turn.
-- **The warning tone at `long`.** `.backgroundWaitLong` takes the place of `.backgroundWait` (a received result with
-  nothing else working in the background) when the strongest wait on the list is `long`: the waiting color with the
-  mark `timer` (`StateGlyph`), opaque also on a sibling tab, and the reader's tone word "waiting a long time on a
-  background task" (`UICopy.toneSpoken`, also after the status word of a tab, `UICopy.tabSpoken`, and of a session
-  row, `SessionRowModel.spoken`). Everything else
-  treats it as the plain wait: rank 3, no segment besides All, no jump pill, and the
-  voice agent's `seen`. An unread result at `long` stays unread, and another working task gives the work tone. A
-  project's tone puts it just before the plain wait, so a project that has both shows the warning.
+- **The hourglass of the stage line.** When only subagents on standby stand in the background, the stage line under
+  the row has an hourglass in place of the word `waiting:`, then `subagent · <description>` (with several
+  `2 subagents`). It is the symbol and the smoked green of a waiting subagent's hourglass in the Background section.
+  From `long` (the strongest wait on the list, in every session state but a phantom agent's) it takes the warning
+  colour of that section, the waiting colour, also at `stuck`. The dot, the tab and the project keep the tone of the
+  plain wait (`.backgroundWait` for a received result, `.unread` for an unread one); at `stuck` the dot has its own
+  tone from the rule above. When the subagent wakes up (no `waitingSince`), the line is the work line
+  `background: subagent · <description>` with the work dot and no hourglass. Next to anything that works the line
+  counts all tasks (`2 in background`) and has no hourglass.
+- **VoiceOver.** The row's sentence (`SessionRowModel.spoken`) says the hourglass as the word: `waiting: subagent ·
+  <description>`. An orange hourglass adds "waiting a long time on a background task" after the status word, except
+  when the status word already says `stuck on a command`.
+- **The session search** shows no stage line, so its rows have no hourglass. The row's VoiceOver sentence is the
+  list row's (`SessionRowModel.spoken`) after the name and the project, so it says the same words.
 - **Rule:** `BackgroundTaskRules.stuckWait`, the same rule as the Live Activity counter, asked by `statusTone`,
-  `listRank` and `listOrderRank` (`Selectors.swift`) and by `RowStatus` (`SessionRowModel.swift`); the warning tone
-  asks `BackgroundTaskRules.strongestOwnCommandWait` in `statusTone`.
+  `listRank` and `listOrderRank` (`Selectors.swift`) and by `RowStatus` (`SessionRowModel.swift`). The hourglass:
+  `ActivityText.backgroundLine` says whether the line is only waiting subagents
+  (`BackgroundTaskRules.onlyWaitingAgents`), and `SessionRowModel.Hourglass` takes its colour from
+  `BackgroundTaskRules.strongestOwnCommandWait` and `BackgroundWaitWarning.tone`. The view is `StageHourglass` in
+  `Views/List/SessionRow.swift`.
 
 ## Background section and pill
 
@@ -166,10 +174,11 @@ warns, and so does the pill, in every session state but a phantom agent's (`done
   `startedAt` changes nothing; without a valid standby time the line says `waiting on: pgrep, sleep`. The tools are
   the summaries of the own commands under the row (`CommandTools.summary`), each summary once, in list order; a
   command without text, or one the summary does not recognize, says `command`, never its text. After an hour
-  `since 20:33` follows, quieter. The marks are the session row's marks of the same stage (`StateGlyph`), in the
-  waiting colour, so `long` and `stuck` differ by shape; the text stays in the text colour. Without contact with the
-  source the mark fades like the row's own mark. The row's hourglass takes the same waiting colour in place of its
-  smoked green, and the own commands stay under the row.
+  `since 20:33` follows, quieter. The marks (`BackgroundWaitWarning.mark`: `timer`, and at `stuck` the decision's mark
+  from `StateGlyph`) stand in the waiting colour (`BackgroundWaitWarning.tone`), so `long` and `stuck` differ by
+  shape; the text stays in the text colour. Without contact with the source the mark fades like the row's own mark.
+  The row's hourglass takes the same waiting colour in place of its smoked green, as does the hourglass of the session
+  row's stage line ("Session row"), and the own commands stay under the row.
 - **VoiceOver.** The row says the warning in place of its state: `subagent <description>, waiting a long time on:
   pgrep, sleep, for 47 minutes, <type and model>`, at `stuck` `stuck on: pgrep, sleep, for 1 hour`.
 - **The pill.** The background pill gets the mark of the strongest wait on the list after its dot, also during a turn.
@@ -181,7 +190,8 @@ warns, and so does the pill, in every session state but a phantom agent's (`done
   `BackgroundTaskRules.strongestOwnCommandWait`. The view is `Views/Header/BackgroundWaitWarningLine.swift`.
 - **Demo.** The `create` action of the demo control takes `wait: 'long'` or `'stuck'` with the scenario `standby`: the
   subagent stands 47 or 75 min on `pgrep -f 'demo-build'` and `sleep 30`, after a read result, so the session row
-  shows `.backgroundWaitLong` or `stuck on a command`. Without `wait` it stands 18 min (`short`).
+  shows an orange hourglass on its stage line, at `stuck` also `stuck on a command`. Without `wait` it stands 18 min
+  (`short`, green hourglass).
 
 ## Check
 
@@ -284,9 +294,10 @@ will not come back by itself, so the session waits for the owner.
   `server/test/manager-stalled-wait.test.ts` (the manager hands every list over and forgets a session that is gone);
   `server/test/live-activity-state.test.ts` (the Live Activity counters with a stuck wait), in the app
   `BackgroundTaskRulesTests`, `LiveActivityInputTests`, `SelectorTests` (the row's tone, rank and segments per
-  session state), `ProjectsTests` (a project's tone with a long wait), `StateGlyphTests` and `PaletteContrastTests`
-  (the warning tone's mark and contrast), `NavigationTests` (the tab's reader sentence), `ListMemoryTests` (a held
-  row moves up), `SessionRowTests` (the word and the voice agent's state) and `BackgroundRowTests` (the warning line,
+  session state), `StateGlyphTests` and `PaletteContrastTests` (the warning's mark, the hourglass contrast on the
+  row grounds), `ListMemoryTests` (a held row moves up), `SessionRowTests` (the word, the voice agent's state and the
+  stage line's hourglass with its reader words), `SessionRowStageTests` and `ActivityTextTests` (the hourglass
+  line) and `BackgroundRowTests` (the warning line,
   its minutes and tools, and the pill; `BackgroundWaitWarningTests.swift`), `WaitCheckMessageTests` (the message
   text, which a model reads, so the tests hold it whole; no raw command; the button model) and `StoreWaitCheckTests`
   (one message per wait, Retry of the same entry, what frees the wait, the guard across the popover and the
@@ -294,7 +305,7 @@ will not come back by itself, so the session waits for the owner.
   disk); on the server
   `server/test/demo-control.test.ts` (the demo's stage equals `ownCommandWaitOf`).
 - **Contract.** `shared/src/protocol/background.ts`, the reference client decoder `shared/src/decode.ts`, and in Swift
-  `OwnCommandWait` (`WireEnums.swift`), `BackgroundTask` (`SessionSummary.swift`) and
+  `OwnCommandWait` (`WireEnums.swift`), `BackgroundTask` (`SessionSummary+Background.swift`) and
   `DegradationKey.backgroundTasksOwnCommandWait`. The golden frames come from
   `server/test/sse-fixtures-producenci.test.ts`, which sets the stage with `ownCommandWaitOf`.
 - **Alarm content and key.** `buildStalledContent`, `stalledTopicFor` and `TTL_SECONDS` in

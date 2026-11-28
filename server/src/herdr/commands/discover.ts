@@ -18,7 +18,9 @@
  *   korzeniowi repo `cwd`, włączone wg `enabledPlugins` (`settings.local.json` > `settings.json`
  *   projektu > `~/.claude/settings.json`; brak wpisu → `defaultEnabled` manifestu, domyślnie `true`),
  *   wyłącznie z domyślnych katalogów `skills/<katalog>/SKILL.md` i `commands/<plik>.md`; komenda
- *   `/<plugin>:<name|katalog>` albo `/<plugin>:<plik>`.
+ *   `/<plugin>:<name|katalog>` albo `/<plugin>:<plik>`;
+ * - plugin directories of the session (`pluginDirs`, `--plugin-dir` of a coordinator): the same default directories
+ *   and names, the plugin name from the manifest, without an install entry or `enabledPlugins`.
  *
  * Filtry: `user-invocable: false` i `skillOverrides[nazwa] === "off"` (tego drugiego pluginy nie mają)
  * chowają skill; nazwa spoza kształtu nazw Raroga (`isCommandName`) i nazwa komendy wbudowanej też (przy tej drugiej
@@ -76,7 +78,7 @@ export type SkippedPluginReason =
   | 'scope' | 'project-path' | 'disabled' | 'manifest-paths' | 'install-path' | 'name';
 
 export interface SkippedPlugin {
-  /** Klucz z `installed_plugins.json` (`<plugin>@<marketplace>`). */
+  /** Klucz z `installed_plugins.json` (`<plugin>@<marketplace>`); for a plugin directory of the session, its path. */
   readonly plugin: string;
   readonly reason: SkippedPluginReason;
 }
@@ -110,6 +112,11 @@ export interface DiscoverOptions {
    * wbudowaną w lokalnej sesji terminala i skill dołączony do CLI, ale żadnej z nich aliasów.
    */
   readonly reserved: ReadonlySet<string>;
+  /**
+   * Plugin directories the session loads with `--plugin-dir` (absolute paths; the coordinator's plugin copy from
+   * `plugin-copy.ts`). Missing or empty = none, the catalog of an ordinary session.
+   */
+  readonly pluginDirs?: readonly string[];
 }
 
 /** Stempel ścieżki: `mtime/rozmiar/inode` albo `missing`. Wspólny dla skanu i sprawdzenia sygnatury. */
@@ -564,6 +571,36 @@ function scanPlugin(
     scan.skipped.push({ plugin: key, reason: 'name' });
     return;
   }
+  scanPluginCommands(scan, installPath, plugin);
+}
+
+/**
+ * Plugin directories the session loads with `--plugin-dir` (the coordinator's plugin copy): no install entry and no
+ * `enabledPlugins`, the plugin name only from its manifest (the directory of a copy is named after a version), and the
+ * same default directories and name rules as an installed plugin. A manifest without a valid name, or with its own
+ * command or skill paths, skips the directory.
+ */
+function scanSessionPlugins(scan: Scan, dirs: readonly string[]): void {
+  const layout = DISK_LAYOUT.plugins;
+  const keys = DISK_LAYOUT.manifestKeys;
+  for (const dir of dirs) {
+    const manifest = scan.json(join(dir, layout.manifestDir, layout.manifest)) ?? {};
+    if (keys.commands in manifest || keys.skills in manifest) {
+      scan.skipped.push({ plugin: dir, reason: 'manifest-paths' });
+      scan.note(`command catalog: plugin ${dir} has its own command or skill paths in the manifest — skipping`);
+      continue;
+    }
+    const plugin = manifest[keys.name];
+    if (typeof plugin !== 'string' || !isCommandSegment(plugin)) {
+      scan.skipped.push({ plugin: dir, reason: 'name' });
+      continue;
+    }
+    scanPluginCommands(scan, dir, plugin);
+  }
+}
+
+/** Skills `skills/<dir>/SKILL.md` and commands `commands/<file>.md` of one plugin, named `<plugin>:<…>`. */
+function scanPluginCommands(scan: Scan, installPath: string, plugin: string): void {
   const skillsDir = join(installPath, DISK_LAYOUT.skillsDir);
   for (const dir of scan.entries(skillsDir, 'dir')) {
     if (!isCommandSegment(dir)) continue;
@@ -659,6 +696,8 @@ export function discoverCommands(opts: DiscoverOptions): DiscoverResult {
     scanCommandFiles(scan, join(projectDir, DISK_LAYOUT.commandsDir), 'project-command', settings);
   }
   scanSynced(scan, opts.home);
+  // The session's own plugin first: on a name it shares with an installed plugin, its description goes to the list.
+  scanSessionPlugins(scan, opts.pluginDirs ?? []);
   scanPlugins(scan, opts.home, settings, repoRoot ?? resolve(opts.cwd));
   const { commands, hidden } = resolveNames(scan, opts.reserved);
   return {

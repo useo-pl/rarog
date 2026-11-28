@@ -59,16 +59,18 @@ final class SplitChromeUITests: XCTestCase {
   }
 
   /// „Ustawienia” i „Nowa sesja” w pasku listy jedną grupą: cele co `HeaderMetrics.iconSpacing` (2 pt, jak ikony
-  /// prawego rogu nagłówka sesji, nie odstęp systemu). New Session stands before Settings, its glyph level with the
-  /// gear and 9 pt towards it (`NewSessionListButton.glyphLift` and `glyphShift`). The gear stands in the column of the
-  /// first project header's note glyph. With the terminal seam on, the header's terminal target ends where the
-  /// clock's begins.
+  /// prawego rogu nagłówka sesji, nie odstęp systemu). The search magnifier, New Session and Settings stand evenly
+  /// spaced: the ink gap magnifier → pencil equals pencil → gear. The pencil's glyph stands level with the gear
+  /// (`NewSessionListButton.glyphLift`, `glyphShift`). The gear stands in the column of the first project header's
+  /// note glyph. With the terminal seam on, the header's terminal target ends where the clock's begins.
   @MainActor
   func testListBarIconsTogether() throws {
     let app = try launch(theme: nil, fakeTerminal: true)
     let settings = element(app, "list.settings")
     let newSession = element(app, "list.newSession")
-    XCTAssertTrue(settings.waitForAppearance(timeout: 5) && newSession.exists, "dwa przyciski w pasku listy")
+    let search = element(app, "list.search")
+    XCTAssertTrue(
+      settings.waitForAppearance(timeout: 5) && newSession.exists && search.exists, "three buttons in the list bar")
     sleep(1)
     let gap = settings.frame.minX - newSession.frame.maxX
     print("pasek listy: ustawienia \(settings.frame), nowa sesja \(newSession.frame), odstęp \(gap)")
@@ -77,13 +79,17 @@ final class SplitChromeUITests: XCTestCase {
     XCTAssertEqual(settings.frame.midY, newSession.frame.midY, accuracy: 0.5, "cele w jednym rzędzie")
     let shot = capture(app, "pasek-listy-ikony")
     let pixels = try XCTUnwrap(HeaderPixels(shot, pointsWidth: app.frame.width))
-    let ink = try [settings, newSession].map { button in
+    let ink = try [settings, newSession, search].map { button in
       let frame = button.frame
       return try XCTUnwrap(pixels.ink(in: frame, background: pixels.dominant(in: frame)), "glif \(button.identifier)")
     }
     print("pasek listy: tusz ustawień \(ink[0]) (środek \(ink[0].midY)), nowej sesji \(ink[1]) (środek \(ink[1].midY))")
     XCTAssertEqual(
       ink[0].midY - ink[1].midY, 0, accuracy: 0.5, "New Session glyph level with the gear: \(ink[0]) / \(ink[1])")
+    let searchGap = ink[1].minX - ink[2].maxX, settingsGap = ink[0].minX - ink[1].maxX
+    print("list bar: ink gap magnifier → pencil \(searchGap), pencil → gear \(settingsGap); centres \(ink[2].midX), "
+          + "\(ink[1].midX), \(ink[0].midX)")
+    XCTAssertEqual(searchGap, settingsGap, accuracy: 1, "three glyphs evenly spaced: \(ink[2]) / \(ink[1]) / \(ink[0])")
     let headerButton = { (prefix: String) in
       app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
     }

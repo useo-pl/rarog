@@ -13,6 +13,8 @@ import RarogCore
 //   (`AppState.companionSessionsOffered`), consent first where the voice agent's or the mode's own is missing
 //   (`VoiceAgentSettings.sessionsAllowed`), otherwise a start. The conversation at a session does not depend on
 //   the mode's consent.
+// - Keys ahead: the list button standing as a start fetches both keys ahead (`prefetchKeys`), and a start fetches
+//   them right away (`forStart`), before the opening list it awaits.
 // - One host per conversation: a start builds a new `VoiceAgentSessionsHost`, awaits its opening list (`prepare()`;
 //   a refusal is the start's outcome with an existing end sentence), then builds the `VoiceAgentSession`. The host's
 //   end check holds the session weakly; the session holds the host.
@@ -126,6 +128,14 @@ final class VoiceAgentSessionsConversation {
       state: backend.state, consented: settings.sessionsAllowed, sonioxAllowed: sonioxAllowed)
   }
 
+  /// The list button turned to a start (it appeared, or the consent came): the store fetches both keys ahead, so a tap
+  /// soon after starts without waiting for them. Nothing behind the consent, while a conversation runs or its
+  /// opening list is read, or where the mode is not offered.
+  func prefetchKeys() {
+    guard entry == .start, !isActive else { return }
+    backend.prefetchCompanionKeys(forStart: false)
+  }
+
   /// The list button: a new host reads the opening list, then the conversation takes the microphone and starts.
   @discardableResult
   func start() async -> StartOutcome {
@@ -139,6 +149,8 @@ final class VoiceAgentSessionsConversation {
       indicator = .closed(reason)
       return .refused(.closed(reason))
     }
+    // The keys come while the opening list is read, not after it.
+    backend.prefetchCompanionKeys(forStart: true)
     run += 1
     let number = run
     let host = VoiceAgentSessionsHost(backend: backend, sonioxAllowed: sonioxAllowed, now: now)

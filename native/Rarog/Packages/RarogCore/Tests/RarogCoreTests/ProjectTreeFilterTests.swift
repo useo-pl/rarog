@@ -191,4 +191,17 @@ struct ProjectTreeFilterRowsTests {
     }
     #expect(header.collapsed && header.shown == 1 && header.total == 2)
   }
+
+  @Test("a thread of a linked worktree that matches the segment stands under the header of its main checkout")
+  func worktreeThreadUnderMainCheckout() throws {
+    let state = try listed([
+      agent("M", "atlas", state: "waiting-input", minute: 1, extra: seen),
+      Frames.worktreeSummary("T", project: "atlas", worktree: "fix", state: "waiting-permission",
+                             createdAt: "2026-10-03T07:02:00.000Z"),
+    ])
+    #expect(tree(state, .needsYou).map(\.id) == [.project("/Users/demo/atlas"), .session("T")])
+    #expect(tree(state, .needsYou, collapsed: collapsed("atlas")).map(\.id) == [
+      .project("/Users/demo/atlas"), .session("T"),
+    ])
+  }
 }

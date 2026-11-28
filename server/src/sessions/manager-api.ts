@@ -12,6 +12,7 @@ import type {
   Activity,
   CommandList,
   CreateSessionResponse,
+  DialogKeyBody,
   DiffFileList,
   DiffFilePatch,
   EffortLevel,
@@ -30,10 +31,12 @@ import type {
   TranscriptMessage,
 } from '@rarog/shared';
 import type { MessageSource, QueueTakeBackResponse } from '@rarog/shared/rest';
+import type { DialogKeyOutcome } from '../drivers/types.ts';
 import type { DeviceDecision, ResolveResult } from '../permissions.ts';
 import type { CompanionEntry } from '../companion/catalog.ts';
 import type { FileDownloadAnswer } from '../files/session-download.ts';
 import type { FileListingAnswer, SessionFilesPort } from '../files/session-files.ts';
+import type { BranchDiffPort } from './branch-diff.ts';
 import type { ConsentCardView } from '../herdr/dialogs/layer1/cards.ts';
 import type { ConsentDecision } from '../herdr/dialogs/layer1/contract.ts';
 import type { SeenPickUp } from './seen-marks.ts';
@@ -56,6 +59,11 @@ export interface CreateSessionOptions {
    * (kontrakt). Brak pola = bez flagi, o ultracode decydują ustawienia Claude Code.
    */
   ultracode?: boolean;
+  /**
+   * A Launch with the coordinator switch (`docs/coordinator.md`): only `true`, and only for a new conversation; a
+   * resume is the coordinator by the registry alone (`sessions/coordinator-start.ts`).
+   */
+  coordinator?: boolean;
   /** `--resume <uuid>` z magazynu CLI; walidowane po `cwd` z transkryptu
    * („Starting sessions from the phone: three powers” w `docs/security-model.md`). */
   resumeFrom?: string;
@@ -146,6 +154,13 @@ export interface ManagerApi {
   noteConsentRegistration?(engineSessionId: string): void;
   resolvePermission(id: string, permId: string, decision: DeviceDecision,
     by: string, message?: string): Promise<ResolveResult>;
+  /**
+   * One key of the live dialog card (`POST /api/sessions/:id/dialog-key`). Throws on the call: 404 for an unknown
+   * session, 409 during its restart, 400 for a pane outside the work area. The promise never rejects: `send-off` when
+   * the write channel is closed, `refused` `in-flight` while another key or a `deny` of the session is in flight, else
+   * the driver's outcome (`not-shown` for a driver without live cards).
+   */
+  dialogKey(id: string, body: DialogKeyBody): Promise<DialogKeyOutcome>;
   /**
    * Odpowiedź na kartę pytania. `notes` — notatki równoległe do `answers`, wyłącznie
    * dla pytań z `notes: true`; reguły łamie 400, a notatka nigdy nie jedzie cyfrą (driver odmawia).
@@ -344,6 +359,17 @@ export interface ManagerApi {
    * runner, the demo data. The listing goes through it, and the file index route (`files/file-index.ts`) takes it.
    */
   filesPort(): SessionFilesPort;
+  /**
+   * The port of the branch diff routes of a coordinator's thread (`sessions/branch-diff.ts`): the diff gate, the git
+   * runners, the work area and the demo data.
+   */
+  branchDiffPort(): BranchDiffPort;
+  /**
+   * The `--plugin-dir` this server gave the session's process: the coordinator plugin copy
+   * (`sessions/coordinator-start.ts`); `null` without one, for a pane found rather than started, and for an unknown id.
+   * The coordination overlay gives the coordinator role only to a session with one.
+   */
+  pluginDirOf(id: string): string | null;
   /**
    * One file of the session opened for sending (`GET …/files/raw?path=`, `files/session-download.ts`): the gate and
    * the path rule of the listing, the limit `maxBytes` against the `fstat` of the open descriptor (413), or the demo

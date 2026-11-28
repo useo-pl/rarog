@@ -13,6 +13,7 @@ import SwiftUI
 /// Karta kanału zgód dokłada pola wejścia i ostrzeżenie o sandboksie pod komendą i zdanie stanu od serwera.
 /// Karta bez zgody ma samo „Odrzuć” i zdanie; przycisku, który pokazuje coś w herdr, nie ma.
 /// Karta kanału, której hook już nie słucha, nie ma żadnego przycisku i stoi bez stopki.
+/// A card without an approve action that carries the session's live dialog card draws that card instead.
 struct PermissionCardView: View {
   let card: PermissionCardModel
   let decide: (PermissionDecision) -> Void
@@ -21,9 +22,22 @@ struct PermissionCardView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.decisionDockCeiling) private var dockCeiling
+  /// A key on the live dialog card that stands in place of this card without an approve action
+  /// (``PermissionCardModel/live``).
+  var press: (DialogLiveKey) -> Void = { _ in }
+  /// Opens the full operation of the live dialog card.
+  var showOperation: () -> Void = {}
   @State private var commandHeight: CGFloat = 0
 
   var body: some View {
+    if let live = card.live {
+      LiveDialogCardView(card: live, press: press, showOperation: showOperation)
+    } else {
+      permissionCard
+    }
+  }
+
+  private var permissionCard: some View {
     // W doku (sufit) komenda, pola kanału i wycinek ekranu przewijają się między nagłówkiem a stopką
     // (`CardDockColumn`); bez sufitu karta stoi jak dotąd.
     CardDockColumn {

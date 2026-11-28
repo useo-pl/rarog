@@ -27,6 +27,12 @@ export const REST_SENTENCES = {
   'rest.bad-origin': { en: 'Request from a disallowed origin.' },
   'rest.body-contract': { en: "The request body doesn't match the expected format." },
   'rest.body-unreadable': { en: "Couldn't read the request." },
+  'rest.branch-diff-no-base': {
+    en: "The project's main folder isn't on a branch, or this branch has no commit in common with it.",
+  },
+  'rest.branch-diff-no-project': {
+    en: "This session isn't in a worktree of a project, so it has no branch changes.",
+  },
   'rest.client-log-failed': { en: "Couldn't save the log." },
   'rest.companion-busy': { en: 'The voice agent is already checking this session. Try again in a moment.' },
   'rest.companion-claude-only': {
@@ -105,6 +111,9 @@ export const REST_SENTENCES = {
   'rest.file-too-large': {
     en: 'This file has {size} MB. The server sends files up to {limit} MB (RAROG_FILES_MAX_MB).',
     args: ['size:int', 'limit:int'],
+  },
+  'rest.files-agy': {
+    en: "Rarog only observes the Antigravity CLI pane, so it doesn't show the files in its directory.",
   },
   'rest.files-codex': { en: "Rarog only observes the Codex pane, so it doesn't show the files in its directory." },
   'rest.files-no-pane': { en: "This session has no herdr pane, so Rarog doesn't show the files in its directory." },

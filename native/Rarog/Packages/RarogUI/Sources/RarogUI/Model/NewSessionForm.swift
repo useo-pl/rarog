@@ -203,6 +203,10 @@ public struct StartSettings: Sendable, Equatable {
   /// Start z ultracode: domyślnie wyłączony i niepamiętany, więc każde włączenie to świadomy gest.
   /// Włącza go wyłącznie ``setUltracode(_:choices:)``, który pilnuje, że wybrany model ma tę możliwość.
   public private(set) var ultracode: Bool
+  /// Launch as the project's coordinator: off at every opening of the window, and only for Launch (resume and fork
+  /// bring a conversation back with its own role). Where the switch does not stand,
+  /// ``NewSessionCoordinator/launching(_:state:cwd:)`` turns it off before the summary and the body.
+  public var coordinator = false
 
   public init(
     mode: StartMode = .default, model: String = StartModel.accountDefault, modelLabel: String = "",
@@ -239,10 +243,18 @@ public struct StartSettings: Sendable, Equatable {
     return UICopy.list(parts, .dot)
   }
 
-  /// Zdanie w stopce obok „Uruchom": katalog · ustawienia; pusto bez katalogu.
+  /// The footer line next to Launch: directory · settings ("atlas · Coordinator · Ask · Opus · default" with the
+  /// coordinator switch on); empty without a directory.
   public func launchSummary(cwd: String) -> String {
     let dir = PathField.basename(cwd)
-    return dir.isEmpty ? "" : "\(dir) · \(summary)"
+    guard !dir.isEmpty else { return "" }
+    return UICopy.list([launchPrefix(cwd: cwd), summary], .dot)
+  }
+
+  /// The start of ``launchSummary(cwd:)`` before the mode word: the directory, and the coordinator switch when on.
+  public func launchPrefix(cwd: String) -> String {
+    let dir = PathField.basename(cwd)
+    return coordinator ? UICopy.list([dir, UICopy.coordinationNewSessionToggle], .dot) : dir
   }
 
   /// Ciało `POST /api/sessions`: pola „bez zdania" nie lecą; tryb jedzie zawsze (jest wyborem); `ultracode` tylko
@@ -251,7 +263,8 @@ public struct StartSettings: Sendable, Equatable {
     CreateSessionBody(
       cwd: PathField.launchCwd(cwd), permissionMode: mode.permissionMode,
       model: model == StartModel.accountDefault ? nil : model, effort: launchEffort,
-      resumeFrom: resumeFrom, fork: fork && resumeFrom != nil ? true : nil, ultracode: ultracode)
+      resumeFrom: resumeFrom, fork: fork && resumeFrom != nil ? true : nil, ultracode: ultracode,
+      coordinator: coordinator && resumeFrom == nil)
   }
 
   /// Zapis po udanym starcie: model i effort (tryb świadomie nie). Ultracode też nie (wyjątek
@@ -312,6 +325,8 @@ public enum ResumeRow {
 
   /// Przejście do otwartej rozmowy: karta z `sessionId` wpisu, gdy apka ją zna. Starszy
   /// serwer pola nie wysyła — wtedy tylko DOKŁADNIE jedna karta w katalogu, bo apka nie zgaduje.
+  /// The card's own `cwd`, not its group: a session in a linked worktree is a different conversation than one of the
+  /// main checkout.
   public static func openTarget(_ entry: ResumableSession, in state: AppState) -> String? {
     if let id = entry.sessionId { return state.sessions[id] == nil ? nil : id }
     let cwd = ProjectPath.normalized(entry.cwd)
@@ -354,11 +369,17 @@ public enum ResumeGroups {
 public enum ProjectContext {
   /// Gałąź i zmiany pochodzą z OTWARTEJ sesji tego katalogu (git liczy się tylko przy żywym panelu); bez
   /// otwartych sesji linii nie ma — apka nie pyta serwera o git katalogu, w którym nic nie pracuje.
+  /// The count is the project's group (``AppState/projectSessions(_:)``, also its sessions in linked worktrees), the
+  /// branch only from a session standing in the directory itself, as ``ProjectGroup/git``: a worktree's branch is not
+  /// the main checkout's.
   public static func line(cwd: String, in state: AppState) -> String? {
     let open = state.projectSessions(cwd).filter { $0.state != .done && $0.state != .resumable }
     guard !open.isEmpty else { return nil }
+    let key = ProjectPath.normalized(cwd)
     var parts: [String] = []
-    if let git = open.first(where: { $0.branch?.isEmpty == false }), let branch = git.branch {
+    if let git = open.first(where: { ProjectPath.normalized($0.cwd) == key && $0.branch?.isEmpty == false }),
+      let branch = git.branch
+    {
       parts.append(branch)
       if let dirty = git.dirtyCount, dirty > 0 { parts.append(UICopy.dirtyFiles(dirty)) }
     }

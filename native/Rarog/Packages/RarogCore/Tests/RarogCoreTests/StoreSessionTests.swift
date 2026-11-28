@@ -239,7 +239,7 @@ struct ReducerSessionTests {
     #expect(state.modelChangeBlock(for: "run") == .busy)
     #expect(state.modelChangeBlock(for: "ask") == .busy)
     #expect(state.modelChangeBlock(for: "start") == .busy)
-    #expect(state.modelChangeBlock(for: "codex") == .codex, "silnik przed turą")
+    #expect(state.modelChangeBlock(for: "codex") == .stateOnly(.codex), "silnik przed turą")
     #expect(state.modelChangeBlock(for: "far") == .outOfScope)
     #expect(state.modelChangeBlock(for: "odd") == .unsupported)
     #expect(state.modelChangeBlock(for: "nie-ma") == .busy)

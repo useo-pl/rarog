@@ -82,7 +82,7 @@ extension RarogNavigation {
       return route(terminal: id, state: state, cwdHint: nil)
     case let .session(id):
       guard let termId = state.hostTerminal(ofSession: id) else { return nil }
-      return route(terminal: termId, state: state, cwdHint: state.projectCwd(ofSession: id))
+      return route(terminal: termId, state: state, cwdHint: state.actionCwd(ofSession: id))
     case let .openingTerminal(opening):
       let target = opening.slot == .first
         ? TerminalTarget.shell(cwd: opening.cwd, slot: 1) : TerminalTarget.newShell(cwd: opening.cwd)
@@ -99,7 +99,7 @@ extension RarogNavigation {
   public func settleHostedRoute(_ state: AppState) {
     guard case let .session(id) = detail, let termId = state.hostTerminal(ofSession: id) else { return }
     // Katalog z sesji, zanim lista terminali pozna ten wpis (wejście z powiadomienia): nagłówek i pasek zakładek.
-    if terminalCwds[termId] == nil, let cwd = state.projectCwd(ofSession: id) { terminalCwds[termId] = cwd }
+    if terminalCwds[termId] == nil, let cwd = state.actionCwd(ofSession: id) { terminalCwds[termId] = cwd }
     adopting = true
     detail = .terminal(termId)
     adopting = false
@@ -197,9 +197,9 @@ extension RarogNavigation {
   }
 
   /// The project a window shortcut acts on: the open window's own project first (the tree's terminal glyph can open
-  /// another project's window, or one with no project on screen), else the project on screen.
+  /// another project's window, or one with no project on screen), else the directory of the screen's own actions.
   private func popupProjectCwd(_ state: AppState) -> String? {
-    popup?.cwd ?? currentProjectCwd(state)
+    popup?.cwd ?? currentActionCwd(state)
   }
 
   /// Skrót okna jest przełącznikiem PARY (rola, katalog): ten sam skrót nad tym samym projektem zamyka,

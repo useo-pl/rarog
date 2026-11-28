@@ -58,7 +58,7 @@ struct HeaderTitleSlot: ViewModifier {
               if toggle { HeaderListToggle(navigation: navigation) }
               HeaderLeadingTitle(
                 title: title.title, subtitle: title.subtitle, count: Self.count(store.state, detail: navigation.detail),
-                maxWidth: maxWidth)
+                tag: Self.tag(store.state, detail: navigation.detail), maxWidth: maxWidth)
             }
           }
           // Cichy glif i napis, bez szklanej kapsuły paska (jak ikony prawego rogu).
@@ -95,6 +95,13 @@ struct HeaderTitleSlot: ViewModifier {
     }
   }
 
+  /// The role tag after the path of a coordinator's or a thread's session (`CoordinationHeaderTag`); `nil` = none,
+  /// also on every screen other than a session.
+  static func tag(_ state: AppState, detail: RarogNavigation.Detail?) -> String? {
+    guard case let .session(id) = detail else { return nil }
+    return CoordinationHeaderTag.text(state, sessionId: id)
+  }
+
   /// The number next to the title: every card standing on the Inbox screen (not the button's count of cards that
   /// wait or carry an unread result). `0` = no number, also on every other screen.
   static func count(_ state: AppState, detail: RarogNavigation.Detail?) -> Int {
@@ -123,11 +130,14 @@ struct HeaderListToggle: View {
 
 /// Nazwa projektu i ścieżka wyrównane do lewej, w piśmie tytułu paska (`headline`, ścieżka `footnote` w `muted`).
 /// Jedna linia każda: długa nazwa ucina się na końcu, długa ścieżka w środku, w suficie `maxWidth`.
-/// The Inbox puts its number of cards after the title (`count`, quiet monospaced digits; `0` = none).
+/// The Inbox puts its number of cards after the title (`count`, quiet monospaced digits; `0` = none). A coordinator's
+/// or a thread's session puts its role in a quiet bordered tag after the path (`tag`): the path truncates in the
+/// middle, the tag never.
 struct HeaderLeadingTitle: View {
   let title: String
   let subtitle: String
   var count = 0
+  var tag: String?
   let maxWidth: CGFloat?
 
   var body: some View {
@@ -146,10 +156,23 @@ struct HeaderLeadingTitle: View {
         }
       }
       if !subtitle.isEmpty {
-        Text(subtitle)
-          .appFont(.footnote)
-          .foregroundStyle(Color(uiColor: Palette.muted))
-          .truncationMode(.middle)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Text(subtitle)
+            .appFont(.footnote)
+            .foregroundStyle(Color(uiColor: Palette.muted))
+            .truncationMode(.middle)
+          if let tag {
+            // Like the engine tag of a list row: caption mono in a hairline frame, the ghost radius.
+            Text(tag)
+              .appFont(.caption.monospaced())
+              .foregroundStyle(Color(uiColor: Palette.muted))
+              .padding(.horizontal, 5)
+              .overlay(RoundedRectangle.ghost.strokeBorder(Color(uiColor: Palette.border)))
+              .fixedSize()
+              .layoutPriority(1)
+              .accessibilityIdentifier("header.roleTag")
+          }
+        }
       }
     }
     .lineLimit(1)

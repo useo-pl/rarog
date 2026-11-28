@@ -6,10 +6,11 @@
  * import `manager.ts`.
  */
 import type { DriverEvent } from '../drivers/types.ts';
-import { holdsOwedDone, stuckWaits } from '../herdr/background/work.ts';
+import { agentsWoken, holdsOwedDone, stuckWaits } from '../herdr/background/work.ts';
 import type { StuckWaits } from '../herdr/background/work.ts';
 import type { SessionPrStatus } from './pr-status-link.ts';
 import type { Session } from './session.ts';
+import { noteSubagentWakes } from './state-sentences.ts';
 
 /** The driver events that carry one of the lists. */
 export type ConversationListEvent = Extract<
@@ -53,6 +54,8 @@ export function applyConversationList(
       if (tasks === undefined && session.backgroundTasks === undefined) return;
       const held = holdsOwedDone(session.backgroundTasks);
       const waits = stuckWaits(session.state, session.backgroundTasks, tasks);
+      // A subagent woken from standby works in the main pane: a turn herdr reports for it alone has no result.
+      noteSubagentWakes(session, agentsWoken(session.backgroundTasks, tasks));
       session.backgroundTasks = tasks;
       port.emitSessionChanged(session);
       /*

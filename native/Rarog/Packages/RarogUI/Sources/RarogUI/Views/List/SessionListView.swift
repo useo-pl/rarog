@@ -11,7 +11,7 @@ import UIKit
 /// projects collapsed by hand only.
 ///
 /// The filter segments over the list (`ListFilterBar`) hide the rows outside the chosen segment and never reorder
-/// the rest (`AppState.projectTree(collapsed:pinned:filter:held:)`).
+/// the rest (`AppState.projectTree(collapsed:pinned:filter:held:expanded:)`).
 ///
 /// The footer card floats over the list (`safeAreaBar`), and the last agent scrolls above it.
 /// Lista żyje w kolumnie bocznej przez cały czas
@@ -58,6 +58,8 @@ struct SessionListView: View {
 
   /// Tło kolumny: bok iPada obok sesji (`--sidebar`) albo ekran listy w stosie (`--bg`).
   private var columnFill: UIColor { besideDetail ? Palette.sidebar : Palette.background }
+  /// The band of the column's fill under the navigation bar: only where the system draws no scroll edge effect there.
+  private static let barFillOnMac = ProcessInfo.processInfo.isiOSAppOnMac
 
   var body: some View {
     let state = store.state
@@ -118,6 +120,16 @@ struct SessionListView: View {
         .padding(.bottom, ListFilterBar.trackInset)
       }
       .padding(.top, -ListFilterBar.rise)
+      // On a Mac the iOS app gets no scroll edge effect under the navigation bar, so rows would show sharp behind
+      // "AGENTS (N)" and the window's title bar. There the column's fill covers everything above this inset: a
+      // zero-height line at its top whose background extends up through the top safe area.
+      .background(alignment: .top) {
+        if Self.barFillOnMac {
+          Color.clear
+            .frame(height: 0)
+            .background(Color(uiColor: columnFill), ignoresSafeAreaEdges: .top)
+        }
+      }
     }
     // The footer bar is docked over the list: `safeAreaBar` instead of `safeAreaInset`, without a background,
     // so the list scrolls under the translucent bar and its last row still scrolls above it. No bottom scroll edge effect: the

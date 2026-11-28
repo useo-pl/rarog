@@ -21,6 +21,23 @@ export type InboxDialogKind = (typeof INBOX_DIALOG_KINDS)[number];
 export const inboxDialogKindSchema = z.enum(INBOX_DIALOG_KINDS);
 
 /**
+ * The Merge of a thread that is ready to merge (`docs/coordinator.md`), on its `result` card only: `name` and
+ * `coordinatorId` as in the thread's session summary, `checked` the commit the coordinator's checks passed on. A
+ * removal of such a card holds for that commit only, so a newer checked commit shows the card again.
+ */
+export interface InboxCardMerge {
+  name: string;
+  coordinatorId: string;
+  checked: string;
+}
+
+export const inboxCardMergeSchema = z.object({
+  name: z.string().min(1),
+  coordinatorId: z.string().min(1),
+  checked: z.string().regex(/^[0-9a-f]{40}$/u),
+});
+
+/**
  * The head of one visible card. `turnId` and `version` are opaque: a new `version` means new text to fetch, and
  * remove and restore send both back. `state` is the session state when the card was read (the app hides the card in
  * `starting` and `running`); `at` orders the cards, newest first.
@@ -34,6 +51,8 @@ export interface InboxHeadOf<S extends string> {
   at: string;
   /** `decision` cards only. */
   dialog?: InboxDialogKind;
+  /** `result` cards of a thread that is ready to merge only. */
+  merge?: InboxCardMerge;
 }
 
 /**
@@ -56,6 +75,7 @@ export function inboxHeadSchemaOf<S extends z.ZodType<string>>(state: S) {
     state,
     at: z.string(),
     dialog: inboxDialogKindSchema.optional(),
+    merge: inboxCardMergeSchema.optional(),
   });
 }
 

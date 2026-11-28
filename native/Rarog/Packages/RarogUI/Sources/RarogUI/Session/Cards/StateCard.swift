@@ -90,6 +90,9 @@ struct StateCardView: View {
     case .livePanel:
       // Sesja żyje w panelu: z apki zostaje jej zamknięcie; panel w herdr człowiek znajdzie sam.
       closeButton(card, label: UICopy.closePanel)
+    case .removeFromList:
+      // A merged thread: the work is on main, so closing the session only takes it off the list.
+      closeButton(card, label: UICopy.coordinationMergedCardRemove)
     case .newSession:
       // The pane is gone (herdr side closed): removing the card sits next to starting a new session, as on the
       // resume card, so a finished session does not need the header or the list to leave it.

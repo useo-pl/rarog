@@ -32,7 +32,7 @@ import { INTERRUPTION_TEXT, parseJsonlEntry } from './herdr/jsonl-pending.ts';
 import { isMainCompactBoundary } from './herdr/jsonl-usage.ts';
 import { FileEchoPairing, plainFileEchoOf, systemEntryNote, userEntryNote } from './herdr/commands/transcript.ts';
 import type { CommandEntryResult, CommandNotePart, FileEchoMark, PromptBlock } from './herdr/commands/transcript.ts';
-import { queuedHumanPrompt } from './herdr/background/queued-prompt.ts';
+import { crossSessionPrompt, queuedHumanPrompt } from './herdr/background/queued-prompt.ts';
 import { MAX_TRANSCRIPT_MESSAGES } from './sessions/session.ts';
 import {
   MAX_TOOL_DETAIL, clipForDisplay, toolCallSemantics, toolDiffText, toolInputText,
@@ -101,6 +101,11 @@ export interface ImportedMessage {
    * w echo wysyłki z Raroga (wtedy zdarzenie zamiast wiadomości). Pole nie jedzie na drut w tym kształcie.
    */
   promptBlocked?: PromptBlock;
+  /**
+   * A message from another session ({@link ImportLineOptions.crossSessionPrompts}): it is no echo of a send from Rarog.
+   * A field for the follower; it does not go further.
+   */
+  peer?: true;
   /**
    * Only with `ParseTailOptions.turnMarks`: an entry that is no message but marks the turns, with no blocks.
    * `hidden` = a `user` entry that opens a turn without being shown ({@link isHiddenTurnInput}); `compaction` =
@@ -200,6 +205,8 @@ export interface TranscriptImportOptions {
   maxBytes?: number;
   /** Ile wiadomości zostawiamy (od końca). */
   limit?: number;
+  /** Messages from another session as prompt bubbles — see {@link ImportLineOptions.crossSessionPrompts}. */
+  crossSessionPrompts?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -438,6 +445,12 @@ export interface ImportLineOptions {
    * włączone). `false` = taki wpis pomijany jak każdy nieznany wpis `system`, jak przed rozpoznaniem.
    */
   readonly promptBlock?: boolean;
+  /**
+   * `true` = a message another Claude session sent with `SendMessage` is a `user` prompt bubble with its bare text
+   * (`crossSessionPrompt` in `herdr/background/queued-prompt.ts`). The caller sets it for a coordinator's thread
+   * session, whose work arrives this way. Off (default) = such a message stays hidden, as every meta entry does.
+   */
+  readonly crossSessionPrompts?: boolean;
 }
 
 /**
@@ -475,6 +488,19 @@ export function parseImportLine(line: string, opts: ImportLineOptions = {}): Par
     return blocks.length === 0
       ? { role: 'user', message: null, conversational: false }
       : { role: 'user', message: { role: 'user', blocks, at: queued.at }, conversational: true };
+  }
+
+  /*
+   * A message from another session, idle (meta `user` entry) or absorbed into a turn (queue attachment): both carry
+   * the bare text in the origin, so both give the same bubble without the envelope and the preamble for the model.
+   * Only on request; otherwise the entry falls to the meta rule below and stays hidden.
+   */
+  const peer = opts.crossSessionPrompts === true ? crossSessionPrompt(value) : null;
+  if (peer !== null) {
+    const blocks = userBlocksFrom(peer.body);
+    return blocks.length === 0
+      ? { role: 'user', message: null, conversational: false }
+      : { role: 'user', message: { role: 'user', blocks, at: peer.at, peer: true }, conversational: true };
   }
 
   // Wpisy meta (podsumowania CLI) i sidechainy (podagenci) nie są rozmową człowieka z agentem.
@@ -564,6 +590,8 @@ export interface ParseTailOptions {
   limit?: number;
   /** Rozpoznanie promptu zablokowanego przez hook — patrz {@link ImportLineOptions.promptBlock}. */
   promptBlock?: boolean;
+  /** Messages from another session as prompt bubbles — see {@link ImportLineOptions.crossSessionPrompts}. */
+  crossSessionPrompts?: boolean;
   /**
    * `true` = the list also carries what the turn segmentation needs (`herdr/input-segments.ts`): hidden turn inputs
    * and main compaction boundaries as marks ({@link ImportedMessage.turnMark}), which also end a merged assistant
@@ -610,9 +638,13 @@ export function parseTranscriptTail(text: string, opts: ParseTailOptions): Impor
   let openTurn: ImportedMessage | null = null;
   const result: ImportedTranscript = { messages };
   const fileEcho = new FileEchoPairing();
+  const lineOpts: ImportLineOptions = {
+    ...(opts.promptBlock === false ? { promptBlock: false } : {}),
+    ...(opts.crossSessionPrompts === true ? { crossSessionPrompts: true } : {}),
+  };
 
   for (const line of lines) {
-    const entry = parseImportLine(line, opts.promptBlock === false ? { promptBlock: false } : {});
+    const entry = parseImportLine(line, lineOpts);
     if (entry === null) {
       // A mark stays out of the "/compact" pairing, as every entry without a parse result does.
       const mark = opts.turnMarks === true ? turnMarkOf(line) : null;
@@ -715,5 +747,6 @@ export async function importTranscript(
   if (tail === null) return { messages: [] };
   const parseOpts: ParseTailOptions = { dropFirstLine: tail.truncated };
   if (opts.limit !== undefined) parseOpts.limit = opts.limit;
+  if (opts.crossSessionPrompts === true) parseOpts.crossSessionPrompts = true;
   return parseTranscriptTail(tail.text, parseOpts);
 }

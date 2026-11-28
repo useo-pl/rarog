@@ -1,21 +1,24 @@
 /**
  * Session routes: start a session (`POST /api/sessions`) and the actions under `/api/sessions/:id/` (stream, diff,
- * files, commands, uploads, messages, queue take-back, interrupt, close, resume, restart, focus, seen, unseen, model,
- * mode, permission, permissions, answers, companion).
+ * branch diff, files, commands, uploads, messages, queue take-back, interrupt, close, resume, restart, focus, seen,
+ * unseen, model, mode, permission, permissions, dialog-key, answers, companion).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   MAX_FILES_PER_MESSAGE, MAX_IMAGES_PER_MESSAGE, MAX_MESSAGE_BODY_BYTES, checkMessageImageLimits, closeBodySchema,
-  createSessionBodySchema, permissionDecisionBodySchema, sessionModeBodySchema, sessionModelBodySchema,
+  createSessionBodySchema, dialogKeyBodySchema, permissionDecisionBodySchema, sessionModeBodySchema,
+  sessionModelBodySchema,
 } from '@rarog/shared';
-import type { AttachmentLimitViolation, DiffFileList, DiffFilePatch, InterruptDelivery } from '@rarog/shared';
+import type {
+  AttachmentLimitViolation, DialogKeyResponse, DiffFileList, DiffFilePatch, InterruptDelivery,
+} from '@rarog/shared';
 import {
   COMPANION_BUSY_ERROR, COMPANION_CLI_ERROR, COMPANION_DISABLED_ERROR, COMPANION_LIMIT_ERROR,
   COMPANION_SESSIONS_DISABLED_ERROR, COMPANION_TIMEOUT_ERROR, companionTurnsCountSchema,
   answersBodySchema, companionAskBodySchema, messageBodySchema, queueTakeBackBodySchema, restartBodySchema,
   seenBodySchema,
 } from '@rarog/shared/rest';
-import type { MessageAccepted } from '@rarog/shared/rest';
+import type { BranchDiffFileList, MessageAccepted } from '@rarog/shared/rest';
 import { type OwnText, say } from '@rarog/shared/sentences';
 import { redact } from '../auth/index.ts';
 import type { CompanionRefusal, CompanionTarget } from '../companion/ask.ts';
@@ -26,15 +29,18 @@ import type { FileIndexAnswer } from '../files/file-index.ts';
 import type { FileListingAnswer } from '../files/session-files.ts';
 import { conversationToken } from '../companion/conversation.ts';
 import { type TurnsTake, readSettledTurns } from '../companion/turns-settle.ts';
+import type { DialogKeyOutcome } from '../drivers/types.ts';
 import type { ResolveResult } from '../permissions.ts';
 import {
   type ErrorPolicy, type Logger, clientLabel, diffErrorStatus, managerErrorStatus, methodNotAllowed, parseBody,
   readJsonBody, readValidatedBody, recheckDevice, sendError, sendFailure, sendJson,
 } from '../router.ts';
+import { branchDiffFile, branchDiffFiles } from '../sessions/branch-diff.ts';
 import type { ManagerApi } from '../sessions/manager-api.ts';
 import { parseLastEventId } from '../sse.ts';
 import { type RouteContext, type RouteRequest, decodeSegment } from './context.ts';
 import { checkCwd } from './projects.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /**
  * Sprawdza model podany przez klienta wobec allow-listy serwera.
@@ -142,6 +148,30 @@ const sendDecision = (res: ServerResponse, result: ResolveResult): void => {
     return;
   }
   sendError(res, 410, 'gone', say('rest.decision-expired'));
+};
+
+/**
+ * The outcome of a live card key as the answer of `POST /api/sessions/:id/dialog-key`: 200 `{live}` (the key went),
+ * 409 (no live card), 410 `stale-card` (another or a used occurrence), 422 with the refusal body of a decision (no key
+ * went, or `send-failed`: the key may have reached the pane and never goes again), 503 (the write channel is closed).
+ */
+const sendDialogKey = (res: ServerResponse, outcome: DialogKeyOutcome): void => {
+  switch (outcome.kind) {
+    case 'sent':
+      sendJson(res, 200, { live: outcome.live } satisfies DialogKeyResponse);
+      return;
+    case 'not-shown':
+      sendError(res, 409, 'no-live-card', say('dialogs.refuse.stale-card'));
+      return;
+    case 'stale':
+      sendError(res, 410, 'stale-card', say('dialogs.refuse.stale-card'));
+      return;
+    case 'refused':
+      sendError(res, 422, 'refused', say(`dialogs.refuse.${outcome.reason}`), { reason: outcome.reason });
+      return;
+    case 'send-off':
+      sendError(res, 503, 'herdr-send-off', say('session.herdr-read-only'));
+  }
 };
 
 /**
@@ -270,6 +300,30 @@ export async function routeSessions(
         return true;
       }
       if (!recheckDevice(req, res, 'while reading the diff of')) return true;
+      sendJson(res, 200, answer);
+      return true;
+    }
+
+    /*
+     * The branch diff of a coordinator's thread (`sessions/branch-diff.ts`): `GET …/branch-diff/files` (files and
+     * commits of the branch past its base) and `GET …/branch-diff/file?path=…` (one file's patch), refusing with the
+     * codes of the routes above; a session that is no thread of a project gets 400 `bad-request` with a sentence.
+     */
+    if (action === 'branch-diff' && segments.length === 5 && (segments[4] === 'files' || segments[4] === 'file')) {
+      if (method !== 'GET') return methodNotAllowed(res, 'GET');
+      const port = manager.branchDiffPort();
+      let answer: BranchDiffFileList | DiffFilePatch;
+      try {
+        answer = segments[4] === 'files'
+          ? await branchDiffFiles(sessionId, port)
+          : await branchDiffFile(sessionId, url.searchParams.get('path') ?? '', port);
+      } catch (err) {
+        const status = diffErrorStatus(err);
+        if (status === 500) log.error(`manager action failed: ${redact(err, secrets)}`);
+        if (!res.headersSent) sendFailure(res, status, err, 'diff');
+        return true;
+      }
+      if (!recheckDevice(req, res, 'while reading the branch diff of')) return true;
       sendJson(res, 200, answer);
       return true;
     }
@@ -455,7 +509,7 @@ export async function routeSessions(
       const session = manager.get(sessionId);
       // Sesja poza zasięgiem i wpis Codexa nie oddają niczego z katalogu panelu: to ta
       // sama granica co transkrypt i diff, a czytnik nie jest o nic pytany.
-      const closed = session === undefined || session.outOfScope === true || session.engine === 'codex';
+      const closed = session === undefined || session.outOfScope === true || isStateOnlyEngine(session.engine);
       const image = closed || deps.readUpload === undefined
         ? null
         : await deps.readUpload(session.cwd, decodeSegment(segments[4] ?? ''));
@@ -788,6 +842,19 @@ export async function routeSessions(
         sendFailure(res, status, err, 'message');
       }
       return true;
+    }
+
+    /*
+     * POST /api/sessions/:id/dialog-key {id, rev, key}: one key of the live dialog card (`docs/dialogs.md`, "Live
+     * dialog card"). The manager answers 404, 409 during a restart and 400 outside the work area with its sentence;
+     * the outcome of the key maps in `sendDialogKey`. No retry on the server's side: a key goes at most once.
+     */
+    if (action === 'dialog-key' && segments.length === 4) {
+      const body = await readValidatedBody(req, res, config, dialogKeyBodySchema);
+      if (body === null) return true;
+      return runManagerAction(res, log, secrets, async () => {
+        sendDialogKey(res, await manager.dialogKey(sessionId, body));
+      }, 'message');
     }
 
     if (action === 'permissions' && segments.length === 5) {

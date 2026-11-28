@@ -58,7 +58,7 @@ struct CommandHoldEventTests {
 
 @Suite("shortcut sheet: Cmd held alone for the threshold shows it (CommandHold)")
 struct CommandHoldTests {
-  @Test("Cmd alone for the threshold, key window, logged in, switcher closed: shown; 0.1 s earlier not yet")
+  @Test("Cmd alone for the threshold, key window, logged in, search window closed: shown; 0.1 s earlier not yet")
   func showsAtThreshold() {
     var hold = CommandHold()
     #expect(hold.receive(.commandDown(.left), at: 0) == .started(due: threshold))
@@ -210,16 +210,16 @@ struct CommandHoldTests {
     #expect(!hold.shown)
   }
 
-  @Test("switcher window open (also by touch): nothing at the threshold; opened while shown: hides")
-  func switcherOpen() {
-    let switcher = CommandHold.Conditions(switcherOpen: true)
+  @Test("search window open (also by touch): nothing at the threshold; opened while shown: hides")
+  func searchOpen() {
+    let search = CommandHold.Conditions(searchOpen: true)
     var counting = holding()
-    #expect(counting.tick(at: threshold, pressed: true, conditions: switcher) == .dropped(.blocked))
+    #expect(counting.tick(at: threshold, pressed: true, conditions: search) == .dropped(.blocked))
     #expect(!counting.shown)
     #expect(counting.tick(at: threshold + 2, pressed: true, conditions: free) == nil, "the same hold does not try again")
 
     var standing = shown()
-    #expect(standing.tick(at: threshold + 0.25, pressed: true, conditions: switcher) == .hidden(.blocked))
+    #expect(standing.tick(at: threshold + 0.25, pressed: true, conditions: search) == .hidden(.blocked))
     #expect(!standing.shown)
   }
 

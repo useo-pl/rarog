@@ -34,7 +34,7 @@ extension BackgroundRowTests {
   func longWaitLine() throws {
     let row = try #require(Self.row(Self.session(Self.waiting("long"))))
     let warning = try #require(row.warning)
-    #expect(warning.tone == .backgroundWaitLong && warning.mark == StateGlyph.mark(.backgroundWaitLong))
+    #expect(warning.stage == .long && warning.mark == BackgroundWaitWarning.mark(.long))
     #expect(warning.text(now: Sample.now) == "czeka 47\u{00A0}min na: pgrep, sleep")
     #expect(row.spoken(now: Sample.now)
       == "subagent Coverage review, długo czeka na: pgrep, sleep, od 47 minut, general-purpose")
@@ -48,8 +48,8 @@ extension BackgroundRowTests {
   func stuckWaitLine() throws {
     let row = try #require(Self.row(Self.session(Self.waiting("stuck", ago: 75 * 60))))
     let warning = try #require(row.warning)
-    #expect(warning.tone == .waiting && warning.mark == StateGlyph.mark(.waiting))
-    #expect(warning.mark != StateGlyph.mark(.backgroundWaitLong), "the two stages differ by shape, not only by color")
+    #expect(warning.stage == .stuck && warning.mark == StateGlyph.mark(.waiting))
+    #expect(warning.mark != BackgroundWaitWarning.mark(.long), "the two stages differ by shape, not only by color")
     #expect(warning.text(now: Sample.now) == "czeka 1\u{00A0}h\u{00A0}15 na: pgrep, sleep")
     #expect(row.spoken(now: Sample.now)
       == "subagent Coverage review, wisi na: pgrep, sleep, od 1 godziny, general-purpose")
@@ -96,10 +96,10 @@ extension BackgroundRowTests {
   func badgeWarning() throws {
     let command = #"{"id":"b","kind":"command","command":"pnpm test"}"#
     let long = try #require(BackgroundBadge(Self.session(Self.waiting("long"), command)))
-    #expect(long.warning == .backgroundWaitLong && long.working)
+    #expect(long.warning == .long && long.working)
     #expect(long.spoken == "2 zadania w tle: subagent Coverage review długo czeka na własne zadanie, komenda pnpm test")
     let stuck = try #require(BackgroundBadge(Self.session(Self.waiting("stuck", ago: 75 * 60), state: "running")))
-    #expect(stuck.warning == .waiting)
+    #expect(stuck.warning == .stuck)
     #expect(stuck.spoken == "1 zadanie w tle: subagent Coverage review wisi na komendzie")
     let short = try #require(BackgroundBadge(Self.session(Self.waiting("short"))))
     #expect(short.warning == nil && short.spoken == "1 zadanie w tle: subagent Coverage review czeka na własne zadanie")

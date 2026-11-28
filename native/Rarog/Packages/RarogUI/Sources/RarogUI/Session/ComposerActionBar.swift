@@ -6,15 +6,16 @@ import UIKit
 /// lewej, akcje po prawej, odstęp między nimi. Kolejność od lewej, z właścicielami:
 /// 1. spinacz — załączniki (`attachButton`);
 /// 2. pigułki modelu i trybu — sterowanie sesją (`installControls`);
-/// 3. rozmowa z agentem głosowym — tylko przy funkcji włączonej w apce i na serwerze
-///    (`voiceAgentButton`, stan ustawia `SessionViewController+VoiceAgent`); in the left group, away from the
-///    microphone, so the two voice controls do not stand side by side;
-/// 4. zwinięcie klawiatury — tylko iPhone z fokusem w polu (`hideKeyboardButton`, widoczność ustawia
+/// 3. zwinięcie klawiatury — tylko iPhone z fokusem w polu (`hideKeyboardButton`, widoczność ustawia
 ///    `ComposerView`); na końcu lewej grupy, więc pojawienie się nie przesuwa spinacza ani pigułek;
 /// — odstęp —
-/// 5. mikrofon — dyktowanie, a 44 pt plate (`VoiceButtons`);
+/// 4. voice agent conversation — only with the feature on in the app and on the server (`voiceAgentButton`, its
+///    state set by `SessionViewController+VoiceAgent`);
+/// 5. mikrofon — dyktowanie (`VoiceButtons`);
 /// 6. „Wyślij", przy pracującej turze i pustym polu Stop (`SendButton.mode`;
 ///    osobnego Stopu nie ma, tryb ustawia ekran sesji w `+Interrupt`).
+/// The last three are one group: 40 pt circles (`SendButton.side`) on one centre line, the row's spacing apart like
+/// the left-hand controls, so the agent button appearing or going moves neither the microphone nor Send.
 /// Nowy przycisk akcji to `insertArrangedSubview(_:at:)` przed „Wyślij" (wypada za odstępem); układ
 /// i cel dotyku 44 pt (`TouchTargetButton`) zostają bez zmian dla reszty.
 final class ComposerActionBar: UIStackView {
@@ -24,8 +25,8 @@ final class ComposerActionBar: UIStackView {
   /// Zwinięcie klawiatury ekranowej jednym stuknięciem (iPhone). Daleko od
   /// „Wyślij", żeby nie wysłać promptu przez pomyłkę. Właściciel: wysyłka.
   let hideKeyboardButton = RingButton(type: .system)
-  /// Rozmowa z agentem głosowym przy sesji: in the left group after the session pills, so the microphone and Send
-  /// stay where they are when the button goes. Właściciel: agent głosowy.
+  /// Rozmowa z agentem głosowym przy sesji: right before the microphone, as big as it and Send. Właściciel: agent
+  /// głosowy (look and action), size here.
   let voiceAgentButton = RingButton(type: .system)
   /// Odstęp między kontrolkami pola a akcjami — rośnie, gdy jest miejsce, i nie łapie dotyku.
   private let gap = UIView()
@@ -38,12 +39,13 @@ final class ComposerActionBar: UIStackView {
     buildSend()
     buildAttach()
     buildHideKeyboard()
+    buildVoiceAgent()
     gap.isUserInteractionEnabled = false
     gap.setContentHuggingPriority(UILayoutPriority(1), for: .horizontal)
     addArrangedSubview(attachButton)
-    addArrangedSubview(voiceAgentButton)
     addArrangedSubview(hideKeyboardButton)
     addArrangedSubview(gap)
+    addArrangedSubview(voiceAgentButton)
     addArrangedSubview(sendButton)
   }
 
@@ -58,11 +60,7 @@ final class ComposerActionBar: UIStackView {
   /// przesuwa się, gdy tura zaczyna albo kończy pracę.
   func installVoice(_ mic: UIView) {
     insertArrangedSubview(mic, at: arrangedSubviews.firstIndex(of: sendButton) ?? arrangedSubviews.count)
-    setCustomSpacing(Self.micToSend, after: mic)
   }
-
-  /// Mikrofon – „Wyślij": odstęp rzędu i 10 pt więcej.
-  static let micToSend: CGFloat = 16
 
   @available(*, unavailable)
   required init(coder: NSCoder) {
@@ -117,6 +115,16 @@ final class ComposerActionBar: UIStackView {
     let width = hideKeyboardButton.widthAnchor.constraint(equalToConstant: 32)
     width.priority = .required - 1
     NSLayoutConstraint.activate([width, hideKeyboardButton.heightAnchor.constraint(equalToConstant: 32)])
+  }
+
+  /// The size of the voice agent button: the same as the microphone and Send. Hidden until the session screen offers
+  /// the feature; width 999, not 1000, for the same reason as `buildHideKeyboard`.
+  private func buildVoiceAgent() {
+    voiceAgentButton.translatesAutoresizingMaskIntoConstraints = false
+    let width = voiceAgentButton.widthAnchor.constraint(equalToConstant: SendButton.side)
+    width.priority = .required - 1
+    NSLayoutConstraint.activate([width, voiceAgentButton.heightAnchor.constraint(equalToConstant: SendButton.side)])
+    voiceAgentButton.isHidden = true
   }
 
   private func buildSend() {

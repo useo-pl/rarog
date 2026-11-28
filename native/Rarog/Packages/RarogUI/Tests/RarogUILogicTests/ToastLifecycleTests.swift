@@ -72,6 +72,21 @@ struct ToastLifecycleTests {
     #expect(toasts.current == nil, "po 6 s dymek gaśnie bez widoku")
   }
 
+  @Test("a session without a label is named when its project has others beside it, and alone it is the project")
+  func namesSessionInSharedProject() throws {
+    let toasts = ToastCenter(announcer: Announcer(sink: { _ in }, now: Date.init), wait: { _ in })
+    var state = Sample.state(session: Sample.session(id: "abcd1234", title: "atlas", label: nil, state: "waiting-permission"))
+    state.sessions["s2"] = Sample.session(id: "s2", title: "rarog", label: nil)
+    toasts.offer(signal("abcd1234", .permission), state: state, viewing: "s2")
+    #expect(try #require(toasts.current).place == "atlas", "alone in its project")
+
+    state.sessions["s3"] = Sample.session(id: "s3", title: "atlas", label: "Fix checkout", worktree: "fix-checkout")
+    toasts.offer(signal("abcd1234", .permission, serial: 2), state: state, viewing: "s2")
+    #expect(try #require(toasts.current).place == "atlas · #abcd", "a worktree session of the same project beside it")
+    toasts.offer(signal("s3", .done), state: state, viewing: "s2")
+    #expect(try #require(toasts.current).place == "atlas · Fix checkout")
+  }
+
   @Test("nowszy dymek zastępuje starszy; zegar starszego go nie zdejmuje, jego własny tak")
   func replacement() async throws {
     let waits = Waits()

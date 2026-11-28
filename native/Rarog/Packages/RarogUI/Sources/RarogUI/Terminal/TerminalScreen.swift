@@ -56,7 +56,7 @@ struct TerminalControllerHost: UIViewControllerRepresentable {
   let onClose: () -> Void
   let onHistory: ((String) -> Void)?
   let onTerminalIdentified: ((String) -> Void)?
-  @Environment(SessionSwitcher.self) private var switcher: SessionSwitcher?
+  @Environment(SessionSearch.self) private var search: SessionSearch?
   /// Dymek „Skopiowano do schowka."; bez centrum — linia stanu.
   @Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -81,7 +81,7 @@ struct TerminalControllerHost: UIViewControllerRepresentable {
   }
 
   private func wire(_ screen: TerminalScreenViewController) {
-    screen.switcher = switcher
+    screen.search = search
     screen.onClose = onClose
     screen.onHistory = onHistory
     screen.onTerminalIdentified = onTerminalIdentified

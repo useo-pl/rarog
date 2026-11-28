@@ -13,9 +13,13 @@ public struct ProjectGit: Sendable, Equatable {
 
 /// Projekt = katalog (tożsamością jest ścieżka, nie nazwa). Grupa patrzy na sesje z drugiej
 /// strony niż płaska lista agentów: sesji nie zabiera, tylko je liczy i prowadzi do nich.
+/// The directory is the project key of its sessions (``SessionSummary/projectKey``): a session in a linked git
+/// worktree belongs to the group of its main checkout.
 public struct ProjectGroup: Sendable, Equatable, Identifiable {
   public let cwd: String
-  /// Nazwa do wiersza: `title` najstarszej sesji (basename katalogu).
+  /// Name for the row: the `title` of the oldest session standing in the group directory itself (the server derives a
+  /// title from the session's own `cwd`, so a worktree session would name the group after its worktree); without one,
+  /// the directory's basename.
   public let name: String
   /// Sesje projektu od najstarszej (`createdAt`) — kolejność zakładek, stała przy zmianach stanu.
   public let sessions: [SessionSummary]
@@ -30,9 +34,13 @@ public struct ProjectGroup: Sendable, Equatable, Identifiable {
   }
 
   /// Pierwsza sesja, która zna gałąź, razem z JEJ rozjazdem (liczby jednej gałęzi przy nazwie
-  /// drugiej byłyby kłamstwem po przełączeniu gałęzi w jednej z sesji).
+  /// drugiej byłyby kłamstwem po przełączeniu gałęzi w jednej z sesji). Only a session standing in the group
+  /// directory counts: a worktree session's branch is not the branch of the main checkout.
   public var git: ProjectGit? {
-    guard let session = sessions.first(where: { !($0.branch ?? "").isEmpty }), let branch = session.branch else {
+    guard
+      let session = sessions.first(where: { ProjectPath.normalized($0.cwd) == cwd && !($0.branch ?? "").isEmpty }),
+      let branch = session.branch
+    else {
       return nil
     }
     return ProjectGit(branch: branch, ahead: session.ahead, behind: session.behind)
@@ -46,16 +54,14 @@ public struct ProjectGroup: Sendable, Equatable, Identifiable {
 
   /// Ranga tonu: błąd, czeka, nieodebrany wynik, praca, czekanie na zadanie w tle, cisza (`GROUP_TONE_RANK` z PWA;
   /// czekanie na zadanie w tle między pracą a ciszą).
-  /// A long wait on a background task stands just before a plain one: in a project that has both, the warning shows.
   static func urgency(_ tone: StatusTone) -> Int {
     switch tone {
     case .failed: 0
     case .waiting: 1
     case .unread: 2
     case .working: 3
-    case .backgroundWaitLong: 4
-    case .backgroundWait: 5
-    case .quiet: 6
+    case .backgroundWait: 4
+    case .quiet: 5
     }
   }
 }
@@ -102,13 +108,14 @@ extension AppState {
   /// state never move a project, so the list does not reorder itself while the human looks at it. A pinned project
   /// without sessions has no group, like any other.
   public func projectGroups(pinned: PinnedProjects = PinnedProjects()) -> [ProjectGroup] {
-    var byCwd: [String: [SessionSummary]] = [:]
+    var byKey: [String: [SessionSummary]] = [:]
     for session in sessions.values {
-      byCwd[ProjectPath.normalized(session.cwd), default: []].append(session)
+      byKey[session.projectKey, default: []].append(session)
     }
-    let groups: [ProjectGroup] = byCwd.map { cwd, members in
+    let groups: [ProjectGroup] = byKey.map { cwd, members in
       let ordered = Self.byAge(members)
-      return ProjectGroup(cwd: cwd, name: ordered.first?.title ?? ProjectPath.name(cwd), sessions: ordered)
+      let name = ordered.first { ProjectPath.normalized($0.cwd) == cwd }?.title ?? ProjectPath.name(cwd)
+      return ProjectGroup(cwd: cwd, name: name, sessions: ordered)
     }
     // Kolejność nazw według języka apki: ta sama reguła porządku co tekst, który widać.
     let locale = CopyLocale.current
@@ -126,14 +133,14 @@ extension AppState {
   /// własnej zakładki nie ma: jego zakładką jest zakładka tego terminala — druga prowadziłaby pod ten sam panel.
   public func projectTabs(_ cwd: String) -> [SessionSummary] {
     let key = ProjectPath.normalized(cwd)
-    return Self.byAge(sessions.values.filter { ProjectPath.normalized($0.cwd) == key && $0.termId == nil })
+    return Self.byAge(sessions.values.filter { $0.projectKey == key && $0.termId == nil })
   }
 
   /// Wszystkie sesje projektu od najstarszej, także wpis agenta w terminalu — z nich wybiera się cel wejścia
   /// w projekt: taki wpis prowadzi przez `.session(id)` do swojego terminala.
   public func projectSessions(_ cwd: String) -> [SessionSummary] {
     let key = ProjectPath.normalized(cwd)
-    return Self.byAge(sessions.values.filter { ProjectPath.normalized($0.cwd) == key })
+    return Self.byAge(sessions.values.filter { $0.projectKey == key })
   }
 
   /// Terminale projektu po slotach (taby powłoki, bez okien Cmd+F/Cmd+G) — tylko przy `termEnabled`:
@@ -155,8 +162,17 @@ extension AppState {
     return terminals.entries.first { $0.role == role && ProjectPath.normalized($0.cwd) == key }
   }
 
-  /// Katalog projektu sesji (`nil` = sesji nie ma na liście).
-  public func projectCwd(ofSession id: String) -> String? {
+  /// The group a session stands in (`nil` = the session is not on the list): its ``SessionSummary/projectKey``, so the
+  /// main checkout for a session in a linked worktree. The tab bar, the tree's active project, tab memory and Cmd+L go
+  /// by it.
+  public func projectKey(ofSession id: String) -> String? {
+    sessions[id]?.projectKey
+  }
+
+  /// The directory the session's own actions open in (`nil` = the session is not on the list): its normalized `cwd`,
+  /// so the worktree for a session in a linked worktree. The terminal windows and the note opened from the session's
+  /// screen, and the directory of the terminal the session stands in, go by it.
+  public func actionCwd(ofSession id: String) -> String? {
     sessions[id].map { ProjectPath.normalized($0.cwd) }
   }
 
@@ -227,7 +243,10 @@ extension AppState {
   public func terminalExitSession(cwd: String?, closedTerminal: String) -> String? {
     let pool = sessions.values.filter { $0.termId != closedTerminal }
     let key = cwd.map(ProjectPath.normalized)
-    let inProject = key.map { key in pool.filter { ProjectPath.normalized($0.cwd) == key } } ?? []
+    // The terminal's directory is its own: the main checkout gathers its whole group, a worktree its own sessions.
+    let inProject = key.map { key in
+      pool.filter { $0.projectKey == key || ProjectPath.normalized($0.cwd) == key }
+    } ?? []
     return Self.lastActive(inProject.isEmpty ? Array(pool) : inProject)?.id
   }
 
@@ -235,7 +254,7 @@ extension AppState {
   /// i nieznany silnik nie mają transkryptu do pokazania), `nil` = na listę. Liczone w chwili
   /// tapnięcia — po odpowiedzi serwera zamykanej sesji może już nie być w mapie.
   public func closeReturnSession(_ closedId: String) -> String? {
-    guard let cwd = projectCwd(ofSession: closedId) else { return nil }
+    guard let cwd = projectKey(ofSession: closedId) else { return nil }
     let siblings = projectTabs(cwd).filter { $0.id != closedId && $0.engine == nil }
     return Self.lastActive(siblings)?.id
   }
@@ -278,6 +297,11 @@ extension AppState {
 }
 
 extension SessionSummary {
+  /// The project the session belongs to: the main checkout the server reports for a session in a linked git worktree
+  /// (`projectRoot`), else the session's own directory. Groups, tabs, entry targets and collapsing compare this key;
+  /// the session's own terminal and directory keep its `cwd`.
+  public var projectKey: String { ProjectPath.normalized(projectRoot ?? cwd) }
+
   /// „×" istnieje: Codex, nieznany silnik i sesja nieobsługiwana go nie mają —
   /// nigdy martwy przycisk.
   public var canClose: Bool { engine == nil && !isUnsupported }

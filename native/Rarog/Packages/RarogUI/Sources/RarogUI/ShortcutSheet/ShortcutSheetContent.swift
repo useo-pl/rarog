@@ -67,7 +67,7 @@ public struct ShortcutSheetContent: Sendable, Equatable {
     var items: [Item] {
       switch self {
       case .sessionsAndProject:
-        [.newSession, .newTerminal, .previousProject, .toggleRead, .note]
+        [.search, .newSession, .newTerminal, .previousProject, .toggleRead, .note]
       case .tabsAndView:
         [.tabs, .lastTab, .closeTab, .toggleList, .toggleInspector, .popupShell, .popupLazygit, .textBigger,
          .textSmaller, .textActualSize]
@@ -80,7 +80,7 @@ public struct ShortcutSheetContent: Sendable, Equatable {
 
   /// One row of the sheet.
   public enum Item: Sendable, Hashable, CaseIterable {
-    case newSession, newTerminal, previousProject, toggleRead, note
+    case search, newSession, newTerminal, previousProject, toggleRead, note
     case tabs, lastTab, closeTab, toggleList, toggleInspector, popupShell, popupLazygit
     case textBigger, textSmaller, textActualSize
     case send, stop, dictation, voiceAgent
@@ -90,6 +90,7 @@ public struct ShortcutSheetContent: Sendable, Equatable {
     /// One or two combinations; the second one is joined by “or”.
     public var combos: [ShortcutSheetCombo] {
       switch self {
+      case .search: [.app(.search)]
       case .newSession: [.app(.newSession)]
       case .newTerminal: [.app(.newTerminal)]
       case .previousProject: [.app(.previousProject)]
@@ -133,7 +134,7 @@ public struct ShortcutSheetContent: Sendable, Equatable {
         capabilities.terminal
       case .voiceAgent: capabilities.voiceAgent
       case .toggleList, .toggleInspector: capabilities.wideIPad
-      case .newSession, .previousProject, .toggleRead, .tabs, .lastTab, .closeTab,
+      case .search, .newSession, .previousProject, .toggleRead, .tabs, .lastTab, .closeTab,
         .send, .stop, .dictation, .launchSession, .closeWindow, .textBigger, .textSmaller, .textActualSize:
         true
       }

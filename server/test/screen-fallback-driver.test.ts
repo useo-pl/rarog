@@ -167,6 +167,19 @@ describe('a card that waits through the grace', () => {
   });
 });
 
+describe('the facts of the live dialog card', () => {
+  it('the judgement of the standing episode; none for a dialog another card\'s episode stands for', () => {
+    const { module } = setup();
+    const now = { mode: 'all', hookWaits: false, restarting: false };
+    expect(module.liveFacts(true, true)).toEqual({
+      ...now, judged: true, trace: false, hookRunning: false, foreignHook: false, toolUse: true,
+    });
+    expect(module.liveFacts(false, false)).toEqual({
+      ...now, judged: false, trace: null, hookRunning: null, foreignHook: null, toolUse: false,
+    });
+  });
+});
+
 describe('a judgement of the standing episode', () => {
   it('a card that waits is evaluated again', () => {
     const { module } = setup({ standing: { ...JUDGED, judgement: null, pending: true } });

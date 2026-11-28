@@ -100,6 +100,8 @@ struct RequestFixturesTests {
     // sesji w obie strony; `false` też jest zmianą.
     "sessions.create.ultracode.json": CreateSessionBody(
       cwd: cwd, permissionMode: .auto, model: "opus[1m]", effort: .xhigh, ultracode: true),
+    // The project's coordinator: the switch in New Session, `true` or no field.
+    "sessions.create.coordinator.json": CreateSessionBody(cwd: cwd, permissionMode: .auto, coordinator: true),
     "sessions.model.ultracode-on.json": ultracode(true),
     "sessions.model.ultracode-off.json": ultracode(false),
     // Agent głosowy: pytanie o sesję; rozmowę silnika wybiera serwer w chwili przyjęcia żądania.
@@ -125,6 +127,8 @@ struct RequestFixturesTests {
       by: .voiceAgent, conversation: "c0nversat10nT0ken-abcd", readMark: "m3moryN4me.42")),
     // Remove or restore an Inbox card: the turn and the version from the card's head.
     "inbox.action.json": InboxActionBody(turnId: "pX8n2cHq5zKe4uTy9bWa1f", version: "iVg-BNMOCnubka4wnzQxI7"),
+    // A key from the live dialog card: the occurrence and the view revision from the card, and the key.
+    "dialog-key.json": DialogKeyBody(id: "lv:3f9a0c2e7b41", rev: 3, key: .enter),
   ]
 
   @Test("a seen body without a pick-up encodes to the bytes of the app's empty body, with no pick-up field")

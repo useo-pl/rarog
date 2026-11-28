@@ -39,7 +39,13 @@ export type SmEvent =
    */
   | { type: 'agent-working' }        // zewnętrzny agent zaczął pracę
   | { type: 'agent-idle' }           // zewnętrzny agent skończył i czeka
-  | { type: 'agent-blocked' };       // zewnętrzny agent stoi na dialogu w terminalu
+  | { type: 'agent-blocked' }        // zewnętrzny agent stoi na dialogu w terminalu
+  /**
+   * A subagent's consent channel card stands in `pending` while the session is `running` or `waiting-input`
+   * (running|waiting-input → waiting-permission). Its request has no dialog on the pane, so herdr never reports
+   * `blocked` for it; the card itself is the decision that stands (`ConsentCards.subagentCardHold`).
+   */
+  | { type: 'subagent-consent-pending' };
 
 /** Jedyny stan terminalny — nic z niego nie wychodzi. */
 export const TERMINAL_STATE: SessionState = 'done';
@@ -216,6 +222,9 @@ export function transition(state: SessionState, ev: SmEvent): SessionState {
     // i „Odrzuć dialog (Esc)" zamiast kart zgody (pusta tablica `pendingPermissions`).
     case 'agent-blocked':
       return AGENT_BLOCKED_FROM.includes(state) ? 'waiting-permission' : state;
+
+    case 'subagent-consent-pending':
+      return state === 'running' || state === 'waiting-input' ? 'waiting-permission' : state;
   }
 
   // Nieznany wariant zdarzenia (np. nowszy serwer w przyszłości) — identyczność, nigdy wyjątek.

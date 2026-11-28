@@ -70,6 +70,9 @@ struct GestureOnlyButton: View {
   var detail: String?
   /// Nazwa dostępna, gdy ma powiedzieć więcej niż napis; `nil` = napis.
   var spoken: String?
+  /// Visible height of the shape; the touch target stays at least 44 pt (the key row of the live dialog card draws
+  /// 44 pt capsules).
+  var visibleHeight: CGFloat = FootButtonMetrics.visible
   let action: () -> Void
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -89,11 +92,11 @@ struct GestureOnlyButton: View {
     .padding(
       .horizontal, shape == .tile ? FootButtonMetrics.tileHorizontalPadding : FootButtonMetrics.horizontalPadding)
     .padding(.vertical, shape == .tile ? FootButtonMetrics.tileVerticalPadding : FootButtonMetrics.verticalPadding)
-    .frame(minHeight: FootButtonMetrics.visible)
+    .frame(minHeight: visibleHeight)
     .modifier(ButtonHover(kind: stroke == .clear ? .filled : .outline(stroke), enabled: true, shape: shape))
     .background(outline.fill(fill))
     .overlay(outline.strokeBorder(stroke, lineWidth: 1))
-    .padding(.vertical, FootButtonMetrics.touchSlack)
+    .padding(.vertical, max(0, (44 - visibleHeight) / 2))
     .contentShape(Rectangle())
     .onTapGesture { activate(.touchOrPointer) }
     .focusable(false)

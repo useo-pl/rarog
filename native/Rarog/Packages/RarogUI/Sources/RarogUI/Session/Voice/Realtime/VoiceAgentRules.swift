@@ -289,7 +289,21 @@ enum VoiceAgentToolText {
     "The message field no longer holds your prompt (it was sent, cleared or replaced), so nothing was sent. "
     + "Tell the user."
 
-  /// The result of `show_prompt` for the model: where the prompt went and what a send takes, never the field text.
+  /// `send_prompt` before a clear yes in an utterance that began after the show (`RealtimePromptConsent`).
+  static var notConfirmed: String {
+    "The user has not confirmed yet, so nothing was sent. Ask whether to send the prompt and call "
+      + "\(RealtimeTool.sendPrompt.rawValue) only after a clear yes in a new utterance."
+  }
+
+  /// `send_prompt` after a sound over a playing answer that came after the user's last words.
+  static var soundAfterWord: String {
+    "A sound came over your answer after the user's last words, and the app cannot tell whether the user spoke. "
+      + "Nothing was sent. Ask the user again whether to send the prompt; call "
+      + "\(RealtimeTool.sendPrompt.rawValue) only after a clear yes."
+  }
+
+  /// The result of `show_prompt` for the model: where the prompt went and what a send takes, never the field text,
+  /// then one sentence about the prompt and the question; the model reads the prompt only when the user asks.
   static func shownText(_ shown: RealtimePromptShown) -> String {
     let place =
       switch shown.placement {
@@ -301,20 +315,19 @@ enum VoiceAgentToolText {
       }
     let attachments = shown.attachments ? "; attachments will go too" : ""
     let takes: String
-    let ask: String
+    let beside: String
     if shown.placement.alone {
       takes = shown.attachments ? "A send takes this prompt and the attachments." : "A send takes only this prompt."
-      ask =
-        shown.attachments
-        ? "Read the prompt aloud, say that the attachments go with it, and ask whether to send it."
-        : "Read the prompt aloud and ask whether to send it."
+      beside = shown.attachments ? "that the attachments go with it" : "that it stands alone in the field"
     } else {
       takes =
         "A send takes the whole field, the user's text above the prompt too"
         + (shown.attachments ? ", and the attachments." : ".")
-      ask = "Read the prompt aloud, say what else goes with it, and ask whether to send it."
+      beside = "what else goes with it"
     }
-    return "The prompt is in the user's message field (\(place)\(attachments)). \(takes) \(ask)"
+    return "The prompt is in the user's message field (\(place)\(attachments)). \(takes) In ONE sentence say what "
+      + "the prompt asks the agent to do and \(beside), then ask whether to send it. Do not read the prompt aloud; "
+      + "read it only when the user asks to hear it."
   }
 
   /// The refusal code of the server when it is an identifier (`bad-request`), otherwise a fixed name.
@@ -328,7 +341,7 @@ enum VoiceAgentToolText {
   /// Name of the reason a session does not take messages, without content.
   static func blockName(_ block: SendBlock) -> String {
     switch block {
-    case .codex: "Codex session"
+    case let .stateOnly(engine): "\(UICopy.engineLabel(engine)?.name ?? "state-only") session"
     case .unsupported: "unsupported session"
     case .outOfScope: "session out of scope"
     case .herdrUnavailable: "terminal unavailable"

@@ -147,6 +147,11 @@ Code: `server/src/iroh/` (listener) and `server/src/auth/` (rules of the iroh so
   approves the one call: no always option, and right before the key the same shields, a fresh screen read, the rule
   once more and the pending call of the card. A hook that registers after the key is released and its request
   settled without a button. Anything else means no digit (`docs/dialogs.md`, "Rules: what must not be relaxed").
+- **The live dialog card says what Enter does.** The card shows the dialog region as the terminal draws it, the full
+  label under the cursor ("Enter will send"), a mark when that option has a lasting effect, and a warning line when
+  the dialog is cut at the top. It offers only the keys the server takes now, and the server checks the same screen
+  again before every key. The app sends one request per gesture and never retries: after `send-failed` or a lost
+  answer it shows the result as uncertain and asks to check the screen.
 - **No Allow action in a notification.** A push only informs and opens the app.
 - **A session this app version cannot read: the app sends nothing.** An unknown state or engine turns the frame
   decoder's value into the `unsupported` sentinel. The gate stands in ONE place: `MutationGate` in the native app's
@@ -627,8 +632,22 @@ send a digit: "Starting sessions from the phone" below.
    so a permission dialog or form that gets one of these keys instead of the prompt field gets a moved highlight
    and no answer (measured, CLI 2.1.328); Enter pressed at the Mac then confirms the option the highlight stands on.
    A test guards that nothing but the driver's queue take-back module (`server/src/drivers/herdr/queue-take-back.ts`)
-   may call `sendTakeBackKey`, from one place, and that the three keys stay off `ALLOWED_KEYS`. `ctrl+v`, `ctrl+d`,
-   `ctrl+z` and letters stay outside every list.
+   may call `sendTakeBackKey`, from one place, and that the three keys stay off `ALLOWED_KEYS`. The live dialog card
+   (`docs/dialogs.md`, "Live dialog card") has an EIGHTH separate path (`drivers/herdr/live-step.ts`, client methods
+   `sendKeys` for `escape` and `sendDialogKey` for `up`, `down` and `enter`): exactly one key per request, and only a
+   key among the `keys` the server issued for the card occurrence. Here the owner chooses by position, as at the
+   terminal, because the card shows the dialog region itself; the server never picks an option. Every key, an arrow
+   too, goes out only after a fresh read of the session registry (applied as a registry signal) and then a fresh
+   screen read show the same binding (engine session and registry episode, or pane and start dialog), the same region
+   fingerprint at the same revision and no consent channel card, with nothing awaited from the screen read to the
+   key, and only when the key is among those of the view under the fresh registry class; a registry read that fails
+   or cannot be made judges a dialog in the session as a consent dialog. Enter and Esc use the occurrence before the
+   key, so a repeated request gets 410 and never a second key; a failed Enter or Esc uses it too, and no failed key is
+   resent; one key per session is in flight at a time, across devices and today's `deny`, and a `deny` bound to an
+   occurrence sends its Esc only while the occurrence keeps its binding. The step shares herdr's missing
+   compare-and-send with the layer 2 step: a dialog swapped at the desk between the last read and the key gets that
+   key, and `live-verify` then logs `other-dialog`.
+   `ctrl+v`, `ctrl+d`, `ctrl+z` and letters stay outside every list.
 4. **Text channel allow-list** (`herdr/commands/`). A `!` prefix is rejected (`#` passes). Text shaped like a CLI
    command goes out only under a canonical name from the session catalog: the registry of measured built-in commands
    (`registry.ts`) ∪ skills and commands from disk in the described subset (`discover.ts`; `docs/slash-commands.md`,
@@ -713,7 +732,7 @@ send a digit: "Starting sessions from the phone" below.
    CHANNEL, without a key) and `block-card` (a card built from the screen alone: block fingerprint, option count and
    button verdict, no content; `docs/dialogs.md`, "Case shape in the log"). `refuse`, `degrade` and `block-card` are
    the only methods where not one byte went to the pane; `refuse` and `degrade` carry a reason from a closed list
-   (`REFUSE_REASONS` in `shared/src/protocol.ts`, plus `command-not-allowed` from `AUDIT_ONLY_REFUSE_REASONS` with
+   (`REFUSE_REASONS` in `shared/src/protocol/dialog-live.ts`, plus `command-not-allowed` from `AUDIT_ONLY_REFUSE_REASONS` with
    only the first token of the message, redacted, at most 64 characters) and the SHAPE of the case (card and call
    ids, card source, numbers from the screen), without keys or content. Ids from the hook dump are untrusted: a
    value outside the id shape never reaches the file (`auditShapeFields`), and `toolName` from a hook card is
@@ -753,7 +772,9 @@ send a digit: "Starting sessions from the phone" below.
 10. **Traversal.** `agentSessionId` goes into the `join()` of the transcript path, so it must pass
     `ENGINE_SESSION_ID_PATTERN`. The value comes from herdr, but Rarog treats it as UNTRUSTED input.
 11. **The screen does not leak beyond SSE.** Screen text may be stored only from `--source detection`: the dialog
-    excerpt ON the session card (`SessionSummary.herdrDialogScreen`, never in the transcript) and the screen tail on a
+    excerpt ON the session card (`SessionSummary.herdrDialogScreen`, never in the transcript), the dialog region of
+    the live dialog card (`SessionSummary.herdrDialogLive.text`, capped at 60 lines and 4000 characters, the same card
+    in the answer of `POST …/dialog-key`; never in the transcript, a push or the audit log) and the screen tail on a
     failed pane start (`HerdrLaunchTimeoutError`, `goneReason` → `stateDetail`). From `--source visible` Rarog stores
     only the recognized mode, never text (the screen can hold `.env` content or a key in a command); the only
     `visible` in `supervisor.ts` handles the mode footer, guarded by a contract test. A push for a herdr session
@@ -867,6 +888,11 @@ rules below keep the three powers, **start a process, close a pane, press a digi
    Claude Code version gate. Values pass `ARG_VALUE_PATTERN` (`^[A-Za-z0-9._:@=[\]-]{1,64}$`; brackets for
    `opus[1m]`), so `'`, `$( )`, a backtick, a space and `\n` cannot get in. Never: `--dangerously-skip-permissions`,
    `--system-prompt`, `--append-system-prompt`, `--mcp-config`, `--settings`, `--add-dir`, `--continue`.
+   One path flag, `--plugin-dir` (`PATH_CLAUDE_FLAGS`), carries the coordinator plugin copy and passes its own rule
+   (`isPluginDirValue`): an absolute, normalized path of letters, digits, `.`, `_`, `@`, `+` and `-` that ends in
+   `/plugins/coordinator/<version>`, at most 512 characters. Only the server sets it (`HerdrLaunchRequest.pluginDir`),
+   from the copy it made, for a coordinator start or resume (`coordinator.md`, "Launch and resume"); a fork drops it.
+   The copy and its directory: `distribution.md`, "Coordinator plugin copy".
 4. **The user's prompt NEVER enters argv.** It goes as `agent.prompt` after `interactive_ready`, the same channel as
    every other send (`assertSendable`, throttle, audit). `agent.start` carries an explicit `timeout_ms`
    (`HERDR_START_WAIT_MS` = 60 s, socket cap 65 s; in herdr 0.9.x `timeout_ms` is the LIFETIME of the start record).
@@ -1139,16 +1165,24 @@ rules below keep the three powers, **start a process, close a pane, press a digi
     from the layer 2 card (`RAROG_DIALOG_LAYER2=1`), and only for an entry whose every option and Esc have a measured
     key and effect; each key goes through the layer 2 step after a fresh read with the same block fingerprint
     (`docs/dialog-card.md`, "Answer"). "Exit and stop tasks" stops the background tasks, so it is such a button too.
-    On "Session paused" Rarog never sends `escape`, and a digit only from its layer 2 card
-    (`docs/dialogs.md`, "CLI dialogs answered in the terminal").
+    On "Session paused" Rarog never sends `escape` on its own, and a digit only from its layer 2 card
+    (`docs/dialogs.md`, "CLI dialogs answered in the terminal"). The live dialog card is not a button drawn from
+    parsed options: it shows the dialog region and sends the key the owner presses, as a terminal would, for any dialog
+    without a card with buttons (a card with buttons wins). Enter on a consent dialog comes only at
+    `RAROG_DIALOG_LIVE=2` and only when its rule allows it; at `1` such a dialog gets Esc and nothing else.
 15. **The digit is chosen by the option LABEL, never by position.** The parser reads the digit from the text
     (`^(\d)\.\s+(.+)$`) and must see the COMPLETE list 1…N; an incomplete list, a repeated digit or label, or `0` →
     `null`, fail closed. A label missing on `allow` is a **no-op and a log entry**, and the driver rebuilds the card
     from what stands in the pane NOW (zero keys stay zero keys). **A standing dialog is read AGAIN while it stands**,
     every four seconds of `blocked`: a card describing ANOTHER dialog than the standing one invites approving
     something unseen. `#digitStillHolds` (a fresh read and an assertion by label) stands before the digit anyway.
+    The live dialog card moves the highlight by position at the owner's arrow; its Enter confirms the option under
+    `❯`, whose full label with continuation lines the card shows, and any doubt (no cursor or two, options cut or
+    scrolled, a hidden character, the consent guards) takes Enter off its keys.
 16. **The audit answers "what was approved"**, not only "which digit was sent": `approve` with `toolName` and
-    `optionLabel`, `launch` with `cwd`/`argv`/`paneId`/`tabId`, `close_tab` with `tabId`.
+    `optionLabel`, `launch` with `cwd`/`argv`/`paneId`/`tabId`, `close_tab` with `tabId`. Enter of the live dialog
+    card writes `approve` with `toolName` and the label under the cursor, next to `live-key` (the occurrence, revision,
+    key, result, `toolUseId` when known) and `live-verify` (what the read after the key saw).
 17. **There is no session registry, so it has no surface.** Zero transcripts in `<dataDir>`. The full list of what
     lies there is item "Persistent state on disk" in `docs/architecture.md`, the list for the "what to delete"
     runbook. Three files matter for this model:
@@ -1188,6 +1222,8 @@ rules below keep the three powers, **start a process, close a pane, press a digi
       (`…/messages`, `…/model`, `…/answers/:qId` and the diff routes 400, `…/resume` and `…/close` with `closePanel:
       true` 409). The only mutation is `agent.focus` (`POST …/focus`), which the app does not call. A Codex started
       in RAROG'S CONSOLE is reached through that console, and its row only shortens the way to a power already open.
+      `RAROG_AGY_STATUS=0` is the same kind of flag for `agent === 'agy'` panes (Antigravity CLI): the same
+      state-only entry under the same gates (`isStateOnlyEngine` in `herdr/engines.ts`), so it adds no power either.
     - `RAROG_PR_STATUS=0` is NOT a sixth killswitch: it turns off an outbound read channel (the facts and state of
       session PRs from GitHub, "PR status: the state of session PRs from GitHub") that approves and sends nothing;
       without it the session PR lists stay empty.
@@ -1197,7 +1233,7 @@ rules below keep the three powers, **start a process, close a pane, press a digi
     - **Both boundaries, reading and closing, can be broken by a RACE, not a rule.** So a late snapshot with an OLDER
       `state_change_seq` does not change the pane's engine, and a HISTORICAL card does not close the pane of a
       successor that inherits its `herdrKey` (the key must point at that card in the manager's index, and `closeTab`
-      on an `engine: 'codex'` entry refuses in the supervisor).
+      on an entry of a state-only engine, `codex` or `agy`, refuses in the supervisor).
 
 ## Emergency console: a full shell from the phone
 
@@ -1389,23 +1425,24 @@ short; the full list stands in `docs/companion.md`, "Security":
   The prompt runs at once and cannot be taken back, so this is a power of its own. Its gates, in order:
   1. the two flags on the server;
   2. the mode's own consent in the app, on top of the voice agent's;
-  3. the exact reading: the app has Soniox read the project, the session and the exact prompt aloud, and the text it
-     sends is the text it read (`docs/companion.md`, "Conversation across sessions");
-  4. the user's confirmation in an utterance that began after the reading ended, by the app's count of the input
-     audio; a cut reading, a reading not read and a word that began during it send nothing, and speech after the
-     model asked for the send stops it until the app's outbox takes the prompt, and so does any sound over the
-     agent's answer after the confirming utterance, also one the app takes for noise;
-  5. the conversation token captured when the prompt was shown: the app sends nothing when the catalog shows another
+  3. the user's confirmation in an utterance that began after the prompt was shown, sent from a response after the one
+     that showed it, by the app's count of the input audio (`docs/companion.md`, "Conversation across sessions"); a
+     word that began before the show sends nothing, and speech after the model asked for the send stops it until the
+     app's outbox takes the prompt, and so does any sound over the agent's answer after the confirming utterance, also
+     one the app takes for noise;
+  4. the conversation token captured when the prompt was shown: the app sends nothing when the catalog shows another
      token, a dialog, or a turn the session started since, and the server answers 409 with nothing in the pane when
      the session writes another engine conversation than the one of the token;
-  6. the server's gates: a body with only one of the two fields (400), either flag off (503 for a body that carries
+  5. the server's gates: a body with only one of the two fields (400), either flag off (503 for a body that carries
      both, and the restart that applies the flag drops the agent's prompts still queued), the gates of the message
      route with its throttle (240 sends an hour for all sessions), and `RAROG_HERDR_SEND=0`, which refuses every
      send;
-  7. the audit entry: the agent's prompts carry `sender` in the audit log (rule 8 of "herdr sessions").
+  6. the audit entry: the agent's prompts carry `sender` in the audit log (rule 8 of "herdr sessions").
 
   What it does not protect against: the model judges whether the utterance is a yes, and anyone near the phone can
-  say it. The confirmation lives in the app and is not a server guarantee; the server cannot tell an unmarked body
+  say it. The user may not have heard the exact prompt: the app shows it on the screen, and the model sums it up in
+  one sentence and reads it word for word only when asked, so a yes can confirm a prompt known only from the model's
+  summary. The confirmation lives in the app and is not a server guarantee; the server cannot tell an unmarked body
   from a typed message, and a paired device could always send prompts. To turn it off: `RAROG_COMPANION_SESSIONS=0`
   and `rarog restart` ("Emergency runbook").
 - **A result marked as received.** With the same two flags, `POST /api/sessions/:id/seen` with
@@ -1481,7 +1518,8 @@ the routes away (503). It is not a killswitch: it approves nothing and sends not
   on a device, which is true, because the device is receiving it. The card tracker itself never reads it.
 - **What lies on disk.** `<dataDir>/inbox.json` (`0600`, written atomically) keeps the removals: per entry the
   session id, an opaque hash of the turn, the card kind, the dialog kind and an opaque hash of the dialog's identity,
-  the moment of a failure, and whether the removal received the result. No text, no path, no command. The open
+  the moment of a failure, the commit SHA a removed Merge card was checked on, and whether the removal received the
+  result. No text, no path, no command. The open
   sessions keep their entries; those of closed sessions are capped at 500. A damaged file reads as no removals, and the
   next removal replaces it; deleting it brings back the removed cards and nothing else ("Persistent state on disk" in
   `docs/architecture.md`).
@@ -1586,13 +1624,14 @@ Rarog does not change repositories: there is no `git switch`, `pull` or `push` f
 route. A person changes a repo from the iPad in the console (lazygit under `Cmd+G`), so under `RAROG_TERM`. The server
 runs git only for the git line in the header (`git status --porcelain=v2 --branch --untracked-files=all`,
 `git log -1`), the session diff: whole (`GET /api/sessions/:id/diff`) or per file (`GET …/diff/files`, the change
-list, and `GET …/diff/file?path=…`, one file's patch), and the `ignored` labels of the session file listing
-(`git check-ignore`, "Session files: listing and download" below). Limits:
+list, and `GET …/diff/file?path=…`, one file's patch), the branch diff of a coordinator's thread (below), and the
+`ignored` labels of the session file listing (`git check-ignore`, "Session files: listing and download" below).
+Limits:
 
 - **The server chooses the directory, not the client.** Everything runs in the SESSION's `cwd`, behind the credential
   gate; the whole diff and the list take no path from the request, and untracked files the whole diff adds (at most
   20, through `git diff --no-index -- /dev/null <file>`) come from `ls-files --others --exclude-standard` in the same
-  directory. A Codex card gets 400 on every diff route.
+  directory. A state-only card (Codex, agy) gets 400 on every diff route, with a sentence naming its engine.
 - **The file route uses a path only when it stands, character for character, on the list git printed for the session
   `cwd` in the same request** (`collectDiffFile` in `server/src/git-diff.ts`): the union of
   `git --literal-pathspecs diff --no-ext-diff --relative --name-status -z HEAD` and
@@ -1608,8 +1647,30 @@ list, and `GET …/diff/file?path=…`, one file's patch), and the `ignored` lab
   an unchanged one is not on it, `ls-files` does not descend into a symlink, and `--literal-pathspecs` makes
   `docs/*.md` a path, not a pattern. Evidence: `server/test/git-diff.test.ts` (fake git) and
   `server/test/git-diff-repo.test.ts` (real git).
+- **The branch diff of a coordinator's thread reads commits only** (`GET /api/sessions/:id/branch-diff/files` and
+  `GET …/branch-diff/file?path=…`, `server/src/sessions/branch-diff.ts`, collectors `collectBranchDiffList` and
+  `collectBranchDiffFile` in `server/src/git-branch-diff.ts`). Both routes pass the gate of the session diff
+  (`diffSession`, below) and check the device again after git answers. The route reads the session's main checkout
+  for each request by the rule of the summaries' `projectRoot` (`ProjectRoots` in `server/src/project-root.ts`: a
+  linked worktree whose main checkout lies inside the work area, read through the work-area disk), without their
+  memory; a session without such a main checkout gets 400 `bad-request` with a sentence and no git read. In the main checkout git gives only
+  the name of its branch (`git rev-parse --symbolic-full-name HEAD`); a detached `HEAD` there, or a branch with no
+  commit in common with it, means no branch diff. Everything else runs in the session `cwd`: one
+  `git rev-parse HEAD^{commit} refs/heads/<branch>...HEAD` pins the head and the merge base (the first one git prints
+  when there are several), and the list (`git diff --no-ext-diff --relative --name-status -z <base> <head>`), the line
+  counts (`--numstat`, the same budget as above), the commits (`git log --format=%h%x1f%s%x1f%ct <base>..<head>`, at
+  most 500, `MAX_BRANCH_DIFF_COMMITS`) and a patch (`git diff --no-ext-diff --relative <base> <head> --
+  ':(literal)<path>' ':(exclude,literal)<path>/'`, so the patch holds that one path in both trees, also where a file
+  became a directory or a directory a file) use those two SHAs, so one answer never mixes two heads. Nothing comes
+  from the working tree or the index: no `ls-files`, no `--no-index`; uncommitted work stays in the session diff. The
+  path rule is the file route's: the same pre-check (`bad-path`), a path only when it stands on the `--name-status`
+  list of the same request (absence is `diff-file-not-found`), a rename source added by the server, and `git-failed`
+  for every refusal or failure of git and for a path missing from a list cut by the read cap. Evidence:
+  `server/test/git-branch-diff.test.ts` (real git: a thread worktree under `.claude/worktrees/`, `main` moved on after
+  the fork, work the thread has not committed, a session in a subdirectory of the worktree, a file that became a
+  directory and back).
 - **The diff does not leave scope, the session directory or the repo** (one gate, `diffSession` in
-  `server/src/sessions/session-scope.ts`, for all three routes): a session outside the work area of
+  `server/src/sessions/session-scope.ts`, for all three routes and both branch diff routes): a session outside the work area of
   `RAROG_HERDR_ROOTS` gets 400, and the gate checks the directory the read WILL use (`session.cwd`, which does not
   follow `cd`); every `git diff HEAD` runs with `--relative`, so a session
   in a repo subdirectory does not get the whole repo's patch; only a REGULAR file goes to `--no-index`
@@ -1770,7 +1831,8 @@ directory, for the app's search. `RAROG_FILES` is on by default; `0` takes the t
   `node_modules` in any letter case, a symlink, a special file (FIFO, socket, device), a file with more than one hard
   link (a hard link to a file outside the session directory would pass every path check), a path outside the session
   directory, an entry outside the work area ("Work area: where Rarog starts, lists and reads" above) and a name that is
-  not valid UTF-8. A Codex entry, a pane out of scope and a session without a herdr pane get 400 before any disk call.
+  not valid UTF-8. A state-only entry (Codex, agy), a pane out of scope and a session without a herdr pane get 400
+  before any disk call.
 - **One path rule** (`server/src/files/path-rule.ts`) for the requested directory or file, in this order: the shape
   check (as on the diff routes); the text: a hidden segment, `node_modules` and the work area of `RAROG_HERDR_ROOTS` on
   `cwd + dir`, so a macOS-protected folder of home is refused before any disk call; a walk from the session directory
@@ -2177,7 +2239,7 @@ and before any route handler (`classifyReviewRoute` in `server/src/router.ts`). 
 - `allow`: the route works as in the plain demo, method and body checks included: `/health`, `/api/version`,
   `/api/pair`, `/api/devices` (also `/me` and `/forget`), `/api/stream`, `/api/notes`, `/api/client-log`,
   `/api/presence`, projects, resumable sessions, usage, `/api/mac`, `/api/models`, `/api/fs`, `/api/voice/token`,
-  push registration (a no-op without APNs), `/api/sessions` and the 19 actions under `/api/sessions/:id/` (sub-paths
+  push registration (a no-op without APNs), `/api/sessions` and the 20 actions under `/api/sessions/:id/` (sub-paths
   such as `diff/files` or `uploads/:file` take the class of their action).
 - `retired`: `/api/login`, the fixed 410 `login-retired`.
 - `refuse`: `POST /api/pairings` → 403 `demo-review` (`demo.review-refused`). A paired device issues no code, so the
@@ -2347,7 +2409,8 @@ Directory layout of the per-server spaces: `native/Rarog/docs/app-target.md`, "D
   (`NSCache`, up to 120 items).
 - **Preferences** in `UserDefaults` hold paths, session ids, flags and dates, zero conversation content:
   `rarog.projectTabs`, `rarog.projectHistory`, `rarog.listCollapsed`, `rarog.newSession`,
-  `rarog.transcript.lastSeen`, `rarog.collapsedProjects`, `rarog.pinnedProjects`, `rarog.sessionHistory`,
+  `rarog.transcript.lastSeen`, `rarog.collapsedProjects`, `rarog.pinnedProjects`, `rarog.expandedCoordinators`,
+  `rarog.sessionHistory`,
   `rarog.inspectorOpen`, `rarog.inspectorChangesCollapsed`, `rarog.push.snoozedUntil`, the pairing state
   `rarog.server.revoked`, `rarog.devices.known.<serverId>` and `rarog.devices.notices.<serverId>` (Forget Server
   removes both for the forgotten server), and the dictation choice `rarog.dictation.choice`.

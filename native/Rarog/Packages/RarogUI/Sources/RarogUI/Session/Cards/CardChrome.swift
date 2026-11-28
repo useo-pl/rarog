@@ -108,25 +108,26 @@ struct CardFooter<Buttons: View>: View {
   var body: some View {
     VStack(spacing: 0) {
       Divider().overlay(Color(uiColor: Palette.border)).padding(.top, 8)
-      CardFooterLayout(spacing: spacing) { buttons() }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .opacity(status == nil ? 1 : 0)
-        .accessibilityHidden(status != nil)
-        .allowsHitTesting(status == nil)
-        .overlay(alignment: .leading) {
-          if let status {
-            Text(status)
-              .appFont(.footnote.monospaced())
-              .foregroundStyle(Color(uiColor: Palette.muted))
-              .lineLimit(dockCeiling == nil ? nil : 2)
-              .truncationMode(.middle)
-              .fixedSize(horizontal: false, vertical: true)
-              .padding(.horizontal, 12)
-              .accessibilityIdentifier("card.status")
-          }
+      // The status takes part in the row height instead of floating over it: a consent channel card whose hook
+      // already took the answer has no buttons left, and an overlay on that empty row ran past the card's edge.
+      ZStack(alignment: .leading) {
+        CardFooterLayout(spacing: spacing) { buttons() }
+          .opacity(status == nil ? 1 : 0)
+          .accessibilityHidden(status != nil)
+          .allowsHitTesting(status == nil)
+        if let status {
+          Text(status)
+            .appFont(.footnote.monospaced())
+            .foregroundStyle(Color(uiColor: Palette.muted))
+            .lineLimit(dockCeiling == nil ? nil : 2)
+            .truncationMode(.middle)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("card.status")
         }
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }

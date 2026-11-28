@@ -14,6 +14,7 @@ import {
   demoDiff, demoProjectCwd, demoProjects, demoResumable, demoSeedUploads, demoSeeds,
 } from '../../src/demo/seeds.ts';
 import type { DemoContent } from '../../src/demo/content/types.ts';
+import type { DemoSeed } from '../../src/demo/seeds.ts';
 
 /**
  * Klucze, których napisów sprawdzarka nie czyta: identyfikatory sesji, rozmów, zgód i wiadomości (struktura, ta sama
@@ -62,6 +63,11 @@ export function nonEnglishTexts(value: unknown, skip: ReadonlySet<string> = DEMO
 
 /** Stałe „teraz” złożenia zestawu: wynik nie zależy od zegara. */
 const NOW = Date.parse('2026-11-07T09:00:00.000Z');
+
+/** The coordinator scene of a set: its seeds with a coordinator role (coordinator and threads); none = empty. */
+export function demoCoordinatorScene(content: DemoContent, now: number = NOW): DemoSeed[] {
+  return demoSeeds(content, now).filter((seed) => seed.coordination !== undefined);
+}
 
 /**
  * Wszystko, co klient demo widzi z tego zestawu, złożone tymi samymi funkcjami co serwer: projekty, seedy, „Wznów

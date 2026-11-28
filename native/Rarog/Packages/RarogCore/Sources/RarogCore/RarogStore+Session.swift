@@ -173,7 +173,7 @@ extension RarogStore {
   }
 
   /// Błąd tras diffa per plik → wynik ze statusem i kodem odmowy (nie samo zdanie, jak przy `sessionDiff`).
-  private func diffOutcome<Value>(_ error: TransportError, login: Int) -> DiffFetchOutcome<Value> {
+  func diffOutcome<Value>(_ error: TransportError, login: Int) -> DiffFetchOutcome<Value> {
     switch error {
     case let .refused(refusal): return .refused(DiffRefusal(status: nil, message: refusal.message))
     case let .http(failure), let .forbidden(failure), let .rateLimited(failure):

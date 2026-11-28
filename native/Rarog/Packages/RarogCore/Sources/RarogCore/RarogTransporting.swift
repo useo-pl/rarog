@@ -159,6 +159,18 @@ public protocol RarogTransporting: Sendable {
   /// `GET /api/sessions/<id>/files/index` — every file of the session directory, files git ignores left out.
   func sessionFileIndex(sessionId: String) async throws(TransportError) -> FileIndex
 
+  // MARK: Branch diff of a coordinator's thread (`RarogClient+Coordination`)
+  /// `GET /api/sessions/<id>/branch-diff/files` — the thread branch's files and commits against its base.
+  func branchDiffFiles(sessionId: String) async throws(TransportError) -> BranchDiffFileList
+  /// `GET /api/sessions/<id>/branch-diff/file?path=…` — the patch of one file of that list; refusals `.http` with
+  /// the code.
+  func branchDiffFile(sessionId: String, path: String) async throws(TransportError) -> DiffFilePatch
+
+  // MARK: Live dialog card (`RarogClient+DialogLive`)
+  /// `POST /api/sessions/<id>/dialog-key` — one key to the dialog of the live card, aimed at its `id` and `rev`; 200
+  /// carries the card read after the key. Never retried: the key may reach the pane without an answer.
+  func pressDialogKey(sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse
+
   // MARK: Trasa transportu
   /// Numer drogi, którą idą żądania: przełącznik transportu podaje numer bieżącej generacji (rośnie monotonicznie),
   /// więc wołający porównuje go przed żądaniem i po odpowiedzi, żeby wiedzieć, czy obie szły tą samą drogą.

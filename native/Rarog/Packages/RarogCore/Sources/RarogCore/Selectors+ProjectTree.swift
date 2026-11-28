@@ -54,33 +54,58 @@ extension AppState {
   /// List tree: headers in ``projectGroups(pinned:)`` order (projects in `pinned` first, then the rest, each part by
   /// name alphabetically in `CopyLocale.current`, then path), so neither activity nor agent state ever moves a
   /// project; only the human's pin does. Under a header stand the project's agents from the
-  /// oldest, all of the directory, Codex in a Rarog terminal included (the same set as ``projectSessions(_:)``, not
-  /// ``projectTabs(_:)``). A project without sessions has no header. A collapsed project hides the agents that
-  /// ``treeShows(_:collapsed:)`` does not show; a project outside `collapsed` is expanded.
+  /// oldest, all of the project key (threads in linked worktrees under their main checkout), Codex in a Rarog terminal
+  /// included (the same set as ``projectSessions(_:)``, not
+  /// ``projectTabs(_:)``). A coordinator stands at its own age with its threads right under it, so a thread younger
+  /// or older than its coordinator never stands apart from it (``coordinationOrder(_:)``). A project without sessions
+  /// has no header. A collapsed project hides the agents that ``treeShows(_:collapsed:foldedThread:)`` does not show;
+  /// a project outside `collapsed` is expanded.
+  ///
+  /// A coordinator of a project outside `expanded`, and every coordinator of a collapsed project, stands collapsed:
+  /// unfiltered, its threads fold under its row and stand only as ``listSelection`` or held open (a thread opened from
+  /// a push, a toast or the Inbox). In a collapsed project the coordinator row stands when it or one of its threads
+  /// would stand there by rank, so its dot (``coordinatorAggregate(_:)``) carries what waits for the owner. A thread
+  /// whose coordinator is not in the list stands as an ordinary row.
   ///
   /// `filter` other than ``ListFilter/all`` hides rows the human did not choose, and never reorders anything: an
-  /// agent row stands when the unfiltered tree shows it and the session belongs to the segment, is in `held` (it was
-  /// shown under this segment choice and then left the segment; the navigation keeps the set until the segment
-  /// changes, the active segment is tapped again or the app goes to the background), or is ``listSelection``. A
-  /// header stands only over a project with a visible row, and its `shown` counts the filtered rows. When no visible
-  /// row belongs to the segment, the tree starts with ``ProjectTreeNode/Kind/emptyFilter(_:)``.
+  /// agent row stands when its project's collapse keeps it (``treeShows(_:collapsed:foldedThread:)`` without
+  /// `foldedThread`) and the session belongs to the segment, is in `held` (it was shown under this segment choice and
+  /// then left the segment; the navigation keeps the set until the segment changes, the active segment is tapped again
+  /// or the app goes to the background), or is ``listSelection``; a collapsed coordinator does not fold its threads
+  /// out of a segment. Under any filter, a standing thread keeps its coordinator row above it as context, also where
+  /// the coordinator alone would not stand; the context row belongs to no segment by standing there. A header stands
+  /// only over a project with a visible row, and its `shown` counts the filtered rows. When no visible row belongs to the segment, the tree starts with
+  /// ``ProjectTreeNode/Kind/emptyFilter(_:)``.
   public func projectTree(
     collapsed: CollapsedProjects, pinned: PinnedProjects = PinnedProjects(), filter: ListFilter = .all,
-    held: Set<String> = []
+    held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators()
   ) -> [ProjectTreeNode] {
     var nodes: [ProjectTreeNode] = []
     var member = false
     for group in projectGroups(pinned: pinned) {
       let folded = !group.sessions.isEmpty && collapsed.contains(group.cwd)
-      let shown = group.sessions.filter { session in
+      let ordered = coordinationOrder(group.sessions)
+      let parents = coordinationParents(ordered)
+      let threadsFolded = folded || !expanded.contains(group.cwd)
+      var standing = Set(ordered.filter { session in
+        if filter == .all {
+          return treeShows(session, collapsed: folded, foldedThread: threadsFolded && parents[session.id] != nil)
+        }
         guard treeShows(session, collapsed: folded) else { return false }
-        if filter == .all { return true }
         if listFilterContains(filter, session) {
           member = true
           return true
         }
         return held.contains(session.id) || session.id == listSelection
+      }.map(\.id))
+      for (thread, parent) in parents where standing.contains(thread) { standing.insert(parent) }
+      if filter == .all, folded {
+        let byId = Dictionary(uniqueKeysWithValues: ordered.map { ($0.id, $0) })
+        for (thread, parent) in parents where byId[thread].map({ treeShows($0, collapsed: true) }) == true {
+          standing.insert(parent)
+        }
       }
+      let shown = ordered.filter { standing.contains($0.id) }
       if filter != .all, shown.isEmpty { continue }
       let header = ProjectTreeHeader(group: group, collapsed: folded, shown: shown.count)
       nodes.append(ProjectTreeNode(kind: .project(header)))
@@ -94,8 +119,12 @@ extension AppState {
   /// wynik — także trzymany po odczycie —, awaria, praca, zadanie w tle), wiersz zaznaczony
   /// (``listSelection``) i ostatnio otwarty (``heldOpen``). Ranga, nie wyciszenie wiersza: przy danych nieświeżych
   /// (sesja `stale`, lista z pamięci podręcznej) wyciszenie znika, a zwinięte projekty rozwijałyby się same.
-  public func treeShows(_ session: SessionSummary, collapsed: Bool) -> Bool {
+  /// A `foldedThread` (a thread under a collapsed coordinator in an expanded project) stands only as the selected or
+  /// the held open row: its coordinator's row carries its state.
+  public func treeShows(_ session: SessionSummary, collapsed: Bool, foldedThread: Bool = false) -> Bool {
+    let kept = session.id == listSelection || heldOpen[session.id] == session.stateSince
+    if foldedThread { return kept }
     guard collapsed else { return true }
-    return listOrderRank(session) <= 2 || session.id == listSelection || heldOpen[session.id] == session.stateSince
+    return listOrderRank(session) <= 2 || kept
   }
 }

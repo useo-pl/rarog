@@ -22,16 +22,22 @@ public struct ConsentInputRequest: Identifiable, Hashable, Sendable {
   /// Tool name in the window title.
   public let toolName: String
   public let text: String
+  /// The window's kind in the title; `nil` = Full Request. The live dialog card's full operation has its own.
+  public let kind: String?
+  /// A line above the text (where the text comes from); `nil` = none.
+  public let note: String?
   /// Tells the session screen that opened this presentation that its content appeared, with `id` (``FullInputMarks``).
   private let appeared: @MainActor @Sendable (UUID) -> Void
 
   public init(
-    id: UUID = UUID(), toolName: String, text: String,
+    id: UUID = UUID(), toolName: String, text: String, kind: String? = nil, note: String? = nil,
     appeared: @escaping @MainActor @Sendable (UUID) -> Void = { _ in }
   ) {
     self.id = id
     self.toolName = toolName
     self.text = text
+    self.kind = kind
+    self.note = note
     self.appeared = appeared
   }
 

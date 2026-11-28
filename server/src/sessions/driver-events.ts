@@ -17,6 +17,9 @@ import * as seenMarks from './seen-marks.ts';
 import type { SeenMarkStore } from './seen-marks.ts';
 import type { HeldEcho, MessageExtra, Session } from './session.ts';
 import type { SmEvent } from './state-machine.ts';
+import { ownerTurn } from './owner-turn.ts';
+import { dropTurnTally, tallyAfterHistory } from './state-sentences.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /** Fields of the manager configuration the branches read (`ManagerConfig`, described there). */
 export interface DriverEventsConfig {
@@ -60,6 +63,8 @@ export interface DriverEventsPort {
   readonly inWorkingGrace: (session: Session) => boolean;
   /** Claim window of the consent channel (`claim-window.ts`): herdr `blocked` right after a hook's claim. */
   readonly claimWindows: Pick<ClaimWindows, 'holdBlocked' | 'herdrMoved' | 'conversationChanged'>;
+  /** A subagent's consent card in `pending` and herdr `working`/`idle` (`ConsentCards.subagentCardHold`). */
+  readonly subagentCardHold: (session: Session, herdr: 'working' | 'idle') => 'hold' | 'reconcile' | null;
 }
 
 export type InitPort = Pick<
@@ -73,8 +78,21 @@ export type HistoryPort = Pick<
 export type AgentStatePort = Pick<
   DriverEventsPort, 'config' | 'herdrBlocked' | 'herdrRestoreQuiet' | 'attach' | 'applyTransition'
   | 'emitSessionChanged' | 'timingLeft' | 'timingBlocked' | 'consentNudge' | 'settleStartWait' | 'inWorkingGrace'
-  | 'claimWindows'
+  | 'claimWindows' | 'subagentCardHold'
 >;
+
+/**
+ * What a transcript message from the file ends of a send from Rarog: `turn` — the mark of the turn the send opened
+ * (an assistant entry or a `user` entry: the turn started, or someone else sent a prompt); `prompt` — the blocked
+ * prompt and its resend button (a `user` entry: the field no longer holds the blocked prompt). A message from another
+ * session was typed into no field and opened no send of this session, so it ends neither; a `system` note neither.
+ */
+export function sendEndedBy(
+  event: Pick<Extract<DriverEvent, { type: 'message' }>, 'role' | 'notFromOwner'>,
+): { readonly turn: boolean; readonly prompt: boolean } {
+  if (event.notFromOwner === true) return { turn: false, prompt: false };
+  return { turn: event.role !== 'system', prompt: event.role === 'user' };
+}
 
 /** `init` from the driver: engine session, model, effort, ultracode and pull requests of the conversation. */
 export function applyInitEvent(
@@ -87,8 +105,9 @@ export function applyInitEvent(
    * pliku jsonl", a Codex takiego pliku nie ma. Karta zostaje ta sama — jest jedna
    * na panel.
    */
-  if (session.engine === 'codex') {
-    session.observedSessionId = event.engineSessionId;
+  if (isStateOnlyEngine(session.engine)) {
+    // `''`: herdr stopped reporting a session for the pane; the seen mark goes back to the pane address.
+    session.observedSessionId = event.engineSessionId === '' ? undefined : event.engineSessionId;
     return;
   }
   const previousEngineSession = session.engineSessionId;
@@ -139,10 +158,13 @@ export function applyInitEvent(
    */
   const imported = session.importedHistory;
   session.importedHistory = undefined;
+  // The owner's turn belongs to the conversation, so only a move changes it here (`owner-turn.ts`).
+  const ownerTurnBefore = conversationChanged && ownerTurn(session);
   if (conversationChanged) {
     session.conversationStartSeq = imported?.engineSessionId === event.engineSessionId
       ? imported.fromSeq : session.ring.lastSeq;
   }
+  const ownerTurnChanged = conversationChanged && ownerTurn(session) !== ownerTurnBefore;
   if (conversationChanged) port.conversationChanged(session.id, event.engineSessionId); // voice agent
   const nextUltracode = event.ultracode === null ? undefined
     : event.ultracode ?? (conversationChanged ? undefined : session.ultracode);
@@ -170,8 +192,8 @@ export function applyInitEvent(
     session.emptyStart = false;
     port.applyTransition(session, { type: 'result', subtype: 'success' });
     // Jak w `#settleEmptyStart`: tura zerowa nie domyka rachunku wiadomości.
-    session.turnInput = undefined;
-  } else if ((modelChanged || effortChanged || ultracodeChanged || pullRequestsDropped) && !moved) {
+    dropTurnTally(session);
+  } else if ((modelChanged || effortChanged || ultracodeChanged || pullRequestsDropped || ownerTurnChanged) && !moved) {
     /*
      * Sam model ani sam effort nie są przejściem stanu, więc karta musi dostać osobne
      * odświeżenie. Dotyczy to też effortu: `init` poza `starting` nie rusza stanu
@@ -194,9 +216,12 @@ export function applyHistoryEvent(
   session: Session, event: Extract<DriverEvent, { type: 'history' }>, port: HistoryPort,
 ): void {
   if (session.state === 'done') return;
-  // Historii nie liczymy, a bywa w niej prompt tury, która jeszcze trwa: po każdej porcji
-  // rachunek wiadomości tury jest niepełny do następnego końca tury.
-  session.turnInput = undefined;
+  /*
+   * History is not counted, and it may hold the prompt of a turn still running: after every portion the turn tally
+   * is incomplete until the next turn end. The exception is the attach history of a pane just adopted while it is out
+   * of a turn: the tally starts from zero there (`tallyAfterHistory`).
+   */
+  tallyAfterHistory(session, event.messages);
   // Where this conversation's history starts in memory, for an `init` that names it next (`applyInitEvent`).
   if (event.engineSessionId !== undefined && session.importedHistory?.engineSessionId !== event.engineSessionId) {
     session.importedHistory = { engineSessionId: event.engineSessionId, fromSeq: session.ring.lastSeq };
@@ -213,6 +238,7 @@ export function applyHistoryEvent(
       session, item.role, item.blocks, item.at, item.attachments, {
         ...(item.notice !== undefined ? { notice: item.notice } : {}),
         ...(item.promptBlocked !== undefined ? { promptBlocked: item.promptBlocked } : {}),
+        ...(item.notFromOwner === true ? { notFromOwner: true } : {}),
       },
     );
   }
@@ -259,6 +285,8 @@ function cardSignature(session: Session): string {
     // własne zdarzenia (`dialog-screen` porównuje pełny tekst) — dwa kilobajty ekranu w podpisie byłyby pracą
     // przy każdym obrocie resyncu.
     + `|${String(session.herdrDialogScreen?.length ?? 0)}|${session.cliDialog ?? ''}`
+    // The live card by occurrence and revision: its view changes only with a new revision (`dialog-live`).
+    + `|${session.herdrDialogLive?.id ?? ''}:${String(session.herdrDialogLive?.rev ?? '')}`
     + `|${String(session.stale)}`;
 }
 
@@ -270,6 +298,20 @@ function cardSignature(session: Session): string {
  */
 function emitIfChanged(session: Session, before: string, port: Pick<DriverEventsPort, 'emitSessionChanged'>): void {
   if (cardSignature(session) !== before) port.emitSessionChanged(session);
+}
+
+/**
+ * A state-only engine (Codex, agy) going from a standing dialog straight to herdr `idle`, with no `working` in
+ * between, ended no work: a trust or update dialog was closed, or an approval was dismissed with Esc. Rarog reads no
+ * transcript of such a pane, so this pair of states is all it has, and it carries no result. A herdr `done` after
+ * a dialog stays a result: in the recorded Codex CLI 0.171.0 and Antigravity CLI 1.5.18 runs (herdr 0.9.5) every
+ * `done` came after `working`. A Claude card keeps its own rule.
+ */
+function dialogClosedWithoutWork(
+  session: Session, event: Extract<DriverEvent, { type: 'agent-state' }>,
+): boolean {
+  return isStateOnlyEngine(session.engine) && session.state === 'waiting-permission'
+    && event.state === 'idle' && event.seen === true;
 }
 
 /*
@@ -307,6 +349,7 @@ export function applyAgentStateEvent(
     session.herdrDialogReason = undefined;
     session.herdrDialogScreen = undefined;
     session.cliDialog = undefined;
+    session.herdrDialogLive = undefined;
     port.herdrBlocked.delete(session.id);
     port.timingLeft(session);
     port.claimWindows.herdrMoved(session);
@@ -328,14 +371,28 @@ export function applyAgentStateEvent(
     emitIfChanged(session, before, port);
     return;
   }
-  const smEvent: SmEvent = event.state === 'working'
-    ? { type: 'agent-working' }
+  /*
+   * A subagent's request has no dialog on the pane while its hook waits, so herdr reports `working` or `idle` while its
+   * channel card stands in `pending`: the state stays in `waiting-permission` or goes back there
+   * (`ConsentCards.subagentCardHold`), except inside the grace after an interrupt or a blocked prompt.
+   */
+  const subagent = event.state === 'blocked' ? null : port.subagentCardHold(session, event.state);
+  const reconcile = subagent === 'reconcile' && !port.inWorkingGrace(session);
+  const smEvent: SmEvent = reconcile ? { type: 'subagent-consent-pending' }
+    : event.state === 'working' ? { type: 'agent-working' }
     : (event.state === 'idle' ? { type: 'agent-idle' } : { type: 'agent-blocked' });
   // `#applyTransition` sam rozgłasza `session-changed`, gdy stan się ruszył — drugi
   // broadcast byłby przy 17 panelach czystym szumem w strumieniu globalnym.
   // Right after the hook claimed a phone answer the answered dialog is still on the pane, so herdr repeats `blocked`:
   // inside the claim window it leaves the state alone (`claim-window.ts`), and a dialog that stays moves it after.
-  if (event.state === 'blocked' && port.claimWindows.holdBlocked(session, event.detail)) {
+  const hold = event.state === 'blocked' ? port.claimWindows.holdBlocked(session, event.detail) : subagent === 'hold';
+  if (!hold && smEvent.type === 'agent-idle' && dialogClosedWithoutWork(session, event)) {
+    // No turn ended: the card goes back received, and the manager notes the exit like a card standing up
+    // (`awaitingFirstTurn` gives `afterStart`), which pushes nothing and leaves no owed result.
+    session.seen = true;
+    session.awaitingFirstTurn = true;
+  }
+  if (hold) {
     emitIfChanged(session, before, port);
   } else if (port.applyTransition(session, smEvent, event.detail)) {
     /*

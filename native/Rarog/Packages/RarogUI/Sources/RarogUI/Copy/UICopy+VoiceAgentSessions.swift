@@ -53,10 +53,4 @@ extension UICopy {
   /// The question that opens the caption of the waiting prompt's card under the list header; the prompt's project
   /// and session name follow it.
   static var voiceAgentSessionsPromptQuestion: String { L("voiceAgent.sessions.header.promptQuestion") }
-
-  /// What the app reads aloud before a prompt can go to a session: the project and the session name as the list gave
-  /// them to the model, then the exact text the send sends.
-  static func voiceAgentSessionsPromptReading(project: String, name: String, text: String) -> String {
-    L("voiceAgent.sessions.promptReading", project, name, text)
-  }
 }

@@ -69,27 +69,27 @@ struct SessionRowStageTests {
 
   /// Subagent w postoju stoi na liście, ale pracą nie jest. Wiersz ma wtedy ton „czeka na zadanie w tle” (rdzeń),
   /// a linia etapu nie może przeczyć temu zieloną kropką pracy ani słowami „w tle".
-  @Test("sami subagenci w postoju: „czeka: subagent · opis” bez kropki, ton czekania na zadanie w tle; przy kilku liczba")
+  @Test("only subagents on standby: an hourglass and \"subagent · description\" without the dot, the background wait tone; several counted")
   func waitingAgentsOnly() {
     let waiting = #"{"id":"a","kind":"agent","description":"Przegląd pokrycia","waitingSince":"\#(Sample.iso(600))"}"#
     let one = SessionRowModel(Sample.session(
       state: "waiting-input", extra: #""seen":true,"backgroundTasks":[\#(waiting)]"#), ordinal: nil)
-    #expect(one.stage == "czeka: subagent · Przegląd pokrycia" && !one.backgroundDot)
+    #expect(one.stage == "subagent · Przegląd pokrycia" && one.hourglass != nil && !one.backgroundDot)
     #expect(one.status.text == "bezczynna" && one.status.tone == .backgroundWait, "słowo „pracuje w tle” nie pada")
     #expect(one.section == .idle && one.quiet, "wiersz jak bez tła")
     #expect(one.spoken(now: Sample.now).contains("czeka: subagent · Przegląd pokrycia"))
     let bare = SessionRowModel(Sample.session(
       state: "done", extra: #""backgroundTasks":[{"id":"a","kind":"agent","waitingSince":"\#(Sample.iso(60))"}]"#),
       ordinal: nil)
-    #expect(bare.stage == "czeka: subagent" && !bare.backgroundDot, "bez opisu: sam rodzaj")
+    #expect(bare.stage == "subagent" && bare.hourglass != nil && !bare.backgroundDot, "bez opisu: sam rodzaj")
     let two = SessionRowModel(Sample.session(state: "done", extra: #"""
       "backgroundTasks":[\#(waiting),{"id":"b","kind":"agent","waitingSince":"\#(Sample.iso(30))"}]
       """#), ordinal: nil)
-    #expect(two.stage == "czeka: 2 subagenty" && !two.backgroundDot)
+    #expect(two.stage == "2 subagenty" && two.hourglass != nil && !two.backgroundDot)
     // Nieodebrany wynik zostaje nieodebranym: postój subagenta go nie przykrywa tonem pracy.
     let unread = SessionRowModel(Sample.session(
       state: "waiting-input", extra: #""backgroundTasks":[\#(waiting)]"#), ordinal: nil)
-    #expect(unread.status.tone == .unread && unread.stage == "czeka: subagent · Przegląd pokrycia" && !unread.backgroundDot)
+    #expect(unread.status.tone == .unread && unread.stage == "subagent · Przegląd pokrycia" && unread.hourglass != nil && !unread.backgroundDot)
   }
 
   @Test("czekający obok czegoś, co pracuje: linia liczy wszystkie zadania i ma kropkę; sam pracujący jak dotąd")
@@ -98,12 +98,12 @@ struct SessionRowStageTests {
     let mixed = SessionRowModel(Sample.session(state: "waiting-input", extra: #"""
       "seen":true,"backgroundTasks":[\#(waiting),{"id":"c","kind":"command","command":"pnpm test"}]
       """#), ordinal: nil)
-    #expect(mixed.stage == "2 w tle" && mixed.backgroundDot)
+    #expect(mixed.stage == "2 w tle" && mixed.backgroundDot && mixed.hourglass == nil)
     #expect(mixed.status.text == "pracuje w tle" && mixed.status.tone == .working)
     let working = SessionRowModel(Sample.session(
       state: "waiting-input", extra: #""seen":true,"backgroundTasks":[{"id":"a","kind":"agent","description":"Przegląd"}]"#),
       ordinal: nil)
-    #expect(working.stage == "w tle: subagent · Przegląd" && working.backgroundDot)
+    #expect(working.stage == "w tle: subagent · Przegląd" && working.backgroundDot && working.hourglass == nil)
     #expect(working.status.text == "pracuje w tle")
     // `waitingSince` przy komendzie nic nie znaczy (kontrakt nadaje je agentom): komenda zostaje pracą.
     let odd = SessionRowModel(Sample.session(state: "done", extra: #"""
@@ -112,11 +112,11 @@ struct SessionRowStageTests {
     #expect(odd.stage == "w tle: komenda · pnpm test" && odd.backgroundDot)
   }
 
-  @Test("pracująca karta z samym subagentem w postoju: „czeka: …” bez kropki; żywa delegacja bierze opis pracującego")
+  @Test("a working card with only a subagent on standby: the hourglass line without the dot; a live delegation takes the working one")
   func waitingAgentsUnderRunningCard() {
     let waiting = #"{"id":"a","kind":"agent","description":"Stoi","waitingSince":"\#(Sample.iso(600))"}"#
     let quiet = SessionRowModel(Sample.session(extra: #""backgroundTasks":[\#(waiting)]"#), ordinal: nil)
-    #expect(quiet.stage == "czeka: subagent · Stoi" && !quiet.backgroundDot)
+    #expect(quiet.stage == "subagent · Stoi" && quiet.hourglass != nil && !quiet.backgroundDot)
     // Aktywność mówi „subagent pracuje" bez opisu: opis jest z agenta, który pracuje, nie z tego w postoju.
     let delegating = SessionRowModel(Sample.session(extra: #"""
       "activity":{"kind":"tool","delegation":"agents"},

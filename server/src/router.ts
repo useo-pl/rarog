@@ -31,7 +31,8 @@ import {
   DIFF_SESSION_NOT_FOUND_ERROR,
 } from '@rarog/shared';
 import type {
-  CommandList, CreateSessionResponse, DecisionRefusedBody, DiffFileList, DiffFilePatch, DirEntry, DirListing,
+  CommandList, CreateSessionResponse, DecisionRefusedBody, DialogKeyResponse, DiffFileList, DiffFilePatch, DirEntry,
+  DirListing,
   FileIndex, FileListing, FileTooLargeBody, ModelList,
   NotesConflictBody, NotesDoc, SessionModeResponse, SessionModelResponse, SessionSummary, TermOpenResponse,
   VoiceToken, interruptResponseSchema, notesPutResponseSchema, resumableListSchema, termHistoryResponseSchema,
@@ -318,6 +319,7 @@ type ResponseBody =
   | SessionModelResponse
   | SessionModeResponse
   | CreateSessionResponse
+  | DialogKeyResponse
   | DirListing
   | DirEntry
   | DiffFileList

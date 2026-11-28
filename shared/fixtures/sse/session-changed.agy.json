@@ -1,0 +1,19 @@
+{
+  "type": "session-changed",
+  "session": {
+    "id": "herdr-w9-p17",
+    "cwd": "/Users/demo/Projects/tau",
+    "title": "tau",
+    "state": "waiting-input",
+    "stateSince": "2026-10-03T08:01:01.000Z",
+    "createdAt": "2026-10-03T08:01:01.000Z",
+    "lastActivityAt": "2026-10-03T08:01:01.000Z",
+    "paneId": "w9:p17",
+    "launchedByRarog": false,
+    "seen": false,
+    "herdrMode": "auto",
+    "outOfScope": true,
+    "engine": "agy",
+    "label": "tau"
+  }
+}

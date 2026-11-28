@@ -17,6 +17,11 @@ public struct ComposerModel: Sendable, Equatable {
     self.sendable = sendable ?? editable
   }
 
+  /// The field's placeholder and VoiceOver label: a coordinator session is told what to do as the coordinator.
+  public static func placeholder(state: AppState, sessionId: String) -> String {
+    state.sessions[sessionId]?.isCoordinator == true ? UICopy.coordinationComposerPlaceholder : UICopy.composerPlaceholder
+  }
+
   /// `ui`: stan kart ekranu (trzymane potwierdzenia pytań); pusty = karty wyłącznie ze stanu serwera.
   public static func make(
     state: AppState, sessionId: String, ui: TranscriptUIState = TranscriptUIState(), now: Date = Date()
@@ -31,6 +36,12 @@ public struct ComposerModel: Sendable, Equatable {
     }
     // Lista z pamięci podręcznej: zero akcji do świeżego stanu (`Selectors+Stale`).
     if state.sessionStale(sessionId) { return ComposerModel(editable: false, reason: UICopy.staleComposer) }
+    // The coordinator merges this thread or merged it (`AppState.mergeClosesField`, the Inbox card's rule too): the
+    // foot hides the field, and a hidden field neither takes text nor sends, so dictation ends and the draft waits in
+    // it.
+    if state.mergeClosesField(sessionId) {
+      return ComposerModel(editable: false, reason: nil)
+    }
     guard let block = state.sendBlock(for: sessionId) else { return ComposerModel(editable: true, reason: nil) }
     if block == .starting { return ComposerModel(editable: true, reason: nil, sendable: false) }
     // Karta tej decyzji stoi (reguła stopy, `FootContent`): zdanie odsyła do karty, nie do terminalu. Karta

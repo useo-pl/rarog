@@ -55,8 +55,12 @@ public struct InboxCard: Sendable, Equatable, Decodable {
   public var truncated: Bool
   /// `decision` cards only.
   public var dialog: InboxCardDialog?
+  /// `result` cards of a coordinator's thread that is ready to merge only.
+  public var merge: InboxCardMerge?
 
-  enum CodingKeys: String, CodingKey { case sessionId, turnId, version, kind, state, at, text, truncated, dialog }
+  enum CodingKeys: String, CodingKey {
+    case sessionId, turnId, version, kind, state, at, text, truncated, dialog, merge
+  }
   private enum DialogKeys: String, CodingKey { case kind }
 
   /// `nil` = the card has an unknown `kind`, `state` or dialog kind and drops out of the list. Every other field of
@@ -70,6 +74,7 @@ public struct InboxCard: Sendable, Equatable, Decodable {
     let _: String = try c.required(.at)
     let _: String = try c.required(.text)
     let _: Bool = try c.required(.truncated)
+    let _: InboxCardMerge? = try c.optional(.merge)
     var readable = [try c.known(.kind, as: InboxCardKind.self), try c.known(.state, as: SessionState.self)]
     if c.contains(.dialog) {
       if try c.base.decodeNil(forKey: .dialog) {
@@ -93,6 +98,7 @@ public struct InboxCard: Sendable, Equatable, Decodable {
     text = try c.required(.text)
     truncated = try c.required(.truncated)
     dialog = try c.optional(.dialog)
+    merge = try c.optional(.merge)
   }
 }
 

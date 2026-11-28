@@ -107,6 +107,11 @@ export class StartDialogGate {
     return this.#standing !== null;
   }
 
+  /** The start dialog remembered now, without a read; `null` outside the start phase or when none stands. */
+  standing(): StartDialog | null {
+    return this.#phase() === null ? null : this.#standing;
+  }
+
   /** A card was shown: the sentence of the start dialog under it, once per dialog. */
   cardShown(): void {
     const dialog = this.#phase() === null ? null : this.#standing;

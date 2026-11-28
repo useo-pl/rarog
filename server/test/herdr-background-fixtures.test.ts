@@ -330,6 +330,11 @@ const OUTSIDE: Record<string, string> = {
   'queuedPrompt.origin': 'jak wyżej',
   'queuedPrompt.kind': 'jak wyżej',
   'queuedPrompt.human': 'jak wyżej',
+  'crossSessionPeer.peer': 'the scenarios run one session and send no `SendMessage`; measured by hand on session files (2.1.331)',
+  'crossSessionPeer.from': 'as above',
+  'crossSessionPeer.body': 'as above',
+  'crossSessionPeer.socket': 'as above',
+  'crossSessionPeer.verifiedPid': 'as above',
   'terminalStatuses.failed': 'scenariusze nie kończą zadania błędem',
   'terminalStatuses.stopped': 'żaden scenariusz nie daje tego statusu (zatrzymanie przy wyjściu z CLI melduje `killed`)',
   'unknownFate.sentence': 'sierota: `resume-cli` (wyjście opcją „Exit and stop tasks” i `--resume`) jej nie daje — CLI 2.1.296 pisze `killed` o komendzie, a o agencie nic',
@@ -392,6 +397,7 @@ const NO_SAMPLE: Record<string, string> = {
 const SAMPLES = [
   'herdr-jsonl-tasks.test.ts', 'harness-notices.test.ts', 'herdr-jsonl-follow.test.ts',
   'herdr-agent-file.test.ts', 'herdr-agent-file-stop-hook.test.ts', 'herdr-pull-requests.test.ts',
+  'transcript-import.test.ts', 'coordination-merge-prompt.test.ts',
 ]
   .map((name) => readFileSync(join(import.meta.dirname, name), 'utf8')).join('\n');
 

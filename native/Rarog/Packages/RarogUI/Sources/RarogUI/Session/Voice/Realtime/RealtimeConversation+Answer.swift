@@ -8,8 +8,7 @@ import Foundation
 // - `playedWhole` once per response that spoke, called no tool, was not cut, and whose every item played out: its
 //   synthesis ended and the playback queue drained after it, and its `response.done` came. A response that calls a tool
 //   is a preamble ("I am checking"), not the answer that follows the tool's result. An item whose synthesis the stream
-//   limit cut, and an item that gave no audio, keep the response from counting. A tool's reading is no answer: it
-//   never tells `playedWhole` (`RealtimeConversation+Reading.swift`).
+//   limit cut, and an item that gave no audio, keep the response from counting.
 // - `cut` at every barge-in (speech over the answer after the noise window, or speech while nothing plays: tool results
 //   in flight are dropped then too) and at a lost playback (the engine restarted). Noise over the answer is not a cut:
 //   the answer goes on and can still play out whole.

@@ -160,7 +160,7 @@ final class InboxDictation: DictationHost {
   /// empty buffers that would write over the dictated text.
   func handOff() {
     guard let recorder, recorder.active else { return }
-    if let field { field.write(field.value(SonioxText.fold(recorder.view.buffers))) }
+    if let field { field.write(SonioxText.fold(recorder.view.buffers)) }
     let pendingSend = sendWaiting ? idleWaiters : []
     let settled = target?.sessionId
     field = nil

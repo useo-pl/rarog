@@ -11,6 +11,7 @@ import type { QueueTakeBackResult, TakeBackRefusal, TakenEntry } from '../driver
 import { echoKey } from '../herdr/jsonl-follow.ts';
 import { BadRequestError, BadStateError, GoneError } from './errors.ts';
 import { type HeldEchoDeps, pauseHeldFlush, takeHeld } from './held-echo.ts';
+import { ownerTurn } from './owner-turn.ts';
 import { SEND_REGISTRY_WINDOW_MS } from './send-registry.ts';
 import type { Session } from './session.ts';
 import { HERDR_OUT_OF_SCOPE_MESSAGE, RESTART_IN_PROGRESS_MESSAGE } from './state-sentences.ts';
@@ -99,7 +100,10 @@ export class SessionTakeBack {
     session: Session, result: QueueTakeBackResult, entry: Entry, results: Map<string, Entry>, timing: Timing,
   ): QueueTakeBackResponse {
     if ('refused' in result) throw takeBackRefusal(result.refused);
+    const turnBefore = ownerTurn(session);
     const items = [...result.cli, ...result.rarog].map((taken) => itemOf(session, taken));
+    // A held prompt counted as the owner's answer: without it the question waits again, and the list has to know.
+    if (ownerTurn(session) !== turnBefore) this.#port.emitSessionChanged(session);
     entry.doneAt = this.#port.now();
     // Take-backs that ran together finish over the cap: the oldest finished results go now, not at the next start.
     this.#trim(results);

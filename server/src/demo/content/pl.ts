@@ -5,6 +5,8 @@
  * Teksty udają rozmowę człowieka z agentem; ścieżki są fikcyjne (`/Users/demo/Projects/...`).
  */
 import type { DemoSeed } from '../seeds.ts';
+import { coordinatorSeeds } from './coordinator.ts';
+import type { DemoCoordinatorText } from './coordinator.ts';
 import type { DemoContent, DemoProjectKey, DemoSeedKit } from './types.ts';
 
 const MIN = 60_000;
@@ -191,6 +193,61 @@ const STREAM_FRAGMENTS: readonly string[] = [
   // (poprawnie, wg CommonMark) traktuje hasze jako zwykły tekst zamiast nagłówka.
   'Następny krok to domknięcie testu integracyjnego na mock-driverze.\n\n',
 ];
+
+/** The coordinator scene (`coordinator.ts`): project `atlas`, a coordinator and six threads. */
+const COORDINATOR: DemoCoordinatorText = {
+  coordinator: {
+    label: 'Koordynator',
+    prompt: 'Puść jako wątki: koszyk, limity API, eksport faktur, wyszukiwanie, notatki wydania i teksty logowania.',
+    reply: [
+      'Sześć wątków ruszyło, każdy na własnej gałęzi.',
+      '',
+      '- **Napraw koszyk** jest sprawdzony i gotowy do scalenia.',
+      '- **Teksty logowania** są scalone do `main` (bez pusha).',
+      '- **Eksport faktur** stanął na błędzie; poprosiłem o padający test.',
+    ].join('\n'),
+    summary: 'Napraw koszyk gotowy do scalenia; Teksty logowania scalone.',
+  },
+  threads: {
+    'fix-checkout': {
+      name: 'Napraw koszyk',
+      brief: 'Suma koszyka ignoruje rabat po usunięciu kuponu. Popraw to i dodaj test.',
+      reply: 'Poprawione w `cart/total.ts`; test kuponu obejmuje usunięcie. Gotowe, oddaję koordynatorowi.',
+      summary: 'Rabat liczony po usunięciu kuponu, 3 commity.',
+    },
+    'rate-limits': {
+      name: 'Limity API',
+      brief: 'Dodaj limit zapytań na klucz w publicznym API i opisz nagłówki.',
+      reply: 'Limiter jest; przed raportem chcę puścić test obciążenia.',
+      summary: 'Limiter dodany, test obciążenia czeka.',
+    },
+    'invoice-export': {
+      name: 'Eksport faktur',
+      brief: 'Eksportuj faktury do CSV z kolumnami podatku, o które prosiła księgowa.',
+      reply: 'Test eksportu pada na zaokrągleniu kolumny podatku; zatrzymałem się.',
+      summary: 'Test eksportu pada na zaokrągleniu podatku.',
+    },
+    'search-index': {
+      name: 'Indeks wyszukiwania',
+      brief: 'Podziel indeks wyszukiwania na przestrzenie, żeby przebudowa jednej nie blokowała innych.',
+      reply: 'Przebudowuję indeks per przestrzeń i mierzę czas przebudowy.',
+      summary: 'Indeks podzielony, pomiar trwa.',
+    },
+    'release-notes': {
+      name: 'Notatki wydania',
+      brief: 'Przygotuj notatki wydania następnej wersji ze scalonych zmian.',
+      reply: 'Szkic jest w `docs/release-notes.txt`; sprawdzenia jeszcze na nim nie szły.',
+      summary: 'Szkic notatek wydania gotowy.',
+    },
+    'login-copy': {
+      name: 'Teksty logowania',
+      brief: 'Przepisz komunikaty błędów formularza logowania prostym językiem.',
+      reply: 'Komunikaty przepisane, testy formularza poprawione.',
+      summary: 'Komunikaty logowania przepisane.',
+    },
+  },
+  permissionCommand: 'npm run load-test -- --rate 200',
+};
 
 /**
  * Definicje 8 sesji startowych (spec, sekcja „Demo mode").
@@ -637,7 +694,8 @@ function seeds(kit: DemoSeedKit): DemoSeed[] {
 
 export const demoContentPl: DemoContent = {
   projects: PROJECTS,
-  seeds,
+  // The 8 sessions of the roles, then the coordinator scene of project `atlas`.
+  seeds: (kit) => [...seeds(kit), ...coordinatorSeeds(kit, COORDINATOR)],
   resumable: [
     {
       // Wpis `-0`: w projekcie `main` to rozmowa ŻYWEJ karty `demo-willow` (wiersz „otwarta”); w pozostałych

@@ -1,8 +1,8 @@
 /**
  * Wspólna atrapa drivera sesji i nadzorcy herdr dla testów managera.
  *
- * Atrapa zapisuje WYWOŁANIA (`send`, `respondPermission` z decyzją, `interrupt`) i niczego nie tłumaczy na
- * klawisze: to, który klawisz idzie do panelu, jest regułą drivera herdr i ma testy drivera. Testy managera
+ * Atrapa zapisuje WYWOŁANIA (`send`, `respondPermission` z decyzją, `dialogKey`, `interrupt`) i niczego nie tłumaczy
+ * na klawisze: to, który klawisz idzie do panelu, jest regułą drivera herdr i ma testy drivera. Testy managera
  * sprawdzają, co manager kazał driverowi zrobić, więc asercja „poszedł `escape`” jest tu asercją na atrapę,
  * a nie na manager.
  *
@@ -11,10 +11,12 @@
  * jednego scenariusza; domyślne odpowiedzi są neutralne (decyzja `applied`, przerwanie dostarczone, tryb `auto`,
  * zero paneli).
  */
-import type { FileAttachment, HerdrMode, HerdrStatus } from '@rarog/shared';
+import type { DialogKeyBody, FileAttachment, HerdrMode, HerdrStatus } from '@rarog/shared';
 import { AsyncEventQueue } from '../../src/drivers/runtime.ts';
 import { APPLIED } from '../../src/drivers/types.ts';
-import type { DecisionOutcome, DriverEvent, SendOptions, SessionDriver } from '../../src/drivers/types.ts';
+import type {
+  DecisionOutcome, DialogKeyOutcome, DriverEvent, SendOptions, SessionDriver,
+} from '../../src/drivers/types.ts';
 import type {
   HerdrLaunchHandle, HerdrLaunchRequest, HerdrLifecycleEvent, HerdrSupervisor,
 } from '../../src/herdr/types.ts';
@@ -37,6 +39,7 @@ export type WywolanieSesji =
     readonly decision: PermissionDecision;
     readonly message?: string | undefined;
   }
+  | { readonly method: 'dialogKey'; readonly key: string; readonly body: DialogKeyBody }
   | { readonly method: 'interrupt'; readonly key: string };
 
 /**
@@ -47,23 +50,28 @@ export type WywolanieSesji =
 export class DziennikSesji {
   readonly calls: WywolanieSesji[] = [];
 
-  /** Skrót wywołań jednej metody: `send` → tekst, `respondPermission` → decyzja, `interrupt` → klucz. */
+  /**
+   * Skrót wywołań jednej metody: `send` → tekst, `respondPermission` → decyzja, `dialogKey` → klawisz,
+   * `interrupt` → klucz.
+   */
   of(method: WywolanieSesji['method']): string[] {
     return this.calls.flatMap((call) => {
       if (call.method !== method) return [];
       if (call.method === 'send') return [call.text];
       if (call.method === 'respondPermission') return [call.decision];
+      if (call.method === 'dialogKey') return [call.body.key];
       return [call.key];
     });
   }
 
   /**
-   * Decyzje i przerwania w kolejności wywołań, bez wysyłek: `respondPermission:<decyzja>` albo `interrupt`.
-   * Kolejność ma znaczenie, bo decyzja i przerwanie dzielą w driverze jedną kolejkę.
+   * Decyzje, klawisze karty na żywo i przerwania w kolejności wywołań, bez wysyłek: `respondPermission:<decyzja>`,
+   * `dialogKey:<klawisz>` albo `interrupt`. Kolejność ma znaczenie, bo wszystkie dzielą w driverze jedną kolejkę.
    */
   sterowanie(): string[] {
     return this.calls.flatMap((call) => {
       if (call.method === 'respondPermission') return [`respondPermission:${call.decision}`];
+      if (call.method === 'dialogKey') return [`dialogKey:${call.body.key}`];
       if (call.method === 'interrupt') return ['interrupt'];
       return [];
     });
@@ -99,8 +107,13 @@ export class AtrapaDrivera implements SessionDriver {
   holdDecision = false;
   /** Gdy `true`, `interrupt()` czeka na {@link settleInterrupt} (przerwanie stoi w kolejce drivera). */
   holdInterrupt = false;
+  /** The result of `dialogKey`; neutral by default: no live card stands. */
+  keyOutcome: DialogKeyOutcome = { kind: 'not-shown' };
+  /** When `true`, `dialogKey()` waits for {@link settleKey} (the key stands in the driver queue). */
+  holdKey = false;
 
   readonly #heldDecisions: (() => void)[] = [];
+  readonly #heldKeys: (() => void)[] = [];
   readonly #heldInterrupts: ((sent: boolean) => void)[] = [];
 
   constructor(readonly key = '', opcje: OpcjeAtrapyDrivera = {}) {
@@ -153,6 +166,21 @@ export class AtrapaDrivera implements SessionDriver {
   settleDecision(): void {
     const resolve = this.#heldDecisions.shift();
     if (resolve === undefined) throw new Error('nie ma wstrzymanej decyzji do domknięcia');
+    resolve();
+  }
+
+  dialogKey(body: DialogKeyBody): Promise<DialogKeyOutcome> {
+    this.zapisz({ method: 'dialogKey', key: this.key, body });
+    if (!this.holdKey) return Promise.resolve(this.keyOutcome);
+    return new Promise<DialogKeyOutcome>((resolve) => {
+      this.#heldKeys.push(() => { resolve(this.keyOutcome); });
+    });
+  }
+
+  /** Settles the oldest held key, in driver queue order. */
+  settleKey(): void {
+    const resolve = this.#heldKeys.shift();
+    if (resolve === undefined) throw new Error('no held key to settle');
     resolve();
   }
 

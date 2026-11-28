@@ -1,5 +1,6 @@
 import Foundation
 import RarogContract
+import RarogContractFixtures
 import RarogTransport
 @testable import RarogCore
 import Testing
@@ -20,17 +21,24 @@ struct ListCacheFileTests {
 
   @Test("zapis zdejmuje treść decyzji, ekranu i zadań; odczyt oddaje resztę listy w kolejności")
   func scrubAndRoundTrip() throws {
-    let rich = try summary("s1", state: "waiting-permission", extra: #"""
+    var rich = try summary("s1", state: "waiting-permission", extra: #"""
       ,"label":"zapis notatek","stateDetail":"Error: tajne","lastSummary":"Zrobione: sekret",
       "herdrDialog":"trust","herdrDialogScreen":"$ rm -rf /","cliDialog":"sandbox",
       "waitingFor":{"kind":"permission","tool":"Shell","text":"npm test"},
       "activity":{"kind":"tool","toolName":"Shell","summary":"cat ~/.ssh"},
       "backgroundTasks":[{"id":"t1","kind":"command","command":"pnpm test","description":"testy","summary":"ok"}]
       """#)
+    // The live card of the golden key answer: the dialog region and the operation as text.
+    let answer = try GoldenFrames.repoRoot().appending(path: "shared/fixtures/rest/dialog-key.json")
+    rich.herdrDialogLive = try JSONDecoder().decode(DialogKeyResponse.self, from: Data(contentsOf: answer)).live
+    #expect(rich.herdrDialogLive != nil, "the sample carries a live card")
     let plain = try summary("s2", state: "running")
     let data = try #require(SnapshotCacheFile.encode([rich, plain], savedAt: now))
     let text = String(decoding: data, as: UTF8.self)
-    for secret in ["tajne", "sekret", "rm -rf", "npm test", ".ssh", "pnpm test", "testy", "trust", "waitingFor", "cliDialog"] {
+    for secret in [
+      "tajne", "sekret", "rm -rf", "npm test", ".ssh", "pnpm test", "testy", "trust", "waitingFor", "cliDialog",
+      "Run the server tests", "reporter", "lv:3f9a0c2e7b41", "herdrDialogLive",
+    ] {
       #expect(!text.contains(secret), "na dysku nie ma prawa leżeć: \(secret)")
     }
     let list = try #require(SnapshotCacheFile.decode(data, now: now.addingTimeInterval(60)))
@@ -38,6 +46,7 @@ struct ListCacheFileTests {
     #expect(list.sessions.map(\.id) == ["s1", "s2"])
     #expect(list.sessions[0].label == "zapis notatek" && list.sessions[0].state == .waitingPermission)
     #expect(list.sessions[0].backgroundTasks?.map(\.id) == ["t1"], "zadanie zostaje (ton pracy), bez opisu i komendy")
+    #expect(list.sessions[0].herdrDialogLive == nil, "the live card does not come back from the disk")
   }
 
   @Test("subagent w postoju: treść jego własnych komend nie idzie na dysk; od kiedy stoi i na co czeka — zostaje")

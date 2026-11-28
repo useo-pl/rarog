@@ -8,6 +8,7 @@ import type { SessionState } from '@rarog/shared';
 import type { SeenBy } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
 import type { DriverEvent } from '../drivers/types.ts';
+import { isStateOnlyEngine } from '../herdr/engines.ts';
 import type { HerdrAgent, HerdrSupervisor } from '../herdr/types.ts';
 import type { NotifierLike } from '../notify/index.ts';
 import { noResultTurn } from '../notify/policy.ts';
@@ -279,7 +280,8 @@ export function clearReceipt(session: Session): void {
 /**
  * A turn without a result keeps the received result of the previous turn. Such a turn (`noResultTurn`:
  * started by a subagent standby notice alone, or by an artifact notification or a context compaction alone with no
- * tool call) leaves nothing new to read, so its end must not light the card as a new result once the previous one
+ * tool call, or a pane working with no input while a subagent woken from standby works in it) leaves nothing new to
+ * read, so its end must not light the card as a new result once the previous one
  * was received.
  *
  * `#applyTransition` calls this after the turn start has cleared the seen fields and before it sends the session
@@ -354,10 +356,11 @@ export function noteHumanReceipt(session: Session): void {
  * indeksu pisarzy jsonl nie dotyczy. Bez uuidu albo bez numeru stanu znacznik byłby
  * zgadywaniem (po restarcie serwera herdr numery startują od nowa), więc wtedy nie
  * zapisujemy nic: karta i tak schodzi z sekcji uwagi, tyle że tylko w tym procesie.
+ * A state-only card without a session ID is the exception: its address is the pane ({@link markSessionOf}).
  */
 export function rememberSeenMark(session: Session, store: SeenMarkStore | undefined): void {
   const key = session.herdrKey;
-  const engineSessionId = session.engineSessionId ?? session.observedSessionId;
+  const engineSessionId = markSessionOf(session);
   const seq = session.herdrSeq;
   if (key === undefined || engineSessionId === undefined || seq === undefined) return;
   store?.mark(key, engineSessionId, seq, session.seenBy);
@@ -366,7 +369,7 @@ export function rememberSeenMark(session: Session, store: SeenMarkStore | undefi
 /** Ręczne „nieprzeczytane" pod tym samym adresem i numerem co {@link rememberSeenMark}. */
 export function rememberUnseenMark(session: Session, store: SeenMarkStore | undefined): void {
   const key = session.herdrKey;
-  const engineSessionId = session.engineSessionId ?? session.observedSessionId;
+  const engineSessionId = markSessionOf(session);
   const seq = session.herdrSeq;
   if (key === undefined || engineSessionId === undefined || seq === undefined) return;
   store?.markUnseen(key, engineSessionId, seq);
@@ -419,7 +422,7 @@ export function clearHerdrDone(session: Session, key: string, deps: SeenMarksDep
  */
 export function seenSeqWentBack(session: Session, store: SeenMarkStore | undefined): boolean {
   const key = session.herdrKey;
-  const engineSessionId = session.engineSessionId ?? session.observedSessionId;
+  const engineSessionId = markSessionOf(session);
   const current = session.herdrSeq;
   if (store === undefined || key === undefined || engineSessionId === undefined) return false;
   if (current === undefined) return false;
@@ -440,7 +443,7 @@ export function seenMarkCovers(session: Session, store: SeenMarkStore | undefine
   const key = session.herdrKey;
   // Ta sama para adresów co w `markSeen()` — inaczej znacznik Codexa dałoby się zapisać,
   // ale nigdy odczytać.
-  const engineSessionId = session.engineSessionId ?? session.observedSessionId;
+  const engineSessionId = markSessionOf(session);
   const current = session.herdrSeq;
   if (store === undefined || key === undefined || engineSessionId === undefined) return false;
   // Brak numeru bieżącego = nie wiadomo, czy wynik jest nowszy od obejrzanego. Ta sama
@@ -452,13 +455,14 @@ export function seenMarkCovers(session: Session, store: SeenMarkStore | undefine
 /**
  * To samo pytanie dla panelu, który dopiero staje się kartą (`appeared`).
  *
- * Bez rozgałęzienia na silnik i to jest poprawne: `agentSessionId` wpisu z herdr niesie uuid
- * TEGO silnika, który w panelu siedzi (dla Codexa — rollout), a znacznik jest zapisany
- * dokładnie pod tym uuidem. Rozejście się pól zaczyna się dopiero w `Session`.
+ * `agentSessionId` wpisu z herdr niesie uuid TEGO silnika, który w panelu siedzi (dla Codexa — rollout,
+ * `''` when herdr reports none), a znacznik jest zapisany dokładnie pod tym adresem ({@link markSessionOfAgent}).
+ * Rozejście się pól zaczyna się dopiero w `Session`.
  */
 export function wasSeen(agent: HerdrAgent, store: SeenMarkStore | undefined): boolean {
   if (store === undefined) return false;
-  return store.seq(agent.key, agent.agentSessionId) === agent.stateChangeSeq;
+  const address = markSessionOfAgent(agent);
+  return address !== undefined && store.seq(agent.key, address) === agent.stateChangeSeq;
 }
 
 /**
@@ -467,14 +471,32 @@ export function wasSeen(agent: HerdrAgent, store: SeenMarkStore | undefined): bo
  * may be another result, which nobody picked up.
  */
 export function seenByOf(agent: HerdrAgent, store: SeenMarkStore | undefined): SeenBy | undefined {
-  if (store === undefined || store.seq(agent.key, agent.agentSessionId) !== agent.stateChangeSeq) return undefined;
-  return store.seenBy(agent.key, agent.agentSessionId);
+  const address = markSessionOfAgent(agent);
+  if (store === undefined || address === undefined || store.seq(agent.key, address) !== agent.stateChangeSeq) {
+    return undefined;
+  }
+  return store.seenBy(agent.key, address);
 }
 
 /** Ręczne „nieprzeczytane" przy tym samym numerze stanu — ten sam adres co {@link wasSeen}. */
 export function wasMarkedUnseen(agent: HerdrAgent, store: SeenMarkStore | undefined): boolean {
   if (store === undefined) return false;
-  return store.unseenSeq(agent.key, agent.agentSessionId) === agent.stateChangeSeq;
+  const address = markSessionOfAgent(agent);
+  return address !== undefined && store.unseenSeq(agent.key, address) === agent.stateChangeSeq;
+}
+
+/**
+ * The engine session part of a durable mark's address; the other part is the card's herdr key. A state-only card
+ * without a session ID (herdr reports none for Codex) is addressed by its pane alone, as `''`: its mark still
+ * survives a resync and a Rarog restart. Claude without a session has no address, so no mark.
+ */
+function markSessionOf(session: Session): string | undefined {
+  return session.engineSessionId ?? session.observedSessionId ?? (isStateOnlyEngine(session.engine) ? '' : undefined);
+}
+
+/** The same address for a pane that becomes a card: its entry carries the session ID, `''` when herdr reports none. */
+function markSessionOfAgent(agent: HerdrAgent): string | undefined {
+  return agent.agentSessionId !== '' || isStateOnlyEngine(agent.engine) ? agent.agentSessionId : undefined;
 }
 
 function describeError(error: unknown): string {

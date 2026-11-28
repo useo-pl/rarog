@@ -20,7 +20,7 @@ import RarogContract
 // - Live Activity counter "waiting" → `stuckWait`:           a session after a turn with a wait at `stuck`;
 // - row tone `.waiting`, rank 0, word → `stuckWait`:          the same session (`Selectors.swift`, `RowStatus`);
 // - wait stage of the session       → `strongestOwnCommandWait`: the strongest stage on the list;
-// - row tone `.backgroundWaitLong`  → `strongestOwnCommandWait` at `long` (`Selectors.swift`, `statusTone`);
+// - hourglass of the stage line     → `strongestOwnCommandWait`: orange from `long` (`SessionRowModel`, `RarogUI`);
 // - warning mark of the background pill → `strongestOwnCommandWait` (`BackgroundBadge` in `RarogUI`).
 //
 // O JEDNYM ZADANIU:
@@ -163,9 +163,9 @@ public enum BackgroundTaskRules {
   /// The strongest wait stage on the list (`stuck` over `long` over `short`), as ``ownCommandWait(of:in:)`` sees each
   /// task; `nil` = no subagent waits on a known own command.
   ///
-  /// Who asks: ``stuckWait(_:_:)``, which is this at `stuck` after a turn, and `SessionSummary.statusTone`, which gives
-  /// a received result with a wait at `long` the warning tone `.backgroundWaitLong`, and `BackgroundBadge` in `RarogUI`
-  /// (the warning mark of the background pill).
+  /// Who asks: ``stuckWait(_:_:)``, which is this at `stuck` after a turn, and in `RarogUI` the hourglass of the
+  /// session row's stage line (`SessionRowModel`, the warning colour from `long`) and `BackgroundBadge` (the warning
+  /// mark of the background pill).
   ///
   /// Counterpart in `work.ts`: none; the server has no session tone.
   public static func strongestOwnCommandWait(_ state: SessionState, _ tasks: [BackgroundTask]?) -> OwnCommandWait? {
@@ -184,10 +184,10 @@ public enum BackgroundTaskRules {
 
   /// Na liście stoją SAMI subagenci w postoju (i jest co najmniej jeden).
   ///
-  /// Kto pyta: `ActivityText.backgroundText` (linia etapu wiersza listy). „w tle: subagent" byłoby wtedy
-  /// nieprawdą, bo nic nie pracuje: linia mówi „czeka: subagent". Zawiera się w ``hasTasks(_:)`` bez
-  /// ``tasksKeepRowWorking(_:)``, ale nie jest tym samym: lista z monitorem też nie ma znaku pracy, a samych
-  /// czekających subagentów na niej nie ma.
+  /// Kto pyta: `ActivityText.backgroundLine` (linia etapu wiersza listy). „w tle: subagent" byłoby wtedy
+  /// nieprawdą, bo nic nie pracuje: the line is "subagent" with an hourglass before it.
+  /// Zawiera się w ``hasTasks(_:)`` bez ``tasksKeepRowWorking(_:)``, ale nie jest tym samym: lista z monitorem też
+  /// nie ma znaku pracy, a samych czekających subagentów na niej nie ma.
   ///
   /// Odpowiednik w `work.ts`: `onlyWaitingAgents` (tam wybiera zdanie odmowy restartu).
   public static func onlyWaitingAgents(_ tasks: [BackgroundTask]?) -> Bool {

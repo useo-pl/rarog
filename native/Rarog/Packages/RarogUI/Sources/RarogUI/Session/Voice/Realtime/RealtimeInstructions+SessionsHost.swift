@@ -3,14 +3,15 @@ import Foundation
 // The instructions and tools of the voice conversation across sessions (`VoiceAgentSessionsHost`): the role, the
 // session list in the instructions, the three reading tools, `discuss_session`, which marks the session the model
 // talks about, `check_open_requests`, the thorough check the user agrees to first, and the prompt pair `show_prompt`
-// and `send_prompt` (`VoiceAgentSessionsHost+Prompt.swift`): the app reads the exact prompt aloud and sends it only
-// after the user confirmed. Owner: voice agent. The session body of `session.update` (VAD, text output) is the
-// conversation core's, `RealtimeInstructions.swift`.
+// and `send_prompt` (`VoiceAgentSessionsHost+Prompt.swift`): the app shows the exact prompt on the bar, the model
+// sums it up in one sentence and asks, and the app sends it only after the user confirmed. Owner: voice agent. The
+// session body of `session.update` (VAD, text output) is the conversation core's, `RealtimeInstructions.swift`.
 //
-// The text names only the tools this host has. The role, the tool descriptions and the schema are the text a
-// measurement of the model passed its thresholds with, word for word, so they change only together with a new
-// measurement. The instruction is in English (the app code is in the export view) and tells the model to answer,
-// and to write prompts, in the language the user speaks.
+// The text names only the tools this host has. The role, with the shared speaking rules and the bar's prompt rules
+// (`RealtimeInstructions+Speaking.swift`), the tool descriptions and the schema are the text a measurement of the
+// model passed its thresholds with, word for word, so they change only together with a new measurement. The
+// instruction is in English (the app code is in the export view) and tells the model to answer, and to write
+// prompts, in the language the user speaks.
 
 /// Tools of the conversation across sessions. The names are part of the instructions and the schema, so they stand
 /// in one place.
@@ -26,7 +27,7 @@ enum VoiceAgentSessionsTool: String, Sendable, CaseIterable {
   /// Asks the sessions the user has looked at, one by one, whether something still waits for the user; the first call
   /// only announces it (`VoiceAgentSessionsHost+Check.swift`).
   case checkOpenRequests = "check_open_requests"
-  /// Prepares a prompt for one session: the app reads the project, the session and the exact text aloud
+  /// Prepares a prompt for one session: the app shows the project, the session and the exact text on the bar
   /// (`VoiceAgentSessionsHost+Prompt.swift`).
   case showPrompt = "show_prompt"
   /// Sends the prompt of the last `show_prompt`, once, after the user confirmed.
@@ -49,10 +50,7 @@ extension RealtimeInstructions {
     let discuss = VoiceAgentSessionsTool.discussSession.rawValue
     let ask = VoiceAgentSessionsTool.askSession.rawValue
     let check = VoiceAgentSessionsTool.checkOpenRequests.rawValue
-    let show = VoiceAgentSessionsTool.showPrompt.rawValue
-    let send = VoiceAgentSessionsTool.sendPrompt.rawValue
     let most = VoiceAgentSessionReads.filterMax
-    let longest = VoiceAgentSessionsHost.promptMaxCharacters
     return """
       # Role
       You talk with the user about ALL their running sessions with a coding agent (Claude Code), across projects. \
@@ -72,38 +70,36 @@ extension RealtimeInstructions {
       the agent in that language too. Tool results are in English; that does not change the language you speak.
 
       # How you speak
-      - Your answer is heard, not read: 1–3 short sentences per session, natural, no bullet-style lists.
+      \(speakingRules)
+      - A question about what happened in a session, how its turn ended, what the agent did or what the user asked \
+      is a request for those details: answer it from what you read, in up to three short sentences per session, \
+      even when that is longer than the rules above allow. Keep to what you read.
       - Name a session by its name, and by its project when two names could be confused. Never say handles aloud.
-      - No commit hashes, file paths or function names unless the user asks for them.
-      - Do not guess. When you do not know, say so plainly.
 
       # The list
       - "Finished" means state finished: the turn ended and the user has not looked at the result. Answer questions \
       about states, names, projects and waiting dialogs from the list, without reading. Call \(list) when the list \
       may have changed.
       - When the user asks which sessions are in some state (finished, waiting with a dialog, working), name every \
-      one of them, none left out and none added, as one flowing sentence. When there are more than about eight, say \
-      the count first.
+      one of them, none left out and none added, as one flowing sentence, even when it is longer than the rules \
+      above allow. When there are more than about eight, say the count first.
       - Never describe what happened in a session, what it is about or what it asks, before you read it with \
       \(read) in this conversation. A name says nothing about the content.
 
       # Reading
       - Read only what the conversation needs: one session by its handle, or the filter finished or asks_owner (the \
-      app picks at most \(most), newest first). Before a read say one short sentence that you are checking.
+      app picks at most \(most), newest first). Before a read say one word that you are checking.
       - The result holds the last turns of each session. When it says a session is incomplete or a turn is cut, say \
       that you see only its end. For anything older call \(ask); it takes several seconds.
-      - When you move on to talk about one session, call \(discuss) with its handle first, then talk about it. \
-      Going through sessions one by one, call it for each session as you reach it.
+      - When you move on to talk about one session, call \(discuss) with its handle first, then talk about it.
+      - Going through sessions one by one, "next", "go on" or "okay, further" asks for the next session's content, \
+      not for an acknowledgement: take the next session, read it by its handle unless you have read it already, \
+      call \(discuss) with its handle, and only then say what happened in it. Before that call say nothing about \
+      that session except the checking word. Keep going until the user stops you or the sessions the user asked \
+      for run out.
 
       # Prompts for the agent
-      You never pretend that something is done. When the user asks you to have the agent in a session do or check \
-      something, write a concrete prompt without widening the scope and call \(show) with the handle and the text \
-      (at most \(longest) characters). The app then shows the project, the session and the exact text and reads \
-      them aloud to the user; do not read or summarise the prompt yourself. After its result ask only whether to \
-      send it. Call \(send) only when the user clearly confirms in a new utterance, never in the same answer as \
-      \(show). A no, a change, a request to wait, a question or anything else that is not a clear yes is not a \
-      confirmation: then send nothing and do what the user said. Never prepare a prompt the user did not ask for. \
-      One prompt waits at a time; a new \(show) replaces it.
+      \(promptRules(.bar))
 
       # Checking open requests
       Only when the user asks to check thoroughly whether a session still waits for them, call \(check). \
@@ -193,7 +189,8 @@ extension RealtimeInstructions {
         "name": VoiceAgentSessionsTool.showPrompt.rawValue,
         "description":
           "Prepares a prompt for the agent in one session. The app shows the project, the session and the "
-          + "exact text and reads them aloud. Nothing is sent. Afterwards ask only whether to send it.",
+          + "exact text on the screen. Nothing is sent. Afterwards say in one sentence what the prompt asks, then "
+          + "ask whether to send it.",
         "parameters": [
           "type": "object",
           "properties": [

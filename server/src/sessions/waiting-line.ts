@@ -4,9 +4,12 @@
  * calls them when it builds `waitingFor`.
  */
 import { EXIT_PLAN_MODE_TOOL, WAITING_TEXT_MAX } from '@rarog/shared';
-import type { PermissionRequest } from '@rarog/shared';
+import type { PermissionRequest, PermissionSubject, WaitingFor } from '@rarog/shared';
 // Ta sama etykieta, którą dostaje wiersz tool-calla w transkrypcie — patrz `decisionText`.
 import { summarizeToolInput } from '../drivers/tool-summary.ts';
+import type { PendingInteractions } from '../permissions.ts';
+import type { Session } from './session.ts';
+import { DECISION_STATES } from './state-sentences.ts';
 
 /**
  * Treść decyzji do JEDNEJ linii karty listy: pierwsza linia, przycięta do `WAITING_TEXT_MAX`.
@@ -67,4 +70,55 @@ export function decisionText(permission: PermissionRequest): string {
   const summary = summarizeToolInput(permission.toolName, parsed);
   // Bez trafionego klucza `summarizeToolInput` oddaje NAZWĘ narzędzia — a ta stoi już obok.
   return summary === permission.toolName ? '' : summary;
+}
+
+/**
+ * Skrót stojącej decyzji dla LISTY — fakty, nie gotowy napis.
+ *
+ * Liczony z `#pending` przy każdym `#summaryOf` i nigdzie nie zapamiętywany: wpis znika
+ * razem z kartą (`permission-cleared`, `#expirePending`, odpowiedź), więc nie ma kodu,
+ * który musiałby to pole kasować — a takiego kodu nikt nie wywoła w ścieżce, o której
+ * zapomniał. Pierwsza karta w kolejce, bo SDK potrafi zgłosić kilka naraz, a linia karty
+ * ma jeden wiersz; kolejne widać po wejściu w sesję.
+ *
+ * Dialog z ekranu (`herdrDialog`) świadomie NIE ma tu wpisu: jego rodzaj jedzie kanałem
+ * globalnym własnym polem, więc drugi opis tej samej rzeczy byłby dwoma źródłami
+ * prawdy o jednym dialogu.
+ */
+export function waitingFor(
+  session: Session, pending: Pick<PendingInteractions, 'permissionsFor' | 'questionsFor'>,
+  consentRequests: (session: Session) => PermissionRequest[],
+): WaitingFor | undefined {
+  if (!DECISION_STATES.includes(session.state)) return undefined;
+  // Karta kanału zgód liczy się jako „czeka na człowieka” wyłącznie w stanie `pending`.
+  const permission = pending.permissionsFor(session.id)[0]
+    ?? consentRequests(session).find((request) => request.state === 'pending');
+  if (permission !== undefined) {
+    const text = waitingText(decisionText(permission));
+    return {
+      kind: 'permission',
+      tool: permission.toolName,
+      ...(text === '' ? {} : { text }),
+      // Lista mówi „plan" z tego pola, nie z nazwy `ExitPlanMode`.
+      subject: permission.subject ?? permissionSubject(permission.toolName),
+    };
+  }
+  const question = pending.questionsFor(session.id)[0];
+  if (question === undefined) return undefined;
+  const text = waitingText(question.questions[0]?.question ?? '');
+  return {
+    kind: 'question',
+    ...(text === '' ? {} : { text }),
+    // „1" nie jest informacją: numeracja na karcie ma sens dopiero od dwóch pytań.
+    ...(question.questions.length > 1 ? { count: question.questions.length } : {}),
+  };
+}
+
+/**
+ * Przedmiot zgody: wyjście z trybu planu albo zwykłe narzędzie. Jedyne miejsce, w którym
+ * nazwa `ExitPlanMode` staje się faktem dla klienta — telefon buduje kartę planu z pola
+ * `subject`, a nazwy narzędzia CLI nie zna.
+ */
+export function permissionSubject(toolName: string): PermissionSubject {
+  return toolName === EXIT_PLAN_MODE_TOOL ? 'plan' : 'tool';
 }

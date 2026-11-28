@@ -27,7 +27,7 @@
  * to `/hooks` wpisane w cudzy panel. `send()` jest z kontraktu `void`, więc błędy z gniazda
  * raportujemy strumieniem, nigdy wyjątkiem.
  */
-import type { ContextLimitState, FileAttachment, HerdrMode } from '@rarog/shared';
+import type { ContextLimitState, DialogKeyBody, DialogLiveKey, FileAttachment, HerdrMode } from '@rarog/shared';
 import type { MessageSource, ServerSystem } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
 import type { OwnText } from '@rarog/shared/sentences';
@@ -36,8 +36,8 @@ import {
   HERDR_PENDING_RETRY_MS, HERDR_SCREEN_CACHE_MS, HERDR_STALL_SETTLE_MS, HERDR_TURN_WATCHDOG_MS,
 } from '../config.ts';
 import type {
-  BlockedLeftoverClear, CliProcessStart, DecisionOutcome, DriverEvent, HeldLeftover, HeldLeftoverItem, InternalBlock,
-  QueueTakeBackResult, RestartProbe, SendCommand, SendOptions, SessionDriver,
+  BlockedLeftoverClear, CliProcessStart, DecisionOutcome, DialogKeyOutcome, DriverEvent, HeldLeftover, HeldLeftoverItem,
+  InternalBlock, QueueTakeBackResult, RestartProbe, SendCommand, SendOptions, SessionDriver,
 } from './types.ts';
 import { APPLIED, STALE, refused } from './types.ts';
 import { AsyncEventQueue, systemScheduler } from './runtime.ts';
@@ -84,6 +84,7 @@ import { PromptQueue, promptEntry } from './herdr/prompt-queue.ts';
 import type { PromptQueueDeps, PromptQueuePort, SendTicket } from './herdr/prompt-queue.ts';
 import { QueueTakeBack } from './herdr/queue-take-back.ts';
 import type { QueueTakeBackDeps, QueueTakeBackPort } from './herdr/queue-take-back.ts';
+import { PauseGate } from './herdr/pause-gate.ts';
 import { ReturnedPrompt, type ReturnedPromptDeps } from './herdr/returned-prompt.ts';
 import { StartDialogGate, clientNotingScreens } from './herdr/start-dialog-gate.ts';
 import { TurnGuard } from './herdr/turn-guard.ts';
@@ -101,7 +102,10 @@ import type { ConsentObserveRequest } from './herdr/consent-channel.ts';
 import { Layer2Cards, isLayer2Id, layer2HoldsKeys } from './herdr/layer2-card.ts';
 import type { Layer2CardPort } from './herdr/layer2-card.ts';
 import { Layer2Step } from './herdr/layer2-step.ts';
+import { LiveDialogCards } from './herdr/live-dialog.ts';
 import type { Layer2Key, Layer2StepEntry, Layer2StepPort } from './herdr/layer2-step.ts';
+import { LiveStep } from './herdr/live-step.ts';
+import type { LiveSendResult, LiveStepEntry, LiveStepPort } from './herdr/live-step.ts';
 import {
   approveContext, auditRefusal, layer2KeyRefusal, refuseDecision, refuseNote, refuseSend, reportStaleDecision,
 } from './herdr/refusals.ts';
@@ -125,13 +129,12 @@ import type {
   HookAnswerTarget, PendingHookTool, RefusalDumper,
 } from '../herdr/dialogs/index.ts';
 import type { JsonlMeta, PendingTool } from '../herdr/jsonl-pending.ts';
-import type {
-  AnswerShape, AuditCaseShape, AuditOnlyRefuseReason, HerdrRefuseReason,
-} from '../herdr/audit.ts';
-import { shadowAuditFields } from '../herdr/audit.ts';
+import type { AnswerShape, HerdrRefuseReason } from '../herdr/audit.ts';
+import { pickLiveFields, shadowAuditFields } from '../herdr/audit.ts';
 import { diagnosisFields, originFields } from './herdr/audit-fields.ts';
+import type { AuditDetails, HerdrAuditEntry, HerdrAuditLog } from './herdr/audit-fields.ts';
 import {
-  ASK_USER_QUESTION_TOOL, SANDBOX_NETWORK_TOOL, SESSION_PAUSED_DIALOG, canonicalLabel, exitDialogTasks,
+  ASK_USER_QUESTION_TOOL, SANDBOX_NETWORK_TOOL, canonicalLabel, exitDialogTasks,
   matchKnownDialog, parseOptions, resolveOptions, sameDialogIdentity, sessionPausedDialog, standingConsentDialog,
 } from '../herdr/dialogs/index.ts';
 import { SHADOW_DEADLINE_MS, registryEvidenceFromSignal, shadowCardEligible } from '../herdr/dialogs/index.ts';
@@ -183,77 +186,8 @@ export {
 // Zależności wstrzykiwane (styk z modułami S-herdr)
 // ---------------------------------------------------------------------------
 
-/**
- * Jeden wpis dziennika wysyłek. Pełny tekst skraca `herdr/audit.ts` (sha256 + 200 znaków).
- *
- * Pola KSZTAŁTU przypadku (`AuditCaseShape`: `reqId`, `source`, identyfikatory wywołania, podpowód,
- * liczba opcji, nagłówek, wiersze panelu) niosą wpisy `approve`, `degrade` i `refuse`.
- */
-export interface HerdrAuditEntry extends AuditCaseShape {
-  at: string;
-  sessionId?: string;
-  key: string;
-  paneId: string;
-  cwd: string;
-  /**
-   * `model_change` jest osobną metodą, a nie `prompt` z flagą: po kradzieży telefonu
-   * pytanie „czy ktoś przestawił model konta" ma mieć własny grep, a nie tonąć wśród zdań
-   * użytkownika. Wpisy są dwa — wysłana komenda i zatwierdzająca ją cyfra.
-   *
-   * `answer-hook` to odpowiedź oddana KANAŁEM HOOKA, a nie cyfrą: żaden klawisz
-   * nie poszedł, ale sesja dostała treść — bez własnej metody ta droga byłaby w dzienniku
-   * niewidoczna.
-   *
-   * `refuse` jest odwrotnością reszty: to jedyna metoda, przy której do panelu NIE
-   * poszedł ani jeden bajt. Wpisy odmów są całą odpowiedzią na pytanie „czy ścieżka cyfrowa
-   * realnie zawodzi" — bez nich dziennik ma same wysyłki i zero danych o porażkach.
-   *
-   * `block-card` to karta zbudowana z samego ekranu („karta bloku wystawiona”): odcisk, kształt ekranu i werdykt
-   * polityki, bez treści (`blockCardRecord` w `herdr/dialogs/cards/build.ts`).
-   */
-  method: 'prompt' | 'send_keys' | 'approve' | 'model_change' | 'answer-hook' | 'refuse' | 'degrade' | 'block-card'
-  | 'layer2-episode' | 'layer2-verify';
-  mode: HerdrMode;
-  keys?: readonly string[];
-  text?: string;
-  /** Dla `refuse`/`degrade`: powód z zamkniętej listy — wpisy mają się sumować, nie opisywać. */
-  reason?: HerdrRefuseReason | AuditOnlyRefuseReason;
-  /** Dla `refuse` z `command-not-allowed`: sam pierwszy token odrzuconego tekstu. */
-  command?: string;
-  /** Dla `refuse` z odpowiedzi na pytanie: kształt odpowiedzi bez treści. */
-  shape?: AnswerShape;
-  /**
-   * Co dokładnie zatwierdziła wysłana cyfra („Starting sessions from the phone: three powers” w `docs/security-model.md`).
-   *
-   * Dziennik ma odpowiadać na pytanie „co zatwierdzono", a nie „jaką cyfrę wysłano": `['1']`
-   * bez kontekstu nie mówi nic, a `Bash` + `Yes` mówi wszystko. Pola są opcjonalne, bo niosą
-   * je wyłącznie wpisy decyzji.
-   */
-  toolName?: string;
-  optionLabel?: string;
-  /**
-   * Dla `approve`, `degrade` i `refuse` z kartą: klasa dialogu z rejestru sesji CLI, gdy w chwili wpisu
-   * mówił `waiting` — suma odmów (`summarizeDegradeShapes` w `herdr/audit.ts`) ma z czego powiedzieć,
-   * JAKICH dialogów Rarog nie czyta, a wpis decyzji — przy jakiej klasie poszła cyfra.
-   */
-  cliDialog?: CliDialogClass;
-  /** Dla `answer-hook`: ile notatek pojechało w `annotations` — liczba, bez treści. */
-  notes?: number;
-  /** For `prompt`: who sent the message (`MessageBody.source`); absent = a message as any other. */
-  sender?: MessageSource;
-}
-
-/** Append-only dziennik wszystkiego, co Rarog WYSŁAŁ do cudzego panelu. */
-export interface HerdrAuditLog {
-  log(entry: HerdrAuditEntry): void;
-}
-
-/** Część wpisu dziennika, którą zna miejsce wysyłki (reszta jest stała dla drivera). */
-type AuditDetails = Pick<
-  HerdrAuditEntry,
-  'method' | 'keys' | 'text' | 'toolName' | 'optionLabel' | 'reason' | 'shape' | 'cliDialog'
-  | 'notes' | 'command' | 'sender'
-> & AuditCaseShape;
+/** The audit entry types live in `drivers/herdr/audit-fields.ts`. */
+export type { HerdrAuditEntry, HerdrAuditLog } from './herdr/audit-fields.ts';
 
 /**
  * Czego dotyczy nieudana mutacja — rozróżnienie potrzebne WYŁĄCZNIE zdaniom o błędzie.
@@ -380,6 +314,8 @@ export interface HerdrDriverDeps extends Pick<PromptQueueDeps, 'promptStore'>, P
    * `block-card` dostaje `layer2` i `layer2Why`. Nieobecne albo `false` = driver bez warstwy 2.
    */
   dialogLayer2?: boolean;
+  /** `RAROG_DIALOG_LIVE` (`config.dialogLive`): level of the live dialog card, `drivers/herdr/live-dialog.ts`. */
+  dialogLive?: 0 | 1 | 2;
   /**
    * Odstęp odczytu plików obok transkryptu: rozkładów workflow i plików subagentów (testy
    * skracają do milisekund). Domyślnie `TASKS_POLL_MS`.
@@ -776,12 +712,6 @@ export class HerdrDriver implements SessionDriver {
   #screenText: string | null = null;
   /** Kiedy powstał {@link #screenText} — cache dialogu ma TERMIN WAŻNOŚCI. */
   #screenAt = 0;
-  /**
-   * Numer blokady, w której ostatni odczyt ekranu pokazał pauzę „Session paused” (`#pauseBlocksEscape`);
-   * `null` = żaden. Przeżywa odmowę Esc, zgaszoną kartę i odczyt bez dialogu (przemalowanie); zdejmuje go
-   * dopiero odczyt z INNYM czytelnym dialogiem, a koniec blokady albo nowa blokada go unieważniają.
-   */
-  #pauseSeq: number | null = null;
   /** Zegar ponownej oceny stojącego dialogu; `null` = panel nie jest zablokowany. */
   #blockedTimer: TimerHandle | null = null;
   /**
@@ -817,12 +747,18 @@ export class HerdrDriver implements SessionDriver {
   readonly #refusals: RefusalPort;
   /** No key or text to a start dialog herdr reads as ready: `drivers/herdr/start-dialog-gate.ts`. */
   readonly #startGate: StartDialogGate;
+  /** No Esc on the "Session paused" dialog: `drivers/herdr/pause-gate.ts`. */
+  readonly #pauseGate: PauseGate;
   /** The wait behind a command dialog the driver confirmed: `drivers/herdr/command-dialog-settle.ts`. */
   readonly #commandSettle: CommandDialogSettle;
   /** The layer 2 card with buttons (`docs/dialog-card.md`): `drivers/herdr/layer2-card.ts`. */
   readonly #layer2Cards: Layer2Cards;
   /** The key from a layer 2 card, after its proof: `drivers/herdr/layer2-step.ts`. */
   readonly #layer2Step: Layer2Step;
+  /** The live dialog card (`docs/dialogs.md`, "Live dialog card"): `drivers/herdr/live-dialog.ts`. */
+  readonly #live: LiveDialogCards;
+  /** A key of the live dialog card, after its checks: `drivers/herdr/live-step.ts`. */
+  readonly #liveStep: LiveStep;
   /** Zwalnianie sierot trybu cienia w toku — następny odczyt rejestru nie zaczyna drugiego. */
   #shadowReleasing = false;
   /** The consent channel as the driver sees it: `drivers/herdr/consent-channel.ts`. */
@@ -891,6 +827,10 @@ export class HerdrDriver implements SessionDriver {
       startPhase: deps.startPhase ?? (() => null),
       readScreen: () => this.#readDialog(true), system: (text) => { this.#system(text); },
     });
+    this.#pauseGate = new PauseGate({
+      activeTerminalDialog: () => this.#activeReq?.terminalDialog, blockedSeq: () => this.#blockedSeq,
+      blockedNow: () => this.#blockedNow(), readFresh: () => this.#readDialog(true),
+    });
     this.#commandSettle = new CommandDialogSettle({ pollMs: deps.modelConfirmPollMs ?? MODEL_CONFIRM_POLL_MS }, {
       disposed: () => this.#disposed,
       readScreen: () => this.#deps.client.readScreen(this.#paneId, 'detection').then((s) => {
@@ -946,6 +886,22 @@ export class HerdrDriver implements SessionDriver {
       screenText: () => this.#screenText, standing: () => this.#noHook.standing(),
       keyHookWaits: () => this.#promptQueue.keyHookWaits(), pendingCallId: () => this.#pending?.id ?? null,
     });
+    this.#live = new LiveDialogCards({
+      level: deps.dialogLive ?? 0, inScope: this.#inScope, scheduler: this.#scheduler, pollMs: this.#blockedPollMs,
+      graceMs: this.#debounceMs * 2, cliReserve: this.#cliReserve, startDialog: () => this.#startGate.standing(),
+      channelCard: (onError) => this.#consentChannel.consentCardStands(onError),
+      consentFacts: (toolUse, episode) => this.#screenFallback.liveFacts(toolUse, episode), engine: this.#engine,
+    }, {
+      disposed: () => this.#disposed, blocked: () => this.#blockedNow(), consentDialog: () => this.#consentDialog,
+      blockedAt: () => this.#blockedAt, activeReq: () => this.#activeReq, engineSession: () => this.#agentSessionId,
+      shielded: () => this.#answerShieldUp() || this.#decidedShield() !== null, readDialog: () => this.#readDialog(false),
+      emit: (live) => { this.#emit({ type: 'dialog-live', ...(live === null ? {} : { live }) }); },
+      audit: (fields) => { this.#audit({ method: 'live-card', ...fields }); }, evaluate: () => this.#evaluate(),
+    });
+    this.#liveStep = new LiveStep({
+      cards: this.#live, screenFallback: this.#screenFallback, settleMs: deps.escSettleMs ?? ESC_SETTLE_MS,
+      registryRead: deps.consentRegistryRead, engine: this.#engine,
+    }, this.#liveStepPort());
     this.#promptQueue.restore(this.#engine === 'claude', () => ++this.#turnGuard.sendGeneration);
     if (this.#follower !== null) void this.#pumpFollower(this.#follower);
     this.#lastFollowAt = this.#scheduler.now();
@@ -1408,6 +1364,31 @@ export class HerdrDriver implements SessionDriver {
     return true;
   }
 
+  #liveStepPort(): LiveStepPort {
+    return {
+      ...this.#layer2StepPort(), audit: (entry) => { this.#audit(entry); },
+      sendLiveKey: (key, entry) => this.#liveSendKey(key, entry),
+      noteRegistry: (signal) => { this.noteCliWaiting(signal); },
+    };
+  }
+
+  /**
+   * One key of the live dialog card: past the start gate and the pause gate (the live card shows the dialog as the
+   * terminal does), so not through `#send`. The attempt goes to the audit; a failure tells the transcript as any send.
+   */
+  async #liveSendKey(key: DialogLiveKey, entry: LiveStepEntry): Promise<LiveSendResult> {
+    const { client } = this.#deps;
+    try {
+      await (key === 'escape' ? client.sendKeys(this.#paneId, [key]) : client.sendDialogKey(this.#paneId, key));
+      this.#audit(entry);
+      return 'sent';
+    } catch (err) {
+      this.#audit(entry);
+      this.#reportSendError(err);
+      return herdrCode(err) === 'herdr-read-only' ? 'off' : 'failed';
+    }
+  }
+
   /** Port of the two fallbacks: each module types only its own part, at most 14 members. */
   #reservePort(): FormReservePort & CliReservePort {
     return {
@@ -1670,12 +1651,17 @@ export class HerdrDriver implements SessionDriver {
     return true;
   }
 
+  /** A key of the live dialog card (`drivers/herdr/live-step.ts`); no card outside the work area or off Claude Code. */
+  dialogKey(body: DialogKeyBody): Promise<DialogKeyOutcome> {
+    return this.#liveStep.key(body);
+  }
+
   /**
    * Decyzja o czekającym narzędziu.
    *
    * `deny` nie potrzebuje ani cyfr, ani zgodnego `reqId`: `escape` na dialogu zgody to odmowa, a odmowa nie daje
    * narzędziu żadnego prawa. Esc nie wszędzie jest jednak tylko odmową: na dialogu zaufania katalogu zamyka
-   * `claude` (pomiar na CLI 2.1.299), a na pauzie „Session paused” (`#pauseBlocksEscape`) nie nazywa
+   * `claude` (pomiar na CLI 2.1.299), a na pauzie „Session paused” (`pause-gate.ts`) nie nazywa
    * go żadna stopka, więc przy blokadzie pauzy decyduje świeży ekran. `allow` przechodzi tylko
    * wtedy, gdy karta pochodzi z udanego cross-checku ekran ↔ jsonl i ma DOKŁADNIE jedną opcję
    * „tak, ten jeden raz" — inaczej jest no-opem z wyjaśnieniem w transkrypcie.
@@ -1692,13 +1678,16 @@ export class HerdrDriver implements SessionDriver {
     this.#assertInScope();
     if (this.#disposed) return Promise.resolve(STALE);
     if (decision === 'deny') {
-      // Bound to the card standing now, before the queue: a layer 2 card takes it only through its step.
+      // Bound to the card standing now, before the queue: a layer 2 card takes it only through its step, and a live
+      // card's occurrence takes one key, from either path (a live key in flight refuses the deny).
       const bound = this.#layer2Step.bindEscape(this.#activeReq);
+      const liveBound = this.#liveStep.bindDeny();
+      if (liveBound === null) return Promise.resolve(refused('in-flight'));
       const step = this.#enqueue(async () => {
         // Tryb cienia: plik cienia PRZED klawiszem, reszta kroku bez zmian (bez kanału `shadow` = `null`).
         const shadow = this.#shadowChannel() === undefined ? null : await this.#shadowStep('deny', this.#activeReq);
         // Jedyny wyjątek od „deny zawsze”: pauza „Session paused” — świeży ekran tuż przed klawiszem.
-        const pause = await this.#pauseBlocksEscape();
+        const pause = await this.#pauseGate.pauseBlocksEscape();
         if (pause.blocks) {
           this.#shadowKeySent(shadow, false);
           if (this.#disposed) return STALE;
@@ -1720,8 +1709,9 @@ export class HerdrDriver implements SessionDriver {
           this.#shadowKeySent(shadow, false);
           return STALE;
         }
-        // The layer 2 occurrence bound above, or a layer 2 card issued since: never today's Esc below.
-        const layer2 = this.#layer2Step.escapeBound(bound);
+        // The layer 2 occurrence bound above, or a layer 2 card issued since: never today's Esc below. The live
+        // occurrence is used right before the Esc, with no `await` up to it.
+        const layer2 = this.#layer2Step.escapeBound(bound) ?? this.#liveStep.denyKey(liveBound, pause.text);
         if (layer2 !== null) {
           this.#shadowKeySent(shadow, false);
           return layer2;
@@ -1775,7 +1765,7 @@ export class HerdrDriver implements SessionDriver {
       });
       // `undefined` = krok wypadł z kolejki (driver zdążył pójść do `dispose`) — nie ma już
       // czego odrzucać ani czego zdejmować, więc to jest `stale`, nie odmowa.
-      return step.then((outcome) => outcome ?? STALE);
+      return step.then((outcome) => this.#liveStep.release(liveBound, outcome ?? STALE));
     }
 
     if (this.#startGate.holds()) return Promise.resolve(this.#startDialogRefused('start dialog: approve'));
@@ -1786,7 +1776,7 @@ export class HerdrDriver implements SessionDriver {
      * to any `screen: true` card would land a hold started on a full consent card in the fallback card without
      * options that replaced it, ending in "which option, unknown" instead of the truth.
      *
-     * Jedyny dozwolony rozjazd: adresowanie SESJĄ (`reqId` = id sesji, `#decideHerdrDialog`)
+     * Jedyny dozwolony rozjazd: adresowanie SESJĄ (`reqId` = id sesji, `decideHerdrDialog`)
      * dla dialogu z zamkniętej listy sygnatur — taka karta nie ma wpisu w pending managera,
      * więc nie ma własnego `reqId`, a `allow` filtruje już manager (`herdrDialog` musi stać).
      * Każdy inny rozjazd to tapnięcie w kartę, której już nie ma — mówimy o tym GŁOŚNO,
@@ -3294,10 +3284,10 @@ export class HerdrDriver implements SessionDriver {
         && !this.#takeBack.holdsField());
       /*
        * "Session paused": Esc from the app keyboard with focus outside the card comes here, not through "Deny", and Esc
-       * on the pause stays a refusal (`#pauseBlocksEscape`): before any state change and after the field read above, so
+       * on the pause stays a refusal (`pause-gate.ts`): before any state change and after the field read above, so
        * no read follows the gate before the key. `refuseDecision` restores the card the manager took at the interrupt.
        */
-      const pause = await this.#pauseBlocksEscape();
+      const pause = await this.#pauseGate.pauseBlocksEscape();
       if (pause.blocks) {
         if (!this.#disposed) {
           refuseDecision(
@@ -3608,6 +3598,7 @@ export class HerdrDriver implements SessionDriver {
     this.#turnGuard.clearWatchdog();
     this.#consentChannel.dispose();
     this.#noHook.dispose();
+    this.#live.dispose();
     stopTasks(this.#tasks, this.#scheduler);
     if (this.#blockedTimer !== null) {
       this.#scheduler.clearTimeout(this.#blockedTimer);
@@ -3828,7 +3819,7 @@ export class HerdrDriver implements SessionDriver {
       if (this.#disposed) return null;
       this.#screenText = screen.text;
       this.#screenAt = this.#scheduler.now();
-      this.#notePause(screen.text);
+      this.#pauseGate.notePause(screen.text);
       this.#noteStartDialog(screen.text);
       return screen.text;
     } catch {
@@ -3836,47 +3827,6 @@ export class HerdrDriver implements SessionDriver {
       // chwilową awarię gniazda. Wołający dostaje `null` i sam decyduje, co z tym zrobić.
       return null;
     }
-  }
-
-  /**
-   * Czy `escape` trafiłby w pauzę „Session paused"?
-   *
-   * Esc zmierzono tylko na pauzie wywołanej atrapą API (CLI 2.1.322), bo prawdziwej pauzy nie wolno wywołać celowo
-   * (to mechanizm bezpieczeństwa modelu), a pauza nie ma stopki, która by go nazywała. Dlatego „Odrzuć" i przerwanie
-   * nie wysyłają na nią klawisza.
-   *
-   * Ekran czytamy ŚWIEŻO, tuż przed klawiszem (`#readDialog(true)` — ten sam ekran trafia do zrzutu odmowy),
-   * przy każdej blokadzie (`#blockedNow`): karta i ostatni odczyt nie dowodzą, że pauzy nie ma — dialog
-   * potrafi się podmienić w miejscu, zanim ocena przeczyta ekran. Bez blokady
-   * i bez podejrzenia Esc idzie jak dotąd, bez odczytu (przerwanie zwykłej tury). Podejrzenie pauzy to karta
-   * pauzy albo ślad pauzy z odczytu w tej blokadzie (`#pauseSeq`, przeżywa odmowę i zgaszoną kartę).
-   * Odmowa, gdy:
-   * - pauza stoi na świeżym ekranie (`sessionPausedDialog` — każdy wariant, także spoza listy);
-   * - przy podejrzeniu: odczyt się nie udał albo ekran nie pokazuje żadnego dialogu (przemalowanie) —
-   *   nie wiadomo, czy pauza zeszła.
-   * Inny czytelny dialog = pauza zeszła (ślad gaśnie w `#notePause`), Esc idzie jak dotąd.
-   *
-   * @returns `blocks` = odmowa; `text` = świeży ekran tej bramki (`null` bez odczytu albo po nieudanym), z którego
-   *          „Odrzuć” po klawiszu poznaje zamknięty dialog (`#clearHookAfterDecision`)
-   */
-  async #pauseBlocksEscape(): Promise<{ blocks: boolean; text: string | null }> {
-    const suspected = this.#activeReq?.terminalDialog === SESSION_PAUSED_DIALOG
-      || (this.#pauseSeq === this.#blockedSeq && this.#blockedNow());
-    if (!suspected && !this.#blockedNow()) return { blocks: false, text: null };
-    const text = await this.#readDialog(true);
-    if (text === null) return { blocks: suspected, text: null };
-    const fresh = parseOptions(text);
-    return { blocks: fresh === null ? suspected : sessionPausedDialog(fresh), text };
-  }
-
-  /**
-   * Ślad pauzy z KAŻDEGO odczytu ekranu dialogu (`#pauseSeq`): pauza zapisuje numer blokady, inny czytelny
-   * dialog go zdejmuje, ekran bez dialogu (przemalowanie, odczyt w pół klatki) zostawia go bez zmian.
-   */
-  #notePause(text: string): void {
-    const dialog = parseOptions(text);
-    if (dialog === null) return;
-    this.#pauseSeq = sessionPausedDialog(dialog) ? this.#blockedSeq : null;
   }
 
   /**
@@ -4120,12 +4070,13 @@ export class HerdrDriver implements SessionDriver {
         return;
       }
       case 'message': {
-        const { commandOutput, ...message } = event;
+        const { commandOutput, peer, ...message } = event;
         // Wpis `user` z pliku (prompt przy Macu, wstrzymane echo, notka harnessu): pole nie trzyma już
-        // zablokowanego promptu pewnie.
-        if (event.role === 'user') this.#turnGuard.blockedLeftover = null;
+        // zablokowanego promptu pewnie. A bubble from another session was typed into no field: it ends nothing there.
+        const typed = event.role === 'user' && peer !== true;
+        if (typed) this.#turnGuard.blockedLeftover = null;
         this.#returnedPrompt.noteFile([event]);
-        if (event.role === 'user' && (this.#promptQueue.heldLeftover !== null || this.#promptQueue.submitted !== null)) {
+        if (typed && (this.#promptQueue.heldLeftover !== null || this.#promptQueue.submitted !== null)) {
           const sent = squashWhitespace(
             event.blocks.map((block) => (block.type === 'text' ? block.text.text : '')).join(''),
           );
@@ -4136,7 +4087,8 @@ export class HerdrDriver implements SessionDriver {
         }
         // Wiadomość z kolejki wklejeń stoi w pliku bez Entera Raroga: wpis kolejki się kończy.
         if (event.echoToken !== undefined) this.#promptQueue.noteQueuedEcho(event.echoToken);
-        this.#emit(message);
+        // The mark of a message from another session reaches the manager as server-only `notFromOwner`.
+        this.#emit(peer === true ? { ...message, notFromOwner: true } : message);
         // Najpierw notka z wynikiem, potem stan: na telefonie wynik stoi, zanim sesja wróci do „czeka”.
         if (commandOutput !== undefined) this.#turnGuard.noteCommandOutput(commandOutput);
         return;
@@ -4244,6 +4196,7 @@ export class HerdrDriver implements SessionDriver {
       do {
         this.#evaluateAgain = false;
         await this.#evaluateOnce();
+        await this.#live.observe();
       } while (this.#evaluateAgain && !this.#disposed);
     } finally {
       this.#evaluating = false;
@@ -4547,6 +4500,7 @@ export class HerdrDriver implements SessionDriver {
       // Through the grace of a dialog without a hook trace the card waits too; the judgement orders the evaluation.
       if (this.#consentChannel.consentCardWait() || this.#screenFallback.waits(card)) {
         this.#undecided = null;
+        this.#live.cardHeld(card.active);
         return;
       }
     }
@@ -4557,6 +4511,7 @@ export class HerdrDriver implements SessionDriver {
       ? { active: card.active, cliDialog: 'cliDialog' in event ? event.cliDialog ?? null : null }
       : null;
     this.#noHook.cardShown(card, event);
+    this.#live.cardShown(card.active, event);
     this.#emit(event);
     this.#startGate.cardShown();
     this.#auditBlockCard(card.active);
@@ -4679,7 +4634,7 @@ export class HerdrDriver implements SessionDriver {
       // (`refusalDump`) bierze go stamtąd.
       this.#screenText = screen;
       this.#screenAt = this.#scheduler.now();
-      this.#notePause(screen);
+      this.#pauseGate.notePause(screen);
       text = screen;
     }
     if (this.#disposed || this.#consentDialog !== dialog) return;
@@ -4882,6 +4837,7 @@ export class HerdrDriver implements SessionDriver {
     if (entry.blockTitleSha !== undefined) record.blockTitleSha = entry.blockTitleSha;
     if (entry.layer2Key !== undefined) record.layer2Key = entry.layer2Key;
     if (entry.layer2Outcome !== undefined) record.layer2Outcome = entry.layer2Outcome;
+    Object.assign(record, pickLiveFields(entry));
     try {
       this.#deps.audit.log(record);
     } catch {
@@ -4951,6 +4907,7 @@ export class HerdrDriver implements SessionDriver {
     if (mapped.seen !== undefined) event.seen = mapped.seen;
     if (mapped.detail !== undefined) event.detail = mapped.detail;
     this.#emit(event);
+    this.#live.stateSent(mapped.state);
   }
 
   /** Notka `system` w transkrypcie; tekst Raroga, więc zdanie z rejestru (`say`). */

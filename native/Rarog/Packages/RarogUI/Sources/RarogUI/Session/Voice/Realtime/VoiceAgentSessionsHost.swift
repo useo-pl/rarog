@@ -109,9 +109,12 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
   var onPrompt: (@MainActor (VoiceAgentShownPrompt?) -> Void)?
   /// The send in flight. Nothing in the host cancels it: a cut and the end leave it to the outbox.
   var sendRun: Task<String, Never>?
-  /// The count of the user's kept utterances when the last sound over a playing answer came; `nil`: none came
-  /// (`VoiceAgentSessionsHost+PromptSend.swift`).
-  var soundAt: Int?
+  /// The consent to a spoken send of the shown prompt (`VoiceAgentSessionsHost+PromptSend.swift`): the show, the sounds
+  /// over a playing answer and the attempts.
+  var consent = RealtimePromptConsent()
+  /// Calls of `show_prompt` in this conversation, counted at the call's moment, when the conversation places the show's
+  /// mark: a send whose call came before a show sends nothing (`VoiceAgentSessionsHost+PromptSend.swift`).
+  var showCalls = 0
   /// The `conversation` token of each catalog session at the last catalog read, by the server's session id.
   private(set) var conversations: [String: String] = [:]
   private var sessionReads = 0
@@ -144,6 +147,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     discussion = VoiceAgentDiscussion()
     check = VoiceAgentCheck()
     prompts = VoiceAgentPromptLock()
+    consent = RealtimePromptConsent()
     conversations = [:]
     guard backend.state.auth == .loggedIn else { return .loggedOut }
     guard backend.state.companionSessionsOffered(sonioxAllowed: sonioxAllowed) else { return .off }
@@ -178,6 +182,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     check = VoiceAgentCheck()
     checkRun?.cancel()
     prompts.end()
+    consent = RealtimePromptConsent()
   }
 
   func content() -> RealtimeConversation.Content {
@@ -222,16 +227,22 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
         RealtimeToolSpec(
           name: VoiceAgentSessionsTool.showPrompt.rawValue, schema: Self.schema(.showPrompt), tally: nil,
           action: { [weak self] arguments in
+            // The one effect at the call's moment: the call counts as a show when the conversation places its mark
+            // (`marksShow`), before a window of speech over the answer can hold it, so a send in flight sees it.
+            self?.showCalls += 1
             let handle = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.handleField)
             let text = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.textField)
-            return .workAndRead(checking: false) { turn in
-              await self?.showPrompt(handle: handle, text: text, at: turn) ?? .output(Refusal.unreachable.output)
+            return .workAtTurn(checking: false) { turn in
+              await self?.showPrompt(handle: handle, text: text, at: turn) ?? Refusal.unreachable.output
             }
-          }),
+          }, marksShow: true),
         RealtimeToolSpec(
           name: VoiceAgentSessionsTool.sendPrompt.rawValue, schema: Self.schema(.sendPrompt), tally: .send,
           action: { [weak self] _ in
-            .workAtTurn(checking: false) { turn in await self?.sendPrompt(at: turn) ?? Refusal.unreachable.output }
+            let shows = self?.showCalls ?? 0
+            return .workAtTurn(checking: false) { turn in
+              await self?.sendPrompt(at: turn, shows: shows) ?? Refusal.unreachable.output
+            }
           }),
       ])
   }

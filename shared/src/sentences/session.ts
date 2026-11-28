@@ -29,6 +29,12 @@ export const SESSION_SENTENCES = {
     en: { one: 'The answer is too long. Keep it within {max} character.', other: 'The answer is too long. Keep it within {max} characters.' },
     args: ['max:plural'],
   },
+  'session.agy-close': {
+    en: "Close the Antigravity CLI pane in herdr. Rarog shows its state but doesn't manage it.",
+  },
+  'session.agy-git': {
+    en: 'Rarog only observes the Antigravity CLI pane. Manage git in this project from the terminal or from herdr.',
+  },
   'session.bypass-outside-yolo-roots': {
     en: 'bypassPermissions mode is allowed only in directories under RAROG_YOLO_ROOTS.',
   },
@@ -47,6 +53,24 @@ export const SESSION_SENTENCES = {
   },
   'session.conversation-changed': {
     en: 'The session moved to another conversation after the voice agent read it. Nothing was sent.',
+  },
+  // Refusals of a Launch with the coordinator switch and of a coordinator resume (`sessions/coordinator-start.ts`).
+  'session.coordinator-live': {
+    en: 'This project already has a coordinator. Switch to it, or close it before starting a new one.',
+  },
+  'session.coordinator-starting': {
+    en: 'A coordinator of this project is starting. Wait until it is ready, then try again.',
+  },
+  'session.coordinator-not-project': {
+    en: "A coordinator starts in the top folder of a project's main git checkout, and {cwd} isn't one.",
+    args: ['cwd:text'],
+  },
+  'session.coordinator-plugin-missing': {
+    en: "Rarog couldn't prepare the coordinator plugin ({reason}), so no coordinator started. The server log has the details.",
+    args: ['reason:text'],
+  },
+  'session.coordinator-plugin-path': {
+    en: "The coordinator plugin's folder in the server's data directory has a space or a shell character in its path, so Claude Code can't load it. No coordinator started.",
   },
   'session.cwd-denied': { en: "The directory {cwd} isn't allowed. {reason}", args: ['cwd:text', 'reason:code'] },
   'session.cwd-denied.outside-roots': {

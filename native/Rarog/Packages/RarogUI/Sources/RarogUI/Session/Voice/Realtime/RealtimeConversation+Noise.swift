@@ -7,33 +7,33 @@ import Foundation
 // Rules:
 // - OpenAI filters the microphone before its VAD (`noise_reduction` `far_field`, `RealtimeInstructions.session`), and
 //   its VAD does not cancel responses (`interrupt_response: false`): the app decides the cut.
-// - `speech_started` while an answer plays or waits to play (a Soniox item or a tool's reading not over, or audio in
-//   the queue): the playback volume drops to ``RealtimeBargeIn/duckedVolume`` and the window
-//   ``RealtimeBargeIn/window`` starts.
+// - `speech_started` while an answer plays or waits to play (a Soniox item not over, or audio in the queue): the
+//   playback pauses (`RealtimeAudio.pausePlayback`: the queue and the position stay, audio that comes meanwhile
+//   waits), the phase is `listening`, and the window ``RealtimeBargeIn/window`` starts.
 //   - `speech_stopped` within the window: the length of the speech by the VAD's own times decides
 //     (``RealtimeBargeIn/speechLength(startMs:endMs:)``). At least ``RealtimeBargeIn/minimumSpeech``: the barge-in
 //     now, as at the end of the window, and the utterance gets its answer.
-//   - Shorter, or an event without its time: noise. The volume comes back, the answer goes on, the utterance orders no
-//     answer and its committed item is deleted (the same path as the utterance a mute cut, `droppingUtterance`);
-//     `voice-agent: noise ignored` in `client.log`.
-//   - The window ends with no `speech_stopped`: the barge-in (`bargeIn()`), with what played up to now as heard (the
-//     ducked part too), then the volume back.
-// - The host hears each window open, with the count of kept utterances at that moment
-//   (`Handlers.soundOverAnswer`): noise is dropped for the model, but a host whose tool needs the user's word may
-//   refuse to act on a word that a sound followed.
+//   - Shorter, or an event without its time: noise. The playback resumes from the pause, nothing is cut, the
+//     utterance orders no answer and its committed item is deleted (the same path as the utterance a mute cut,
+//     `droppingUtterance`); `voice-agent: noise ignored` in `client.log`.
+//   - The window ends with no `speech_stopped`: the barge-in (`bargeIn()`), with what played up to the pause as heard,
+//     then the pause ends, so the next answer plays.
+// - Each window open is a sound after the user's last word, at the count of kept utterances at that moment: noise is
+//   dropped for the model, but a short no can count as noise. The consent of the session screen's prompt send hears
+//   it (`RealtimePromptConsent.sound(atUtterances:)`), and so does the host (`Handlers.soundOverAnswer`), whose own
+//   tool may wait for the user's word.
 // - Tool calls wait for the verdict: a call that comes within the window, and the work of a call that has not started
 //   yet (registered before its task, `run`), are held (all three tools, one rule; `ask_session` only reads, and loses
-//   at most the window). Noise runs them in order, as if no sound had come. The barge-in drops them with the
+//   at most the window). Noise runs them in order, but the sound still counts for the consent: a held `send_prompt`
+//   on the session screen refuses with `sound` and sends nothing. The barge-in drops them with the
 //   responses it cuts: no result, nothing ordered. The end and the mute drop them too; after the mute their response
 //   goes on, so its other results still go.
-// - The end of a tool's reading waits for the verdict too (`RealtimeConversation+Reading.swift`): noise and the mute
-//   end it then, the barge-in cuts it, the end of the conversation drops it.
 // - After noise, tool results and their `response.create` wait until the noise's `committed` deleted its item, so the
 //   model never answers the noise. The wait is bounded by events, not a timer: the server sends that `committed`
 //   before any later `speech_started`, so the next counted speech ends the wait too; the mute ends it at once (a
 //   `committed` still on its way then deletes its item after the results); the end of the conversation drops it.
 // - `speech_started` while nothing plays: the barge-in at once, as before the window existed.
-// - The end of the conversation and the mute close the window: no cut, nothing ordered, the volume back.
+// - The end of the conversation and the mute close the window: no cut, nothing ordered, the pause ends.
 
 enum RealtimeBargeIn {
   /// Speech over an answer shorter than this is noise. 0.4 s: a cough, a click or a door is shorter; a word meant to
@@ -43,8 +43,6 @@ enum RealtimeBargeIn {
   /// (`RealtimeInstructions.silenceMs`), so a sound of ``minimumSpeech`` ends at the app that much later; a window of
   /// ``minimumSpeech`` alone would never see the end of a short sound.
   static let window: TimeInterval = minimumSpeech + Double(RealtimeInstructions.silenceMs) / 1000
-  /// Playback volume during the window: the user hears the answer go quiet, so they know they were heard.
-  static let duckedVolume: Float = 0.25
 
   /// The length of the speech by the VAD's times on the input audio axis: `audio_end_ms` of `speech_stopped` minus
   /// `audio_start_ms` of `speech_started`. OpenAI's reference for these events says the start includes
@@ -61,6 +59,8 @@ extension RealtimeConversation {
   /// Speech over an answer that plays, until the verdict: noise or the cut.
   struct BargeInWindow {
     let timer: VoiceTimer
+    /// The conversation's generation when the window opened; the end of the conversation moves it on.
+    let generation: Int
     /// `audio_start_ms` of the `speech_started` that opened the window; `nil` when it carried none.
     let speechStartMs: Int?
     /// Tool calls that wait for the verdict, in the order they came.
@@ -71,7 +71,7 @@ extension RealtimeConversation {
   /// call that has not started yet (`run`).
   enum HeldTool {
     case call(response: String, callId: String, action: RealtimeToolAction?)
-    case work(response: String, callId: String, work: @MainActor () async -> RealtimeToolResult)
+    case work(response: String, callId: String, work: @MainActor () async -> String)
 
     var response: String {
       switch self {
@@ -89,22 +89,24 @@ extension RealtimeConversation {
   /// `speech_started`: the barge-in at once while nothing plays; over an answer that plays, the window first.
   func speechOverAnswer(startMs: Int?) {
     guard bargeInWindow == nil else { return }
-    guard !tts.items.isEmpty || !readings.active.isEmpty || playbackPending else {
+    guard !tts.items.isEmpty || playbackPending else {
       bargeIn()
       return
     }
-    dependencies.audio.playbackVolume = RealtimeBargeIn.duckedVolume
+    dependencies.audio.pausePlayback()
     let generation = generation
     let timer = dependencies.scheduler.schedule(after: RealtimeBargeIn.window) { [weak self] in
       guard let self, self.current(generation) else { return }
       self.cutOverAnswer()
     }
-    var window = BargeInWindow(timer: timer, speechStartMs: startMs)
+    var window = BargeInWindow(timer: timer, generation: generation, speechStartMs: startMs)
     // Work whose task has not started yet waits for the verdict too; work already running goes on.
     window.held = unstartedWork.filter { accepts(generation: $0.generation, token: $0.token, response: $0.response) }
       .map { .work(response: $0.response, callId: $0.callId, work: $0.work) }
     unstartedWork = []
     bargeInWindow = window
+    updatePhase()
+    consent.sound(atUtterances: utterances)
     handlers.soundOverAnswer(utterances)
   }
 
@@ -123,7 +125,6 @@ extension RealtimeConversation {
     resultsAfterNoise = resultsAfterNoise ?? []
     handlers.diagnostic(.noiseIgnored)
     runHeld(held)
-    completeWaitingReadings()
     return true
   }
 
@@ -136,24 +137,26 @@ extension RealtimeConversation {
     updatePhase()
   }
 
-  /// The window ends in the barge-in, then the volume comes back. The held calls go with it: the barge-in drops
-  /// every call and result in flight.
+  /// The window ends in the barge-in, cut while still paused so the heard text ends at the pause point, then the
+  /// pause ends: with the queue already drained the cut clears nothing, and the next answer must not wait paused. The
+  /// held calls go with it: the barge-in drops every call and result in flight.
   func cutOverAnswer() {
     guard let window = bargeInWindow else { return }
     window.timer.cancel()
     bargeInWindow = nil
     bargeIn()
-    dependencies.audio.playbackVolume = 1
+    dependencies.audio.resumePlayback()
   }
 
-  /// The window closes with no cut (noise, the end, the mute): the timer goes and the volume comes back. Returns the
-  /// calls it held.
+  /// The window closes with no cut (noise, the end, the mute): the timer goes and the answer plays on from the pause.
+  /// The phase follows, except at the end of the conversation, which sets its own. Returns the calls it held.
   @discardableResult
   func closeBargeInWindow() -> [HeldTool] {
     guard let window = bargeInWindow else { return [] }
     window.timer.cancel()
     bargeInWindow = nil
-    dependencies.audio.playbackVolume = 1
+    dependencies.audio.resumePlayback()
+    if current(window.generation) { updatePhase() }
     return window.held
   }
 

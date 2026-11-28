@@ -134,6 +134,9 @@ public enum CoreEvent: Sendable, Equatable {
 
   // MARK: Check of a long wait (branches in `Reducer+WaitCheck`)
   case waitCheck(WaitCheckEvent)
+
+  // MARK: Live dialog card (branches in `Reducer+DialogLive`)
+  case dialogLive(DialogLiveEvent)
 }
 
 /// Skutek uboczny reduktora do wykonania przez magazyn (reduktor sam nie dotyka dysku ani sieci).

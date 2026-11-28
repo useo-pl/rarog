@@ -45,7 +45,8 @@ extension UICopy {
   /// „w tle: komenda” — linia karty, która nie pracuje, a ma coś w tle.
   public static func backgroundLead(_ what: String) -> String { L("activity.backgroundLead", what) }
 
-  /// „czeka: subagent” — linia karty przy samych subagentach w postoju. To nie jest „czeka” karty na decyzję
+  /// "waiting: subagent": what the reader hears for the stage line with only subagents on standby, where the screen
+  /// shows an hourglass in place of the word (`SessionRowModel.spoken`). To nie jest „czeka” karty na decyzję
   /// człowieka (`waitingLine`): agent czeka na własne zadanie, od nikogo niczego nie chce.
   public static func waitingLead(_ what: String) -> String { L("activity.waitingLead", what) }
 

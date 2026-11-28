@@ -68,11 +68,11 @@ struct InterruptPresentationTests {
   @Test("Esc: przełącznik sesji, karta z fokusem, otwarte okno, składanie znaku i lista podpowiedzi komend mają pierwszeństwo; potem tylko działający Stop")
   func escape() {
     func allows(
-      card: Bool = false, overlay: Bool = false, composing: Bool = false, switcher: Bool = false,
+      card: Bool = false, overlay: Bool = false, composing: Bool = false, search: Bool = false,
       suggestions: Bool = false, _ availability: InterruptAvailability = .enabled
     ) -> Bool {
       EscapeInterruptRule.allows(
-        cardFocused: card, overlayPresented: overlay, composing: composing, switcherAbsorbs: switcher,
+        cardFocused: card, overlayPresented: overlay, composing: composing, searchAbsorbs: search,
         suggestionsOpen: suggestions, availability: availability)
     }
     #expect(allows())
@@ -82,7 +82,7 @@ struct InterruptPresentationTests {
     #expect(!allows(.disabled))
     #expect(!allows(.hidden))
     // Gest przełącznika sesji: Esc jest jego, tura pod spodem trwa — także przy działającym Stop.
-    #expect(!allows(switcher: true))
+    #expect(!allows(search: true))
     // Lista podpowiedzi komend nad polem: Esc zamyka listę, tura pracuje dalej.
     #expect(!allows(suggestions: true))
   }

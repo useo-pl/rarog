@@ -151,6 +151,19 @@ struct ApprovalGateTests {
     #expect(!controller.contains("decide(card, .allow)"))
   }
 
+  @Test("live dialog card: Enter is a GestureOnlyButton, and no system key button sends Enter")
+  func liveCardEnterSource() throws {
+    let code = Self.withoutComments(
+      try String(contentsOf: Self.sourceFile("Session/Cards/LiveDialogCard.swift"), encoding: .utf8))
+    // Enter answers the dialog in the pane like a consent, so it leaves only through the gesture button's gate.
+    let owners = Self.buttonOwners(of: "press(.enter)", in: code)
+    #expect(!owners.isEmpty, "press(.enter) is gone from the card: the guard has nothing to watch")
+    #expect(owners.allSatisfy { $0 == "GestureOnlyButton" }, "press(.enter) in buttons: \(owners)")
+    // The outlined keys are system buttons that send any key they get; Enter never goes through them.
+    #expect(!code.contains("keyButton(.enter)"))
+    #expect(!code.contains(".keyboardShortcut"))
+  }
+
   /// Kod bez komentarzy `//`: zdanie komentarza o `Button` nie może przestawić strażnika w żadną stronę.
   static func withoutComments(_ source: String) -> String {
     source.split(separator: "\n", omittingEmptySubsequences: false)

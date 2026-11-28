@@ -45,6 +45,8 @@ extension AppState {
       noteDecisionWaits(frame, now: now)
       // A model change in flight ends when the list shows its target (`Reducer+Session`).
       settleModelChanges()
+      // A key of the live dialog card stops waiting when its card goes (`Reducer+DialogLive`).
+      settleDialogLive()
       // A restart in progress ends when the list shows how it ended (`Reducer+Session`).
       return effects + settleRestarts(now: now)
     case .loggedIn:
@@ -124,6 +126,8 @@ extension AppState {
       applyInbox(event)
     case let .waitCheck(event):
       applyWaitCheck(event)
+    case let .dialogLive(event):
+      applyDialogLive(event)
     }
     return []
   }
@@ -172,9 +176,12 @@ extension AppState {
       notesEpoch += 1
       if let cwds = snapshot.notesCwds {
         let withNotes = Set(cwds.map(ProjectPath.normalized))
+        // Both the session's own directory and its group: a group of worktree sessions alone has no session
+        // standing in the main checkout, and its header still needs to know there is no note.
         for session in snapshot.sessions {
-          let cwd = ProjectPath.normalized(session.cwd)
-          noteServerBit(cwd, present: withNotes.contains(cwd))
+          for cwd in Set([ProjectPath.normalized(session.cwd), session.projectKey]) {
+            noteServerBit(cwd, present: withNotes.contains(cwd))
+          }
         }
         for cwd in withNotes { noteServerBit(cwd, present: true) }
       } else {
@@ -616,6 +623,7 @@ extension AppState {
     cards = CardsState()
     resetTurnControl()
     queueTakeBack = QueueTakeBackState()
+    dialogLive = DialogLiveState()
     clearInbox()
     listCache = ListCacheState()
     terminals = TerminalListState()

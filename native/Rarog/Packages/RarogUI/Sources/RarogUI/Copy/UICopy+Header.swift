@@ -279,7 +279,7 @@ extension UICopy {
   static func modelBlock(_ block: ModelChangeBlock) -> String {
     switch block {
     case .busy: modelBusy
-    case .codex: sendBlock(.codex, session: nil)
+    case let .stateOnly(engine): stateOnlyLine(engine)
     case .unsupported: unsupportedSession
     case .outOfScope: sendBlock(.outOfScope, session: nil)
     case .herdrUnavailable: L("header.modelBlock.herdrUnavailable")

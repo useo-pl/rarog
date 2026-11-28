@@ -530,12 +530,21 @@ describe('files session gate', () => {
     expect(gate.area).toMatchObject({ cwd, realCwd: realpathSync(cwd), roots: [root], home });
   });
 
-  it('Codex → 400 `codex`; out of scope, no pane, a directory outside the roots → 400 `out-of-scope`', () => {
-    const refusal = (one: Session): unknown => {
-      const gate = filesSession('s1', port(one));
-      return gate.kind === 'refused' ? [gate.refusal.status, gate.refusal.code, gate.refusal.sentence.ref.code] : gate.kind;
-    };
-    expect(refusal(session({ engine: 'codex' }))).toEqual([400, 'codex', 'rest.files-codex']);
+  const refusal = (one: Session): unknown => {
+    const gate = filesSession('s1', port(one));
+    return gate.kind === 'refused' ? [gate.refusal.status, gate.refusal.code, gate.refusal.sentence.ref.code] : gate.kind;
+  };
+
+  // The wire code stays `codex` for every state-only engine: an app build that decodes a newer engine as unknown
+  // still drops the session to its fallback source on it; the sentence names the engine.
+  it.each([
+    ['codex', 'rest.files-codex'],
+    ['agy', 'rest.files-agy'],
+  ] as const)('a %s entry → 400 `codex` with a sentence naming its engine', (engine, code) => {
+    expect(refusal(session({ engine }))).toEqual([400, 'codex', code]);
+  });
+
+  it('out of scope, no pane, a directory outside the roots → 400 `out-of-scope`', () => {
     expect(refusal(session({ outOfScope: true }))).toEqual([400, 'out-of-scope', 'rest.files-out-of-scope']);
     expect(refusal(session({}, false))).toEqual([400, 'out-of-scope', 'rest.files-no-pane']);
     expect(refusal(session({ cwd: base }))).toEqual([400, 'out-of-scope', 'rest.files-out-of-scope']);

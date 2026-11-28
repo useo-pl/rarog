@@ -36,6 +36,8 @@ export interface FollowMessage {
   lastAt?: string;
   /** Identity of the file entry of a `user`-role message, only with `turnMarks` — see `ImportedMessage.entryId`. */
   entryId?: string;
+  /** A message from another session shown as a prompt bubble — see `ImportedMessage.peer`; not for the manager. */
+  peer?: true;
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +113,8 @@ export interface HistoryReadOptions {
   readonly stale?: () => boolean;
   /** `true` = the messages carry the marks of the turns (`ParseTailOptions.turnMarks`); never for the transcript. */
   readonly turnMarks?: boolean;
+  /** `true` = messages from another session are prompt bubbles (`ParseTailOptions.crossSessionPrompts`). */
+  readonly crossSessionPrompts?: boolean;
 }
 
 /**
@@ -156,6 +160,7 @@ export async function readHistoryTail(
     const parsed = parseTranscriptTail(complete, {
       dropFirstLine: false, limit: opts.limit, ...(opts.promptBlock ? {} : { promptBlock: false }),
       ...(opts.turnMarks === true ? { turnMarks: true } : {}),
+      ...(opts.crossSessionPrompts === true ? { crossSessionPrompts: true } : {}),
     });
     tail = {
       complete,
@@ -238,7 +243,9 @@ export function historyMessages<B extends BlockedPromptOutcome>(
     }
     const follow = port.follow(m);
     const command = m.command !== undefined;
-    const echoable = m.notice === undefined && (command ? m.command?.part === 'invocation' : m.role === 'user');
+    // A message from another session is no echo of a send from Rarog, even with the same text.
+    const echoable = m.notice === undefined && m.peer !== true
+      && (command ? m.command?.part === 'invocation' : m.role === 'user');
     const echo = echoable ? port.takeEcho(m, command) : null;
     if (echo === null) messages.push(follow);
     else if (echo.token !== undefined) messages.push({ ...follow, echoToken: echo.token });
@@ -250,11 +257,16 @@ export function historyMessages<B extends BlockedPromptOutcome>(
 // Krok drivera: wiadomości dla managera
 // ---------------------------------------------------------------------------
 
-/** A history message as the session manager gets it: the follower message without the command output mark. */
-export type ManagerHistoryMessage = Omit<FollowMessage, 'commandOutput'>;
+/**
+ * A history message as the session manager gets it: the follower message without the command output mark, with the
+ * mark of a message from another session as `notFromOwner` (the `history` item of `DriverEvent`).
+ */
+export type ManagerHistoryMessage = Omit<FollowMessage, 'commandOutput' | 'peer'> & { notFromOwner?: true };
 
 /**
- * Znacznik wyniku komendy jest dla drivera: manager dostaje wiadomości bez niego.
+ * Znacznik wyniku komendy jest dla drivera: manager dostaje wiadomości bez niego. The mark of a message from another
+ * session serves the driver (`ReturnedPrompt.noteHistory`) and reaches the manager as `notFromOwner`, server-only
+ * knowledge for the owner's turn.
  *
  * @returns the messages for the manager and the name of the last command output in the batch, if any.
  */
@@ -262,9 +274,9 @@ export function withoutCommandOutput(messages: readonly FollowMessage[]): {
   messages: ManagerHistoryMessage[]; output: string | undefined;
 } {
   let output: string | undefined;
-  const stripped = messages.map(({ commandOutput, ...message }) => {
+  const stripped = messages.map(({ commandOutput, peer, ...message }): ManagerHistoryMessage => {
     if (commandOutput !== undefined) output = commandOutput;
-    return message;
+    return peer === true ? { ...message, notFromOwner: true } : message;
   });
   return { messages: stripped, output };
 }

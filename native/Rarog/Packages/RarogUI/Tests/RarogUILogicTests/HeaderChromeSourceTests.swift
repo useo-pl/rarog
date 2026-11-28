@@ -18,7 +18,11 @@ struct HeaderChromeSourceTests {
     #expect(code.contains("if bordered { Capsule().strokeBorder("), "obrys tylko na żądanie")
     #expect(code.components(separatedBy: "bordered: false").count - 1 == 2, "dokładnie dwa chipy bez obrysu")
     // Kropka „w tle" to znak pracy: przy samych subagentach w postoju pigułka stoi bez niej.
-    #expect(code.contains("tone: .run, leadingDot: badge.working ? Palette.run : nil, bordered: false"), "„w tle”")
+    // The background pill's call spans lines (the long-wait mark sits between the dot and the border), so the check
+    // reads the call from its dot to the first border argument after it.
+    let dot = try #require(code.range(of: "tone: .run, leadingDot: badge.working ? Palette.run : nil,"), "„w tle”")
+    let border = try #require(code[dot.upperBound...].range(of: "bordered:"), "„w tle”")
+    #expect(code[border.upperBound...].hasPrefix(" false)"), "the background pill has no border")
     #expect(code.contains("UICopy.cliUpdatePill(update.installed), tone: .run, bordered: false"), "„↑ wersja CLI”")
   }
 

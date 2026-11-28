@@ -170,6 +170,20 @@ extension ForwardingProbe {
   func sessionFileIndex(sessionId: String) async throws(TransportError) -> FileIndex {
     try await base.sessionFileIndex(sessionId: sessionId)
   }
+
+  // MARK: Branch diff of a thread
+  func branchDiffFiles(sessionId: String) async throws(TransportError) -> BranchDiffFileList {
+    try await base.branchDiffFiles(sessionId: sessionId)
+  }
+
+  func branchDiffFile(sessionId: String, path: String) async throws(TransportError) -> DiffFilePatch {
+    try await base.branchDiffFile(sessionId: sessionId, path: path)
+  }
+
+  // MARK: Live dialog card
+  func pressDialogKey(sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse {
+    try await base.pressDialogKey(sessionId: sessionId, body)
+  }
 }
 
 extension ProbeTransport: ForwardingProbe {}

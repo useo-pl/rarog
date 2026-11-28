@@ -11,9 +11,10 @@ import { foreign, isForeignText } from '@rarog/shared/sentences';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  createHerdrClient, createHerdrLaunchClient, normalizeAgentInfo, normalizeCodexTitle,
+  createHerdrClient, createHerdrLaunchClient, normalizeAgentInfo,
   parseAgentList, parsePaneIds, parsePaneList, parseWorkspaceList,
 } from '../src/herdr/client.ts';
+import { normalizeCodexTitle } from '../src/herdr/engines.ts';
 import {
   HERDR_LAUNCH_READY_TIMEOUT_MS,
   HERDR_PROMPT_WAIT_MS, HERDR_START_REQUEST_TIMEOUT_MS, HERDR_START_WAIT_MS, RAROG_TERM_PANE_TOKEN,
@@ -276,13 +277,13 @@ describe('normalizeAgentInfo — wpis Codexa', () => {
     expect(normalizeAgentInfo(claude)?.termId).toBeNull();
   });
 
-  it('filtr sesji obowiązuje Codexa tak samo jak Claude', () => {
+  it('a Codex session that is not an ID gives an entry without a session ID; no `cwd` still drops it', () => {
     const path = codexRaw({
       agent_session: {
         agent: 'codex', kind: 'path', source: 'herdr:codex', value: CODEX_SESSION,
       },
     });
-    expect(normalizeAgentInfo(path, { codexStatus: true })).toBeNull();
+    expect(normalizeAgentInfo(path, { codexStatus: true })).toMatchObject({ engine: 'codex', agentSessionId: '' });
     expect(normalizeAgentInfo(codexRaw({ cwd: null }), { codexStatus: true })).toBeNull();
   });
 });

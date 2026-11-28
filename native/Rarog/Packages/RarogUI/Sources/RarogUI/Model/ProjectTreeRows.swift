@@ -178,18 +178,20 @@ public enum TreeToggleGesture: Sendable, Equatable {
 
 extension AppState {
   /// Wiersze drzewa w kolejności rdzenia: nagłówki jak karta PROJEKTY, pod nimi widoczni agenci od najstarszego.
-  /// `openCwd` i `jumpCwd` jak w `projectRows` („otwarty” i „cel Cmd+L” w etykiecie czytnika). `pinned`, `filter`
-  /// and `held` as in `projectTree(collapsed:pinned:filter:held:)`; the list passes them through
+  /// `openCwd` i `jumpCwd` jak w `projectRows` („otwarty” i „cel Cmd+L” w etykiecie czytnika). `pinned`, `filter`,
+  /// `held` and `expanded` as in `projectTree(collapsed:pinned:filter:held:expanded:)`; the list passes them through
   /// `RarogNavigation.treeRows`.
   public func projectTreeRows(
     collapsed: CollapsedProjects, pinned: PinnedProjects = PinnedProjects(), openCwd: String?, jumpCwd: String?,
-    filter: ListFilter = .all, held: Set<String> = []
+    filter: ListFilter = .all, held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators()
   ) -> [ProjectTreeRow] {
     let projects = Dictionary(
       projectRows(openCwd: openCwd, jumpCwd: jumpCwd).map { ($0.cwd, $0) },
       uniquingKeysWith: { first, _ in first })
     let ordinals = duplicateOrdinals
-    return projectTree(collapsed: collapsed, pinned: pinned, filter: filter, held: held).compactMap { node in
+    return projectTree(
+      collapsed: collapsed, pinned: pinned, filter: filter, held: held, expanded: expanded
+    ).compactMap { node in
       switch node.kind {
       case let .project(header):
         return projects[header.group.cwd].map {

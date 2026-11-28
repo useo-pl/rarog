@@ -475,7 +475,14 @@ extension UICopy {
   static var stateEyebrowError: String { L("cards.stateEyebrowError") }
   static var stateEyebrowDone: String { L("cards.stateEyebrowDone") }
   static var stateEyebrowUnsupported: String { L("cards.stateEyebrowUnsupported") }
-  static var stateEyebrowCodex: String { L("cards.stateEyebrowCodex") }
+  /// The eyebrow of a state-only row's card: the engine.
+  static func stateEyebrow(_ engine: Engine) -> String {
+    switch engine {
+    case .codex: L("cards.stateEyebrowCodex")
+    case .agy: L("cards.stateEyebrowAgy")
+    case .unsupported: stateEyebrowUnsupported
+    }
+  }
   static var stateEyebrowOutOfScope: String { L("cards.stateEyebrowOutOfScope") }
   static var stateInterrupted: String { L("cards.stateInterrupted") }
   static var stateResumable: String { L("cards.stateResumable") }

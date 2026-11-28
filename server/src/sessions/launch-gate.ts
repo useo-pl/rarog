@@ -1,7 +1,7 @@
 /**
  * Launch gate of the session manager: every check that can refuse a new herdr session before anything exists on the
- * other side (directory, permission mode, model, pane cap, launch switch, resume checks, ultracode, start prompt), in
- * that order, the launch slots (one per 5 s and an hourly cap, "Starting sessions from the phone: three powers" in
+ * other side (directory, permission mode, model, pane cap, launch switch, resume checks, ultracode, coordinator
+ * reservation, start prompt), in that order, the launch slots (one per 5 s and an hourly cap, "Starting sessions from the phone: three powers" in
  * `docs/security-model.md`) and the start options of a resume.
  * The manager owns one {@link LaunchGate} and gives it a narrow {@link LaunchGatePort}. The pane, the card and the
  * second half of the start (`#finishLaunch`: readiness, the start prompt waiting for a start dialog, session restarts)
@@ -13,6 +13,7 @@ import type { ServerSystem } from '@rarog/shared/rest';
 import type { ServerSentence } from '@rarog/shared/sentences';
 import type { CreateSessionOptions } from './manager-api.ts';
 import type { CliRegistryState } from './cli-registry.ts';
+import { type CoordinatorTicket, coordinatorLabel, coordinatorPrompt } from './coordinator-start.ts';
 import { BadRequestError, BadStateError, TooManyRequestsError, UltracodeRefusedError } from './errors.ts';
 import {
   HERDR_DOUBLE_WRITER_MESSAGE, HERDR_LAUNCH_OFF_MESSAGE, RESUME_FOREIGN_CWD_MESSAGE, RESUME_NOT_FOUND_MESSAGE,
@@ -64,8 +65,13 @@ export interface LaunchGatePort {
   readonly assertPermissionMode: (cwd: string, mode: string | undefined) => void;
   /** Model allow-list (manager `#assertKnownModel`, also used by the model change). */
   readonly assertKnownModel: (model: string | undefined) => void;
-  /** Command catalog of a directory for a CLI release (manager `#commandCatalog`). */
-  readonly commandCatalog: (cwd: string, cliVersion: string | null) => CommandCatalog;
+  /** Command catalog of a directory for a CLI release and plugin directories (manager `#commandCatalog`). */
+  readonly commandCatalog: (cwd: string, cliVersion: string | null, pluginDirs?: readonly string[]) => CommandCatalog;
+  /**
+   * The coordinator decision of the start (`coordinator-start.ts`): a ticket, `null` for an ordinary start, or a
+   * refusal thrown with its sentence. Missing in the demo.
+   */
+  readonly coordinator: (opts: LaunchOptions) => CoordinatorTicket | null;
   /** Text guard before anything goes to a pane (manager `#checkSendable`, the send path). */
   readonly checkSendable: (text: string, key: string | null, cwd: string, opts: SendableOptions) => SendableText;
 }
@@ -78,6 +84,10 @@ export interface LaunchAdmission {
   /** The conversation had ultracode and the new process starts without it: a system line on the new card. */
   readonly ultracodeDropped: boolean;
   readonly prompt: (SendableText & { catalog: CommandCatalog }) | null;
+  /** The user's words of the start prompt for the card label: without the coordinator skill command. */
+  readonly labelText: string | null;
+  /** A coordinator start: the plugin copy and the reservation the manager settles. */
+  readonly coordinator: CoordinatorTicket | null;
 }
 
 /** Checks and launch slots of new herdr sessions; one instance per manager. */
@@ -170,28 +180,54 @@ export class LaunchGate {
       }
     }
     this.#assertUltracodeLaunch(opts);
-    if (!slotTaken && !this.#takeLaunchSlot()) {
-      throw new TooManyRequestsError(launchThrottledMessage(this.#port.system()));
+    // The last check that can refuse; from here on a refusal releases the reservation it took.
+    const coordinator = this.#port.coordinator(opts);
+    try {
+      if (!slotTaken && !this.#takeLaunchSlot()) {
+        throw new TooManyRequestsError(launchThrottledMessage(this.#port.system()));
+      }
+      const prompt = this.startPrompt(opts.cwd, opts.prompt, coordinator?.pluginDir ?? null, null);
+      return {
+        opts, resumeModelSeed, ultracodeDropped, prompt, coordinator,
+        labelText: coordinator === null ? prompt?.text ?? null : coordinatorLabel(prompt?.text ?? ''),
+      };
+    } catch (error: unknown) {
+      coordinator?.release();
+      throw error;
     }
+  }
 
+  /**
+   * The start prompt of a new process through the send guard; a coordinator's (`pluginDir` set) is the skill command
+   * before the user's prompt, checked whole (the byte ceiling counts the joined text) against the catalog with the
+   * plugin copy. A restart that resends a blocked prompt calls it before `/exit`, so its dry check is this very check;
+   * `key` names the pane in a command refusal log line (`null` before a pane exists).
+   */
+  startPrompt(
+    cwd: string, prompt: string | undefined, pluginDir: string | null, key: string | null,
+  ): (SendableText & { catalog: CommandCatalog }) | null {
     /*
      * Prompt przechodzi przez guard PRZED `launch()`, żeby 400 wróciło na POST-a, a nie
      * zostawiło po sobie panelu z odrzuconym zdaniem. Tryb `'unknown'` jest tu celowy
      * i NIE jest tym samym co przy wysyłce do istniejącego panelu: panelu jeszcze nie ma,
      * więc nie ma czego czytać ze stopki — a tryb, w którym wstanie, wybiera właśnie
-     * `#assertPermissionMode` dwie linie wyżej.
+     * `#assertPermissionMode` w `admitLaunch`.
      */
-    const rawPrompt = opts.prompt !== undefined && opts.prompt !== '' ? opts.prompt : null;
+    const rawPrompt = pluginDir !== null
+      ? coordinatorPrompt(prompt)
+      : prompt !== undefined && prompt !== '' ? prompt : null;
+    if (rawPrompt === null) return null;
     // Nowy panel wstaje na wydaniu zainstalowanym, więc katalog komend liczymy dla niego.
-    const catalog = rawPrompt === null ? null : this.#port.commandCatalog(opts.cwd, this.#port.cli.cliVersion.installed);
-    const prompt = rawPrompt === null || catalog === null ? null : {
-      ...this.#port.checkSendable(rawPrompt, null, opts.cwd, {
-        mode: 'unknown', cwd: opts.cwd, yoloRoots: this.#config.yoloRoots ?? [], catalog,
+    const catalog = this.#port.commandCatalog(
+      cwd, this.#port.cli.cliVersion.installed, pluginDir === null ? undefined : [pluginDir],
+    );
+    return {
+      ...this.#port.checkSendable(rawPrompt, key, cwd, {
+        mode: 'unknown', cwd, yoloRoots: this.#config.yoloRoots ?? [], catalog,
         ...(this.#config.realPath !== undefined ? { realPath: this.#config.realPath } : {}),
       }),
       catalog,
     };
-    return { opts, resumeModelSeed, ultracodeDropped, prompt };
   }
 
   /**

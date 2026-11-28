@@ -21,8 +21,8 @@ public struct RarogRootView: View {
   @State private var drafts: ComposerDrafts
   /// Dymek o innej sesji i komunikaty apki.
   @State private var toasts = ToastCenter()
-  /// The session switcher window: the tabs of the current project (directory `Switcher/`).
-  @State private var switcher = SessionSwitcher()
+  /// The session search window: the tabs of every project (directory `SessionSearch/`).
+  @State private var search = SessionSearch()
   /// Notatki projektów: jeden dokument na katalog, dłużej niż dymek i formularz; szkice na urządzeniu.
   @State private var notes: ProjectNotes
   /// The voice conversation across sessions: one owner above navigation, so going from the list to a session and back
@@ -57,17 +57,17 @@ public struct RarogRootView: View {
     // Szerokość CAŁEGO okna dla ramy okien apki (`WindowLayout`): kolumna szczegółu jest węższa od okna,
     // a środowisko płynie tylko w dół — stąd pomiar na korzeniu sceny.
     .measuresAppWindowWidth()
-    // The session switcher window over the whole app window, its keys and the presentation gate.
-    .modifier(SessionSwitcherHost(store: store, navigation: navigation, switcher: switcher))
+    // The session search window over the whole app window, its keys and the presentation gate.
+    .modifier(SessionSearchHost(store: store, navigation: navigation, search: search))
     // The shortcut sheet under Cmd held alone for 1.5 s, over the sheets.
-    .modifier(ShortcutSheetHost(store: store, navigation: navigation, switcher: switcher))
+    .modifier(ShortcutSheetHost(store: store, navigation: navigation, search: search))
     // ⇧⌘= of Make Text Bigger, next to the menu's ⌘=.
     .modifier(TextScaleAlternateKeys())
     // Where text styles have one size (a Mac), the model's text size for every view below.
     .textScaleHost()
     .environment(navigation)
     .environment(toasts)
-    .environment(switcher)
+    .environment(search)
     .environment(notes)
     .environment(voiceSessions)
     // Sygnały notatek ze strumienia: nowa epoka (powrót z przerwy), zmiany katalogów, flaga serwera.
@@ -153,7 +153,7 @@ public struct RarogRootView: View {
       // Lustro zaznaczenia listy w rdzeniu: wiersz, z którego się zeszło, zostaje w zwiniętym projekcie
       // drzewa do spokojnej chwili — także trasa terminala z wpisem agenta i powrót do listy na iPhonie.
       store.selectListRow(id)
-      // Session switcher history: every visited session, also an agent that appears in the watched terminal.
+      // Session search history: every visited session, also an agent that appears in the watched terminal.
       navigation.noteSessionVisit(store.state)
       // Dymek o tej sesji gaśnie, gdy człowiek do niej doszedł dowolną drogą — także do terminala,
       // w którym stoi jej agent.
@@ -209,10 +209,8 @@ public struct RarogRootView: View {
       // screen on the iPad, Back to the list on the iPhone) ends every hold. A session opened from a card keeps it.
       if stands { store.inboxOpened() } else { store.inboxClosed() }
     }
-    .onChange(of: navigation.detail != nil && navigation.detail != .inbox, initial: true) { _, onProject in
-      // Zakładki terminali: lista `GET /api/term` co ≤ 5 s, dopóki na ekranie stoi projekt.
-      store.watchTerminals(onProject)
-    }
+    // The terminal list poll: a project screen or the session search window.
+    .modifier(TerminalListWatch(store: store, navigation: navigation, search: search))
     .task(id: store.state.global == .online) {
       // Ostatnie projekty nie jadą strumieniem: odczyt po każdym połączeniu (z dławikiem rdzenia).
       if store.state.global == .online { await store.refreshRecentProjects() }
@@ -232,15 +230,7 @@ public struct RarogRootView: View {
   }
 
   private var shortcuts: RarogShortcutContext {
-    RarogShortcutContext(
-      menu: navigation.shortcutMenu(store.state),
-      perform: { [store, navigation, switcher] shortcut in
-        // A menu shortcut, the tab shortcuts Cmd+1–9 included, closes the switcher window and does its own thing.
-        switcher.cancel(.otherCommand)
-        navigation.perform(shortcut, store: store)
-      },
-      textScale: TextScale.shared,
-      textSize: TextSizeMenu(TextScale.shared))
+    RarogShortcutContext.live(store: store, navigation: navigation, search: search)
   }
 
   /// Cmd+X from the session screen: the first press arms, the second closes; the same state as the tab's "×". The
@@ -269,6 +259,8 @@ extension RarogCore.ScenePhase {
 public struct RarogShortcutContext {
   public let menu: ShortcutMenu
   public let perform: @MainActor (RarogShortcut) -> Void
+  /// Cmd+S: the session search opens, or closes when it stands.
+  public let search: @MainActor () -> Void
   /// ⌘+, ⌘- and ⌘0: the app's text size.
   public let textScale: TextScale
   /// Which text size commands are enabled, read while the root view draws.

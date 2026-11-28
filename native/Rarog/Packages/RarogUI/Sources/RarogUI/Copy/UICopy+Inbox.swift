@@ -33,8 +33,6 @@ extension UICopy {
   static var inboxReplyMic: String { L("inbox.reply.mic") }
   /// Under the reply field: the card no longer showed the turn the person answered, so nothing went out.
   static var inboxReplyCardChanged: String { L("inbox.reply.cardChanged") }
-  /// The voice strip of a card while the app reads the prompt block aloud.
-  static var inboxVoiceReadingPrompt: String { L("inbox.voice.readingPrompt") }
   /// The label on top of the prompt block, and while the person edits it.
   static var inboxPromptLabel: String { L("inbox.prompt.label") }
   static var inboxPromptEdited: String { L("inbox.prompt.edited") }

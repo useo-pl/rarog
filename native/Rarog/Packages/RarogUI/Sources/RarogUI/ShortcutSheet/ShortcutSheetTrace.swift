@@ -49,7 +49,7 @@ public enum ShortcutSheetTrace {
     var found: [String] = []
     if !conditions.keyWindow { found.append("window not key") }
     if !conditions.loggedIn { found.append("logged out") }
-    if conditions.switcherOpen { found.append("switcher open") }
+    if conditions.searchOpen { found.append("search open") }
     if conditions.onMac { found.append("Mac") }
     return found
   }

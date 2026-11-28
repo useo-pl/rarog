@@ -19,14 +19,10 @@ public enum StatusTone: Sendable, Equatable {
   /// Przydymiona zieleń — agent skończył turę i czeka na zadanie w tle, które nie jest pracą: subagent w postoju
   /// albo monitor. Zastępuje wyłącznie ciszę; ranga, push i kafel liczą go jak ciszę (``isCalm``).
   case backgroundWait
-  /// The waiting colour with its own mark: as ``backgroundWait``, but a subagent has waited on its own command long
-  /// enough to warn (the server's stage `long`). Only a received result gets it; rank, filters, pills and push count
-  /// it as silence (``isCalm``), because it is only a warning.
-  case backgroundWaitLong
 
   /// Ton spokojny: cisza albo czekanie na zadanie w tle. Tak liczą wszystkie miejsca poza barwą, znakiem
   /// i zdaniem tonu (przełącznik sesji, licznik okna przełącznika).
-  public var isCalm: Bool { self == .quiet || self == .backgroundWait || self == .backgroundWaitLong }
+  public var isCalm: Bool { self == .quiet || self == .backgroundWait }
 }
 
 /// Od kiedy liczy zegar karty.
@@ -46,7 +42,8 @@ public struct ListClock: Sendable, Equatable {
 
 /// Dlaczego pole wiadomości jest wygaszone. Kolejność = twardość przeszkody.
 public enum SendBlock: Sendable, Equatable {
-  case codex
+  /// A state-only row (``SessionSummary/isStateOnly``) of this engine: Rarog sees only its state.
+  case stateOnly(Engine)
   case unsupported
   case outOfScope
   case herdrUnavailable
@@ -113,6 +110,9 @@ public struct Capabilities: Sendable, Equatable {
   /// The server sends the file index of a session: the capability `file-index`. Missing = the search covers the
   /// loaded listings only.
   public let fileIndex: Bool
+  /// The server knows the project coordinator: the capability `coordination`. Missing = no coordinator switch and no
+  /// branch changes.
+  public let coordination: Bool
 
   /// The capability name of the mode across sessions in `/api/version` `capabilities`.
   public static let companionSessionsCapability = "companion-sessions"
@@ -122,6 +122,8 @@ public struct Capabilities: Sendable, Equatable {
   public static let filesCapability = "files"
   /// The capability name of the session file index in `/api/version` `capabilities`.
   public static let fileIndexCapability = "file-index"
+  /// The capability name of the project coordinator in `/api/version` `capabilities`.
+  public static let coordinationCapability = "coordination"
 
   public init(_ version: VersionInfo) {
     // Brak `voiceEnabled` = WŁĄCZONE (starszy serwer); brak pozostałych flag = wyłączone.
@@ -136,6 +138,7 @@ public struct Capabilities: Sendable, Equatable {
     inbox = version.capabilities.contains(Self.inboxCapability)
     files = version.capabilities.contains(Self.filesCapability)
     fileIndex = version.capabilities.contains(Self.fileIndexCapability)
+    coordination = version.capabilities.contains(Self.coordinationCapability)
   }
 }
 
@@ -149,10 +152,18 @@ extension SessionSummary {
   /// Sesja, której ta wersja apki nie rozumie: nieznany stan albo silnik.
   public var isUnsupported: Bool { state == .unsupported || engine == .unsupported }
 
+  /// A state-only row: an agent other than Claude, of which Rarog sees only the herdr state (no transcript, no
+  /// message field, no model). The one rule for every "is this a state-only row" question; an engine this app
+  /// does not know stays unsupported, never state-only.
+  public var isStateOnly: Bool { engine != nil && engine != .unsupported }
+
+  /// The engine of a state-only row (``isStateOnly``), `nil` for every other session.
+  public var stateOnlyEngine: Engine? { isStateOnly ? engine : nil }
+
   /// Sesja z ekranem transkryptu: nie wpis Codexa (sam stan) i nie agent stojący w terminalu Raroga
   /// (`termId` — jego ekranem jest terminal). Bez ekranu nie ma strumienia
   /// transkryptu, więc taka sesja na nic po odtworzeniu z pamięci podręcznej nie czeka.
-  public var showsTranscript: Bool { engine != .codex && termId == nil }
+  public var showsTranscript: Bool { !isStateOnly && termId == nil }
 
   /// Stoi decyzja (zgoda, pytanie) — tylko to jest „czekaniem" (`waiting-input` = skończył).
   public var isWaitingForDecision: Bool { state == .waitingPermission || state == .waitingQuestion }
@@ -166,7 +177,9 @@ extension SessionSummary {
   /// Subagent w postoju wiersza przy pracy nie trzyma: sesja, której całe tło czeka, ma rangę jak bez tła.
   /// Exception: a session after a turn whose subagent is stuck on its own command (`BackgroundTaskRules.stuckWait`)
   /// waits for the owner, so it has rank 0 like a decision, also with an unread result or other work in the background.
+  /// A coordinator's thread with a merge state ranks by it alone (``ThreadMergeState/listRank``).
   public var listRank: Int {
+    if let merge = threadMerge { return merge.listRank }
     switch state {
     case .waitingPermission, .waitingQuestion:
       return 0
@@ -185,8 +198,10 @@ extension SessionSummary {
     }
   }
 
-  /// Ton kropki.
+  /// Ton kropki. A coordinator's thread with a merge state takes its tone from it alone (``ThreadMergeState/tone``):
+  /// the server sends that state only when it wins over the session's own.
   public var statusTone: StatusTone {
+    if let merge = threadMerge { return merge.tone }
     let base: StatusTone =
       switch state {
       case .starting, .running: .working
@@ -204,12 +219,9 @@ extension SessionSummary {
     if base == .unread || base == .quiet, BackgroundTaskRules.tasksKeepRowWorking(backgroundTasks) { return .working }
     // Cisza z zadaniem na liście, które nie pracuje: agent czeka na zadanie w tle. Nieodebrany wynik zostaje
     // sobą, a sesja nieobsługiwana — ciszą.
-    // A subagent that has waited long on its own command turns that wait into a warning; a phantom agent (`done`,
-    // `resumable`) has no stage, so its row keeps the plain wait.
-    if base == .quiet, waitsOnBackground, BackgroundTaskRules.hasTasks(backgroundTasks) {
-      let long = BackgroundTaskRules.strongestOwnCommandWait(state, backgroundTasks) == .long
-      return long ? .backgroundWaitLong : .backgroundWait
-    }
+    // A long wait on an own command (`long`) keeps this tone: the warning is the colour of the stage line's hourglass
+    // (`SessionRowModel.hourglass` in RarogUI), not of the dot.
+    if base == .quiet, waitsOnBackground, BackgroundTaskRules.hasTasks(backgroundTasks) { return .backgroundWait }
     return base
   }
 
@@ -290,7 +302,7 @@ extension AppState {
   /// (lustro `SENDABLE_STATES` z `manager.ts`: `running` i `waiting-input`).
   public func sendBlock(for sessionId: String) -> SendBlock? {
     guard let session = sessions[sessionId] else { return nil }
-    if session.engine == .codex { return .codex }
+    if let engine = session.stateOnlyEngine { return .stateOnly(engine) }
     if session.isUnsupported { return .unsupported }
     if session.outOfScope == true { return .outOfScope }
     if session.stale == true || herdr.map({ !$0.available }) == true { return .herdrUnavailable }

@@ -20,7 +20,8 @@
  * 4. **Koniec tury, w której nic się nie skończyło, to cisza.** Tura wywołana samym meldunkiem
  *    o postoju subagenta nie daje „gotowe", tak samo tura po samym meldunku o końcu
  *    obserwacji artefaktu, w której agent nie użył narzędzia, i tura po samej
- *    kompakcji kontekstu bez narzędzia; wszystkie rozpoznaje {@link noResultTurn}.
+ *    kompakcji kontekstu bez narzędzia; wszystkie rozpoznaje {@link noResultTurn}. So is a turn with no input
+ *    at all in which a subagent woke from standby: its work alone made the pane look busy.
  * 5. **Wynik, o którym nie było banera, zostaje zaległy.** Zasady 3 i 4 razem potrafiły zgubić
  *    wynik zwykłej tury na całą noc; zaległe „gotowe" wychodzi po pierwszej turze, po której
  *    w tle nic nie pracuje, także po turze bez wyniku ({@link leavesResult}). Po takiej
@@ -30,7 +31,7 @@
  *    przy wysyłce sprawdza wtedy te same warunki co po turze bez wyniku
  *    ({@link DecideInput.owedRelease}).
  */
-import type { SessionState } from '@rarog/shared';
+import type { SessionState, ThreadMergeState } from '@rarog/shared';
 import type { SmEvent } from '../sessions/state-machine.ts';
 import type { NotifyKind } from '@rarog/shared/notify-copy';
 
@@ -57,6 +58,7 @@ export type { NotifyKind } from '@rarog/shared/notify-copy';
 export function kindOf(event: SmEvent): NotifyKind | null {
   switch (event.type) {
     case 'permission-requested': return 'permission';
+    case 'subagent-consent-pending': return 'permission';
     case 'question-requested': return 'question';
     case 'agent-blocked': return 'blocked';
     case 'result': return event.subtype === 'success' ? 'done' : 'error';
@@ -97,6 +99,12 @@ export interface TurnInput {
    * {@link other}; a manual `/compact` brings its prompt, so it counts in `other` too.
    */
   readonly compactions: number;
+  /**
+   * Subagents of the session seen waking from standby on the task list (`agentsWoken` in
+   * `herdr/background/work.ts`) in the same window. Not input: the main agent got nothing, but a woken subagent
+   * works in the main pane, and herdr reports that pane as working. Absent = none.
+   */
+  readonly subagentWakes?: number;
 }
 
 export interface ClassifyInput {
@@ -146,8 +154,8 @@ export interface ClassifyInput {
 }
 
 /**
- * Tura BEZ WYNIKU: wywołał ją sam meldunek CLI, po którym nic się nie skończyło. Trzy rodzaje,
- * jedna reguła dla ciszy, zaległości i kontroli przy wysyłce.
+ * A turn WITHOUT A RESULT: a CLI report alone triggered it, or no input at all while a woken subagent worked, and
+ * nothing ended. Four kinds, one rule for silence, the owed result and the check before send.
  *
  * - **Subagent standby**: a subagent stops because it waits on its own command. The CLI reports this to the
  *   main agent with a `user`-role entry; the main agent writes a sentence ("still waiting") and ends the turn.
@@ -162,15 +170,22 @@ export interface ClassifyInput {
  *   expires; the pane works for under a minute and writes no reply (measured on CLI 2.1.325). Same condition as
  *   the artifact notification: no tool call.
  *
+ * - **Subagent work alone**: no input at all, but a subagent woke from standby in the window
+ *   ({@link TurnInput.subagentWakes}). Its own background command ended, the CLI woke it, and herdr reports the
+ *   main pane as working while it works; the main agent answers nothing. Its standby notice usually comes a second
+ *   after the turn end, so it counts towards the next turn (observed on CLI 2.1.332). Accepted risk: a human
+ *   prompt whose entry reaches the manager only after the turn end, in a window with such a wake, is silenced too.
+ *
  * Wspólne: żadnej innej wiadomości `user` od poprzedniego końca tury. Cokolwiek innego — prompt
- * człowieka, notka o końcu komendy, raport subagenta — znaczy, że jest co odebrać. Tura bez żadnej
- * wiadomości `user` ma inną przyczynę, której Rarog nie zna, i daje zwykłe „gotowe",
- * a rachunek niepełny (`undefined`) też: brak pewności to zwykłe „gotowe".
+ * człowieka, notka o końcu komendy, raport subagenta — znaczy, że jest co odebrać. A turn without any `user`
+ * message and without a subagent wake has a cause Rarog does not know and gives the ordinary "done", and so does
+ * an incomplete tally (`undefined`): no certainty means the ordinary "done".
  */
 export function noResultTurn(turn: TurnInput | undefined): boolean {
   if (turn === undefined || turn.other > 0) return false;
   if (turn.artifactWatch > 0 || turn.compactions > 0) return turn.toolCalls === 0;
-  return turn.standbyNotices > 0;
+  if (turn.standbyNotices > 0) return true;
+  return (turn.subagentWakes ?? 0) > 0;
 }
 
 /**
@@ -188,9 +203,9 @@ export function noResultTurn(turn: TurnInput | undefined): boolean {
  * - uzbrojone „gotowe" gaśnie przy sprawdzeniu, bo subagent ruszył ({@link doneStaysOwed}),
  *   a jego następny postój daje już tylko turę po samym postoju.
  *
- * Końcem zwykłej tury NIE jest: tura bez wyniku ({@link noResultTurn}: po samym postoju albo po
- * samym meldunku o artefakcie bez narzędzi), pierwsze `idle` karty odtworzonej po restarcie herdr
- * ani start sesji ({@link ClassifyInput.afterStart}) — w obu ostatnich żadna tura się nie skończyła.
+ * Końcem zwykłej tury NIE jest: tura bez wyniku ({@link noResultTurn}: po samym postoju, po
+ * samym meldunku o artefakcie bez narzędzi, after subagent work alone), pierwsze `idle` karty
+ * odtworzonej po restarcie herdr ani start sesji ({@link ClassifyInput.afterStart}) — w obu ostatnich żadna tura się nie skończyła.
  * Nor is the end of a turn of a test session ({@link ClassifyInput.testSession}): nobody owes the owner its result.
  */
 export function leavesResult(input: ClassifyInput): boolean {
@@ -217,6 +232,9 @@ export function classify(input: ClassifyInput): NotifyClass | null {
     case 'permission-requested':
     case 'question-requested':
     case 'agent-blocked':
+    // A subagent's card brings `waiting-permission` back. A banner already sent in the same unbroken stay is not sent
+    // again (the notifier's sent memory), and one armed by the card's first view and disarmed by a turn end is re-armed.
+    case 'subagent-consent-pending':
       return 'blocking';
 
     // Tura padła. `error_max_turns` jest tu razem z `error` świadomie: nikt nie czeka na
@@ -278,8 +296,8 @@ export function classify(input: ClassifyInput): NotifyClass | null {
  * tło tylko czeka, dostaje „gotowe" jak sesja bez tła.
  *
  * Drugi warunek: tura nie może być turą bez wyniku ({@link noResultTurn}: sam meldunek o postoju
- * subagenta albo sam meldunek o artefakcie, po którym agent nie użył narzędzia). Dotyczy tylko tej
- * klasy: dialog i błąd w takiej turze stoją na człowieku jak każde inne. Wyjątek: „gotowe" zaległe
+ * subagenta, sam meldunek o artefakcie, po którym agent nie użył narzędzia, or a woken subagent's work
+ * alone). Dotyczy tylko tej klasy: dialog i błąd w takiej turze stoją na człowieku jak każde inne. Wyjątek: „gotowe" zaległe
  * po wcześniejszej zwykłej turze (`doneOwed`, {@link leavesResult}) wychodzi także po turze bez
  * wyniku.
  *
@@ -467,3 +485,45 @@ function stillHolds(input: DecideInput): boolean {
         && !(input.owedRelease === true && input.waitingOnOwnCommand === true);
   }
 }
+
+/**
+ * A coordinator's thread for the `ready-to-merge` push: its merge state from the summary (`coordination.merge`, absent
+ * when no merge state wins: the thread works, asks, or was sent back) and `checked`, the commit its checks passed on
+ * (the thread file). Both may be absent.
+ */
+export interface ThreadMergeFacts {
+  readonly state?: ThreadMergeState;
+  readonly checked?: string;
+}
+
+/**
+ * Which commit is due a `ready-to-merge` push: the `checked` commit of a thread in `ready` that is not the commit
+ * already `announced` (pushed, or seen ready by the owner in Rarog). One push per checked commit: the summary
+ * refreshes a ready thread many times, and a Merge that ends without a merge brings `ready` back on the same commit,
+ * which the owner has just seen. `merging`, `merged` and a thread sent back are due nothing.
+ */
+export function readyToMergeDue(facts: ThreadMergeFacts, announced: string | undefined): string | undefined {
+  if (facts.state !== 'ready' || facts.checked === undefined) return undefined;
+  return facts.checked === announced ? undefined : facts.checked;
+}
+
+/**
+ * Verdict on a `ready-to-merge` push after its window ({@link FIRST_CHECK_MS} of {@link READY_TO_MERGE_CLASS}):
+ * send only while the thread still stands `ready` on the `armed` commit and nobody looks at Rarog (`presentNow`) or at
+ * this thread (`seen`). Like {@link decide}, presence cancels rather than postpones.
+ */
+export function decideReadyToMerge(input: {
+  readonly armed: string;
+  readonly now: ThreadMergeFacts;
+  readonly presentNow: boolean;
+  readonly seen: boolean;
+}): Verdict {
+  if (input.seen || input.presentNow) return 'drop';
+  return input.now.state === 'ready' && input.now.checked === input.armed ? 'send' : 'drop';
+}
+
+/**
+ * The class a `ready-to-merge` push is handled as: the thread stands on the owner's Merge, as a dialog stands on a
+ * decision, so it waits the short window and goes out urgent with a short life (`content.ts`).
+ */
+export const READY_TO_MERGE_CLASS = 'blocking' satisfies NotifyClass;

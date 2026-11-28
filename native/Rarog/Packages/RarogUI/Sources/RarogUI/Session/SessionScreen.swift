@@ -31,17 +31,19 @@ struct SessionControllerHost: UIViewControllerRepresentable {
   /// Dymek o innej sesji nad promptem; bez centrum (testy) ekran nie ma dymka.
   @Environment(ToastCenter.self) private var toasts: ToastCenter?
   /// Przełącznik sesji: ekran pyta go, czy Esc jest jego.
-  @Environment(SessionSwitcher.self) private var switcher: SessionSwitcher?
+  @Environment(SessionSearch.self) private var search: SessionSearch?
 
   func makeUIViewController(context: Context) -> SessionViewController {
     let controller = SessionViewController(store: store, sessionId: sessionId, drafts: drafts)
-    controller.switcher = switcher
+    controller.search = search
     // Okno tekstu transkryptu z menu wiadomości staje przez arkusz nawigacji.
     controller.navigation = navigation
     // Pigułki modelu i trybu w rzędzie pod polem (`+Controls`).
     controller.installComposerPills(navigation: navigation)
     // Karta stanu w miejscu pola (karty, `+StateCard`).
     controller.installStateCard(navigation: navigation)
+    // The ready card of a coordinator's thread over the field (`+MergeCard`).
+    controller.installMergeCard(navigation: navigation)
     // Dymek nad promptem (`+Toast`).
     controller.installToast(center: toasts, navigation: navigation)
     // Ekran „Dyktowanie” z mikrofonu pola, gdy trasa dyktowania pyta (`+Voice`).

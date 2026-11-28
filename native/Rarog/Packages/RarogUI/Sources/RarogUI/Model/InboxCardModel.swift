@@ -16,9 +16,10 @@ public struct InboxCardModel: Sendable, Equatable, Identifiable {
     /// dialog card (dismiss with Esc) of the transcript once the Inbox's transcript read gave it.
     case paneDialog
     /// A decision whose buttons are not known here (no `requestId`, the transcript not loaded yet, a card gone), or a
-    /// result of a session without a transcript (in a Rarog terminal): "Open session" says where to decide or answer.
+    /// result of a session without a transcript (in a Rarog terminal) or of a thread whose merge closed its field:
+    /// "Open session" says where to decide or answer.
     case openSession
-    /// The reply field of a result card (`InboxHead.takesReply(of:)`), sent by `RarogStore.replyFromInbox`.
+    /// The reply field of a result card (`AppState.inboxTakesReply`), sent by `RarogStore.replyFromInbox`.
     case reply
     /// Nothing: a stop (the header's "Open session" leads on).
     case none
@@ -47,8 +48,11 @@ public struct InboxCardModel: Sendable, Equatable, Identifiable {
   /// - Parameters:
   ///   - decision: `AppState.inboxDecision(_:)` gave this card its buttons.
   ///   - freshResult: `AppState.freshResult(_:)` of the session: the dot pulses as on the list.
+  ///   - takesReply: `AppState.inboxTakesReply(_:)`: a result card has the reply field, or else leads to its session
+  ///     (a session in a Rarog terminal, a thread whose merge closed its field).
   public init(
-    head: InboxHead, session: SessionSummary, card: InboxCard?, held: Bool, decision: Bool, freshResult: Bool
+    head: InboxHead, session: SessionSummary, card: InboxCard?, held: Bool, decision: Bool, freshResult: Bool,
+    takesReply: Bool
   ) {
     id = head.sessionId
     row = SessionRowModel(session, ordinal: nil, freshResult: freshResult)
@@ -70,7 +74,7 @@ public struct InboxCardModel: Sendable, Equatable, Identifiable {
         footer = .openSession
       }
     case .result:
-      footer = head.takesReply(of: session) ? .reply : .openSession
+      footer = takesReply ? .reply : .openSession
     case .failed:
       footer = .none
     }
@@ -86,7 +90,8 @@ extension AppState {
     inboxItems.map { item in
       InboxCardModel(
         head: item.head, session: item.session, card: item.card, held: item.held,
-        decision: inboxDecision(item.id) != nil, freshResult: freshResult(item.session))
+        decision: inboxDecision(item.id) != nil, freshResult: freshResult(item.session),
+        takesReply: inboxTakesReply(item))
     }
   }
 }

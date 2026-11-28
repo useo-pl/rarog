@@ -56,5 +56,8 @@ extension Palette {
   static let filterGlassPlate = Palette.dynamic(
     dark: PaletteTokens.filterGlassPlate.dark, light: PaletteTokens.filterGlassPlate.light,
     darkAlpha: PaletteTokens.filterGlassPlateAlpha.dark, lightAlpha: PaletteTokens.filterGlassPlateAlpha.light)
+
+  /// The Needs You count on the glass.
+  static let filterCountWait = Palette.dynamic(PaletteTokens.filterCountWait)
 }
 #endif

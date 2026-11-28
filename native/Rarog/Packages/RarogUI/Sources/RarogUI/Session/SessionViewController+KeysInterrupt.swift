@@ -26,10 +26,10 @@ extension SessionViewController {
   func installInterruptKeys() {
     composer.textView.canEscape = { [weak self] in
       guard let self else { return false }
-      return self.switcherAbsorbsEscape || self.suggestionsTakeEscape || self.escapeInterrupts
+      return self.searchAbsorbsEscape || self.suggestionsTakeEscape || self.escapeInterrupts
     }
     composer.textView.onEscape = { [weak self] in
-      guard let self, !self.takeEscapeForSwitcher() else { return }
+      guard let self, !self.takeEscapeForSearch() else { return }
       if self.suggestionsTakeEscape, self.composer.dismissCommandSuggestions() {
         EscapeGrace.closedByEscape()
         return
@@ -47,7 +47,7 @@ extension SessionViewController {
   /// `nil` = akcja nie należy do przerwania.
   func interruptKeyVerdict(_ action: Selector) -> Bool? {
     guard action == #selector(escapeInterrupt) else { return nil }
-    return switcherAbsorbsEscape || escapeInterrupts
+    return searchAbsorbsEscape || escapeInterrupts
   }
 
   private var escapeInterrupts: Bool {
@@ -56,20 +56,21 @@ extension SessionViewController {
       overlayPresented: overlayPresented,
       composing: composer.textView.isFirstResponder && composer.textView.markedTextRange != nil,
       afterEscapeClose: EscapeGrace.swallows(),
-      switcherAbsorbs: switcherAbsorbsEscape,
+      searchAbsorbs: searchAbsorbsEscape,
       suggestionsOpen: composer.commandSuggestionsOpen,
       availability: store.state.interruptAvailability(for: sessionId))
   }
 
-  /// The session switcher owns Esc while its window is open. Its overlay is not a presented window, so
+  /// The session search owns Esc while its window is open. Its overlay is not a presented window, so
   /// `overlayPresented` does not see it.
-  var switcherAbsorbsEscape: Bool { switcher?.absorbsEscape ?? false }
+  var searchAbsorbsEscape: Bool { search?.absorbsEscape ?? false }
 
-  /// Esc with the switcher window open closes it and does NOTHING else: no turn interrupt, no card dismissal.
-  /// `true` = Esc taken. A safety net: the window's own responder normally takes Esc first.
-  func takeEscapeForSwitcher() -> Bool {
-    guard let switcher, switcher.absorbsEscape else { return false }
-    switcher.cancel(.escapeKey)
+  /// Esc with the search window open is the window's Esc (it clears the field, else closes the window) and does
+  /// NOTHING else: no turn interrupt, no card dismissal. `true` = Esc taken. A safety net: the window's own responder
+  /// normally takes Esc first.
+  func takeEscapeForSearch() -> Bool {
+    guard let search, search.absorbsEscape else { return false }
+    search.key(.close)
     return true
   }
 
@@ -87,7 +88,7 @@ extension SessionViewController {
   }
 
   @objc private func escapeInterrupt() {
-    if takeEscapeForSwitcher() { return }
+    if takeEscapeForSearch() { return }
     guard escapeInterrupts else { return }
     interruptTurn(trigger: .escape)
   }

@@ -72,7 +72,7 @@ struct ListJumpPillTests {
 
   @Test("under the pill means not on screen without its band: 48 of 60 pt above the band stays, 28 of 60 pt counts")
   func bandBoundary() throws {
-    // The band of a 44 pt pill is its measured frame, which stands on the edge: the visible part without it runs
+    // The band of a 44 pt pill is its touch frame, which stands on the edge: the visible part without it runs
     // 0…256.
     let rows = Self.rows(9, [3: .waiting, 7: .failed])
     var frames = Self.frames(rows)
@@ -144,9 +144,6 @@ struct ListJumpPillTests {
   func workDoesNotCount() throws {
     let rows = Self.rows(10, [6: .working, 7: .working, 8: .quiet, 9: .backgroundWait])
     #expect(try #require(evaluate(rows)) == .none)
-    // A long wait is only a warning: it has the waiting color but makes no pill.
-    let long = Self.rows(10, [8: .backgroundWaitLong, 9: .backgroundWaitLong])
-    #expect(try #require(evaluate(long)) == .none)
   }
 
   @Test("several rows below: the target is the first under the visible part; several above: the last over it")
@@ -174,7 +171,6 @@ struct ListJumpPillTests {
     #expect(Pill.Attention(.working) == nil)
     #expect(Pill.Attention(.quiet) == nil)
     #expect(Pill.Attention(.backgroundWait) == nil)
-    #expect(Pill.Attention(.backgroundWaitLong) == nil)
   }
 
   @Test("tree rows: an agent row takes its dot's tone and the name the tree row draws; the sentence row is nothing")

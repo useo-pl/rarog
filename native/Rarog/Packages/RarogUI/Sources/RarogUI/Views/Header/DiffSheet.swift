@@ -18,6 +18,9 @@ import UIKit
 struct DiffSheet: View {
   let store: RarogStore
   let sessionId: String
+  /// The changes of a coordinator thread's branch against its base, with the commits above the files
+  /// (`DiffRequest.branch`), read from the branch routes.
+  let branch: Bool
   /// Szerokość okna apki (`appWindowWidth`), odczytana poza arkuszem.
   let windowWidth: CGFloat?
   @State private var model: DiffWindowModel
@@ -26,6 +29,7 @@ struct DiffSheet: View {
   init(store: RarogStore, request: DiffRequest, windowWidth: CGFloat?) {
     self.store = store
     self.sessionId = request.sessionId
+    self.branch = request.branch
     self.windowWidth = windowWidth
     // Rewizja z chwili otwarcia: okno czyta od nowa przy każdym otwarciu, a odświeża je dopiero NOWSZA ramka.
     _model = State(initialValue: DiffWindowModel(
@@ -50,8 +54,15 @@ struct DiffSheet: View {
     }
     // Jeden przebieg odczytów na okno; zamknięcie okna anuluje zadanie, a z nim żądanie w drodze.
     .task {
-      await model.run(
-        list: { await store.sessionDiffFiles($0) }, file: { await store.sessionDiffFile($0, path: $1) })
+      if branch {
+        // `nil` = the server lost the `coordination` capability: the window says the read failed.
+        await model.run(
+          branchList: { await store.branchDiffFiles($0) ?? .failed },
+          file: { await store.branchDiffFile($0, path: $1) ?? .failed })
+      } else {
+        await model.run(
+          list: { await store.sessionDiffFiles($0) }, file: { await store.sessionDiffFile($0, path: $1) })
+      }
     }
     .onChange(of: revision) { _, revision in model.noteRevision(revision) }
     // Kontener, nie etykieta na dzieciach: identyfikator na samym stosie przykrywał identyfikatory wnętrza.
@@ -102,6 +113,17 @@ private struct DiffWindowContent: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else if sections.isEmpty, let branch = model.branch {
+        // A branch without changes (a merged thread on a deleted branch): the base line and the commits still say
+        // what the window compared.
+        ScrollView {
+          BranchDiffPreamble(branch: branch)
+          Text(UICopy.diffEmpty)
+            .appFont(.subheadline)
+            .foregroundStyle(Color(uiColor: Palette.muted))
+            .padding(24)
+            .accessibilityIdentifier("diff.status")
+        }
       } else if sections.isEmpty {
         status(UICopy.diffEmpty)
       } else {
@@ -160,6 +182,7 @@ private struct DiffSections: View {
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+          if let branch = model.branch { BranchDiffPreamble(branch: branch) }
           ForEach(sections) { section in
             Section {
               // Linie wprost w sekcji leniwego stosu: plik tysięcy linii nie buduje się naraz.

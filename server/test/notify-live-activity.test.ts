@@ -49,16 +49,16 @@ import type { Harness, Sent } from './helpers/live-activity-harness.ts';
 // ---------------------------------------------------------------------------
 
 describe('aggregateState — liczniki i cel tapnięcia', () => {
-  it('na seedach demo: 2 czekają, 2 pracują, skończone z `waiting-input`; cel = najdłużej czekająca', async () => {
+  it('demo seeds: 4 wait (3 permissions, a ready thread, not finished), 3 work, the rest unread finished; tap = longest wait', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'rarog-la-demo-'));
     const manager = await createManager({ demo: true, demoContent: demoContentPl, dataDir, now: () => NOW });
     try {
       await manager.ready;
       const sessions = manager.list();
       const state = aggregateState(sessions, NOW);
-      expect(state.waiting).toBe(2);
-      expect(state.working).toBe(2);
-      expect(state.finished).toBe(sessions.filter((s) => s.state === 'waiting-input' && s.seen !== true).length);
+      expect(state.waiting).toBe(4);
+      expect(state.working).toBe(3);
+      expect(state.finished).toBe(sessions.filter((s) => s.state === 'waiting-input' && s.seen !== true).length - 1);
       const waiting = sessions.filter((s) => s.state === 'waiting-permission' || s.state === 'waiting-question');
       const oldest = [...waiting].sort((a, b) => Date.parse(a.stateSince) - Date.parse(b.stateSince))[0];
       // v2: cel tapnięcia bez nazwy, narzędzia i czasu — kafel mówi tylko, ILE czeka.

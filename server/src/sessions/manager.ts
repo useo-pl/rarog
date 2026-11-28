@@ -24,17 +24,14 @@ import {
   DEFAULT_MODEL_CHOICE, DIFF_BAD_PATH_ERROR, DIFF_FILE_NOT_FOUND_ERROR, FALLBACK_MODEL_CHOICES,
   MAX_ANSWER_TEXT_CHARS, MAX_RECENT_PROJECTS,
   MAX_RECENT_SESSIONS,
-  EXIT_PLAN_MODE_TOOL,
   MAX_RESUMABLE_SESSIONS, MODEL_CHANGE_WARNING, ULTRACODE_CHANGE_NOTE, messageAttachments,
 } from '@rarog/shared';
 import type {
-  Activity, CommandList, CreateSessionResponse, DiffFileList, DiffFilePatch,
+  Activity, CommandList, CreateSessionResponse, DialogKeyBody, DiffFileList, DiffFilePatch,
   EffortLevel, FileAttachment,
-  HerdrMode, HerdrStatus, MessageAttachment, ModelList, PermissionRequest,
-  PermissionSubject, Question,
+  HerdrMode, HerdrStatus, MessageAttachment, ModelList, PermissionRequest, Question,
   ModeCycleTarget, QuestionRequest, RecentProject, ResumableSession, ServerEvent, SessionDiff,
-  SessionModeResponse, SessionModelResponse, SessionSummary,
-  TranscriptMessage, TranscriptNotice, WaitingFor,
+  SessionModeResponse, SessionModelResponse, SessionSummary, TranscriptMessage, TranscriptNotice,
 } from '@rarog/shared';
 import type { QueueTakeBackResponse, ServerSystem } from '@rarog/shared/rest';
 import {
@@ -58,7 +55,7 @@ import { createSendRegistry, sendDigest } from './send-registry.ts';
 import type { SendRegistry } from './send-registry.ts';
 import {
   DECISION_STATES, DRIVER_ERROR_DETAIL,
-  DRIVER_GONE_DETAIL, HERDR_ALLOW_MESSAGE, HERDR_CODEX_CLOSE_MESSAGE,
+  DRIVER_GONE_DETAIL, HERDR_ALLOW_MESSAGE,
   HERDR_FOCUS_MESSAGE, HERDR_GONE_DETAIL, HERDR_HIDDEN_DETAIL, HERDR_LAUNCHING_DETAIL,
   HERDR_LAUNCH_OFF_MESSAGE, HERDR_LOST_PROMPT_MESSAGE, HERDR_MODEL_MESSAGE, HERDR_MODE_BYPASS_MESSAGE,
   HERDR_MODE_MESSAGE, HERDR_NOT_OWNED_MESSAGE, HERDR_NO_DRIVER_INTERRUPT_MESSAGE,
@@ -66,20 +63,24 @@ import {
   HERDR_RESUME_MESSAGE, HERDR_TERMINAL_UNAVAILABLE_MESSAGE,
   HERDR_THROTTLED_MESSAGE, HERDR_TRUST_PROMPT_MESSAGE, INTERRUPT_DETAIL,
   INTERRUPT_WORKING_GRACE_MS, LATE_TOOL_CALL_MS, LIVE_STATES, MODEL_BUSY_MESSAGE, MODEL_CHANGE_STATES,
-  MODE_BUSY_MESSAGE, PROMPT_BLOCK_MARKER_MS, RESTART_BUSY_MESSAGE, RESTART_CODEX_MESSAGE,
+  MODE_BUSY_MESSAGE, PROMPT_BLOCK_MARKER_MS, RESTART_BUSY_MESSAGE,
   RESTART_EXIT_TIMEOUT_MS, RESTART_NO_PANEL_MESSAGE, RESTART_NO_UPDATE_MESSAGE,
   RESTART_RESEND_STALE_MESSAGE, RESTART_TASKS_MESSAGE, RESTART_UNSUPPORTED_MESSAGE,
   RESTART_WAITING_AGENT_MESSAGE, RESUME_WITHOUT_ULTRACODE_MESSAGE, SENDABLE_STATES,
   STREAMING_STATES, TURN_END_STATES, ULTRACODE_CLI_UNKNOWN_MESSAGE, WORKING_STATES,
   cwdDeniedSentence, herdrLaunchFailedDetail, inTurn,
-  launchThrottledMessage, limitReachedDetail, nextTurnInput, noInputYet, pushStateDetail,
+  closeTurnTally, dropTurnTally, launchThrottledMessage, limitReachedDetail, noInputYet, pushStateDetail,
   restartFailedDetail, restartLaunchingDetail,
-  seedDetailField, startsTurn, tallyTurnInput, toolsDecideSilence, ultracodeCliTooOldMessage, uncertainLaunch,
+  startsTurn, tallyOnAttach, tallyTurnInput, toolsDecideSilence, ultracodeCliTooOldMessage,
+  uncertainLaunch,
 } from './state-sentences.ts';
 import { DialogTimings } from './dialog-timing.ts';
+import { decideHerdrDialog } from './session-dialog.ts';
+import { applyDialogLive, denyUnderLock, pressDialogKey } from './live-dialog.ts';
 import { ClaimWindows } from './claim-window.ts';
 import * as seenMarks from './seen-marks.ts';
 import * as heldEcho from './held-echo.ts';
+import { localCommandMark } from './owner-turn.ts';
 import { type DiffMeasureClock, GIT_DIFF_FILE_LOG, GIT_DIFF_LIST_LOG, measureDiff } from './diff-measure.ts';
 import { heldActivity, holdActivity, stampState } from './activity-clocks.ts';
 import type { SeenMarkStore, SeenMarksDeps, SeenPickUp } from './seen-marks.ts';
@@ -93,14 +94,16 @@ import { DiffError, collectDiffFile, collectDiffList, validateDiffPath } from '.
 import type { GitRepoWatcher } from '../git-watch.ts';
 import type { GitArgsRunner, GitStatusWatcher } from '../git-status.ts';
 import { SessionGit } from './session-git.ts';
+import type { SessionCoordination } from '../coordination/summary.ts';
 import { type PrStatusPort, SessionPrStatus } from './pr-status-link.ts';
 import { HerdrLifecycle } from './herdr-lifecycle.ts';
 import { LaunchGate } from './launch-gate.ts';
+import { type CoordinatorStart, pluginDirsOf } from './coordinator-start.ts';
 import type { LaunchOptions, PromptDisplay } from './launch-gate.ts';
 import { SessionRestart, resumeUltracodeOf } from './session-restart.ts';
 import { inTemporaryDirectory } from './test-session.ts';
 import { SessionTakeBack } from './session-take-back.ts';
-import { applyAgentStateEvent, applyHistoryEvent, applyInitEvent } from './driver-events.ts';
+import { applyAgentStateEvent, applyHistoryEvent, applyInitEvent, sendEndedBy } from './driver-events.ts';
 import type { DriverEventsPort } from './driver-events.ts';
 import { applyUsage } from './context-usage.ts';
 import { applyConversationList, dropConversationLists } from './conversation-lists.ts';
@@ -124,14 +127,14 @@ import * as companionScope from './companion-scope.ts';
 import * as sessionScope from './session-scope.ts';
 import { type FileDownloadAnswer, openSessionDownload } from '../files/session-download.ts';
 import { type FileListingAnswer, type SessionFilesPort, listSessionFiles } from '../files/session-files.ts';
+import type { BranchDiffPort } from './branch-diff.ts';
 // Jedyny wartościowy import z `herdr/*` w tym pliku: czysta funkcja sklejająca prompt ze
 // ścieżkami załączników. Zero gniazda, zero I/O — patrz komentarz przy re-eksporcie niżej.
 import { appendAttachmentPaths } from '../herdr/uploads.ts';
 import { ECHO_TTL_MS, ECHO_WINDOW, echoKey } from '../herdr/jsonl-follow.ts';
 import type {
-  DecisionOutcome, DriverEvent, InternalBlock, SessionDriver,
+  DialogKeyOutcome, DriverEvent, InternalBlock, SessionDriver,
 } from '../drivers/types.ts';
-import { STALE } from '../drivers/types.ts';
 // WYŁĄCZNIE typy: manager nie może zależeć od modułów integracji (socket, supervisor, driver,
 // launcher). Implementacje wchodzą przez `ManagerConfig.herdrSupervisor` i `herdrDeps` —
 // dzięki temu ten plik kompiluje się i testuje na atrapach, bez gniazda i bez `~/.claude`.
@@ -139,7 +142,7 @@ import { STALE } from '../drivers/types.ts';
 // warstwy (interfejsy, klasy błędów, copy), a nie jej implementacja — zero gniazda, zero I/O.
 // Powód, dla którego stała stoi tam, a nie tu: mówi ją też `supervisor.status()` (patrz
 // re-eksport niżej), a dwie kopie tego samego zdania rozjeżdżają się przy pierwszej poprawce.
-import { HERDR_PANE_CAP_MESSAGE } from '../herdr/types.ts';
+import { HERDR_PANE_CAP_MESSAGE, STATE_ONLY_REFUSALS, isStateOnlyEngine } from '../herdr/types.ts';
 import { ULTRACODE_MIN_CLI } from '../herdr/ultracode.ts';
 import { modeCycleStartAllowed } from '../herdr/mode-cycle.ts';
 import { consentStep } from '../herdr/consent-step.ts';
@@ -161,14 +164,14 @@ import { cardShowsAll, permissionSemantics, toolInputText } from '../drivers/too
 import {
   onlyWaitingAgents, tasksBlockRestart, tasksHoldingDonePush, waitingOnOwnCommand,
 } from '../herdr/background/work.ts';
-import { decisionText, waitingText } from './waiting-line.ts';
+import { permissionSubject, waitingFor } from './waiting-line.ts';
 import type { ConsentCardView } from '../herdr/dialogs/layer1/cards.ts';
 import type { ConsentDecision } from '../herdr/dialogs/layer1/contract.ts';
 import { ConsentCards, consentRefusal } from './consent-cards.ts';
 import type { ConsentManagerChannel } from './consent-cards.ts';
 import type { DeviceDecision } from '../permissions.ts';
-import type { DemoSeed } from '../demo/seeds.ts';
 import { type DemoModules, loadDemoModules } from './demo-modules.ts';
+import { applyDemoSeeds } from './demo-seeds.ts';
 import type { DemoContent } from '../demo/content/types.ts';
 
 /** Wynik zwykłej wysyłki (bez `clientMessageId` albo pierwsze przyjęcie) */
@@ -285,9 +288,9 @@ export interface HerdrManagerDeps {
   assertSendable(text: string, opts: SendableOptions): SendableText;
   /**
    * Katalog komend sesji: migawka dla katalogu panelu i wersji CLI jego procesu (`null` = nie
-   * wiadomo). Nieobecny (testy, demo) = migawka z samego rejestru, bez skilli z dysku.
+   * wiadomo). Nieobecny (testy, demo) = migawka z samego rejestru, bez skilli z dysku. `pluginDirs`: `--plugin-dir`.
    */
-  commandCatalog?(cwd: string, cliVersion: string | null): CommandCatalog;
+  commandCatalog?(cwd: string, cliVersion: string | null, pluginDirs?: readonly string[]): CommandCatalog;
   /** Throttle wysyłki per panel + sufit godzinny (5.4). `false` = 429, nie 400. */
   takeSendSlot(key: string, opts?: SendSlotOptions): boolean;
   /** Zapis zdjęć do `<cwd>/.rarog-uploads/`; zwraca ścieżki bezwzględne (5.6). */
@@ -505,6 +508,10 @@ export interface ManagerConfig {
   readonly sendRegistry?: SendRegistry;
   /** PR status tracker (`bootstrap/pr-status.ts`); missing = no `state` on PRs (`RAROG_PR_STATUS=0`). */
   readonly prStatus?: PrStatusPort;
+  /** `projectRoot` and `coordination` of summaries (`bootstrap/coordination.ts`); missing in the demo. */
+  readonly coordination?: SessionCoordination;
+  /** The coordinator decision of a start (`bootstrap/coordinator-start.ts`); missing in the demo. */
+  readonly coordinatorStart?: CoordinatorStart;
 }
 
 /** `ManagerApi` + rzeczy potrzebne procesowi i testom (router koduje przeciw `ManagerApi`). */
@@ -677,6 +684,12 @@ class RarogManager implements Manager {
     this.#gitEnv = gitReadEnv(config.gitEnvBase ?? {});
     this.#git = new SessionGit(config, {
       sessions: this.#sessions, now: () => this.#now(), gitEnv: this.#gitEnv, ...this.#emit,
+      gitChanged: (cwds) => { config.coordination?.gitChanged(cwds); },
+    });
+    config.coordination?.bind({
+      session: (id) => this.#sessions.get(id), sessions: () => this.#sessions.values(),
+      emit: (id) => { const session = this.#sessions.get(id); if (session) this.#emitSessionChanged(session); },
+      cliPids: (conversation) => this.#cli.cliPidsOf(conversation),
     });
     this.#prStatus = new SessionPrStatus(config.prStatus, { sessions: this.#sessions, ...this.#emit });
     this.#conversationLists = {
@@ -699,7 +712,7 @@ class RarogManager implements Manager {
       notify: (scope, seq, event) => { this.#notify(scope, seq, event); },
       herdrGone: (key) => { this.#herdrGone(key); },
       herdrReattached: (supervisor, agent) => { this.#herdrReattached(supervisor, agent); },
-      attachHerdrDriver: (supervisor, session, key) => this.#attachHerdrDriver(supervisor, session, key),
+      attachHerdrDriver: (supervisor, session, key, adopted) => this.#attachHerdrDriver(supervisor, session, key, adopted),
     });
     this.#launchGate = new LaunchGate(config, {
       now: () => this.#now(),
@@ -710,8 +723,12 @@ class RarogManager implements Manager {
       assertAllowedCwd: (cwd) => { this.#assertAllowedCwd(cwd); },
       assertPermissionMode: (cwd, mode) => { this.#assertPermissionMode(cwd, mode); },
       assertKnownModel: (model) => { this.#assertKnownModel(model); },
-      commandCatalog: (cwd, cliVersion) => this.#commandCatalog(cwd, cliVersion),
+      commandCatalog: (cwd, cliVersion, dirs) => this.#commandCatalog(cwd, cliVersion, dirs),
       checkSendable: (text, key, cwd, opts) => this.#checkSendable(text, key, cwd, opts),
+      coordinator: (opts) => this.#config.coordinatorStart?.admit(opts, {
+        aliasFor: (id) => this.#config.herdrDeps?.aliasFor(id), sessions: () => this.#sessions.values(),
+        cliPids: (conversation) => this.#cli.cliPidsOf(conversation),
+      }) ?? null,
     });
     this.#driverEvents = {
       config, customTitled: this.#customTitled, herdrBlocked: this.#herdrBlocked, attach: this.#attach,
@@ -730,6 +747,7 @@ class RarogManager implements Manager {
       },
       settleStartWait: (session) => { this.#settleStartWait(session); },
       inWorkingGrace: (session) => this.#inWorkingGrace(session),
+      subagentCardHold: (session, herdr) => this.#consentCards.subagentCardHold(session, herdr),
     };
     this.#heldEcho = {
       config, system: () => this.#system, now: () => this.#now(), sessions: this.#sessions,
@@ -879,11 +897,12 @@ class RarogManager implements Manager {
   #summaryOf(session: Session): SessionSummary {
     const summary = session.summary();
     this.#prStatus.overlay(summary);
+    this.#config.coordination?.overlay(summary, session);
     const activity = heldActivity(session, this.#now());
     if (activity !== undefined && WORKING_STATES.includes(session.state)) summary.activity = activity;
     // Na co czeka sesja stojąca na decyzji — liczone TU, z kolejki, nigdy trzymane w `Session`.
-    const waitingFor = this.#waitingFor(session);
-    if (waitingFor !== undefined) summary.waitingFor = waitingFor;
+    const waiting = waitingFor(session, this.#pending, (s) => this.#consentCards.consentRequests(s));
+    if (waiting !== undefined) summary.waitingFor = waiting;
     const cliUpdate = this.#cli.cliUpdateOf(session);
     if (cliUpdate !== undefined) summary.cliUpdate = cliUpdate;
     // Przycisk „Uruchom ponownie i wyślij”: `seq` notki i `id` blokady — ładunek wysyłki zostaje w RAM.
@@ -938,45 +957,6 @@ class RarogManager implements Manager {
     } finally {
       this.#consentNudging = false;
     }
-  }
-
-  /**
-   * Skrót stojącej decyzji dla LISTY — fakty, nie gotowy napis.
-   *
-   * Liczony z `#pending` przy każdym `#summaryOf` i nigdzie nie zapamiętywany: wpis znika
-   * razem z kartą (`permission-cleared`, `#expirePending`, odpowiedź), więc nie ma kodu,
-   * który musiałby to pole kasować — a takiego kodu nikt nie wywoła w ścieżce, o której
-   * zapomniał. Pierwsza karta w kolejce, bo SDK potrafi zgłosić kilka naraz, a linia karty
-   * ma jeden wiersz; kolejne widać po wejściu w sesję.
-   *
-   * Dialog z ekranu (`herdrDialog`) świadomie NIE ma tu wpisu: jego rodzaj jedzie kanałem
-   * globalnym własnym polem, więc drugi opis tej samej rzeczy byłby dwoma źródłami
-   * prawdy o jednym dialogu.
-   */
-  #waitingFor(session: Session): WaitingFor | undefined {
-    if (!DECISION_STATES.includes(session.state)) return undefined;
-    // Karta kanału zgód liczy się jako „czeka na człowieka” wyłącznie w stanie `pending`.
-    const permission = this.#pending.permissionsFor(session.id)[0]
-      ?? this.#consentCards.consentRequests(session).find((request) => request.state === 'pending');
-    if (permission !== undefined) {
-      const text = waitingText(decisionText(permission));
-      return {
-        kind: 'permission',
-        tool: permission.toolName,
-        ...(text === '' ? {} : { text }),
-        // Lista mówi „plan" z tego pola, nie z nazwy `ExitPlanMode`.
-        subject: permission.subject ?? permissionSubject(permission.toolName),
-      };
-    }
-    const question = this.#pending.questionsFor(session.id)[0];
-    if (question === undefined) return undefined;
-    const text = waitingText(question.questions[0]?.question ?? '');
-    return {
-      kind: 'question',
-      ...(text === '' ? {} : { text }),
-      // „1" nie jest informacją: numeracja na karcie ma sens dopiero od dwóch pytań.
-      ...(question.questions.length > 1 ? { count: question.questions.length } : {}),
-    };
   }
 
   /**
@@ -1234,7 +1214,7 @@ class RarogManager implements Manager {
     // Every check that can refuse, then the launch slot and the start prompt guard (`launch-gate.ts`).
     const admitted = await this.#launchGate.admitLaunch(supervisor, opts, slotTaken);
     opts = admitted.opts;
-    const { resumeModelSeed, ultracodeDropped, prompt } = admitted;
+    const { resumeModelSeed, ultracodeDropped, prompt, coordinator } = admitted;
 
     const ultracode = opts.ultracode === true;
     const request = {
@@ -1245,10 +1225,11 @@ class RarogManager implements Manager {
       ...(opts.permissionMode !== undefined ? { permissionMode: opts.permissionMode } : {}),
       ...(opts.resumeFrom !== undefined ? { resumeFrom: opts.resumeFrom } : {}),
       ...(opts.fork === true ? { fork: true } : {}),
+      ...(coordinator !== null ? { pluginDir: coordinator.pluginDir } : {}),
     };
     // Chwila żądania ultracode PRZED startem procesu: znacznik z pliku młodszy od niej mówi o tym panelu.
     const ultracodeRequestedAt = this.#now();
-    const handle = await supervisor.launch(request);
+    const handle = await supervisor.launch(request).catch((error: unknown) => { coordinator?.release(); throw error; });
 
     const at = this.#iso();
     /*
@@ -1262,7 +1243,7 @@ class RarogManager implements Manager {
     // nie stoi w mapie.
     // Ponowna wysyłka używa słów z dymka: tekst dla CLI niesie ścieżki załączników.
     const label = this.#labelFor(
-      opts.cwd, opts.promptDisplay !== undefined ? textOfBlocks(opts.promptDisplay.blocks) : prompt?.text ?? null,
+      opts.cwd, opts.promptDisplay !== undefined ? textOfBlocks(opts.promptDisplay.blocks) : admitted.labelText,
     );
     const session = new Session({
       // Alias wygrywa z `sessionIdFor(key)`: wznowienie tej samej sesji silnika ma zostać
@@ -1300,11 +1281,15 @@ class RarogManager implements Manager {
       paneId: handle.paneId,
       herdrKey: handle.key,
       launchedByRarog: true,
+      pluginDir: coordinator?.pluginDir ?? null,
     });
     // Etykieta karty → etykieta taba w herdr. Launcher założył tab z nazwą katalogu;
     // nadzorca przemianuje go, gdy panel dostanie etykietę pochodzenia.
     this.#setLabel(session, label);
     this.#sessions.set(session.id, session);
+    // A coordinator's role: confirmed when the process is ready and this card still stands, else released.
+    coordinator?.started({ id: session.id, conversation: handle.agentSessionId, ready: handle.ready,
+      current: () => this.#sessions.get(session.id) === session });
     this.#herdrByKey.set(handle.key, session.id);
     this.#indexEngineSession(session);
     this.#git.watch(session);
@@ -1788,10 +1773,9 @@ class RarogManager implements Manager {
     } else {
       // Echo niesie identyfikator wysyłki — klient gasi po nim wpis „w locie", a podpis
       // treści (tekst + wizytówki) zostaje zapasem dla wysyłek bez identyfikatora.
-      this.#appendMessage(
-        session, 'user', userBlocks(clean, attachments), undefined, attachments,
-        clientMessageId !== undefined ? { clientMessageId } : {},
-      );
+      this.#appendMessage(session, 'user', userBlocks(clean, attachments), undefined, attachments, {
+        ...(clientMessageId !== undefined ? { clientMessageId } : {}), ...localCommandMark(slash),
+      });
     }
     // Prompt z Raroga liczy się TU i drugi raz, gdy CLI zapisze go w pliku rozmowy (follower gasi
     // echo i zgłasza `turn-input`). Prompt wysłany w trakcie tury CLI potrafi wykonać dopiero
@@ -1848,10 +1832,11 @@ class RarogManager implements Manager {
    * "I see, I do not touch" for the user, and both refuse HERE, not only at the socket.
    */
   #assertHerdrWritable(): void {
-    if (this.#config.herdrSend === false) throw new BadRequestError(HERDR_READ_ONLY_MESSAGE);
-    if (this.#config.herdrSupervisor?.status().readOnly === true) {
-      throw new BadRequestError(HERDR_READ_ONLY_MESSAGE);
-    }
+    if (!this.#herdrWritable()) throw new BadRequestError(HERDR_READ_ONLY_MESSAGE);
+  }
+
+  #herdrWritable(): boolean {
+    return this.#config.herdrSend !== false && this.#config.herdrSupervisor?.status().readOnly !== true;
   }
 
   resolvePermission(
@@ -1859,6 +1844,14 @@ class RarogManager implements Manager {
     message?: string,
   ): Promise<ResolveResult> {
     return this.#sessionRestart.track(id, () => this.#resolvePermission(id, permId, decision, by, message));
+  }
+
+  /** {@link ManagerApi.dialogKey}: the session gates here, the write channel, the lock and the driver in the module. */
+  dialogKey(id: string, body: DialogKeyBody): Promise<DialogKeyOutcome> {
+    const session = this.#require(id);
+    this.#sessionRestart.assertNotRestarting(id);
+    if (session.outOfScope === true) throw new BadRequestError(HERDR_OUT_OF_SCOPE_MESSAGE);
+    return this.#sessionRestart.track(id, () => pressDialogKey(session, body, this.#herdrWritable()));
   }
 
   async #resolvePermission(
@@ -1889,7 +1882,11 @@ class RarogManager implements Manager {
      * `escape` do panelu, który właśnie ruszył dalej.
      */
     if (permId === id && !this.#pending.permissionsFor(id).some((p) => p.permId === permId)) {
-      return this.#decideHerdrDialog(session, decision);
+      const decide = (): Promise<ResolveResult> => decideHerdrDialog(session, decision, {
+        assertHerdrWritable: () => { this.#assertHerdrWritable(); },
+        emitSessionChanged: (changed) => { this.#emitSessionChanged(changed); },
+      });
+      return decision === 'deny' ? denyUnderLock(session, decide) : decide();
     }
     // Karta z jsonl, ale bez cyfr z ekranu (rozjazd nazw narzędzia albo nieudane parsowanie
     // po ponowieniu): driver nie ma czym zatwierdzić, więc mówimy to WPROST zamiast oddawać
@@ -1909,7 +1906,9 @@ class RarogManager implements Manager {
       if (session.outOfScope === true) throw new BadRequestError(HERDR_OUT_OF_SCOPE_MESSAGE);
       this.#assertHerdrWritable();
     }
-    const result = await this.#pending.resolvePermission(id, permId, decision, message);
+    const resolve = (): Promise<ResolveResult> => this.#pending.resolvePermission(id, permId, decision, message);
+    // A live card key and today's deny take the same per-session lock: one key at a time (`live-dialog.ts`).
+    const result = await (decision === 'deny' ? denyUnderLock(session, resolve) : resolve());
     /*
      * Odmowa drivera NIE zużywa pendingu (kontrakt `DecisionOutcome`): karta zostaje na
      * telefonie, bo dialog stoi dalej w terminalu. Odbudową karty zajmuje się driver —
@@ -1952,85 +1951,6 @@ class RarogManager implements Manager {
         type: 'permission-resolved', sessionId: session.id, permId, decision: 'expired', by: 'system',
       });
     }
-  }
-
-  /**
-   * Dialog, którego Rarog nie zna z jsonl — decyzja adresowana SAMĄ SESJĄ.
-   *
-   * Taka karta nie ma wpisu w `PendingInteractions` (stan `waiting-permission` bez pending),
-   * bo nie ma z czego jej złożyć: `permId` pochodzi z `tool_use.id` w transkrypcie, a tego
-   * dialogu w transkrypcie nie ma. Zwykła ścieżka first-wins oddałaby tu `gone`.
-   *
-   * `deny` (`escape`) wolno ZAWSZE — anuluje, nigdy nie zatwierdza (wyjątki w driverze: pauza „Session
-   * paused” i karta warstwy 2 — odmowa `refused` jak każda inna). `allow` wolno WYŁĄCZNIE
-   * dla dialogu rozpoznanego z zamkniętej listy sygnatur: dopiero wtedy Rarog
-   * wie, co zatwierdza, a cyfrę składa driver z TEKSTU opcji twierdzącej. Dla wszystkiego
-   * innego zostaje 409 z radą „zatwierdź w terminalu" — i to jest granica, za którą Rarog
-   * przestałby być narzędziem, a stałby się klikaczem w cudze menu.
-   */
-  async #decideHerdrDialog(
-    session: Session, decision: 'allow' | 'allow-always' | 'deny',
-  ): Promise<ResolveResult> {
-    /*
-     * Dialog z zamkniętej listy sygnatur (trust/model) nie niesie `alwaysLabel`, więc UI nie
-     * ma skąd wysłać `allow-always` — a gdyby wysłał (stary bundle, ręczny POST), odmowa jest
-     * jedyną uczciwą odpowiedzią: nie ma opcji, którą to zatwierdza.
-     */
-    if (decision === 'allow-always') throw new BadStateError(HERDR_ALLOW_MESSAGE);
-    if (decision === 'allow' && session.herdrDialog === undefined) {
-      throw new BadStateError(HERDR_ALLOW_MESSAGE);
-    }
-    // Panel spoza zasięgu odmawia TUTAJ, a nie dopiero w driverze: `HerdrOutOfScopeError`
-    // nie ma odpowiednika w `managerErrorStatus`, więc wracałby do telefonu jako 500
-    // („Błąd serwera.") zamiast zdania, które mówi, co się stało.
-    if (session.outOfScope === true) throw new BadRequestError(HERDR_OUT_OF_SCOPE_MESSAGE);
-    this.#assertHerdrWritable();
-    /*
-     * Rozpoznanie gaśnie PRZED wysłaniem cyfry, a nie po przemalowaniu ekranu — i musi zgasnąć
-     * przed `await`, bo ta karta nie ma wpisu w `#pending`, więc nie chroni jej blokada
-     * równoległych prób stamtąd. Drugie tapnięcie w „Zatwierdź" (dwa urządzenia, powtórzony
-     * tap) w oknie, w którym driver czyta ekran, wysłałoby DRUGĄ cyfrę do panelu, który
-     * zdążył już ruszyć dalej — czyli w środek następnego dialogu.
-     *
-     * Po `refused` rozpoznanie wraca WYŁĄCZNIE dla `send-failed` — warunki przy samym
-     * przywróceniu niżej.
-     */
-    const dialog = session.herdrDialog;
-    if (decision === 'allow') {
-      session.herdrDialog = undefined;
-      this.#emitSessionChanged(session);
-    }
-    // `reqId` jest dla drivera herdr nieznaczący (nie ma prośby o zgodę, jest dialog na
-    // ekranie), ale kontrakt `SessionDriver` go wymaga — przekazujemy id sesji. Driver
-    // rozpoznaje po tym kartę ekranową i szuka cyfry u siebie, nie po `reqId`.
-    const outcome = await (session.driver?.respondPermission(session.id, decision)
-      ?? Promise.resolve<DecisionOutcome>(STALE));
-    if (outcome.kind === 'refused') {
-      /*
-       * Rozpoznanie WRACA tylko po `send-failed`: to jedyna odmowa, przy której z Raroga nie
-       * wyszedł ani jeden bajt, driver karty nie wycofał (`refuseSend` świadomie nie woła ani
-       * `#clearActive`, ani `#scheduleEvaluate`) i dialog na pewno stoi dalej na ekranie.
-       *
-       * Pozostałe powody (`screen-changed`, `no-digit`, `multi-select`, `terminal-only`,
-       * `form-submit`) idą przez `#clearActive`, czyli przez zdarzenie `permission-cleared`,
-       * po którym handler niżej zeruje `herdrDialog` — i to zerowanie jest PRAWDĄ NOWSZĄ niż
-       * migawka sprzed `await`. Bezwarunkowe przywracanie cofało je i zostawiało „Zatwierdź"
-       * dla dialogu, którego driver się przed chwilą wyparł. Odbudowę karty robi
-       * `#scheduleEvaluate()` w driverze — jedna ścieżka, nie druga mechanika tutaj;
-       * kosztem jest przycisk znikający na jeden debounce oceny.
-       *
-       * Warunek `herdrDialog === undefined` domyka drugą stronę: gdyby w oknie `await`
-       * wszedł ŚWIEŻY `screen-dialog`, migawka sprzed decyzji nadpisałaby nowe rozpoznanie.
-       */
-      if (decision === 'allow' && outcome.reason === 'send-failed'
-        && session.herdrDialog === undefined) {
-        session.herdrDialog = dialog;
-        this.#emitSessionChanged(session);
-      }
-      return { outcome: 'refused', reason: outcome.reason };
-    }
-    if (outcome.kind === 'stale') return { outcome: 'gone' };
-    return { outcome: 'ok' };
   }
 
   answerQuestion(
@@ -2205,9 +2125,9 @@ class RarogManager implements Manager {
     const session = this.#require(id);
     this.#sessionRestart.assertNotRestarting(id);
     if (opts.closePanel === true) {
-      // Panel Codexa zamyka się w herdr, nie z karty. Bramka stoi PRZED wszystkim innym:
-      // to jedyna władza, jaką wpis Codexa mógłby dać, a obiecaliśmy sam stan.
-      if (session.engine === 'codex') throw new BadStateError(HERDR_CODEX_CLOSE_MESSAGE);
+      // A state-only pane is closed in herdr, not from the card. The gate stands BEFORE everything else:
+      // closing is the only power such an entry could give, and it promises state alone.
+      if (isStateOnlyEngine(session.engine)) throw new BadStateError(STATE_ONLY_REFUSALS[session.engine].close);
       const key = session.herdrKey;
       if (key === undefined) {
         throw new BadStateError(HERDR_NOT_OWNED_MESSAGE);
@@ -2349,6 +2269,7 @@ class RarogManager implements Manager {
     this.#sessions.delete(session.id);
     if (ends) forgetConversation(session, this.#sessions, this.#config.consentForgotten);
     this.#prStatus.forget(session.id);
+    this.#config.coordination?.forget(session.id);
     this.#git.unwatch(session);
     /*
      * Bez tego czekające powiadomienie obudziłoby się po minucie i zapytało o sesję, której
@@ -2433,7 +2354,7 @@ class RarogManager implements Manager {
     const session = this.#require(id);
     // A. Bramki synchroniczne i rezerwacja — PRZED pierwszym `await`, żeby dwa tapnięcia
     //    (albo restart i wysyłka) nie przeszły obok siebie przez odczyty z pkt B.
-    if (session.engine === 'codex') throw new BadStateError(RESTART_CODEX_MESSAGE);
+    if (isStateOnlyEngine(session.engine)) throw new BadStateError(STATE_ONLY_REFUSALS[session.engine].restart);
     this.#sessionRestart.assertNotRestarting(id);
     /*
      * „Uruchom ponownie i wyślij”: `seq` i `id` z ciała mają wskazywać blokadę, której przycisk
@@ -2483,18 +2404,9 @@ class RarogManager implements Manager {
         onlyWaitingAgents(session.backgroundTasks) ? RESTART_WAITING_AGENT_MESSAGE : RESTART_TASKS_MESSAGE,
       );
     }
-    /*
-     * Suchy strażnik ładunku — ten sam, którym `#launch` sprawdzi prompt startowy nowego procesu:
-     * tryb `unknown`, katalog komend dla wydania ZAINSTALOWANEGO. Odmowa (400) przychodzi teraz, przed
-     * rezerwacją i przed `/exit`, a nie po zabiciu procesu.
-     */
-    if (send !== undefined) {
-      this.#checkSendable(send.raw, key, session.cwd, {
-        mode: 'unknown', cwd: session.cwd, yoloRoots: this.#config.yoloRoots ?? [],
-        catalog: this.#commandCatalog(session.cwd, this.#cli.cliVersion.installed),
-        ...(this.#config.realPath !== undefined ? { realPath: this.#config.realPath } : {}),
-      });
-    }
+    // Dry check of the payload with the launch gate's start prompt check (for a session on a plugin copy, after the
+    // coordinator skill command): a refusal (400) comes now, before the reservation and `/exit`.
+    if (send !== undefined) this.#launchGate.startPrompt(session.cwd, send.raw, session.pluginDir ?? null, key);
     const slotAt = this.#launchGate.takeLaunchSlotAt();
     if (slotAt === null) throw new TooManyRequestsError(launchThrottledMessage(this.#system));
     // B and C (reservation, reading checks, `/exit`, the new process) live in `session-restart.ts`.
@@ -2819,6 +2731,20 @@ class RarogManager implements Manager {
     };
   }
 
+  pluginDirOf(id: string): string | null {
+    return this.#sessions.get(id)?.pluginDir ?? null;
+  }
+
+  branchDiffPort(): BranchDiffPort {
+    const injected = this.#config.diffRunner;
+    return {
+      ...this.#diffSessionPort(), run: injected ?? spawnGitArgs(this.#gitEnv),
+      runNumstat: injected ?? spawnGitArgs(this.#gitEnv, GIT_NUMSTAT_BUDGET_MS),
+      roots: this.#config.herdrRoots ?? [], home: homedir(),
+      demoList: () => this.#requireDemo().demoBranchDiffFiles(), demoFile: (p) => this.#requireDemo().demoDiffFile(p),
+    };
+  }
+
   listFiles(id: string, dir: string, maxBytes: number): Promise<FileListingAnswer> {
     return listSessionFiles(id, dir, maxBytes, this.filesPort());
   }
@@ -2883,7 +2809,7 @@ class RarogManager implements Manager {
   // Driver
   // -------------------------------------------------------------------------
 
-  #attachDriver(session: Session, driver: SessionDriver): void {
+  #attachDriver(session: Session, driver: SessionDriver, adopted = false): void {
     /*
      * Wymiana drivera MUSI sprzątnąć poprzednika: koniec strumienia
      * drivera herdr zostawia karty zgody w `#pending` ŚWIADOMIE (`#markStale` — krótkie
@@ -2899,13 +2825,12 @@ class RarogManager implements Manager {
     }
     session.driver = driver;
     /*
-     * Nowy driver = rachunek wiadomości tury NIEPEŁNY. Follower
-     * zaczyna od historii, a historii nie liczymy: przy podpięciu w trakcie tury jej prompt stoi
-     * właśnie tam, więc notka o postoju dopisana na żywo wyglądałaby na jedyną przyczynę tury
-     * i wyciszyła „gotowe" po zadaniu człowieka. Rachunek wraca przy pierwszym końcu tury, który
-     * manager zobaczy na tym driverze.
+     * A new driver makes the turn tally INCOMPLETE. The follower starts with history, which is not counted: attached
+     * during a turn, its prompt stands there, so a live standby notice would look like the turn's only cause and
+     * silence the `done` after a human's task. The attach history of a pane just adopted out of a turn starts it from
+     * zero (`tallyAfterHistory`); otherwise it comes back at the first turn end the manager sees on this driver.
      */
-    session.turnInput = undefined;
+    tallyOnAttach(session, adopted ? this.#now() : undefined);
     void this.#pump(session, driver);
   }
 
@@ -2923,9 +2848,8 @@ class RarogManager implements Manager {
     session.emptyStart = false;
     // Bez „gotowe”: karta dalej wstaje (`awaitingFirstTurn`), więc to nie koniec tury.
     for (const event of zeroTurnEvents(session.state)) this.#applyTransition(session, event);
-    // „Tura zerowa" nie jest turą: rachunek wiadomości zostaje niepełny do końca pierwszej
-    // prawdziwej.
-    session.turnInput = undefined;
+    // A zero turn is no turn: the tally stays incomplete until the end of the first real one, whatever the history.
+    dropTurnTally(session);
   }
 
   #detachDriver(session: Session): void {
@@ -3056,22 +2980,21 @@ class RarogManager implements Manager {
       // Ścieżka jest ta sama: to nadal jedna domknięta wiadomość transkryptu.
       case 'message': {
         if (session.state === 'done') return;
-        // Wpis z pliku po wysyłce: odpowiedź asystenta albo wpis `user` (prompt przy Macu, wstrzymane echo)
-        // znaczą, że tura ruszyła albo ktoś inny wysłał prompt — blokada hooka nie zdejmie już sesji
-        // z „pracuje”, a przycisk ponownej wysyłki traci sens po wpisie `user`. Notka `system` niczego nie gasi.
-        if (event.role !== 'system') session.turnOpenedBySend = undefined;
+        // What the entry ends of a send from Rarog: the turn mark and the blocked prompt (`sendEndedBy`).
+        const ended = sendEndedBy(event);
+        if (ended.turn) session.turnOpenedBySend = undefined;
         // Przycisk znika z karty ramką `session-changed` — ścieżka echa niżej jej nie zawsze daje.
-        const buttonGone = event.role === 'user' && session.promptBlocked !== undefined;
-        if (event.role === 'user') session.promptBlocked = undefined;
+        const buttonGone = ended.prompt && session.promptBlocked !== undefined;
+        if (ended.prompt) session.promptBlocked = undefined;
         if (event.echoToken !== undefined) {
           heldEcho.placeHeld(session, event.echoToken, this.#heldEcho);
           if (buttonGone) this.#emitSessionChanged(session);
           return;
         }
-        this.#appendMessage(
-          session, event.role, event.blocks, undefined, undefined,
-          event.notice !== undefined ? { notice: event.notice } : {},
-        );
+        this.#appendMessage(session, event.role, event.blocks, undefined, undefined, {
+          ...(event.notice !== undefined ? { notice: event.notice } : {}),
+          ...(event.notFromOwner === true ? { notFromOwner: true } : {}),
+        });
         // Prompt wpisany w terminalu albo notka harnessu: jedno i drugie mogło wywołać turę.
         if (event.role === 'user') this.#noteTurnInput(session, event.notice);
         // Wywołania narzędzi głównego agenta: czy tura po samym meldunku o artefakcie coś zrobiła.
@@ -3101,7 +3024,7 @@ class RarogManager implements Manager {
         // Follower stracił ciągłość pliku (nowa rozmowa, skrócenie, przeskok): wejścia tury
         // mogły go ominąć, więc z rachunku nie wolno wnioskować do następnego końca tury.
         if (event.lost === true) {
-          session.turnInput = undefined;
+          dropTurnTally(session);
           // Okno echa wyzerowane razem z ciągłością pliku: wpisy wstrzymanych promptów mogły
           // przepaść w luce, a nowe okno ich tokenów nie zna.
           heldEcho.flushHeld(session, 'gap in the transcript file', this.#heldEcho);
@@ -3325,6 +3248,8 @@ class RarogManager implements Manager {
         return;
       }
 
+      case 'dialog-live': applyDialogLive(session, event, this.#emit); return;
+
       case 'git-status':
         this.#git.applyGitStatus(session, event);
         return;
@@ -3513,7 +3438,7 @@ class RarogManager implements Manager {
      * uruchamia Codexa), więc zostawiona karta byłaby wierszem, który nic nie robi i którego
      * nie da się zdjąć inaczej niż restartem serwera.
      */
-    if (session.engine === 'codex') {
+    if (isStateOnlyEngine(session.engine)) {
       /*
        * To jest `#hideHerdrSession` rozpisane na dwie linie, a nie jego wywołanie, z jednego
        * powodu: tamta metoda wstawia detail `HERDR_HIDDEN_DETAIL` (panel zostaje w herdr), a tu
@@ -3581,13 +3506,13 @@ class RarogManager implements Manager {
   // --- Kolejka podpięć (5.10: 17 równoległych odczytów historii to skok latencji) ---
 
   async #attachHerdrDriver(
-    supervisor: HerdrSupervisor, session: Session, key: string,
+    supervisor: HerdrSupervisor, session: Session, key: string, adopted = false,
   ): Promise<void> {
     await this.#attach.acquireAttachSlot();
     try {
       // Zanim kolejka do nas doszła, panel mógł zniknąć albo użytkownik mógł ukryć kartę.
       if (this.#sessions.get(session.id) !== session || this.#disposed) return;
-      this.#attachDriver(session, supervisor.attach(key));
+      this.#attachDriver(session, supervisor.attach(key), adopted);
       await this.#attach.waitForAttach(session);
     } catch (error: unknown) {
       // `attach()` rzuca, gdy panel zniknął między resyncem a podpięciem — to nie jest
@@ -3766,7 +3691,7 @@ class RarogManager implements Manager {
       // nie dojść z pliku: koniec tury czeka na niego chwilę (`#noteToolCalls`).
       session.quietTurnEnd = toolsDecideSilence(session.turnInput, event)
         ? { event, turn: session.turnInput, atMs: this.#now() } : undefined;
-      session.turnInput = nextTurnInput(session.turnInput, started);
+      closeTurnTally(session, started);
     }
     return true;
   }
@@ -4007,8 +3932,8 @@ class RarogManager implements Manager {
    * Katalog komend sesji dla katalogu panelu i wersji CLI jego procesu. Bez fabryki w zależnościach
    * (testy, demo) — migawka z samego rejestru: dalej allow-lista, tylko bez skilli z dysku.
    */
-  #commandCatalog(cwd: string, cliVersion: string | null): CommandCatalog {
-    return this.#config.herdrDeps?.commandCatalog?.(cwd, cliVersion) ?? registryCatalog();
+  #commandCatalog(cwd: string, cliVersion: string | null, pluginDirs?: readonly string[]): CommandCatalog {
+    return this.#config.herdrDeps?.commandCatalog?.(cwd, cliVersion, pluginDirs) ?? registryCatalog();
   }
 
   /**
@@ -4018,6 +3943,7 @@ class RarogManager implements Manager {
   #sessionCatalog(session: Session): CommandCatalog {
     return this.#commandCatalog(
       session.cwd, runningCliVersion(this.#cli.cliVersion.registry, session.engineSessionId) ?? null,
+      pluginDirsOf(session),
     );
   }
 
@@ -4120,91 +4046,21 @@ class RarogManager implements Manager {
   // Seedy demo
   // -------------------------------------------------------------------------
 
-  /**
-   * Sesje demo — jedyne miejsce, w którym karta powstaje bez udziału herdr.
-   *
-   * Ziarna niosą historię, wiersz gita i czekającą zgodę, czyli rzeczy, których `HerdrAgent`
-   * nie ma i mieć nie może. Driver dla nich daje MOCK NADZORCY (`demo/mock-herdr.ts`) przez
-   * `attach(key)` — dzięki temu demo chodzi tą samą ścieżką co produkcja i żaden scenariusz
-   * (zgoda, pytanie, limit, błąd, git) nie ginie.
-   */
+  /** Sesje demo z ziaren (`demo-seeds.ts`). */
   #applySeeds(): void {
-    const supervisor = this.#config.herdrSupervisor;
-    const now = this.#now();
-
-    const demo = this.#requireDemo();
-    for (const seed of demo.demoSeeds(now)) {
-      const session = new Session({
-        id: seed.id,
-        cwd: seed.cwd,
-        title: seed.title,
-        // Panel „Raroga" także w demo: dzięki temu da się przeklikać ścieżkę „Zamknij panel"
-        // (i jej potwierdzenie), a nie tylko „Ukryj".
-        herdrKey: seed.id,
-        paneId: `w0:${seed.id}`,
-        launchedByRarog: true,
-        // Seed niesie gotową etykietę; gdyby jej nie miał, liczymy ją z pierwszego promptu
-        // dokładnie tak, jak przy prawdziwym `create()`.
-        label: seed.label ?? this.#labelFor(seed.cwd, seedPrompt(seed)),
-        state: seed.state,
-        ...seedDetailField(seed),
-        stateSince: this.#iso(now - seed.stateSinceAgoMs),
-        createdAt: this.#iso(now - seed.createdAtAgoMs),
-        lastActivityAt: this.#iso(now - seed.lastActivityAgoMs),
-        branch: seed.branch,
-        dirtyCount: seed.dirtyCount,
-        ahead: seed.ahead,
-        behind: seed.behind,
-        lastSummary: seed.lastSummary,
-        model: seed.model,
-        effort: seed.effort,
-        ultracode: seed.ultracode,
-        engineSessionId: seed.engineSessionId,
-      });
-
-      for (const message of seed.messages) {
-        session.appendMessage(
-          message.role, demo.demoBlocks(message.blocks), this.#iso(now - message.agoMs), message.attachments,
-          message.notice === undefined ? {} : { notice: message.notice },
-        );
-      }
-      // `appendMessage` przesuwa `lastActivityAt` — seed decyduje o nim sam.
-      session.lastActivityAt = this.#iso(now - seed.lastActivityAgoMs);
-      this.#sessions.set(session.id, session);
-      this.#herdrByKey.set(seed.id, session.id);
-      this.#indexEngineSession(session);
-
-      if (seed.live !== undefined && supervisor !== undefined) {
-        // Mock nadzorcy zna scenariusz każdego ziarna po jego kluczu — model i effort też
-        // stamtąd, żeby pigułka w composerze pokazywała w demo realne warianty.
-        this.#attachDriver(session, supervisor.attach(seed.id));
-      }
-
-      const permission = seed.permission;
-      if (permission !== undefined) {
-        const request: PermissionRequest = {
-          permId: permission.permId,
-          sessionId: session.id,
-          toolName: permission.toolName,
-          displayText: permission.displayText,
-          risk: classifyRisk(permission.displayText, permission.toolName),
-          cwd: session.cwd,
-          createdAt: this.#iso(now - permission.agoMs),
-          subject: permissionSubject(permission.toolName),
-          // Ta sama reguła co na żywo — seed z komendą powłoki niesie jej input.
-          ...permissionSemantics(permission.input, permission.displayText),
-        };
-        this.#pending.addPermission(request, async (decision, message) => {
-          // Sesja seeda bez drivera nie ma czym wysłać decyzji — `stale` jest tu prawdą
-          // (karta nie reprezentuje niczego żywego), a nie odmową do pokazania na ekranie.
-          const driver = session.driver;
-          if (driver === null) return STALE;
-          return driver.respondPermission(permission.permId, decision, message);
-        });
-        // Do bufora (żeby replay transkryptu był spójny), bez broadcastu — nikt jeszcze nie słucha.
-        session.pushEvent({ type: 'permission-pending', request });
-      }
-    }
+    applyDemoSeeds({
+      supervisor: this.#config.herdrSupervisor,
+      now: this.#now(),
+      demo: this.#requireDemo(),
+      iso: (ms) => this.#iso(ms),
+      labelFor: (cwd, prompt) => this.#labelFor(cwd, prompt),
+      sessions: this.#sessions,
+      herdrByKey: this.#herdrByKey,
+      indexEngineSession: (session) => { this.#indexEngineSession(session); },
+      attachDriver: (session, driver) => { this.#attachDriver(session, driver); },
+      pending: this.#pending,
+      permissionSubject,
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -4313,15 +4169,6 @@ function describeError(error: unknown): string {
 }
 
 /**
- * Przedmiot zgody: wyjście z trybu planu albo zwykłe narzędzie. Jedyne miejsce, w którym
- * nazwa `ExitPlanMode` staje się faktem dla klienta — telefon buduje kartę planu z pola
- * `subject`, a nazwy narzędzia CLI nie zna.
- */
-export function permissionSubject(toolName: string): PermissionSubject {
-  return toolName === EXIT_PLAN_MODE_TOOL ? 'plan' : 'tool';
-}
-
-/**
  * Rola KAŻDEJ opcji na karcie pytania — serwer nadaje ją zawsze.
  *
  * Klasyfikację po brzmieniu chrome CLI robi driver (`optionRole` w `herdr/dialogs/cards/roles.ts`),
@@ -4384,18 +4231,6 @@ export function modelCommands(
   }
   if (patch.ultracode !== undefined) commands.push(patch.ultracode ? ULTRACODE_COMMANDS.on : ULTRACODE_COMMANDS.off);
   return commands;
-}
-
-/** Pierwszy prompt użytkownika z seeda demo (do etykiety) albo `null`, gdy seed go nie ma. */
-function seedPrompt(seed: DemoSeed): string | null {
-  for (const message of seed.messages) {
-    // Notka harnessu nie jest promptem człowieka — rola efektywna, nie `role`.
-    if (message.role !== 'user' || message.notice !== undefined) continue;
-    for (const block of message.blocks) {
-      if (block.type === 'text' && block.text.trim() !== '') return block.text;
-    }
-  }
-  return null;
 }
 
 /**

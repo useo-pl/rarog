@@ -1,0 +1,32 @@
+{
+  "type": "session-changed",
+  "session": {
+    "id": "herdr-w9-p21",
+    "cwd": "/Users/demo/project",
+    "title": "project",
+    "state": "waiting-permission",
+    "stateSince": "2026-10-03T11:00:00.000Z",
+    "createdAt": "2026-10-03T11:00:00.000Z",
+    "lastActivityAt": "2026-10-03T11:00:00.000Z",
+    "label": "server tests",
+    "paneId": "w9:p21",
+    "herdrDialogReason": "mismatch",
+    "herdrDialogScreen": "   --reporter=dot\n Run the server tests\n\n Do you want to proceed?\n   1. Yes\n ❯ 2. Yes, and don't ask again for pnpm test commands in ~/project\n   3. No\n\n Esc to cancel · Tab to amend",
+    "cliDialog": "permission",
+    "herdrDialogLive": {
+      "id": "lv:3f9a0c2e7b41",
+      "rev": 3,
+      "text": "   --reporter=dot\n Run the server tests\n\n Do you want to proceed?\n   1. Yes\n ❯ 2. Yes, and don't ask again for pnpm test commands in ~/project\n   3. No\n\n Esc to cancel · Tab to amend",
+      "cursorLabel": "Yes, and don't ask again for pnpm test commands in ~/project",
+      "keys": [
+        "escape",
+        "up",
+        "down",
+        "enter"
+      ],
+      "lasting": true,
+      "hiddenAbove": null,
+      "operation": "pnpm test --filter server \\\n  --reporter=dot"
+    }
+  }
+}

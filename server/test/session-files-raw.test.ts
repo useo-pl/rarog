@@ -22,7 +22,7 @@ import { demoContentPl } from '../src/demo/content/pl.ts';
 import { DEMO_FILES, demoFileBytes } from '../src/demo/files.ts';
 import { attachDeactivation } from '../src/device-effects.ts';
 import { FILES_DISK, type FilesDisk } from '../src/files/path-rule.ts';
-import { CODEX, NO_PANE, OUT_OF_SCOPE, fileTooLarge } from '../src/files/refusals.ts';
+import { NO_PANE, OUT_OF_SCOPE, fileTooLarge, stateOnly } from '../src/files/refusals.ts';
 import { FileDownloads } from '../src/files/send-file.ts';
 import {
   type FileDownload, type FileDownloadAnswer, type SessionDownloadPort, openSessionDownload,
@@ -218,7 +218,7 @@ describe('file download: the module over a real directory', () => {
   });
 
   it.each([
-    ['a Codex entry', { engine: 'codex' }, CODEX],
+    ['a Codex entry', { engine: 'codex' }, stateOnly('codex')],
     ['a pane out of scope', { outOfScope: true }, OUT_OF_SCOPE],
     ['a session without a herdr pane', { herdrKey: undefined }, NO_PANE],
   ] as const)('%s → 400 with the refusal of the gate, no disk call', async (_, extra, refusal) => {

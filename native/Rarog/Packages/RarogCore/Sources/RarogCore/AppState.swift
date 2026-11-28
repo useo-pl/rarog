@@ -304,6 +304,10 @@ public struct AppState: Sendable, Equatable {
   /// (`WaitCheck.swift`). Changed only by `Reducer+WaitCheck` and, with the outbox, by `Reducer+Pairing`.
   public internal(set) var waitChecks = WaitCheckState()
 
+  /// Keys of the live dialog card sent from this device: the key in flight and the view whose key ended uncertain.
+  /// Changed only by `Reducer+DialogLive`; the action is `RarogStore+DialogLive`.
+  public internal(set) var dialogLive = DialogLiveState()
+
   public init(clientBuild: Int) {
     self.clientBuild = clientBuild
   }

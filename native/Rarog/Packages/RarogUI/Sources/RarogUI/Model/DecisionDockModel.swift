@@ -42,10 +42,11 @@ extension TranscriptRows {
     switch card {
     case let .permission(permId):
       guard let request = view.pendingPermissions.first(where: { $0.permId == permId }) else { return nil }
-      return .permission(permissionCard(request, view: view, session: session, ui: ui, locked: locked))
+      return .permission(permissionCard(request, view: view, session: session, ui: ui, locked: locked, state: state))
     case let .herdrDialog(identity):
       guard !ui.questions.holdsDialogCard,
-        let dialog = HerdrDialogCards.make(state: state, sessionId: sessionId, ui: ui.dialog, locked: locked, now: now),
+        let dialog = HerdrDialogCards.make(
+          state: state, sessionId: sessionId, ui: ui.dialog, locked: locked, liveNote: ui.liveDialogNote, now: now),
         dialog.identity == identity
       else { return nil }
       return .herdrDialog(dialog)

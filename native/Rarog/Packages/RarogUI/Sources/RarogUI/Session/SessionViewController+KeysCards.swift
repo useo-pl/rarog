@@ -46,8 +46,8 @@ extension SessionViewController {
     // Esc: karta z fokusem (odrzuć), potem arkusz nad ekranem (zamknij); inaczej należy do kogoś
     // innego (przerwanie tury).
     if action == #selector(escapeOnCard) {
-      // Session switcher window open: Esc is its, the card underneath stays untouched.
-      if switcherAbsorbsEscape { return true }
+      // Session search window open: Esc is its, the card underneath stays untouched.
+      if searchAbsorbsEscape { return true }
       return (focusedCard().map(CardKeys.escapeDenies) ?? false) || PresentedSheet.top(over: view) != nil
         // Esc tuż po zamknięciu prezentacji Esc-em: ekran go bierze i połyka (nie idzie dalej do przerwania).
         || EscapeGrace.swallows()
@@ -61,7 +61,7 @@ extension SessionViewController {
   /// Esc z fokusem w karcie znaczy „Odrzuć" i tylko to — kierunek bezpieczny. Zgody żaden klawisz
   /// nie daje (przyciski zgody nie przyjmują fokusu ani aktywacji klawiszem).
   @objc private func escapeOnCard() {
-    if takeEscapeForSwitcher() { return }
+    if takeEscapeForSearch() { return }
     // Arkusz (popover, arkusz, potwierdzenie) stoi nad ekranem: Esc go zamyka, karty pod nim nie rusza.
     if let sheet = PresentedSheet.top(over: view) {
       EscapeGrace.closedByEscape()

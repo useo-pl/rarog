@@ -27,6 +27,7 @@ import type { KeyRowKey } from './dialogs/send/key-row.ts';
 import type { TakeBackKey } from './dialogs/send/take-back-keys.ts';
 import type { TrustStepKey } from './dialogs/send/trust-step.ts';
 import type { RestartReason } from './audit.ts';
+import type { HerdrEngine } from './engines.ts';
 
 // ---------------------------------------------------------------------------
 // Agent i jego tożsamość
@@ -42,16 +43,9 @@ import type { RestartReason } from './audit.ts';
  */
 export type HerdrAgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
 
-/**
- * Silnik panelu — jedyne DWA rodzaje agenta, które istnieją dla Raroga.
- *
- * `claude` to pełna integracja (transkrypt, wysyłka, zgody). `codex` wchodzi jako wpis
- * SAMEGO STANU: wiersz w sidebarze, push, „Pokaż w herdr" — bez treści, bez wysyłki i bez
- * odczytu ekranu. Rozróżnienie musi być POLEM, a nie domysłem po innych polach, bo decyduje
- * o zakresie (`scopeOf`), o odczycie trybu i o tym, czy uuid sesji wolno indeksować jako
- * pisarza pliku jsonl.
- */
-export type HerdrEngine = 'claude' | 'codex';
+/** The engine of a pane and its predicate live in the engine registry; re-exported for the contract's readers. */
+export type { HerdrEngine } from './engines.ts';
+export { STATE_ONLY_REFUSALS, isStateOnlyEngine } from './engines.ts';
 
 /**
  * Agent tak, jak opisuje go SAM HERDR (jeden wpis `agent.list` po filtrze i normalizacji).
@@ -249,6 +243,12 @@ export interface HerdrLaunchRequest {
   /** `--resume <uuid>`; z `fork: true` dokłada `--fork-session` i NOWY `--session-id`. */
   resumeFrom?: string;
   fork?: boolean;
+  /**
+   * `--plugin-dir <path>` of a coordinator start or resume: the plugin copy in the data directory from
+   * `ensurePluginCopy` (`plugin-copy.ts`). Only the server sets it; the manager builds this request field by field,
+   * so no field of a client request reaches it. A fork drops it (`argv.ts`).
+   */
+  pluginDir?: string;
 }
 
 export interface HerdrLaunchResult {

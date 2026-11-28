@@ -96,6 +96,25 @@ export const CLI_SHAPES = {
     cli: '2.1.296',
     common: { prompt: ORDINARY_WORD, origin: ORDINARY_WORD, kind: ORDINARY_WORD, human: ORDINARY_WORD },
   },
+  /**
+   * A message another Claude session sent with `SendMessage` lands in the receiving session's main file on the same
+   * two carriers as a human prompt: a meta `user` entry when the receiver is idle, a queue attachment in prompt mode
+   * when the message is absorbed into a running turn. Both carry the origin kind `peer`, the sender's inbox socket in
+   * `from` and the bare message text in `body`. A subagent's message to its parent has the same origin kind and a
+   * `body`, but `from` holds the agent id, never a socket address. The sender's process id stands in
+   * `verifiedPeerPid` and, as `<pid>.sock`, in the socket's file name. Measured by hand on session files
+   * (CLI 2.1.302–2.1.332). Read by `queued-prompt.ts` and `coordination/merge-prompt.ts`.
+   */
+  crossSessionPeer: {
+    what: 'origin of a message from another Claude session: kind, sender socket, sender process and message text',
+    literals: { peer: 'peer', from: 'from', body: 'body', socket: 'uds:', verifiedPid: 'verifiedPeerPid' },
+    cli: '2.1.331',
+    common: {
+      peer: 'origin kind shared with subagent messages; modules that tell senders apart may read it too',
+      from: ORDINARY_WORD,
+      body: ORDINARY_WORD,
+    },
+  },
   notificationOrigin: {
     what: 'wartość `origin.kind` wpisu, którą CLI znakuje notkę o zadaniu w tle (bramka notki)',
     literals: { kind: 'task-notification' },

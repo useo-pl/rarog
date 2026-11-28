@@ -25,8 +25,8 @@ struct HeaderTabsSlot: ViewModifier {
   @Environment(RarogNavigation.self) private var navigation
   /// Notatki projektów; bez rejestru (testy widoków) pasek stoi bez notatki.
   @Environment(ProjectNotes.self) private var notes: ProjectNotes?
-  /// The session switcher: a tap on the current tab opens its window with the project's tabs.
-  @Environment(SessionSwitcher.self) private var switcher: SessionSwitcher?
+  /// The session search: a tap on the current tab opens its window with the project's tabs.
+  @Environment(SessionSearch.self) private var search: SessionSearch?
   @Environment(\.scenePhase) private var scenePhase
   /// Klawiatura sprzętowa: tylko z nią zakładki pokazują klawisze z cyfrą skrótu Cmd (`ShortcutMenu.tabDigits`).
   @State private var hardwareKeyboard = TerminalKeyboard.isConnected()
@@ -130,11 +130,11 @@ struct HeaderTabsSlot: ViewModifier {
   }
 
   /// Tap w zakładkę (`ProjectTabModel.tap`): sesja i terminal nawigują, zaproszenie zakłada slot 1 (wygaszone mówi
-  /// dlaczego). Tap w bieżącą otwiera okno przełącznika sesji (jedyne wejście do okna).
+  /// dlaczego). A tap on the current tab opens the session search scoped to its project.
   private func select(_ tab: ProjectTabModel, cwd: String) {
     switch tab.tap {
-    case .switcher:
-      if let switcher { SessionSwitcherHost.openByTap(switcher: switcher, store: store, navigation: navigation) }
+    case .search:
+      if let search { SessionSearchHost.openScoped(search: search, store: store, navigation: navigation) }
     case let .open(target):
       navigation.openTab(target, state: store.state)
     case .invite:

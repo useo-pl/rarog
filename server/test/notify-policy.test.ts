@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import type { SessionState } from '@rarog/shared';
 import type { SmEvent } from '../src/sessions/state-machine.ts';
 import {
-  FIRST_CHECK_MS, classify, decide, doneStaysOwed, kindOf, leavesResult, noResultTurn,
+  FIRST_CHECK_MS, classify, decide, decideReadyToMerge, doneStaysOwed, kindOf, leavesResult, noResultTurn,
+  readyToMergeDue,
 } from '../src/notify/policy.ts';
 import type { ClassifyInput, DecideInput, NotifyClass, TurnInput } from '../src/notify/policy.ts';
 
@@ -390,6 +391,13 @@ describe('classify — co zasługuje na powiadomienie', () => {
     ];
     for (const event of silent) expect(cls(event)).toBeNull();
   });
+
+  // A turn end can cancel the banner the card's first view armed; going back must arm it again. A repeat within one
+  // unbroken stay is filtered by the notifier's sent memory, not by the class.
+  it('a subagent card that brings the session back to `waiting-permission` is a `permission` banner', () => {
+    expect(cls({ type: 'subagent-consent-pending' })).toBe('blocking');
+    expect(kindOf({ type: 'subagent-consent-pending' })).toBe('permission');
+  });
 });
 
 describe('progi czasowe', () => {
@@ -603,5 +611,47 @@ describe('kindOf — rodzaj zdarzenia do tytułu banera', () => {
       expect(kindOf({ type } as never)).toBeNull();
       expect(classify({ event: { type } as never, backgroundTasks: 0 })).toBeNull();
     }
+  });
+});
+
+/*
+ * A coordinator's thread passed its checks and waits for Merge. The push goes once per checked commit: the summary
+ * refreshes the thread many times while it stays ready, and a Merge that ends without a merge brings `ready` back
+ * on the same commit, which the owner has just seen.
+ */
+describe('ready-to-merge — once per checked commit', () => {
+  const A = 'a'.repeat(40);
+  const B = 'b'.repeat(40);
+
+  it('a thread ready on a commit never announced is due; the same commit again is not', () => {
+    expect(readyToMergeDue({ state: 'ready', checked: A }, undefined)).toBe(A);
+    expect(readyToMergeDue({ state: 'ready', checked: A }, A)).toBeUndefined();
+  });
+
+  it('a new checked commit after the announced one is due again', () => {
+    expect(readyToMergeDue({ state: 'ready', checked: B }, A)).toBe(B);
+  });
+
+  it('merged, merging, sent back (no merge state) or no checked commit: nothing is due', () => {
+    expect(readyToMergeDue({ state: 'merged', checked: A }, undefined)).toBeUndefined();
+    expect(readyToMergeDue({ state: 'merging', checked: A }, undefined)).toBeUndefined();
+    expect(readyToMergeDue({ checked: A }, undefined)).toBeUndefined();
+    expect(readyToMergeDue({ state: 'ready' }, undefined)).toBeUndefined();
+  });
+
+  it('after the window: still ready on the armed commit and nobody watching → send', () => {
+    expect(decideReadyToMerge({ armed: A, now: { state: 'ready', checked: A }, presentNow: false, seen: false }))
+      .toBe('send');
+  });
+
+  it('after the window: watching Rarog, the thread open, merged, sent back or another commit → drop', () => {
+    const ready = { state: 'ready', checked: A } as const;
+    expect(decideReadyToMerge({ armed: A, now: ready, presentNow: true, seen: false })).toBe('drop');
+    expect(decideReadyToMerge({ armed: A, now: ready, presentNow: false, seen: true })).toBe('drop');
+    expect(decideReadyToMerge({ armed: A, now: { state: 'merged', checked: A }, presentNow: false, seen: false }))
+      .toBe('drop');
+    expect(decideReadyToMerge({ armed: A, now: { checked: A }, presentNow: false, seen: false })).toBe('drop');
+    expect(decideReadyToMerge({ armed: A, now: { state: 'ready', checked: B }, presentNow: false, seen: false }))
+      .toBe('drop');
   });
 });

@@ -149,6 +149,17 @@ final class ComposerView: UIView, UITextViewDelegate {
     didSet { applyPrimaryEnabled() }
   }
 
+  /// The placeholder and the field's VoiceOver label (``ComposerModel/placeholder(state:sessionId:)``); an empty
+  /// field grows with a placeholder that wraps, so a new text lays the field out again.
+  var placeholderText: String = UICopy.composerPlaceholder {
+    didSet {
+      guard placeholderText != oldValue else { return }
+      placeholder.text = placeholderText
+      textView.accessibilityLabel = placeholderText
+      updateHeight()
+    }
+  }
+
   override init(frame: CGRect) {
     super.init(frame: frame)
     build()
@@ -178,7 +189,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     textView.textContainerInset = UIEdgeInsets(top: 11, left: 4, bottom: 11, right: 4)
     // Autokorekta, wielka litera, pisownia i inteligentna interpunkcja idą za tekstem (`applyTextTraits`).
     textTraits.apply(to: textView)
-    textView.accessibilityLabel = UICopy.composerPlaceholder
+    textView.accessibilityLabel = placeholderText
     textView.accessibilityIdentifier = "composer.field"
     // Pasek skrótów iPadOS bez grup (cofnij, ponów, wklej): z nimi przy klawiaturze sprzętowej pasek zwija się do
     // pigułki „PL EN + mikrofon” pod polem, zwłaszcza po opróżnieniu pola.
@@ -198,7 +209,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     textView.onSuggestionKey = { [weak self] key in self?.suggestionKey(key) }
     suggestionsView.onPick = { [weak self] index in self?.pickSuggestion(index) }
 
-    placeholder.text = UICopy.composerPlaceholder
+    placeholder.text = placeholderText
     placeholder.font = Fonts.text(Self.textStyle)
     placeholder.adjustsFontForContentSizeCategory = true
     placeholder.textColor = Palette.muted2

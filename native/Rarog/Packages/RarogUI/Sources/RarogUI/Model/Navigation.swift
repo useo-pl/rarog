@@ -91,8 +91,8 @@ public final class RarogNavigation {
   /// (``takeListReturn()``) or another screen opens. Not observed: taking it must not redraw anything.
   @ObservationIgnored var listReturn: Detail?
 
-  /// Chwila ostatniego przyjętego Cmd+L (`acceptsPreviousProject(at:)`).
-  @ObservationIgnored var previousProjectJumpAt: Date?
+  /// The last menu shortcut taken and its moment (`acceptsPress(_:at:)`).
+  @ObservationIgnored var lastShortcutPress: (shortcut: RarogShortcut, at: Date)?
 
   /// Zwinięcie listy (Cmd+B) — przeżywa obrót i ponowne uruchomienie.
   public private(set) var listCollapsed: Bool
@@ -101,11 +101,14 @@ public final class RarogNavigation {
   /// Projects the human pinned in the tree on this device: they stand on top. Observed, so a pin redraws the list also
   /// when the order of the rows stays (the glyph, the reader's value, the menu item).
   public private(set) var pinnedProjects: PinnedProjects
+  /// Projects whose coordinator the human expanded in the tree on this device; every other coordinator stands
+  /// collapsed, its threads folded under its row (``ExpandedCoordinators``).
+  public private(set) var expandedCoordinators: ExpandedCoordinators
   /// The filter segment over the list, in memory only: the app always starts on All, because a forgotten filter
   /// would hide sessions without a trace (`Navigation+ListFilter.swift`).
   public internal(set) var listFilter: ListFilter = .all
   /// Rows shown under the current segment choice that stand after they leave the segment
-  /// (`AppState.projectTree(collapsed:pinned:filter:held:)`).
+  /// (`AppState.projectTree(collapsed:pinned:filter:held:expanded:)`).
   public internal(set) var listFilterHeld: Set<String> = []
   /// Prawy panel sesji na iPadzie (`Model/Inspector.swift`).
   public let inspector: RarogInspector
@@ -168,6 +171,8 @@ public final class RarogNavigation {
       CollapsedProjects.self, key: NavigationPreferences.collapsedProjects, from: prefs) ?? CollapsedProjects()
     pinnedProjects = NavigationPreferences.load(
       PinnedProjects.self, key: NavigationPreferences.pinnedProjects, from: prefs) ?? PinnedProjects()
+    expandedCoordinators = NavigationPreferences.load(
+      ExpandedCoordinators.self, key: NavigationPreferences.expandedCoordinators, from: prefs) ?? ExpandedCoordinators()
     tabMemory = NavigationPreferences.load(ProjectTabMemory.self, key: NavigationPreferences.projectTabs, from: prefs)
       ?? ProjectTabMemory()
     history = NavigationPreferences.load(ProjectHistory.self, key: NavigationPreferences.projectHistory, from: prefs)
@@ -210,10 +215,12 @@ public final class RarogNavigation {
     }
   }
 
-  /// Katalog projektu na ekranie: sesji, terminala albo ekranu projektu bez sesji.
+  /// Katalog projektu na ekranie: sesji, terminala albo ekranu projektu bez sesji. For a session it is the group
+  /// (``AppState/projectKey(ofSession:)``), so the main checkout for a session in a linked worktree: the tab bar with
+  /// its note tab, "+" and Cmd+N, the tree's active project and the search go by it.
   public func currentProjectCwd(_ state: AppState) -> String? {
     switch detail {
-    case let .session(id): state.projectCwd(ofSession: id)
+    case let .session(id): state.projectKey(ofSession: id)
     case let .project(cwd): ProjectPath.normalized(cwd)
     case let .terminal(id): terminalCwd(id, state: state)
     case let .openingTerminal(opening): ProjectPath.normalized(opening.cwd)
@@ -221,11 +228,19 @@ public final class RarogNavigation {
     }
   }
 
+  /// The directory the screen's own actions open in (Cmd+F, Cmd+G, Cmd+J): a session's own `cwd`
+  /// (``AppState/actionCwd(ofSession:)``), so the worktree for a session in a linked worktree; any other screen acts on
+  /// ``currentProjectCwd(_:)``.
+  public func currentActionCwd(_ state: AppState) -> String? {
+    if case let .session(id) = detail { return state.actionCwd(ofSession: id) }
+    return currentProjectCwd(state)
+  }
+
   /// Projekt, w którym się STOI (Cmd+L, pamięć): sesja albo terminal o znanym id — ekran nowej sesji
   /// i terminal, którego jeszcze nie ma, nie są miejscami, do których się wraca.
   public func standingProjectCwd(_ state: AppState) -> String? {
     switch detail {
-    case let .session(id): state.projectCwd(ofSession: id)
+    case let .session(id): state.projectKey(ofSession: id)
     case let .terminal(id): terminalCwd(id, state: state)
     case .project, .openingTerminal, .inbox, nil: nil
     }
@@ -339,6 +354,16 @@ public final class RarogNavigation {
     return true
   }
 
+  /// A row of the session search: a tab of ANY project. The target is checked against the search set right before
+  /// the jump (``searchEntries(_:)``), like ``openTab(_:state:)`` for the bar: a tab closed between the drawing and
+  /// the pick is no jump. `false` = no jump.
+  @discardableResult
+  public func openSearchTab(_ tab: ProjectTabRef, state: AppState) -> Bool {
+    guard searchEntries(state).contains(where: { $0.tab == tab }) else { return false }
+    if tab != currentTab(state) { open(tab, state: state) }
+    return true
+  }
+
   /// Zakładka na ekran. Terminal z listy zostawia katalog — nagłówek wie, gdzie stoi, nawet gdy lista
   /// za chwilę go zgubi (zamknięcie na Macu).
   func open(_ tab: ProjectTabRef, state: AppState) {
@@ -389,6 +414,16 @@ public final class RarogNavigation {
   public func setProjectPinned(_ cwd: String, pinned: Bool, present: Set<String> = []) -> Bool {
     guard pinnedProjects.set(cwd, pinned: pinned, present: present) else { return false }
     NavigationPreferences.save(pinnedProjects, key: NavigationPreferences.pinnedProjects, to: prefs)
+    return true
+  }
+
+  /// Expands or collapses the coordinator of project `cwd` (its chevron); `true` = a change, saved only then. The
+  /// state belongs to the project key, so it carries over to the next coordinator of the same project. `present` =
+  /// directories of the headers standing in the tree: the memory's cap does not collapse them.
+  @discardableResult
+  public func setCoordinatorExpanded(_ cwd: String, expanded: Bool, present: Set<String> = []) -> Bool {
+    guard expandedCoordinators.set(cwd, expanded: expanded, present: present) else { return false }
+    NavigationPreferences.save(expandedCoordinators, key: NavigationPreferences.expandedCoordinators, to: prefs)
     return true
   }
 

@@ -30,10 +30,6 @@ final class SonioxSpeech {
     var keepalive: TimeInterval = 20
     /// How long a cancelled or failed stream may hold the slot while its `terminated` does not come.
     var drainLimit: TimeInterval = 3
-    /// How long the conversation waits for the first audio of a tool's reading once its stream started
-    /// (`RealtimeConversation+Reading.swift`). It also covers a new key and socket after a 401 before any audio, which
-    /// sends the stream again without a new start for the caller.
-    var firstAudioLimit: TimeInterval = 10
 
     static let production = Timing()
   }

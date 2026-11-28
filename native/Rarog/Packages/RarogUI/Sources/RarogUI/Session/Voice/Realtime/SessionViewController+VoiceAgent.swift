@@ -41,6 +41,8 @@ final class VoiceAgentChrome {
   var highlightTimer: VoiceTimer?
   /// "Talk with the voice agent (⌥⌘V)" when the pointer rests on the button.
   var tip: ShortcutTipTracker?
+  /// The renders on which the button turned enabled, for the keys fetched ahead.
+  var keyPrefetch = VoiceAgentKeyPrefetch()
 
   isolated deinit {
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
@@ -61,16 +63,12 @@ extension SessionViewController {
     let button = composer.voiceAgentButton
     var config = UIButton.Configuration.plain()
     config.image = UIImage(systemName: "waveform")
-    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+    // The icon as big as the microphone's: the button is as big as the mic (the size: `ComposerActionBar`).
+    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
     config.cornerStyle = .capsule
     config.contentInsets = .zero
     button.configuration = config
     button.restyle()
-    button.translatesAutoresizingMaskIntoConstraints = false
-    // Szerokość 999, nie 1000: schowany przycisk dostaje od stosu szerokość 0 z priorytetem 1000 (jak mikrofon).
-    let width = button.widthAnchor.constraint(equalToConstant: 32)
-    width.priority = .required - 1
-    NSLayoutConstraint.activate([width, button.heightAnchor.constraint(equalToConstant: 32)])
     let bars = voiceAgentChrome.bars
     bars.isHidden = true
     button.addSubview(bars)
@@ -170,8 +168,22 @@ extension SessionViewController {
   /// After `renderVoice` and at every change of dictation: the button, and the app state for the conversation.
   func renderVoiceAgent(_ state: AppState) {
     observeVoiceAgent()
-    styleVoiceAgentButton(voiceAgentChrome.session?.indicator, entry: voiceAgentEntry(state))
+    let entry = voiceAgentEntry(state)
+    prefetchVoiceAgentKeys(entry)
+    styleVoiceAgentButton(voiceAgentChrome.session?.indicator, entry: entry)
     renderVoiceAgentMic()
+  }
+
+  /// The button turned enabled: the store fetches both keys ahead, so a tap soon after starts without waiting for
+  /// them. The button lives in the message field, so a field hidden by a state card or a decision counts as no button:
+  /// the keys are fetched when the field comes back (the render hides or shows the field before this step). The
+  /// scripted conversation of UI tests uses no keys.
+  private func prefetchVoiceAgentKeys(_ entry: VoiceAgentEntry) {
+    guard voiceAgentChrome.keyPrefetch.render(composer.isHidden ? .hidden : entry) else { return }
+    #if DEBUG
+    if ScriptedVoiceAgent.isOn { return }
+    #endif
+    store.prefetchCompanionKeys(forStart: false)
   }
 
   /// The screen went away (another session, logout, the list): the conversation ends.

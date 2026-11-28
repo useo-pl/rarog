@@ -36,8 +36,9 @@ import type { ScenarioPanels } from './scenarios.ts';
 export const DEMO_MAX_PANES = 6;
 
 /**
- * Free panes above the live seeds: a named set can seed more live panes than `en` and `pl` (4), and a fresh demo must
- * still let a new session start, or the new session button is dimmed. `en` and `pl` keep 6.
+ * Free panes above the live seeds: a set can seed more live panes than {@link DEMO_MAX_PANES} (`en` and `pl`: 9, four
+ * among the sessions of the roles and five in the coordinator scene), and a fresh demo must still let a new session
+ * start, or the new session button is dimmed.
  */
 const DEMO_FREE_PANES = 2;
 

@@ -75,6 +75,8 @@ import { blockedLine, noticeLine, turnLines } from './helpers/plik-rozmowy.ts';
 import { createTestDevice } from './helpers/urzadzenie.ts';
 import { INBOX_REST_SCHEMAS, produceInboxRest } from './rest-fixtures-producenci-inbox.ts';
 import { FILES_REST_SCHEMAS, produceFilesRest } from './rest-fixtures-producenci-files.ts';
+import { COORDINATION_REST_SCHEMAS, produceCoordinationRest } from './rest-fixtures-producenci-coordination.ts';
+import { DIALOG_KEY_REST_SCHEMAS, produceDialogKeyRest } from './rest-fixtures-producenci-live.ts';
 import { demoContentPl } from '../src/demo/content/pl.ts';
 
 const FIXTURES_DIR = path.resolve(
@@ -145,6 +147,8 @@ const SCHEMAS: Record<string, ZodType> = {
   dirEntry: dirEntrySchema,
   ...INBOX_REST_SCHEMAS,
   ...FILES_REST_SCHEMAS,
+  ...COORDINATION_REST_SCHEMAS,
+  ...DIALOG_KEY_REST_SCHEMAS,
 };
 
 const serialize = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
@@ -371,6 +375,8 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       }
       await produceInboxRest(produced, routerDeps, device.headers, ORIGIN);
       await produceFilesRest(produced);
+      await produceCoordinationRest(produced, routerDeps, device.headers);
+      await produceDialogKeyRest(produced, routerDeps, device.headers, ORIGIN);
       const cwd = manager.projects().find((p) => p.path.endsWith('/willow'))?.path ?? '';
       await call('resumable.json', 'GET', `/api/resumable?cwd=${encodeURIComponent(cwd)}`);
       // Zrzut sprzed 2 min: świeże liczby z chwilą zrzutu i e-mailem konta, bez `stale`.

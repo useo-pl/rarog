@@ -112,7 +112,8 @@ file):
   category to the list in the same commit; a category without files leaves the list.
 - `date`: the day the file entered the repo, `YYYY-MM-DD`; a fixed copy `<type>.txt` takes the day and version of
   its versioned twin with the same content.
-- `cli`: the Claude Code version, equal to the version in the file name; `null` when none was recorded.
+- `cli`: the Claude Code version, equal to the version in the file name (in `agent-records-*`, the version of the
+  agent CLI the file records); `null` when none was recorded.
 - `anonymizer`: the rule version of the final pass (`ANONYMIZER_VERSION`) the file is stored under; `null` for a
   file that has not been through the pass, anonymized by hand or by its extract.
 
@@ -138,7 +139,8 @@ that day; from the version installed on the day of a reconstruction (the file's 
 ran another one); and from the newest version that wrote any line for an extract over many transcript files. Without
 a version in the name: a fixed copy `<type>.txt` (its `cli` is its versioned twin's) and a file whose version was not
 recorded (`cli: null`). Pane width or geometry is in the name (`-26kol`, `-62x29`, `-waski-`) when the layout
-depends on it.
+depends on it. In `agent-records-<agent>-<version>.json` the version is the one the agent CLI printed
+(`codex --version`, `agy --version`).
 
 ## herdr output
 
@@ -153,7 +155,33 @@ depends on it.
   with two directories (`wN`), a `foreground_cwd` deeper than `cwd` (match only by `cwd`), no `cwd` in two
   workspaces, and no `tokens` field: `pane.report_metadata` expires in herdr memory, so a missing field means "not my
   pane". Not covered: a `codex` agent, an `agent_session.kind` other than `id`, statuses `blocked`, `done` and
-  `unknown`. Tests build those by modifying an entry, never by adding them here.
+  `unknown`. Tests build those by modifying an entry, never by adding them here; recorded Codex and `agy` records
+  live in `agent-records-*`.
+- **`agent-records-codex-0.171.0.json`, `agent-records-agy-1.5.18.json`** (captures, herdr 0.9.5): records of one
+  pane running Codex CLI or Antigravity CLI (`agy`) through one short turn. `moments` is an ordered list of
+  `{moment, method, record}`: `record` is the herdr entry as returned, keys sorted; `method` is `agent.list`, except
+  the Codex `started` record, which is the `agent.start` response. Each agent ran in its own workspace on a throwaway
+  git directory (now `/Users/u/project`), was started with `herdr agent start` and got one neutral prompt asking for
+  one shell command; the trust dialog and the command approval were answered from herdr, and no pane was focused.
+  Codex ran with `-a on-request -s read-only` and `agy` with `--mode accept-edits`, so the command asked for approval.
+  `terminal_id` is one placeholder per terminal, the Codex thread title is swapped for an English one of the same
+  length, and the `agy` session ID is renumbered.
+  - Codex: no record carries `agent_session`, from start through the turn, both kinds of `pane move`, and a session
+    resumed with `codex resume <id>` or `codex resume --last` (also after a prompt there). The trust dialog is
+    `blocked`; after it Codex does startup work on its own (`working`, then `done`), so before the first prompt the
+    pane is `done` with `completion_seq` equal to `state_change_seq`. While the command waits for approval, the title
+    starts with `[ ! ] Action Required | ` or `[ . ] Action Required | `: the mark alternates about once a second
+    with the same `state_change_seq` (`blocked`, `blocked-blink`); after the turn the title is
+    `<thread title> | <directory>`. `pane move --new-tab`
+    keeps `pane_id` and `terminal_id`; `pane move --new-workspace` gives a new `pane_id` and keeps `terminal_id`,
+    `name`, `state_change_seq` and `completion_seq`. A session resumed from the shell has no `name`. After `/exit`
+    the pane leaves `agent.list` within a second; once, one record in between still said `codex` with the shell
+    title (`exited`).
+  - `agy`: while launching and in the trust dialog the record has `launch_pending` (`unknown`, then `blocked`); after
+    the trust dialog the pane is `idle` without `agent_session`. The session (`kind: "id"`, `source:
+    "herdr:antigravity_cli"`) appears with the first `working` and stays through `blocked` and `done`. The title is
+    the command line the whole time. After the agent exits, the pane stays in `agent.list` for a moment without
+    `agent`, with the old `name`, `idle` and the shell title.
 - **`api-schema.json`** (capture excerpt, herdr 0.9.5, protocol 22): from `herdr api schema --json`, the request
   variant of each socket allow-list method (`methods`), the response variants Rarog parses (`responses`, including
   `pong` with `capabilities`), the `event`, `subscription_event` and `error_response` schemas (`events`), and the
@@ -453,6 +481,17 @@ Synthetic screens for the session restart that meets the exit dialog after `/exi
 CLI cuts it (`scheduled task · Runs once in 3d · Check the build…`); the rest of the screen is the capture byte for
 byte. Tests: `server/test/restart-zadania-wyjscia.test.ts`.
 
+## `live/`: screens for the live dialog card
+
+Screens of a shape the live dialog card has to read, kept out of the root and of `kontrolny/`, so the card corpora
+do not read them. `pytanie-dlugie-opisy-83x29-2.1.332.txt` is a reconstruction with neutral content at 83×29: a
+one-question form whose option descriptions run over several lines, `3. Type something.` and `4. Chat about this`
+behind a rule, the key footer and the tab bar under it. `multi-form-2.1.332.txt`, `multi-form-checked-2.1.332.txt`
+and `multi-form-free-text-2.1.332.txt` are captures of one multi-select form in a pane of a dummy project (the
+prompt is a placeholder), after successive keys of the live card: the cursor on option 1 with the tab glyph `☐`; Enter
+checked the option and the tab glyph turned to `☒`; the cursor on "Type something", where the key footer adds
+"ctrl+g to edit in Vim". Tests: `server/test/dialog-live.test.ts`.
+
 ## Golden files: `karty-korpusu.json`, `karty-korpusu-pelne.json`
 
 - **`karty-korpusu.json`**: the cards with buttons that the card decision (`decideCard`) offers for every corpus
@@ -494,6 +533,12 @@ byte. Tests: `server/test/restart-zadania-wyjscia.test.ts`.
   `#assertResumable`. `--resume` of a UUID from another directory works and appends to the original slug, so without
   the `cwd` check one POST field would stream a foreign project's history to the phone. The test expects 400 and no
   herdr call.
+- **`transcript-peer-2.1.331.jsonl`** (synthetic file in the measured shape of `SendMessage` entries): a thread
+  session in `atlas` that gets a brief, a coordinator message while idle (a meta `user` entry with the preamble) and
+  one absorbed into a running turn (a queue attachment), then a subagent report and a delivery and an idle notice.
+  The subagent report carries `origin.body` like the two coordinator messages, but only those two have a socket in
+  `origin.from`; the brief has a `human` origin and the notices none. `transcript-import.test.ts` reads it line by
+  line, as a tail and from disk.
 
 ## `tasks/measured/`, `queue/measured/`, `artifacts/measured/`: transcript measurements
 
