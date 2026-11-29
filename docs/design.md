@@ -44,7 +44,7 @@ a bold `Do Ciebie:` or `To you:`, to the end of the text block) stands behind a 
 that amber means "a question to you", on answered questions too: the app does not track answers, and questions are
 not always answered at once. The exception covers this transcript ornament and one list marker: a session list row
 whose agent's question waits for you (no message from you since, `SessionSummary.ownerTurn`) opens its status line
-with "your turn" in the same amber (see "Layout"). The tab and push notifications have no "asks" state. The look of the
+with a short bar in the same amber (see "Layout"). The tab and push notifications have no "asks" state. The look of the
 stripe: "Turns in the transcript".
 
 ## Tokens
@@ -75,6 +75,7 @@ Dark is the primary mode; light follows the system setting. The table copies `Pa
 | `--switch-on` | `#248A3D` | `#248A3D` | the track of a switch that is on; the only green outside states |
 | `--idle-ink` | `#58585F` | `#92929A` | the row of an idle agent |
 | `--wait` | `#FFB454` | `#9B5700` | **waiting for you**; a long wait on a background task |
+| `--wait-quiet` | `#7D5A2D` | `#B17E3E` | the owner-turn bar on a dimmed idle row |
 | `--run` | `#4ADE80` | `#1C773D` | working |
 | `--run-smoked` | `#328D53` | `#52966C` | waits on a background task that does not work (standby subagent, monitor) |
 | `--err` | `#F87171` | `#B31B1B` | error, refusal |
@@ -91,8 +92,10 @@ A background in a state tone (an error pill, diff lines, the plate under an indi
 opacity, not a separate color. `--run-smoked` is the exception: `--run` at 62 % (dark) and 75 % (light) over `--bg`,
 stored opaque. Dark is a step below 70 % so the smoked green reads as clearly quieter than work; light stays at 75 %,
 because 70 % there gave 2.91:1, under the 3:1 a state element needs. It keeps 3:1 over `--bg` and `--surface` in both
-modes, and the dark tile digit keeps 4.5:1 on it. `--note-ink` is not a state: it is the warm, muted amber of inline
-code, less saturated than `--wait`, and only a note glyph with content carries it. `PaletteContrastTests` checks the
+modes, and the dark tile digit keeps 4.5:1 on it. `--wait-quiet` is built the same way: `--wait` at 47 % (dark) and
+75 % (light) over `--bg`, the lowest opacity that keeps 3:1 over both `--bg` and `--sidebar`. `--note-ink` is not a
+state: it is the warm, muted amber of inline code, less saturated than `--wait`, and only a note glyph with content
+carries it. `PaletteContrastTests` checks the
 contrasts, so a token value changes together with its test. `--ahead` and `--behind` stand outside the state
 vocabulary: no dot or pill carries them, and the arrow reads the same in monochrome (VoiceOver gets "3 commits to
 push").
@@ -131,10 +134,11 @@ rest. The quote bar above the transcript wears the same plate.
   transcript), touch targets are ≥ 44 pt (exceptions: "Shape, surfaces and density"), safe-area insets apply.
 - An agent row has NO state rail on its left edge: the dot and the word in the state line carry state
   (`waiting for permission · 4m`: the clock follows the state word without a second "waiting", in every language).
-  When an agent's question waits for you, the state line opens with a "your turn" marker in `--wait`, semibold, in
-  the line's face (`your turn · idle · 25m`), also on a dimmed idle row, whose rest keeps the idle ink. VoiceOver hears
-  it before the state word. A row without contact with its source has no marker, and neither have the session search,
-  the Inbox, the tabs and the session detail (`SessionRowModel.ownerTurn`, `statusLine`).
+  When an agent's question waits for you, the state line opens with a vertical bar in `--wait`, 2 pt wide and as tall
+  as the line's letters (`▎ idle · 25m`). On a dimmed idle row the bar dims with the row to `--wait-quiet`, while the
+  row's text keeps the idle ink. The title stays as it is. VoiceOver hears "your turn" before the state word. A row without contact with its source
+  has no marker, and neither have the session search, the Inbox, the tabs and the session detail
+  (`SessionRowModel.ownerTurn`, `SessionRow`).
   The branch with `↑`/`↓` sits in the project header.
 - List order: pinned projects first, then the rest; in both parts projects by name, alphabetically in the app language
   with numbers in natural order ("app2" before "app10"), then by path; under a project, agents from the oldest. Pins
@@ -1301,13 +1305,15 @@ typed letters away instead of a scroll down the list. Code: `SessionSearch/` (th
 The window stays silent before login and while anything is presented (a sheet, a popover, a terminal window). It
 stays open until a row is picked or the window is closed.
 
-- **Window:** on the iPad in the middle of the app window, width min(560 pt, window − 32 pt), at most 70 % of its
-  height. At the top a magnifier glyph, in a scoped window the chip "in harbor" (the project's name on the
-  selection plate), and the field "Search sessions and projects". At most 8 rows without scrolling; more rows scroll
-  inside, and the selected row stays in view. Solid `--surface`, a hairline, the block radius, a shadow, no glass,
-  no dimming underneath; it appears and vanishes at once, without animation. On the iPhone the field stands at the
-  bottom above the keyboard with a Cancel button after it, and the rows run upward, the first one nearest the
-  field; width window − 16 pt, height up to the room above the keyboard.
+- **Window:** on the iPad centred across the app window, width min(560 pt, window − 32 pt), at most 70 % of its
+  height. Its top edge stays in place whatever the number of rows: typing that narrows the rows moves only the
+  bottom edge, so the field does not slide away. At the top a magnifier glyph, in a scoped
+  window the chip "in harbor" (the project's name on the selection plate), and the field "Search sessions and
+  projects". At most 8 rows without scrolling; more rows scroll inside, and the selected row stays in view. Solid
+  `--surface`, a hairline, the block radius, a shadow, no glass, no dimming underneath; it appears and vanishes at
+  once, without animation. On the iPhone the field stands at the bottom above the keyboard with a Cancel button
+  after it, and the rows run upward, the first one nearest the field; width window − 16 pt, height up to the room
+  above the keyboard.
 - **Session row:** the state dot, the session's name with "#n" of a repeated name, a you're here pill on the tab on
   screen, and on the right the state word in its color (with "· codex" or "· agy" for a state-only entry) and the time in mono.
   Under it "project · branch" in mono and the secondary ink. A session that waits for a decision has a third line

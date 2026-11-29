@@ -20,13 +20,23 @@ export const THREAD_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const THREAD_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9-]*(?: [A-Za-z0-9-]+){0,3}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
-/** The keys of the block, in the order the plugin writes them; any other key is skipped. */
-export const THREAD_KEYS = ['format', 'name', 'session', 'branch', 'worktree', 'base', 'checked', 'merged'] as const;
+/** An ISO 8601 UTC timestamp as `Date.prototype.toISOString` writes it, the milliseconds optional. */
+const UTC_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+/**
+ * The keys of the block, in the order the plugin writes them; any other key is skipped. The plugin writes
+ * `abandoned` only when it is set.
+ */
+export const THREAD_KEYS = [
+  'format', 'name', 'session', 'branch', 'worktree', 'base', 'checked', 'merged', 'abandoned',
+] as const;
 const THREAD_REQUIRED = ['format', 'name', 'session', 'branch', 'worktree', 'base'] as const;
 type ThreadKey = (typeof THREAD_KEYS)[number];
 const KEY_LINE = /^([a-z]+):(?: (.*))?$/;
 
-/** One thread as its file describes it. `checked` and `merged`: a full SHA, or `null` while empty. */
+/**
+ * One thread as its file describes it. `checked` and `merged`: a full SHA, or `null` while empty; `abandoned`: the
+ * UTC timestamp at which the thread was given up, or `null` while empty or absent.
+ */
 export interface ThreadFile {
   readonly slug: string;
   readonly name: string;
@@ -36,6 +46,7 @@ export interface ThreadFile {
   readonly base: string;
   readonly checked: string | null;
   readonly merged: string | null;
+  readonly abandoned: string | null;
 }
 
 export type ThreadFileRead = { readonly thread: ThreadFile } | { readonly reason: string };
@@ -51,6 +62,20 @@ export type ProjectThreads =
 
 /** The disk calls of the reader: the port's promise form. */
 export type ThreadDisk = Pick<WorkAreaDisk, 'call'>;
+
+/** A UTC timestamp that names a real moment: the shape of {@link UTC_TIMESTAMP_RE} and a calendar date that exists. */
+function isUtcTimestamp(value: string): boolean {
+  if (!UTC_TIMESTAMP_RE.test(value)) return false;
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) return false;
+  const iso = new Date(time).toISOString();
+  return iso === value || iso === value.replace(/Z$/u, '.000Z');
+}
+
+/** A thread is closed once it is merged or abandoned. */
+export function isClosed(thread: Pick<ThreadFile, 'merged' | 'abandoned'>): boolean {
+  return thread.merged !== null || thread.abandoned !== null;
+}
 
 export function isThreadName(name: string): boolean {
   return name.length <= THREAD_NAME_MAX && THREAD_NAME_RE.test(name);
@@ -115,10 +140,15 @@ export function parseThreadText(text: string, slug: string): ThreadFileRead {
   for (const [key, value] of [['checked', checked], ['merged', merged]] as const) {
     if (value !== '' && !SHA_RE.test(value)) return { reason: `${key} is neither empty nor a 40-character SHA` };
   }
+  const abandoned = f.abandoned ?? '';
+  if (abandoned !== '' && !isUtcTimestamp(abandoned)) {
+    return { reason: 'abandoned is neither empty nor a UTC timestamp' };
+  }
   return {
     thread: {
       slug, name, session, branch: slug, worktree, base,
       checked: checked === '' ? null : checked, merged: merged === '' ? null : merged,
+      abandoned: abandoned === '' ? null : abandoned,
     },
   };
 }

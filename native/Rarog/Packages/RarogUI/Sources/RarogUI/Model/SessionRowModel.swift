@@ -97,7 +97,7 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   /// The crons the session has armed (`SessionSummary.scheduledTasks`); the row mark filters expired ones at render.
   public let scheduledTasks: [SessionScheduledTask]
   /// An agent's question waits for the owner (`SessionSummary.ownerTurn`): the list row opens its status line with
-  /// the marker. Only with live data: a frozen row's question may have been answered at the desk.
+  /// an amber bar. Only with live data: a frozen row's question may have been answered at the desk.
   public let ownerTurn: Bool
   /// The row's place under a project coordinator in the tree (`[ProjectTreeRow].coordinated`); `nil` = an ordinary
   /// row, also in the flat list.
@@ -247,28 +247,15 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
     return RelativeTime.short(since: since, now: now)
   }
 
-  /// The list row's second line: the owner-turn marker, the status word and the clock ("your turn · idle · 25m").
-  /// The view sets the marker apart in colour and weight, so it comes apart from the rest; `rest` starts with the
-  /// separator when a marker stands before it.
-  public struct StatusLine: Sendable, Equatable {
-    /// The owner-turn marker; `nil` = none.
-    public let mark: String?
-    public let rest: String
-    /// The line as read on screen.
-    public var text: String { (mark ?? "") + rest }
-  }
-
-  /// The status line of the session list row. The search, the Inbox, the tabs and the detail show the status word
-  /// without the marker (`status.text`).
+  /// The status line of the session list row: the status word and the clock ("idle · 25m"). The owner-turn marker
+  /// is a bar the view draws before the line (`ownerTurn`), not a word of it.
   /// A thread row says its state word alone; a coordinator row ends with the number of its threads
   /// ("idle · 4m · 6 threads").
-  public func statusLine(now: Date) -> StatusLine {
+  public func statusLine(now: Date) -> String {
     let clock = isThread ? "" : clock(now: now)
     var parts = clock.isEmpty ? [status.text] : [status.text, clock]
     if let threads = coordinator?.threads, threads > 0 { parts.append(UICopy.coordinationThreadCount(threads)) }
-    let base = UICopy.list(parts, .dot)
-    return ownerTurn
-      ? StatusLine(mark: UICopy.ownerTurn, rest: UICopy.statusLineDot + base) : StatusLine(mark: nil, rest: base)
+    return UICopy.list(parts, .dot)
   }
 
   /// Wiersz jednym zdaniem dla VoiceOver: tytuł, silnik, stan, czas, na co czeka.

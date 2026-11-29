@@ -51,11 +51,9 @@ extension UICopy {
   /// The state word of a session after a turn whose subagent is stuck on its own command
   /// (`BackgroundTaskRules.stuckWait`).
   public static var stuckOnCommand: String { L("list.stuckOnCommand") }
-  /// The marker at the start of a list row's status line: an agent's question waits for the owner
-  /// (`SessionSummary.ownerTurn`). The row's VoiceOver sentence says it before the status word.
+  /// An agent's question waits for the owner (`SessionSummary.ownerTurn`): the words for the amber bar at the start
+  /// of a list row's status line. The row's VoiceOver sentence says them before the status word.
   public static var ownerTurn: String { L("list.ownerTurn") }
-  /// The separator after the marker, the same as between the status word and the clock.
-  static var statusLineDot: String { L("app.list.dot") }
 
   /// Słowo stanu — po ludzku, nigdy nazwą z protokołu (`STATE_LABELS`).
   public static func stateLabel(_ state: SessionState) -> String {

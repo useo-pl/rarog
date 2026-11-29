@@ -5,8 +5,8 @@ import SwiftUI
 
 // The session search window, opened by Cmd+S, the magnifier or a tap on the current tab: the search field (with
 // the "in harbor" chip when scoped) over a vertical list of the machine's rows (the tabs of every project; scoped,
-// the tabs of one project), in the middle of the app window; on the phone the field stands at the bottom above the
-// keyboard and the rows run upward. It appears and disappears at once, without dimming underneath and without
+// the tabs of one project), centred across the app window with its top edge fixed; on the phone the field stands at
+// the bottom above the keyboard and the rows run upward. It appears and disappears at once, without dimming underneath and without
 // animation, and stays until a human picks a row or closes it. A SwiftUI overlay, not a sheet; the window takes the
 // focus through its UIKit key receiver (`SessionSearchKeyResponder`), and a close without a jump gives the caret back
 // where it was. A row is `SessionSearchRowView`.
@@ -104,11 +104,12 @@ struct SessionSearchOverlay: View {
             .accessibilityHidden(true)
           SessionSearchWindow(rows: rows, search: search, link: link, fieldAtBottom: bottom)
             .frame(width: min(Self.maxWidth, proxy.size.width - (bottom ? 16 : 32)))
-            // The frame caps the height; the window inside is as tall as its content, in the middle of the frame
-            // (on the phone at its bottom, right above the keyboard).
+            // The frame caps the height and stands in the middle of the overlay; the window inside is as tall as its
+            // content, at the top of the frame, so typing that narrows the rows moves only its bottom edge and the
+            // field stays put (on the phone at the frame's bottom, right above the keyboard).
             .frame(
               maxHeight: bottom ? proxy.size.height - 16 : proxy.size.height * Self.maxHeightFraction,
-              alignment: bottom ? .bottom : .center)
+              alignment: bottom ? .bottom : .top)
             .padding(.bottom, bottom ? 8 : 0)
         }
       }

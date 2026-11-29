@@ -17,7 +17,7 @@ export const MODES = new Set(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk
 export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,64}$/;
 // ASCII letters, digits and hyphens; at most four words separated by single spaces.
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9-]*(?: [A-Za-z0-9-]+){0,3}$/;
-const THREAD_KEYS = ['format', 'name', 'session', 'branch', 'worktree', 'base', 'checked', 'merged'];
+const THREAD_KEYS = ['format', 'name', 'session', 'branch', 'worktree', 'base', 'checked', 'merged', 'abandoned'];
 const THREAD_REQUIRED = ['format', 'name', 'session', 'branch', 'worktree', 'base'];
 const MARKER_KEYS = ['format', 'conversation', 'socket', 'since', 'mode', 'model'];
 
@@ -27,6 +27,23 @@ export const THREADS_DIR = 'threads';
 export const MARKER_FILE = 'coordinator.md';
 /** The line `claim` adds to `<git common dir>/info/exclude`. */
 export const EXCLUDE_LINE = `/${DATA_DIR}/`;
+
+// An ISO 8601 UTC timestamp as Date.prototype.toISOString writes it, the milliseconds optional.
+const UTC_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
+/** True for a UTC timestamp that names a real moment: the shape above, and a calendar date that exists. */
+export function isUtcTimestamp(value) {
+  if (typeof value !== 'string' || !UTC_TIMESTAMP_RE.test(value)) return false;
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) return false;
+  const iso = new Date(time).toISOString();
+  return iso === value || iso === value.replace(/Z$/, '.000Z');
+}
+
+/** A thread is closed once it is merged or abandoned. */
+export function isClosed(t) {
+  return Boolean(t.merged) || Boolean(t.abandoned);
+}
 
 export function isThreadName(name) {
   return typeof name === 'string' && name.length <= NAME_MAX && NAME_RE.test(name);
@@ -170,10 +187,14 @@ export function readThreadFile(file, slug, main) {
     f[key] = f[key] ?? '';
     if (f[key] !== '' && !SHA_RE.test(f[key])) return { error: `${key} is neither empty nor a 40-character SHA` };
   }
+  f.abandoned = f.abandoned ?? '';
+  if (f.abandoned !== '' && !isUtcTimestamp(f.abandoned)) {
+    return { error: 'abandoned is neither empty nor a UTC timestamp' };
+  }
   return {
     thread: {
       slug, file, name: f.name, session: f.session, branch: f.branch, worktree: f.worktree,
-      base: f.base, checked: f.checked, merged: f.merged, body: parsed.body,
+      base: f.base, checked: f.checked, merged: f.merged, abandoned: f.abandoned, body: parsed.body,
     },
   };
 }
@@ -217,10 +238,12 @@ export function readThreads(threadsDir, main) {
 
 const keyLine = (key, value) => (value ? `${key}: ${value}` : `${key}:`);
 
+/** The thread file text; `abandoned` is written only when set, so an open thread's file has no such line. */
 export function serializeThread(t) {
   const head = [
     '---', 'format: 1', `name: ${t.name}`, `session: ${t.session}`, `branch: ${t.branch}`,
-    `worktree: ${t.worktree}`, `base: ${t.base}`, keyLine('checked', t.checked), keyLine('merged', t.merged), '---',
+    `worktree: ${t.worktree}`, `base: ${t.base}`, keyLine('checked', t.checked), keyLine('merged', t.merged),
+    ...(t.abandoned ? [`abandoned: ${t.abandoned}`] : []), '---',
   ];
   return `${head.join('\n')}\n${t.body.replace(/\n+$/, '')}\n`;
 }

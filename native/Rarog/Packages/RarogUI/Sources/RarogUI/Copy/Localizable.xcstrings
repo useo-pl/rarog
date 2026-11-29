@@ -15566,7 +15566,7 @@
       }
     },
     "list.ownerTurn" : {
-      "comment" : "Session list row: marker at the start of the second line, before the status word, in the waiting colour; the agent asked the owner a question and the owner has not written since. Shares the status line, about 10 characters. Also read aloud before the status word in the row's VoiceOver sentence.",
+      "comment" : "VoiceOver only: read aloud before the status word in a session list row's sentence, where the screen shows an amber bar at the start of the second line; the agent asked the owner a question and the owner has not written since.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

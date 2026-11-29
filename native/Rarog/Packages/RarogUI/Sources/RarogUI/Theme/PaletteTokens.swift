@@ -118,6 +118,13 @@ public enum PaletteTokens {
     dark: over(wait.dark, alpha: 0.20, on: surface.dark), light: over(wait.light, alpha: 0.16, on: surface.light))
 
   public static let wait = Pair(dark: 0xFFB454, light: 0x9B5700)
+  /// The owner-turn bar on a dimmed idle row of the session list: `wait` at 47 % (dark) and 75 % (light) over
+  /// `background`, stored opaque (#7D5A2D / #B17E3E), so the bar quiets down with the row and still reads as a state
+  /// graphic. Each alpha is the smallest step of 0.01 that keeps ≥ 3:1 on both list grounds, `background` and the
+  /// iPad's `sidebar`: dark 3.18:1 / 3.03:1, light 3.18:1 / 3.04:1. One step lower falls under 3:1 on `sidebar`
+  /// (46 %: 2.94:1, 74 %: 2.998:1) (`PaletteContrastTests`).
+  public static let waitQuiet = Pair(
+    dark: over(wait.dark, alpha: 0.47, on: background.dark), light: over(wait.light, alpha: 0.75, on: background.light))
   public static let run = Pair(dark: 0x4ADE80, light: 0x1C773D)
   /// Przydymiona zieleń stanu „czeka na zadanie w tle”: `run` w 62 % (ciemny) i 75 % (jasny) nad
   /// `background`, zapisana jako kolor kryjący. W jasnym 70 % dałoby 2,91:1, poniżej 3:1 dla elementu stanu.

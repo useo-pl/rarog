@@ -15,7 +15,10 @@
  *   coordinator's turn; a message from another process → no send-back;
  * - a project outside the work area → its thread files are never read;
  * - a coordinator of a project outside the work area → no watcher and no read of its `.rarog`;
- * - a worktree session carries its main checkout as `projectRoot`, the coordinator none.
+ * - a worktree session carries its main checkout as `projectRoot`, the coordinator none;
+ * - an abandoned thread is not open for its coordinator and has no merge state;
+ * - the pane of a merged thread is gone → its card leaves the list with one `sessions-snapshot`, also with no
+ *   coordinator in the registry; a pane gone before the merge is written → the card leaves on the watcher event.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -57,14 +60,15 @@ const git = (cwd: string, ...args: string[]): string => execFileSync('git', [
 ], { cwd, env: env(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 /** The thread file as the plugin writes it: a temporary file, then a rename. */
-function writeThread(over: { checked?: string; merged?: string; branch?: string } = {}): void {
+function writeThread(over: { checked?: string; merged?: string; abandoned?: string; branch?: string } = {}): void {
   const slug = over.branch ?? 'fix-checkout';
   const dir = path.join(main, '.rarog', 'threads');
   mkdirSync(dir, { recursive: true });
   const text = ['---', 'format: 1', 'name: Fix checkout', `session: ${THREAD}`, `branch: ${slug}`,
     `worktree: ${path.join(main, '.claude', 'worktrees', slug)}`, `base: ${BASE}`,
     over.checked === undefined ? 'checked:' : `checked: ${over.checked}`,
-    over.merged === undefined ? 'merged:' : `merged: ${over.merged}`, '---', 'Goal: fix it.', ''];
+    over.merged === undefined ? 'merged:' : `merged: ${over.merged}`,
+    ...(over.abandoned === undefined ? [] : [`abandoned: ${over.abandoned}`]), '---', 'Goal: fix it.', ''];
   const tmp = path.join(dir, `.${slug}.md.tmp`);
   writeFileSync(tmp, text.join('\n'));
   renameSync(tmp, path.join(dir, `${slug}.md`));
@@ -101,11 +105,19 @@ interface Harness {
   supervisor: FakeSupervisor;
   coordination: SessionCoordination;
   frames: SessionSummary[];
+  /** The session ids of every `sessions-snapshot` on the global stream, in order. */
+  snapshots: string[][];
   ids: { coordinator: string; thread: string };
 }
 
-/** `coordinatorPids`: the live processes the CLI process registry lists for the coordinator's conversation. */
-async function start(opts: { coordinatorPids?: readonly number[] } = {}): Promise<Harness> {
+/**
+ * `coordinatorPids`: the live processes the CLI process registry lists for the coordinator's conversation;
+ * `noCoordinator`: the registry names no coordinator, as after a server restart that lost the role.
+ */
+async function start(opts: { coordinatorPids?: readonly number[]; noCoordinator?: boolean } = {}): Promise<Harness> {
+  if (opts.noCoordinator === true) {
+    writeFileSync(path.join(dataDir, COORDINATOR_REGISTRY_FILENAME), JSON.stringify({ format: 1, coordinators: [] }));
+  }
   const coordination = createCoordination({ demo: false, dataDir, herdrRoots: [root], gitEnvBase: {} }, {
     log: () => undefined,
     home: root,
@@ -133,8 +145,10 @@ async function start(opts: { coordinatorPids?: readonly number[] } = {}): Promis
   cleanups.push(async () => { coordination.close(); await manager.dispose(); supervisor.dispose(); });
   await manager.ready;
   const frames: SessionSummary[] = [];
+  const snapshots: string[][] = [];
   manager.onEvent((scope, _seq, event: ServerEvent) => {
     if (scope === 'global' && event.type === 'session-changed') frames.push(event.session);
+    if (scope === 'global' && event.type === 'sessions-snapshot') snapshots.push(event.sessions.map((s) => s.id));
   });
   const ids = { coordinator: '', thread: '' };
   for (const [key, engine, cwd] of [['w9:p1', COORDINATOR, main], ['w9:p2', THREAD, worktree]] as const) {
@@ -147,7 +161,7 @@ async function start(opts: { coordinatorPids?: readonly number[] } = {}): Promis
     if (engine === COORDINATOR) ids.coordinator = id;
     else ids.thread = id;
   }
-  return { manager, supervisor, coordination, frames, ids };
+  return { manager, supervisor, coordination, frames, snapshots, ids };
 }
 
 const lastOf = (frames: readonly SessionSummary[], id: string): SessionSummary | undefined =>
@@ -384,6 +398,7 @@ describe('coordination on the stream', () => {
       backgroundTasks: undefined };
     coordination.bind({
       session: () => session, sessions: () => [session], emit: () => undefined, cliPids: () => null,
+      cardReleased: () => false, forgetCards: () => undefined,
     });
     const look = (): SessionSummary => {
       const summary = { id: session.id } as SessionSummary;
@@ -426,6 +441,7 @@ describe('coordination on the stream', () => {
       backgroundTasks: undefined };
     coordination.bind({
       session: () => session, sessions: () => [session], emit: () => undefined, cliPids: () => null,
+      cardReleased: () => false, forgetCards: () => undefined,
     });
     coordination.overlay({ id: session.id } as SessionSummary, session);
     await new Promise((resolve) => { setTimeout(resolve, 300); });
@@ -447,4 +463,63 @@ describe('coordination on the stream', () => {
       });
     }, { timeout: 10_000, interval: 50 });
   }, 30_000);
+
+  it('an abandoned thread is not open for its coordinator and has no merge state', async () => {
+    writeThread({ checked: head, abandoned: '2026-11-28T10:00:00.000Z' });
+    const { manager, coordination, frames, ids } = await start();
+    // The thread file is read once `checked` is known.
+    await vi.waitFor(() => { expect(coordination.checkedOf(ids.thread)).toBe(head); }, { timeout: 10_000, interval: 25 });
+    expect(manager.get(ids.coordinator)?.coordination).toEqual({ role: 'coordinator', threads: 0 });
+    // Time for the git facts of the thread, which would make an open thread `ready` on this checked commit.
+    await new Promise((resolve) => { setTimeout(resolve, 1_500); });
+    expect(manager.get(ids.thread)?.coordination).toEqual({
+      role: 'thread', name: 'Fix checkout', coordinatorId: ids.coordinator,
+    });
+    const offered = frames.filter((frame) => frame.id === ids.thread
+      && frame.coordination?.role === 'thread' && frame.coordination.merge !== undefined);
+    expect(offered).toEqual([]);
+  }, 30_000);
+
+  /** The thread's pane closes in the terminal. */
+  const closePane = (supervisor: FakeSupervisor): void => {
+    supervisor.live.delete('w9:p2');
+    supervisor.emit({ type: 'gone', key: 'w9:p2' });
+  };
+
+  it.each([[false], [true]])('a merged thread whose pane is gone leaves the list with one sessions-snapshot '
+    + '(no coordinator in the registry: %s)', async (noCoordinator) => {
+    writeThread({ checked: head, merged: head });
+    const { manager, supervisor, snapshots, ids } = await start({ noCoordinator });
+    await vi.waitFor(() => {
+      expect(manager.get(ids.thread)?.coordination).toMatchObject({ merge: { state: 'merged' } });
+    }, { timeout: 10_000, interval: 25 });
+    const before = snapshots.length;
+    closePane(supervisor);
+    await vi.waitFor(() => {
+      expect(manager.list().map((s) => s.id)).not.toContain(ids.thread);
+    }, { timeout: 10_000, interval: 25 });
+    await new Promise((resolve) => { setTimeout(resolve, 200); });
+    const after = snapshots.slice(before);
+    expect(after).toHaveLength(1);
+    expect(after[0]).not.toContain(ids.thread);
+    expect(after[0]).toContain(ids.coordinator);
+  }, 30_000);
+
+  it('a thread whose pane is gone before the merge is written leaves the list on the watcher event', async () => {
+    writeThread({ checked: head });
+    const { manager, supervisor, ids } = await start();
+    await vi.waitFor(() => {
+      expect(manager.get(ids.thread)?.coordination).toMatchObject({ merge: { state: 'ready' } });
+    }, { timeout: 15_000, interval: 25 });
+    closePane(supervisor);
+    await vi.waitFor(() => { expect(manager.get(ids.thread)?.state).toBe('done'); }, { timeout: 10_000, interval: 25 });
+    // The read the gone pane started finds an open thread: the card stays.
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+    expect(manager.get(ids.thread)).toBeDefined();
+    // The watcher may start late on a loaded machine: the write repeats until the card is gone.
+    await vi.waitFor(() => {
+      writeThread({ checked: head, merged: head });
+      expect(manager.list().map((s) => s.id)).not.toContain(ids.thread);
+    }, { timeout: 15_000, interval: 200 });
+  }, 40_000);
 });

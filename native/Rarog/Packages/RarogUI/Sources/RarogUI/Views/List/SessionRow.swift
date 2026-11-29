@@ -15,6 +15,9 @@ struct SessionRow: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   /// Kropka w osi małych liter tytułu przy każdym rozmiarze pisma (stałe 4 pt kładło ją w AX5 na linii bazowej).
   @AppScaledMetric(relativeTo: .subheadline) private var dotLift: CGFloat = 4
+  /// The owner-turn bar spans the status line's letters: from the descender up to the top of the capitals.
+  @AppScaledMetric(relativeTo: .caption) private var ownerTurnBarHeight: CGFloat = 12
+  @AppScaledMetric(relativeTo: .caption) private var ownerTurnBarDrop: CGFloat = 2
   /// Chwila zamrożenia wiersza bez kontaktu ze źródłem: od niej zegar stoi.
   @State private var frozenAt: Date?
 
@@ -39,7 +42,16 @@ struct SessionRow: View {
           // Jeden tekst, nie trzy obok siebie: przy dużym piśmie zawija się jak zdanie, zamiast
           // łamać każde słowo w osobnej, wąskiej kolumnie.
           HStack(alignment: .firstTextBaseline, spacing: 6) {
-            statusLine(now: now)
+            if row.ownerTurn {
+              // An agent's question waits for the owner: the amber of the transcript's question bar. On a quiet row
+              // it dims with the row to the opaque `waitQuiet`, which still keeps 3:1 on the list's grounds.
+              // VoiceOver hears it in the row's sentence.
+              RoundedRectangle(cornerRadius: 1)
+                .fill(Color(uiColor: quiet ? Palette.waitQuiet : Palette.wait))
+                .frame(width: 2, height: ownerTurnBarHeight)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - ownerTurnBarDrop }
+            }
+            Text(row.statusLine(now: now))
               .monospacedDigit()
             if let engine = row.engineLabel {
               Text(engine.tag)
@@ -113,15 +125,6 @@ extension SessionRow {
       return Text("\(name) \(glyph)")
     }
     return Text("\(Text(row.project).fontWeight(.semibold))\(Text(row.titleTail).foregroundStyle(secondary))")
-  }
-
-  /// The status line as one text. The owner-turn marker keeps the waiting amber and a semibold weight on a quiet row
-  /// too, like the status dot; the rest takes the line's ink.
-  fileprivate func statusLine(now: Date) -> Text {
-    let line = row.statusLine(now: now)
-    guard let mark = line.mark else { return Text(line.rest) }
-    let marker = Text(mark).fontWeight(.semibold).foregroundStyle(Color(uiColor: Palette.wait))
-    return Text("\(marker)\(Text(line.rest))")
   }
 }
 

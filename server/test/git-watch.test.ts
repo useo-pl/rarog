@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { watch } from 'node:fs';
+import { watch } from 'node:fs';
 import { GitRepoWatcher, findGitDirs, isRelevantGitPath } from '../src/git-watch.ts';
 import { CHILD_TEST_TIMEOUT_MS, childJson, runInChild, serverModule } from './child-limit.ts';
 
@@ -362,6 +362,10 @@ describe('GitRepoWatcher — prawdziwy fs.watch', () => {
    * o zmianie refa, a w piaskownicy (EMFILE) po prostu się pomija — reguła awarii jest
    * sprawdzona wyżej na atrapie. FSEvents pod obciążeniem (pełny `pnpm test`) potrafi
    * zgubić zapis zrobiony tuż po starcie strumienia, stąd odczekanie i ponawiane zapisy.
+   * On some runs macOS delivers no event at all, to a bare `fs.watch` as well, and a longer
+   * wait does not help. A bare `fs.watch` on the same `.git` tells the two apart: when it saw
+   * nothing either, the system delivered nothing and the test skips; when it saw the write,
+   * the watcher must have seen it too.
    */
   it('zapis refs/heads/main budzi onChange (skipped when the system gives no fs.watch on .git)', { timeout: 15_000 }, async (ctx) => {
     const gitDir = await makeRepo(root);
@@ -378,6 +382,11 @@ describe('GitRepoWatcher — prawdziwy fs.watch', () => {
       ctx.skip();
       return;
     }
+    let delivered = false;
+    const control = watch(gitDir, { recursive: true, persistent: false }, (_event, name) => {
+      if (name?.endsWith(join('refs', 'heads', 'main')) === true) delivered = true;
+    });
+    control.on('error', () => undefined);
     const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
     await sleep(250);
     let winner: readonly string[] | 'timeout' = 'timeout';
@@ -389,7 +398,8 @@ describe('GitRepoWatcher — prawdziwy fs.watch', () => {
       ]);
     }
     watcher.close();
-    if (unavailable) {
+    control.close();
+    if (unavailable || (winner === 'timeout' && !delivered)) {
       ctx.skip();
       return;
     }

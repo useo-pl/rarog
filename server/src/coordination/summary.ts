@@ -5,7 +5,8 @@
  * registry holds. When a read or a session event changes what a summary carries, the sessions it touches get
  * `session-changed` through the port the manager binds. The thread state itself is the rule in `state.ts`; the Merge
  * events come from the transcript entries of the live coordinator and of its threads the followers pass in
- * (`merge-events.ts`). It writes no file.
+ * (`merge-events.ts`). Each successful read of a project also lets the cards of its closed threads go
+ * (`closed-cards.ts`), and a session whose pane is gone has its project read again for that. It writes no file.
  */
 import path from 'node:path';
 import type { BackgroundTask, ServerEvent, SessionCoordination as Coordination, SessionState, SessionSummary,
@@ -15,10 +16,11 @@ import { DIRECT_DISK, type WorkAreaDisk } from '../folder-gate/disk.ts';
 import type { GitArgsRunner } from '../git-status.ts';
 import { hasBackgroundWork } from '../herdr/background/index.ts';
 import { ProjectRoots } from '../project-root.ts';
+import { type ClosedCardsPort, forgetClosedThreadCards, goneCardProjects } from './closed-cards.ts';
 import { MergeEvents } from './merge-events.ts';
 import type { CoordinatorRegistry } from './registry.ts';
 import { threadCoordination } from './state.ts';
-import { readProjectThreads, type ThreadFile } from './thread-file.ts';
+import { isClosed, readProjectThreads, type ThreadFile } from './thread-file.ts';
 import { ThreadGitFacts } from './thread-git.ts';
 import { CoordinationWatcher } from './watch.ts';
 
@@ -32,8 +34,8 @@ export interface CoordinatedSession {
   readonly backgroundTasks: readonly BackgroundTask[] | undefined;
 }
 
-/** The manager's side, bound once the manager exists. */
-export interface CoordinationSessions {
+/** The manager's side, bound once the manager exists; `cardReleased` and `forgetCards` serve `closed-cards.ts`. */
+export interface CoordinationSessions extends ClosedCardsPort {
   session(id: string): CoordinatedSession | undefined;
   sessions(): Iterable<CoordinatedSession>;
   /** Sends `session-changed` with a fresh summary of the session. */
@@ -187,6 +189,21 @@ export class SessionCoordination {
     this.#markDirty(sessionId);
   }
 
+  /**
+   * The session's pane is gone and its card stays closed: the thread files of its project are read again, the
+   * project known for its directory and the one its thread file was last found in, with no coordinator required.
+   * The read that follows lets the card go when its thread is closed (`closed-cards.ts`).
+   */
+  paneGone(sessionId: string): void {
+    if (this.#closed) return;
+    const session = this.#port?.session(sessionId);
+    if (session === undefined) return;
+    const conversation = session.engineSessionId;
+    const known = conversation === undefined ? undefined : this.#threadOf.get(conversation)?.main;
+    const project = projectOfSession(this.#roots, session.cwd, this.#disk);
+    for (const main of goneCardProjects(session.cwd, [known, project])) this.#read(main);
+  }
+
   /** The session left the manager: it holds no role, and its thread memory goes. */
   forget(sessionId: string): void {
     this.#registry.ended(sessionId);
@@ -264,7 +281,7 @@ export class SessionCoordination {
     this.#observe(session, project);
     let coordination: Coordination | undefined;
     if (this.#registry.coordinatorOf(project) === session.id) {
-      const open = (this.#projects.get(project)?.threads ?? []).filter((thread) => thread.merged === null).length;
+      const open = (this.#projects.get(project)?.threads ?? []).filter((thread) => !isClosed(thread)).length;
       coordination = { role: 'coordinator', threads: open };
     } else {
       const found = session.engineSessionId === undefined ? undefined : this.#threadOf.get(session.engineSessionId);
@@ -360,6 +377,8 @@ export class SessionCoordination {
     if (role.merge !== undefined && role.merge.state !== 'merged' && (git?.commits == null || git.files == null)) {
       delete role.merge;
     }
+    // An abandoned thread is offered no Merge and shows no merge state.
+    if (thread.abandoned !== null) delete role.merge;
     if (role.merge === undefined) this.#previous.delete(session.id);
     else this.#previous.set(session.id, role.merge);
     return role;
@@ -401,6 +420,7 @@ export class SessionCoordination {
           const read = await readProjectThreads(main, this.#disk);
           if (this.#closed) return;
           this.#settle(main, entry, read.ok ? read.threads : []);
+          if (this.#port !== null) forgetClosedThreadCards(read, this.#port);
         } while (entry.again);
       } catch {
         // `readProjectThreads` answers a refusal instead of throwing; nothing to keep from an unexpected throw.

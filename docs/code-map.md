@@ -52,8 +52,8 @@ Top-level files:
   past the merge base with the main checkout's branch.
 - `server/src/coordination/` — project coordinator and its threads: the coordinator registry (`registry.ts`), thread
   files in `<main checkout>/.rarog/threads/` and their git facts, the `.rarog/` watcher, Merge in the coordinator's
-  transcript, the pure thread state rule (`state.ts`) and the summary overlay that puts them into summaries
-  (`summary.ts`).
+  transcript, the pure thread state rule (`state.ts`), the summary overlay that puts them into summaries
+  (`summary.ts`) and the rule that takes a closed thread's card off the list (`closed-cards.ts`).
 - `server/src/git-stats.ts` — git cost counter: one `server.log` line per window.
 - `server/src/safe-read.ts` — reading and appending regular files only, and listing a directory through its `dev` and
   `ino`, in directories an agent can write.

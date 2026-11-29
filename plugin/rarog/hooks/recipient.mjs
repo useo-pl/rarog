@@ -1,18 +1,17 @@
 // PreToolUse hook on SendMessage of the coordinator plugin. A message goes through only when the sender is the
 // coordinator (the conversation in the marker .rarog/coordinator.md, in the process whose socket the marker names)
-// and the recipient is an open thread of this project: a thread file without `merged` whose Claude Code process
-// runs.
-// Accepted forms of `to`: "[A] <name>" and "uds:<socket dir>/<pid>.sock", the socket of the thread's process in the
-// sender's own socket directory. "[A] <name> [ref]" is refused: the ref names a process, not a thread, and may
-// belong to a session of another project; with two sessions of one name the coordinator uses the uds: address from
-// `rarog-coordinator status`. Everything else, and every error, is a deny. An exception that escapes exits non-zero,
-// and hooks.json sets onFailure "block", so a crash or a timeout blocks the call as well.
+// and `to` is the address lib/address.mjs resolves for a thread of this project that is not abandoned: a merged
+// thread still takes messages while its process lives. The address is `uds:<socket dir>/<pid>.sock`, compared as
+// literal text. Every form with a name is refused, also with a ref: a name may change at any time and may belong to a
+// session of another project. Everything else, and every error, is a deny that lists the threads' addresses. An
+// exception that escapes exits non-zero, and hooks.json sets onFailure "block", so a crash or a timeout blocks the
+// call as well.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  THREAD_PREFIX, projectPaths, pathProblem, readThreads, readMarker, processTable, sessionPids, commandHasSession,
-  socketAddress, socketDir,
+  projectPaths, pathProblem, readThreads, readMarker, processTable, commandHasSession,
 } from '../lib/threads.mjs';
+import { herdrView, threadAddresses } from '../lib/address.mjs';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -49,33 +48,24 @@ function verdict(input) {
   const { threads, errors } = readThreads(paths.threads, paths.main);
   if (errors.length) return `damaged thread files: ${errors.join('; ')}`;
   const procs = processTable();
-  const open = threads.filter((t) => !t.merged).map((t) => ({ t, pids: sessionPids(procs, t.session) }));
-  if (to.startsWith('uds:')) {
-    const socket = to.slice('uds:'.length);
-    const match = /^(\d+)\.sock$/.exec(path.basename(socket));
-    let isSocket = false;
-    try {
-      isSocket = fs.lstatSync(socket).isSocket();
-    } catch {
-      // no such file
-    }
-    const exact = match && socket === path.join(socketDir(), match[0]);
-    const proc = match ? procs.find((p) => p.pid === Number(match[1])) : null;
-    if (exact && isSocket && proc && open.some(({ t }) => commandHasSession(proc.command, t.session))) return null;
-  } else if (/^\[A\] .+ \[[0-9a-f]{4,16}\]$/.test(to)) {
-    return `"${to}": the form "[A] <name> [ref]" is not accepted, because the ref may name a session of another `
-      + 'project; write "[A] <name>", or, when two sessions share the name, the thread\'s uds: address from '
-      + '`rarog-coordinator status`';
-  } else {
-    const named = /^\[A\] (.+)$/.exec(to);
-    if (named && open.some(({ t, pids }) => t.name === named[1] && pids.length)) return null;
+  const addresses = threadAddresses(threads, { procs, view: herdrView() });
+  const listed = () => `addresses of the threads of ${paths.main}: ${addresses.list()}; `
+    + 'take the address from `rarog-coordinator status` right before each message';
+  if (!to.startsWith('uds:')) {
+    return `"${to}" is not a uds: address; a thread takes messages only at its uds: address, never at a name, a name `
+      + `with a ref or a conversation id; ${listed()}`;
   }
-  const reachable = open.filter(({ pids }) => pids.length).map(({ t, pids }) => {
-    const address = socketAddress(pids[0]);
-    return `"${THREAD_PREFIX}${t.name}"${address ? ` (${address})` : ''}`;
-  });
-  return `"${to}" is not an open thread of ${paths.main} with a running session; `
-    + `open threads: ${reachable.join(', ') || 'none'}`;
+  // the process named by the socket file decides which thread the address may belong to
+  const match = /^(\d+)\.sock$/.exec(path.basename(to.slice('uds:'.length)));
+  const proc = match ? procs.find((p) => p.pid === Number(match[1])) : null;
+  const owners = proc ? threads.filter((t) => commandHasSession(proc.command, t.session)) : [];
+  const owner = owners.find((t) => addresses.of(t).address === to) ?? owners[0];
+  if (!owner) return `"${to}" is not the address of a live thread process of ${paths.main}; ${listed()}`;
+  if (owner.abandoned) return `"${to}": thread "${owner.name}" is abandoned and takes no messages; ${listed()}`;
+  const r = addresses.of(owner);
+  if (r.address === to) return null;
+  if (r.address) return `"${to}" is not the address of thread "${owner.name}", which is ${r.address}; ${listed()}`;
+  return `"${to}": thread "${owner.name}" has no address (${r.reason}); ${listed()}`;
 }
 
 let reason;

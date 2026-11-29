@@ -204,7 +204,8 @@ function readRecord(out: string, name = DEFAULT_BASE): BuildRecord {
 
 function unpack(tarball: string): string {
   const dir = mkdtempSync(path.join(base, 'unpack-'));
-  const result = spawnSync('tar', ['-xzf', tarball, '-C', dir], { encoding: 'utf8' });
+  // -p keeps the modes stored in the tarball; without it the runner's umask (077 in some shells) strips bits.
+  const result = spawnSync('tar', ['-xpzf', tarball, '-C', dir], { encoding: 'utf8' });
   expect(result.status, result.stderr).toBe(0);
   return path.join(dir, 'package');
 }

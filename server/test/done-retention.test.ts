@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { ServerEvent } from '@rarog/shared';
 import { createManager } from '../src/sessions/manager.ts';
 import type { Manager, ManagerConfig } from '../src/sessions/manager.ts';
-import { DONE_CARDS_MAX, doneCardsOver, forgetConversation } from '../src/sessions/done-retention.ts';
+import { DONE_CARDS_MAX, doneCardsOver, forgetConversation, releasedCard } from '../src/sessions/done-retention.ts';
 import type { RetainedCard } from '../src/sessions/done-retention.ts';
 import type { FakeDeps } from './helpers/manager-herdr-atrapy.ts';
 import { FakeSupervisor, PROJECT, flush, makeAgent, makeDeps } from './helpers/manager-herdr-atrapy.ts';
@@ -56,6 +56,27 @@ describe('closed cards over the cap (unit)', () => {
     forgetConversation({ engineSessionId: undefined }, new Map(), forgotten);
     forgetConversation({ engineSessionId: engineOf(2) }, new Map([['x', { engineSessionId: engineOf(1) }]]), forgotten);
     expect(told).toEqual([engineOf(2)]);
+  });
+});
+
+describe('a closed card nothing holds (unit)', () => {
+  const card = (over: Partial<RetainedCard> = {}): RetainedCard => ({
+    id: 's1', state: 'done', driver: null, herdrKey: keyOf(1), lastActivityAt: new Date(BASE).toISOString(), ...over,
+  });
+
+  it('a closed card without a driver, whose pane key nobody holds and with no restart, is released', () => {
+    expect(releasedCard(card(), new Map(), new Map())).toBe(true);
+  });
+
+  it.each([
+    ['a driver', card({ driver: {} as RetainedCard['driver'] }), new Map<string, string>(), new Map<string, unknown>()],
+    ['its live pane in the pane index', card(), new Map([[keyOf(1), 's1']]), new Map<string, unknown>()],
+    ['the pane key held by a successor', card(), new Map([[keyOf(1), 's2']]), new Map<string, unknown>()],
+    ['a `resumable` card', card({ state: 'resumable' }), new Map<string, string>(), new Map<string, unknown>()],
+    ['a restart in progress', card(), new Map<string, string>(), new Map<string, unknown>([['s1', {}]])],
+    ['no pane key', card({ herdrKey: undefined }), new Map<string, string>(), new Map<string, unknown>()],
+  ])('%s keeps the card', (_label, one, herdrByKey, restarts) => {
+    expect(releasedCard(one, herdrByKey, restarts)).toBe(false);
   });
 });
 

@@ -309,22 +309,21 @@ struct SessionRowTests {
     Sample.session(state: "waiting-input", extra: #""ownerTurn":true"# + extra, activityAgo: silence)
   }
 
-  /// Catches the marker missing from the list row's line, landing after the status word, or merged into the status
-  /// word the tabs, the session search, the Inbox and the detail read.
-  @Test("owner's turn: the status line opens with the marker; the status word stays without it")
+  /// Catches the marker missing from a quiet row, or its words merged into the status line or into the status word the
+  /// tabs, the session search, the Inbox and the detail read: on screen the marker is a bar, not a word.
+  @Test("owner's turn: the row carries the marker; the status line and the status word stay without its words")
   func ownerTurnLine() {
     let idle = SessionRowModel(ownerTurn(#","seen":true"#, silence: 1500), ordinal: nil)
     #expect(idle.ownerTurn && idle.quiet, "a quiet row keeps the marker")
-    #expect(idle.statusLine(now: Sample.now) == .init(mark: "Do Ciebie", rest: " · bezczynna · 25\u{00A0}min"))
-    #expect(idle.statusLine(now: Sample.now).text == "Do Ciebie · bezczynna · 25\u{00A0}min")
+    #expect(idle.statusLine(now: Sample.now) == "bezczynna · 25\u{00A0}min")
     let unread = SessionRowModel(ownerTurn("", silence: 180), ordinal: nil)
-    #expect(unread.statusLine(now: Sample.now).text == "Do Ciebie · gotowe · 3\u{00A0}min")
+    #expect(unread.ownerTurn && unread.statusLine(now: Sample.now) == "gotowe · 3\u{00A0}min")
     #expect(!unread.quiet)
     // The tabs, the session search, the Inbox and the detail read the status word: no marker there.
     let plain = Sample.session(state: "waiting-input", extra: #""seen":true"#, activityAgo: 1500)
     #expect(idle.status == RowStatus(plain))
     let bare = SessionRowModel(plain, ordinal: nil)
-    #expect(!bare.ownerTurn && bare.statusLine(now: Sample.now) == .init(mark: nil, rest: "bezczynna · 25\u{00A0}min"))
+    #expect(!bare.ownerTurn && bare.statusLine(now: Sample.now) == idle.statusLine(now: Sample.now))
   }
 
   /// Catches a marker over data that may be out of date: the question may have been answered at the desk.
@@ -336,7 +335,6 @@ struct SessionRowTests {
     let stale = SessionRowModel(ownerTurn(#","seen":true,"stale":true"#, silence: 1500), ordinal: nil)
     for row in [cached, stale] {
       #expect(row.frozen && !row.ownerTurn)
-      #expect(row.statusLine(now: Sample.now).mark == nil)
       #expect(!row.spoken(now: Sample.now, marksOwnerTurn: true).contains("Do Ciebie"))
     }
   }

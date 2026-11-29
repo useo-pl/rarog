@@ -1370,7 +1370,8 @@ the start. Devices get card heads on the global stream and card text through rou
    and transcript so the phone can resume it; at most `DONE_CARDS_MAX` (100, `sessions/done-retention.ts`) closed
    cards stay, and the 101st makes the one with the oldest `lastActivityAt` leave as on Hide, with one
    `sessions-snapshot` to all phones. A card with a driver or a live pane, a `resumable` card and a card whose
-   restart is in progress neither count nor leave.
+   restart is in progress neither count nor leave. A closed card of a merged or abandoned coordinator thread leaves
+   the same way at once (`docs/coordinator.md`, "Server reading of a project").
 4. **Pending decisions in RAM**, first wins: the first decision that reaches the server, from any device, is the one
    sent; every next tap on the same card gets 409, and the session stream broadcasts the outcome to every client that
    watches the session (`permission-resolved`, `question-resolved`). After a restart a pending entry is gone → an explicit

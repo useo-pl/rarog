@@ -349,6 +349,41 @@ extension SessionSearchUIKitTests {
     XCTAssertEqual(inputs, [], "not a byte reached the program")
   }
 
+  // MARK: - Window position
+
+  /// On the iPad the window's top edge, and with it the search field, stays in place while typing narrows the rows:
+  /// only the bottom edge moves, so the field being typed into does not slide away.
+  func testNarrowingResultsKeepsFieldInPlace() throws {
+    try XCTSkipIf(SessionSearchOverlay.fieldAtBottom, "the phone keeps the field at the bottom above the keyboard")
+    let h = try hosted()
+    for index in 1...7 { try Self.addSession(h.screen.store, id: "x\(index)", cwd: "/Users/demo/project") }
+    h.shortcuts.search()
+    waitFor("the search field holds the caret") { h.field?.isFirstResponder == true }
+    XCTAssertGreaterThan(h.search.machine.rows.count, SessionSearchOverlay.maxRows, "more rows than fit")
+    let before = try settledFieldTop(h)
+    let field = try XCTUnwrap(h.field)
+    field.insertText("s2")
+    field.textEdited()
+    XCTAssertLessThanOrEqual(h.search.machine.rows.count, 2, "the query narrows the rows")
+    let after = try settledFieldTop(h)
+    XCTAssertEqual(after, before, accuracy: 1, "the field's top edge stays in place")
+  }
+
+  /// The search field's top edge in window coordinates once two readings across main-loop passes agree.
+  private func settledFieldTop(_ h: Hosted) throws -> CGFloat {
+    var last = CGFloat.nan
+    for _ in 0..<50 {
+      ProjectTreeListTests.spin()
+      h.window.layoutIfNeeded()
+      let field = try XCTUnwrap(h.field)
+      let top = field.convert(field.bounds, to: nil).minY
+      if abs(top - last) < 0.5 { return top }
+      last = top
+    }
+    XCTFail("the field's position did not settle")
+    return last
+  }
+
   // MARK: - Terminal list poll
 
   /// One owner of the terminal list poll: a project screen or the open window. The window opened over the Inbox

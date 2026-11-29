@@ -107,6 +107,8 @@ public enum Palette {
   static let linkInk = dynamic(PaletteTokens.linkInk)
 
   static let wait = dynamic(PaletteTokens.wait)
+  /// The owner-turn bar on a dimmed idle row of the session list.
+  static let waitQuiet = dynamic(PaletteTokens.waitQuiet)
   static let run = dynamic(PaletteTokens.run)
   static let err = dynamic(PaletteTokens.err)
   static let new = dynamic(PaletteTokens.new)

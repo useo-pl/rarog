@@ -20,6 +20,18 @@ export function ownsPaneKey<C extends Pick<Session, 'id' | 'herdrKey'>>(
 }
 
 /**
+ * A closed card nothing holds any more: no driver, its pane key in nobody's entry of the pane index (an entry for
+ * this card is its live pane, one for another card is a successor in the same pane) and no restart in progress. A
+ * `resumable` card is not closed, and a card without a pane key is no herdr card.
+ */
+export function releasedCard(
+  card: RetainedCard, herdrByKey: ReadonlyMap<string, string>, restarts: ReadonlyMap<string, unknown>,
+): boolean {
+  return card.state === 'done' && card.driver === null && card.herdrKey !== undefined
+    && !herdrByKey.has(card.herdrKey) && !restarts.has(card.id);
+}
+
+/**
  * Closed cards over the cap, the oldest `lastActivityAt` first. A card with a driver or a live pane and a card whose
  * restart is in progress neither counts nor goes; a `resumable` card is not closed.
  */

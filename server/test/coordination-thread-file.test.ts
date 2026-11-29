@@ -10,14 +10,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  THREAD_FILE_MAX_BYTES, THREAD_KEYS, THREAD_NAME_MAX, THREAD_SESSION_PREFIX, readProjectThreads, readThreadFile,
-  threadNamed, threadOfSession,
+  THREAD_FILE_MAX_BYTES, THREAD_KEYS, THREAD_NAME_MAX, THREAD_SESSION_PREFIX, isClosed, readProjectThreads,
+  readThreadFile, threadNamed, threadOfSession,
 } from '../src/coordination/thread-file.ts';
 
 const SESSION = '0f8c2d1e-3b4a-4c5d-8e6f-7a8b9c0d1e2f';
 const OTHER_SESSION = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 const BASE = '3f2a9c41d8e07b65a1c2d3e4f5061728394a5b6c';
 const CHECKED = '9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807';
+const ABANDONED = '2026-03-14T09:26:53.589Z';
 
 let main = '';
 
@@ -68,7 +69,7 @@ describe('thread file reader', () => {
     const thread = threadOfSession(read.threads, SESSION);
     expect(thread).toEqual({
       slug: 'fix-checkout', name: 'Fix checkout', session: SESSION, branch: 'fix-checkout',
-      worktree: worktreeOf(main, 'fix-checkout'), base: BASE, checked: CHECKED, merged: null,
+      worktree: worktreeOf(main, 'fix-checkout'), base: BASE, checked: CHECKED, merged: null, abandoned: null,
     });
     expect(threadNamed(read.threads, 'Fix checkout')).toBe(thread);
     expect(threadNamed(read.threads, 'fix checkout')).toBeUndefined();
@@ -79,6 +80,20 @@ describe('thread file reader', () => {
     put('fix-checkout', threadText(main, 'fix-checkout', { merged: CHECKED }));
     const read = await readProjectThreads(main);
     expect(read.ok && threadOfSession(read.threads, SESSION)?.merged).toBe(CHECKED);
+  });
+
+  it('a thread is closed when it is merged or abandoned', async () => {
+    put('open', threadText(main, 'open', { checked: CHECKED }));
+    put('merged', threadText(main, 'merged', { name: 'Merged', session: OTHER_SESSION, merged: CHECKED }));
+    put('abandoned', threadText(main, 'abandoned', {
+      name: 'Abandoned', session: '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e',
+    }, [`abandoned: ${ABANDONED}`]));
+    const read = await readProjectThreads(main);
+    expect(read.ok && read.rejected).toEqual([]);
+    if (!read.ok) return;
+    expect(Object.fromEntries(read.threads.map((t) => [t.slug, [t.abandoned, isClosed(t)]]))).toEqual({
+      open: [null, false], merged: [null, true], abandoned: [ABANDONED, true],
+    });
   });
 
   it('an unknown key is skipped', async () => {
@@ -181,6 +196,17 @@ describe('thread file reader', () => {
       expect(await rejection('fix-checkout', threadText(main, 'fix-checkout', { [key]: value }))).toMatch(/SHA/u);
     });
 
+    it.each([
+      ['a date without a time', '2026-03-14'],
+      ['an offset instead of Z', '2026-03-14T09:26:53+01:00'],
+      ['no time zone', '2026-03-14T09:26:53'],
+      ['a day that does not exist', '2026-02-30T09:26:53Z'],
+      ['words', 'yesterday'],
+    ])('abandoned that is not a UTC timestamp (%s)', async (_what, value) => {
+      expect(await rejection('fix-checkout', threadText(main, 'fix-checkout', {}, [`abandoned: ${value}`])))
+        .toMatch(/abandoned/u);
+    });
+
     it('a repeated key, also an unknown one', async () => {
       expect(await rejection('fix-checkout', threadText(main, 'fix-checkout', {}, ['name: Other'])))
         .toMatch(/repeated key name/u);
@@ -246,6 +272,7 @@ interface PluginThreads {
   readonly SLUG_RE: RegExp;
   readThreadFile(file: string, slug: string, main: string): { thread?: Record<string, string>; error?: string };
   serializeThread(thread: Record<string, string>): string;
+  isClosed(thread: Record<string, string>): boolean;
 }
 
 async function pluginThreads(): Promise<PluginThreads> {
@@ -259,12 +286,38 @@ describe('the plugin reader and the server reader agree', () => {
     expect(THREAD_FILE_MAX_BYTES).toBe(plugin.MAX_FILE_BYTES);
     expect(THREAD_NAME_MAX).toBe(plugin.NAME_MAX);
     expect(THREAD_SESSION_PREFIX).toBe(plugin.THREAD_PREFIX);
-    const written = plugin.serializeThread({
+    const thread = {
       name: 'Fix checkout', session: SESSION, branch: 'fix-checkout', worktree: worktreeOf(main, 'fix-checkout'),
       base: BASE, checked: CHECKED, merged: '', body: 'Goal: x',
-    });
-    const keys = written.split('\n').slice(1, written.split('\n').indexOf('---', 1)).map((line) => line.split(':')[0]);
-    expect(keys).toEqual([...THREAD_KEYS]);
+    };
+    const keysOf = (written: string): string[] =>
+      written.split('\n').slice(1, written.split('\n').indexOf('---', 1)).map((line) => line.split(':')[0] ?? '');
+    expect(keysOf(plugin.serializeThread({ ...thread, abandoned: ABANDONED }))).toEqual([...THREAD_KEYS]);
+    expect(keysOf(plugin.serializeThread(thread))).toEqual(THREAD_KEYS.filter((key) => key !== 'abandoned'));
+    expect(keysOf(plugin.serializeThread({ ...thread, abandoned: '' }))).not.toContain('abandoned');
+  });
+
+  it('a plugin write keeps abandoned, and both readers call that thread closed', async () => {
+    const plugin = await pluginThreads();
+    const file = put('fix-checkout', threadText(main, 'fix-checkout', {}, [`abandoned: ${ABANDONED}`]));
+    const first = plugin.readThreadFile(file, 'fix-checkout', main).thread;
+    expect(first?.['abandoned']).toBe(ABANDONED);
+    if (first === undefined) return;
+    expect(plugin.isClosed(first)).toBe(true);
+    writeFileSync(file, plugin.serializeThread({ ...first, checked: CHECKED, body: 'Goal: y' }));
+    const again = plugin.readThreadFile(file, 'fix-checkout', main).thread;
+    expect(again).toMatchObject({ abandoned: ABANDONED, checked: CHECKED });
+    const ours = await readThreadFile(main, 'fix-checkout');
+    expect('thread' in ours && ours.thread.abandoned).toBe(ABANDONED);
+    expect('thread' in ours && isClosed(ours.thread)).toBe(true);
+  });
+
+  it('the plugin calls a thread closed when it is merged or abandoned', async () => {
+    const plugin = await pluginThreads();
+    expect(plugin.isClosed({ merged: '', abandoned: '' })).toBe(false);
+    expect(plugin.isClosed({ merged: '' })).toBe(false);
+    expect(plugin.isClosed({ merged: CHECKED, abandoned: '' })).toBe(true);
+    expect(plugin.isClosed({ merged: '', abandoned: ABANDONED })).toBe(true);
   });
 
   const samples: readonly (readonly [string, string, (root: string) => string])[] = [
@@ -294,6 +347,20 @@ describe('the plugin reader and the server reader agree', () => {
     ['upper-case key', 'fix-checkout', (root) => threadText(root, 'fix-checkout', {}, ['Name: x'])],
     ['key without space', 'fix-checkout', (root) => threadText(root, 'fix-checkout', {}, ['color:blue'])],
     ['40-character slug', 'a'.repeat(40), (root) => threadText(root, 'a'.repeat(40))],
+    ['abandoned', 'fix-checkout', (root) => threadText(root, 'fix-checkout', {}, [`abandoned: ${ABANDONED}`])],
+    ['abandoned without milliseconds', 'fix-checkout',
+      (root) => threadText(root, 'fix-checkout', {}, ['abandoned: 2026-03-14T09:26:53Z'])],
+    ['merged and abandoned', 'fix-checkout',
+      (root) => threadText(root, 'fix-checkout', { merged: CHECKED }, [`abandoned: ${ABANDONED}`])],
+    ['empty abandoned', 'fix-checkout', (root) => threadText(root, 'fix-checkout', {}, ['abandoned:'])],
+    ['abandoned date only', 'fix-checkout', (root) => threadText(root, 'fix-checkout', {}, ['abandoned: 2026-03-14'])],
+    ['abandoned with offset', 'fix-checkout',
+      (root) => threadText(root, 'fix-checkout', {}, ['abandoned: 2026-03-14T09:26:53+00:00'])],
+    ['abandoned without zone', 'fix-checkout',
+      (root) => threadText(root, 'fix-checkout', {}, ['abandoned: 2026-03-14T09:26:53'])],
+    ['abandoned on a missing day', 'fix-checkout',
+      (root) => threadText(root, 'fix-checkout', {}, ['abandoned: 2026-02-30T09:26:53Z'])],
+    ['abandoned in words', 'fix-checkout', (root) => threadText(root, 'fix-checkout', {}, ['abandoned: yesterday'])],
   ];
 
   it.each(samples)('%s', async (_what, slug, text) => {
@@ -308,8 +375,9 @@ describe('the plugin reader and the server reader agree', () => {
       const t = theirs.thread;
       expect(ours.thread).toEqual({
         slug: t['slug'], name: t['name'], session: t['session'], branch: t['branch'], worktree: t['worktree'],
-        base: t['base'], checked: t['checked'] || null, merged: t['merged'] || null,
+        base: t['base'], checked: t['checked'] || null, merged: t['merged'] || null, abandoned: t['abandoned'] || null,
       });
+      expect(isClosed(ours.thread)).toBe(plugin.isClosed(t));
     }
   });
 });

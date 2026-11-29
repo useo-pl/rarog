@@ -108,7 +108,7 @@ describe('start', SLOW, () => {
   it('two threads: worktree from local main, thread file, herdr tab in the main checkout, retried while busy', () => {
     h.stubSet((s) => { s['busy'] = 2; });
     expect(run(['start', '--name', 'Apple one', '--goal', 'Add the apple file']))
-      .toMatch(/^ok start: thread "\[A\] Apple one" started/u);
+      .toMatch(/^ok start: thread "Apple one" started/u);
     const session = k('apple-one', 'session');
     expect(session).toMatch(/^[0-9a-f-]{36}$/u);
     expect(k('apple-one', 'base')).toBe(mainSha());
@@ -119,11 +119,11 @@ describe('start', SLOW, () => {
     expect(starts).toHaveLength(3);
     const last = starts.at(-1) ?? [];
     expect(last.slice(last.indexOf('--') + 1)).toEqual([
-      '--worktree', 'apple-one', '--session-id', session, '--name', '[A] Apple one', '--model', 'opus[1m]',
+      '--worktree', 'apple-one', '--session-id', session, '--name', 'Apple one', '--model', 'opus[1m]',
       '--permission-mode', 'auto',
     ]);
     expect(run(['start', '--name', 'Pear two', '--goal', 'Add the pear change']))
-      .toMatch(/^ok start: thread "\[A\] Pear two" started/u);
+      .toMatch(/^ok start: thread "Pear two" started/u);
   });
 
   it('over a branch left without worktree, from a coordinator without --model -> finished, thread without --model', () => {
@@ -131,12 +131,12 @@ describe('start', SLOW, () => {
     caller.cpid = withoutModel;
     const out = run(['start', '--name', 'Plum three', '--goal', 'Add the plum file']);
     caller.cpid = withModel;
-    expect(out).toMatch(/^ok start: thread "\[A\] Plum three" started/u);
+    expect(out).toMatch(/^ok start: thread "Plum three" started/u);
     const last = agentStarts().at(-1) ?? [];
     expect(last).not.toContain('--model');
     expect(last.slice(-2)).toEqual(['--permission-mode', 'auto']);
     expect(gitIn(wt('plum-three'), ['branch', '--show-current'])).toBe('plum-three');
-    expect(run(['start', '--name', 'Plum three'])).toMatch(/^ok start: thread "\[A\] Plum three" was already running/u);
+    expect(run(['start', '--name', 'Plum three'])).toMatch(/^ok start: thread "Plum three" was already running/u);
   });
 });
 
@@ -157,7 +157,7 @@ describe('check and merge', SLOW, () => {
     gitIn(wt('apple-one'), ['commit', '-q', '-m', 'apple file']);
     headApple = gitIn(wt('apple-one'), ['rev-parse', 'HEAD']);
     const out = run(['check', 'Apple one']);
-    expect(out).toMatch(/^ok check: thread "\[A\] Apple one" checked=.*merge lock held for \d+ s/u);
+    expect(out).toMatch(/^ok check: thread "Apple one" checked=.*merge lock held for \d+ s/u);
     expect(k('apple-one', 'checked')).toBe(headApple);
     expect(existsSync(mergeLock)).toBe(false);
   });
@@ -169,7 +169,7 @@ describe('check and merge', SLOW, () => {
     gitIn(R, ['worktree', 'lock', '--reason', 'claude session', wt('apple-one')]);
     await sleep(200);
     const out = run(['merge', 'Apple one']);
-    expect(out).toMatch(/^ok merge: thread "\[A\] Apple one" merged by fast-forward/u);
+    expect(out).toMatch(/^ok merge: thread "Apple one" merged by fast-forward/u);
     expect(out).toContain('not pushed');
     expect(out).toMatch(/merge lock held for \d+ s/u);
     expect(mainSha()).toBe(headApple);
@@ -204,7 +204,7 @@ describe('check and merge', SLOW, () => {
 
   it('green, then main moves and the check goes red twice on one commit -> checked kept, then cleared', () => {
     commit(wt('plum-three'), 'c.txt', 'c\n', 'plum work');
-    expect(run(['check', 'Plum three'])).toMatch(/^ok check: thread "\[A\] Plum three" checked=/u);
+    expect(run(['check', 'Plum three'])).toMatch(/^ok check: thread "Plum three" checked=/u);
     const green = gitIn(wt('plum-three'), ['rev-parse', 'HEAD']);
     expect(k('plum-three', 'checked')).toBe(green);
     commit(R, 'm.txt', 'm\n', 'main moved');
@@ -299,7 +299,7 @@ describe('merge lock', SLOW, () => {
     expect(mainSha()).toBe(main);
     expect(k('date-eight', 'checked')).toBe(checked);
     rmSync(shared, { recursive: true });
-    expect(run(['check', 'Date eight'])).toMatch(/^ok check: thread "\[A\] Date eight"/u);
+    expect(run(['check', 'Date eight'])).toMatch(/^ok check: thread "Date eight"/u);
     expect(existsSync(shared)).toBe(false);
     expect(existsSync(mergeLock)).toBe(false);
   });
@@ -350,7 +350,7 @@ describe('refusals and status', SLOW, () => {
   it('status: role, locks, checks and one line per thread', () => {
     const out = run(['status']);
     expect(out).toMatch(/^ok status: role coordinator \(this conversation\)/u);
-    expect(out).toMatch(/thread "\[A\] Apple one" slug=apple-one state=merged/u);
+    expect(out).toMatch(/thread "Apple one" slug=apple-one state=merged/u);
   });
 
   it('start repeated while the thread panel waits at a startup dialog -> no second panel with the same session', async () => {
@@ -424,7 +424,7 @@ describe('what a merge never does', SLOW, () => {
 
   it('branch.main.mergeOptions=--squash -> still a fast-forward, main checkout clean', () => {
     gitIn(R, ['config', 'branch.main.mergeOptions', '--squash']);
-    expect(run(['merge', 'Lime five'])).toMatch(/^ok merge: thread "\[A\] Lime five" merged by fast-forward/u);
+    expect(run(['merge', 'Lime five'])).toMatch(/^ok merge: thread "Lime five" merged by fast-forward/u);
     expect(mainSha()).toBe(headLime);
     expect(gitIn(R, ['rev-parse', 'HEAD'])).toBe(headLime);
     expect(gitIn(R, ['status', '--porcelain', '--untracked-files=no'])).toBe('');

@@ -224,6 +224,18 @@ struct PaletteContrastTests {
     #expect(digit.dark >= 4.5 && digit.light >= 4.5, "cyfra na kafelku: \(digit)")
   }
 
+  /// The owner-turn bar on a dimmed idle row: a state graphic, so 3:1 on both grounds the session list stands on
+  /// (`background` on the iPhone, `sidebar` beside a session on the iPad), and quieter than the full `wait` of a live row.
+  @Test("`waitQuiet` (owner-turn bar on a quiet row): ≥ 3:1 on `background` and `sidebar`, quieter than `wait`")
+  func waitQuietContrast() {
+    for ground in [PaletteTokens.background, PaletteTokens.sidebar] {
+      let quiet = contrast(PaletteTokens.waitQuiet, on: ground)
+      let full = contrast(PaletteTokens.wait, on: ground)
+      #expect(quiet.dark >= 3 && quiet.light >= 3, "waitQuiet on \(ground): \(quiet)")
+      #expect(quiet.dark < full.dark && quiet.light < full.light, "waitQuiet \(quiet) vs wait \(full) on \(ground)")
+    }
+  }
+
   /// Glif notatki projektu z treścią: bursztyn z rodziny kodu w linii, nie `wait` (ten woła
   /// człowieka). Grafika, więc 3:1 — w drzewie na tle kolumny, w pasku zakładek na tle paska i na płytce bieżącej.
   /// The scheduled-task clock wears the same ink on the session row (column `sidebar` or `background`, selected row

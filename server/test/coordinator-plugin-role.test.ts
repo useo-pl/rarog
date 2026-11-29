@@ -1,19 +1,17 @@
 /**
- * Who is the coordinator, where its files live and what the project's checks catch, for the coordinator plugin's
- * tool `bin/rarog-coordinator` (`plugin/rarog/`): a copy of the conversation (another conversation, a fork, a
+ * Who is the coordinator and where its files live, for the coordinator plugin's tool `bin/rarog-coordinator`
+ * (`plugin/rarog/`): a copy of the conversation (another conversation, a fork, a
  * `/clear`) changes nothing, a resume renews the role, a new conversation takes it over only from a process that is
- * gone; `.rarog/` refuses symbolic links and takes over the files of `.development/watki/` once; a secret scan in
- * `.rarog/checks` sends a thread with a token back. Harness: `server/test/helpers/coordinator-plugin-harness.ts`;
- * outside the sandbox, like the other plugin tests.
+ * gone; `.rarog/` refuses symbolic links and takes over the files of `.development/watki/` once. The skill's role
+ * procedure has no step that asks the owner for anything at start-up or depends on a session name. Harness:
+ * `server/test/helpers/coordinator-plugin-harness.ts`; outside the sandbox, like the other plugin tests.
  */
-import { spawnSync } from 'node:child_process';
-import { randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  type Caller, type Harness, commandEntry, gitIn, humanPrompt, makeHarness, makeRepo, newId, now, stop,
+  type Caller, type Harness, PLUGIN_SOURCE, commandEntry, gitIn, humanPrompt, makeHarness, makeRepo, newId, now, stop,
 } from './helpers/coordinator-plugin-harness.ts';
 
 const h: Harness = makeHarness('kr');
@@ -85,7 +83,7 @@ describe('copy, fork, /clear and resume', SLOW, () => {
       .toMatch(/^refused note: another live process .*until a \/clear/u);
     await stop(firstProc.proc);
     const out = h.run(R, ['note', 'Pear two', '--next', 'waiting for done'], caller).out;
-    expect(out).toMatch(/^ok note:[\s\S]*note: the coordinator process changed[\s\S]*\[A\] Pear two/u);
+    expect(out).toMatch(/^ok note:[\s\S]*note: the coordinator process changed[\s\S]*Pear two: no address \(no live process\)/u);
     expect(readFileSync(path.join(R, '.rarog', 'coordinator.md'), 'utf8')).toContain(`socket: ${resumed.sock}\n`);
     const second = h.session();
     expect(h.run(R, ['note', 'Pear two', '--next', 'x'], { ...first, sock: second.sock }).out)
@@ -180,7 +178,7 @@ describe('.rarog/ in the main checkout', SLOW, () => {
       expect(existsSync(path.join(rm, '.rarog', file)), file).toBe(true);
     }
     expect(readdirSync(old)).toEqual(['notes.txt']);
-    expect(h.run(rm, ['status'], caller).out).toMatch(/thread "\[A\] Fig four" slug=fig-four state=merged/u);
+    expect(h.run(rm, ['status'], caller).out).toMatch(/thread "Fig four" slug=fig-four state=merged/u);
     writeFileSync(path.join(old, 'draft.txt'), 'x\n');
     expect(h.run(rm, ['claim'], caller).out).not.toContain('moved');
     expect(existsSync(path.join(old, 'draft.txt'))).toBe(true);
@@ -230,77 +228,36 @@ describe('.rarog/ in the main checkout', SLOW, () => {
   });
 });
 
-const hasGitleaks = spawnSync('gitleaks', ['version'], { encoding: 'utf8' }).status === 0;
-
-/** The secret-scan lines the skill's role procedure proposes for .rarog/checks, from the plugin copy the tool runs. */
-const proposedScan = (): string[] => readFileSync(path.join(h.plugin, 'skills', 'coordinator', 'role.md'), 'utf8')
-  .split('\n').map((line) => line.trim()).filter((line) => line.startsWith('gitleaks '));
-
-/** A token in the format of gitleaks' github-pat rule, drawn anew each run (no letters that make stopwords). */
-function syntheticToken(): string {
-  const alphabet = 'QXZJKWqxzjkw0123456789';
-  return `ghp_${Array.from({ length: 36 }, () => alphabet[randomInt(alphabet.length)]).join('')}`;
-}
-
 /**
- * A project with .gitleaks.toml whose checks are `checks`, claimed by a new coordinator, with the started thread
- * `thread` (one name per case: the herdr stand-in is shared by every project of this file).
+ * The skill's procedures are what the coordinator does: a step that asks the owner before it starts, a step that
+ * checks or demands a session name, or a recipient taken from the session list would make it ask questions or write
+ * to a session by a name that may belong to another project, although the tool and the hook already work by address.
  */
-function scanProject(name: string, thread: string, checks: string): { caller: Caller; repo: string; dir: string } {
-  const repo = makeRepo(path.join(h.root, name), { '.gitleaks.toml': '[extend]\nuseDefault = true\n', 'a.txt': 'a\n' });
-  const id = newId();
-  h.transcript(id, [commandEntry(now())]);
-  const caller = { ...first, sid: id, sock: h.session().sock };
-  expect(h.run(repo, ['claim'], caller).out).toMatch(/^ok claim:/u);
-  writeFileSync(path.join(repo, '.rarog', 'checks'), checks);
-  expect(h.run(repo, ['start', '--name', thread, '--goal', 'Add a config file'], caller).out).toMatch(/^ok start:/u);
-  return { caller, repo, dir: path.join(repo, '.claude', 'worktrees', thread.toLowerCase().replace(/ /gu, '-')) };
-}
+describe('the coordinator skill', () => {
+  const dir = path.join(PLUGIN_SOURCE, 'skills', 'coordinator');
+  const read = (file: string): string => readFileSync(path.join(dir, file), 'utf8');
+  const skills = readdirSync(dir).filter((file) => file.endsWith('.md'));
 
-describe('a secret scan in .rarog/checks', SLOW, () => {
-  it('status: .gitleaks.toml in the project and no check line running gitleaks -> secret scan MISSING', () => {
-    const rg = makeRepo(path.join(h.root, 'rg'), { '.gitleaks.toml': '[extend]\nuseDefault = true\n' });
-    const id = newId();
-    h.transcript(id, [commandEntry(now())]);
-    const caller = { ...first, sid: id, sock: h.session().sock };
-    expect(h.run(rg, ['claim'], caller).out).toMatch(/^ok claim:/u);
-    expect(h.run(rg, ['status'], caller).out).toMatch(/; checks MISSING; secret scan MISSING \(/u);
-    const checks = path.join(rg, '.rarog', 'checks');
-    writeFileSync(checks, 'true\n# gitleaks dir . -c .gitleaks.toml\n');
-    expect(h.run(rg, ['status'], caller).out).toMatch(/; checks 1 command\(s\); secret scan MISSING \(/u);
-    writeFileSync(checks, 'true\ngitleaks dir . -c .gitleaks.toml --redact\n');
-    expect(h.run(rg, ['status'], caller).out).not.toContain('secret scan');
-    expect(h.run(R, ['status'], caller).out).not.toContain('secret scan');
+  it('no procedure names a session prefix, the session list or a rename command; [A] only in the Merge form', () => {
+    expect(skills.length).toBeGreaterThan(1);
+    for (const file of skills) {
+      const text = read(file);
+      expect(text, file).not.toMatch(/\[C\]|ListAgents|\/rename/u);
+      expect(text.replaceAll('`Merge: [A] <name>`', ''), file).not.toContain('[A]');
+    }
   });
 
-  it.skipIf(!hasGitleaks)('a committed token -> failed check naming the scan; clean passes (requires gitleaks)', () => {
-    const scan = proposedScan();
-    expect(scan.length).toBeGreaterThan(0);
-    const { caller, repo, dir } = scanProject('rs', 'Token file', `${scan.join('\n')}\n`);
-    writeFileSync(path.join(dir, 'config.txt'), 'name = demo\n');
-    gitIn(dir, ['add', 'config.txt']);
-    gitIn(dir, ['commit', '-q', '-m', 'config']);
-    expect(h.run(repo, ['check', 'Token file'], caller).out).toMatch(/^ok check: thread "\[A\] Token file" checked=/u);
-    writeFileSync(path.join(dir, 'config.txt'), `name = demo\ntoken = ${syntheticToken()}\n`);
-    gitIn(dir, ['commit', '-q', '-am', 'token']);
-    const out = h.run(repo, ['check', 'Token file'], caller).out;
-    expect(out.startsWith(`failed check: check \`${scan[0] ?? ''}\` failed`), out).toBe(true);
-    expect(out).toContain('nothing reached main');
-    expect(out).not.toMatch(/ghp_[0-9A-Za-z]{36}/u);
+  it('the role procedure asks the owner nothing to start: no naming step, the project files are written, not proposed', () => {
+    const role = read('role.md');
+    expect(role).not.toMatch(/\bpropose|owner agrees|owner's consent|your name/iu);
+    expect(read('SKILL.md')).not.toMatch(/owner's consent/iu);
   });
 
-  it.skipIf(!hasGitleaks)('a token committed, then removed -> failed check naming the history scan (requires gitleaks)', () => {
-    const history = proposedScan().find((line) => line.startsWith('gitleaks git ')) ?? '';
-    expect(history).toContain('--redact');
-    const { caller, repo, dir } = scanProject('rh', 'Token gone', `${proposedScan().join('\n')}\n`);
-    writeFileSync(path.join(dir, 'config.txt'), `name = demo\ntoken = ${syntheticToken()}\n`);
-    gitIn(dir, ['add', 'config.txt']);
-    gitIn(dir, ['commit', '-q', '-m', 'token']);
-    writeFileSync(path.join(dir, 'config.txt'), 'name = demo\n');
-    gitIn(dir, ['commit', '-q', '-am', 'no token']);
-    const out = h.run(repo, ['check', 'Token gone'], caller).out;
-    expect(out.startsWith(`failed check: check \`${history}\` failed`), out).toBe(true);
-    expect(out).toContain('nothing reached main');
-    expect(out).not.toMatch(/ghp_[0-9A-Za-z]{36}/u);
+  it('rule 7 sends only to a uds: address from status', () => {
+    const skill = read('SKILL.md');
+    const rule = skill.slice(skill.indexOf('7. **'), skill.indexOf('8. **'));
+    expect(rule).toMatch(/uds:/u);
+    expect(rule).toMatch(/rarog-coordinator status/u);
+    expect(rule).not.toMatch(/"\[A\]|\[ref\]"/u);
   });
 });

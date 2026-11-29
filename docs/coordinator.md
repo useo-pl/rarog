@@ -10,15 +10,22 @@ The npm package `@rarog/server` carries the plugin directory as `plugin/rarog/`;
 `claude --plugin-dir <directory>`. It has three parts:
 
 - **skill `coordinator`** (`skills/coordinator/`, command `/rarog:coordinator`): the coordinator's rules and one
-  procedure file per task (role, starting a thread, check and merge, sending a thread back, closing a thread). The
-  coordinator merges only when the owner's own prompt is exactly `Merge: <name>` or `Merge: [A] <name>`;
+  procedure file per task (role, starting a thread, check and merge, sending a thread back, closing and abandoning a
+  thread). The coordinator asks the owner nothing to get started: at its first claim in a project it writes the
+  project files `checks`, `init` and `merge-lock` (below) from the project's agent instructions and reports them in
+  one sentence; when the instructions name no checks it writes nothing, and `check` and `merge` refuse until
+  `.rarog/checks` exists. It merges only when the owner's own prompt is exactly `Merge: <name>`, `<name>` being the
+  name in the thread file (`Merge: [A] <name>` is accepted too). Files a passing `check` lists as left in the
+  worktree go back to the thread before the coordinator reports it ready, because closing removes them;
 - **`bin/rarog-coordinator`**: the only way the coordinator changes git, herdr and the thread files. Actions: `claim`
   (take the role), `status`, `start` (worktree, thread file and herdr panel of a new thread), `check`, `merge`,
-  `close` (panel and worktree of a merged thread; the branch stays) and `note`. Each action prints one result line
-  (`ok`, `refused`, `failed`, `copy:` or `error`) and refuses to run inside the sandbox;
+  `close` (panel and worktree of a merged thread; the branch stays), `close --abandon` (the same for a thread that
+  will not be merged) and `note`. Each action prints one result line (`ok`, `refused`, `failed`, `copy:` or `error`)
+  and refuses to run inside the sandbox;
 - **recipient hook** (`hooks/recipient.mjs`, `PreToolUse` on `SendMessage`): a message goes through only from the
-  coordinator's process to an open thread of the same project. Every other recipient, and every error or timeout of
-  the hook, blocks the call.
+  coordinator's process to the `uds:` address of a thread of the same project that is not abandoned ("Addresses and
+  names" below). A name, with or without a ref, a conversation id, every other recipient, and every error or
+  timeout of the hook block the call; the refusal lists the threads' addresses.
 
 ## Files of a project
 
@@ -32,8 +39,30 @@ with the line `/.rarog/` in `.git/info/exclude`.
 - `.rarog/init`: the project's commands that prepare the worktree of a new thread, one per line;
 - `.rarog/merge-lock`: optional, the name of the merge lock (below).
 
+The coordinator writes `checks`, `init` and `merge-lock` itself; everything else in `.rarog/` only the tool writes.
 A thread's worktree is `<main checkout>/.claude/worktrees/<slug>`. A thread name has ASCII letters, digits and
-hyphens, at most four words and 24 characters; the session's name is `[A] <name>`, the coordinator's `[C] <Project>`.
+hyphens, at most four words and 24 characters.
+
+## Addresses and names
+
+A thread is its conversation, the `session` of its thread file; the coordinator is the conversation in
+`.rarog/coordinator.md`. Session names mean nothing to the plugin and the server, so the owner may name and rename
+the coordinator and its threads freely. A thread's session starts under the name from its thread file
+(`--session-id <id> --name "<name>"`); a resume passes `--resume <id>` without `--name`, so the session keeps its
+last name, and a title another session already has does not stop a start.
+
+Claude Code 2.1.332 delivers `SendMessage` without a name only to `uds:<socket dir>/<pid>.sock`. The thread's address
+(`plugin/rarog/lib/address.mjs`, shared by the tool and the hook) is that socket of the one live Claude Code process
+whose arguments carry the thread's conversation id. No such process, or more than one, gives no address. When herdr
+names that process's pane with another conversation id (the thread ran `/clear`), there is no address either, with
+the reason `conversation changed`; when herdr cannot be read, the arguments decide. `status` prints per thread its
+state (`open`, `checked`, `merged` or `abandoned`), `title=` (the pane's current title in herdr) and
+`address=uds:…`, or `-` with the reason.
+
+A thread writes to the coordinator at `uds:` followed by the `socket:` line of `.rarog/coordinator.md`, read right
+before each message (the brief gives the thread this rule). `claim` in a resumed coordinator writes its new socket
+there, and the coordinator then renews each open thread's idle notice with a message that repeats the rule. When a
+message to the coordinator cannot be delivered, the thread waits a minute and reads the line again.
 
 ## Checks and merge
 
@@ -48,14 +77,29 @@ The merge lock is a directory in the git directory of the project: `rarog-merge.
 there). A project whose own sessions take a lock directory there before they merge into `main` names it in that file,
 so the coordinator waits for the same lock.
 
-Secret scan: when the main checkout has `.gitleaks.toml` and no check line runs gitleaks, `status` says
-`secret scan MISSING` and the skill proposes these two lines for `.rarog/checks`. The first scans the files the thread
-leaves, the second every commit of the thread branch, because a fast-forward brings each commit to `main`:
+## Closing a thread
 
-```
-gitleaks dir . -c .gitleaks.toml --redact --ignore-gitleaks-allow
-gitleaks git . -c .gitleaks.toml --redact --ignore-gitleaks-allow --log-opts="$RAROG_BASE..HEAD"
-```
+`close` and `close --abandon` run under the merge lock and the metadata lock and read the thread file again under
+them (`plugin/rarog/lib/close.mjs` checks the worktree). They refuse, changing nothing, while the thread works or
+waits at a dialog in any panel of its conversation, while more than one process carries that conversation, while
+its process runs without a herdr panel, while that panel holds another conversation (the thread ran `/clear`: closing
+would end the new one), while a panel of another agent works in the worktree or below it, and while its worktree is
+not on the thread branch
+(a detached HEAD or another branch) or is in a rebase or a merge, because those states hold commits that are on no
+branch. `--abandon` then records `abandoned` in the thread file before the panel closes, as a merge records `merged`
+before its cleanup. The idle thread's panel closes and, once its process is gone, `git worktree remove --force`
+removes the worktree with every file in it: untracked, ignored, changed tracked files and changes kept only in the
+index (also a staged file deleted from the disk). The result names those files outside `node_modules`
+(`removed: …`, at most 20 paths and the count of the rest). The branch always stays. `merge` runs the same close
+after the fast-forward and reports it after `cleanup:`; a cleanup that is refused or fails leaves the merge
+standing. `close` on a merged or abandoned thread whose panel or worktree is still there finishes an interrupted
+cleanup; `close` without `--abandon` refuses an open thread. `start`, `check` and `merge` refuse an abandoned
+thread, and the hook refuses messages to it. The coordinator abandons a thread when the owner says so or when another
+thread took over its goal.
+
+A thread starts with `claude --worktree`, so ending it by hand with `/exit` shows Claude Code's question whether to
+keep or remove the worktree (Claude Code 2.1.332). Keep it: the thread file still names that worktree, and `start`
+resumes the thread in it; `close` removes it once the work is merged or abandoned.
 
 ## Background subagents
 
@@ -76,6 +120,8 @@ The modules in `server/src/coordination/` read a coordinated project; none of th
   than the slug, or a worktree other than `<main checkout>/.claude/worktrees/<slug>` or one reached through a symbolic
   link. Unknown keys are skipped. When two files carry the same name or session, neither is a thread. A removed
   worktree keeps its thread, found by its session. A `.rarog` or `threads` that is a symbolic link is not read at all.
+  A thread is closed once its file records `merged` (a SHA) or `abandoned` (a UTC timestamp); one predicate,
+  `isClosed`, says so for every module.
 - **Git facts** (`thread-git.ts`): the head of `refs/heads/<slug>`, whether the worktree has no uncommitted or
   untracked change, and the commits and files of the branch against the branch of the main checkout (both 0 once the
   branch is on it). A worktree without its own `.git` file, or on another branch, is unknown, never clean. The facts
@@ -104,6 +150,16 @@ The modules in `server/src/coordination/` read a coordinated project; none of th
   turn end still counts, because the two transcripts are read separately and a message held while the thread worked
   lands after that turn. Until a new checked commit or a new Merge, the thread is not `ready` on the commit that
   Merge was for; its session state speaks.
+- **Cards of closed threads** (`closed-cards.ts`): a closed thread's card leaves the session list through the same
+  forget path as Hide, with one `sessions-snapshot`. When a session's pane is gone and its card stays closed, the
+  overlay reads its project again: the main checkout known for its directory, the project its thread file was last
+  found in, and the main checkout its path names in a thread worktree, so a worktree removed before the pane's end
+  was seen still leads to the file. No coordinator in the registry is needed (after a server restart a live
+  coordinator is an ordinary session and its project is not watched). Every successful read of a project, the one on
+  a watcher event included, then forgets each card whose conversation is the `session` of a merged or abandoned
+  thread in it, when the card is closed (not `resumable`), has no driver, no card holds its pane key (neither its own
+  live pane nor a successor's) and no restart of it is in progress. The rule rests on a positive read only: a failed
+  read, no thread file, a damaged file or another conversation in the pane (`/clear`) keep the card.
 - **Summary overlay** (`summary.ts`, wired in `bootstrap/coordination.ts`; none in the demo, whose seeds carry fixed
   fields). Every summary the session manager builds gets its fields from memory, and the reads that fill the memory
   run in the background; when one changes what a summary carries, the sessions it touches get `session-changed`.
@@ -136,6 +192,7 @@ The modules in `server/src/coordination/` read a coordinated project; none of th
   - Unknown commits or files (no branch, a failed read, no read yet) give no `merge` rather than a made-up 0. A
     merged thread is the exception: its branch has no commits over the main branch, so it is `merged` with 0 commits
     and 0 files even when the branch is deleted.
+  - An abandoned thread counts in no coordinator's `threads` and its session has no `merge`.
 
 ## Launch and resume
 
@@ -244,8 +301,10 @@ below live in the app's core; the thread screen calls them.
 
 - **Merge state of a thread** decides alone: `ready` is an amber dot, ranks like a decision, is in Needs You and
   counts as waiting on the Live Activity; `merging` is green, in Working and counts as working; `merged` is quiet, in
-  no segment but All, and counts nowhere. A tile write from the app is stamped with the newest `stateSince` or
-  `merge.since` of the list, so a change of the merge state alone reaches the tile.
+  no segment but All, and counts nowhere. A merged thread stays in All only while its pane lives: once the pane is
+  gone, the server takes its card off the list ("Cards of closed threads" above), as it does for an abandoned one.
+  A tile write from the app is stamped with the newest `stateSince` or `merge.since` of the list, so a change of the
+  merge state alone reaches the tile.
 - **Project tree:** a coordinator stands at its own age with its threads right under it. Under a filter segment a
   standing thread keeps its coordinator row above it, and that row counts for no segment.
 - **Merge** exists only for a `ready` thread with a live coordinator in the list. The app sends `Merge: <name>` in

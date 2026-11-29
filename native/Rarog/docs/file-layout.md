@@ -230,10 +230,10 @@ Behavior of the surfaces that the sections above do not describe:
   that frame) and a frozen row; the session search's dot stays still. A received result the voice agent picked up
   (`seenBy`) has the state word "discussed by voice" in place of "idle" (`RowStatus`), with the dot and dimming of a
   received result; "working in the background" wins over it. An agent's question waiting for the owner
-  (`SessionSummary.ownerTurn`) opens the row's status line with the "your turn" marker: `SessionRowModel.ownerTurn`
-  (off on a frozen row) and `statusLine(now:)` (the marker apart from the rest, so `SessionRow` draws it in
-  `Palette.wait`); `RowStatus.text`, which the tabs, the session search, the Inbox and the detail read, stays without
-  it, and so does `spoken` unless the list row passes `marksOwnerTurn`. The footer (`Views/List/Footer/`) is a
+  (`SessionSummary.ownerTurn`) opens the row's status line with an amber bar: `SessionRowModel.ownerTurn` (off on
+  a frozen row), drawn by `SessionRow` 2 pt wide in `Palette.wait` (`Palette.waitQuiet` on a quiet row) before
+  `statusLine(now:)`, which carries no words of the marker; `RowStatus.text`, which the tabs, the session search,
+  the Inbox and the detail read, stays without it, and `spoken` says "your turn" only when the list row passes `marksOwnerTurn`. The footer (`Views/List/Footer/`) is a
   floating glass card over the list (`safeAreaBar`, the list scrolls under it; geometry in `Model/ListFooterMetrics`, content in
   `Model/ListFooterCardModel`): on the left the account, under it the machine line ("Mac · tailnet") and the 5H and
   7D fields (percent, bar, the reset "in 2h 44m" or "in 2d · 11/14"); on the right, the height of the whole left

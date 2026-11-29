@@ -120,7 +120,7 @@ import type { CliVersionReader } from '../cli-version.ts';
 import { CliRegistryState } from './cli-registry.ts';
 import { InterruptWindows } from './interrupt-windows.ts';
 import { AttachSlots } from './attach-slots.ts';
-import { doneCardsOver, forgetConversation, ownsPaneKey, snapshotIndexes } from './done-retention.ts';
+import { doneCardsOver, forgetConversation, ownsPaneKey, releasedCard, snapshotIndexes } from './done-retention.ts';
 import { scanProjectRoots } from './project-scan.ts';
 import { recentProjects } from './recent-projects.ts';
 import * as companionScope from './companion-scope.ts';
@@ -690,6 +690,11 @@ class RarogManager implements Manager {
       session: (id) => this.#sessions.get(id), sessions: () => this.#sessions.values(),
       emit: (id) => { const session = this.#sessions.get(id); if (session) this.#emitSessionChanged(session); },
       cliPids: (conversation) => this.#cli.cliPidsOf(conversation),
+      cardReleased: (id) => {
+        const card = this.#sessions.get(id);
+        return card !== undefined && releasedCard(card, this.#herdrByKey, this.#sessionRestart.restarts);
+      },
+      forgetCards: (ids) => { this.#forgetCards(ids.flatMap((id) => this.#sessions.get(id) ?? [])); },
     });
     this.#prStatus = new SessionPrStatus(config.prStatus, { sessions: this.#sessions, ...this.#emit });
     this.#conversationLists = {
@@ -3494,13 +3499,19 @@ class RarogManager implements Manager {
     this.#herdrLifecycle.rememberGoneIdle(session);
     this.#applyTransition(session, { type: 'closed' }, HERDR_GONE_DETAIL);
     this.#trimDoneCards();
+    // A closed thread's card leaves the list too (`coordination/closed-cards.ts`).
+    this.#config.coordination?.paneGone(session.id);
   }
 
   /** Closed cards over the cap leave by the Hide path, with one fresh list to all phones. */
   #trimDoneCards(): void {
-    const over = doneCardsOver(this.#sessions, this.#herdrByKey, this.#sessionRestart.restarts);
-    for (const session of over) this.#forgetHerdrSession(session);
-    if (over.length > 0) this.#emitSessionsSnapshot();
+    this.#forgetCards(doneCardsOver(this.#sessions, this.#herdrByKey, this.#sessionRestart.restarts));
+  }
+
+  /** Closed cards leave by the Hide path, with one fresh list to all phones. */
+  #forgetCards(cards: readonly Session[]): void {
+    for (const session of cards) this.#forgetHerdrSession(session);
+    if (cards.length > 0) this.#emitSessionsSnapshot();
   }
 
   // --- Kolejka podpięć (5.10: 17 równoległych odczytów historii to skok latencji) ---

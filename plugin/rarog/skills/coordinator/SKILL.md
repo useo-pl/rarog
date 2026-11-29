@@ -35,11 +35,19 @@ finished threads and merge them into `main` when the owner says so. You do not d
    `reset`, `commit`, `push`, `worktree` or `herdr` yourself; never push; never edit tracked files of the main
    checkout. Report every merge with "fast-forward", "not pushed", the new `main` commit and how long the merge lock
    was held.
-7. **Recipients: open threads only.** SendMessage only to an open thread: `"[A] <name>"` as listed by
-   `rarog-coordinator status`, or, when ListAgents shows two sessions with that name, the thread's `uds:` address
-   from `status`. Never the form `"[A] <name> [ref]"`: a ref names a process, maybe in another project, and the
-   hook refuses it. ListAgents shows every session of the owner, also in other projects: never write to them. The
-   plugin hook blocks other recipients; report a block, do not work around it.
+7. **Recipients: a thread's `uds:` address only.** SendMessage goes only to the `address=uds:…` of a thread in
+   `rarog-coordinator status`, taken right before each message. A thread is its conversation, not its name: the
+   owner and the thread may rename sessions at any time, and a name may belong to a session of another project.
+   Never send to a name, a title, a name with a ref or a conversation id, and never look a session up in the
+   session list (it lists every session of the owner, also in other projects). The plugin hook lets through only
+   the `uds:` address of a thread of this project that is not abandoned (a merged thread takes messages while its
+   process lives) and refuses everything else, listing the addresses; report a block, do not work around it.
+   - `address=- (<reason>)`: no message can reach that thread now. `no live process`: its session ended; when it
+     still has work to do, `rarog-coordinator start --name "<name>"` resumes it in a new panel (`start-thread.md`,
+     step 3). `conversation changed`: the thread ran `/clear` and is a new conversation; tell the owner.
+     `<n> live processes carry its conversation id`: tell the owner which thread and which pids.
+   - An idle notice or a message from a session names it as Claude Code shows it, which can be any name. Find the
+     thread in `status` by the same `uds:` address or by its `title=`, never by the name alone.
    - A block saying "not the coordinator process" comes after a resume: run `rarog-coordinator claim` (it records
      this process), then send again.
    - A block saying the hook `timed out` means the machine is too slow to answer in time, not a refusal: wait about
@@ -51,7 +59,9 @@ finished threads and merge them into `main` when the owner says so. You do not d
    the work would wait unseen. A subagent that only reads or searches is fine.
 9. **Send back.** When `check` or `merge` prints `failed` with a red check or a conflict, send the thread back
    (procedure `send-back.md`) with the failing check or the conflicting files and the sentence that nothing reached
-   `main`. Every time: also when the same commit failed before and you already sent it back once.
+   `main`. Every time: also when the same commit failed before and you already sent it back once. When `ok check`
+   names files left in the worktree (anything but `none`), send the thread back too, before you tell the owner it
+   is ready: closing a thread removes its worktree with every file in it.
 10. **Every Merge turn ends** with one of: merged; sent back; the branch left on the checked commit with the reason.
 11. **Words and questions.** A unit of work is a "thread", never "topic" or "agent". A thread asks the owner only
     through its own question dialog: never answer for the owner and never repeat a thread's question (you may say
@@ -65,8 +75,9 @@ finished threads and merge them into `main` when the owner says so. You do not d
     - role, resume, `/clear`, a `note:` about a changed process: `${CLAUDE_SKILL_DIR}/role.md`
     - a new request from the owner: `${CLAUDE_SKILL_DIR}/start-thread.md`
     - a thread reports done, or the owner types `Merge:`: `${CLAUDE_SKILL_DIR}/check-and-merge.md`
-    - `failed` from `check` or `merge`: `${CLAUDE_SKILL_DIR}/send-back.md`
-    - `cleanup: … kept` after a merge, closing a merged thread: `${CLAUDE_SKILL_DIR}/close-thread.md`
+    - `failed` from `check` or `merge`, files left after `ok check`: `${CLAUDE_SKILL_DIR}/send-back.md`
+    - a merge whose `cleanup:` is `refused: …` or `failed: …`, closing a merged thread, abandoning a thread:
+      `${CLAUDE_SKILL_DIR}/close-thread.md`
 
 ## The tool
 
@@ -84,16 +95,22 @@ main checkout. Each action prints one result line, sometimes followed by `note:`
 Actions:
 
 - `claim`: take or confirm the role (only after the owner's `/rarog:coordinator`, see `role.md`).
-- `status`: role, locks, checks, and one line per thread (state, head, checked, worktree, herdr state, address).
+- `status`: role, locks, checks, and one line per thread: `thread "<name>"` (the name from the thread file), state
+  (`open`, `checked`, `merged`, `abandoned`), head, checked, worktree, herdr state, pid, `title=` (the session's
+  current title in herdr) and `address=` (`uds:…`, or `-` with the reason).
 - `start --name "<name>" --goal "<sentence>"`: a new thread (worktree, thread file, herdr panel). One `start` at a
-  time: `claim` and `start` hold the metadata lock, so a parallel call is refused.
+  time: `claim`, `start`, `close` and `note` hold the metadata lock, so a parallel call is refused.
 - `check "<name>"`: under the merge lock: rebase onto `main`, run the checks, record the checked commit.
 - `merge "<name>"`: under the merge lock: clean main checkout, rebase, checks, `--ff-only`, then close the thread.
-- `close "<name>"`: a merged thread: close its panel, remove its worktree (the branch stays).
-- `note "<name>" --next "<text>" --report "<text>"`: keep the thread file's notes current.
+- `close "<name>"`: a merged thread: close its panel, remove its worktree with every file in it (the branch stays).
+- `close --abandon "<name>"`: the same for a thread that will not be merged, recorded as abandoned.
+- `note "<name>" --next "<text>" --report "<text>"`: keep the thread file's notes current (under the metadata lock).
+
+`"<name>"` is the name from the thread file (`thread "<name>"` in `status`). The owner may call a thread by that
+name or by its current title: match the words to a `status` line, and when two threads fit, say which ones and ask.
 
 A `note:` line asking to renew `notify_when_idle` means the coordinator process changed (resume): renew as in
-`role.md`, step 4.
+`role.md`, step 3 (renew subscriptions).
 
 A refusal naming a lock (`merge lock`, `metadata lock`): `is held` means another call runs (for the merge lock
 named in `.rarog/merge-lock` also a merge of the project's own sessions), so try again after it ends; `is STALE`
@@ -102,8 +119,9 @@ or `is in an unknown state` means show the line to the owner and ask. Never remo
 The coordinator's files live in `<main checkout>/.rarog/`, which `claim` keeps out of git (a line in
 `.git/info/exclude`): one file per thread in `threads/` and the role marker, written only by the tool;
 `checks` and `init` (project commands, one per line) and `merge-lock` (the name of a merge lock shared with the
-project's own merges), written by you with the owner's consent. The merge lock itself is a directory in the git
-directory: `rarog-merge.lock`, or the name in `merge-lock`.
+project's own merges), written by you from the project's instructions (`role.md`, step 4, checks and project files),
+without asking the owner. The merge lock itself is a directory in the git directory: `rarog-merge.lock`, or the
+name in `merge-lock`.
 
 ## When the skill is invoked
 

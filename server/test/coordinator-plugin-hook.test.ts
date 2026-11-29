@@ -1,8 +1,11 @@
 /**
  * The recipient hook of the coordinator plugin (`plugin/rarog/hooks/recipient.mjs`, a PreToolUse hook on
- * SendMessage): only the coordinator writes, and only to an open thread of its project whose Claude Code process
- * runs. Every other recipient, input or error is a deny. Run as a subprocess on a scratch project whose thread
- * files and marker the test writes itself (harness: `server/test/helpers/coordinator-plugin-harness.ts`).
+ * SendMessage): only the coordinator writes, and only to the `uds:` address of a thread of its project that is not
+ * abandoned, as `lib/address.mjs` resolves it (one live Claude Code process carrying the thread's conversation id, its
+ * messaging socket, and no other conversation id for that process's pane in herdr). A merged thread takes messages
+ * while its process lives. Every name form, every other recipient, input or error is a deny that lists the addresses.
+ * Run as a subprocess on a scratch project whose thread files and marker the test writes itself (harness:
+ * `server/test/helpers/coordinator-plugin-harness.ts`, herdr stand-in included).
  *
  * The time limit and `onFailure: "block"` of `hooks/hooks.json` are applied by Claude Code, not by the script, so the
  * timing cases run the hook through a model of that contract: the documented hook fields (command, args with
@@ -28,15 +31,22 @@ const OTHER = newId();
 const OPEN = newId();
 const MERGED = newId();
 const IDLE = newId();
+const ABANDONED = newId();
 let sock = '';
 let openPid = 0;
 let coordinatorPid = 0;
+/** uds: addresses of the open, the merged and the abandoned thread's live process, and of a session of no thread. */
+let openAddress = '';
+let mergedAddress = '';
+let abandonedAddress = '';
+let foreignAddress = '';
 
-function threadFile(slug: string, name: string, session: string, merged: string): string {
+function threadFile(slug: string, name: string, session: string, state: 'open' | 'merged' | 'abandoned'): string {
   const base = gitIn(R, ['rev-parse', 'HEAD']);
   return ['---', 'format: 1', `name: ${name}`, `session: ${session}`, `branch: ${slug}`,
     `worktree: ${path.join(R, '.claude', 'worktrees', slug)}`, `base: ${base}`, 'checked:',
-    merged ? `merged: ${base}` : 'merged:', '---', 'Goal: x', ''].join('\n');
+    state === 'merged' ? `merged: ${base}` : 'merged:',
+    ...(state === 'abandoned' ? ['abandoned: 2026-11-29T10:00:00.000Z'] : []), '---', 'Goal: x', ''].join('\n');
 }
 
 const input = (to: string, session = COORD, cwd = R): Record<string, unknown> => ({
@@ -46,6 +56,10 @@ const allowed = (r: { out: string; code: number | null }): boolean => r.code ===
 const denied = (r: { out: string; code: number | null }): boolean => r.code === 0
   && (JSON.parse(r.out) as { hookSpecificOutput?: { permissionDecision?: string } })
     .hookSpecificOutput?.permissionDecision === 'deny';
+/** The reason of a deny as Claude Code shows it to the model. */
+const reason = (r: { out: string }): string => (JSON.parse(r.out) as {
+  hookSpecificOutput?: { permissionDecisionReason?: string };
+}).hookSpecificOutput?.permissionDecisionReason ?? '';
 
 beforeAll(async () => {
   makeRepo(R, { 'app.txt': 'x\n' });
@@ -55,26 +69,27 @@ beforeAll(async () => {
   mkdirSync(path.join(R, '.rarog', 'threads'), { recursive: true });
   writeFileSync(path.join(R, '.rarog', 'coordinator.md'), ['---', 'format: 1', `conversation: ${COORD}`,
     `socket: ${sock}`, `since: ${now()}`, 'mode: auto', 'model:', '---', ''].join('\n'));
-  writeFileSync(path.join(R, '.rarog', 'threads', 'pear-two.md'), threadFile('pear-two', 'Pear two', OPEN, ''));
-  writeFileSync(path.join(R, '.rarog', 'threads', 'apple-one.md'), threadFile('apple-one', 'Apple one', MERGED, 'x'));
-  writeFileSync(path.join(R, '.rarog', 'threads', 'plum-three.md'), threadFile('plum-three', 'Plum three', IDLE, ''));
+  writeFileSync(path.join(R, '.rarog', 'threads', 'pear-two.md'), threadFile('pear-two', 'Pear two', OPEN, 'open'));
+  writeFileSync(path.join(R, '.rarog', 'threads', 'apple-one.md'),
+    threadFile('apple-one', 'Apple one', MERGED, 'merged'));
+  writeFileSync(path.join(R, '.rarog', 'threads', 'plum-three.md'),
+    threadFile('plum-three', 'Plum three', IDLE, 'open'));
+  writeFileSync(path.join(R, '.rarog', 'threads', 'fig-four.md'),
+    threadFile('fig-four', 'Fig four', ABANDONED, 'abandoned'));
   openPid = h.fake(['--session-id', OPEN]).pid ?? 0;
   writeFileSync(path.join(h.socks, `${String(openPid)}.sock`), '');
+  openAddress = `uds:${h.socks}/${String(openPid)}.sock`;
+  mergedAddress = `uds:${h.mksock(h.socks, h.fake(['--resume', MERGED]).pid ?? 0)}`;
+  abandonedAddress = `uds:${h.mksock(h.socks, h.fake(['--session-id', ABANDONED]).pid ?? 0)}`;
+  foreignAddress = `uds:${h.mksock(h.socks, h.fake(['--session-id', newId()]).pid ?? 0)}`;
   await sleep(200);
 });
 
 describe('recipient', SLOW, () => {
-  it('an open thread with a live process -> allowed; "[A] <name> [ref]" -> denied, pointing to the uds: address', () => {
-    expect(allowed(h.hook(input('[A] Pear two'), sock))).toBe(true);
-    const ref = h.hook(input('[A] Pear two [35ed74]'), sock);
-    expect(denied(ref)).toBe(true);
-    expect(ref.out).toContain('uds:');
-  });
-
   it('uds: addresses: only the thread process\'s real socket in the sender\'s socket directory', () => {
-    expect(denied(h.hook(input(`uds:${h.socks}/${String(openPid)}.sock`), sock))).toBe(true);
+    expect(denied(h.hook(input(openAddress), sock))).toBe(true);
     h.mksock(h.socks, openPid);
-    expect(allowed(h.hook(input(`uds:${h.socks}/${String(openPid)}.sock`), sock))).toBe(true);
+    expect(allowed(h.hook(input(openAddress), sock))).toBe(true);
     expect(denied(h.hook(input(`uds:/tmp/cc-socks/${String(openPid)}.sock`), sock))).toBe(true);
     const other = path.join(h.root, 's2');
     mkdirSync(other);
@@ -84,37 +99,79 @@ describe('recipient', SLOW, () => {
     expect(denied(h.hook(input(`uds:/tmp/cc-socks/${String(coordinatorPid)}.sock`), sock))).toBe(true);
   });
 
-  it('a merged thread, a name without a thread file, an open thread without a process -> denied', () => {
-    expect(denied(h.hook(input('[A] Apple one'), sock))).toBe(true);
-    expect(denied(h.hook(input('[A] Nobody'), sock))).toBe(true);
-    expect(denied(h.hook(input('[A] Plum three'), sock))).toBe(true);
+  it('the uds: address of an open thread and of a merged thread whose process lives -> allowed', () => {
+    expect(allowed(h.hook(input(openAddress), sock))).toBe(true);
+    expect(allowed(h.hook(input(mergedAddress), sock))).toBe(true);
+  });
+
+  it('a name, "[A] <name>", "<name> [ref]" or a conversation id -> denied, listing the uds: addresses', () => {
+    for (const to of ['Pear two', '[A] Pear two', 'Pear two [35ed74]', '[A] Pear two [35ed74]', 'Plum three', OPEN]) {
+      const r = h.hook(input(to), sock);
+      expect(denied(r), to).toBe(true);
+      expect(reason(r), to).toContain('not a uds: address');
+      expect(reason(r), to).toContain(`Pear two: ${openAddress}`);
+      expect(reason(r), to).toContain(`Apple one (merged): ${mergedAddress}`);
+      expect(reason(r), to).toContain('Plum three: no address (no live process)');
+      expect(reason(r), to).not.toContain(abandonedAddress);
+    }
+  });
+
+  it('the uds: address of a session of no thread, or of an abandoned thread -> denied, listing the addresses', () => {
+    const foreign = h.hook(input(foreignAddress), sock);
+    expect(denied(foreign)).toBe(true);
+    expect(reason(foreign)).toContain('not the address of a live thread');
+    expect(reason(foreign)).toContain(`Pear two: ${openAddress}`);
+    const abandoned = h.hook(input(abandonedAddress), sock);
+    expect(denied(abandoned)).toBe(true);
+    expect(reason(abandoned)).toContain('thread "Fig four" is abandoned');
+    expect(reason(abandoned)).toContain(`Pear two: ${openAddress}`);
+  });
+
+  it('herdr gives another conversation id for the pane of the thread\'s process (a /clear) -> denied', () => {
+    h.stubSet((s) => {
+      s.agents = [{ agent: 'claude', pane_id: 'wT:p1', pid: openPid, agent_status: 'idle', agent_session: { value: newId() } }];
+    });
+    try {
+      const r = h.hook(input(openAddress), sock);
+      expect(denied(r)).toBe(true);
+      expect(reason(r)).toContain('thread "Pear two" has no address (conversation changed)');
+    } finally {
+      h.stubSet((s) => { s.agents = []; });
+    }
+    expect(allowed(h.hook(input(openAddress), sock))).toBe(true);
   });
 
   it('another program carrying the thread\'s --session-id -> denied; Claude Code installed with npm -> allowed', async () => {
     const logger = h.fake(['--session-id', IDLE], 'logger');
     const loggerSock = h.mksock(h.socks, logger.pid ?? 0);
     await sleep(200);
-    expect(denied(h.hook(input('[A] Plum three'), sock))).toBe(true);
-    expect(denied(h.hook(input(`uds:${loggerSock}`), sock))).toBe(true);
+    const r = h.hook(input(`uds:${loggerSock}`), sock);
+    expect(denied(r)).toBe(true);
+    expect(reason(r)).toContain('not the address of a live thread');
     await stop(logger);
     const cli = path.join(h.root, 'npm', 'claude-code', 'start.js');
     mkdirSync(path.dirname(cli), { recursive: true });
     writeFileSync(cli, 'setInterval(() => {}, 1 << 30);\n');
     const npm = spawn(process.execPath, [cli, '--session-id', IDLE], { stdio: 'ignore' });
     try {
+      const npmSock = h.mksock(h.socks, npm.pid ?? 0);
       await sleep(300);
-      expect(allowed(h.hook(input('[A] Plum three'), sock))).toBe(true);
+      expect(allowed(h.hook(input(`uds:${npmSock}`), sock))).toBe(true);
     } finally {
       npm.kill('SIGKILL');
     }
   });
 
   it('the sender is not the coordinator, runs it in another process, or has no messaging socket -> denied', () => {
-    expect(denied(h.hook(input('[A] Pear two', OTHER), sock))).toBe(true);
-    const otherProcess = h.hook(input('[A] Pear two'), path.join(h.socks, '999999.sock'));
+    const copy = h.hook(input(openAddress, OTHER), sock);
+    expect(denied(copy)).toBe(true);
+    expect(reason(copy)).toContain('not the coordinator (a copy)');
+    const otherProcess = h.hook(input(openAddress), path.join(h.socks, '999999.sock'));
     expect(denied(otherProcess)).toBe(true);
-    expect(otherProcess.out).toContain('not the coordinator process');
-    expect(denied(h.hook(input('[A] Pear two'), null))).toBe(true);
+    expect(reason(otherProcess)).toContain('not the coordinator process');
+    const noSocket = h.hook(input(openAddress), null);
+    expect(denied(noSocket)).toBe(true);
+    expect(reason(noSocket)).toContain('CLAUDE_CODE_MESSAGING_SOCKET is missing');
   });
 
   it('input that is not a SendMessage call -> denied', () => {
@@ -128,10 +185,14 @@ describe('recipient', SLOW, () => {
   it('a damaged thread file, or a project without a coordinator directory -> denied', () => {
     const broken = path.join(R, '.rarog', 'threads', 'broken.md');
     writeFileSync(broken, '---\nformat: 1\nname: Broken\n');
-    expect(denied(h.hook(input('[A] Pear two'), sock))).toBe(true);
+    const damaged = h.hook(input(openAddress), sock);
+    expect(denied(damaged)).toBe(true);
+    expect(reason(damaged)).toContain('damaged thread files');
     rmSync(broken);
     const r2 = makeRepo(path.join(h.root, 'r2'), { 'a.txt': 'a\n' });
-    expect(denied(h.hook(input('[A] Pear two', COORD, r2), sock))).toBe(true);
+    const none = h.hook(input(openAddress, COORD, r2), sock);
+    expect(denied(none)).toBe(true);
+    expect(reason(none)).toContain('there is no coordinator in this project');
   });
 });
 
@@ -186,11 +247,11 @@ describe.concurrent('recipient hook as hooks.json configures it', () => {
   };
 
   it('a hook slowed to 15 s by a loaded machine -> the message goes through', async () => {
-    expect(await runAsConfigured(h.plugin, input('[A] Pear two'), slowPs(15))).toBe('allowed');
+    expect(await runAsConfigured(h.plugin, input(openAddress), slowPs(15))).toBe('allowed');
   }, 60_000);
 
   it('a hook hung for 40 s -> blocked by the time limit', async () => {
-    expect(await runAsConfigured(h.plugin, input('[A] Pear two'), slowPs(40))).toBe('blocked: timed out');
+    expect(await runAsConfigured(h.plugin, input(openAddress), slowPs(40))).toBe('blocked: timed out');
   }, 60_000);
 
   it('the hook script missing -> blocked', async () => {
@@ -198,7 +259,7 @@ describe.concurrent('recipient hook as hooks.json configures it', () => {
     spawnSync('cp', ['-R', h.plugin, copy]);
     spawnSync('chmod', ['-R', 'u+w', copy]);
     rmSync(path.join(copy, 'hooks', 'recipient.mjs'));
-    expect(await runAsConfigured(copy, input('[A] Pear two'), { ...h.env, CLAUDE_CODE_MESSAGING_SOCKET: sock }))
+    expect(await runAsConfigured(copy, input(openAddress), { ...h.env, CLAUDE_CODE_MESSAGING_SOCKET: sock }))
       .toMatch(/^blocked: exit /u);
   });
 });

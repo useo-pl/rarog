@@ -9,12 +9,13 @@ import crypto from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   THREAD_PREFIX, UUID_RE, SLUG_RE, MODES, MODEL_RE, DATA_DIR, MARKER_FILE, EXCLUDE_LINE,
-  isThreadName, cleanGitEnv, git, gitRaw, projectPaths, dataDirIgnored, dataDirTracked, readThreadFile, readThreads,
-  serializeThread, readMarker, serializeMarker, writeAtomic, processTable, sessionPids, socketAddress,
+  isClosed, isThreadName, cleanGitEnv, git, gitRaw, projectPaths, dataDirIgnored, dataDirTracked, readThreadFile,
+  readThreads, serializeThread, readMarker, serializeMarker, writeAtomic, processTable, sessionPids,
   threadWorktreePath, pathProblem,
 } from './threads.mjs';
+import { herdr, herdrView, resolveAddress, threadAddresses } from './address.mjs';
+import { removedText, worktreeLeftovers, worktreeProblem } from './close.mjs';
 
-const HERDR = 'herdr';
 const EXIT = { refused: 3, copy: 3, failed: 4, usage: 2 };
 // The owner's /rarog:coordinator as Claude Code 2.1.332 writes it to the transcript: the whole user entry is the
 // command tags, optionally with the request in <command-args>. The tags quoted inside another prompt do not count.
@@ -40,20 +41,22 @@ const notes = [];
 
 const oneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 const short = (sha) => (sha ? sha.slice(0, 7) : '-');
-const threadAddress = (name) => `"${THREAD_PREFIX}${name}"`;
+// A thread's name in a result line; never an address (the address is the uds: one from lib/address.mjs).
+const threadLabel = (name) => `"${name}"`;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
 // Two locks, both directories with an owner file inside. The merge lock (see mergeLockPath) is held by check and
 // merge (see mergeRange); the metadata lock `.rarog/metadata.lock` is held by claim and start for their whole run,
-// so two of them never read the marker or a thread file at the same time. No call holds both. The owner file names
-// this tool's pid, the conversation, the time and a random token; a call removes only a lock whose owner file still
-// carries its own token. A call killed with SIGKILL (a Bash timeout) leaves its lock behind; the owner file lets
-// status and the refusal say whether the holder still runs.
+// so two of them never read the marker or a thread file at the same time. close holds both (see closeThread), always
+// the merge lock first, then the metadata lock; a lock that is held refuses the call at once (nothing waits), so no
+// two calls can wait for each other. The owner file names this tool's pid, the conversation, the time and a random
+// token; a call removes only a lock whose owner file still carries its own token. A call killed with SIGKILL (a Bash
+// timeout) leaves its lock behind; the owner file lets status and the refusal say whether the holder still runs.
 const LOCK_OWNER_FILE = 'owner';
 const LOCK_STALE_MS = 30 * 60 * 1000;
-const MERGE_LOCK_HELD = 'another check or merge of this project, or another merge into main, is running';
-const METADATA_LOCK_HELD = 'another claim or start of this project is running; run this again after it ends';
+const MERGE_LOCK_HELD = 'another check, merge or close of this project, or another merge into main, is running';
+const METADATA_LOCK_HELD = 'another claim, start, close or note of this project is running; run this again after it ends';
 const heldLocks = [];
 
 const MERGE_LOCK_DEFAULT = 'rarog-merge.lock';
@@ -521,10 +524,13 @@ function copyOutcome(c, marker) {
     + 'no threads, no merge, no SendMessage to threads; nothing changed');
 }
 
+/** The renewal after a resume names each open thread's current uds: address (herdr unreadable: the argv decides). */
 function renewText(threads) {
-  const open = threads.filter((t) => !t.merged);
+  const open = threads.filter((t) => !isClosed(t));
   if (!open.length) return 'no open threads';
-  return `renew notify_when_idle: SendMessage with notify_when_idle: true to each open thread: ${open.map((t) => threadAddress(t.name)).join(', ')}`;
+  const addresses = threadAddresses(open, { procs: processTable(), view: herdrView() });
+  return 'renew notify_when_idle: SendMessage with notify_when_idle: true to the address of each open thread: '
+    + addresses.list();
 }
 
 /** Every changing action: this conversation must be the one in the marker, in exactly one live process. */
@@ -601,19 +607,6 @@ function mainSha(c) {
 
 // ---------- herdr ----------
 
-function herdr(args) {
-  const r = spawnSync(HERDR, args, { encoding: 'utf8', timeout: 120_000, maxBuffer: 64 * 1024 * 1024 });
-  if (r.error) return { ok: false, err: oneLine(r.error.message) };
-  if (r.status !== 0) return { ok: false, err: oneLine(`${r.stderr ?? ''} ${r.stdout ?? ''}`) || `exit ${r.status}` };
-  let json = null;
-  try {
-    json = JSON.parse(r.stdout);
-  } catch {
-    // some commands print no JSON
-  }
-  return { ok: true, json };
-}
-
 function herdrAgents() {
   const r = herdr(['agent', 'list']);
   if (!r.ok) refuse(`cannot read the herdr agent list (${r.err}); nothing changed`);
@@ -633,11 +626,34 @@ function findThreadAgent(agents, t) {
 
 const isBusy = (agent) => agent && (agent.agent_status === 'working' || agent.agent_status === 'blocked');
 
+function refuseBusy(t, agent) {
+  refuse(`thread ${threadLabel(t.name)} is ${agent.agent_status === 'blocked' ? 'waiting at a dialog for the owner (herdr: blocked)' : 'working (herdr: working)'}; `
+    + 'nothing changed; try again when it is idle');
+}
+
 function requireThreadIdle(t) {
   const agent = findThreadAgent(herdrAgents(), t);
-  if (isBusy(agent)) {
-    refuse(`thread ${threadAddress(t.name)} is ${agent.agent_status === 'blocked' ? 'waiting at a dialog for the owner (herdr: blocked)' : 'working (herdr: working)'}; `
-      + 'nothing changed; try again when it is idle');
+  if (isBusy(agent)) refuseBusy(t, agent);
+  return agent;
+}
+
+/**
+ * The thread's pane for a close, which removes the worktree: refuses, changing nothing, unless the thread is idle in
+ * every pane that carries its conversation and no pane of another agent works in the worktree or below it (that
+ * agent's files would go with the worktree).
+ */
+function requireClosableAgent(t) {
+  const agents = herdrAgents();
+  const agent = findThreadAgent(agents, t);
+  const busy = [agent, ...agents.filter((a) => a?.agent_session?.value === t.session)].find(isBusy);
+  if (busy) refuseBusy(t, busy);
+  const wt = real(t.worktree);
+  const inside = agents.filter((a) => a && a !== agent && typeof a.agent === 'string' && a.agent
+    && a.agent_session?.value !== t.session && typeof a.foreground_cwd === 'string'
+    && (real(a.foreground_cwd) === wt || real(a.foreground_cwd).startsWith(`${wt}${path.sep}`)));
+  if (inside.length) {
+    refuse(`another agent works in the worktree of thread ${threadLabel(t.name)} (panel ${inside.map((a) => a.pane_id).join(', ')}); `
+      + 'removing the worktree would delete its files; nothing changed; ask the owner to end it, then close again');
   }
   return agent;
 }
@@ -653,19 +669,6 @@ function readLines(c, name) {
     throw error;
   }
   return text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
-}
-
-/**
- * True when the project has a gitleaks configuration (`.gitleaks.toml` in the main checkout) and no check line runs
- * gitleaks, so a thread could bring a token to main unseen; status says so and the skill proposes the scan.
- */
-function secretScanMissing(c, checks) {
-  try {
-    if (!fs.lstatSync(path.join(c.main, '.gitleaks.toml')).isFile()) return false;
-  } catch {
-    return false;
-  }
-  return !(checks ?? []).some((line) => /\bgitleaks\b/.test(line));
 }
 
 function requireChecks(c) {
@@ -693,10 +696,11 @@ function runLines(lines, cwd, env) {
 function resolveThread(c, threads, arg) {
   if (!arg) usage('the thread name is required');
   let name = arg.trim();
+  // "Merge: [A] <name>" is still accepted: the thread file keeps the name without that prefix
   if (name.startsWith(THREAD_PREFIX)) name = name.slice(THREAD_PREFIX.length);
   const thread = threads.find((t) => t.name === name) ?? threads.find((t) => t.slug === name);
   if (!thread) {
-    const open = threads.filter((t) => !t.merged).map((t) => threadAddress(t.name)).join(', ') || 'none';
+    const open = threads.filter((t) => !isClosed(t)).map((t) => threadLabel(t.name)).join(', ') || 'none';
     refuse(`no thread named "${name}" in ${c.threads} (open threads: ${open}); nothing changed`);
   }
   return thread;
@@ -706,6 +710,14 @@ function freshThread(c, t) {
   const r = readThreadFile(t.file, t.slug, c.main);
   if (r.error) refuse(`${t.file} became damaged (${r.error}); nothing changed`);
   return r.thread;
+}
+
+/** How a closed thread ended, for refusals: "merged at <sha>" or "abandoned at <time>". */
+const closedText = (t) => (t.merged ? `merged at ${short(t.merged)}` : `abandoned at ${t.abandoned}`);
+
+/** Only close works on a closed thread (merged or abandoned); check and merge refuse it. */
+function requireOpen(t) {
+  if (isClosed(t)) refuse(`thread ${threadLabel(t.name)} is already ${closedText(t)}; nothing changed`);
 }
 
 /** Rebase state directories that exist in the worktree (git's rebase-merge and rebase-apply). */
@@ -746,18 +758,18 @@ function rebaseAndCheck(c, t, checks, verb) {
   }
   const tracked = statusEntries(wt, ['--untracked-files=no']).map((e) => e.file);
   if (tracked.length) {
-    refuse(`thread ${threadAddress(t.name)} has uncommitted changes (${tracked.join(', ')}); ask the thread to commit; nothing changed`);
+    refuse(`thread ${threadLabel(t.name)} has uncommitted changes (${tracked.join(', ')}); ask the thread to commit; nothing changed`);
   }
   const before = git(wt, ['rev-parse', 'HEAD']);
   const base = mainSha(c);
   if (git(wt, ['rev-list', '--count', `${base}..${before}`]) === '0') {
-    refuse(`thread ${threadAddress(t.name)} has no commits ahead of main; nothing to ${verb}`);
+    refuse(`thread ${threadLabel(t.name)} has no commits ahead of main; nothing to ${verb}`);
   }
   // main takes only a linear branch: a merge commit would reach main as it is, and a rebase would drop it together
   // with the changes made only in its conflict resolution
   const merges = git(wt, ['rev-list', '--merges', `${base}..${before}`]).split('\n').filter(Boolean);
   if (merges.length) {
-    refuse(`thread ${threadAddress(t.name)} has merge commits in the thread branch (${merges.length}: `
+    refuse(`thread ${threadLabel(t.name)} has merge commits in the thread branch (${merges.length}: `
       + `${merges.map(short).join(', ')}); main takes only a branch without merge commits: ask the thread to rebase `
       + `its commits onto main without merge commits; nothing changed; nothing to ${verb}`);
   }
@@ -780,7 +792,7 @@ function rebaseAndCheck(c, t, checks, verb) {
       const after = gitTry(wt, ['rev-parse', 'HEAD']).out;
       const where = after === before ? `branch back at ${short(before)}`
         : `BUT the branch is at ${short(after)} instead of ${short(before)} (${abort.err || 'abort did not restore it'})`;
-      fail(`rebase of ${threadAddress(t.name)} onto main ${short(base)} hit a conflict in ${conflicts.join(', ') || 'unknown files'}; `
+      fail(`rebase of ${threadLabel(t.name)} onto main ${short(base)} hit a conflict in ${conflicts.join(', ') || 'unknown files'}; `
         + `rebase aborted, ${where}; checked unchanged; nothing reached main; send the thread back with the conflicting files`);
     }
   }
@@ -792,7 +804,7 @@ function rebaseAndCheck(c, t, checks, verb) {
   // file changed (by the thread or by a check); otherwise neither checked nor the red mark is recorded
   const changed = threadChanges(wt, t, head);
   if (changed) {
-    fail(`thread changed during the checks: ${threadAddress(t.name)} (${changed}); the result does not belong to `
+    fail(`thread changed during the checks: ${threadLabel(t.name)} (${changed}); the result does not belong to `
       + `${short(head)}${red ? ` (the check \`${red.line}\` also failed)` : ''}; checked unchanged; nothing reached main; `
       + 'tell the owner; when the thread is idle, check again');
   }
@@ -813,7 +825,7 @@ function rebaseAndCheck(c, t, checks, verb) {
     }
     writeAtomic(redFile, `${head}\n`);
     const tail = red.output.length ? ` | output tail: ${red.output.map(oneLine).join(' / ').slice(-600)}` : '';
-    fail(`check \`${red.line}\` failed (exit ${red.status}) on ${threadAddress(t.name)} at ${short(head)} (${rebaseText}); `
+    fail(`check \`${red.line}\` failed (exit ${red.status}) on ${threadLabel(t.name)} at ${short(head)} (${rebaseText}); `
       + `branch kept at ${short(head)} with all its commits; ${checkedText}; files left in the worktree: `
       + `${left.join(', ') || 'none'}; nothing reached main; send the thread back with the failing check${tail}`);
   }
@@ -824,29 +836,84 @@ function rebaseAndCheck(c, t, checks, verb) {
   return { head, base, rebaseText, commits, files, left };
 }
 
-/** Closes the thread's pane and removes its worktree; never when it works or has files. Returns { done, text }. */
-function closeThread(c, t) {
-  const wt = t.worktree;
-  let entry = findWorktree(c.main, wt);
-  if (entry) {
-    const files = statusEntries(wt, ['--untracked-files=all']).map((e) => e.file);
-    if (files.length) {
-      return { done: false, text: `panel and worktree kept: the worktree has uncommitted or untracked files (${files.join(', ')})` };
-    }
+/** close without --abandon works only on a closed thread; an open one is ended by close --abandon. */
+function requireClosable(t, abandon) {
+  if (!abandon && !isClosed(t)) {
+    refuse(`thread ${threadLabel(t.name)} is not merged; only a merged or abandoned thread closes without --abandon `
+      + '(close --abandon ends a thread that will not be merged); nothing changed');
   }
-  let agents;
+}
+
+/**
+ * Closes a thread under both locks, the merge lock first, then the metadata lock, with the thread file read again
+ * under them (see closeLocked). Returns { state, text }: state "merged" or "abandoned", text the result without the
+ * thread's name (`branch <b> kept[; removed: …]`); what happened to the panel and the worktree goes to a note.
+ */
+function closeThread(c, me, t, abandon, laterText) {
+  const mergeLock = acquireLock(mergeLockPath(c), 'merge lock', me.id, `${MERGE_LOCK_HELD}; ${laterText}`);
   try {
-    agents = herdrAgents();
-  } catch (error) {
-    return { done: false, text: `panel and worktree kept: ${error.message}` };
+    const metadataLock = acquireLock(metadataLockPath(c), 'metadata lock', me.id, METADATA_LOCK_HELD);
+    try {
+      return closeLocked(c, freshThread(c, t), abandon);
+    } finally {
+      releaseLock(metadataLock);
+    }
+  } finally {
+    releaseLock(mergeLock);
   }
-  const agent = findThreadAgent(agents, t);
-  if (isBusy(agent)) return { done: false, text: `panel and worktree kept: the thread is ${agent.agent_status} in herdr` };
-  let closed = '';
+}
+
+/**
+ * The close itself, under both locks. Refuses, changing nothing, while the thread works or waits at a dialog (also
+ * while its process runs without a herdr panel, as at a startup dialog) and while its worktree is not on the thread
+ * branch or is in a rebase or a merge, because those states hold commits that are on no branch. Then --abandon
+ * writes `abandoned` before the panel closes, as a merge writes `merged` before its cleanup; the idle thread's panel
+ * closes, and once its process is gone the worktree goes with `git worktree remove --force` whatever files it holds,
+ * the files that existed only there named in the result. The branch is never touched. A thread already merged or
+ * abandoned is only cleaned up, so a second close finishes what an interrupted one left.
+ */
+function closeLocked(c, thread, abandon) {
+  let t = thread;
+  const label = threadLabel(t.name);
+  requireClosable(t, abandon);
+  const wt = t.worktree;
+  const agent = requireClosableAgent(t);
+  const other = agent?.agent_session?.value;
+  if (typeof other === 'string' && other && other !== t.session) {
+    refuse(`the panel ${agent.pane_id} of thread ${label} now holds another conversation (${other}: the thread ran /clear `
+      + 'or a new one started there); closing it would end that conversation; nothing changed; ask the owner to end it '
+      + '(/exit), then close again');
+  }
+  const running = sessionPids(processTable(), t.session);
+  if (running.length > 1) {
+    refuse(`${running.length} processes carry the conversation of thread ${label} (pid ${running.join(', ')}); `
+      + 'nothing changed; ask the owner to end all but one, then close again');
+  }
+  if (!agent && running.length) {
+    refuse(`the process of thread ${label} (pid ${running.join(', ')}) runs, but herdr lists no panel of it (it may wait `
+      + 'at a startup dialog); nothing changed; close again once status shows it in a panel or gone');
+  }
+  const problem = findWorktree(c.main, wt) && present(wt) ? worktreeProblem(wt, t.branch) : '';
+  if (problem) {
+    refuse(`${problem}; removing the worktree could lose commits that are on no branch: ask the thread to put them on `
+      + `${t.branch} and finish what it started; nothing changed`);
+  }
+  if (abandon && !isClosed(t)) {
+    t = { ...freshThread(c, t), abandoned: new Date().toISOString() };
+    writeAtomic(t.file, serializeThread(t));
+  } else if (abandon && t.merged) {
+    notes.push(`note: thread ${label} was already merged at ${short(t.merged)}; --abandon recorded nothing`);
+  }
+  const state = t.merged ? 'merged' : 'abandoned';
+  const branch = gitTry(c.main, ['rev-parse', '--verify', '-q', `refs/heads/${t.branch}`]).ok
+    ? `branch ${t.branch} kept` : `branch ${t.branch} is missing (removed outside the coordinator)`;
+  const what = `thread ${label}${state === 'abandoned' ? ' abandoned' : ''}; ${branch}`;
+  const again = `run rarog-coordinator close ${JSON.stringify(t.name)} again to finish`;
+  let panel = 'no panel open';
   if (agent) {
     const r = herdr(['pane', 'close', agent.pane_id]);
-    if (!r.ok) return { done: false, text: `panel and worktree kept: herdr pane close ${agent.pane_id} failed (${r.err})` };
-    closed = `panel ${agent.pane_id} closed, `;
+    if (!r.ok) fail(`${what}; herdr pane close ${agent.pane_id} failed (${r.err}); panel and worktree kept; ${again}`);
+    panel = `panel ${agent.pane_id} closed`;
   }
   let pids = [];
   for (let i = 0; i < 30; i += 1) {
@@ -854,16 +921,29 @@ function closeThread(c, t) {
     if (!pids.length) break;
     sleep(500);
   }
-  if (pids.length) return { done: false, text: `${closed}worktree kept: the thread process (pid ${pids.join(', ')}) still runs` };
-  entry = findWorktree(c.main, wt);
-  if (!entry) return { done: true, text: `${closed}worktree already removed, branch ${t.branch} kept` };
-  if (entry.locked) {
-    const unlock = gitTry(c.main, ['worktree', 'unlock', wt]);
-    if (!unlock.ok) return { done: false, text: `${closed}worktree kept: git worktree unlock failed (${unlock.err})` };
+  const kept = (reason) => fail(`${what}; ${panel}; worktree kept: ${reason}; ${again}`);
+  if (pids.length) kept(`the thread process (pid ${pids.join(', ')}) still runs`);
+  const listed = findWorktree(c.main, wt);
+  if (!listed && present(wt)) {
+    fail(`${what}; ${panel}; ${wt} exists but git does not list it as a worktree, so it was left in place: show this `
+      + 'line to the owner');
   }
-  const removed = gitTry(c.main, ['worktree', 'remove', wt]);
-  if (!removed.ok) return { done: false, text: `${closed}worktree kept: git worktree remove failed (${removed.err})` };
-  return { done: true, text: `${closed || 'no panel was open, '}worktree removed, branch ${t.branch} kept` };
+  if (!listed || !present(wt)) {
+    notes.push(`note: thread ${label}: ${panel}, worktree already removed${listed ? ' (git worktree prune drops its entry)' : ''}`);
+    return { state, text: branch };
+  }
+  const late = worktreeProblem(wt, t.branch);
+  if (late) kept(`${late} (it changed while the panel closed)`);
+  const files = worktreeLeftovers(wt);
+  if (listed.locked) {
+    const unlock = gitTry(c.main, ['worktree', 'unlock', wt]);
+    if (!unlock.ok) kept(`git worktree unlock failed (${unlock.err})`);
+  }
+  const removed = gitTry(c.main, ['worktree', 'remove', '--force', wt]);
+  if (!removed.ok) fail(`${what}; ${panel}; worktree not removed: git worktree remove --force failed (${removed.err}); ${again}`);
+  notes.push(`note: thread ${label}: ${panel}, worktree removed`);
+  const shown = removedText(files);
+  return { state, text: `${branch}${shown ? `; ${shown}` : ''}` };
 }
 
 // ---------- actions ----------
@@ -915,7 +995,12 @@ function actionClaim() {
   return `this session is now the coordinator of ${c.main} (conversation ${me.id}, ${settings})${from}; ${renewText(threads)}`;
 }
 
-function threadLine(c, t, agents, procs) {
+/**
+ * One status line per thread. `title` is the pane's current title in herdr (it follows every rename of the session),
+ * `address` the uds: address from lib/address.mjs, or `-` with the reason there is none. The state is `checked` while
+ * checked is the branch head.
+ */
+function threadLine(c, t, agents, addresses) {
   const entry = findWorktree(c.main, t.worktree);
   const head = gitTry(c.main, ['rev-parse', '--verify', '-q', `refs/heads/${t.branch}`]).out;
   let worktree = 'missing';
@@ -925,11 +1010,13 @@ function threadLine(c, t, agents, procs) {
   }
   const agent = agents ? findThreadAgent(agents, t) : null;
   const herdrState = !agents ? 'unknown' : agent ? `${agent.agent_status} in ${agent.pane_id}` : 'not running';
-  const pids = sessionPids(procs, t.session);
-  const address = pids.map(socketAddress).find(Boolean) ?? '-';
-  const state = t.merged ? 'merged' : t.checked && t.checked === head ? 'checked (head = checked)' : 'open';
-  return `thread ${threadAddress(t.name)} slug=${t.slug} state=${state} head=${short(head)} checked=${short(t.checked)} `
-    + `merged=${short(t.merged)} worktree=${worktree} herdr=${herdrState} pid=${pids.join(',') || '-'} address=${address}`;
+  const r = addresses.of(t);
+  const shown = (r.agent ?? agent)?.terminal_title_stripped;
+  const title = typeof shown === 'string' && shown ? JSON.stringify(shown) : '-';
+  const state = t.merged ? 'merged' : t.abandoned ? 'abandoned' : t.checked && t.checked === head ? 'checked' : 'open';
+  return `thread ${threadLabel(t.name)} slug=${t.slug} state=${state} head=${short(head)} checked=${short(t.checked)} `
+    + `merged=${short(t.merged)} worktree=${worktree} herdr=${herdrState} pid=${r.pids.join(',') || '-'} `
+    + `title=${title} address=${r.address ?? `- (${r.reason})`}`;
 }
 
 function actionStatus() {
@@ -944,23 +1031,17 @@ function actionStatus() {
       : r.role === 'copy' ? `copy (the coordinator is conversation ${r.marker.conversation})` : 'none (no coordinator yet)';
   }
   const checks = readLines(c, 'checks');
-  let agents = null;
-  let herdrError = '';
-  try {
-    agents = herdrAgents();
-  } catch (error) {
-    herdrError = error.message;
-  }
-  const procs = processTable();
-  const open = threads.filter((t) => !t.merged).length;
+  const view = herdrView();
+  const agents = view.agents();
+  const addresses = threadAddresses(threads, { procs: processTable(), view });
+  const open = threads.filter((t) => !isClosed(t)).length;
   const metadata = lockInfo(metadataLockPath(c));
   const head = `role ${role}; main checkout ${c.main}; merge lock ${lockState(lockInfo(mergeLockPath(c)))}; `
     + `${metadata ? `metadata lock ${lockState(metadata)}; ` : ''}`
     + `checks ${checks ? `${checks.length} command(s)` : 'MISSING'}; `
-    + `${secretScanMissing(c, checks) ? 'secret scan MISSING (the project has .gitleaks.toml and no check line runs '
-      + 'gitleaks); ' : ''}threads ${open} open of ${threads.length}`
-    + `${agents ? '' : `; herdr unreadable (${herdrError})`}`;
-  return [head, ...threads.map((t) => threadLine(c, t, agents, procs))].join('\n');
+    + `threads ${open} open of ${threads.length}`
+    + `${agents ? '' : `; herdr unreadable (${view.error})`}`;
+  return [head, ...threads.map((t) => threadLine(c, t, agents, addresses))].join('\n');
 }
 
 function herdrName(slug, session) {
@@ -996,7 +1077,7 @@ function actionStart(opt) {
   const sameName = threads.find((t) => t.name === name && t.slug !== slug);
   if (sameName) refuse(`the name "${name}" belongs to thread ${sameName.slug}; choose another name; nothing changed`);
   let thread = threads.find((t) => t.slug === slug) ?? null;
-  if (thread?.merged) refuse(`thread ${slug} was merged at ${short(thread.merged)}; choose another name; nothing changed`);
+  if (thread && isClosed(thread)) refuse(`thread ${slug} was ${closedText(thread)}; choose another name; nothing changed`);
   if (thread && thread.name !== name) refuse(`slug ${slug} belongs to thread "${thread.name}"; nothing changed`);
   if (!thread && !goal) usage('--goal "<the owner\'s sentence>" is required for a new thread');
   if (goal.length > MAX_GOAL) refuse(`the goal is longer than ${MAX_GOAL} characters; shorten it; nothing changed`);
@@ -1079,15 +1160,17 @@ function actionStart(opt) {
   }
   let pane = running?.pane_id;
   if (!running) {
-    const clash = agents.find((a) => a?.terminal_title_stripped === `${THREAD_PREFIX}${name}`);
-    if (clash) refuse(`another herdr pane (${clash.pane_id}) already shows the title "${THREAD_PREFIX}${name}"; choose another name; nothing changed in herdr`);
+    // The name is only what the owner sees: another pane with the same title is no reason to refuse, because messages
+    // go to the thread's uds: address. A first start names the session after the thread file; a resume passes no
+    // --name, so the session keeps the name it had last (Claude Code 2.1.332 lets --name win over a rename).
     const resume = transcriptFile(thread.session) !== null;
-    const tab = herdr(['tab', 'create', '--workspace', workspace, '--cwd', c.main, '--label', `${THREAD_PREFIX}${name}`, '--no-focus']);
+    const tab = herdr(['tab', 'create', '--workspace', workspace, '--cwd', c.main, '--label', name, '--no-focus']);
     const result = tab.json?.result ?? {};
     const tabId = result.tab?.tab_id ?? result.tab_id;
     pane = result.root_pane?.pane_id ?? result.pane?.pane_id ?? result.pane_id;
     if (!tab.ok || !tabId || !pane) refuse(`herdr tab create failed (${tab.err ?? 'no tab or pane id in the answer'}); worktree and thread file kept; run start again`);
-    const claudeArgs = ['--worktree', slug, resume ? '--resume' : '--session-id', thread.session, '--name', `${THREAD_PREFIX}${name}`];
+    const claudeArgs = ['--worktree', slug,
+      ...(resume ? ['--resume', thread.session] : ['--session-id', thread.session, '--name', name])];
     if (settings.model) claudeArgs.push('--model', settings.model);
     claudeArgs.push('--permission-mode', mode);
     let started = null;
@@ -1125,10 +1208,20 @@ function actionStart(opt) {
   if (real(found.cwd ?? '') !== real(c.main)) {
     notes.push(`note: the thread panel's cwd is ${found.cwd}, not the main checkout; Rarog would list it as another project`);
   }
+  // 5. the address the brief goes to; the process may still be creating its messaging socket
+  const view = herdrView();
+  let resolved = resolveAddress(thread.session, { procs: processTable(), view });
+  for (let i = 0; i < 10 && resolved.missing === 'socket'; i += 1) {
+    sleep(500);
+    resolved = resolveAddress(thread.session, { procs: processTable(), view });
+  }
+  const next = resolved.address
+    ? `next: SendMessage the brief to ${resolved.address} with notify_when_idle: true`
+    : `no address yet (${resolved.reason}); next: run rarog-coordinator status and SendMessage the brief to the address `
+      + 'in this thread\'s line with notify_when_idle: true';
   const how = running ? 'was already running' : 'started';
-  return `thread ${threadAddress(name)} ${how}: slug ${slug}, session ${thread.session}, pane ${found.pane_id}, worktree ${wt}, `
-    + `base ${short(thread.base)}, mode ${mode}, model ${settings.model || 'default'}; next: SendMessage the brief to `
-    + `${threadAddress(name)} with notify_when_idle: true`;
+  return `thread ${threadLabel(name)} ${how}: slug ${slug}, session ${thread.session}, pane ${found.pane_id}, worktree ${wt}, `
+    + `base ${short(thread.base)}, mode ${mode}, model ${settings.model || 'default'}; ${next}`;
 }
 
 function heldText(ms) {
@@ -1150,6 +1243,8 @@ function mergeRange(c, t, me, checks, merge) {
   const since = Date.now();
   let done = false;
   try {
+    // read again under the lock: a close may have abandoned the thread since the caller read it
+    requireOpen(freshThread(c, t));
     if (merge) {
       const branch = gitTry(c.main, ['symbolic-ref', '-q', 'HEAD']).out;
       if (branch !== 'refs/heads/main') refuse(`the main checkout ${c.main} is on ${branch || 'a detached HEAD'}, not main; nothing changed`);
@@ -1216,10 +1311,10 @@ function actionCheck(arg) {
   const threads = loadThreads(c);
   requireCoordinator(c, me, threads);
   const t = resolveThread(c, threads, arg);
-  if (t.merged) refuse(`thread ${threadAddress(t.name)} is already merged at ${short(t.merged)}; nothing changed`);
+  requireOpen(t);
   const checks = requireChecks(c);
   const { r, heldMs } = mergeRange(c, t, me, checks, false);
-  return `thread ${threadAddress(t.name)} checked=${short(r.head)} (${r.rebaseText}): checks passed, ${r.commits} commits and `
+  return `thread ${threadLabel(t.name)} checked=${short(r.head)} (${r.rebaseText}): checks passed, ${r.commits} commits and `
     + `${r.files} files ahead of main; files left in the worktree: ${r.left.join(', ') || 'none'}; `
     + `merge lock held for ${heldText(heldMs)}; ready for the owner's "Merge: ${t.name}"`;
 }
@@ -1231,34 +1326,36 @@ function actionMerge(arg) {
   const threads = loadThreads(c);
   requireCoordinator(c, me, threads);
   const t = resolveThread(c, threads, arg);
-  if (t.merged) refuse(`thread ${threadAddress(t.name)} is already merged at ${short(t.merged)}; nothing changed`);
+  requireOpen(t);
   const checks = requireChecks(c);
   const { r, before, after, heldMs } = mergeRange(c, t, me, checks, true);
   const mergeCommits = git(c.main, ['rev-list', '--merges', '--count', `${before}..${after}`]);
   const subject = git(c.main, ['log', '-1', '--format=%s', after]);
-  const line = `thread ${threadAddress(t.name)} merged by fast-forward: main ${short(before)}..${short(after)} `
+  const line = `thread ${threadLabel(t.name)} merged by fast-forward: main ${short(before)}..${short(after)} `
     + `(now ${short(after)} "${subject}"), ${r.commits} commits, ${mergeCommits} merge commits, not pushed; `
     + `merge lock held for ${heldText(heldMs)}`;
+  // main has moved: whatever the cleanup meets, the merge stands and its line says ok
   let cleanup;
   try {
-    cleanup = closeThread(c, t).text;
+    cleanup = closeThread(c, me, t, false, `run rarog-coordinator close ${JSON.stringify(t.name)} later`).text;
   } catch (error) {
-    cleanup = `panel and worktree kept: ${oneLine(error.message)}`;
+    cleanup = error instanceof Outcome ? `${error.kind}: ${error.message}`
+      : `error: ${oneLine(error.stderr?.toString() || error.message)}`;
   }
   return `${line}; cleanup: ${cleanup}`;
 }
 
-function actionClose(arg) {
+function actionClose(arg, opt) {
   requireUnsandboxed();
   const c = context();
   const me = identity();
   const threads = loadThreads(c);
   requireCoordinator(c, me, threads);
   const t = resolveThread(c, threads, arg);
-  if (!t.merged) refuse(`thread ${threadAddress(t.name)} is not merged; only merged threads are closed; nothing changed`);
-  const r = closeThread(c, t);
-  if (!r.done) fail(`thread ${threadAddress(t.name)}: ${r.text}`);
-  return `thread ${threadAddress(t.name)}: ${r.text}`;
+  const abandon = opt.abandon === true;
+  requireClosable(t, abandon);
+  const { state, text } = closeThread(c, me, t, abandon, 'close again later');
+  return `thread ${threadLabel(t.name)}${state === 'abandoned' ? ' abandoned' : ''}; ${text}`;
 }
 
 function actionNote(arg, opt) {
@@ -1269,6 +1366,9 @@ function actionNote(arg, opt) {
   const threads = loadThreads(c);
   requireCoordinator(c, me, threads);
   const t = resolveThread(c, threads, arg);
+  // the read and the write under the metadata lock, as close writes `abandoned` under it: a note written from an
+  // older copy would drop that key and make a closed thread look open again
+  acquireLock(metadataLockPath(c), 'metadata lock', me.id, METADATA_LOCK_HELD);
   let body = freshThread(c, t).body;
   const set = (label, value) => {
     const text = `${label}: ${oneLine(value).slice(0, MAX_GOAL)}`;
@@ -1278,7 +1378,7 @@ function actionNote(arg, opt) {
   if (opt.next !== undefined) set('Next step', opt.next);
   if (opt.report !== undefined) set('Last report', opt.report);
   writeAtomic(t.file, serializeThread({ ...freshThread(c, t), body }));
-  return `thread ${threadAddress(t.name)}: notes updated`;
+  return `thread ${threadLabel(t.name)}: notes updated`;
 }
 
 const HELP = `rarog-coordinator <action> (always with dangerouslyDisableSandbox: true)
@@ -1289,15 +1389,22 @@ const HELP = `rarog-coordinator <action> (always with dangerouslyDisableSandbox:
                                            thread file, herdr panel (one start at a time)
   check "<name>"                           under the merge lock: rebase onto main, run checks, record checked
   merge "<name>"                           under the merge lock: clean main checkout, rebase, checks, --ff-only
-  close "<name>"                           merged thread: close its panel, remove its worktree (branch kept)
-  note "<name>" [--next "<text>"] [--report "<text>"]   update the thread file's notes`;
+  close "<name>"                           merged thread, under the merge and metadata locks: close its panel,
+                                           remove its worktree with every file in it (branch kept)
+  close --abandon "<name>"                 the same for a thread that will not be merged, recorded as abandoned
+  note "<name>" [--next "<text>"] [--report "<text>"]   update the thread file's notes, under the metadata lock`;
+
+// options without a value
+const FLAGS = new Set(['abandon']);
 
 function parseArgs(argv) {
   const positional = [];
   const options = {};
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg.startsWith('--')) {
+    if (arg.startsWith('--') && FLAGS.has(arg.slice(2))) {
+      options[arg.slice(2)] = true;
+    } else if (arg.startsWith('--')) {
       if (i + 1 >= argv.length) usage(`${arg} needs a value`);
       options[arg.slice(2)] = argv[i + 1];
       i += 1;
@@ -1318,7 +1425,7 @@ try {
     start: () => actionStart(options),
     check: () => actionCheck(positional[0]),
     merge: () => actionMerge(positional[0]),
-    close: () => actionClose(positional[0]),
+    close: () => actionClose(positional[0], options),
     note: () => actionNote(positional[0], options),
   };
   if (!Object.hasOwn(actions, action)) usage(`unknown action ${JSON.stringify(action)}`);
