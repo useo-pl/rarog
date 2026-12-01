@@ -18,9 +18,9 @@ import RarogCore
 // - Conversation diagnostics → `client.log` (`RarogStore.trace`), never the content.
 // - End: second tap on the button, the screen goes away, dictation starts from another place (the composer mic
 //   mutes instead, ``VoiceAgentSession/toggleMute()``), and every end reason of the host.
-// - Limits: ``VoiceAgentSession/sessionLimit`` of conversation, standing still while the host's port keeps the
-//   conversation on standby, whose own ``VoiceAgentSession/standbyLimit`` from the user's last utterance ends it
-//   asleep; the ends that put a conversation to sleep give ``VoiceAgentSession/asleepReason``.
+// - The hour: one deadline from the start, the app's sentence that the end is near and the end cue
+//   (`VoiceAgentSession+Hour.swift`); the ends that put a conversation to sleep give
+//   ``VoiceAgentSession/asleepReason``.
 
 /// Droga rozmowy do Raroga: w apce magazyn, w testach atrapa.
 @MainActor
@@ -145,12 +145,6 @@ extension SonioxSpeechConfig {
 final class VoiceAgentSession {
   /// Seconds the "sent" state stands in the status row.
   static let sentSeconds: TimeInterval = 3
-  /// Seconds of conversation it lasts at most, from the tap: then it ends with `RealtimeConversation.End.sessionLimit`.
-  /// Standby does not count.
-  static let sessionLimit: TimeInterval = 1200
-  /// Seconds standby lasts at most, from the user's last utterance, also one made on standby (each moves the end):
-  /// then the conversation ends asleep (`RealtimeConversation.AsleepReason.standbyLimit`).
-  static let standbyLimit: TimeInterval = 3600
 
   /// What a send of the message field took: the conversation run and the number of prompts `show_prompt` wrote so
   /// far. Its result shows "Sent to the session" only while both still hold (``fieldSent(_:)``), so a late result
@@ -176,13 +170,13 @@ final class VoiceAgentSession {
   var onLevels: (@MainActor (RealtimeLevels) -> Void)?
 
   private let backend: any VoiceAgentBackend
-  private let scheduler: any VoiceScheduler
+  let scheduler: any VoiceScheduler
   /// The app's microphone that holds this conversation: it learns each phase change and the deinit
   /// (`DictationCenter.changed(_:)`).
   weak var microphoneCenter: DictationCenter?
   /// The subject the microphone's observers last heard from `observe()`.
   private var reportedSubject: MicrophoneSubject?
-  private var conversation: RealtimeConversation!
+  private(set) var conversation: RealtimeConversation!
   /// Login in which the conversation started; a send of the field checks it right before it goes out.
   private var startLogin: Int?
   /// Number of the conversation run of this session and of the prompts written in it (``SendMark``).
@@ -198,17 +192,9 @@ final class VoiceAgentSession {
   private var sentTimer: VoiceTimer?
   /// The end sentence was dismissed (tap on the row, field edit).
   private var noticeDismissed = false
-  /// The limit of the running conversation (``sessionLimit`` of conversation, or ``standbyLimit`` while it stands
-  /// by) and the number that ties it to that conversation and that state: a timer of an ended one never ends the
-  /// next, and a timer of the other state never fires.
-  private var limitTimer: VoiceTimer?
-  private var limitNumber = 0
-  /// Seconds of conversation the length limit counted before its current timer, and when that timer was armed.
-  private var limitUsed: TimeInterval = 0
-  private var limitArmedAt: TimeInterval = 0
-  /// When the server heard the user's speech start or stop last; the start of the run before any speech. On
-  /// standby each change arms the standby limit again.
-  private var lastUtterance: TimeInterval = 0
+  /// The deadline of the running conversation, its timers and the sentence that the end is near
+  /// (`VoiceAgentSession+Hour.swift`).
+  var hour = VoiceAgentHour()
   /// This run reached readiness: only an end after it puts the conversation to sleep (``asleepReason``).
   private var readyInRun = false
 
@@ -235,15 +221,16 @@ final class VoiceAgentSession {
         answer: { [weak self] in self?.host.answer($0) },
         soundOverAnswer: { [weak self] in self?.host.soundOverAnswer(utterances: $0) },
         answerDetail: { [weak self] in self?.host.answerDetail($0) },
-        atBoundary: { [weak self] in self?.host.atBoundary() },
-        itemAdded: { [weak self] id, kind, callId in self?.host.itemAdded(id: id, kind: kind, callId: callId) }))
+        atBoundary: { [weak self] in self?.reachedBoundary() },
+        itemAdded: { [weak self] id, kind, callId in self?.host.itemAdded(id: id, kind: kind, callId: callId) },
+        reportDropped: { [weak self] in self?.host.reportDropped(itemId: $0) }))
     host.attach(port: self)
   }
 
   /// A conversation dropped without an end still tells the microphone center, so nothing stays held for it.
   isolated deinit {
     microphoneCenter?.changed(self)
-    limitTimer?.cancel()
+    hour.cancelTimers()
   }
 
   var isActive: Bool { Self.runs(phase) }
@@ -315,6 +302,8 @@ final class VoiceAgentSession {
   /// The host's subject or waiting prompt changed (`VoiceAgentHost.microphoneSubject`, `promptWaits`): the app's
   /// microphone learns it, as it learns every change of the indicator.
   func reportUse() {
+    // A prompt that stopped waiting frees the moment for the sentence that the end is near.
+    announceEndIfDue()
     microphoneCenter?.changed(self)
   }
 
@@ -349,6 +338,7 @@ final class VoiceAgentSession {
   /// refuses until the next `show_prompt`.
   func promptLeftField() {
     conversation.promptLeftField()
+    announceEndIfDue()
   }
 
   /// A timer on the conversation's clock (the screen fades the prompt highlight with it; tests advance it).
@@ -374,15 +364,12 @@ final class VoiceAgentSession {
       transient = nil
       hearing = false
       standby = false
-      limitTimer?.cancel()
-      limitTimer = nil
+      hourOver()
     } else if !Self.runs(previous) {
       // A start (the phase leaves idle or ended); a start call while the conversation runs changes no phase.
       standby = false
       readyInRun = false
-      limitUsed = 0
-      lastUtterance = scheduler.now
-      armLimit(after: Self.sessionLimit, end: .sessionLimit)
+      startHour()
     }
     if isReady { readyInRun = true }
     if next == .checkingSession {
@@ -395,21 +382,6 @@ final class VoiceAgentSession {
     microphoneCenter?.changed(self)
   }
 
-  /// The conversation ends with `end` `seconds` from now unless the limit is armed again first. The length limit
-  /// counts conversation time whatever happens in it (mute, answers) and stands still only in standby
-  /// (``setStandby(_:)``), whose own limit takes the timer meanwhile.
-  private func armLimit(after seconds: TimeInterval, end: RealtimeConversation.End) {
-    limitTimer?.cancel()
-    limitNumber += 1
-    limitArmedAt = scheduler.now
-    let number = limitNumber
-    limitTimer = scheduler.schedule(after: seconds) { [weak self] in
-      guard let self, self.limitNumber == number, self.isActive else { return }
-      self.limitTimer = nil
-      self.conversation.end(end)
-    }
-  }
-
   /// Why the ended conversation fell asleep; `nil` while it runs, after an end the user or the app ordered, and
   /// after a start that never got ready. The host that serves the loop reads it at the end.
   var asleepReason: RealtimeConversation.AsleepReason? {
@@ -417,33 +389,26 @@ final class VoiceAgentSession {
     return Self.asleepReason(end, closedBy: closedBy)
   }
 
-  /// The asleep reason of an end of a conversation that was ready: the standby limit, the length limit, the
-  /// system's audio interruption, a dropped OpenAI socket, no Soniox speech key (its renewal is the only key
-  /// fetched in a ready conversation, so a throttled one counts too), the lost connection to the Rarog server, and
-  /// every end that names its asleep reason itself. `closedBy`: the change in the app that ended it.
+  /// The asleep reason of an end of a conversation that was ready: the length limit, the system's audio interruption,
+  /// a dropped OpenAI socket, a dropped or failed Soniox socket, no Soniox speech key (its renewal is the only key
+  /// fetched in a ready conversation, so a throttled one counts too) and the lost connection to the Rarog server.
+  /// `closedBy`: the change in the app that ended it.
   static func asleepReason(_ end: RealtimeConversation.End, closedBy: VoiceAgentWatch.Reason?)
     -> RealtimeConversation.AsleepReason?
   {
     if let closedBy { return closedBy == .connectionLost ? .serverLost : nil }
     switch end {
-    case let .asleep(reason): return reason
     case .sessionLimit: return .sessionLimit
     case .audioInterrupted: return .audioInterrupted
     case .dropped: return .dropped
     case .speechOff, .speechUnavailable, .throttled: return .speechKeyMissing
-    case .closed, .keyMissing, .keyRejected, .openAILimit, .unavailable, .instructionsTooLong, .failed, .microphone,
-      .speechFailed:
+    case .speechFailed: return .speechDropped
+    case .closed, .keyMissing, .keyRejected, .openAILimit, .unavailable, .instructionsTooLong, .failed, .microphone:
       return nil
     }
   }
 
   private func speech(_ started: Bool) {
-    // A mute and the end report no speech without any heard: only a start or the stop of heard speech counts.
-    if started || hearing {
-      lastUtterance = scheduler.now
-      // On standby the standby limit counts from this utterance; the length limit's count stays as it was.
-      if standby { armStandbyLimit() }
-    }
     hearing = started
     if started, transient?.kind == .promptInField { transient = nil }
     refresh()
@@ -532,18 +497,33 @@ final class VoiceAgentSession {
 /// Every call passes to the conversation only while it is ready (``VoiceAgentSession/isReady``: started, not ended,
 /// the audio runs and OpenAI took the session); otherwise it refuses and nothing goes out.
 extension VoiceAgentSession: VoiceAgentConversationPort {
-  var atThreadBoundary: Bool { isReady && conversation.atThreadBoundary }
+  var atThreadBoundary: Bool { isReady && !hour.ending && conversation.atThreadBoundary }
+
+  /// A due sentence that the end is near goes first, so the order then finds no boundary.
+  @discardableResult
+  func orderByApp(_ text: String, id: String?, reportOn name: String?) -> Bool {
+    guard isReady, !hour.ending else { return false }
+    announceEndIfDue()
+    return conversation.orderByApp(text, id: id, reportOn: name)
+  }
 
   @discardableResult
-  func orderByApp(_ text: String, id: String?) -> Bool {
+  func noteByApp(_ text: String, id: String?) -> Bool {
     guard isReady else { return false }
-    return conversation.orderByApp(text, id: id)
+    conversation.noteByApp(text, id: id)
+    return true
   }
 
   @discardableResult
   func sayByApp(_ text: String) -> Bool {
-    guard isReady else { return false }
+    guard isReady, !hour.ending else { return false }
+    announceEndIfDue()
     return conversation.sayByApp(text)
+  }
+
+  @discardableResult
+  func sayBeforeAnswer(_ text: String, after response: String, while holds: @escaping @MainActor () -> Bool) -> Bool {
+    isReady && conversation.sayBeforeAnswer(text, after: response, while: holds)
   }
 
   @discardableResult
@@ -555,31 +535,19 @@ extension VoiceAgentSession: VoiceAgentConversationPort {
 
   @discardableResult
   func cue(_ cue: RealtimeCue) -> Bool {
-    guard isReady else { return false }
+    // A cue cuts the one still sounding, so nothing may follow the end cue.
+    guard isReady, !hour.ending else { return false }
     conversation.dependencies.audio.cue(cue)
     return true
   }
 
   @discardableResult
   func setStandby(_ on: Bool) -> Bool {
-    guard isReady else { return false }
+    guard isReady, !hour.ending else { return false }
     guard on != standby else { return true }
     standby = on
-    if on {
-      // The length limit stands still: what it counted so far stays, and the standby limit takes its timer until
-      // standby ends (an utterance on standby arms it again from that moment).
-      limitUsed += scheduler.now - limitArmedAt
-      armStandbyLimit()
-    } else {
-      armLimit(after: max(0, Self.sessionLimit - limitUsed), end: .sessionLimit)
-    }
     refresh()
     return true
-  }
-
-  /// Arms the standby limit from the user's last utterance; armed again by every utterance while on standby.
-  private func armStandbyLimit() {
-    armLimit(after: max(0, lastUtterance + Self.standbyLimit - scheduler.now), end: .asleep(.standbyLimit))
   }
 }
 

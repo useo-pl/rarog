@@ -220,8 +220,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     traceShortcutBar()
     // Bottom inset of the list from the top of the foot, before the pin goes back to the bottom (`+UnderFoot`).
     placeTranscriptInset()
-    // Nowa szerokość listy: godzina przy dymku promptu mogła przejść obok ↔ pod (`+Cells`). Przed przypięciem —
-    // zmienione wysokości wierszy liczą się już w zejściu na dno.
+    // A new list width lays the rows with a time out again (`+Cells`). Before the pin, so their changed heights
+    // count in the descent to the bottom.
     refreshPromptClocks()
     // The quote bar follows the transcript's side margin, which may grow with the width (`+Spacing`).
     placePromptBarSides()

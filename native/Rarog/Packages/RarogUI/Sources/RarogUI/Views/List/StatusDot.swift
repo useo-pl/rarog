@@ -1,9 +1,33 @@
 import RarogCore
-#if os(iOS)
 import SwiftUI
-#endif
 
-// The status dot of a session row. Owner: list.
+// The status dot of a session row, and the coordinator's hub that stands in its place. Owner: list.
+
+/// The coordinator's hub: a filled head with three branches under it, drawn in a 14 pt square like the mockup's icon
+/// (a 14 by 14 view box) and scaled to any other square. One shape to fill: the branches are stroked into outlines, so
+/// the dot's colour layers and their moves draw it as they draw the dot.
+struct CoordinatorHub: Shape {
+  /// The side of the square the hub is drawn in, wider than the dot it replaces.
+  static let side: CGFloat = 14
+
+  func path(in rect: CGRect) -> Path {
+    let unit = min(rect.width, rect.height) / Self.side
+    let origin = CGPoint(x: rect.midX - Self.side * unit / 2, y: rect.midY - Self.side * unit / 2)
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: origin.x + x * unit, y: origin.y + y * unit) }
+    var branches = Path()
+    branches.move(to: point(7, 6.4))
+    branches.addLine(to: point(7, 9.4))
+    for end in [point(3, 12.2), point(7, 12.2), point(11, 12.2)] {
+      branches.move(to: point(7, 9.4))
+      branches.addLine(to: end)
+    }
+    var hub = branches.strokedPath(StrokeStyle(lineWidth: 1.5 * unit, lineCap: .round, lineJoin: .round))
+    let head = 2.4 * unit
+    hub.addEllipse(in: CGRect(x: origin.x + 7 * unit - head, y: origin.y + 4 * unit - head, width: head * 2,
+                              height: head * 2))
+    return hub
+  }
+}
 
 /// What the status dot does when its tone changes, as plain values outside SwiftUI so the logic tests on macOS check
 /// it (`StatusDotTests`). The old colour shrinks to a point and the new one grows back with a slight overshoot;
@@ -48,7 +72,9 @@ struct StatusDotChange: Equatable, Sendable {
 
 #if os(iOS)
 /// The status dot. A tone change plays `StatusDotChange` once, from the dot's own state, so the row keeps its size
-/// and the thread connector its anchor; the first appearance stands still. A fresh unread result glows: the dot keeps
+/// and the thread connector its anchor; the first appearance stands still. A coordinator's row draws its hub
+/// (`CoordinatorHub`, 14 pt) in the same tone instead: centred on the dot's place and overflowing it, so the row, the
+/// text after it and the centre the thread connectors hang on stay where the dot puts them. A fresh unread result glows: the dot keeps
 /// its full color and a soft halo of the same color breathes under it, 1.8 s a cycle; Reduce Motion keeps the plain
 /// dot. The halo is a background, so the row keeps its size, and it is stronger in light mode, where a pale glow on a
 /// pale row would not show.
@@ -57,6 +83,8 @@ struct StatusDot: View {
   let pulses: Bool
   /// The row has live data; a change from or into a frozen row stands still.
   let live: Bool
+  /// Draw the coordinator's hub in place of the dot.
+  var hub = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var scheme
   @State private var swap: Swap?
@@ -78,12 +106,15 @@ struct StatusDot: View {
 
   var body: some View {
     let color = Palette.tone(tone)
+    let glyph = hub ? CoordinatorHub.side : Self.size
     ZStack {
       if let swap {
-        StatusDotLayer(color: Palette.tone(swap.old), move: swap.change.outgoing, at: swap.at).id(-swap.id)
+        StatusDotLayer(color: Palette.tone(swap.old), move: swap.change.outgoing, at: swap.at, hub: hub)
+          .id(-swap.id)
       }
-      StatusDotLayer(color: color, move: swap?.change.incoming, at: swap?.at).id(swap?.id ?? 0)
+      StatusDotLayer(color: color, move: swap?.change.incoming, at: swap?.at, hub: hub).id(swap?.id ?? 0)
     }
+    .frame(width: glyph, height: glyph)
     .frame(width: Self.size, height: Self.size)
     .background {
       if let swap, let ring = swap.change.ring {
@@ -122,10 +153,11 @@ private struct StatusDotLayer: View {
   let color: UIColor
   let move: StatusDotChange.Layer?
   let at: Date?
+  let hub: Bool
   @State private var done = false
 
   var body: some View {
-    Circle()
+    (hub ? AnyShape(CoordinatorHub()) : AnyShape(Circle()))
       .fill(Color(uiColor: color))
       .scaleEffect(scale)
       .opacity(opacity)

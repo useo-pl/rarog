@@ -158,6 +158,38 @@ describe('the main checkout of a session directory', () => {
   });
 });
 
+describe('the project of a directory, in three states', () => {
+  it('a worktree resolves to its main checkout, the main checkout and a plain directory to themselves', async () => {
+    const main = repo(join(scratch, 'area', 'main'));
+    const tree = join(scratch, 'area', 'wt');
+    git(main, 'worktree', 'add', '-q', '-b', 'wt', tree);
+    const plain = join(scratch, 'area', 'plain');
+    mkdirSync(plain);
+    const { roots } = projectRoots([join(scratch, 'area')]);
+    expect(await roots.resolve(tree)).toEqual({ kind: 'root', root: main });
+    expect(await roots.resolve(main)).toEqual({ kind: 'none', real: main });
+    expect(await roots.resolve(plain)).toEqual({ kind: 'none', real: plain });
+  });
+
+  it('another spelling of a directory resolves to the same real path', async () => {
+    const main = repo(join(scratch, 'area', 'main'));
+    const link = join(scratch, 'area', 'link');
+    symlinkSync(main, link);
+    const { roots } = projectRoots([join(scratch, 'area')]);
+    expect(await roots.resolve(`${main}/`)).toEqual({ kind: 'none', real: main });
+    expect(await roots.resolve(link)).toEqual({ kind: 'none', real: main });
+  });
+
+  it('a main checkout outside the work area is refused, not a project of its own', async () => {
+    const main = repo(join(scratch, 'outside', 'main'));
+    const tree = join(scratch, 'area', 'wt');
+    git(main, 'worktree', 'add', '-q', '-b', 'wt', tree);
+    const { roots } = projectRoots([join(scratch, 'area')]);
+    expect(await roots.resolve(tree)).toEqual({ kind: 'refused' });
+    expect(await roots.read(tree)).toBeUndefined();
+  });
+});
+
 describe('remembered answers', () => {
   it('a found main checkout is remembered by the real path of the directory and read once', async () => {
     const main = repo(join(scratch, 'area', 'main'));
@@ -329,6 +361,8 @@ describe('a worktree in a guarded folder', () => {
     expect(await roots.read(tree)).toBeUndefined();
     expect(roots.peek(tree)).toBeUndefined();
     expect(await roots.read(tree)).toBeUndefined();
+    expect(await roots.resolve(tree)).toEqual({ kind: 'refused' });
+    expect(await roots.resolve(main)).toEqual({ kind: 'refused' });
     expect(client.calls).toEqual([]);
     expect(changed).toEqual([]);
 

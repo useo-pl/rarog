@@ -138,7 +138,7 @@ final class ComposerActionBar: UIStackView {
   }
 }
 
-/// The field's action button: Send (white, an arrow in the background colour) or Stop (■ in the error colour).
+/// The field's action button: Send (amber, an arrow in the state-fill ink) or Stop (■ in the error colour).
 /// Stop nie zabiera fokusu z pola: tapnięcie nie zmienia pierwszego respondera, więc
 /// klawiatura nie zjeżdża, a prompt może wrócić do pola, w którym stoi kursor. Bez spinnera — przycisk wraca
 /// do „Wyślij" dokładnie w oknie przerywania; status niesie wiersz aktywności.
@@ -149,11 +149,9 @@ final class SendButton: TouchTargetButton {
   /// The visible side; the touch target grows to 44 pt.
   static let side: CGFloat = ControlMetrics.Icon.field
 
-  /// The white Send under the pointer: the background ink mixed into the text fill (`HoverTokens.inkFillMix`), like the
-  /// text-filled main action of the cards.
-  static let hoverFill = Palette.dynamic(
-    dark: PaletteTokens.over(PaletteTokens.background.dark, alpha: HoverTokens.inkFillMix, on: PaletteTokens.text.dark),
-    light: PaletteTokens.over(PaletteTokens.background.light, alpha: HoverTokens.inkFillMix, on: PaletteTokens.text.light))
+  /// The amber Send under the pointer: the text ink mixed into the accent fill (`Palette.filledHover`), like Stop and the
+  /// other state-filled buttons.
+  static let hoverFill = Palette.filledHover(PaletteTokens.wait)
 
   /// Tryb rysowany na ekranie. Tap idzie za TYM trybem, nie za regułą przeliczoną w chwili tapnięcia: co
   /// widać, to się dzieje (okno po wysyłce mogło już minąć, zanim ekran przeliczył przycisk).
@@ -258,9 +256,9 @@ final class SendButton: TouchTargetButton {
       config = .filled()
       config.image = UIImage(systemName: "arrow.up")
       config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)
-      // White: the text ink as the fill, the icon in the background colour.
-      config.baseForegroundColor = Palette.background
-      config.baseBackgroundColor = lit ? Self.hoverFill : Palette.text
+      // The default action's amber (`Palette.accent`, as Send in Inbox), the arrow in the ink for state fills.
+      config.baseForegroundColor = Palette.onState
+      config.baseBackgroundColor = lit ? Self.hoverFill : Palette.accent
       config.background.strokeWidth = 0
     case .send:
       // Obrys jak `RingButton`: cicha ikona na kresce `border`, pod wskaźnikiem ikona w `text` i kreska `hoverStroke`.

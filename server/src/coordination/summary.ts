@@ -19,7 +19,7 @@ import { areaDiskOf, inExcludedOnDisk, inWorkAreaOnDisk } from '../config/work-a
 import { DIRECT_DISK, type WorkAreaDisk } from '../folder-gate/disk.ts';
 import type { GitArgsRunner } from '../git-status.ts';
 import { hasBackgroundWork } from '../herdr/background/index.ts';
-import { ProjectRoots } from '../project-root.ts';
+import { type ProjectResolution, ProjectRoots } from '../project-root.ts';
 import { type ClosedCardsPort, forgetClosedThreadCards, goneCardProjects } from './closed-cards.ts';
 import { MergeEvents } from './merge-events.ts';
 import type { CoordinatorRegistry } from './registry.ts';
@@ -168,6 +168,14 @@ export class SessionCoordination {
    */
   onProjectRead(listener: (main: string, threads: readonly ThreadFile[]) => void): void {
     this.#projectRead = listener;
+  }
+
+  /**
+   * The project of a session directory in three states, from the same reads as `projectRoot` (`ProjectRoots.resolve`):
+   * the open projects key their entries by it.
+   */
+  resolveProject(cwd: string): Promise<ProjectResolution> {
+    return this.#roots.resolve(cwd);
   }
 
   /** Reads the thread files of a project, as a summary that names it would; outside the work area it reads nothing. */

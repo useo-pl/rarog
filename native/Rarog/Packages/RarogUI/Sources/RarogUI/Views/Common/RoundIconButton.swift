@@ -81,7 +81,9 @@ struct RoundIconFace<Label: View>: View {
       .headerGlyph()
       .foregroundStyle(Color(uiColor: look.ink))
       .frame(width: size.diameter, height: size.diameter)
-      .background(Circle().fill(Color(uiColor: look.fill)))
+      // A colour clipped to a circle, not a filled shape: the list column's bar on iPad draws a filled shape in one
+      // flat tone whatever its colour (iOS 27), and the circles there came out black.
+      .background(Color(uiColor: look.fill).clipShape(Circle()))
       .overlay { if look.selected { Circle().selectionRimStroke() } }
       .frame(minWidth: ControlMetrics.target, minHeight: ControlMetrics.target)
       .contentShape(Rectangle())

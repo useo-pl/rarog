@@ -7,8 +7,16 @@ import RarogContract
 /// Lista sesji odczytana z pamięci podręcznej przy zimnym starcie — obraz NIEŚWIEŻY.
 public struct CachedList: Sendable, Equatable {
   public let sessions: [SessionSummary]
+  /// The open projects saved with the list; `nil` = a server that does not say, or a file from before the field.
+  public let openProjects: [OpenProject]?
   /// Chwila zapisu, czyli ostatni moment, w którym ta lista była świeża.
   public let savedAt: Date
+
+  public init(sessions: [SessionSummary], openProjects: [OpenProject]? = nil, savedAt: Date) {
+    self.sessions = sessions
+    self.openProjects = openProjects
+    self.savedAt = savedAt
+  }
 }
 
 /// Dysk pamięci podręcznej: JEDEN plik `sessions.json` w katalogu podanym przez apkę.
@@ -31,8 +39,10 @@ public actor SnapshotCache {
 
   /// Zapisuje listę (już przyciętą do sufitu i oczyszczoną z treści). `false` = nic nie trafiło na dysk.
   @discardableResult
-  public func save(_ sessions: [SessionSummary], at savedAt: Date) -> Bool {
-    guard let data = SnapshotCacheFile.encode(sessions, savedAt: savedAt) else { return false }
+  public func save(_ sessions: [SessionSummary], openProjects: [OpenProject]? = nil, at savedAt: Date) -> Bool {
+    guard let data = SnapshotCacheFile.encode(sessions, openProjects: openProjects, savedAt: savedAt) else {
+      return false
+    }
     do {
       try prepareDirectory()
       try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

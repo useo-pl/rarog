@@ -8,8 +8,8 @@ import SwiftUI
 /// An agent row: the status dot (`StatusDot`), the title with the scheduled-task clock after it, the second line in
 /// the state's colour (the state word and the clock, or what a decision waits for; `SessionRowModel.detailLine`,
 /// `lineInk`), the quiet stage line with its green dot, and the workflow bar under a working row. A coordinator's
-/// row carries its role glyph after the name, the number of its threads or, while they are folded, their state dots
-/// at the end of the second line; it stands taller. A thread's row is its name and its state word
+/// row has the hub in the dot's place (`StatusDot(hub:)`), the number of its threads or, while they are folded, their
+/// state dots at the end of the second line; it stands taller. A thread's row is its name and its state word
 /// (`SessionRowModel.coordination`).
 struct SessionRow: View {
   let row: SessionRowModel
@@ -32,7 +32,7 @@ struct SessionRow: View {
     TimelineView(.periodic(from: .now, by: 1)) { timeline in
       let now = row.clockNow(timeline.date, frozenAt: frozenAt)
       HStack(alignment: .firstTextBaseline, spacing: Self.dotGap) {
-        StatusDot(tone: row.dotTone, pulses: row.dotPulses, live: !row.frozen)
+        StatusDot(tone: row.dotTone, pulses: row.dotPulses, live: !row.frozen, hub: row.coordinator != nil)
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
           // A thread's branch connector hangs on the dot's centre (`ProjectTreeRows`).
           .anchorPreference(key: TreeDotAnchor.self, value: .center) { $0 }
@@ -83,9 +83,8 @@ struct SessionRow: View {
           }
         }
       }
-      .padding(
-        .vertical,
-        SessionListMetrics.agentRowPadding + (row.coordinator == nil ? 0 : CoordinatorRowMetrics.coordinatorExtraPadding))
+      // A coordinator's row has the same padding as any agent row; it stands taller only by its lines.
+      .padding(.vertical, row.isThread ? SessionListMetrics.threadRowPadding : SessionListMetrics.agentRowPadding)
       // Pasek w dolnym marginesie wiersza: pojawienie się nie zmienia wysokości karty. Zsunięty o 3 pt
       // w dolne wcięcie wiersza (5,5 pt): bez tego leżał w 2 pt paddingu i dotykał tekstu
       // nad sobą; od linii dzieli go 3 pt, jak `margin-top` w PWA. It starts under the text, past the dot and its gap.
@@ -95,7 +94,7 @@ struct SessionRow: View {
         }
       }
       // Nieświeże wygrywa z wyciszeniem: pełny atrament pod przygaszeniem.
-      .opacity(row.frozen ? 0.55 : 1)
+      .opacity(row.frozen ? Self.frozenOpacity : 1)
       // Bez gasnącej plamy przy zmianie rangi: na iPhonie czyta się jak zaznaczenie, które samo znika.
       // Zmianę rangi niosą kropka i miejsce na liście.
       .accessibilityElement(children: .ignore)
@@ -112,6 +111,8 @@ struct SessionRow: View {
 extension SessionRow {
   /// Air between the status dot and the row's text.
   static let dotGap: CGFloat = 10
+  /// The dim of a row without contact with its source; an open thread's line in the inspector takes it too.
+  static let frozenOpacity: CGFloat = 0.55
 
   static func color(_ ink: SessionRowModel.LineInk) -> Color {
     switch ink {
@@ -134,13 +135,8 @@ extension SessionRow {
   /// projekt niesie nagłówek, wiersz to sama nazwa sesji — średnia waga, a wyciszony zwykła.
   fileprivate func title(secondary: Color, quiet: Bool) -> Text {
     guard row.showsProject else {
-      let name = Text(row.treeTitle).fontWeight(quiet ? .regular : .medium)
-      guard row.coordinator != nil else { return name }
-      // The coordinator's quiet role glyph after its name, so a coordinator without threads still reads apart from an
-      // ordinary session; inside the text, so it wraps with the name.
-      let glyph = Text(Image(systemName: "point.3.connected.trianglepath.dotted"))
-        .foregroundStyle(Color(uiColor: quiet ? Palette.idleInk : Palette.muted2))
-      return Text("\(name) \(glyph)")
+      // A coordinator reads apart from an ordinary session by the hub in its dot's place, so its title is the name.
+      return Text(row.treeTitle).fontWeight(quiet ? .regular : .medium)
     }
     return Text("\(Text(row.project).fontWeight(.semibold))\(Text(row.titleTail).foregroundStyle(secondary))")
   }

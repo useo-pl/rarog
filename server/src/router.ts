@@ -46,8 +46,8 @@ import {
 import type {
   ApnsStatusResponse, ClosedThreadsResponse, CompanionAsk, CompanionSessions, CompanionSpeechToken, CompanionToken,
   CompanionTurns, DeviceList, DeviceMe, DeviceRevokedBody, ErrorBody, InboxActionResponse, InboxCardResponse, InboxList,
-  MessageAccepted, OkAck, PairResponse, PairingIssued, PlanUsageResponse, QueueTakeBackResponse, RestartResponse,
-  ResumeResponse, ServerIroh, ServerSystem, TermListResponse, VersionResponse,
+  MessageAccepted, OkAck, PairResponse, PairingIssued, PlanUsageResponse, ProjectCloseResponse, QueueTakeBackResponse,
+  RestartResponse, ResumeResponse, ServerIroh, ServerSystem, TermListResponse, VersionResponse,
 } from '@rarog/shared/rest';
 import {
   type AuthRefusal, type DeviceRecord, type DeviceStore, type LoginLimiter, type Pairing, type Principal,
@@ -79,6 +79,7 @@ import { COMPANION_SPEECH_KEY, type SpeechKeyMinter, type VoiceMinter, createVoi
 import { type CompanionTokenMinter, createCompanionTokenMinter } from './companion/openai-token.ts';
 import { type FileIndexer, SessionFileIndex } from './files/file-index.ts';
 import { ClosedThreads } from './coordination/closed-threads.ts';
+import type { ProjectCloser } from './projects/close.ts';
 import { FileDownloads } from './files/send-file.ts';
 import type { RouteContext, RouteGroup, RouteRequest } from './routes/context.ts';
 import { handleDemoPairing, routeDevices } from './routes/devices.ts';
@@ -197,6 +198,11 @@ export interface RouterDeps {
   /** Reader of a project's closed threads (`coordination/closed-threads.ts`). Default: a reader of the router's own. */
   readonly closedThreads?: ClosedThreads;
   /**
+   * Close Project (`projects/close.ts`) behind `POST /api/projects/close`. Missing (tests, a server without open
+   * projects) = the route does not exist and the path answers 404 like any unknown one.
+   */
+  readonly projectCloser?: ProjectCloser;
+  /**
    * Rejestr obecności klientów albo `undefined`, gdy Rarog nie pushuje (nie ma kanału APNs).
    *
    * Brak pola nie wyłącza endpointu, tylko czyni go no-opem: apka wysyła beacon zawsze,
@@ -299,6 +305,7 @@ type ResponseBody =
   | OkAck
   | InboxList
   | ClosedThreadsResponse
+  | ProjectCloseResponse
   | InboxCardResponse
   | InboxActionResponse
   | MessageAccepted

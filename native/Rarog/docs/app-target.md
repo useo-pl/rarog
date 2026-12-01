@@ -32,6 +32,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `pushTapped` → `openSettingsScreen(_:)` (the "Pairing" page for `device-paired`, "Server" for
   `version-changed`; `RarogRootView` follows it with `openSettings(page:)`) or the session list (`weekly-limit`, the
   `rarog://list` path: `readyLink` → `navigation.openList()`).
+  On a tap (`didReceive`) the delegate also passes the notification's delivery time
+  (`response.notification.date`), so the core records the tap with its kind and time (`PushState.lastTap`);
+  `willPresent` passes none.
   `PushRouting.inspect` reads the kind and target with the push key reader `AppEnvironment.keychain()`
   (`nonisolated`, because the delegate calls it off the main actor), so the test push toast and the foreground
   banners of these kinds work with a v3 banner also when the notification service extension
@@ -261,7 +264,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   with `rarog.ai`), `RAROG_UI_TEST_RESET=1` (removes the device key and the app's iroh key, so the next start has a
   new EndpointId, from the Keychain, which survives a relaunch and a reinstall, the recorded revocation, the
   preferences space marker, the data spaces with the pointer and the trash, the server-dependent preferences, and
-  `rarog.collapsedProjects`, `rarog.inspectorOpen`, `rarog.inspectorChangesCollapsed`, `rarog.inspectorWidth`,
+  `rarog.collapsedProjects`, `rarog.inspectorOpen`, `rarog.inspectorChangesCollapsed`,
+  `rarog.inspectorClosedThreadsExpanded`, `rarog.inspectorWidth`,
   `rarog.listCollapsed` and the dictation choice `rarog.dictation.choice` from the
   previous run; the rest of `UserDefaults` stays), `RAROG_UI_TEST_THEME=light|dark` (an explicit theme for
   screenshots), `RAROG_UI_TEST_VOICE=1|denied` (the microphone, the Soniox stream and system speech recognition from

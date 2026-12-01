@@ -111,6 +111,8 @@ final class RealtimeConversation {
   var retryKind: ResponseKind?
   /// The host heard of the current stay at the thread boundary (`RealtimeConversation+AppOrder.swift`).
   var boundaryNoted = false
+  /// The report order whose response is held for its name check (`RealtimeConversation+ReportCheck.swift`).
+  var report: ReportOrder?
   /// Numer „kolejki” wyników narzędzi: przerwanie mową go podnosi, więc wyniki sprzed niego przepadają.
   var turnToken = 0
 
@@ -240,6 +242,7 @@ final class RealtimeConversation {
     retryResponse = false
     retryKind = nil
     boundaryNoted = false
+    report = nil
     turnToken = 0
     functionNames = [:]
     callsByResponse = [:]
@@ -310,9 +313,9 @@ final class RealtimeConversation {
   /// `session.update` with the host's instructions in the current budget and its tools: a text session, Soniox
   /// speaks the answers.
   private func configure() {
-    let instructions = content.instructions(budget)
+    let instructions = content.instructions(budget), tools = content.tools.map(\.schema)
     configuring = true
-    send(RealtimeClientEvent.sessionUpdate(instructions: instructions, tools: content.tools.map(\.schema)))
+    send(RealtimeClientEvent.sessionUpdate(instructions: instructions, tools: tools, historyLimit: content.historyLimit))
   }
 
   func send(_ event: String) {
@@ -372,17 +375,25 @@ final class RealtimeConversation {
       committed(itemId, start: start)
     case let .responseCreated(id):
       responseCreated(id)
+      reportResponseCreated(id)
     case let .textDelta(responseId, itemId, text):
+      // A report's text waits for its name check (`RealtimeConversation+ReportCheck.swift`).
+      guard !holdReportText(text, response: responseId, item: itemId) else { return }
       speak(text, response: responseId, item: itemId)
-    case let .textDone(_, itemId):
+    case let .textDone(responseId, itemId):
+      guard !holdReportTextDone(response: responseId, item: itemId) else { return }
       speechTextDone(item: itemId)
     case let .assistantItemAdded(itemId, previousId):
       speechItemAdded(itemId, previous: previousId)
+      reportItemAdded(itemId)
     case let .itemAdded(id, kind, callId):
       itemConfirmed(id: id, kind: kind, callId: callId)
     case let .functionCallAdded(itemId, callId, name):
       functionNames[callId] = name
-      if let itemId { itemConfirmed(id: itemId, kind: .functionCall, callId: callId) }
+      if let itemId {
+        itemConfirmed(id: itemId, kind: .functionCall, callId: callId)
+        reportItemAdded(itemId)
+      }
     case let .functionCall(responseId, callId, name, arguments):
       // A response the app ordered runs no tool (`RealtimeConversation+AppOrder.swift`).
       if created[responseId]?.kind == .app {
@@ -392,7 +403,9 @@ final class RealtimeConversation {
       call(response: responseId, callId: callId, name: name.isEmpty ? functionNames[callId] ?? "" : name, arguments: arguments)
     case let .responseDone(id, status, error, usage):
       if let line = self.usage.done(id: id, status: status, usage: usage) { handlers.diagnostic(line) }
+      let step = reportResponseDone(id, status: status)
       responseDone(id: id, status: status, error: error)
+      reportAfterDone(step)
     case .other:
       return
     }

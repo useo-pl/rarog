@@ -20,6 +20,8 @@ public enum WindowLayout {
   public static let widthRange: ClosedRange<CGFloat> = 720...1400
   /// Margines ramy wokół terminala w oknie Cmd+F/Cmd+G (boki i dół).
   public static let contentInset: CGFloat = 8
+  /// The gap between the Cmd+F/Cmd+G window's bar and the terminal grid; the edge-coloured band fills it.
+  public static let terminalTopInset: CGFloat = 16
   /// Odstęp treści okna od jego bocznej krawędzi (tekst diffa, stopka historii, siatka terminala).
   public static let sideInset: CGFloat = 16
   /// Najmniejszy odstęp treści od dolnej krawędzi okna.

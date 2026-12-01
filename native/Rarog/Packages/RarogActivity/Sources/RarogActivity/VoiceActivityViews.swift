@@ -10,9 +10,12 @@ import SwiftUI
 // phase word and the muted subject ("All sessions", "atlas · demo"); and the buttons of the phase
 // (``VoiceActivityPresentation/controls``): a conversation's End capsule in the error tone, a recording dictation's
 // two round icon buttons, Stop (a square, error tone) and Send (an up arrow, the dictation's blue), and none while a
-// dictation is being sent or after its send failed. Each button carries the id of its activity, which the widget
-// extension passes in. The timer counts up from the state's start and stops for good at its stop
-// (``VoiceActivityAttributes/ContentState/stoppedAt``): a failure tile does not keep counting. The colours are dark
+// dictation is being sent or after its send failed. The asleep conversation's ended tile has Resume, a `Link` with
+// the resume address in the send tone, and no timer: "Voice agent", "Conversation asleep", the subject. Each intent
+// button carries the id of its activity, which the widget extension passes in. A conversation's timer counts down to
+// its end (``VoiceActivityAttributes/ContentState/endsAt``) and stays at zero; a dictation's counts up from the state's start and stops for good at its stop
+// (``VoiceActivityAttributes/ContentState/stoppedAt``): a failure tile does not keep counting. A conversation's tile
+// still shown past its end (stale) is dimmed and has no End. The colours are dark
 // values (the activity is pinned to the dark theme like the board), so nothing here depends on the theme. The text
 // part is one VoiceOver element with the kind, the phase and the subject in words and the timer as its value; each
 // button stays its own element.
@@ -49,19 +52,30 @@ struct VoiceActivityGlyph: View {
   }
 }
 
-/// The system timer counting up from the recording's start, or up to its stop, where it stays.
+/// The system timer of ``VoiceActivityPresentation/timer``: up from the recording's start, or up to its stop, where it
+/// stays; or down to a conversation's end, where it stays at zero; nothing without a timer.
 struct VoiceActivityTimer: View {
-  let state: VoiceActivityPresentation.State
+  let timer: VoiceActivityPresentation.Timer?
 
   var body: some View {
-    Self.text(state).monospacedDigit()
+    if let timer { Self.text(timer).monospacedDigit() }
+  }
+
+  /// The timer as VoiceOver's value of the text part; empty without a timer.
+  static func value(_ timer: VoiceActivityPresentation.Timer?) -> Text {
+    timer.map(text) ?? Text(verbatim: "")
   }
 
   /// A `pauseTime` still ahead lets the timer run until then (SwiftUI, `Text(timerInterval:pauseTime:)`); one
-  /// passed shows the value it stopped at.
-  static func text(_ state: VoiceActivityPresentation.State) -> Text {
-    guard let stop = state.stoppedAt, stop > state.startedAt else { return Text(state.startedAt, style: .timer) }
-    return Text(timerInterval: state.startedAt...stop, pauseTime: stop, countsDown: false)
+  /// passed shows the value it stopped at. A countdown over `from...to` ends at zero by itself.
+  static func text(_ timer: VoiceActivityPresentation.Timer) -> Text {
+    switch timer {
+    case let .down(from, to):
+      return Text(timerInterval: from...to, countsDown: true)
+    case let .up(from, stop):
+      guard let stop, stop > from else { return Text(from, style: .timer) }
+      return Text(timerInterval: from...stop, pauseTime: stop, countsDown: false)
+    }
   }
 }
 
@@ -83,9 +97,33 @@ struct VoiceActivityControls: View {
           intent: SendDictationActivityIntent(activityID: activityID), symbol: "arrow.up",
           tone: VoiceActivityPresentation.sendColor, label: presentation.sendWord)
       }
+    case .resume:
+      if let link = presentation.resumeLink { VoiceActivityResumeButton(link: link, word: presentation.resumeWord) }
     case .none:
       EmptyView()
     }
+  }
+}
+
+/// Resume on the asleep conversation's tile: a `Link` that opens the app with the resume address, also on an ended
+/// tile and with the app's process stopped. The address reaches the app only once the app really opens.
+struct VoiceActivityResumeButton: View {
+  let link: URL
+  let word: String
+
+  var body: some View {
+    Link(destination: link) {
+      Text(word)
+        .font(.subheadline.weight(.semibold))
+        .lineLimit(1)
+        .foregroundStyle(VoiceActivityPresentation.endTextColor)
+        .padding(.horizontal, 16)
+        .frame(minWidth: 64, minHeight: 44)
+        .background(Capsule().fill(VoiceActivityPresentation.sendColor.opacity(0.28)))
+        .overlay(Capsule().strokeBorder(VoiceActivityPresentation.sendColor.opacity(0.55), lineWidth: 1))
+        .contentShape(Capsule())
+    }
+    .accessibilityLabel(word)
   }
 }
 
@@ -150,7 +188,7 @@ public struct VoiceActivityLockScreenView: View {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 0) {
           Text(presentation.lead)
-          VoiceActivityTimer(state: presentation.state)
+          VoiceActivityTimer(timer: presentation.timer)
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -167,11 +205,12 @@ public struct VoiceActivityLockScreenView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(presentation.spoken)
-      .accessibilityValue(VoiceActivityTimer.text(presentation.state))
+      .accessibilityValue(VoiceActivityTimer.value(presentation.timer))
       VoiceActivityControls(presentation: presentation, activityID: activityID)
     }
     .padding(.horizontal, 14)
     .padding(.vertical, 12)
+    .opacity(presentation.dimmed ? 0.7 : 1)
     .dynamicTypeSize(...VoiceActivityPresentation.maxTypeSize)
   }
 }
@@ -202,7 +241,7 @@ public struct VoiceActivityCompactTrailing: View {
   }
 
   public var body: some View {
-    VoiceActivityTimer(state: presentation.state)
+    VoiceActivityTimer(timer: presentation.timer)
       .font(.system(.body, design: .rounded, weight: .semibold))
       .foregroundStyle(presentation.color)
       .multilineTextAlignment(.trailing)
@@ -259,7 +298,7 @@ public struct VoiceActivityExpandedTrailing: View {
   }
 
   public var body: some View {
-    VoiceActivityTimer(state: presentation.state)
+    VoiceActivityTimer(timer: presentation.timer)
       .font(.title3.weight(.semibold))
       .foregroundStyle(presentation.color)
       .multilineTextAlignment(.trailing)

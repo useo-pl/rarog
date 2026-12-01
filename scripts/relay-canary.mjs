@@ -30,8 +30,9 @@
 //               work; slower than 18 s = no burst or a tighter limit; a direct path next to the relay = failure.
 //               The first 16 MB slower than 4.5 MB/s = invalid measurement: a client with a steady pace up to
 //               60 MB / 14 s ≈ 4.29 MB/s would fit the 14–18 s window even without any limit, so only a faster
-//               client tells the relay's limit from its own network
-// Exit code 0: every step passed or was skipped; 1: a failure; 2: a bad argument or no iroh module.
+//               client tells the relay's limit from its own network. An invalid measurement is a warning
+//               ("warn rate"), not a failure: the relay was not measured, and a slow machine says nothing about it
+// Exit code 0: every step passed, was skipped or warned; 1: a failure; 2: a bad argument or no iroh module.
 
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -80,15 +81,23 @@ export function parseKeys(raw) {
   return { keys: keys.map((one) => Array.from(Buffer.from(one, 'hex'))) };
 }
 
-/** Verdict of the `rate` step from the receiver's times (ms from the first byte): `null` = passed, else the reason. */
+/**
+ * Verdict of the `rate` step from the receiver's times (ms from the first byte): `null` = passed, `{ fail }` = the
+ * relay or the transfer is wrong, `{ invalid }` = the client was too slow to tell the relay's limit from its own
+ * network, so the relay was not measured.
+ */
 export function judgeTransfer({ burstMs, totalMs, bytes }) {
-  if (bytes !== BYTES) return `received ${String(bytes)} of ${String(BYTES)} B`;
-  if (totalMs < TOTAL_MIN_MS) return `faster than ${String(TOTAL_MIN_MS)} ms: the rx limit does not work`;
+  if (bytes !== BYTES) return { fail: `received ${String(bytes)} of ${String(BYTES)} B` };
+  if (totalMs < TOTAL_MIN_MS) return { fail: `faster than ${String(TOTAL_MIN_MS)} ms: the rx limit does not work` };
   const clientMbs = BURST / burstMs / 1000;
   if (clientMbs < CLIENT_MIN_MBS) {
-    return `first 16 MB slower than ${String(CLIENT_MIN_MBS)} MB/s: client or network too slow, measurement invalid`;
+    return {
+      invalid: `first 16 MB slower than ${String(CLIENT_MIN_MBS)} MB/s: client or network too slow, measurement invalid`,
+    };
   }
-  if (totalMs > TOTAL_MAX_MS) return `slower than ${String(TOTAL_MAX_MS)} ms: no 16 MB burst or an rx limit tighter than 3 MB/s`;
+  if (totalMs > TOTAL_MAX_MS) {
+    return { fail: `slower than ${String(TOTAL_MAX_MS)} ms: no 16 MB burst or an rx limit tighter than 3 MB/s` };
+  }
   return null;
 }
 
@@ -285,9 +294,11 @@ async function stepTempo(iroh, keys, relayOnly) {
     if (res === null) return { ok: false, text: `transfer did not finish in ${String(XFER_DEADLINE_MS / 1000)} s` };
     const direct = conn.paths().filter((p) => !p.isRelay);
     if (direct.length > 0) return { ok: false, text: 'direct path next to the relay: measurement invalid' };
-    const fail = judgeTransfer(res);
+    const verdict = judgeTransfer(res);
     const text = describeTransfer(res);
-    return fail === null ? { ok: true, text } : { ok: false, text: `${fail} (${text})` };
+    if (verdict === null) return { ok: true, text };
+    if (verdict.invalid) return { warn: `${verdict.invalid} (${text})` };
+    return { ok: false, text: `${verdict.fail} (${text})` };
   } finally {
     await Promise.allSettled([sender.close(), receiver.close()]);
   }
@@ -312,6 +323,7 @@ async function main(args) {
   const iroh = loadIroh();
   console.log(`relay-canary: ${RELAY} (mode ${MODE})`);
   let failed = 0;
+  let warned = 0;
   const steps = [
     ['unknown', stepObcy], ['renew', (_iroh, keys) => renewEntries(keys)], ['registered', stepWpis],
     ['rate', stepTempo],
@@ -324,10 +336,13 @@ async function main(args) {
       res = { ok: false, text: `exception: ${String(err?.message ?? err).slice(0, 200)}` };
     }
     if (res.skip) console.log(`skipped ${name}: ${res.skip}`);
+    else if (res.warn) console.log(`warn ${name}: ${res.warn}`);
     else console.log(`${res.ok ? 'ok' : 'FAIL'} ${name}: ${res.text}`);
     if (res.ok === false) failed += 1;
+    if (res.warn) warned += 1;
   }
-  console.log(failed === 0 ? 'relay-canary: green' : `relay-canary: failures ${String(failed)}`);
+  const warnings = warned === 0 ? '' : ` (warnings ${String(warned)})`;
+  console.log(failed === 0 ? `relay-canary: green${warnings}` : `relay-canary: failures ${String(failed)}${warnings}`);
   process.exit(failed === 0 ? 0 : 1);
 }
 

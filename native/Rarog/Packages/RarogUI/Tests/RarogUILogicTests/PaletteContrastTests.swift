@@ -743,6 +743,14 @@ struct PaletteContrastTests {
     #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ratio)")
   }
 
+  /// The time left inside the lit circle of the voice conversation across sessions: small digits in the bars'
+  /// colour (`background`) on the circle filled with the error tone (`VoiceAgentSessionsCircleFace.countdown`).
+  @Test("time left in the lit circle: `background` digits on the `err` fill ≥ 4.5:1 in both themes")
+  func timeLeftDigitsOnErr() {
+    let ratio = contrast(PaletteTokens.background, on: PaletteTokens.err)
+    #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ratio)")
+  }
+
   @Test("live dialog card: region text and cursor line on the command block, Enter on amber, the note on its red plate ≥ 4.5:1")
   func liveDialogCardAA() {
     for ink in [PaletteTokens.text2, PaletteTokens.wait] {

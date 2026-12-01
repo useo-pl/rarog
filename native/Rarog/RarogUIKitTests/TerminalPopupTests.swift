@@ -113,8 +113,9 @@ final class TerminalPopupTests: XCTestCase {
     XCTAssertEqual(h.navigation.view.tintColor, Palette.text, "achromatyczny odcień paska")
   }
 
-  /// Linia stanu leży POD paskiem okna, nie pod jego przyciskami, i nakłada się na górę siatki. Zdanie czytelne, a przycisk akcji (w oknie „Spróbuj od nowa": koniec programu zamyka okno, więc
-  /// „Uruchom ponownie" się tu nie pojawia) trafialny — także przy największym rozmiarze tekstu.
+  /// The status line lies BELOW the window's bar (past the window's gap), not under its buttons, and overlaps the
+  /// grid's top. Its sentence is readable and its action button (Try Again in the window: the program's end closes
+  /// the window, so Restart does not appear here) can be hit, also at the largest text size.
   func testStatusLineStandsUnderBar() async throws {
     for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
       let h = try harness()
@@ -128,7 +129,9 @@ final class TerminalPopupTests: XCTestCase {
       let bar = h.navigation.navigationBar.convert(h.navigation.navigationBar.bounds, to: h.window)
       let status = screen.statusBar.convert(screen.statusBar.bounds, to: h.window)
       let surface = screen.surface.view.convert(screen.surface.view.bounds, to: h.window)
-      XCTAssertEqual(status.minY, bar.maxY, accuracy: 0.5, "\(size): linia stanu tuż pod paskiem")
+      XCTAssertEqual(
+        status.minY, bar.maxY + WindowLayout.terminalTopInset, accuracy: 0.5,
+        "\(size): the status line stands at the grid's top, the window's gap below the bar")
       XCTAssertEqual(surface.minY, status.minY, accuracy: 0.5, "\(size): na górze siatki, nie nad nią")
       let button = screen.statusButton.convert(screen.statusButton.bounds, to: h.window)
       XCTAssertTrue(status.insetBy(dx: -0.5, dy: -0.5).contains(button), "\(size): przycisk w linii stanu: \(button)")

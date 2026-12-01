@@ -32,6 +32,9 @@ struct InspectorPanel: View {
   /// Merged and closed PRs unfolded. Folded by default; the panel is rebuilt for each session (`DetailView`, `.id`),
   /// so another session, or the panel closing, folds them again.
   @State private var settledOpen = false
+  /// Closed threads of THREADS whose items stand unfolded (`ThreadGroup.expansionKey`); rebuilt with the panel like
+  /// `settledOpen`.
+  @State private var threadItemsOpen: Set<String> = []
   /// Ile klawiatura ekranowa zasłania panel od dołu (panel stoi pod `.ignoresSafeArea(.keyboard)` razem z ekranem
   /// sesji, więc odmierza ją sam).
   @State private var keyboard: CGFloat = 0
@@ -61,7 +64,7 @@ struct InspectorPanel: View {
     let pullRequests = PullRequestRows.rows(session?.pullRequests ?? [])
     let threads = InspectorThreads.groups(
       coordinator: session, open: state.openThreads(ofCoordinator: sessionId),
-      closed: store.closedThreads.threads(sessionId))
+      closed: store.closedThreads.threads(sessionId), listStale: state.listStale)
     placed(ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         // Nagłówek i wiersze tylko czytają zamrożenie panelu; wiersze tykają pod własnym zegarem od tej samej chwili.
@@ -99,7 +102,13 @@ struct InspectorPanel: View {
             toggleSettled: { settledOpen.toggle() })
         }
         if !threads.isEmpty {
-          InspectorThreadsSection(groups: threads)
+          InspectorThreadsSection(
+            groups: threads, closedExpanded: inspector.closedThreadsExpanded,
+            toggleClosed: { inspector.setClosedThreadsExpanded(!inspector.closedThreadsExpanded) },
+            itemsOpen: threadItemsOpen,
+            toggleItems: { id in
+              if threadItemsOpen.remove(id) == nil { threadItemsOpen.insert(id) }
+            })
         }
         InspectorFilesContainer(
           store: store, sessionId: sessionId, git: fresh, changes: changes, placement: placement,

@@ -570,6 +570,13 @@ export class Session {
    * field: not in `summary()` nor in the registry, so a server restart forgets it.
    */
   readonly pluginDir: string | null | undefined;
+  /**
+   * Name of the Claude Code worktree a session restart kept for this card (`sessions/restart-worktree.ts`), until a new
+   * process of the card is up: the card's resume (`resume()` after a failed restart or a failed start) brings the
+   * conversation back with `--worktree <name>`, never with a plain `--resume` from the card's directory. A server
+   * field: not in `summary()` nor in the registry.
+   */
+  worktree: string | undefined = undefined;
   /** Żywy driver albo `null` (sesja zamknięta, wznawialna, albo odtworzona z rejestru). */
   driver: SessionDriver | null = null;
   /**

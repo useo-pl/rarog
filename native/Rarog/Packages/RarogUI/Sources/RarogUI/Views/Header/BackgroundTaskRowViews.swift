@@ -77,7 +77,7 @@ struct RowMark<Mark: View>: View {
 /// Gałąź pod wierszem zadania: dzieci (własne komendy subagenta, przebieg workflow) wcięte do osi opisu, z pionową
 /// kreską w osi kolumny znaku. Kreska jest tłem CAŁEJ linii razem z jej odstępem, więc rodzeństwo składa się
 /// w ciągłą gałąź (linie muszą zostać rodzeństwem wiersza — cele kotwicy panelu).
-private struct Branch: ViewModifier {
+struct Branch: ViewModifier {
   @AppScaledMetric(relativeTo: .subheadline) private var column = RowGrid.column
   @Environment(\.sectionPlace) private var place
 

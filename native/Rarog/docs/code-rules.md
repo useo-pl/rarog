@@ -80,7 +80,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     `POST`. If that socket closes before `opened` (a server refusal or the network), the same attempt repeats at
     once through `POST` (a new generation, `fresh` stays, no disconnect counted, once). The `restart()` gesture,
     retries, `next` and lazygit always go through `POST`; a target without a directory connects directly without
-    the flag.
+    the flag. With a server that keeps open projects, a `POST` the automaton makes on its own (a retry, a return,
+    a refused socket) waits while the store's global connection has not brought the `open-projects` list
+    (`TerminalSession.holdsRecreation`); the `POST` of `start()`, `restart()` and `next` never waits.
   - **Rhythm:** retries after 1, 2 and 5 s; `missing` after three disconnects, only without a directory; every `err`
     and `exit` stops the machine (the `restart()` gesture brings it back). The generation number drops late replies,
     closes, timers and gate refusals. Allocating `next` is not idempotent (each one starts a shell): its reply is

@@ -42,27 +42,32 @@ public struct TerminalEdges: Equatable, Sendable {
   public var trailing: [TerminalEdgeColor?]
   /// Tło dolnego wiersza kolumna po kolumnie; `nil` = dół się nie rozszerza i pas pod siatką ma ``background``.
   public var bottom: [TerminalEdgeColor]?
+  /// The top row's background column by column; `nil` = the top does not extend and the band above the grid (the
+  /// window's top gap) has ``background``.
+  public var top: [TerminalEdgeColor]?
   /// Zaznaczenie aktywne: uchwyty SwiftTerm wchodzą w wąski pas WEWNĄTRZ powierzchni (resztka poza pełnymi
   /// komórkami z prawej i u dołu), więc nakładka go wtedy nie maluje.
   public var selecting: Bool
 
   public init(
     background: TerminalEdgeColor, leading: [TerminalEdgeColor?], trailing: [TerminalEdgeColor?],
-    bottom: [TerminalEdgeColor]?, selecting: Bool = false
+    bottom: [TerminalEdgeColor]?, top: [TerminalEdgeColor]? = nil, selecting: Bool = false
   ) {
     self.background = background
     self.leading = leading
     self.trailing = trailing
     self.bottom = bottom
+    self.top = top
     self.selecting = selecting
   }
 }
 
-/// Rozkład pasa: prostokąty i ich kolory. Boki wiersz po wierszu, dół kolumna po kolumnie, narożniki dolne
-/// kolorem komórki narożnej; sąsiednie kawałki w tym samym kolorze sklejone. Krawędzie stoją na pełnych pikselach.
-/// Pas rozszerzony nachodzi na skrajne komórki o jeden piksel (ten sam kolor): arkusz okna stoi na ułamku piksela,
-/// a styk bez zakładki wygładza się do ciemnej kreski. Pas nierozszerzony (w tle terminala)
-/// zaczyna się dopiero za siatką, żeby nie zamalować ostatniego piksela kolorowej komórki.
+/// The band's layout: rectangles and their colours. Sides row by row; the bottom, and the window's top gap above the
+/// grid when the area has one, column by column; corners in the corner cell's colour; adjacent pieces of one colour
+/// merged. Edges stand on whole pixels. An extended band overlaps the outermost cells by one pixel (same colour):
+/// the window's sheet stands on a fraction of a pixel, and a joint without overlap smooths into a dark line. A band
+/// that does not extend (in the terminal's background) starts only past the grid, so it does not paint over the last
+/// pixel of a coloured cell.
 public enum TerminalEdgeBands {
   public struct Band: Equatable, Sendable {
     public var rect: CGRect
@@ -126,6 +131,32 @@ public enum TerminalEdgeBands {
     }
 
     let rowEdges = (0...rows).map { near(grid.minY + CGFloat($0) * cellHeight) }
+    // Above the grid (the window's top gap): the top row column by column, corners in the corner cell's colour.
+    let extendsUp = edges.top != nil
+    let topBottom = extendsUp ? up(grid.minY) + pixel : down(grid.minY)
+    if down(grid.minY) > area.minY {
+      let top = edges.top.map { $0.map(Optional.some) }
+      let left = leftEnd(extendsUp)
+      let right = rightStart(extendsUp)
+      let height = topBottom - area.minY
+      add(
+        CGRect(x: area.minX, y: area.minY, width: left - area.minX, height: height),
+        extended(top, 0) ?? edges.background)
+      if right > left {
+        var start = left
+        for column in 0..<cols {
+          let edge = near(grid.minX + CGFloat(column + 1) * cellWidth)
+          let end = column == cols - 1 ? right : min(max(edge, left), right)
+          add(
+            CGRect(x: start, y: area.minY, width: end - start, height: height),
+            extended(top, column) ?? edges.background)
+          start = end
+        }
+      }
+      add(
+        CGRect(x: right, y: area.minY, width: area.maxX - right, height: height),
+        extended(top, cols - 1) ?? edges.background)
+    }
     for row in 0..<rows {
       let y = rowEdges[row]
       let height = rowEdges[row + 1] - y

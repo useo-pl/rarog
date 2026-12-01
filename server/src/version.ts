@@ -68,10 +68,13 @@ export const RAROG_VERSION: string = readPackageVersion();
  * - `closed-threads` — `GET /api/sessions/:id/closed-threads` answers with the closed threads of the session's project
  *   and their artifacts (`docs/coordinator.md`, "Closed threads"). A capability of the code; the demo answers with
  *   no threads.
+ * - `open-projects` — the server keeps the open projects (`docs/implementation-spec.md`, "Open projects"): every global
+ *   stream gets the `open-projects` frame, and a project stays on that list after its last session. A capability of
+ *   the code; without it the app takes its projects from the sessions alone.
  */
 export const SERVER_CAPABILITIES: readonly string[] = [
   'device-auth', 'pair', 'pair-from-device', 'push-relay', 'push-e2e-v2', 'companion', 'companion-sessions',
-  'companion-loop', 'coordination', 'closed-threads',
+  'companion-loop', 'coordination', 'closed-threads', 'open-projects',
 ];
 
 /**

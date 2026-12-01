@@ -34,7 +34,7 @@ struct GitDetailsPanel: View {
       GitChangesSection(meta: meta, rows: rows, shown: GitChangesModel.shownNote(fresh: fresh, rows: rows.count)) { path in
         openDiff(path)
       }
-      .padding(PopoverLayout.contentInset)
+      .popoverContentPadding(EdgeInsets(all: PopoverLayout.contentInset), sheet: compact, footer: true)
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
     }
     .scrollBounceBehavior(.basedOnSize)
@@ -49,6 +49,7 @@ struct GitDetailsPanel: View {
       .disabled(!available)
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
     }
+    .popoverSafeAreaReader()
     // Dymek jest tak wysoki jak treść (dwa pliki nie zostawiają pustego pasa), do sufitu.
     .popoverLayout(
       contentHeight: contentHeight, footerHeight: footerHeight, ceiling: compact ? nil : PopoverLayout.ceiling)

@@ -179,6 +179,11 @@ public protocol RarogTransporting: Sendable {
   /// stored name.
   func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse
 
+  // MARK: Open projects (`RarogClient+Projects`)
+  /// `POST /api/projects/close {key}` — closes every agent, terminal and terminal window of the open project; 200
+  /// carries what closed and what outlived the close.
+  func closeProject(key: String) async throws(TransportError) -> ProjectCloseResponse
+
   // MARK: Trasa transportu
   /// Numer drogi, którą idą żądania: przełącznik transportu podaje numer bieżącej generacji (rośnie monotonicznie),
   /// więc wołający porównuje go przed żądaniem i po odpowiedzi, żeby wiedzieć, czy obie szły tą samą drogą.

@@ -83,6 +83,16 @@ enum Motion {
     case .stateColor: return Timing(duration: 0.2, delay: 0.14)
     }
   }
+
+  /// Two contents swapping in one place (the card's branch line and its folded dots): the old one fades out in the
+  /// first half of the content fade and the new one fades in after it, so the two never show on top of each other.
+  /// `nil` when the content fade has no animation.
+  static func swap(reduceMotion: Bool) -> (out: Timing, in: Timing)? {
+    guard let fade = timing(for: .contentFade, reduceMotion: reduceMotion) else { return nil }
+    let half = fade.duration / 2
+    return (Timing(duration: half, delay: fade.delay, curve: fade.curve),
+            Timing(duration: half, delay: fade.delay + half, curve: fade.curve))
+  }
 }
 
 #if os(iOS)

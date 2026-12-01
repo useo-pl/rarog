@@ -5,7 +5,7 @@ import XCTest
 
 /// The row under the message field: the circles (paperclip, keyboard, voice agent, mic) are filled with the field's
 /// control colour, with no outline; the pointer lights the icon to `text` and keeps the fill, so hover never reads as a
-/// selection. A filled Send is white (`text`) and Stop red; the pointer changes their fill. The system pointer effect is
+/// selection. A filled Send is amber (`accent`) and Stop red; the pointer changes their fill. The system pointer effect is
 /// off. The simulator gives no pointer: the state is set directly (`RarogHoverTracker.set`). Both themes. Owner: send.
 @MainActor
 final class ComposerRowHoverTests: XCTestCase {
@@ -96,25 +96,25 @@ final class ComposerRowHoverTests: XCTestCase {
     XCTAssertEqual(resolved(send.configuration?.background.strokeColor, .dark), resolved(Palette.border, .dark), "back")
   }
 
-  /// A filled Send is white (`text`) with the icon in the background colour; the pointer mixes the background into
+  /// A filled Send is amber (`accent`) with the icon in the state-fill ink; the pointer mixes the text ink into
   /// it. Stop stays red and lightens with the text ink.
-  func testWhiteSendAndRedStopChangeFillUnderPointer() throws {
+  func testAmberSendAndRedStopChangeFillUnderPointer() throws {
     let send = SendButton(type: .system)
     XCTAssertFalse(send.isPointerInteractionEnabled, "no system pointer effect")
     let hover = try XCTUnwrap(send.hover)
     // Only Send with content is filled; an empty one draws the outline (the test above).
     send.filled = true
     for style in Self.themes {
-      XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor, style), resolved(Palette.text, style), "white Send")
+      XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor, style), resolved(Palette.accent, style), "amber Send")
       XCTAssertEqual(
-        resolved(send.configuration?.baseForegroundColor, style), resolved(Palette.background, style),
-        "icon in the background colour")
+        resolved(send.configuration?.baseForegroundColor, style), resolved(Palette.onState, style),
+        "icon in the state-fill ink")
     }
     hover.set(true)
     for style in Self.themes {
       XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor, style), resolved(SendButton.hoverFill, style))
       XCTAssertNotEqual(
-        resolved(SendButton.hoverFill, style), resolved(Palette.text, style), "\(style.rawValue): the pointer shows")
+        resolved(SendButton.hoverFill, style), resolved(Palette.accent, style), "\(style.rawValue): the pointer shows")
     }
     send.setMode(.stop(enabled: true))
     XCTAssertEqual(

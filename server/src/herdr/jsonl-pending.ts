@@ -780,3 +780,29 @@ export function cwdFrom(lines: readonly string[]): string | null {
   }
   return null;
 }
+
+/** The Claude Code worktree a conversation runs in, as its transcript names it (`worktreeFrom`). */
+export interface TranscriptWorktree {
+  readonly name: string;
+  readonly path: string;
+}
+
+/**
+ * The worktree of the conversation from the LAST `worktree-state` entry of the window: its `worktreeSession` names the
+ * worktree (`worktreeName`, `worktreePath`), and `null` there means the session has left it. Claude Code 2.1.333 writes
+ * that entry when a session enters a worktree, repeats it, and writes it with `null` after "Keep worktree" on exit;
+ * a session can leave its worktree and enter another, so only the last entry counts (observed in transcripts).
+ *
+ * @returns name and path, or `null` when the window has no such entry, the last one is `null`, or a field is missing
+ */
+export function worktreeFrom(lines: readonly string[]): TranscriptWorktree | null {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const entry = asRecord(parseJsonlEntry(lines[i] ?? ''));
+    if (entry === null || entry['type'] !== 'worktree-state') continue;
+    const session = asRecord(entry['worktreeSession']);
+    const name = session === null ? '' : asText(session['worktreeName']);
+    const path = session === null ? '' : asText(session['worktreePath']);
+    return name !== '' && path !== '' ? { name, path } : null;
+  }
+  return null;
+}

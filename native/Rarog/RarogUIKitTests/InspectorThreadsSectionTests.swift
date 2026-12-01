@@ -17,14 +17,18 @@ final class InspectorThreadsSectionTests: XCTestCase {
     InboxScreenTests.enableAccessibility()
   }
 
-  /// Thread lines speak name, state and close time; their items are the session's rows under the thread's prefix,
-  /// and a thread with nothing in it is one line.
+  /// With the closed threads and their items unfolded: thread lines speak name, state and close time; their items
+  /// are the session's rows under the thread's prefix, and a thread with nothing in it is one line.
   func testThreadLinesAndTheirRows() throws {
     let groups = InspectorThreads.groups(
       coordinator: Self.coordinator(), open: [Self.openThread()], closed: try Self.closedThreads())
     XCTAssertEqual(groups.count, 4)
-    let section = VStack(alignment: .leading, spacing: 0) { InspectorThreadsSection(groups: groups) }
-      .padding(.horizontal, 20)
+    let section = VStack(alignment: .leading, spacing: 0) {
+      InspectorThreadsSection(
+        groups: groups, closedExpanded: true, toggleClosed: {}, itemsOpen: Set(groups.map(\.expansionKey)),
+        toggleItems: { _ in })
+    }
+    .padding(.horizontal, 20)
     let window = show(section, width: 360)
     defer { window.isHidden = true }
     let now = Date()
@@ -44,6 +48,50 @@ final class InspectorThreadsSectionTests: XCTestCase {
     XCTAssertTrue(quiet.isQuiet && quiet.noHistory)
     let quietLine = try XCTUnwrap(InboxScreenTests.element("inspector.thread.\(quiet.id)", in: window))
     XCTAssertTrue(try XCTUnwrap(quietLine.accessibilityLabel).contains(UICopy.threadNoHistory))
+  }
+
+  /// Folded by default: the open thread and its items stand, the closed threads hide behind one button at least
+  /// 44 pt tall that VoiceOver hears with the collapsed value; unfolded, a closed thread's items wait behind its count
+  /// button.
+  func testClosedThreadsFoldBehindOneButton() throws {
+    let groups = InspectorThreads.groups(
+      coordinator: Self.coordinator(), open: [Self.openThread()], closed: try Self.closedThreads())
+    let split = InspectorThreads.split(groups)
+    let folded = show(
+      VStack(alignment: .leading, spacing: 0) {
+        InspectorThreadsSection(
+          groups: groups, closedExpanded: false, toggleClosed: {}, itemsOpen: [], toggleItems: { _ in })
+      }.padding(.horizontal, 20),
+      width: 360)
+    defer { folded.isHidden = true }
+    let open = try XCTUnwrap(split.open.first)
+    XCTAssertNotNil(InboxScreenTests.element("inspector.thread.\(open.id)", in: folded))
+    for row in open.artifacts {
+      XCTAssertNotNil(InboxScreenTests.element("inspector.artifact.\(row.id)", in: folded), row.id)
+    }
+    let button = try XCTUnwrap(InboxScreenTests.element("inspector.threads.closed", in: folded))
+    XCTAssertTrue(button.accessibilityTraits.contains(.button))
+    XCTAssertEqual(button.accessibilityValue, UICopy.disclosureCollapsed)
+    XCTAssertGreaterThanOrEqual(button.accessibilityFrame.height, 44)
+    for group in split.closed {
+      XCTAssertNil(InboxScreenTests.element("inspector.thread.\(group.id)", in: folded), group.id)
+    }
+
+    let unfolded = show(
+      VStack(alignment: .leading, spacing: 0) {
+        InspectorThreadsSection(
+          groups: groups, closedExpanded: true, toggleClosed: {}, itemsOpen: [], toggleItems: { _ in })
+      }.padding(.horizontal, 20),
+      width: 360)
+    defer { unfolded.isHidden = true }
+    let withItems = try XCTUnwrap(split.closed.first { !$0.isQuiet })
+    XCTAssertNotNil(InboxScreenTests.element("inspector.thread.\(withItems.id)", in: unfolded))
+    let count = try XCTUnwrap(InboxScreenTests.element("inspector.thread.\(withItems.id).items", in: unfolded))
+    XCTAssertTrue(count.accessibilityTraits.contains(.button))
+    XCTAssertEqual(count.accessibilityValue, UICopy.disclosureCollapsed)
+    for row in withItems.artifacts {
+      XCTAssertNil(InboxScreenTests.element("inspector.artifact.\(row.id)", in: unfolded), row.id)
+    }
   }
 
   /// The panel of a coordinator asks the route of its session, shows the open thread on top and the closed ones

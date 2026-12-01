@@ -11,7 +11,10 @@ import RarogCore
 //   session screen): a send in the response that showed the prompt, no kept utterance that began after the show's
 //   mark (`RealtimeToolTurn.utteranceAfterMark`), a repeat after an attempt without a kept utterance since
 //   (`RealtimeToolTurn.utterances`), and a sound over a playing answer after the user's last kept utterance each give
-//   a refusal with nothing sent.
+//   a refusal with nothing sent. Last, with the loop, the app's sentence that names the target and has not played out
+//   whole at the call's moment (`RealtimeToolTurn.leadUnheard`) gives "not confirmed" with nothing sent: the yes
+//   counts only after the whole sentence, and the sentence opens the next answer that speaks. A prompt with no
+//   sentence armed (no loop, the port refused it) has no such condition.
 // - Then the send is a task of the host's own, so a second call joins it: the catalog read and the end rules, then the
 //   target as captured. A refused catalog read or end rule, a session that left the list, another `conversation`
 //   token in the catalog, a dialog, or a session that did not work at the show and works now drops the prompt with a
@@ -31,8 +34,8 @@ import RarogCore
 //   Every outcome becomes the kept outcome (`VoiceAgentPromptLock.sent`). Once the outbox took the prompt, nothing in
 //   the host cancels it: the store answers `cancelled` for a cancelled caller before it looks at the echo, so a cut
 //   would turn an arrived prompt into "cancelled". A cut and the end leave a send in flight to the outbox.
-// - `client.log`: `voice-agent: send refused (<code>)`, `send joined`, `send reported (<code>)` and
-//   `send ended (<code>)`, never the text, a name or an id.
+// - `client.log`: `voice-agent: send refused (<code>)` (the sentence not heard whole: `target-unheard`), `send joined`,
+//   `send reported (<code>)` and `send ended (<code>)`, never the text, a name or an id.
 
 extension VoiceAgentSessionsHost {
   /// `send_prompt` at `turn`. `shows`: ``showCalls`` at the call's moment, taken in the tool's action like the turn,
@@ -62,6 +65,10 @@ extension VoiceAgentSessionsHost {
       return refusedSend(VoiceAgentPromptText.noPrompt, "no-prompt")
     }
     if let refusal = consent.refusal(for: turn) { return refusedSend(refusal) }
+    // The app's sentence that names the target has not played out whole at the call's moment: the user may not have
+    // heard where the prompt goes, so the yes does not count yet. The turn of the call stays the same up to the
+    // hand-off, so this needs no second look there.
+    guard !turn.leadUnheard else { return refusedSend(VoiceAgentPromptText.notConfirmed, "target-unheard") }
     let start = discussion.cuts
     let run = Task { await self.deliverPrompt(prompt, at: turn, shows: shows, since: start) }
     sendRun = run

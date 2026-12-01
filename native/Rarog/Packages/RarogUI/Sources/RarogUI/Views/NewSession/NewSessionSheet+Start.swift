@@ -129,10 +129,15 @@ extension NewSessionSheet {
     }
   }
 
+  private static let autoTint = SegmentTint(plate: Palette.autoSegmentPlateWindow, ink: Palette.autoSegmentInk)
+
   /// The mode in capsule segments, in the order of growing freedom; VoiceOver and XCUITest see a segmented control.
+  /// Auto, the mode without permission prompts, stands on an amber plate with an amber label; the others keep the
+  /// neutral plate.
   private var modePicker: some View {
     CapsuleSegmented(
-      UICopy.modeLabel, selection: $settings.mode, options: StartMode.segmentOrder, ground: .window
+      UICopy.modeLabel, selection: $settings.mode, options: StartMode.segmentOrder, ground: .window,
+      tint: { mode in mode == .auto ? Self.autoTint : nil }
     ) { mode in UICopy.startModeShort(mode) }
     .accessibilityIdentifier("newSession.mode")
   }

@@ -72,10 +72,11 @@ struct InspectorSectionsTests {
   }
 
   /// Catches a threads section that draws its own copy of the artifact or PR row instead of the session's rows.
-  @Test("thread items use the session's artifact and PR rows, flat under each thread's line")
+  @Test("thread items use the session's artifact and PR rows, flat under the open and the closed thread lines")
   func threadItemsReuseRows() throws {
     let section = try Self.body(of: "InspectorThreadsSection", in: try Self.code())
-    let markers = ["ForEach(groups)", "ThreadLineView(", "ForEach(group.artifacts)", "ArtifactRowView(",
+    let markers = ["ForEach(split.open)", "OpenThreadLineView(", "items(of: group)", "ForEach(split.closed)",
+      "ClosedThreadLineView(", "items(of: group)", "ForEach(group.artifacts)", "ArtifactRowView(",
       "ForEach(group.pullRequests)", "PullRequestRowView("]
     var cursor = section.startIndex
     for marker in markers {

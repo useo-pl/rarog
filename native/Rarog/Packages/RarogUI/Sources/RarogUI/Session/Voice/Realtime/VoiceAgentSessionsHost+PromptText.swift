@@ -2,7 +2,9 @@ import Foundation
 import RarogCore
 
 // Every sentence the prompt pair of the voice conversation across sessions (`show_prompt`, `send_prompt`,
-// `VoiceAgentSessionsHost+Prompt.swift`) gives the model, in one place. Owner: voice agent.
+// `VoiceAgentSessionsHost+Prompt.swift`) gives the model, in one place. Owner: voice agent. The one exception is the
+// voice loop's refusal of a prompt for another session than the reported one: it is measured with the loop's texts
+// and stands with them (`VoiceAgentLoopText.promptRefused(name:project:)`).
 //
 // - The sentences marked "measured" are the ones a measurement of the model passed its thresholds with, word for
 //   word, next to the instructions (`RealtimeInstructions+SessionsHost.swift`); they change only together with it.

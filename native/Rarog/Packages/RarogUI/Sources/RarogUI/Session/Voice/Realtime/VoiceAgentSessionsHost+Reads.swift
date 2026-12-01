@@ -6,15 +6,19 @@ import RarogCore
 // sessions and keeps their read records. Owner: voice agent. The text of a result and the filter stand in
 // `VoiceAgentSessionReads.swift`; the pointing that follows a read in `VoiceAgentSessionsHost+Discussion.swift`.
 //
-// - ``VoiceAgentSessionsHost/readTurns(of:count:since:)`` reads the given rows one after another through the turns
-//   route (`GET /api/sessions/<id>/companion/turns`). It checks ``VoiceAgentSessionsHost/blocked()`` before every
-//   request and at every answer, and ends the conversation when a session read in it answers with a new
-//   `conversation`. Any refused session refuses the whole read and keeps nothing.
-// - A read that a cut overtook since the call's start is dropped: no read record (its mark would let the agent pick
-//   up a result it did not see) and nothing for the discussed session. Otherwise every session gets its record
-//   (``VoiceAgentSessionRead``) at once, after the last answer, and counts toward the conversation's reads.
+// - ``VoiceAgentSessionsHost/fetchTurns(of:count:)`` reads the given rows one after another through the turns route
+//   (`GET /api/sessions/<id>/companion/turns`) and keeps nothing. It checks ``VoiceAgentSessionsHost/blocked()``
+//   before every request and at every answer, and ends the conversation when a session read in it answers with a new
+//   `conversation`. Any refused session refuses the whole read.
+// - ``VoiceAgentSessionsHost/readTurns(of:count:since:)`` is the read of a tool: a read that a cut overtook since the
+//   call's start is dropped: no read record (its mark would let the agent pick up a result it did not see) and nothing
+//   for the discussed session. Otherwise every session gets its record (``VoiceAgentSessionRead``) at once, after the
+//   last answer, and counts toward the conversation's reads. The voice loop's report fetches its turn the same way and
+//   keeps its record only once its order went out (`VoiceAgentSessionsHost+Loop.swift`).
 // - `read_sessions` takes handles or a filter on the list the catalog read before the tool gave; a read of exactly one
-//   handle points at that session, every other read clears the discussed session.
+//   handle points at that session, every other read clears the discussed session. With the loop a kept read holds its
+//   sessions in the conversation's context, and a read that points at another session moves the context on
+//   (`VoiceAgentSessionsHost+Context.swift`).
 // - `client.log`: `voice-agent: read <n> sessions, <m> reads in this conversation`, `voice-agent: read dropped (cut)`
 //   and `voice-agent: read refused (<code>)`, without the sessions.
 
@@ -32,9 +36,16 @@ extension VoiceAgentSessionsHost {
     case refused(output: String, code: String)
   }
 
-  /// Reads the last `count` turns of each of `rows`, in order, for a call that started at cut count `since`, and keeps
-  /// a read record of each session when every answer came and no cut overtook the call.
-  func readTurns(of rows: [VoiceAgentSessionRow], count: Int, since start: Int) async -> TurnsRead {
+  /// The outcome of ``fetchTurns(of:count:)``.
+  enum TurnsFetch {
+    /// Every session answered.
+    case answers([SessionTurns])
+    /// A session was refused or the conversation may not ask Rarog: the fixed sentence with its `client.log` code.
+    case refused(output: String, code: String)
+  }
+
+  /// Reads the last `count` turns of each of `rows`, in order, and keeps nothing.
+  func fetchTurns(of rows: [VoiceAgentSessionRow], count: Int) async -> TurnsFetch {
     var answers: [SessionTurns] = []
     for row in rows {
       if let refusal = blocked() { return .refused(output: refusal.output, code: refusal.code) }
@@ -53,21 +64,36 @@ extension VoiceAgentSessionsHost {
       case .failed: return .refused(output: Refusal.turnsFailed.output, code: Refusal.turnsFailed.code)
       }
     }
+    return .answers(answers)
+  }
+
+  /// The read record of one session's turns answer.
+  static func record(of answer: SessionTurns) -> VoiceAgentSessionRead {
+    VoiceAgentSessionRead(
+      sessionId: answer.row.sessionId, handle: answer.row.handle, conversation: answer.turns.conversation,
+      readMark: answer.turns.readMark, hadMessages: !answer.turns.messages.isEmpty)
+  }
+
+  /// Reads the last `count` turns of each of `rows`, in order, for a call that started at cut count `since`, and keeps
+  /// a read record of each session when every answer came and no cut overtook the call.
+  func readTurns(of rows: [VoiceAgentSessionRow], count: Int, since start: Int) async -> TurnsRead {
+    let answers: [SessionTurns]
+    switch await fetchTurns(of: rows, count: count) {
+    case let .refused(output, code): return .refused(output: output, code: code)
+    case let .answers(fetched): answers = fetched
+    }
     // Speech cut in while the turns were read: the conversation drops this result, so the model never gets these
     // turns. No read record (its mark would let the agent pick up a result it did not see).
     guard !discussion.overtaken(since: start) else { return .dropped(answers) }
-    for (row, turns) in answers {
-      reads[row.sessionId] = VoiceAgentSessionRead(
-        sessionId: row.sessionId, handle: row.handle, conversation: turns.conversation, readMark: turns.readMark,
-        hadMessages: !turns.messages.isEmpty)
-    }
+    for answer in answers { reads[answer.row.sessionId] = Self.record(of: answer) }
     sessionReads += answers.count
     discussion.read(answers.map(\.row.sessionId))
     return .kept(answers)
   }
 
   /// `read_sessions`: the sessions behind the given handles or the filter, read with ``readTurns(of:count:since:)``.
-  func readSessions(_ request: VoiceAgentReadRequest) async -> String {
+  /// `callId`: the call the action claimed (`nil`: none, the read's item is not tracked).
+  func readSessions(_ request: VoiceAgentReadRequest, callId: String? = nil) async -> String {
     let start = discussion.cuts
     if case let .refused(output, code) = await refresh() { return refusedRead(output, code) }
     let picked: [VoiceAgentSessionRow]
@@ -94,8 +120,10 @@ extension VoiceAgentSessionsHost {
       trace("voice-agent: read dropped (cut)")
       return VoiceAgentSessionReads.text(answers, count: request.turns)
     case let .kept(answers):
+      keepInContext(answers.map(\.row.sessionId), callId: callId, itemId: nil)
       if case let .handles(given)? = request.target, given.count == 1, let only = answers.first, answers.count == 1 {
         point(at: only.row, since: start)
+        if discussion.session?.sessionId == only.row.sessionId { focusContext(on: only.row.sessionId) }
       } else {
         point(at: nil, since: start)
       }

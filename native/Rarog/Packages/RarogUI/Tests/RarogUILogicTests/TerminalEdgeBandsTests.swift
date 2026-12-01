@@ -169,6 +169,71 @@ struct TerminalEdgeBandsTests {
     #expect(Self.color(4, 85, in: bands) == Self.mode, "lewy narożnik leży poza powierzchnią")
   }
 
+  /// The window's top gap: the area starts the window's gap under its bar above the grid
+  /// (`WindowLayout.terminalTopInset`; `area` 0…110 + gap, grid from y gap).
+  static let topGap = WindowLayout.terminalTopInset
+
+  static func bandsWithTopGap(_ edges: TerminalEdges) -> (bands: [TerminalEdgeBands.Band], grid: CGRect) {
+    let grid = Self.grid.offsetBy(dx: 0, dy: topGap)
+    let height = Self.area.height + topGap
+    let bands = TerminalEdgeBands.layout(
+      edges: edges, area: CGRect(x: 0, y: 0, width: 200, height: height), grid: grid, cols: 10, rows: 4,
+      surface: Self.surface.offsetBy(dx: 0, dy: topGap), bottomLimit: height, scale: 2)
+    return (bands, grid)
+  }
+
+  @Test("top gap: the band above the grid takes the top row column by column, corners the corner cell")
+  func topBandExtended() {
+    var edges = Self.edges
+    edges.top = [Self.line, Self.line, Self.navy, Self.navy, Self.navy, Self.navy, Self.navy, Self.navy, Self.side,
+                 Self.side]
+    let (bands, grid) = Self.bandsWithTopGap(edges)
+    #expect(Self.color(20, 4, in: bands) == Self.line, "above column 0")
+    #expect(Self.color(16 + 15.5 * 4.5, 1, in: bands) == Self.navy, "above column 4, at the area's top")
+    #expect(Self.color(4, 4, in: bands) == Self.line, "top left corner: cell (0, 0)")
+    #expect(Self.color(196, 4, in: bands) == Self.side, "top right corner: cell (9, 0)")
+    #expect(Self.color(4, Self.topGap + 4, in: bands) == Self.side, "the left side still starts at row 0")
+    for band in bands {
+      #expect(band.rect.intersection(grid.insetBy(dx: 0.5, dy: 0.5)).isEmpty, "band in the grid: \(band.rect)")
+    }
+    for x in stride(from: CGFloat(0.25), to: 200, by: 0.5) {
+      for y in stride(from: CGFloat(0.25), to: Self.topGap, by: 0.5) {
+        #expect(Self.color(x, y, in: bands) != nil, "gap at (\(x), \(y))")
+      }
+    }
+  }
+
+  @Test("top gap: a top row that does not extend leaves the band above the grid in the terminal's background")
+  func topBandNotExtended() {
+    let (bands, grid) = Self.bandsWithTopGap(Self.edges)
+    for x: CGFloat in [4, 20, 100, 196] {
+      #expect(Self.color(x, 4, in: bands) == Self.shell, "x=\(x)")
+    }
+    for band in bands where band.color == Self.shell {
+      #expect(!Self.entersGrid(band, grid), "background band on the cells: \(band.rect)")
+    }
+  }
+
+  @Test("top gap on fractional pixels: an extended band overlaps row 0 by a pixel, a background band stops before it")
+  func topBandFractionalPixels() {
+    let grid = CGRect(x: 16.2, y: 8.3, width: 155.3, height: 79.9)
+    func bands(_ edges: TerminalEdges) -> [TerminalEdgeBands.Band] {
+      TerminalEdgeBands.layout(
+        edges: edges, area: CGRect(x: 0, y: 0, width: 200, height: 118), grid: grid, cols: 10, rows: 4,
+        surface: CGRect(x: 16, y: 8, width: 168, height: 90), bottomLimit: 118, scale: 3)
+    }
+    var extended = Self.edges
+    extended.top = Array(repeating: Self.line, count: 10)
+    let lines = bands(extended).filter { $0.color == Self.line && $0.rect.minY == 0 }
+    #expect(!lines.isEmpty)
+    for band in lines {
+      #expect(band.rect.maxY >= grid.minY + 1.0 / 3 - 0.001, "the band overlaps row 0 by a pixel: \(band.rect)")
+    }
+    for band in bands(Self.edges) where band.color == Self.shell && band.rect.minY == 0 {
+      #expect(!Self.entersGrid(band, grid), "background band on row 0: \(band.rect)")
+    }
+  }
+
   @Test("pusta siatka albo obszar: nic do malowania")
   func empty() {
     #expect(TerminalEdgeBands.layout(

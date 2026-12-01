@@ -12,7 +12,7 @@ import SwiftUI
 /// keeps its "×" here. Separate toolbar items would stand 12 pt apart (the system spacing); the group keeps them
 /// `HeaderMetrics.iconSpacing` apart. ``HeaderTrailingIcons`` says which icons stand (on the phone three at most).
 /// A disabled terminal says its sentence under the tab bar (`RarogNavigation.togglePopup`), as the
-/// shortcut does. The Recent Sessions clock stands in the project header of the list (`TreeRecentButton`), not here.
+/// shortcut does. Recent Sessions stand in the "⋯" menu of the project header in the list (`TreeMoreMenu`), not here.
 /// Owner: session control.
 struct HeaderSessionSlot: ViewModifier {
   let store: RarogStore

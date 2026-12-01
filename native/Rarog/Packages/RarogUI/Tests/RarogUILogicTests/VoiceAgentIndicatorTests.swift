@@ -145,6 +145,13 @@ struct VoiceAgentIndicatorTests {
     #expect(VoiceStatusOwner.pick(dictationText: "", agent: nil) == .none)
   }
 
+  @Test("a recording in the field card's band hides an earlier conversation's end sentence; a running one keeps the row")
+  func recordingInBand() {
+    #expect(VoiceStatusOwner.pick(dictationText: "", agent: .ended(.dropped), recordingInBand: true) == .none)
+    #expect(VoiceStatusOwner.pick(dictationText: "", agent: nil, recordingInBand: true) == .none)
+    #expect(VoiceStatusOwner.pick(dictationText: "", agent: .listening, recordingInBand: true) == .voiceAgent(.listening))
+  }
+
   @Test("a field edit keeps the row of a running conversation and clears its end sentence")
   func edit() {
     #expect(VoiceStatusOwner.afterEdit(.hearing) == .hearing)

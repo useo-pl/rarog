@@ -740,6 +740,63 @@ final class DictationRouteTests: XCTestCase {
     }
   }
 
+  // MARK: - The recording in the field card's band
+
+  /// The session screen of a working session with the system route on the rig's fakes.
+  private func bandScreen(_ rig: Rig) throws -> CommandSuggestionsKeysTests.Fixture {
+    let fixture = try CommandSuggestionsKeysTests.Fixture(state: "running", voice: rig.services(.composer))
+    fixture.store.attachDictation(.memory(sonioxAllowed: true, choice: .system))
+    fixture.controller.view.layoutIfNeeded()
+    XCTAssertFalse(fixture.controller.activityRow.isHidden, "a working session: the activity row in the band")
+    XCTAssertNil(fixture.controller.dictation.band.sentence)
+    return fixture
+  }
+
+  /// The field's recording takes the field card's top line, where the activity row of a working session stands: the
+  /// recording sentence with the wave, then the finishing sentence, and the activity row comes back at the end. Send
+  /// stays Send while it records.
+  func testRecordingTakesTheBandAndGivesItBackAtTheEnd() async throws {
+    let rig = try Rig(choice: .system)
+    let fixture = try bandScreen(rig)
+    defer { fixture.close() }
+    let controller = fixture.controller
+    let band = controller.dictation.band
+    controller.dictation.toggle()
+    _ = try await rig.speechTask()
+    let recording = await waitUntil { band.sentence == UICopy.voiceStatus(VoiceView(phase: .recording)) }
+    XCTAssertTrue(recording, "recording in the band: \(band.sentence ?? "nil")")
+    XCTAssertFalse(band.wave.isHidden, "the wave beside the sentence")
+    XCTAssertTrue(controller.activityRow.isHidden, "the activity row gives way")
+    XCTAssertTrue(controller.composer.activityBandOpen)
+    XCTAssertTrue(controller.dictation.status.isHidden, "nothing under the field while it records")
+    let send = subviews(of: SendButton.self, in: controller.composer).first
+    XCTAssertEqual(send?.accessibilityLabel, UICopy.send, "a recording is an entry: Send, not Stop")
+
+    controller.dictation.toggle()
+    XCTAssertEqual(band.sentence, UICopy.voiceStatus(VoiceView(phase: .finalizing)), "finishing in the band")
+    XCTAssertTrue(controller.activityRow.isHidden, "finishing still holds the band")
+    let ended = await waitUntil { !controller.dictation.isActive }
+    XCTAssertTrue(ended, "the recording ended")
+    XCTAssertNil(band.sentence, "the end hides the recording's row")
+    XCTAssertFalse(controller.activityRow.isHidden, "the activity row comes back")
+    XCTAssertTrue(controller.composer.activityBandOpen, "the working session keeps its band")
+  }
+
+  /// Leaving the screen mid-recording gives the band back to the activity row.
+  func testLeavingMidRecordingGivesTheBandBack() async throws {
+    let rig = try Rig(choice: .system)
+    let fixture = try bandScreen(rig)
+    defer { fixture.close() }
+    let controller = fixture.controller
+    controller.dictation.toggle()
+    _ = try await rig.speechTask()
+    let recording = await waitUntil { controller.dictation.band.sentence != nil }
+    XCTAssertTrue(recording, "recording in the band")
+    controller.dictation.leave()
+    let back = await waitUntil { controller.dictation.band.sentence == nil && !controller.activityRow.isHidden }
+    XCTAssertTrue(back, "band: \(controller.dictation.band.sentence ?? "nil")")
+  }
+
   /// Speech on `host`'s microphone every second for `seconds` seconds of the rig's clock, so silence never ends it.
   private func speak(_ rig: Rig, _ host: Host, seconds: Int) {
     for _ in 0..<seconds {
@@ -1310,7 +1367,9 @@ private final class ComposerDriver: Driver {
   /// Send, as the field's primary button calls it.
   func send() { composer.onSend?() }
   var text: String { composer.text }
+  /// The running recording at the top of the field card, else the notice under the field.
   var status: String? {
+    if let running = dictation.band.sentence { return running }
     guard !dictation.status.isHidden else { return nil }
     return subviews(of: UILabel.self, in: dictation.status).first { $0.accessibilityIdentifier == "composer.voice.status" }?.text
   }

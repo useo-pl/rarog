@@ -37,7 +37,7 @@ import {
 } from '../config.ts';
 import type {
   BlockedLeftoverClear, CliProcessStart, DecisionOutcome, DialogKeyOutcome, DriverEvent, HeldLeftover, HeldLeftoverItem,
-  InternalBlock, QueueTakeBackResult, RestartProbe, SendCommand, SendOptions, SessionDriver,
+  InternalBlock, QueueTakeBackResult, RestartProbe, SendCommand, SendOptions, SessionDriver, WorktreeKeepResult,
 } from './types.ts';
 import { APPLIED, STALE, refused } from './types.ts';
 import { AsyncEventQueue, systemScheduler } from './runtime.ts';
@@ -89,6 +89,7 @@ import { PauseGate } from './herdr/pause-gate.ts';
 import { ReturnedPrompt, type ReturnedPromptDeps } from './herdr/returned-prompt.ts';
 import { StartDialogGate, clientNotingScreens } from './herdr/start-dialog-gate.ts';
 import { TurnGuard } from './herdr/turn-guard.ts';
+import { WORKTREE_EXIT_TOOL, keepWorktreeKey } from './herdr/worktree-exit-key.ts';
 import type { TurnGuardPort } from './herdr/turn-guard.ts';
 import { FormReserve } from './herdr/form-reserve.ts';
 import type { FormReservePort } from './herdr/form-reserve.ts';
@@ -135,7 +136,7 @@ import { pickLiveFields, shadowAuditFields } from '../herdr/audit.ts';
 import { diagnosisFields, originFields } from './herdr/audit-fields.ts';
 import type { AuditDetails, HerdrAuditEntry, HerdrAuditLog } from './herdr/audit-fields.ts';
 import {
-  ASK_USER_QUESTION_TOOL, SANDBOX_NETWORK_TOOL, canonicalLabel, exitDialogTasks,
+  ASK_USER_QUESTION_TOOL, SANDBOX_NETWORK_TOOL, canonicalLabel, exitDialogTasks, worktreeKeepDigit,
   matchKnownDialog, parseOptions, resolveOptions, sameDialogIdentity, sessionPausedDialog, standingConsentDialog,
 } from '../herdr/dialogs/index.ts';
 import { SHADOW_DEADLINE_MS, registryEvidenceFromSignal, shadowCardEligible } from '../herdr/dialogs/index.ts';
@@ -3444,6 +3445,22 @@ export class HerdrDriver implements SessionDriver {
   /** Task lines of the exit dialog after `/exit`, one screen read and no key: `exitDialogTasks`. */
   readExitTasks(): Promise<readonly string[] | null> {
     return this.#deps.client.readScreen(this.#paneId, 'detection').then((screen) => exitDialogTasks(screen.text));
+  }
+
+  /** Whether the pane shows the worktree exit dialog: one screen read, no key (`worktreeKeepDigit`). */
+  readWorktreeExit(): Promise<boolean> {
+    return this.#deps.client.readScreen(this.#paneId, 'detection').then((s) => worktreeKeepDigit(s.text) !== null);
+  }
+
+  /** The restart's one key on the worktree exit dialog, in the send queue: `drivers/herdr/worktree-exit-key.ts`. */
+  keepWorktreeOnExit(valid: () => boolean): Promise<WorktreeKeepResult> {
+    if (this.#disposed) return Promise.resolve('absent');
+    return this.#enqueue(() => keepWorktreeKey({
+      readScreen: async () => (await this.#deps.client.readScreen(this.#paneId, 'detection')).text,
+      valid: () => !this.#disposed && valid(),
+      sendKey: (digit) => this.#send(() => this.#deps.client.sendKeys(this.#paneId, [digit]),
+        { method: 'send_keys', keys: [digit], toolName: WORKTREE_EXIT_TOOL }),
+    })).then((result) => result ?? 'absent');
   }
   /** Czyszczenie pola z NASZYM zablokowanym promptem przed restartem: {@link TurnGuard.clearBlockedLeftover}. */
   clearBlockedLeftover(engineSessionId: string): Promise<BlockedLeftoverClear> {

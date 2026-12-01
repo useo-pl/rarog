@@ -73,6 +73,29 @@ struct ControlsContrastTests {
     }
   }
 
+  @Test("a segment plate on its track: `text` >= 7:1 and the plate a visible step off the track, both themes")
+  func segmentPlateOnTrack() {
+    for (name, ground, rest, _) in Self.controlGrounds {
+      let plate = PaletteTokens.segmentPlate(rest: rest, ground: ground)
+      let ink = contrast(PaletteTokens.text, on: plate)
+      #expect(ink.dark >= 7 && ink.light >= 7, "\(name): \(ink)")
+      let step = contrast(plate, on: rest)
+      #expect(step.dark >= 1.3 && step.light >= 1.1, "\(name): plate on track \(step)")
+    }
+  }
+
+  /// The chosen Auto segment of New Session takes an amber plate and an amber label instead of the neutral plate and
+  /// `text`. The light `wait` reaches only about 3:1 on the light amber plate, so the label needs the deeper amber.
+  @Test("the Auto segment: its amber label >= 4.5:1 on its amber plate, the plate a visible step off the track")
+  func autoSegmentPlate() {
+    let rest = PaletteTokens.ctl(on: PaletteTokens.windowFill)
+    let plate = PaletteTokens.autoSegmentPlateWindow
+    let ink = contrast(PaletteTokens.autoSegmentInk, on: plate)
+    #expect(ink.dark >= 4.5 && ink.light >= 4.5, "label on plate: \(ink)")
+    let step = contrast(plate, on: rest)
+    #expect(step.dark >= 1.3 && step.light >= 1.1, "plate on track \(step)")
+  }
+
   @Test(
     "`muted2` >= 4.5:1 on the box, its footers, the phone list, the selected row in the box, the window group and the window",
     arguments: [

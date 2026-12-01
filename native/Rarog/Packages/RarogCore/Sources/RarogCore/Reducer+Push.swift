@@ -43,6 +43,8 @@ public enum PushEvent: Sendable, Equatable {
   case linkConsumed(PendingLink)
   /// Testy UI: serwer demo nie ma kanału APNs (``RarogStore/simulateApnsChannelForUITests()``).
   case simulatedChannel
+  /// A tap on a notification with its delivery time (``RarogStore/pushTapped(_:)``), recorded as ``PushState/lastTap``.
+  case tapped(kind: ApnsPushKind?, target: PushTarget?, deliveredAt: Date)
 }
 
 /// Link z kafla Live Activity czekający na świeżą listę: sesję wybiera się dopiero z niej (``AppState/firstSession(_:)``).
@@ -78,6 +80,9 @@ public struct PushState: Sendable, Equatable {
   public internal(set) var pendingLink: PendingLink?
   /// Testy UI przeciw demo: kanał APNs udawany po stronie apki (serwer demo go nie ma).
   public internal(set) var simulatedChannel = false
+  /// The last tap on a notification, with its kind and delivery time. Navigation does not read it and nothing clears
+  /// it; it survives logout like `pendingTarget`.
+  public internal(set) var lastTap: PushTap?
 
   public init() {}
 }
@@ -111,6 +116,9 @@ extension AppState {
       if push.pendingLink == link { push.pendingLink = nil }
     case .simulatedChannel:
       push.simulatedChannel = true
+    case let .tapped(kind, target, deliveredAt):
+      push.lastTap = PushTap(
+        kind: kind, target: target, deliveredAt: deliveredAt, serial: (push.lastTap?.serial ?? 0) + 1)
     }
   }
 

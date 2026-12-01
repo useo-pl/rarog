@@ -24,13 +24,15 @@ public struct ProjectTreeHeaderModel: Sendable, Equatable, Identifiable {
   /// Strzałka zwijania istnieje tylko przy projekcie z sesjami.
   public var collapsible: Bool { row.agents > 0 }
 
-  /// Wartość dla czytnika: „zwinięty, widać 1 z 3”, „rozwinięty”; projekt bez sesji — pusto. A pinned project
+  /// Wartość dla czytnika: „zwinięty, widać 1 z 3”, „rozwinięty”; an open project without sessions says "no agents"
+  /// (``emptyLine``). A pinned project
   /// says "pinned" before that. A folded card then names every group of its line of dots (``dots``), so the reader
   /// hears the states its hidden rows carry, also the groups the line has no room to draw; an unfolded card names
   /// none, its rows say their states.
   public var spokenValue: String {
     var parts: [String] = []
     if pinned { parts.append(UICopy.treePinnedValue) }
+    if let emptyLine { parts.append(emptyLine) }
     if collapsible {
       parts.append(collapsed ? UICopy.treeCollapsedValue(shown: shown, total: row.agents) : UICopy.treeExpandedValue)
       if collapsed { parts += dots.map(\.text) }
@@ -68,6 +70,12 @@ public enum ProjectTreeRow: Sendable, Equatable, Identifiable {
   case emptyFilter(ListFilter)
   /// The project's shell terminals, the last line of its expanded card (``ProjectTerminalsRowModel``).
   case terminals(ProjectTerminalsRowModel)
+  /// One terminal under its card's unfolded terminals row (``ProjectTerminalRowModel``).
+  case terminal(ProjectTerminalRowModel)
+  /// "Terminal in a window" under a card's unfolded terminals, with the line above it.
+  case terminalWindow(ProjectTerminalActionRowModel)
+  /// "New terminal", the last row of a card's unfolded terminals.
+  case newTerminal(ProjectTerminalActionRowModel)
 
   public var id: ProjectTreeID {
     switch self {
@@ -75,6 +83,17 @@ public enum ProjectTreeRow: Sendable, Equatable, Identifiable {
     case let .session(row): .session(row.id)
     case .emptyFilter: .emptyFilter
     case let .terminals(row): .terminals(row.cwd)
+    case let .terminal(row): .terminal(row.entry.id)
+    case let .terminalWindow(row): .terminalWindow(row.cwd)
+    case let .newTerminal(row): .newTerminal(row.cwd)
+    }
+  }
+
+  /// A row the card's terminals row unfolds under itself: a terminal or one of the two actions under them.
+  public var isUnfoldedTerminal: Bool {
+    switch self {
+    case .terminal, .terminalWindow, .newTerminal: true
+    case .header, .session, .emptyFilter, .terminals: false
     }
   }
 
@@ -124,11 +143,16 @@ public enum TreeCardRole: Sendable, Equatable {
 public struct ProjectTreeRowLayout: Sendable, Equatable {
   /// The row's slice of its project's card; `nil` for a row outside any card (the filter's sentence).
   public var card: TreeCardRole?
-  /// Breath above a header (the card, its plates and focus start under it); the list's first row and an agent — 0.
+  /// The gap above a header (the card, its plates and focus start under it); the list's first row and an agent — 0.
   public var gapAbove: CGFloat
-  /// The row belongs to the active project, the one on screen (`RarogNavigation.currentProjectCwd`): its card is
-  /// the active one (a brighter fill and a rim).
+  /// The row belongs to the active project: the one on screen, or in the stacked list the project of the last visited
+  /// session (`ProjectTreeRows.activeCwd`). Its card is the active one (a brighter fill and a rim).
   public var active: Bool
+
+  /// How far the card reaches below the row's cell: `SessionListMetrics.cardBottomPadding` under the card's last row
+  /// (a folded card's header too), so the row's plate does not touch the card's bottom edge; 0 elsewhere. The gap
+  /// above the next header holds it.
+  public var bottomPadding: CGFloat { card?.roundsBottom == true ? SessionListMetrics.cardBottomPadding : 0 }
 
   public init(card: TreeCardRole? = nil, gapAbove: CGFloat = 0, active: Bool = false) {
     self.card = card
@@ -146,38 +170,33 @@ public struct ProjectTreeRowLayout: Sendable, Equatable {
       let rowBelow: Bool = {
         guard index + 1 < rows.count else { return false }
         switch rows[index + 1] {
-        case .session, .terminals: return true
+        case .session, .terminals, .terminal, .terminalWindow, .newTerminal: return true
         case .header, .emptyFilter: return false
         }
       }()
       switch rows[index] {
       case let .header(header):
         active = activeCwd != nil && header.row.cwd == activeCwd
+        // Every card stands the same gap below the one above it, however that card ends. The card above reaches
+        // its bottom padding into this gap, drawn past its last cell, so no row's height depends on its place in
+        // the card and a fold changes the height of no row that stays.
+        let cardAbove = index > 0 && layouts[index - 1].card != nil
         layouts.append(ProjectTreeRowLayout(
           card: rowBelow ? .top : .single,
-          gapAbove: index > 0 ? gapAbove(after: rows[index - 1]) : 0, active: active))
+          gapAbove: index > 0
+            ? SessionListMetrics.projectGap + (cardAbove ? SessionListMetrics.cardBottomPadding : 0) : 0,
+          active: active))
       case .emptyFilter:
-        // The sentence belongs to no project: no card, no breath.
+        // The sentence belongs to no project: no card, no gap.
         active = false
         layouts.append(ProjectTreeRowLayout())
-      case .session, .terminals:
+      case .session, .terminals, .terminal, .terminalWindow, .newTerminal:
         layouts.append(ProjectTreeRowLayout(card: rowBelow ? .middle : .bottom, active: active))
       }
     }
     return layouts
   }
 
-  /// The breath above a header after the row `previous` (b): `projectGap` after an agent and after a header with a
-  /// branch (both end alike, `projectRowBottomPadding`); `emptyHeaderBottomExtra` less (3.5 pt) after a header
-  /// without a branch line, which already has that much slack under its name. The branch line does not depend on
-  /// collapsing, and collapsing changes the row right above a header only within the same pair (agent ↔ header with a
-  /// branch); the exception is a collapsed project with sessions without git.
-  static func gapAbove(after previous: ProjectTreeRow) -> CGFloat {
-    if case let .header(header) = previous, !header.row.hasMeta {
-      return max(0, SessionListMetrics.projectGap - SessionListMetrics.emptyHeaderBottomExtra)
-    }
-    return SessionListMetrics.projectGap
-  }
 }
 
 /// Którym gestem człowiek zwinął albo rozwinął projekty drzewa — i czy zaznaczony wiersz ma przy tym stać (lista
@@ -193,20 +212,41 @@ public enum TreeToggleGesture: Sendable, Equatable {
   public var holdsSelection: Bool { self == .allProjects }
 }
 
+/// A fold between its two steps: the rows it takes from under the folded cards, or from under a card's terminals row,
+/// are hidden at once, and a frame later the fold runs, the list removes those rows and the cards below slide up
+/// (`ProjectTreeRows.toggle`, `ProjectTreeRows.toggleTerminals`).
+struct PendingFold: Equatable {
+  /// What the second step does.
+  enum Change: Equatable {
+    /// Projects fold by a gesture.
+    case cards([String], TreeToggleGesture)
+    /// The terminals of this card unfold (`nil` = none): a card's terminals fold, or another card's unfold instead.
+    /// Only the card: the second step reads the state as it is then (`TerminalMenuState.settled`).
+    case terminals(String?)
+  }
+
+  let id = UUID()
+  let change: Change
+  /// The rows hidden in the first step (`RarogNavigation.rowsFoldingAway`).
+  let hidden: Set<ProjectTreeID>
+}
+
 extension AppState {
   /// Wiersze drzewa w kolejności rdzenia: nagłówki jak karta PROJEKTY, pod nimi widoczni agenci od najstarszego.
   /// `openCwd` i `jumpCwd` jak w `projectRows` („otwarty” i „cel Cmd+L” w etykiecie czytnika). `pinned`, `filter`,
   /// `held` and `expanded` as in `projectTree(collapsed:pinned:filter:held:expanded:)`; the list passes them through
-  /// `RarogNavigation.treeRows`. Under All an expanded card ends with its terminals row (``withTerminalRows(_:)``); a
-  /// filter segment lists sessions only.
+  /// `RarogNavigation.treeRows`. Under All an expanded card ends with its terminals row (``withTerminalRows(_:)``),
+  /// and the card `terminalMenu` names has its terminals under that row (``unfoldingTerminals(_:)``); a filter segment
+  /// lists sessions only.
   public func projectTreeRows(
     collapsed: CollapsedProjects, pinned: PinnedProjects = PinnedProjects(), openCwd: String?, jumpCwd: String?,
-    filter: ListFilter = .all, held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators()
+    filter: ListFilter = .all, held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators(),
+    terminalMenu: TerminalMenuState? = nil
   ) -> [ProjectTreeRow] {
     let rows = treeNodeRows(
       collapsed: collapsed, pinned: pinned, openCwd: openCwd, jumpCwd: jumpCwd, filter: filter, held: held,
       expanded: expanded)
-    return filter == .all ? rows.withTerminalRows(self) : rows
+    return filter == .all ? rows.withTerminalRows(self).unfoldingTerminals(terminalMenu) : rows
   }
 
   private func treeNodeRows(
@@ -235,5 +275,14 @@ extension AppState {
         return .emptyFilter(filter)
       }
     }
+  }
+}
+
+extension [ProjectTreeRow] {
+  /// The list draws these rows as its tree: after the first list, while a session is listed or an open project has a
+  /// card without one. Otherwise the list's own sentence stands, also in place of a filter segment's sentence, and the
+  /// collection, the scroll anchor and the jump pills get no rows.
+  public func showsTree(_ state: AppState) -> Bool {
+    state.sessionsLoaded && (!state.sessions.isEmpty || contains(where: \.isHeader))
   }
 }

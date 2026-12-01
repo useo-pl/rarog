@@ -31,6 +31,8 @@ public final class MemoryPreferences: PreferenceStore {
 /// legalny), nigdy awaria.
 public enum NavigationPreferences {
   public static let projectTabs = "rarog.projectTabs"
+  /// The last session tab per project, kept in the tab bar beside a terminal (``ProjectTabMemory``, sessions only).
+  public static let projectSessionTabs = "rarog.projectSessionTabs"
   public static let projectHistory = "rarog.projectHistory"
   public static let listCollapsed = "rarog.listCollapsed"
   /// Zapamiętany model i effort nowej sesji (``NewSessionDefaults``; pisze formularz nowej sesji).
@@ -46,6 +48,9 @@ public enum NavigationPreferences {
   /// Drzewo sekcji ZMIANY W KATALOGU prawego panelu zwinięte do nagłówka: jedna flaga
   /// urządzenia dla wszystkich sesji, zmienia ją wyłącznie człowiek.
   public static let inspectorChangesCollapsed = "rarog.inspectorChangesCollapsed"
+  /// The closed threads of a coordinator's THREADS section unfolded: one device flag for all sessions, folded by
+  /// default, changed only by the human.
+  public static let inspectorClosedThreadsExpanded = "rarog.inspectorClosedThreadsExpanded"
   /// Width of the iPad right panel (Double, pt), set by dragging its divider; no entry means the default width.
   public static let inspectorWidth = "rarog.inspectorWidth"
   /// Sessions visited on this device, for the mark of the last visit on the list (``SessionHistory``).
@@ -53,7 +58,8 @@ public enum NavigationPreferences {
   /// Preferencje zależne od serwera — ścieżki projektów i identyfikatory sesji: magazyn kasuje je przy wejściu
   /// w nową przestrzeń danych (`RarogStore+Spaces`). Ostatni klucz należy do RarogUI (`LastSeenMemory.key`).
   public static let serverScoped = [
-    projectTabs, projectHistory, collapsedProjects, pinnedProjects, expandedCoordinators, sessionHistory,
+    projectTabs, projectSessionTabs, projectHistory, collapsedProjects, pinnedProjects, expandedCoordinators,
+    sessionHistory,
     "rarog.transcript.lastSeen",
   ]
 

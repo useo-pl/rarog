@@ -1,3 +1,23 @@
+/// The rounded corners of one mini-diff line. A run of added and removed lines is one tinted block: its first line
+/// rounds the top corners, its last the bottom ones, and lines inside the run meet square, without a notch between
+/// them. A context line has no tint and no corners.
+struct DiffBlockCorners: Equatable {
+  let top: Bool
+  let bottom: Bool
+
+  static let square = DiffBlockCorners(top: false, bottom: false)
+
+  /// The corners of each line, in order.
+  static func of(_ kinds: [MiniDiff.Kind]) -> [DiffBlockCorners] {
+    kinds.indices.map { index in
+      guard kinds[index] != .ctx else { return .square }
+      let opensRun = index == kinds.startIndex || kinds[index - 1] == .ctx
+      let closesRun = index == kinds.index(before: kinds.endIndex) || kinds[index + 1] == .ctx
+      return DiffBlockCorners(top: opensRun, bottom: closesRun)
+    }
+  }
+}
+
 #if os(iOS)
 import RarogContract
 import RarogCore
@@ -172,7 +192,8 @@ private struct ToolDetailView: View {
   }
 }
 
-/// Mini-diff edycji: linie `+` na zielonym tincie, `−` na czerwonym, kontekst wyciszony.
+/// An edit's mini-diff: `+` lines on a green tint, `−` lines on a red one, context muted. A run of changed lines is one
+/// block with rounded outer corners (`DiffBlockCorners`).
 private struct MiniDiffView: View {
   let diff: MiniDiff
   let tailOpen: Bool
@@ -180,12 +201,14 @@ private struct MiniDiffView: View {
   let id: String
 
   var body: some View {
+    // Corners over the lines on screen together: a block that runs from the head into the open tail stays one block.
+    let corners = DiffBlockCorners.of((diff.head + (tailOpen ? diff.tail : [])).map(\.kind))
     VStack(alignment: .leading, spacing: 0) {
-      lines(diff.head)
+      lines(diff.head, corners: corners.prefix(diff.head.count))
         .accessibilityIdentifier("tool.\(id).diff")
       if !diff.tail.isEmpty {
         if tailOpen {
-          lines(diff.tail)
+          lines(diff.tail, corners: corners.dropFirst(diff.head.count))
             .accessibilityIdentifier("tool.\(id).diffTail")
         } else {
           Button(action: openTail) {
@@ -204,16 +227,17 @@ private struct MiniDiffView: View {
     .padding(.bottom, 8)
   }
 
-  private func lines(_ slice: [MiniDiff.Line]) -> some View {
+  private func lines(_ slice: [MiniDiff.Line], corners: ArraySlice<DiffBlockCorners>) -> some View {
     // Jeden tekst na blok linii: zaznaczanie obejmuje całość, czytnik czyta ciąg, nie 40 elementów.
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(slice.enumerated()), id: \.offset) { _, line in
+      ForEach(Array(zip(slice, corners).enumerated()), id: \.offset) { _, pair in
+        let (line, corner) = pair
         Text(verbatim: line.text)
           .foregroundStyle(Color(uiColor: Self.ink(line.kind)))
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 8)
-          .background(Self.tint(line.kind))
+          .background(Self.tint(line.kind), in: Self.shape(corner))
       }
     }
     .textSelection(.enabled)
@@ -226,6 +250,15 @@ private struct MiniDiffView: View {
     case .del: Palette.muted
     case .ctx: Palette.muted2
     }
+  }
+
+  /// A block of changed lines rounds only its outer corners, with the small diff-block radius; its lines meet square.
+  private static func shape(_ corners: DiffBlockCorners) -> UnevenRoundedRectangle {
+    let upper = corners.top ? Radius.diffBlock : 0
+    let lower = corners.bottom ? Radius.diffBlock : 0
+    return UnevenRoundedRectangle(
+      topLeadingRadius: upper, bottomLeadingRadius: lower, bottomTrailingRadius: lower, topTrailingRadius: upper,
+      style: .continuous)
   }
 
   private static func tint(_ kind: MiniDiff.Kind) -> Color {

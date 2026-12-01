@@ -7,7 +7,9 @@ import RarogContract
 // does now and what it is about), tells its observers of every claim and of every change a host reports, ends what
 // records as the user's own end does (`endFromLockScreen()`) and sends a message-field dictation as Send during it
 // does (`sendFromLockScreen()`); the locked-phone monitor (`LockedPhoneMonitor`) and the voice Live Activity (through
-// `AppMicrophone`) use them. No UIKit here, so the rule also runs in the macOS tests. Owner: dictation.
+// `AppMicrophone`) use them. Apart from what records, it holds the conversation across sessions that fell asleep
+// (`asleep`, with the value that resumes it), so the voice Live Activity can keep its tile after the end. No UIKit
+// here, so the rule also runs in the macOS tests. Owner: dictation.
 
 /// What records on the app's microphone and what of it lives, from the host itself. A host reports a use only
 /// while it runs: a conversation past its readiness gate, a message-field dictation whose microphone opened; a start
@@ -33,6 +35,8 @@ struct MicrophoneUse: Sendable, Equatable {
   var phase: MicrophonePhase
   /// What the recording is about: never a prompt, dictated text or a question, only a session's project and name.
   var subject: MicrophoneSubject
+  /// When a conversation ends by itself (`VoiceAgentSession.endsAt`); a phase change keeps it, a dictation has none.
+  var endsAt: Date? = nil
 }
 
 /// What a recording on the app's microphone does now, in the words of the voice Live Activity.
@@ -86,6 +90,41 @@ public enum MicrophoneSubject: Sendable, Equatable {
   }
 }
 
+/// The one-time value that resumes an asleep conversation (``MicrophoneAsleep``). It is a bearer right: whoever has
+/// it resumes. So it prints without its text, and it never goes to a log line, to `client.log` or to a stored queue.
+public struct MicrophoneResumeValue: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible,
+  CustomReflectable
+{
+  /// The value's text, for the address of the button that carries it; nothing else reads it.
+  public let text: String
+
+  /// A value from the address that carried it; `nil` for an empty text.
+  public init?(text: String) {
+    guard !text.isEmpty else { return nil }
+    self.text = text
+  }
+
+  /// A new random value.
+  static func random() -> MicrophoneResumeValue {
+    MicrophoneResumeValue(text: UUID().uuidString.lowercased())!
+  }
+
+  public var description: String { "MicrophoneResumeValue(redacted)" }
+  public var debugDescription: String { description }
+  /// No children: `dump` and a mirror of what holds the value show no text.
+  public var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
+/// The voice conversation across sessions fell asleep on the app's microphone (an end it did not order: the hour,
+/// an audio interruption, a dropped socket, a missing speech key, the lost server). Its owner remembers it until
+/// ``until`` and resumes it only with ``value``.
+public struct MicrophoneAsleep: Sendable, Equatable {
+  /// When the owner forgets the asleep conversation by itself: an hour after it fell asleep.
+  public let until: Date
+  /// The one-time value of the resume.
+  public let value: MicrophoneResumeValue
+}
+
 /// Miejsce, które nagrywa: pole wiadomości (`ComposerDictation`) albo notatka projektu (`NoteDictation`).
 @MainActor
 protocol DictationHost: AnyObject {
@@ -121,6 +160,17 @@ final class DictationCenter {
   private weak var active: (any DictationHost)?
   private var observers: [@MainActor () -> Void] = []
 
+  /// The conversation that fell asleep here, apart from ``use``, which is `nil` after any end. Its owner sets it before
+  /// the end reaches the observers (so the first report without a use already carries it) and clears it when its
+  /// memory goes; any claim of the microphone clears it too, so a recording or a conversation that took the
+  /// microphone after the sleep, also one that still prepares, leaves nothing to resume. Every change reaches the
+  /// observers. `nil` = nothing asleep.
+  private(set) var asleep: MicrophoneAsleep?
+
+  /// The time left of the conversation that records here, for the views; one per center, so the views that show it
+  /// add no observers of their own.
+  private(set) lazy var timeLeft = VoiceAgentTimeLeft(center: self)
+
   /// Adds an observer of every claim and every change a host reports. Observers stay for the center's life.
   func observe(_ observer: @escaping @MainActor () -> Void) {
     observers.append(observer)
@@ -128,6 +178,7 @@ final class DictationCenter {
 
   func claim(_ next: any DictationHost) {
     if let previous = active, previous !== next { previous.handOff() }
+    asleep = nil
     active = next
     next.claimed(by: self)
     notify()
@@ -139,6 +190,22 @@ final class DictationCenter {
   func changed(_ host: any DictationHost) {
     guard active == nil || host === active else { return }
     notify()
+  }
+
+  /// A conversation fell asleep here: the observers learn it with ``asleep`` set.
+  func fallAsleep(_ next: MicrophoneAsleep) {
+    asleep = next
+    notify()
+  }
+
+  /// The asleep conversation with `value` is gone (resumed, forgotten); another value, a newer sleep, stays. Returns
+  /// whether it was cleared; only a change reaches the observers.
+  @discardableResult
+  func wake(_ value: MicrophoneResumeValue) -> Bool {
+    guard asleep?.value == value else { return false }
+    asleep = nil
+    notify()
+    return true
   }
 
   /// What records, read from the host itself; `nil` = nothing runs.
@@ -171,14 +238,14 @@ extension VoiceAgentSession: DictationHost {
   func handOff() { end() }
 
   /// The conversation's use while it is ready (past its readiness gate): its phase from its status and the host's
-  /// waiting prompt, its subject from the host.
+  /// waiting prompt, its subject from the host, its deadline.
   var microphoneUse: MicrophoneUse? {
     guard isReady else { return nil }
     let live = liveParts
     return MicrophoneUse(
       kind: .conversation, audio: live.audio, openAI: live.openAI, soniox: live.soniox,
       phase: .conversation(indicator, promptWaits: host.promptWaits, muted: muted),
-      subject: host.microphoneSubject)
+      subject: host.microphoneSubject, endsAt: endsAt)
   }
 
   /// Ends like the end button, with `live-activity` in the conversation's end line.

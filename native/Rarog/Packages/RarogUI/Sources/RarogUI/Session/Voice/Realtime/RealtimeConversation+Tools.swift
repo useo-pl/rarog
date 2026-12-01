@@ -9,7 +9,8 @@ import Foundation
 // `response.create` (`noteBeforeOrder`, also used by the held order and the retry). A response whose every call is a
 // tool with `RealtimeToolSpec.noResponseAfterResult` sends its results and orders nothing (no note either); one such
 // call next to any other tool orders the response as usual, also when the mute dropped that other call
-// (`orderingResponses` remembers the response as the model made it).
+// (`orderingResponses` remembers the response as the model made it), and so does such a call whose output is a
+// refusal (`isToolError`).
 //
 // The prompt pair of the session screen: `showPrompt`, shown or refused (an empty text too), places the show's mark
 // (`RealtimeConversation+InputMark.swift`), and so does the call of a tool with `RealtimeToolSpec.marksShow`.
@@ -47,7 +48,8 @@ extension RealtimeConversation {
       run(callId: callId, response: response) { await work() }
     case let .workAtTurn(checking, work)?:
       if checking { asking.insert(callId) } else { sending.insert(callId) }
-      let turn = toolTurn(response)
+      var turn = toolTurn(response)
+      turn.callId = callId
       run(callId: callId, response: response) { await work(turn) }
     case let .showPrompt(place)?:
       let version = promptVersion + 1
@@ -117,7 +119,9 @@ extension RealtimeConversation {
 
   /// The moment of a call that `response` makes (``RealtimeToolTurn``).
   func toolTurn(_ response: String) -> RealtimeToolTurn {
-    RealtimeToolTurn(response: response, utterances: utterances, utteranceAfterMark: inputMark.afterMark)
+    RealtimeToolTurn(
+      response: response, utterances: utterances, utteranceAfterMark: inputMark.afterMark, leadUnheard: leadWaits,
+      utteranceItem: inputMark.lastUtterance, callsInResponse: max(1, callsByResponse[response]?.count ?? 1))
   }
 
   /// The work of a call between `run` and the start of its task.
@@ -160,6 +164,8 @@ extension RealtimeConversation {
 
   func deliver(_ output: String, callId: String, response: String, token: Int) {
     guard token == turnToken, !interrupted.contains(response) else { return }
+    // A refusal needs the model's word, also from a tool that otherwise wants no response after its result.
+    if Self.isToolError(output) { orderingResponses.insert(response) }
     asking.remove(callId)
     sending.remove(callId)
     results[callId] = RealtimeSecretMask.apply(output)
@@ -217,5 +223,12 @@ extension RealtimeConversation {
   }
 
   static func toolError(_ message: String) -> String { RealtimeClientEvent.encode(["error": message]) }
+  /// The output is a refusal (``toolError(_:)``) or not an object at all, so not a result.
+  static func isToolError(_ output: String) -> Bool {
+    guard let object = (try? JSONSerialization.jsonObject(with: Data(output.utf8))) as? [String: Any] else {
+      return true
+    }
+    return object["error"] != nil
+  }
   static func toolResult(_ message: String) -> String { RealtimeClientEvent.encode(["result": message]) }
 }

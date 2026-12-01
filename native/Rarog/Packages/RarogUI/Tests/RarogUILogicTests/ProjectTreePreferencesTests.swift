@@ -124,6 +124,31 @@ struct ProjectTreePreferencesTests {
     navigation.treeRows(state, openCwd: nil, jumpCwd: nil).compactMap(\.sessionId)
   }
 
+  @Test("a fold hides first the card's rows after its last kept row, not the rows above it; nothing when folded")
+  func rowsFoldingAway() {
+    var state = AppState(clientBuild: 1)
+    for (id, age) in [("w-a", 900.0), ("w-b", 600.0), ("w-c", 300.0)] {
+      let session = Sample.session(id: id, title: "willow", state: "done", createdAgo: age)
+      state.sessions[session.id] = session
+    }
+    let other = Sample.session(id: "r-a", title: "rarog", state: "done", createdAgo: 100)
+    state.sessions[other.id] = other
+    state.sessionsLoaded = true
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    #expect(rowIds(state, navigation).filter { $0.hasPrefix("w-") } == ["w-a", "w-b", "w-c"], "willow's rows, oldest first")
+
+    // The selected row stays under the folded header: the row above it slides away under it, the row after it goes.
+    _ = state.apply(.list(.selected("w-b")), now: Date())
+    #expect(navigation.rowsFoldingAway([willow], state: state, present: []) == [.session("w-c")])
+
+    _ = state.apply(.list(.selected("r-a")), now: Date())
+    #expect(navigation.rowsFoldingAway([willow], state: state, present: [])
+      == [.session("w-a"), .session("w-b"), .session("w-c")])
+
+    navigation.setProjectsCollapsed([willow], collapsed: true)
+    #expect(navigation.rowsFoldingAway([willow], state: state, present: []).isEmpty, "folded already")
+  }
+
   @Test("uszkodzony wpis preferencji: wszystkie projekty rozwinięte")
   func brokenPreferences() {
     let prefs = MemoryPreferences()

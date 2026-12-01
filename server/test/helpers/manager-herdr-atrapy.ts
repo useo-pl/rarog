@@ -11,7 +11,7 @@ import { BadRequestError } from '../../src/sessions/manager.ts';
 import type { HerdrManagerDeps } from '../../src/sessions/manager.ts';
 import type { ResumeSettings } from '../../src/herdr/jsonl-pending.ts';
 import type { SendOptions } from '../../src/drivers/types.ts';
-import type { HerdrAgent, HerdrLaunchHandle, HerdrLaunchRequest } from '../../src/herdr/types.ts';
+import type { HerdrAgent, HerdrLaunchHandle, HerdrLaunchRequest, HerdrProjectScope } from '../../src/herdr/types.ts';
 import { HerdrGoneError } from '../../src/herdr/types.ts';
 import { HerdrUnavailableError } from '../../src/herdr/socket.ts';
 import { AtrapaDrivera, AtrapaNadzorcy } from './atrapa-sesji.ts';
@@ -187,6 +187,15 @@ export class FakeSupervisor extends AtrapaNadzorcy<FakeHerdrDriver> {
     // Własność panelu nie gra roli — zamyka się każdy istniejący.
     this.closeTabCalls.push(key);
     this.paneCount -= 1;
+  }
+
+  /** Close Project's closes: the key and the engine the card showed. */
+  readonly projectCloseCalls: { key: string; engine: string }[] = [];
+
+  closeForProject(key: string, scope: HerdrProjectScope): Promise<void> {
+    this.projectCloseCalls.push({ key, engine: scope.engine });
+    this.paneCount -= 1;
+    return Promise.resolve();
   }
 
   override rarogPaneCount(): number {

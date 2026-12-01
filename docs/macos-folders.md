@@ -67,8 +67,8 @@ time once; the next calls in the folder are refused without waiting.
 - An answer of an older helper generation changes nothing.
 - Each change writes a log line, for example `folder gate: Documents waiting (no answer in 1000 ms)`.
 - Each change of the list of `waiting`, `denied` and `unchecked` folders goes to the app as the volatile SSE frame
-  `folder-access` (`docs/implementation-spec.md`); a stream gets the current list right after `sessions-snapshot`,
-  also when it is empty. With the gate off the server sends no such frame.
+  `folder-access` (`docs/implementation-spec.md`); a stream gets the current list after `sessions-snapshot` and
+  `open-projects`, also when it is empty. With the gate off the server sends no such frame.
 
 A refused call fails with `FolderGateError` (code `EFOLDERGATE`), which carries the folder, its state and the
 sentence. The symlink walk of the work area (`resolveInWorkArea`) counts a closed folder as excluded, never as a

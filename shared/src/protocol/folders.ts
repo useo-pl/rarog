@@ -3,7 +3,8 @@
  * the home directory the server keeps closed until macOS lets it in.
  *
  * The full list goes in every frame, sorted by `name`. A server with the folder gate on sends it on every global
- * stream right after `sessions-snapshot`, also empty, and again on every change of the list. The frame is fleeting:
+ * stream after `sessions-snapshot` and `open-projects`, also empty, and again on every change of the list. The frame
+ * is fleeting:
  * `seq: null`, outside every ring buffer. A server without the gate never sends it.
  *
  * Re-exported unchanged by `shared/src/protocol.ts`; code imports the names from there.

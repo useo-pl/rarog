@@ -1,0 +1,15 @@
+{
+  "type": "open-projects",
+  "projects": [
+    {
+      "key": "/Users/demo/Projects/atlas"
+    },
+    {
+      "key": "/Users/demo/Projects/harbor",
+      "closing": false
+    },
+    {
+      "key": "/Users/demo/Projects/quill"
+    }
+  ]
+}

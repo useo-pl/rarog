@@ -204,25 +204,22 @@ final class PromptFoldViewTests: XCTestCase {
     XCTAssertEqual(pendingParts.button.accessibilityIdentifier, "pending.\(entry.uuidString).fold")
   }
 
-  /// Godzina przy zwiniętym dymku: obok — na wysokości jego ostatniej linii, czyli wiersza przycisku; pod — pod dymkiem,
-  /// a przycisk nad nią, w dymku.
-  func testClockBesideAndBelowCollapsedPlate() throws {
+  /// The time of a collapsed bubble stands under it, also in a wide column, and the button stays above it, in the
+  /// bubble.
+  func testClockBelowCollapsedPlate() throws {
     let fixture = try session()
     defer { fixture.window.isHidden = true }
     let controller = fixture.controller
-    var beside = controller.textConfiguration(
+    let config = controller.textConfiguration(
       .text(id: "m1.0", role: .user, voice: .user, markdown: Self.long(20), turn: Self.turn(20, clock: "14:05")))
-    beside.clockBelow = false
-    let (window, view, _) = try TranscriptLeadingTests.host(beside, width: 1_000)
+    let (window, view, _) = try TranscriptLeadingTests.host(config, width: 1_000)
     defer { window.isHidden = true }
     let parts = try Self.parts(view)
     let clock = try Self.clock(view)
-    let reserve = Self.foldReserve(parts.text.traitCollection)
-    XCTAssertGreaterThanOrEqual(clock.minX, parts.plate.maxX + MessageContentView.clockGap - 0.5, "obok dymku")
-    XCTAssertEqual(clock.maxY, parts.window.maxY + reserve, accuracy: 0.5, "na wysokości wiersza przycisku")
+    XCTAssertGreaterThanOrEqual(clock.minY, parts.plate.maxY + MessageContentView.clockUnderGap - 0.5, "under the bubble")
+    XCTAssertEqual(clock.minX, parts.plate.minX, accuracy: 0.5, "from the bubble's left edge")
 
-    var below = beside
-    below.clockBelow = true
+    let below = config
     let (belowWindow, belowView, _) = try TranscriptLeadingTests.host(below, width: 420)
     defer { belowWindow.isHidden = true }
     let belowParts = try Self.parts(belowView)
@@ -235,7 +232,7 @@ final class PromptFoldViewTests: XCTestCase {
   }
 
   /// Długi prompt z krótkich linii: dymek co najmniej tak szeroki jak „Pokaż całość · N linii”, a po rozwinięciu
-  /// („Zwiń”, krótszy napis) ma tę samą szerokość. Godzina obok dymku liczy się z tej szerokości.
+  /// („Zwiń”, krótszy napis) ma tę samą szerokość.
   func testShortLinesPlateHoldsFoldTitle() throws {
     let fixture = try session()
     defer { fixture.window.isHidden = true }
@@ -255,14 +252,6 @@ final class PromptFoldViewTests: XCTestCase {
     let (openWindow, openView, _) = try TranscriptLeadingTests.host(open, width: 420)
     defer { openWindow.isHidden = true }
     XCTAssertEqual(try Self.parts(openView).plate.width, parts.plate.width, accuracy: 0.5, "rozwinięcie nie zwęża dymku")
-
-    let text = config.text
-    let clockWidth = ("14:05" as NSString).size(withAttributes: [.font: MessageContentView.clockFont(traits)]).width.rounded(.up)
-    let row = floor + 2 * MessageContentView.plateHorizontal + MessageContentView.clockGap + clockWidth - 1
-    XCTAssertTrue(MessageContentView.clockFitsBeside(text: text, clock: "14:05", rowWidth: row, traits: traits, spacing: .standard))
-    XCTAssertFalse(
-      MessageContentView.clockFitsBeside(text: text, clock: "14:05", rowWidth: row, traits: traits, spacing: .standard, fold: config.fold),
-      "dymek szeroki jak napis przycisku nie zostawia miejsca na godzinę")
   }
 
   /// Ekran sesji: rozwinięcie trzyma górę dymku w tym samym miejscu ekranu, zwinięcie — dół wiersza (przycisk na dole

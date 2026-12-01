@@ -52,6 +52,7 @@ struct ModelSheet: View {
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: {
       barHeight = $0
     }
+    .popoverSafeAreaReader()
     // The pill's popover stands in a UIKit hierarchy — the achromatic tint comes from here.
     .tint(Color(uiColor: Palette.text))
     .popoverLayout(contentHeight: contentHeight, ceiling: compact ? nil : PopoverLayout.ceiling)
@@ -87,7 +88,9 @@ struct ModelSheet: View {
         }
       }
     }
-    .padding(PopoverLayout.contentInset)
+    // 20 pt from every edge of the iPad popover, also the one toward the pill; the phone sheet counts them from its
+    // title bar.
+    .popoverContentPadding(EdgeInsets(all: PopoverLayout.contentInset), sheet: compact)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 

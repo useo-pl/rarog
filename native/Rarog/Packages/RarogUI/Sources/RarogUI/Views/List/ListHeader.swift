@@ -53,6 +53,10 @@ struct ListHeaderLine: View {
   let count: Int
   /// The list column's width (`ListColumnGeometry`).
   let columnWidth: CGFloat
+  /// How far the list box stands in from the column's leading edge (`ControlMetrics.Box.screenInset` beside a
+  /// session, 0 in the stack): the navigation bar keeps the column's width, so the title moves by it to stand
+  /// `SessionListMetrics.headerTitleInset` inside the box.
+  var boxInset: CGFloat = 0
   @Environment(\.voiceAgentSessionsFeed) private var feed
   @Environment(VoiceAgentSessionsConversation.self) private var owner: VoiceAgentSessionsConversation?
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -63,6 +67,9 @@ struct ListHeaderLine: View {
       content: feed?.content, action: owner.map(VoiceAgentSessionsListAction.of)
     ).trailing != .none
     let titleWidth = ListHeaderTitle.width(count: count, typeSize: typeSize, flat: flat)
+    // A wide phone's bar starts its item 20 pt from the edge; the title stands at `headerTitleInset` like the iPad's.
+    let shift = (UIDevice.current.userInterfaceIdiom == .phone
+      ? SessionListMetrics.headerTitleShiftPhone(columnWidth: columnWidth) : 0) - boxInset
     LeadingInBarSlot {
       HStack(spacing: 0) {
         ListHeaderTitle(count: count)
@@ -73,10 +80,11 @@ struct ListHeaderLine: View {
       // The minimum leaves room for the target of the waveform glyph or the lit circle while either stands.
       .frame(
         minWidth: SessionListMetrics.headerMinWidth(
-          columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth),
+          columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth, boxInset: boxInset),
         idealWidth: 2_000,
         maxWidth: .infinity)
     }
+    .offset(x: -shift)
   }
 }
 

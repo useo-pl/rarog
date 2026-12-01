@@ -1,5 +1,6 @@
 /**
- * Server start: the SSE hub with its start-time options (gzip, app build floor, project notes in the start frame).
+ * Server start: the SSE hub with its start-time options (gzip, app build floor, project notes in the start frame, the
+ * open projects).
  */
 import { PROTOCOL_VERSION } from '@rarog/shared';
 import type { RarogConfig } from '../config.ts';
@@ -8,7 +9,7 @@ import { projectsWithNotes } from '../notes/store.ts';
 import type { Logger } from '../router.ts';
 import type { ManagerApi } from '../sessions/manager-api.ts';
 import { SseHub } from '../sse.ts';
-import type { SseInbox } from '../sse.ts';
+import type { SseInbox, SseOpenProjects } from '../sse.ts';
 
 export interface HubDeps {
   readonly config: RarogConfig;
@@ -21,11 +22,13 @@ export interface HubDeps {
   readonly onClientCount?: (count: number) => void;
   /** The Inbox heads (`InboxHeads`); missing = no Inbox (`RAROG_INBOX=0`). */
   readonly inbox?: SseInbox;
+  /** The open projects (`bootstrap/projects.ts`), sent as `open-projects`. */
+  readonly openProjects?: SseOpenProjects;
 }
 
 /** The hub, not started yet: `main()` calls `start()`. */
 export function createSseHub(deps: HubDeps): SseHub {
-  const { config, manager, serverStartId, log, demoNotes, onClientCount, inbox } = deps;
+  const { config, manager, serverStartId, log, demoNotes, onClientCount, inbox, openProjects } = deps;
   return new SseHub({
     manager, serverStartId, protocolVersion: PROTOCOL_VERSION,
     // Linia `sse: powtórka … → snapshot` — koszt bajtów zamiany powtórki na snapshot.
@@ -34,6 +37,7 @@ export function createSseHub(deps: HubDeps): SseHub {
     gzip: config.sseGzip,
     ...(onClientCount === undefined ? {} : { onClientCount }),
     ...(inbox === undefined ? {} : { inbox }),
+    ...(openProjects === undefined ? {} : { openProjects }),
     // Próg builda apki natywnej; brak w configu = brak pola w `hello`.
     ...(config.minClientBuild === undefined ? {} : { minClientBuild: config.minClientBuild }),
     /*

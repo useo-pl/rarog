@@ -196,7 +196,8 @@ final class TreeGuideLineView: UIView {
     standIn = view
     if let slice = TreeCardSliceView.sliceView(in: cell) {
       let copy = slice.standInCopy()
-      list.insertSubview(copy, at: 0)
+      // Outside the list's swipe spring: nothing the copy sets as it takes the list's theme animates in.
+      UIView.performWithoutAnimation { list.insertSubview(copy, at: 0) }
       cardStandIn = copy
       cardSlice = slice
       slice.box.isHidden = true

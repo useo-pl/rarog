@@ -407,10 +407,13 @@ struct VoiceAgentSessionsConversationTests {
     let host = try #require(rig.owner.host)
     #expect(!isError(await call(host, .readSessions, #"{"handles":["s1","s2"]}"#)))
     #expect(host.reads.count == 2)
+    // The deadline is the conversation's own date; its rules: `VoiceAgentSessionTests+Hour.swift`.
+    let endsAt = try #require(rig.center.use?.endsAt)
     #expect(
       rig.center.use
         == MicrophoneUse(
-          kind: .conversation, audio: false, openAI: true, soniox: true, phase: .listening, subject: .allSessions))
+          kind: .conversation, audio: false, openAI: true, soniox: true, phase: .listening, subject: .allSessions,
+          endsAt: endsAt))
     let told = Told()
     rig.center.observe { [told] in told.count += 1 }
     switch end {

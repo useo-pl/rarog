@@ -475,11 +475,21 @@ flag: `ultra_effort_enter` and `ultra_effort_exit` appear only in the first turn
 
 ## `restart/`: exit dialog variants for the session restart
 
-Synthetic screens for the session restart that meets the exit dialog after `/exit`, kept out of the root and of
+Screens for the session restart that meets an exit dialog after `/exit`, kept out of the root and of
 `kontrolny/`, so the card corpora do not read them. `wyjscie-tlo-harmonogram-2.1.322.txt` is
 `kontrolny/wyjscie-tlo-2.1.322.txt` with a scheduled task in place of its one task line, cut with `…` the way the
 CLI cuts it (`scheduled task · Runs once in 3d · Check the build…`); the rest of the screen is the capture byte for
 byte. Tests: `server/test/restart-zadania-wyjscia.test.ts`.
+
+The three `wyjscie-worktree-*-2.1.333.txt` files are captures of the exit dialog of a worktree session ("Exiting
+worktree session") in a pane of a throwaway repository, on CLI 2.1.333 at 127 columns. Everything above the dialog
+rule is blanked (banner, plan and model line, conversation), the repository path is swapped for a neutral path of the
+same length, so the wrap of option 1 stays where the CLI put it, and the worktree name is `atlas`.
+`wyjscie-worktree-nazwana-2.1.333.txt` is a named session started with `claude --worktree`: the path after "Stays at"
+breaks inside a word. `wyjscie-worktree-zmiany-2.1.333.txt` is the same session with one uncommitted file: another
+middle line and another description of option 2. `wyjscie-worktree-sciezka-pod-etykieta-2.1.333.txt` is a session
+that entered its worktree with the `EnterWorktree` tool: the whole path goes to the line under "Stays at". Tests:
+`server/test/worktree-exit.test.ts` and `server/test/restart-worktree.test.ts`.
 
 ## `live/`: screens for the live dialog card
 

@@ -60,6 +60,17 @@ export interface TermFeature {
   /** `DELETE /api/term/:id` — zabicie TEJ jednej trwałej powłoki. */
   close(id: string): boolean;
   /**
+   * Close Project: closes this terminal and waits until its pane is gone from herdr (`TermRegistry.closeAndWait`), a
+   * pane still being created included; `false` = the pane or its creation outlived the wait, or herdr did not answer.
+   */
+  closeAndWait(id: string, waitMs?: number): Promise<boolean>;
+  /**
+   * Whether a start pass that read herdr has adopted the surviving terminals, waiting for it at most `ms`. Until then
+   * {@link list} may miss terminals that live in herdr ({@link ready} resolves after the first pass even when herdr
+   * did not answer, and the start retry adopts later).
+   */
+  adoptedWithin(ms: number): Promise<boolean>;
+  /**
    * `GET /api/term/:id/history?lines=N` — historia powłoki TEKSTEM, do zaznaczenia palcem.
    *
    * Obietnica, bo źródłem jest gniazdo herdr (`pane.read` na panelu z tokenem `rarog-term`).
@@ -312,7 +323,7 @@ async function startPass(
  * The herdr supervisor's lifecycle events are not used: that queue has a single consumer, the session manager.
  */
 function startRetry(
-  backend: TermBackend, config: RarogConfig, registry: TermRegistry, log: Logger,
+  backend: TermBackend, config: RarogConfig, registry: TermRegistry, log: Logger, onAdopted: () => void,
 ): { dispose(): void } {
   let disposed = false;
   let inFlight = false;
@@ -329,6 +340,7 @@ function startRetry(
       const adopted = await startPass(backend, config, registry, log);
       if (adopted === null || disposed) return;
       stop();
+      onAdopted();
       log.info(`term: herdr reachable, start recovery adopted ${String(adopted)} terminal(s)`);
     })().catch((err: unknown) => {
       log.info(`term: start recovery retry failed (${redact(err)})`);
@@ -340,6 +352,31 @@ function startRetry(
     clearInterval(timer);
   }
   return { dispose: stop };
+}
+
+/** The moment a start pass that read herdr has adopted the survivors: `done` once, `within` waits for it. */
+function adoptionSignal(): { done(): void; within(ms: number): Promise<boolean> } {
+  let adopted = false;
+  const waiters = new Set<() => void>();
+  return {
+    done: () => {
+      adopted = true;
+      for (const wake of waiters) wake();
+      waiters.clear();
+    },
+    within: (ms) => (adopted ? Promise.resolve(true) : new Promise<boolean>((resolve) => {
+      const wake = (): void => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        waiters.delete(wake);
+        resolve(false);
+      }, ms);
+      timer.unref();
+      waiters.add(wake);
+    })),
+  };
 }
 
 /**
@@ -384,10 +421,12 @@ export async function createTermFeature(
    */
   let disposed = false;
   let retry: { dispose(): void } | null = null;
+  const adoption = adoptionSignal();
   const ready = startPass(backend, config, registry, log)
     .then((adopted) => {
+      if (adopted !== null) adoption.done();
       if (adopted !== null || disposed || backend.refusal() !== null) return;
-      retry = startRetry(backend, config, registry, log);
+      retry = startRetry(backend, config, registry, log, adoption.done);
       log.info(
         `term: herdr unreachable at start, retrying recovery every ${String(TERM_START_RETRY_MS / 1000)} s`,
       );
@@ -417,6 +456,8 @@ export async function createTermFeature(
     list: () => registry.list(),
     rename: (id, name) => registry.rename(id, name),
     close: (id) => registry.close(id),
+    closeAndWait: async (id, waitMs) => await registry.closeAndWait(id, waitMs),
+    adoptedWithin: async (ms) => await adoption.within(ms),
     history: async (id, lines) => await registry.history(id, lines),
     handleUpgrade: (req, socket, head) => { upgrade.handleUpgrade(req, socket, head); },
     closeOwner: (owner) => upgrade.closeOwner(owner),

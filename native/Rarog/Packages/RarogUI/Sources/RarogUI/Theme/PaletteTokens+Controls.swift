@@ -40,6 +40,50 @@ extension PaletteTokens {
   /// The line between the rows of a group: `controlInk` at this opacity. A line, no threshold.
   public static let rowSeparatorAlpha: Alpha = (0.07, 0.08)
 
+  // MARK: Box rim
+
+  /// The rim of the box the list and the panel stand in (iPad, Mac), three layers: a 1 pt ring of white just inside
+  /// the box's edge, lit from above; a 1 pt black line right outside the edge; a black shadow cast down. The ring's
+  /// opacity runs down the box: `ringTop` at the top edge, `ringUpper` `ringUpperDepth` pt below it, `ringMiddle`
+  /// across `ringMiddleSpan` of the height, `ringBottom` at the bottom edge. The light theme draws no ring, since
+  /// white on the white box shows nothing: its rim is the black hairline that parts the box from the light column and
+  /// a soft shadow. Graphics, no threshold.
+  public enum BoxRim {
+    public static let ringTop: Alpha = (0.17, 0)
+    public static let ringUpper: Alpha = (0.07, 0)
+    public static let ringUpperDepth = 64.0
+    public static let ringMiddle: Alpha = (0.035, 0)
+    public static let ringMiddleSpan = (start: 0.45, end: 0.80)
+    public static let ringBottom: Alpha = (0.07, 0)
+    /// The line outside the edge: black at this opacity.
+    public static let lineAlpha: Alpha = (0.6, 0.08)
+    /// The shadow: black at this opacity, the CSS blur (twice the SwiftUI blur radius) and the downward offset.
+    public static let shadowAlpha: Alpha = (0.5, 0.1)
+    public static let shadowBlur = 36.0
+    public static let shadowOffsetY = 14.0
+
+    /// One stop of the ring's vertical gradient: a fraction of the box's height and the white's opacity there.
+    public struct Stop: Equatable, Sendable {
+      public let location: Double
+      public let alpha: Double
+    }
+
+    /// The ring's gradient for a box `height` pt tall. The `ringUpperDepth` stop is in points, so its fraction
+    /// depends on the height; in a box too short to fit it above the middle span it meets the span's start, so the
+    /// stops stay in order.
+    public static func ringStops(height: Double, dark: Bool) -> [Stop] {
+      func pick(_ alpha: Alpha) -> Double { dark ? alpha.dark : alpha.light }
+      let upper = min(ringUpperDepth / max(height, 1), ringMiddleSpan.start)
+      return [
+        Stop(location: 0, alpha: pick(ringTop)),
+        Stop(location: upper, alpha: pick(ringUpper)),
+        Stop(location: ringMiddleSpan.start, alpha: pick(ringMiddle)),
+        Stop(location: ringMiddleSpan.end, alpha: pick(ringMiddle)),
+        Stop(location: 1, alpha: pick(ringBottom)),
+      ]
+    }
+  }
+
   // MARK: Controls
 
   /// A control at rest (round button, segment track, pill): `controlInk` at this opacity over the ground. It stands
@@ -54,6 +98,24 @@ extension PaletteTokens {
   public static func ctl(on ground: Pair) -> Pair { neutral(ctlAlpha, on: ground) }
   /// A selected control over `ground`, opaque.
   public static func ctlOn(on ground: Pair) -> Pair { neutral(ctlOnAlpha, on: ground) }
+
+  /// The chosen segment's plate on a segmented track (the list filter, `CapsuleSegmented`): in the dark theme `ctlOn`
+  /// laid over the track's own fill `rest`, since the plate is drawn on the track, so it stands a clear step off it.
+  /// The light theme keeps `ctlOn` over the `ground`: black over the track's black takes the Unread count on the
+  /// plate under 4.5:1.
+  public static func segmentPlate(rest: Pair, ground: Pair) -> Pair {
+    Pair(dark: neutral(ctlOnAlpha, on: rest).dark, light: ctlOn(on: ground).light)
+  }
+
+  /// The chosen Auto segment of New Session: `wait` at 22 % over the window's track instead of the neutral plate, so
+  /// the mode without permission prompts reads as a warning before Launch. Stored opaque, like the other plates.
+  public static let autoSegmentPlateAlpha = 0.22
+  public static let autoSegmentPlateWindow = Pair(
+    dark: over(wait.dark, alpha: autoSegmentPlateAlpha, on: ctl(on: windowFill).dark),
+    light: over(wait.light, alpha: autoSegmentPlateAlpha, on: ctl(on: windowFill).light))
+  /// The Auto label on that plate: `wait` in the dark theme; the light `wait` reaches only about 3:1 on the light
+  /// amber plate, so the light theme takes the deeper amber of the project's window.
+  public static let autoSegmentInk = projectWindowWait
 
   /// A control at rest and a selected control on the message field card and the decision cards, over the color those
   /// cards draw (`glassCard`).

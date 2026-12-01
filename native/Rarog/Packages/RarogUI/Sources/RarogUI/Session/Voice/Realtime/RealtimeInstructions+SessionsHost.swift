@@ -11,7 +11,8 @@ import Foundation
 // (`RealtimeInstructions+Speaking.swift`), the tool descriptions and the schema are the text a measurement of the
 // model passed its thresholds with, word for word, so they change only together with a new measurement. The
 // instruction is in English (the app code is in the export view) and tells the model to answer, and to write
-// prompts, in the language the user speaks.
+// prompts, in the language the user speaks. With the voice loop the host adds the loop's texts (`VoiceAgentLoopText`
+// below) to the role and the tool `stand_by` after the others.
 
 /// Tools of the conversation across sessions. The names are part of the instructions and the schema, so they stand
 /// in one place.
@@ -43,14 +44,16 @@ enum VoiceAgentSessionsTool: String, Sendable, CaseIterable {
 }
 
 extension RealtimeInstructions {
-  /// The role of the conversation across sessions.
-  static func sessionsRole() -> String {
+  /// The role of the conversation across sessions; with the loop its prompt rules are the loop's.
+  static func sessionsRole(loop: Bool = false) -> String {
     let list = VoiceAgentSessionsTool.listSessions.rawValue
     let read = VoiceAgentSessionsTool.readSessions.rawValue
     let discuss = VoiceAgentSessionsTool.discussSession.rawValue
     let ask = VoiceAgentSessionsTool.askSession.rawValue
     let check = VoiceAgentSessionsTool.checkOpenRequests.rawValue
     let most = VoiceAgentSessionReads.filterMax
+    let prompts =
+      loop ? VoiceAgentLoopText.promptRules(longest: VoiceAgentSessionsHost.promptMaxCharacters) : promptRules(.bar)
     return """
       # Role
       You talk with the user about ALL their running sessions with a coding agent (Claude Code), across projects. \
@@ -99,7 +102,7 @@ extension RealtimeInstructions {
       for run out.
 
       # Prompts for the agent
-      \(promptRules(.bar))
+      \(prompts)
 
       # Checking open requests
       Only when the user asks to check thoroughly whether a session still waits for them, call \(check). \
@@ -107,9 +110,11 @@ extension RealtimeInstructions {
       """
   }
 
-  /// The instructions with the role and the session list (`VoiceAgentSessionList.text`, JSON).
-  static func sessionsFull(list: String) -> String {
-    "\(sessionsRole())\n\n<sessions>\n\(list)\n</sessions>"
+  /// The instructions with the role and the session list (`VoiceAgentSessionList.text`, JSON); with the loop the role's
+  /// prompt rules are the loop's and `VoiceAgentLoopText.sessionUpdates` stands between the role and the list.
+  static func sessionsFull(list: String, loop: Bool = false) -> String {
+    let role = loop ? "\(sessionsRole(loop: true))\n\n\(VoiceAgentLoopText.sessionUpdates)" : sessionsRole()
+    return "\(role)\n\n<sessions>\n\(list)\n</sessions>"
   }
 
   /// The tool schema of the conversation across sessions (`tools` in `session.update`).
@@ -221,8 +226,10 @@ extension RealtimeInstructions {
 /// Texts of the voice loop across sessions: the app tells the model about session changes in `<session-update>`
 /// lines before every response it orders, orders a report or a dialog notice on its own when nobody speaks (with
 /// `tool_choice: none`), and orders no response after `stand_by`. A measurement of the model passed its thresholds
-/// with these texts word for word, so they change only together with a new measurement. They are not yet part of the
-/// role or of the host's tools.
+/// with these texts word for word, so they change only together with a new measurement. With the loop
+/// (`VoiceAgentSessionsHost.loop`) they are part of the role (`RealtimeInstructions.sessionsFull(list:loop:)`), of the
+/// host's tools and of the items the host orders (`VoiceAgentSessionsHost+Loop.swift`); `stand_by` and its results:
+/// `VoiceAgentSessionsHost+Standby.swift`.
 ///
 /// How the host puts them together: `sessionUpdates` follows the role's last section, after a blank line and before
 /// the session list; an update item is `updateHeader`, then `<session-update>`, one `updateLine` per change,

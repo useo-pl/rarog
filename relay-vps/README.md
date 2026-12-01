@@ -135,7 +135,8 @@ node scripts/relay-canary.mjs [--relay-only]
   16 MB burst. Sender and receiver run in one process and would connect directly over UDP, so the step runs only
   with `--relay-only` on a machine where UDP other than DNS is blocked. They use the two keys from
   `RELAY_CANARY_KEYS`, or two random keys in `shadow` mode; in `enforce` mode without the variable the step is
-  skipped.
+  skipped. When the first 16 MB arrive slower than 4.5 MB/s, the machine cannot tell the relay's limit from its own
+  network: the step ends with a warning (`warn rate`), not a failure.
 
 Variables: `RELAY_CANARY_URL` (default `https://relay.rarog.ai/`), `RELAY_CANARY_REGISTRY` (the registry Worker,
 default `https://relay-auth.rarog.ai/`), `RELAY_CANARY_MODE` (the mode the canary expects: `shadow`, the default,

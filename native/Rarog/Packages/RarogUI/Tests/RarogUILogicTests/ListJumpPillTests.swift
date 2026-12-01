@@ -63,14 +63,15 @@ struct ListJumpPillTests {
     #expect(result.above == nil)
   }
 
-  @Test("every agent off screen counts, a quiet one too; the states stay apart, the target is the waiting or failed one")
+  @Test("agents off screen that need the human count, idle ones do not; the states stay apart, the target is urgent")
   func bothSides() throws {
     let rows = Self.rows(13, [1: .unread, 11: .waiting, 12: .failed])
     let result = try #require(evaluate(rows, viewport: Self.viewport(offset: 300)))
     // Below: rows 10–12 off screen and row 9 under the pill; above: rows 1–4 off screen and row 5 under the pill.
-    // Below the nearest waiting agent, past a quiet one; above no waiting or failed agent, so the nearest row.
-    #expect(result.below == Pill.Side(waiting: 1, failed: 1, other: 2, target: .session("s11")))
-    #expect(result.above == Pill.Side(unread: 1, other: 4, target: .session("s4")))
+    // Below the waiting agent, the idle row before it counts nothing; above only the unread agent counts, with its
+    // name.
+    #expect(result.below == Pill.Side(waiting: 1, failed: 1, target: .session("s11")))
+    #expect(result.above == Pill.Side(unread: 1, name: "name 1", target: .session("s1")))
   }
 
   @Test("an agent row visible whole just above the bottom edge, nothing below: no pill (pass 1)")
@@ -83,7 +84,7 @@ struct ListJumpPillTests {
   func coveredRowCounts() throws {
     let result = try #require(evaluate(Self.rows(9, [4: .waiting, 7: .failed])))
     // The covered waiting row is on screen, so the target is the failed row off screen, not the covered one.
-    #expect(result.below == Pill.Side(waiting: 1, failed: 1, other: 3, target: .session("s7")))
+    #expect(result.below == Pill.Side(waiting: 1, failed: 1, target: .session("s7")))
     #expect(result.above == nil)
   }
 
@@ -116,6 +117,27 @@ struct ListJumpPillTests {
       pills: Pill.PillHeights(above: 100, below: 44)))
     #expect(above.above == Pill.Side(waiting: 1, failed: 1, name: nil, target: .session("s1")))
     #expect(above.below == nil)
+  }
+
+  @Test("the pill stands its edge gap from the edge: the band is the gap, the capsule and the frame's air under it")
+  func bandOfMovedPill() throws {
+    // A one-line capsule 36 pt high in its 44 pt frame: the frame stands 4 pt nearer the edge than the capsule, and the
+    // band is the frame's offset and the frame.
+    let band = Pill.band(capsule: 36, minFrame: 44)
+    #expect(Pill.frameOffset(capsule: 36, minFrame: 44) + (44 - 36) / 2 == Pill.edgeGap, "the capsule at the gap")
+    #expect(band == Pill.edgeGap + 36 + 4)
+    // A two-line capsule taller than the frame: the frame is the capsule, at the gap itself.
+    #expect(Pill.band(capsule: 60, minFrame: 44) == Pill.edgeGap + 60)
+    // Below the visible part 0…300 a waiting row whose middle lies just inside the band counts; just outside it, not.
+    let rows = Self.rows(9, [1: .unread, 3: .waiting])
+    var frames = Self.frames(rows)
+    frames[1] = Pill.Span(minY: 500, maxY: 560)
+    let pills = Pill.PillHeights(above: 44, below: band)
+    let edge = 300 - band
+    frames[3] = Pill.Span(minY: edge - 31, maxY: edge + 29)
+    #expect(try #require(evaluate(rows, frames: frames, pills: pills)).below?.count(.waiting) == 0, "visible over the band")
+    frames[3] = Pill.Span(minY: edge - 29, maxY: edge + 31)
+    #expect(try #require(evaluate(rows, frames: frames, pills: pills)).below?.count(.waiting) == 1, "covered by the band")
   }
 
   @Test("each side's band uses that side's pill height")
@@ -161,28 +183,28 @@ struct ListJumpPillTests {
     #expect(try #require(evaluate(rows, viewport: Self.viewport(height: 100, insetTop: 60, insetBottom: 60))) == .none)
   }
 
-  @Test("only working, quiet and background-wait rows off screen: the pill counts them without a state")
-  func quietRowsCountWithoutState() throws {
+  @Test("working and background-wait rows off screen count without a named state; the idle rows count nothing")
+  func workingRowsCountWithoutState() throws {
     let rows = Self.rows(10, [6: .working, 7: .working, 8: .quiet, 9: .backgroundWait])
     let below = try #require(evaluate(rows)?.below)
-    #expect(below == Pill.Side(other: 6, target: .session("s5")), "rows 5–9 off screen, row 4 under the pill")
-    #expect(UICopy.listJumpSegments(below, .below, language: .en).map(\.text).joined() == "6 below ↓")
+    #expect(below == Pill.Side(working: 3, target: .session("s6")), "rows 4, 5 and 8 idle")
+    #expect(UICopy.listJumpSegments(below, .below, language: .en).map(\.text).joined() == "3 below ↓")
   }
 
-  @Test("no waiting or failed agent off screen: below the first row under the visible part, above the last over it")
+  @Test("no waiting or failed agent off screen: the nearest counted row past the edge is the target, never an idle one")
   func nearestTarget() throws {
-    // An unread result is not preferred: it counts like the quiet rows.
+    // An unread result is not preferred over work: it counts like a working row.
     let rows = Self.rows(16, [1: .working, 2: .unread, 3: .unread, 12: .unread, 13: .working, 15: .unread])
     let result = try #require(evaluate(rows, viewport: Self.viewport(offset: 360)))
-    #expect(result.below == Pill.Side(unread: 2, other: 4, target: .session("s11")))
-    #expect(result.above == Pill.Side(unread: 2, other: 4, target: .session("s5")))
+    #expect(result.below == Pill.Side(unread: 2, working: 1, target: .session("s12")), "past idle row 11")
+    #expect(result.above == Pill.Side(unread: 2, working: 1, target: .session("s3")), "past idle rows 4 and 5")
   }
 
   @Test("below: quiet and unread rows first, a failed one further down: the target is the failed row")
   func urgentBelowBeforeNearest() throws {
     // Rows 5–9 off screen, row 4 under the pill.
     let failed = try #require(evaluate(Self.rows(10, [6: .unread, 8: .failed]))?.below)
-    #expect(failed == Pill.Side(failed: 1, unread: 1, other: 4, target: .session("s8")))
+    #expect(failed == Pill.Side(failed: 1, unread: 1, target: .session("s8")))
     let first = try #require(evaluate(Self.rows(10, [7: .waiting, 9: .failed]))?.below)
     #expect(first.target == .session("s7"), "the nearest of the waiting and failed rows")
   }
@@ -192,11 +214,11 @@ struct ListJumpPillTests {
     // Visible 300…600: rows 1–4 off screen above, row 5 under the pill.
     let rows = Self.rows(10, [1: .failed, 2: .waiting, 3: .unread])
     let result = try #require(evaluate(rows, viewport: Self.viewport(offset: 300)))
-    #expect(result.above == Pill.Side(waiting: 1, failed: 1, unread: 1, other: 2, target: .session("s2")))
+    #expect(result.above == Pill.Side(waiting: 1, failed: 1, unread: 1, target: .session("s2")))
     #expect(result.below == nil)
   }
 
-  @Test("a failed agent inside a collapsed card past quiet rows: the target is the card's header")
+  @Test("a failed agent inside a collapsed card past a working row: the target is the card's header")
   func urgentInCollapsedCard() throws {
     let rows: [Row] = [
       .project("/a"), .session("a1", tone: .quiet, name: "a1"), .session("a2", tone: .quiet, name: "a2"),
@@ -204,33 +226,33 @@ struct ListJumpPillTests {
       .session("b2", tone: .working, name: "b2"), .project("/c", folded: Self.aggregate(["running", "error"])),
     ]
     let below = try #require(evaluate(rows)?.below)
-    #expect(below == Pill.Side(failed: 1, other: 3, target: .project("/c")))
+    #expect(below == Pill.Side(failed: 1, working: 2, target: .project("/c")))
   }
 
-  @Test("a failed thread behind a folded coordinator past quiet rows: the target is the coordinator's row")
+  @Test("a failed thread behind a quiet folded coordinator past a working row: the target is the coordinator's row")
   func urgentBehindFoldedCoordinator() throws {
     let rows: [Row] = [
       .project("/a"), .session("a1", tone: .quiet, name: "a1"), .session("a2", tone: .quiet, name: "a2"),
-      .session("a3", tone: .quiet, name: "a3"), .project("/b"), .session("b1", tone: .quiet, name: "b1"),
-      Row(id: .session("C"), attention: nil, name: "C", threads: [CoordinationDotCount(group: .failed, count: 1)]),
+      .session("a3", tone: .quiet, name: "a3"), .project("/b"), .session("b1", tone: .working, name: "b1"),
+      Row(id: .session("C"), tone: .quiet, name: "C", threads: [CoordinationDotCount(group: .failed, count: 1)]),
     ]
     let below = try #require(evaluate(rows)?.below)
-    #expect(below == Pill.Side(failed: 1, other: 2, target: .session("C")))
+    #expect(below == Pill.Side(failed: 1, working: 1, target: .session("C")))
   }
 
-  @Test("a collapsed card under the visible part counts all its agents; the target is its header")
+  @Test("a collapsed card under the visible part counts its agents but the idle ones; the target is its header")
   func collapsedCardBelow() throws {
     let rows: [Row] = [
       .project("/a"), .session("a1", tone: .working, name: "a1"), .session("a2", tone: .quiet, name: "a2"),
       .session("a3", tone: .quiet, name: "a3"), .project("/b"),
-      .project("/c", folded: Self.aggregate(["error", "waiting-permission", "running"])),
+      .project("/c", folded: Self.aggregate(["error", "waiting-permission", "running", "done"])),
     ]
     let result = try #require(evaluate(rows))
-    #expect(result.below == Pill.Side(waiting: 1, failed: 1, other: 1, target: .project("/c")), "no name: a card")
+    #expect(result.below == Pill.Side(waiting: 1, failed: 1, working: 1, target: .project("/c")), "no name: a card")
     #expect(result.above == nil)
   }
 
-  @Test("four project cards, the last two collapsed under the visible part: 3 below · 1 failed, target the first card")
+  @Test("four project cards, the last two collapsed under the visible part: 2 below · 1 failed, target the first card")
   func referenceListAtTop() throws {
     let rows: [Row] = [
       .project("/homelab"),
@@ -248,12 +270,13 @@ struct ListJumpPillTests {
       .project("/notes-app", folded: Self.aggregate(["error", "waiting-input"])),
       .project("/invoices", folded: Self.aggregate(["done"])),
     ]
-    // Everything to the end of the second card is on screen; the collapsed cards stand under the edge.
+    // Everything to the end of the second card is on screen; the collapsed cards stand under the edge. The failed and
+    // the unread agent count; the card of one done agent counts nothing.
     let result = try #require(evaluate(rows, viewport: Self.viewport(height: 740)))
     let below = try #require(result.below)
     #expect(below.target == .project("/notes-app"))
-    #expect(below.count == 3 && below.failed == 1 && below.waiting == 0)
-    #expect(UICopy.listJumpSegments(below, .below, language: .en).map(\.text).joined() == "3 below ↓ · 1 failed")
+    #expect(below.count == 2 && below.failed == 1 && below.waiting == 0)
+    #expect(UICopy.listJumpSegments(below, .below, language: .en).map(\.text).joined() == "2 below ↓ · 1 failed")
     #expect(result.above == nil)
   }
 
@@ -281,14 +304,15 @@ struct ListJumpPillTests {
     // Scrolled to the end: the third row of the first card stands just under the top pill's band.
     let result = try #require(evaluate(rows, viewport: Self.viewport(offset: 160, height: 860)))
     let above = try #require(result.above)
-    #expect(above == Pill.Side(waiting: 1, other: 1, target: .session("rotate")))
+    #expect(above == Pill.Side(waiting: 1, working: 1, target: .session("rotate")))
     #expect(UICopy.listJumpSegments(above, .above, language: .en).map(\.text).joined() == "2 above ↑ · 1 waiting")
     #expect(result.below == nil)
   }
 
   @Test("a collapsed card keeps its selected row on screen: the header counts only the agents the card hides")
   func keptRowCountsOnce() throws {
-    // The card above the visible part, its kept waiting row on screen: above counts the two hidden agents.
+    // The card above the visible part, its kept waiting row on screen: above counts the hidden failed agent, and the
+    // done one counts nothing.
     let card = Self.aggregate(["waiting-permission", "error", "done"])
     let rows: [Row] = [
       .project("/c", folded: card), .session("kept", tone: .waiting, name: "kept"),
@@ -299,7 +323,7 @@ struct ListJumpPillTests {
       Pill.Span(minY: CGFloat($0 - 1) * 60, maxY: CGFloat($0) * 60)
     }
     let result = try #require(evaluate(rows, frames: frames, pills: Pill.PillHeights(above: 0, below: 44)))
-    #expect(result.above == Pill.Side(failed: 1, other: 1, target: .project("/c")), "the kept row is on screen")
+    #expect(result.above == Pill.Side(failed: 1, target: .project("/c")), "the kept row is on screen")
 
     // Both under the visible part: the kept row counts itself, the header the rest, no agent twice.
     let below: [Row] = [
@@ -308,7 +332,7 @@ struct ListJumpPillTests {
       .session("kept", tone: .waiting, name: "kept"),
     ]
     let both = try #require(evaluate(below))
-    #expect(both.below == Pill.Side(waiting: 1, failed: 1, other: 1, target: .project("/c")))
+    #expect(both.below == Pill.Side(waiting: 1, failed: 1, target: .project("/c")))
   }
 
   @Test("a collapsed card whose every agent stays on screen as a kept row stands for nothing; it is no target")
@@ -323,7 +347,7 @@ struct ListJumpPillTests {
   }
 
   @MainActor
-  @Test("under a segment a collapsed card counts every agent its header's dots show, members of the segment or not")
+  @Test("under a segment a collapsed card counts every counted agent its dots show, members of the segment or not")
   func collapsedCardUnderSegment() throws {
     var state = AppState(clientBuild: 1)
     for session in [
@@ -339,7 +363,7 @@ struct ListJumpPillTests {
     let rows = navigation.treeRows(state, openCwd: nil, jumpCwd: nil).map(Row.init)
     #expect(rows.map(\.id) == [.project(willow)], "precondition: the card stands as its header alone")
     let below = try #require(evaluate(rows, frames: [Pill.Span(minY: 400, maxY: 460)])?.below)
-    #expect(below == Pill.Side(waiting: 1, other: 2, target: .project(willow)))
+    #expect(below == Pill.Side(waiting: 1, working: 2, target: .project(willow)))
   }
 
   /// The coordinator tree of `CoordinatorRowModelTests` (willow: quiet coordinator C, threads A and B waiting) as the
@@ -362,13 +386,13 @@ struct ListJumpPillTests {
   }
 
   @MainActor
-  @Test("a folded coordinator under the visible part counts itself and its folded threads, by their states, no name")
+  @Test("a quiet folded coordinator under the visible part counts its folded threads by their states, no name")
   func foldedCoordinatorCountsItsThreads() throws {
     let rows = Self.coordinatorRows()
     #expect(rows.map(\.id) == [.project(CoordinatorRowModelTests.project), .session("C")], "precondition: folded")
     let below = try #require(evaluate(rows, frames: Self.belowHeader(rows))?.below)
-    #expect(below == Pill.Side(waiting: 2, other: 1, target: .session("C")))
-    #expect(UICopy.listJumpSegments(below, .below, language: .en).map(\.text).joined() == "3 below ↓ · 2 waiting")
+    #expect(below == Pill.Side(waiting: 2, target: .session("C")))
+    #expect(UICopy.listJumpSegments(below, .below, language: .en).map(\.text).joined() == "2 below ↓ · 2 waiting")
   }
 
   @MainActor
@@ -378,8 +402,8 @@ struct ListJumpPillTests {
     #expect(rows.map(\.id) == [.project(CoordinatorRowModelTests.project), .session("C"), .session("A"),
                                .session("B")], "precondition: the threads stand")
     let below = try #require(evaluate(rows, frames: Self.belowHeader(rows))?.below)
-    // The quiet coordinator's row counts only itself now; the first waiting thread is the target.
-    #expect(below == Pill.Side(waiting: 2, other: 1, target: .session("A")))
+    // The quiet coordinator's row counts nothing now; the first waiting thread is the target.
+    #expect(below == Pill.Side(waiting: 2, target: .session("A")))
   }
 
   @MainActor
@@ -389,7 +413,7 @@ struct ListJumpPillTests {
     #expect(rows.map(\.id) == [.project(CoordinatorRowModelTests.project), .session("C"), .session("A")],
             "precondition: the selected thread stands under its folded coordinator")
     let below = try #require(evaluate(rows, frames: Self.belowHeader(rows))?.below)
-    #expect(below == Pill.Side(waiting: 2, other: 1, target: .session("C")))
+    #expect(below == Pill.Side(waiting: 2, target: .session("C")))
   }
 
   @MainActor
@@ -400,26 +424,99 @@ struct ListJumpPillTests {
     #expect(rows.map(\.id) == [.project(willow), .session("C"), .session("A")], "precondition: two kept rows")
     let frames = rows.indices.map { Pill.Span(minY: CGFloat($0) * 60 + 400, maxY: CGFloat($0) * 60 + 460) }
     let below = try #require(evaluate(rows, frames: frames)?.below)
-    #expect(below == Pill.Side(waiting: 2, other: 1, target: .project(willow)))
+    #expect(below == Pill.Side(waiting: 2, target: .project(willow)))
   }
 
-  @Test("a kept thread whose row tone differs from its group: the folded coordinator still counts each agent once")
-  func keptThreadToneDiffersFromGroup() throws {
-    // C quiet, A an unread result marked by hand (a still dot: quiet in its row, unread in the groups), B waiting.
-    let threads = [CoordinationDotCount(group: .waiting, count: 1), CoordinationDotCount(group: .unread, count: 1)]
+  @Test("a kept idle thread takes nothing from the folded coordinator's or the collapsed card's busy agents")
+  func keptIdleThreadTakesNothing() throws {
+    // C quiet, A idle and kept under it, B waiting, D working.
+    let threads = [
+      CoordinationDotCount(group: .waiting, count: 1), CoordinationDotCount(group: .working, count: 1),
+      CoordinationDotCount(group: .quiet, count: 1),
+    ]
     let pair: [Row] = [
-      Row(id: .session("C"), attention: nil, name: "C", threads: threads),
-      Row(id: .session("A"), attention: nil, name: "A", isThread: true),
+      Row(id: .session("C"), tone: .quiet, name: "C", threads: threads),
+      Row(id: .session("A"), tone: .quiet, name: "A", isThread: true),
     ]
     let expanded = [Row.project("/c")] + pair
     let below = try #require(evaluate(expanded, frames: Self.belowHeader(expanded))?.below)
-    #expect(below == Pill.Side(waiting: 1, other: 2, target: .session("C")))
+    #expect(below == Pill.Side(waiting: 1, working: 1, target: .session("C")))
 
-    // The same rows kept by a collapsed card, whose aggregate counts A unread too.
-    let collapsed = [Row.project("/c", folded: Self.aggregate(["done", "waiting-input", "waiting-permission"]))] + pair
+    // The same rows kept by a collapsed card, whose aggregate holds all four agents.
+    let card = Self.aggregate(["done", "done", "waiting-permission", "running"])
+    let collapsed = [Row.project("/c", folded: card)] + pair
     let frames = collapsed.indices.map { Pill.Span(minY: CGFloat($0) * 60 + 400, maxY: CGFloat($0) * 60 + 460) }
-    let card = try #require(evaluate(collapsed, frames: frames)?.below)
-    #expect(card == Pill.Side(waiting: 1, other: 2, target: .project("/c")))
+    let folded = try #require(evaluate(collapsed, frames: frames)?.below)
+    #expect(folded == Pill.Side(waiting: 1, working: 1, target: .project("/c")))
+  }
+
+  @Test("idle rows off screen alone raise no pill; next to a working row they add nothing to its side")
+  func idleRowsCountNothing() throws {
+    #expect(try #require(evaluate(Self.rows(10, [:]))) == .none, "rows 4–9 idle")
+    let below = try #require(evaluate(Self.rows(10, [7: .working]))?.below)
+    #expect(below == Pill.Side(working: 1, name: "name 7", target: .session("s7")), "an idle row is never the target")
+  }
+
+  @Test("a collapsed card of idle agents raises no pill; with a kept idle row it counts only its hidden busy agents")
+  func idleAgentsOfCollapsedCard() throws {
+    let idle: [Row] = [
+      .project("/a"), .session("a1", tone: .quiet, name: "a1"), .session("a2", tone: .quiet, name: "a2"),
+      .session("a3", tone: .quiet, name: "a3"), .project("/b"),
+      .project("/c", folded: Self.aggregate(["done", "done", "done"])),
+    ]
+    #expect(try #require(evaluate(idle)) == .none)
+
+    let card = Self.aggregate(["done", "running", "waiting-permission"])
+    let kept: [Row] = [
+      .project("/a"), .session("a1", tone: .quiet, name: "a1"), .session("a2", tone: .quiet, name: "a2"),
+      .session("a3", tone: .quiet, name: "a3"), .project("/b"), .project("/c", folded: card),
+      .session("kept", tone: .quiet, name: "kept"),
+    ]
+    let below = try #require(evaluate(kept)?.below)
+    #expect(below == Pill.Side(waiting: 1, working: 1, target: .project("/c")), "the kept idle row takes nothing")
+  }
+
+  @Test("a quiet folded coordinator with one working thread hidden: one agent, but not the coordinator, so no name")
+  func quietCoordinatorShowsNoNameForItsThread() throws {
+    let rows: [Row] = [
+      .project("/c"),
+      Row(id: .session("C"), tone: .quiet, name: "C", threads: [CoordinationDotCount(group: .working, count: 1)]),
+    ]
+    let below = try #require(evaluate(rows, frames: Self.belowHeader(rows))?.below)
+    #expect(below.count == 1)
+    #expect(below.name == nil, "the name would be the coordinator's, for its thread's work")
+  }
+
+  /// One project with a waiting, a working, a background-wait, a hand-marked unread and an idle agent.
+  @MainActor
+  private static func mixedProject(collapsed: Bool) throws -> [Row] {
+    var state = AppState(clientBuild: 1)
+    let monitor = #""seen":true,"backgroundTasks":[{"id":"m","kind":"monitor","description":"server log"}]"#
+    for session in [
+      Sample.session(id: "w", state: "waiting-permission", createdAgo: 900),
+      Sample.session(id: "r", state: "running", createdAgo: 800),
+      Sample.session(id: "bw", state: "waiting-input", extra: monitor, createdAgo: 700),
+      Sample.session(id: "m", state: "waiting-input", extra: #""markedUnseen":true"#, createdAgo: 600),
+      Sample.session(id: "q", state: "done", createdAgo: 500),
+    ] { state.sessions[session.id] = session }
+    state.sessionsLoaded = true
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    let willow = try #require(state.sessions["w"]).cwd
+    if collapsed { navigation.setProjectsCollapsed([willow], collapsed: true) }
+    return navigation.treeRows(state, openCwd: nil, jumpCwd: nil).map(Row.init)
+  }
+
+  @MainActor
+  @Test("background wait and a hand-marked unread result count; folding the card does not change the number")
+  func backgroundWaitAndMarkedUnreadCount() throws {
+    let expanded = try Self.mixedProject(collapsed: false)
+    #expect(expanded.count == 6, "precondition: the header and five agent rows")
+    let collapsed = try Self.mixedProject(collapsed: true)
+    #expect(collapsed.count == 1, "precondition: the card stands as its header alone")
+    let open = try #require(evaluate(expanded, frames: Self.belowHeader(expanded))?.below)
+    let card = try #require(evaluate(collapsed, frames: [Pill.Span(minY: 400, maxY: 460)])?.below)
+    #expect(open == Pill.Side(waiting: 1, unread: 1, working: 2, target: .session("w")), "done counts nothing")
+    #expect(card == Pill.Side(waiting: 1, unread: 1, working: 2, target: collapsed[0].id))
   }
 
   @Test("the collection holds another tree: same count with other ids, or another count — no result")
@@ -447,16 +544,16 @@ struct ListJumpPillTests {
     let row = Row(ProjectTreeRow.session(session))
     #expect(row == Row.session("w", tone: .waiting, name: session.treeTitle))
     #expect(session.treeTitle.hasSuffix(" #2"))
-    #expect(Row(ProjectTreeRow.emptyFilter(.needsYou)) == Row(id: .emptyFilter, attention: nil, name: ""))
+    #expect(Row(ProjectTreeRow.emptyFilter(.needsYou)) == Row(id: .emptyFilter, tone: nil, name: ""))
   }
 
-  @Test("an unread result counts only with a pulsing dot; one marked unread by hand keeps a still dot and does not")
-  func unreadOnlyWhenPulsing() {
+  @Test("an unread result counts as unread with a pulsing dot and with the still dot of one marked unread by hand")
+  func unreadWithEitherDot() {
     let summary = Sample.session(id: "u", state: "waiting-input")
     let pulsing = SessionRowModel(summary, ordinal: nil, freshResult: true)
     let still = SessionRowModel(summary, ordinal: nil, freshResult: false)
-    #expect(Row(ProjectTreeRow.session(pulsing)).attention == .unread)
-    #expect(Row(ProjectTreeRow.session(still)).attention == nil)
+    #expect(Row(ProjectTreeRow.session(pulsing)).tone == .unread)
+    #expect(Row(ProjectTreeRow.session(still)).tone == .unread)
   }
 
   @MainActor

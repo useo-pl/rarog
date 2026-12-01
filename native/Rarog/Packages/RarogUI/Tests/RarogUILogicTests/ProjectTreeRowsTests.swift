@@ -177,8 +177,8 @@ struct ProjectTreeRowsTests {
   }
 
   /// Project header source: no robot, digits or terminal count; the agent count after the name, the header circles
-  /// the only controls; the note circle keeps the note's own glyph inks and lights up under the pointer.
-  @Test("header: no robot, terminal glyph or counters; the note is a header circle with the note's own glyph")
+  /// the only controls.
+  @Test("header: no robot, terminal glyph or counters; the agent count is the model's badge")
   func headerSource() throws {
     let list = try SessionListSourceTests.code("Views/List/ProjectTreeList.swift")
     let code = try SessionListSourceTests.code("Views/List/ProjectTreeHeaderRow.swift")
@@ -191,38 +191,41 @@ struct ProjectTreeRowsTests {
     let squeezed = label.replacingOccurrences(of: " ", with: "")
     #expect(squeezed.contains(".layoutPriority(1)\n.accessibilityHidden(true)"))
     #expect(!label.contains("row.agents "), "the view draws the badge only, not its own count")
-    let start = try #require(code.range(of: "private struct TreeNoteButton"))
-    let rest = code[start.lowerBound...]
-    let end = try #require(rest.range(of: "\n}\n"))
-    let button = String(rest[..<end.lowerBound])
-    #expect(button.contains(".buttonStyle(TreeHeaderCircleStyle("), "a header circle like the clock's")
-    #expect(code.contains("NoteGlyph(model: model, lit: hovered)"), "the glyph lights up under the pointer")
   }
 
-  /// The Recent Sessions clock stands in the project header, before the note glyph.
-  @Test("header: Recent Sessions clock before the note, a button like the note's that opens Recent Sessions")
-  func recentButtonSource() throws {
+  /// The header always has three circles, "+", terminal, "⋯", whatever the server offers: "+" is the context menu's
+  /// quick start, the terminal circle stands also with the terminal off, and "⋯" opens a system menu with Recent
+  /// Sessions before the Project Note, which puts no mark on the circle.
+  @Test("header: \"+\", terminal and \"⋯\" always; the menu holds Recent Sessions, then the note with its state")
+  func headerCirclesSource() throws {
     let list = try SessionListSourceTests.code("Views/List/ProjectTreeList.swift")
     let code = try SessionListSourceTests.code("Views/List/ProjectTreeHeaderRow.swift")
-    let file = try SessionListSourceTests.code("Views/List/TreeRecentButton.swift")
-    let start = try #require(file.range(of: "struct TreeRecentButton"))
-    let button = String(file[start.lowerBound...])
-    #expect(button.contains(".buttonStyle(TreeHeaderCircleStyle("))
-    #expect(button.contains(".pointerTip(UICopy.recentSessionsTitle)") && button.contains("UICopy.recentSessionsLabel(name)"))
-    #expect(button.contains(#".accessibilityIdentifier("tree.recent.\(name)")"#))
-    // Stands whenever the presenter is there, independent of notes; the tap opens the header's project.
+    let menu = try SessionListSourceTests.code("Views/List/TreeMoreMenu.swift")
+    let plus = try SessionListSourceTests.code("Views/List/TreeNewSessionButton.swift")
+    // Order of the circles, and no circle that depends on the server or the note.
+    #expect(code.contains("case newSession, terminal, more"))
+    #expect(code.contains("ForEach(TreeHeaderButton.allCases"), "a placeholder for every circle")
+    #expect(!code.contains("if let openTerminal") && !code.contains("if let note {"), "no optional circle")
+    // "+" starts in the header's project like the context menu's New Session; the terminal tap is unconditional.
+    #expect(list.contains("navigation.createSession(in: header.row.cwd, store: store)"))
+    #expect(list.contains("creating: navigation.creating") && plus.contains(".disabled(creating)"))
+    #expect(list.contains("openTerminal: { navigation.togglePopup(.popup, in: header.row.cwd"))
+    #expect(plus.contains(#".accessibilityIdentifier("tree.new.\(name)")"#))
+    // "⋯": a header circle; Recent Sessions (of the header's project) before the note, whose subtitle is the model's.
+    #expect(menu.contains(".menuStyle(.button)") && menu.contains(".buttonStyle(TreeHeaderCircleStyle("))
+    #expect(menu.contains(#".accessibilityIdentifier("tree.more.\(name)")"#))
     #expect(list.contains("presenter.openRecent(cwd: header.row.cwd)"))
-    // Order of the circles: clock placeholder, then the note's.
-    let label = try #require(code.range(of: "private struct ProjectTreeHeaderLabel").map { String(code[$0.lowerBound...]) })
-    let clock = try #require(label.range(of: "placeholder(.recent)"))
-    let note = try #require(label.range(of: "placeholder(.note)"))
-    #expect(clock.lowerBound < note.lowerBound)
-    // The session header no longer has the clock.
+    let recent = try #require(menu.range(of: "UICopy.recentSessionsTitle"))
+    let note = try #require(menu.range(of: "UICopy.noteProject"))
+    #expect(recent.lowerBound < note.lowerBound)
+    #expect(menu.contains("Text(note.spokenValue)"))
+    #expect(!menu.contains("NoteGlyph") && !menu.contains(".unsaved"), "no note mark on the circle")
+    // The session header has no Recent Sessions.
     let slot = try SessionListSourceTests.code("Views/SessionControl/HeaderSessionSlot.swift")
     #expect(!slot.contains("header.recent") && !slot.contains("openRecent"))
   }
 
-  /// The header buttons (terminal, clock, note; any subset) stand at equal gaps, and their targets keep the touch
+  /// The header buttons (glyphs of any width; the header draws three 30 pt circles) stand at equal gaps, and their targets keep the touch
   /// height and the minimum width without overlapping: a wrong gap formula would let a target slide under its
   /// neighbour or cut its own glyph at some text size.
   @Test("header buttons: equal gaps, touching targets that cover their glyphs, last target inside the cell")
@@ -331,16 +334,17 @@ struct TreeAnchorSkipTests {
   }
 }
 
-/// Row roles on the tree: the row's slice of its project's card and the breath above a header. The function looks at
-/// the order of headers and agents and at a header's branch line, so rows can be built from the same values.
+/// Row roles on the tree: the row's slice of its project's card, the gap above a header and the card's bottom padding.
+/// The function looks at the order of headers and agents, so rows can be built from the same values.
 @MainActor
 @Suite("project tree: card slices and equal gaps between cards")
 struct ProjectTreeLayoutTests {
   private typealias Layout = ProjectTreeRowLayout
-  /// After an agent or a header with a branch: the breath alone.
-  private let full: CGFloat = 10
-  /// After a header without a branch: 6.5 pt less, the slack it has under its name (the 44 pt chevron target).
-  private let plainGap: CGFloat = 3.5
+  /// Above a header under another card, whatever that card ends with: the gap between the cards and the card above's
+  /// bottom padding, which reaches into it.
+  private let full = SessionListMetrics.projectGap + SessionListMetrics.cardBottomPadding
+  /// A header without a branch line ends its card like any other: the same gap after it.
+  private let plainGap = SessionListMetrics.projectGap + SessionListMetrics.cardBottomPadding
 
   /// Rows from the real tree: Rarog (branch `main`, 1 agent) above willow (no branch, 3 agents).
   private func parts() throws -> (meta: ProjectTreeRow, plain: ProjectTreeRow, agent: ProjectTreeRow) {
@@ -359,10 +363,14 @@ struct ProjectTreeLayoutTests {
     return (.header(meta), .header(plain), agent)
   }
 
-  @Test("constants: a 10 pt breath after an agent and after a header with a branch, 3.5 after one without")
-  func constants() {
-    #expect(SessionListMetrics.projectGap == full)
-    #expect(SessionListMetrics.projectGap - SessionListMetrics.emptyHeaderBottomExtra == plainGap)
+  @Test("bottom padding: the card's last row and a folded card's header, no other row and no row outside a card")
+  func bottomPadding() {
+    let pad = SessionListMetrics.cardBottomPadding
+    #expect(Layout(card: .bottom).bottomPadding == pad)
+    #expect(Layout(card: .single).bottomPadding == pad)
+    #expect(Layout(card: .top).bottomPadding == 0)
+    #expect(Layout(card: .middle).bottomPadding == 0)
+    #expect(Layout().bottomPadding == 0)
   }
 
   @Test("real tree: a project with 1 agent above a project with 3, each one card from its header to its last row")
@@ -444,7 +452,7 @@ struct ProjectTreeLayoutTests {
     #expect(collapsed[2].gapAbove == expanded[2].gapAbove)
   }
 
-  @Test("headers without agents: single cards; the breath depends on the row above — two headers in a row, list end")
+  @Test("headers without agents: single cards, the same gap whatever the card above ends with — two headers, list end")
   func headersWithoutAgents() throws {
     let (meta, plain, agent) = try parts()
     #expect(Layout.layout([plain, plain, agent]) == [
@@ -470,12 +478,13 @@ struct ProjectTreeLayoutTests {
   }
 
   /// The filter's sentence belongs to no card, and the card under it starts with its header.
-  @Test("the empty filter's sentence has no card slice and no breath; the card under it starts a card")
+  @Test("the empty filter's sentence has no card slice and no gap; the card under it starts a card")
   func emptyFilterHasNoCard() throws {
     let (meta, _, agent) = try parts()
     #expect(Layout.layout([.emptyFilter(.needsYou), meta, agent]) == [
       Layout(card: nil),
-      Layout(card: .top, gapAbove: full),
+      // No card above reaches into the gap.
+      Layout(card: .top, gapAbove: SessionListMetrics.projectGap),
       Layout(card: .bottom),
     ])
   }

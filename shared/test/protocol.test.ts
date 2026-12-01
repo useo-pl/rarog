@@ -213,6 +213,7 @@ const events: ServerEvent[] = [
     type: 'folder-access',
     blocked: [{ name: 'Desktop', path: '/Users/d/Desktop', state: 'waiting', since: '2026-08-21T10:02:00.000Z' }],
   },
+  { type: 'open-projects', projects: [{ key: '/Users/d/Projects/atlas' }, { key: '/Users/d/Projects/harbor', closing: true }] },
   {
     type: 'inbox-heads',
     heads: [{

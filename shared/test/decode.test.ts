@@ -156,6 +156,7 @@ const FRAMES = {
   inboxHeads: { type: 'inbox-heads', heads: inboxHeads },
   inboxHead: { type: 'inbox-head', head: inboxHeads[0] },
   folderAccess: { type: 'folder-access', blocked: folderBlocks },
+  openProjects: { type: 'open-projects', projects: [{ key: '/Users/d/Projects/atlas', closing: true }] },
 } as const;
 
 /** The `inbox-heads` frame with only the heads at `keep` (indices of {@link inboxHeads}). */
@@ -836,6 +837,10 @@ describe('odrzucenia — uszkodzony kształt dalej daje null', () => {
     ['folder-access: unknown state next to a missing path',
       removeAt(setAt(FRAMES.folderAccess, '/blocked/1/state', 'paused'), '/blocked/1/path')],
     ['folder-access: blocked null', setAt(FRAMES.folderAccess, '/blocked', null)],
+    // Open projects: `closing` is the literal true, a key is never empty, the list is never null.
+    ['open-projects: closing false', setAt(FRAMES.openProjects, '/projects/0/closing', false)],
+    ['open-projects: empty key', setAt(FRAMES.openProjects, '/projects/0/key', '')],
+    ['open-projects: projects null', setAt(FRAMES.openProjects, '/projects', null)],
     // The live card: only an unknown string in `keys` or `refuse` drops it; any other broken field rejects the frame.
     ['herdrDialogLive: key null', setAt(FRAMES.changed, '/session/herdrDialogLive/keys/0', null)],
     ['herdrDialogLive: refuse a number', setAt(FRAMES.changed, '/session/herdrDialogLive/refuse', 4)],

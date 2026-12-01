@@ -394,4 +394,119 @@ struct ProjectRowsTests {
     navigation.noteSessionVisit(state)
     #expect(navigation.sessionHistory.ids == ["v-new", "cx"], "the terminal route with an agent records the agent")
   }
+
+  /// `twoProjects()` with the terminal `term` (slot 1) in willow, the project of `v-old` and `v-new`.
+  private func willowWithTerminal(_ term: String) -> AppState {
+    var state = twoProjects()
+    state.capabilities = Capabilities(Sample.decode(
+      VersionInfo.self, #"{"version":"1","protocolVersion":3,"serverStartId":"s","termEnabled":true}"#))
+    let entry = Sample.decode(TerminalListEntry.self, #"""
+      {"id":"\#(term)","cwd":"/Users/demo/Projects/willow","live":true,"slot":1,"proc":"zsh","role":"shell"}
+      """#)
+    _ = state.apply(.terminals(.loaded([entry], at: Sample.now)), now: Sample.now)
+    return state
+  }
+
+  @Test("a terminal keeps the tab of the session it was entered from; a tap goes back, another session replaces it")
+  func terminalKeepsSessionTab() throws {
+    let term = "00000000000000a1"
+    let state = willowWithTerminal(term)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .session("v-old")
+    navigation.noteVisit(state)
+    navigation.detail = .terminal(term)
+    navigation.noteVisit(state)
+
+    let pad = TabBarTerminals(navigation.stripTabs(state), compact: false)
+    #expect(pad.tabs.map(\.id) == ["v-old", "term.\(term)"], "the session stays on the bar beside the terminal")
+    #expect(pad.tabs.filter(\.current).map(\.id) == ["term.\(term)"], "the terminal is the current tab")
+    #expect(pad.siblings.map(\.id) == ["v-new"], "the chip counts the other sessions only")
+    let kept = try #require(pad.tabs.first)
+    #expect(!kept.closes && kept.tap == .open(.session("v-old")), "no \"×\" on the kept tab, a tap opens the session")
+    let phone = TabBarTerminals(navigation.stripTabs(state), compact: true)
+    #expect(phone.tabs.map(\.id) == ["v-old", "term.\(term)"], "the phone keeps it too")
+    #expect(navigation.tabRefs(state) == [.session("v-old"), .session("v-new"), .terminal(term)], "Cmd+1…9 order")
+
+    guard case let .open(target) = kept.tap else { return }
+    #expect(navigation.openTab(target, state: state))
+    #expect(navigation.detail == .session("v-old"), "the tap goes back to the session")
+    navigation.noteVisit(state)
+
+    // Terminal, then another session (from the chip's window or the list): the session tab shows that one.
+    navigation.detail = .terminal(term)
+    navigation.noteVisit(state)
+    #expect(navigation.openTab(.session("v-new"), state: state))
+    navigation.noteVisit(state)
+    let onB = TabBarTerminals(navigation.stripTabs(state), compact: false)
+    #expect(onB.tabs.map(\.id) == ["v-new", "term.\(term)"] && onB.tabs.first?.current == true)
+    #expect(onB.siblings.map(\.id) == ["v-old"])
+    navigation.detail = .terminal(term)
+    navigation.noteVisit(state)
+    let back = TabBarTerminals(navigation.stripTabs(state), compact: false)
+    #expect(back.tabs.map(\.id) == ["v-new", "term.\(term)"] && back.tabs.first?.current == false)
+
+    // A terminal being opened from the session keeps the session's tab as well.
+    navigation.detail = .openingTerminal(TerminalOpening(cwd: "/Users/demo/Projects/willow", slot: .next))
+    let opening = TabBarTerminals(navigation.stripTabs(state), compact: false)
+    #expect(opening.tabs.map(\.id) == ["v-new", "term.\(term)", "terminal-opening"])
+    #expect(opening.tabs.filter(\.current).map(\.id) == ["terminal-opening"])
+  }
+
+  @Test("the kept session closed in the background: its tab goes, no earlier session takes its place")
+  func keptSessionClosed() {
+    let term = "00000000000000a1"
+    var state = willowWithTerminal(term)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    for id in ["v-new", "v-old"] {
+      navigation.detail = .session(id)
+      navigation.noteVisit(state)
+    }
+    navigation.detail = .terminal(term)
+    navigation.noteVisit(state)
+    state.sessions["v-old"] = nil
+    let bar = TabBarTerminals(navigation.stripTabs(state), compact: false)
+    #expect(bar.tabs.map(\.id) == ["term.\(term)"], "the closed session's tab is gone")
+    #expect(bar.siblings.map(\.id) == ["v-new"], "the session visited before stays behind the chip")
+  }
+
+  @Test("the app starts on a terminal: the tab of the project's last session, none without one")
+  func keptSessionAfterRestart() {
+    let term = "00000000000000a1"
+    let state = willowWithTerminal(term)
+    let prefs = MemoryPreferences()
+    let before = RarogNavigation(prefs: prefs)
+    before.detail = .session("v-old")
+    before.noteVisit(state)
+    before.detail = .session("p1")
+    before.noteVisit(state)
+    before.detail = .terminal(term)
+    before.noteVisit(state)
+
+    let restarted = RarogNavigation(prefs: prefs)
+    restarted.detail = .terminal(term)
+    let bar = TabBarTerminals(restarted.stripTabs(state), compact: false)
+    #expect(bar.tabs.map(\.id) == ["v-old", "term.\(term)"], "the session of THIS project, read from the preferences")
+
+    let fresh = RarogNavigation(prefs: MemoryPreferences())
+    fresh.detail = .terminal(term)
+    let none = TabBarTerminals(fresh.stripTabs(state), compact: false)
+    #expect(none.tabs.map(\.id) == ["term.\(term)"] && none.siblings.map(\.id) == ["v-old", "v-new"], "no memory")
+    #expect(NavigationPreferences.serverScoped.contains(NavigationPreferences.projectSessionTabs),
+            "session ids of a server: a new data space clears them")
+  }
+
+  @Test("an agent in a Rarog terminal is no kept session: it has no tab of its own")
+  func hostedAgentIsNotKept() {
+    let term = "00000000000000a1"
+    var state = willowWithTerminal(term)
+    state.sessions["cx"] = Sample.session(id: "cx", title: "willow", label: nil, state: "waiting-input",
+                                          extra: #""engine":"codex","termId":"\#(term)""#, createdAgo: 100)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .session("v-new")
+    navigation.noteVisit(state)
+    navigation.detail = .session("cx")
+    navigation.noteVisit(state)
+    let bar = TabBarTerminals(navigation.stripTabs(state), compact: false)
+    #expect(bar.tabs.map(\.id) == ["v-new", "term.\(term)"], "the session before the agent's terminal stays")
+  }
 }

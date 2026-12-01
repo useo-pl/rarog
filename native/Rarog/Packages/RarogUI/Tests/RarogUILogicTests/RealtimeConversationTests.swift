@@ -758,7 +758,7 @@ struct RealtimeConversationTests {
     #expect(h.sentVersions.isEmpty)
   }
 
-  @Test("a tool that waits for the user's word gets its response and the kept utterances so far; muted speech is none")
+  @Test("a tool at its call's moment gets its response, call id, kept utterances, last utterance item, calls so far")
   func toolTurn() async {
     // A wrong response or a count that includes muted speech would let a host start work the user never agreed to.
     let h = Harness(turnProbe: true)
@@ -781,8 +781,9 @@ struct RealtimeConversationTests {
     #expect(await eventually { h.turns.count == 3 })
     #expect(
       h.turns == [
-        RealtimeToolTurn(response: "r1", utterances: 1), RealtimeToolTurn(response: "r1", utterances: 1),
-        RealtimeToolTurn(response: "r2", utterances: 2),
+        RealtimeToolTurn(response: "r1", utterances: 1, callId: "c1", utteranceItem: "in1", callsInResponse: 1),
+        RealtimeToolTurn(response: "r1", utterances: 1, callId: "c2", utteranceItem: "in1", callsInResponse: 2),
+        RealtimeToolTurn(response: "r2", utterances: 2, callId: "c3", utteranceItem: "in2", callsInResponse: 1),
       ])
   }
 

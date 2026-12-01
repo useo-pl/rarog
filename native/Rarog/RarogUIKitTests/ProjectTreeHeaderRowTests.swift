@@ -58,35 +58,124 @@ final class ProjectTreeHeaderRowTests: XCTestCase {
     XCTAssertLessThan(counts[1], Self.stray, "no circle in the box fill: \(counts)")
   }
 
-  /// The pop-up terminal circle of a project is on (`ctlOn`) while that project's pop-up window stands open, and off
-  /// again once it closes; another project's circle stays off.
-  func testTerminalCircleLightsWhileThePopupStandsOpen() throws {
+  /// The header keeps its three circles whatever the server offers: with the terminal off the terminal circle still
+  /// stands (its tap says why), so a header has as many pixels of the circle fill as with the terminal on.
+  func testHeaderKeepsThreeCirclesWithTheTerminalOff() throws {
+    func fill(terminal: Bool) throws -> Int {
+      let h = try terminal ? Self.harness(phone: true) : TreeAnchorHarness(selected: nil, phone: true)
+      defer { h.close() }
+      XCTAssertEqual(h.store.state.terminalFeature == .on, terminal, "fixture: terminal \(terminal ? "on" : "off")")
+      let item = try XCTUnwrap(h.index(.project(TreeAnchorFixture.cwd("p1"))))
+      return try Self.count(h.list, item: item, colors: [ControlGround.phoneList.rest])[0]
+    }
+    let on = try fill(terminal: true), off = try fill(terminal: false)
+    XCTAssertGreaterThan(on, 2000, "three circles with the terminal on: \(on)")
+    XCTAssertEqual(Double(off), Double(on), accuracy: Double(Self.stray), "the same circles with the terminal off")
+  }
+
+  /// The pop-up terminal circle has no on state: while the project's pop-up window stands open the circle keeps the
+  /// look of "+" and "⋯", without the selected fill.
+  func testTerminalCircleStaysUnlitWhileThePopupStandsOpen() throws {
     let h = try Self.harness(phone: true)
     defer { h.close() }
     let p1 = TreeAnchorFixture.cwd("p1")
     let item = try XCTUnwrap(h.index(.project(p1)))
-    let other = try XCTUnwrap(h.index(.project(TreeAnchorFixture.cwd("p2"))))
     let on = ControlGround.column.selected
     func lit(_ item: Int) throws -> Int { try Self.count(h.list, item: item, colors: [on])[0] }
-    XCTAssertLessThan(try lit(item), Self.stray, "closed: the circle is off")
     h.navigation.togglePopup(.popup, in: p1, state: h.store.state)
     ProjectTreeListTests.spin()
     XCTAssertEqual(h.navigation.popup, TerminalPopupRequest(cwd: p1, role: .popup), "the window stands open")
-    XCTAssertGreaterThan(try lit(item), 1000, "open: the circle is on")
-    XCTAssertLessThan(try lit(other), Self.stray, "another project's circle stays off")
-    h.navigation.togglePopup(.popup, in: p1, state: h.store.state)
+    XCTAssertLessThan(try lit(item), Self.stray, "open: the circle stays off")
+  }
+
+  /// A card without a branch (a project outside a repository) keeps the two lines of any card: a placeholder stands
+  /// where the branch would, so the header is as high as a card with a branch, the name stands at the same place and
+  /// the chevron, centred on the header, stays on the middle of the two lines. Unfolded with agents (the dots line
+  /// holds its room at opacity 0) and without agents (no chevron, no dots) alike.
+  func testHeaderWithoutBranchKeepsItsSecondLine() throws {
+    let width = Self.headerWidth
+    for groups in [["running"], []] {
+      let name = groups.isEmpty ? "without agents" : "unfolded with agents"
+      let bare = Self.header(groups, collapsed: false, branch: nil)
+      let branched = Self.header(groups, collapsed: false)
+      XCTAssertEqual(Self.size(bare, words: false, width: width).height,
+                     Self.size(branched, words: false, width: width).height, accuracy: 0.5,
+                     "\(name): the header keeps its height")
+      let bareInk = try XCTUnwrap(try Self.textInk(bare, width: width), "\(name): ink")
+      let branchedInk = try XCTUnwrap(try Self.textInk(branched, width: width), "\(name): ink with a branch")
+      XCTAssertEqual(bareInk.minY, branchedInk.minY, accuracy: 0.5,
+                     "\(name): the name stands where it stands above a branch (\(bareInk) vs \(branchedInk))")
+      XCTAssertGreaterThanOrEqual(bareInk.maxY, branchedInk.maxY - 0.5,
+                                  "\(name): a second line stands under the name (\(bareInk) vs \(branchedInk))")
+    }
+  }
+
+  /// The branch line and the folded card's dots stand in one place. While the card folds or unfolds one of them goes
+  /// before the other comes: in no frame of the change do the branch's letters and the red dot both show, which a
+  /// cross-fade of the two would draw on top of each other halfway through.
+  func testBranchLineAndDotsNeverShowTogetherWhileFolding() throws {
+    let width = Self.headerWidth
+    let unfolded = Self.header(["error"], collapsed: false, branch: "feature/a-long-branch-name-for-the-strip")
+    let folded = Self.header(["error"], collapsed: true, branch: "feature/a-long-branch-name-for-the-strip")
+    let height = Self.size(unfolded, words: false, width: width).height
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
+    window.overrideUserInterfaceStyle = .dark
+    let host = UIHostingController(rootView: Self.view(unfolded, words: false).frame(width: width))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
     ProjectTreeListTests.spin()
-    XCTAssertLessThan(try lit(item), Self.stray, "closed again: the circle is off")
+    let x0 = ProjectTreeHeaderRow.chevronTarget
+    // The dot's strip at the start of the second line, and a strip past the dots line where only the branch stands.
+    let dotStrip = CGRect(x: x0, y: height / 2, width: 12, height: height / 2)
+    let branchStrip = CGRect(x: x0 + 50, y: height / 2, width: 100, height: height / 2)
+    var both: [String] = []
+    var seen = (branch: 0, dots: 0)
+    for (cycle, to) in Array(repeating: [folded, unfolded], count: 3).joined().enumerated() {
+      let start = Date()
+      host.rootView = Self.view(to, words: false).frame(width: width)
+      for delay in stride(from: 0.01, through: 0.33, by: 0.01) {
+        RunLoop.main.run(until: start.addingTimeInterval(delay))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { context in
+          (window.layer.presentation() ?? window.layer).render(in: context.cgContext)
+        }
+        let pixels = try XCTUnwrap(image.cgImage.flatMap { RenderedPixels($0, scale: image.scale) }, "bitmap")
+        let red = Self.pixelCount(pixels, in: dotStrip) { r, g, b in r - max(g, b) > 50 }
+        let letters = Self.pixelCount(pixels, in: branchStrip) { r, g, b in max(r, g, b) > 45 }
+        if red > 4 { seen.dots += 1 }
+        if letters > 4 { seen.branch += 1 }
+        if red > 4 && letters > 4 {
+          both.append("\(to.collapsed ? "fold" : "unfold") \(cycle) at \(delay) s: dot \(red), letters \(letters)")
+        }
+      }
+      ProjectTreeListTests.spin()
+    }
+    XCTAssertGreaterThan(seen.dots, 2, "the dot shows in some frames")
+    XCTAssertGreaterThan(seen.branch, 2, "the branch shows in some frames")
+    XCTAssertEqual(both, [], "the branch line and the dots never show together")
   }
 
   // MARK: - Helpers
+
+  /// How many pixels of `rect` (points) pass `test` on their red, green and blue channels.
+  static func pixelCount(_ pixels: RenderedPixels, in rect: CGRect, _ test: (Int, Int, Int) -> Bool) -> Int {
+    var count = 0
+    let s = pixels.scale
+    for y in Int(rect.minY * s)..<min(pixels.height, Int(rect.maxY * s)) {
+      for x in Int(rect.minX * s)..<min(pixels.width, Int(rect.maxX * s)) {
+        let p = pixels.pixel(x, y)
+        if test(Int(p >> 16 & 0xFF), Int(p >> 8 & 0xFF), Int(p & 0xFF)) { count += 1 }
+      }
+    }
+    return count
+  }
 
   /// Pixels of a fill's colour that turn up without a circle of that fill: anti-aliased edges of other inks land on
   /// it by chance (a circle has over 2000 at 2x).
   static let stray = 200
 
   /// A header of project `willow` whose sessions stand one per group named in `groups`.
-  static func header(_ groups: [String], collapsed: Bool) -> ProjectTreeHeaderModel {
+  static func header(_ groups: [String], collapsed: Bool, branch: String? = "main") -> ProjectTreeHeaderModel {
     let sessions = groups.enumerated().map { index, group in
       let state: String, extra: String
       switch group {
@@ -109,17 +198,16 @@ final class ProjectTreeHeaderRowTests: XCTestCase {
       return try! JSONDecoder().decode(SessionSummary.self, from: Data(json.utf8))
     }
     let row = ProjectRowModel(
-      cwd: "/Users/demo/willow", name: "willow", agents: sessions.count, tone: .waiting, branch: "main", ahead: nil,
+      cwd: "/Users/demo/willow", name: "willow", agents: sessions.count, tone: .waiting, branch: branch, ahead: nil,
       behind: nil, path: nil, open: false, jumpTarget: false)
     return ProjectTreeHeaderModel(
       row: row, collapsed: collapsed, shown: 0, aggregate: ProjectCardAggregate(sessions))
   }
 
-  /// The header with all three circles (terminal, Recent Sessions, note).
+  /// The header with its three circles ("+", terminal, "⋯" with Recent Sessions and the note).
   static func view(_ header: ProjectTreeHeaderModel, words: Bool) -> some View {
     ProjectTreeHeaderRow(
-      header: header, note: NoteTabModel(cwd: header.row.cwd, readable: false, unsaved: false),
-      openRecent: {}, openTerminal: {}
+      header: header, note: NoteTabModel(cwd: header.row.cwd, readable: false, unsaved: false), openRecent: {}
     ) {}
       .environment(\._accessibilityDifferentiateWithoutColor, words)
   }
@@ -128,6 +216,24 @@ final class ProjectTreeHeaderRowTests: XCTestCase {
   static func size(_ header: ProjectTreeHeaderModel, words: Bool, width: CGFloat) -> CGSize {
     UIHostingController(rootView: view(header, words: words))
       .sizeThatFits(in: CGSize(width: width, height: 1000))
+  }
+
+  /// The ink frame (points) of the header's text column: from the chevron's target to 60 pt past it, where the name
+  /// and the start of the second line stand and no circle does.
+  static func textInk(_ header: ProjectTreeHeaderModel, width: CGFloat) throws -> CGRect? {
+    let height = size(header, words: false, width: width).height
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
+    window.overrideUserInterfaceStyle = .dark
+    window.rootViewController = UIHostingController(rootView: view(header, words: false).frame(width: width))
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    ProjectTreeListTests.spin()
+    let rect = CGRect(x: ProjectTreeHeaderRow.chevronTarget, y: 0, width: 60, height: height)
+    let format = UIGraphicsImageRendererFormat(for: window.traitCollection)
+    format.preferredRange = .standard
+    let image = UIGraphicsImageRenderer(bounds: rect, format: format).image { window.layer.render(in: $0.cgContext) }
+    let pixels = try XCTUnwrap(image.cgImage.flatMap { RenderedPixels($0, scale: format.scale) }, "bitmap")
+    return pixels.ink(rows: 0..<pixels.height, threshold: 40)
   }
 
   /// The pixels of `rect` (points) of the header drawn in a window `width` wide.

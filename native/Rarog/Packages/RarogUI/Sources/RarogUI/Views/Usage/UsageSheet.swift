@@ -30,6 +30,7 @@ struct UsageSheet: View {
       content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
     }
     .scrollBounceBehavior(.basedOnSize)
+    .popoverSafeAreaReader()
     .popoverLayout(contentHeight: contentHeight, ceiling: compact ? nil : PopoverLayout.ceiling)
     .popoverSheetChrome(title: UICopy.usageSheetTitle)
     .modifier(OwnSurface(enabled: ownSurface))
@@ -91,7 +92,7 @@ struct UsageSheet: View {
             .padding(.top, Self.rhythm / 2)
         }
       }
-      .padding(PopoverLayout.contentInset)
+      .popoverContentPadding(EdgeInsets(all: PopoverLayout.contentInset), sheet: compact)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
   }

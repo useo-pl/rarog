@@ -191,7 +191,7 @@ struct ListCacheFileTests {
   /// Every key path `sessions.json` may hold, each one reviewed for content that must not sit on the disk. An array
   /// is written as `[]`; a container counts as a path of its own.
   static let reviewedPaths: Set<String> = [
-    "version", "protocolVersion", "savedAt", "sessions",
+    "version", "protocolVersion", "savedAt", "sessions", "openProjects", "openProjects[].closing", "openProjects[].key",
     "sessions[].ahead", "sessions[].behind", "sessions[].branch", "sessions[].createdAt", "sessions[].cwd",
     "sessions[].dirtyCount", "sessions[].effort", "sessions[].engine", "sessions[].herdrMode", "sessions[].id",
     "sessions[].label", "sessions[].lastActivityAt", "sessions[].launchedByRarog", "sessions[].markedUnseen",
@@ -230,6 +230,12 @@ struct ListCacheFileTests {
         && frames.entries[$0]?.expect != .ignored && frames.entries[$0]?.raw != true
     }
     #expect(!names.isEmpty)
+    // The open projects lie in the same file: the golden list with a project being closed writes every field.
+    guard case let .openProjects(open) = try EventDecoder.decode(frames.dataField("open-projects.max.json")).get().event
+    else {
+      Issue.record("open-projects.max.json: not an open-projects frame")
+      return
+    }
     var written = Set<String>()
     for name in names {
       let sessions: [SessionSummary]
@@ -240,7 +246,7 @@ struct ListCacheFileTests {
         Issue.record("\(name): not a session list frame")
         continue
       }
-      let data = try #require(SnapshotCacheFile.encode(sessions, savedAt: now), "\(name)")
+      let data = try #require(SnapshotCacheFile.encode(sessions, openProjects: open.projects, savedAt: now), "\(name)")
       collectPaths(try JSONSerialization.jsonObject(with: data), prefix: "", into: &written)
     }
     let unreviewed = written.subtracting(Self.reviewedPaths).sorted()

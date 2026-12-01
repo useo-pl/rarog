@@ -49,12 +49,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   }
 
   /// Tap w baner: cel czeka w rdzeniu na zalogowanie i świeżą listę.
+  /// The delivery time goes along: the core records the tap with the notification's kind and time.
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let userInfo = response.notification.request.content.userInfo
-    let inspection = PushRouting.inspect(userInfo: userInfo, keys: AppEnvironment.keychain())
+    let inspection = PushRouting.inspect(
+      userInfo: userInfo, keys: AppEnvironment.keychain(), deliveredAt: response.notification.date)
     nonisolated(unsafe) let done = completionHandler
     Self.onMain {
       PushInbox.shared.tapped(inspection)

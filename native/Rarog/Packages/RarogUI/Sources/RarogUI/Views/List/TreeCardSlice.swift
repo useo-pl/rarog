@@ -23,6 +23,18 @@ enum TreeCardMetrics {
   /// A row's content ends this far inside its plate (the mockup's row padding).
   static let contentTrailing: CGFloat = 9
 
+  /// Where a row's plate stands in its cell. On an edge the slice rounds, the plate stands `rowInset` from the card's
+  /// edge, as on its sides: under the breath above a header (`topInset`), and above a bottom that reaches below the
+  /// cell (`bottomReach`). On an open edge the plate keeps `ListRowBackground.verticalInset` from the cell's edge, so
+  /// the plates of neighbouring rows stand apart.
+  static func plateInsets(_ slice: TreeCardSlice) -> EdgeInsets {
+    EdgeInsets(
+      top: slice.role.roundsTop ? slice.topInset + rowInset : ListRowBackground.verticalInset,
+      leading: plateLeading,
+      bottom: slice.role.roundsBottom ? rowInset - slice.bottomReach : ListRowBackground.verticalInset,
+      trailing: plateTrailing)
+  }
+
   /// The list's column under the cards: the box beside the detail, the phone's list ground in the stack.
   static func ground(besideDetail: Bool) -> PaletteTokens.Pair {
     besideDetail ? PaletteTokens.box : PaletteTokens.listPhone
@@ -62,6 +74,9 @@ struct TreeCardSlice: UIViewRepresentable, Equatable {
   var cardID = ""
   /// The breath above a header: the card starts under it.
   var topInset: CGFloat = 0
+  /// How far a rounded bottom reaches below the cell (`ProjectTreeRowLayout.bottomPadding`), into the gap above the
+  /// next header, so the last row's plate stays inside the card without the row growing.
+  var bottomReach: CGFloat = 0
   var active = false
   var besideDetail = true
 
@@ -78,11 +93,14 @@ struct TreeCardSlice: UIViewRepresentable, Equatable {
 /// edges, so only the slice's own corners and rim edges show and neighbouring slices join into one card.
 ///
 /// A row that moves inside its card (its project folds or unfolds around it, so the rows between it and the header
-/// fade in place while it slides) would open a gap in the card for the length of the move. While its cell moves, the
-/// slice keeps an underlay in the collection view, below every cell: the card from its header's top (the list's
-/// visible top when the header has scrolled out of the list) to the moving row's bottom, both read from the
-/// presentation layers every frame, so the card under fading rows stays whole and
-/// shrinks or grows with the row. The underlay goes once the row and the header rest.
+/// fade in place while it slides) would open a gap in the card for the length of the move. While its cell moves in an
+/// animation, the slice keeps an underlay in the collection view, below every cell: the card from its header's middle
+/// (the list's visible top when the header has scrolled out of the list) to the moving row's middle, or to its bottom,
+/// in the row's own bottom shape, while the row moves down, both read from the presentation layers every frame, so
+/// the card under fading rows stays whole and shrinks or grows with the row. Its edges stay inside the header and the
+/// row, so the frame it trails the move never reaches the gaps between cards, and a row moving down never outruns it.
+/// A row that moves with the cell above it in its card (the whole card moves), or that the list places without an
+/// animation (scrolling), gets no underlay. The underlay goes once the row and the header rest.
 final class TreeCardSliceView: UIView {
   var slice = TreeCardSlice(role: .single) {
     didSet {
@@ -107,6 +125,8 @@ final class TreeCardSliceView: UIView {
   private(set) var underlay: TreeCardSliceView?
   private weak var followed: UICollectionViewCell?
   private var observation: NSKeyValueObservation?
+  /// The watch on the followed cell's clip (`releaseCellClip`).
+  private var clipObservation: NSKeyValueObservation?
   private var link: CADisplayLink?
   /// When the move started, in the followed cell's animation time (`animationNow`).
   private var linkStart: CFTimeInterval = 0
@@ -136,18 +156,28 @@ final class TreeCardSliceView: UIView {
   }
 
   /// A copy for the swipe stand-in and the underlay: same slice, same size. It goes into the list and takes the list's
-  /// theme from there, also when the theme changes while it stands.
+  /// theme from there, also when the theme changes while it stands. It is built outside any running animation: the
+  /// list makes it inside its swipe spring, where the copy's first frame and its card's would grow from zero, and its
+  /// corner and colours fade in from none, for a fifth of a second and leave the row without its card.
   func standInCopy() -> TreeCardSliceView {
-    let view = TreeCardSliceView(frame: bounds)
-    view.slice = slice
-    view.layoutIfNeeded()
-    return view
+    var view: TreeCardSliceView?
+    UIView.performWithoutAnimation {
+      let copy = TreeCardSliceView(frame: bounds)
+      copy.slice = slice
+      copy.layoutIfNeeded()
+      view = copy
+    }
+    return view ?? TreeCardSliceView(frame: bounds)
   }
 
+  /// The card's colours never animate: a copy enters the list inside the list's swipe spring, where the colours it sets
+  /// as it takes the list's theme would fade in from those it resolved outside the window.
   private func apply() {
-    card.backgroundColor = TreeCardMetrics.fill(active: slice.active, besideDetail: slice.besideDetail)
-    card.layer.borderWidth = slice.active ? 1 / max(traitCollection.displayScale, 1) : 0
-    card.layer.borderColor = Palette.activeCardRim.resolvedColor(with: traitCollection).cgColor
+    UIView.performWithoutAnimation {
+      card.backgroundColor = TreeCardMetrics.fill(active: slice.active, besideDetail: slice.besideDetail)
+      card.layer.borderWidth = slice.active ? 1 / max(traitCollection.displayScale, 1) : 0
+      card.layer.borderColor = Palette.activeCardRim.resolvedColor(with: traitCollection).cgColor
+    }
     setNeedsLayout()
   }
 
@@ -158,7 +188,7 @@ final class TreeCardSliceView: UIView {
     let pixel = 1 / scale
     let top = slice.role.roundsTop ? snap(slice.topInset) : 0
     // An open bottom reaches one pixel into the next cell: opaque fills of the same colour, so no hairline between.
-    let bottom = slice.role.roundsBottom ? bounds.height : bounds.height + pixel
+    let bottom = slice.role.roundsBottom ? bounds.height + snap(slice.bottomReach) : bounds.height + pixel
     let minX = snap(TreeCardMetrics.leading)
     let maxX = snap(bounds.width - TreeCardMetrics.trailing)
     box.frame = CGRect(x: minX, y: top, width: max(0, maxX - minX), height: max(0, bottom - top))
@@ -169,6 +199,7 @@ final class TreeCardSliceView: UIView {
     card.frame = CGRect(
       x: 0, y: -reachTop, width: box.bounds.width, height: box.bounds.height + reachTop + reachBottom)
     follow()
+    releaseCellClip()
     guard animateCorners else { return }
     animateCorners = false
     for (key, value) in [("position", NSValue(cgPoint: from.position)), ("bounds", NSValue(cgRect: from.bounds))] {
@@ -213,25 +244,50 @@ final class TreeCardSliceView: UIView {
       let moved = (change.oldValue?.y).flatMap { old in change.newValue.map { abs($0.y - old) >= 0.5 } } ?? false
       MainActor.assumeIsolated { if moved { self?.cellMoved() } }
     }
+    // The list sets the cell's clip again whenever it gives the cell its layout attributes (a fold or an unfold) or
+    // updates it for a new state (a finger down on the row), without laying this view out.
+    clipObservation = cell.layer.observe(\.masksToBounds, options: [.new]) { [weak self] _, change in
+      let clips = change.newValue ?? false
+      MainActor.assumeIsolated { if clips { self?.releaseCellClip() } }
+    }
+  }
+
+  /// The card's rounded edges are the slice's own, and a rounded bottom reaches below the cell (`bottomReach`). The
+  /// phone's list clips its cells (the list beside a session does not): each to its bounds, which would cut the
+  /// card's bottom corners flat a few points under the row, and the list's first cell to the list's own top corners,
+  /// wider than the card's and on the cell's edges, which would give the first card's top corners the list's curve,
+  /// off-centre on the leading side where the card starts inside the cell. So the cell of a slice that rounds an edge
+  /// does not clip.
+  private func releaseCellClip() {
+    guard slice.role.roundsTop || slice.role.roundsBottom, let cell = followed, cell.clipsToBounds else { return }
+    cell.clipsToBounds = false
   }
 
   private func stopFollowing() {
     observation?.invalidate()
     observation = nil
+    clipObservation?.invalidate()
+    clipObservation = nil
     followed = nil
     endUnderlay()
   }
 
-  /// A row inside a card moved along the list: keep the card whole under it until it rests.
+  /// A row inside a card moved along the list: keep the card whole under it until it rests. Only an animated move
+  /// (a fold or an unfold: the list sets the cell's place inside an animation block) opens a gap. A cell the list
+  /// places while it scrolls (a reused cell put at its new row, often still showing the previous row's slice, or a
+  /// row resized after it is filled) jumps in one frame, and an underlay there would reach from that slice's header,
+  /// or from the list's top, over the gaps between the cards.
   private func cellMoved() {
-    guard !slice.role.roundsTop, window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+    guard !slice.role.roundsTop, window != nil, !UIAccessibility.isReduceMotionEnabled, let cell = followed,
+          (UIView.areAnimationsEnabled && UIView.inheritedAnimationDuration > 0) || Self.movesAnimated(cell)
+    else { return }
     linkStart = animationNow
     if link == nil {
       let link = CADisplayLink(target: self, selector: #selector(underlayTick))
       link.add(to: .main, forMode: .common)
       self.link = link
     }
-    placeUnderlay()
+    placeUnderlay(duringUpdate: true)
   }
 
   @objc private func underlayTick() {
@@ -241,11 +297,11 @@ final class TreeCardSliceView: UIView {
     }
   }
 
-  /// Places the underlay from the header's top to this row's bottom, as both stand in this frame; `false` once both
+  /// Places the underlay from the header's middle into this row, as both stand in this frame; `false` once both
   /// rest, and the underlay can go. A header scrolled out of the list has no cell: the card then reaches above the
   /// list's visible top, so the underlay starts there, with an open top.
   @discardableResult
-  private func placeUnderlay() -> Bool {
+  private func placeUnderlay(duringUpdate: Bool = false) -> Bool {
     guard let cell = followed, let list = cell.superview else { return false }
     let header = Self.header(of: slice.cardID, in: list, above: cell)
     let shownCell = cell.layer.presentation()?.frame ?? cell.frame
@@ -255,25 +311,55 @@ final class TreeCardSliceView: UIView {
     let elapsed = animationNow - linkStart
     // The first frames of a move: the presentation can still stand at rest while the move is already set.
     guard moving || elapsed < 0.05 else { return false }
-    let role: TreeCardRole = header == nil
-      ? (slice.role.roundsBottom ? .bottom : .middle)
-      : (slice.role.roundsBottom ? .single : .top)
-    let top = shownHeader?.minY ?? (list.layer.presentation()?.bounds ?? list.bounds).minY
-    let bottom = shownCell.maxY
+    // The list sets its cells' new places one by one in an update, so when this cell moves, the cells after it can
+    // still stand at their old places: a card that moves whole then looks like a row whose header stands below it, or
+    // whose cell above has not moved yet, and would get an underlay over the gaps for the frame. A row with the same
+    // move left as its header, or with its header cell below it, waits for the next display frame, when every cell
+    // has its place; a row that moves past its header, or with no header cell in the list, gets its underlay now.
+    // The list does not set the places in order either: a row whose own place is not set yet (no move left, while
+    // its header moves), or which already has its new place while its header still stands at the old one (the
+    // header's cell then reaches into the row's), waits the same way.
+    if duringUpdate {
+      func left(_ view: UIView) -> CGFloat { view.frame.minY - (view.layer.presentation()?.frame ?? view.frame).minY }
+      let withHeader = header.map { abs(left($0.cell) - left(cell)) < 0.5 } ?? false
+      if withHeader || (header == nil && Self.hasHeader(of: slice.cardID, in: list)) { return true }
+      if abs(left(cell)) < 0.5 { return true }
+      if let header, header.cell.frame.maxY > cell.frame.minY + 0.5 { return true }
+    }
+    // A card that moves whole (a card above it folds or unfolds) opens no gap: the row moves with the cell above it in
+    // its card. An underlay there would only trail the card by a frame and fill the gaps next to it.
+    if Self.movesWithCellAbove(cell, cardID: slice.cardID, in: list) { return false }
+    // The underlay is placed from this frame's presentation and drawn in the next frame, so its edges trail the move:
+    // they stay inside the header and the row, whose own slices cover them, and never reach a gap. The top is open.
+    // The bottom has the row's own shape (a card's last row rounds it and reaches below the cell), so where it meets
+    // the row's slice it never shows a corner the row does not have. A row moving up gets the bottom at its middle: a
+    // frame's move up to half the row stays inside the row and never reaches the gap below it. A row moving down
+    // outruns its middle on a long unfold (a frame there moves 40 pt and more), so its bottom goes to the row's
+    // bottom: the next frame's row lies below it, so it never reaches the gap below either.
+    let role: TreeCardRole = slice.role.roundsBottom ? .bottom : .middle
+    let reach = role.roundsBottom ? slice.bottomReach : 0
+    let top = shownHeader?.midY ?? (list.layer.presentation()?.bounds ?? list.bounds).minY
+    let movingDown = cell.frame.minY - shownCell.minY >= 0.5
+    let bottom = movingDown ? shownCell.maxY : shownCell.midY - reach
     // The move can start inside the caller's animation block: the underlay appears whole, in the list's colours, at
     // once.
+    let shape = TreeCardSlice(
+      role: role, cardID: slice.cardID, topInset: header?.slice.topInset ?? 0, bottomReach: slice.bottomReach,
+      active: slice.active, besideDetail: slice.besideDetail)
     UIView.performWithoutAnimation {
       let view: TreeCardSliceView
-      if let underlay {
+      if let underlay, underlay.slice.role == role {
         view = underlay
       } else {
+        // Its shape before it enters the window: a role change in the window would animate the card's corners, so a
+        // row whose own role changes during the move gets a new underlay.
+        underlay?.removeFromSuperview()
         view = standInCopy()
+        view.slice = shape
         list.insertSubview(view, at: 0)
         underlay = view
       }
-      view.slice = TreeCardSlice(
-        role: role, cardID: slice.cardID, topInset: header?.slice.topInset ?? 0, active: slice.active,
-        besideDetail: slice.besideDetail)
+      view.slice = shape
       view.frame = CGRect(x: shownCell.minX, y: top, width: shownCell.width, height: max(0, bottom - top))
       view.layoutIfNeeded()
     }
@@ -292,6 +378,65 @@ final class TreeCardSliceView: UIView {
     link = nil
     underlay?.removeFromSuperview()
     underlay = nil
+  }
+
+  /// Whether `cell` moves together with the nearest cell of card `cardID` above it in `list`: both have a move left
+  /// (model against presentation) and it is the same. A row whose card moves whole needs no underlay; a row that slides
+  /// past fading rows (they stand still) or under a header that stays does. A cell the list is removing (its alpha is
+  /// already 0 while it fades in place) is no neighbour: when a card moves down past the place of rows it gives up (its
+  /// unfolded terminals go while rows above it come), those cells stand still above the card's moved rows, and the
+  /// card, which moves whole, would get an underlay for the whole move.
+  static func movesWithCellAbove(_ cell: UICollectionViewCell, cardID: String, in list: UIView) -> Bool {
+    func left(_ view: UIView) -> CGFloat { view.frame.minY - (view.layer.presentation()?.frame ?? view.frame).minY }
+    let own = left(cell)
+    guard abs(own) >= 0.5 else { return false }
+    var above: UICollectionViewCell?
+    for case let candidate as UICollectionViewCell in list.subviews
+    where candidate !== cell && !candidate.isHidden && candidate.alpha > 0.01 {
+      guard candidate.frame.maxY <= cell.frame.minY + 0.5, sliceView(in: candidate)?.slice.cardID == cardID
+      else { continue }
+      if let current = above, current.frame.minY >= candidate.frame.minY { continue }
+      above = candidate
+    }
+    guard let above else { return false }
+    return abs(left(above) - own) < 0.5
+  }
+
+  /// Whether an animation already moves `view` along the list (a move set in an earlier animation block). A swipe's
+  /// spring animates the cell's position sideways only: a row the list places while it springs is no move in its card.
+  private static func movesAnimated(_ view: UIView) -> Bool {
+    let layer = view.layer
+    return (layer.animationKeys() ?? []).contains { key in
+      guard let animation = layer.animation(forKey: key) as? CAPropertyAnimation else { return false }
+      switch animation.keyPath {
+      case "position.y": return true
+      case "position": return movesVertically(animation)
+      default: return false
+      }
+    }
+  }
+
+  /// Whether a `position` animation changes y; one whose values cannot be read counts as moving.
+  private static func movesVertically(_ animation: CAPropertyAnimation) -> Bool {
+    func y(_ value: Any?) -> CGFloat? { (value as? NSValue)?.cgPointValue.y }
+    if let keyframes = animation as? CAKeyframeAnimation {
+      let ys = (keyframes.values ?? []).compactMap(y)
+      guard let low = ys.min(), let high = ys.max() else { return true }
+      return high - low >= 0.5
+    }
+    guard let basic = animation as? CABasicAnimation else { return true }
+    if let by = y(basic.byValue) { return abs(by) >= 0.5 }
+    guard let from = y(basic.fromValue), let to = y(basic.toValue) else { return true }
+    return abs(from - to) >= 0.5
+  }
+
+  /// Whether card `cardID` has its header cell in `list`, wherever it stands.
+  private static func hasHeader(of cardID: String, in list: UIView) -> Bool {
+    list.subviews.contains { candidate in
+      guard let cell = candidate as? UICollectionViewCell, !cell.isHidden, let slice = sliceView(in: cell)?.slice
+      else { return false }
+      return slice.cardID == cardID && slice.role.roundsTop
+    }
   }
 
   /// The header cell of card `cardID` above `cell` in `list` (by place), with its slice.

@@ -225,8 +225,9 @@ extension View {
   }
 
   /// The tip with the name alone, for a button without a shortcut. Instead of the system `help(_:)`, not beside it.
-  func pointerTip(_ name: String) -> some View {
-    modifier(ShortcutTipModifier(text: name))
+  /// `pressGesture: false` on a `Menu`, for the reason given at `shortcutTip(lines:pressGesture:)`.
+  func pointerTip(_ name: String, pressGesture: Bool = true) -> some View {
+    modifier(ShortcutTipModifier(text: name, pressGesture: pressGesture))
   }
 
   /// Podpowiedź z kilku wierszy (menu „+”: wiersz na pozycję). `pressGesture: false` na `Menu`: gest obok menu mógłby

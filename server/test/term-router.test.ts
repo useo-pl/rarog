@@ -65,6 +65,13 @@ class FakeTerm implements TermFeature {
     return this.closeResult;
   }
 
+  closeAndWait(id: string): Promise<boolean> {
+    this.closed.push(id);
+    return Promise.resolve(this.closeResult);
+  }
+
+  adoptedWithin(): Promise<boolean> { return Promise.resolve(true); }
+
   rename(): boolean { return false; }
 
   /** Wywołania `GET /api/term/:id/history` — id i ŚCIĘTA już liczba linii. */

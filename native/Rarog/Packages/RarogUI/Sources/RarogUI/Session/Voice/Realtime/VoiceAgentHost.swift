@@ -40,9 +40,17 @@ protocol VoiceAgentHost: AnyObject {
   /// OpenAI added an item the host may delete through the port: its id, its kind and the call id of a tool call or
   /// result (`Handlers.itemAdded`). The default does nothing.
   func itemAdded(id: String, kind: RealtimeConversation.ItemKind, callId: String?)
+  /// A report ordered through the port with a session name missed that name twice and nothing of it was heard
+  /// (`Handlers.reportDropped`): `itemId` is the id of the order's system item (`nil`: the order had none), which
+  /// stays in the conversation. It comes right after the second response's `response.done` and its deletes, before
+  /// the next ``atBoundary()``. The conversation is usually at the thread boundary then, but need not be (a muted
+  /// microphone, anything else that holds it): what the port refuses inside the call goes at that next
+  /// ``atBoundary()``. The default does nothing.
+  func reportDropped(itemId: String?)
 }
 
 extension VoiceAgentHost {
+  func reportDropped(itemId: String?) {}
   func answer(_ event: RealtimeConversation.AnswerEvent) {}
   func attach(port: any VoiceAgentConversationPort) {}
   func atBoundary() {}
@@ -62,12 +70,25 @@ protocol VoiceAgentConversationPort: AnyObject {
   var atThreadBoundary: Bool { get }
   /// The app's order: `text` as a system item with the client's `id` (`nil`: OpenAI picks one), then a response that
   /// calls no tool. Only at the thread boundary of a ready conversation; otherwise nothing goes out and the result is
-  /// false.
+  /// false. With `reportOn`, a report about the session of that name: its response is heard only once its first words
+  /// name that session, and one that misses twice reaches the host as ``VoiceAgentHost/reportDropped(itemId:)``
+  /// (`RealtimeConversation+ReportCheck.swift`); `nil`: no check, as for the dialog order.
   @discardableResult
-  func orderByApp(_ text: String, id: String?) -> Bool
+  func orderByApp(_ text: String, id: String?, reportOn name: String?) -> Bool
+  /// The app's note: `text` as a system item with the client's `id` (`nil`: OpenAI picks one), inserted now, at the
+  /// thread boundary or off it, with no response ordered; the model reads it with the next response. `false`: the
+  /// conversation is not ready, nothing goes out.
+  @discardableResult
+  func noteByApp(_ text: String, id: String?) -> Bool
   /// A sentence of the app spoken without a response of the model; `false`: refused, nothing plays.
   @discardableResult
   func sayByApp(_ text: String) -> Bool
+  /// A sentence of the app spoken first in the next answer that speaks after the tool results of `response`, before
+  /// the model's text and as part of that answer, while `holds` says it still applies; cut before its end, it opens
+  /// the next answer again, and once it played out whole the show's mark moves to its end
+  /// (`RealtimeConversation+AppSpeech.swift`); `false`: refused, nothing waits. The default refuses.
+  @discardableResult
+  func sayBeforeAnswer(_ text: String, after response: String, while holds: @escaping @MainActor () -> Bool) -> Bool
   /// Removes these items from the conversation at OpenAI; `false`: the conversation is not ready, nothing goes out.
   @discardableResult
   func deleteItems(_ ids: [String]) -> Bool
@@ -75,9 +96,20 @@ protocol VoiceAgentConversationPort: AnyObject {
   /// nothing plays.
   @discardableResult
   func cue(_ cue: RealtimeCue) -> Bool
-  /// Puts the conversation on standby (`true`) or takes it off (`false`): the indicator shows standby, the length
-  /// limit stands still, and the standby limit counts from the user's last utterance. `false`: the conversation is
-  /// not ready, nothing changes.
+  /// Puts the conversation on standby (`true`) or takes it off (`false`): the indicator shows standby; the
+  /// conversation's deadline stays as it was (`VoiceAgentSession+Hour.swift`). `false`: the conversation is not ready,
+  /// nothing changes.
   @discardableResult
   func setStandby(_ on: Bool) -> Bool
+}
+
+extension VoiceAgentConversationPort {
+  /// The app's order with no name check (the dialog order).
+  @discardableResult
+  func orderByApp(_ text: String, id: String?) -> Bool { orderByApp(text, id: id, reportOn: nil) }
+
+  @discardableResult
+  func sayBeforeAnswer(_ text: String, after response: String, while holds: @escaping @MainActor () -> Bool) -> Bool {
+    false
+  }
 }

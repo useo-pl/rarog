@@ -3,9 +3,9 @@ import Foundation
 import Testing
 
 // Standby in the voice conversation (`VoiceAgentSession.setStandby(_:)` through the host's port): the indicator shows
-// it, the length limit stands still while it lasts, its own limit counts from the user's last utterance and ends the
-// conversation asleep; the ends that put a conversation to sleep give their reason (`VoiceAgentSession.asleepReason`),
-// and the port passes a cue to the audio engine only while the conversation is ready. Fakes: `FakeVoiceAgentBackend`,
+// it, and neither standby nor speech on it moves the conversation's deadline; the ends that put a conversation to
+// sleep give their reason (`VoiceAgentSession.asleepReason`), and the port passes a cue to the audio engine only while
+// the conversation is ready. Fakes: `FakeVoiceAgentBackend`,
 // `VoiceAgentFakeDevice`. Owner: voice agent.
 
 @MainActor
@@ -138,134 +138,40 @@ extension VoiceAgentSessionTests {
     #expect(rig.audio.cues == [.standby, .event])
   }
 
-  // Catches a limit that counts standby: a loop that waits for a session would end after 20 minutes of mostly silence.
-  @Test("1200 s of conversation with a standby break in between: the limit ends it only after 1200 s of conversation")
-  func standbyPausesSessionLimit() async {
+  // Catches a deadline that standby pauses: OpenAI ends its session after 60 minutes whatever the app did.
+  @Test("standby on and off again does not move the end: it comes at the limit after the start")
+  func standbyKeepsDeadline() async {
     let rig = StandbyRig()
     await rig.ready()
     rig.clock.advance(600)
     #expect(rig.session.setStandby(true))
     rig.clock.advance(1800)
-    #expect(rig.session.phase == .listening, "2400 s after the start, 600 s of them conversation")
     #expect(rig.session.setStandby(false))
-    rig.clock.advance(VoiceAgentSession.sessionLimit - 601)
-    #expect(rig.session.phase == .listening)
+    rig.clock.advance(VoiceAgentSession.sessionLimit - 2401)
+    #expect(rig.session.isActive)
     rig.clock.advance(1)
     #expect(rig.session.phase == .ended(.sessionLimit))
     #expect(rig.endLines.count == 1)
   }
 
-  // Catches a standby that never ends: a forgotten conversation would hold the microphone and the paid connection.
-  @Test("3600 s of standby after the last utterance end the conversation asleep, with its own sentence and end line")
-  func standbyLimitEndsAsleep() async {
+  // Catches a deadline that speech on standby moves: a conversation the user keeps talking to would outlive OpenAI's
+  // session and drop instead of falling asleep.
+  @Test("speech that starts and stops on standby just before the limit does not move the end")
+  func standbySpeechKeepsDeadline() async {
     let rig = StandbyRig()
     await rig.ready()
-    rig.clock.advance(100)
-    // Speech the server hears and never closes: no answer is ordered, the conversation listens on.
+    #expect(rig.session.setStandby(true))
+    rig.clock.advance(VoiceAgentSession.sessionLimit - 5)
     rig.device.socket.reply(RealtimeSample.speechStarted)
     rig.clock.advance(2)
     rig.device.socket.reply(RealtimeSample.speechStopped)
-    let spoke = rig.clock.now
-    rig.clock.advance(60)
-    // A mute reports no speech to the session; it is no utterance and does not move the deadline.
-    rig.session.toggleMute()
-    rig.session.toggleMute()
-    #expect(rig.session.setStandby(true))
-    rig.clock.advance(spoke + VoiceAgentSession.standbyLimit - 1 - rig.clock.now)
-    #expect(rig.session.phase == .listening && rig.session.standby)
-    rig.clock.advance(1)
-    let asleep = RealtimeConversation.End.asleep(.standbyLimit)
-    #expect(rig.session.phase == .ended(asleep))
-    #expect(rig.session.indicator == .ended(asleep))
-    #expect(!rig.session.standby)
-    #expect(rig.session.asleepReason == .standbyLimit)
-    #expect(rig.endLines.count == 1)
-    #expect(rig.endLines.first?.hasPrefix("voice-agent: ended asleep-standby-limit") == true, "\(rig.endLines)")
-    let sentence = UICopy.voiceAgentEnd(asleep)
-    #expect(!sentence.isEmpty)
-    #expect(sentence != UICopy.voiceAgentEnd(.closed) && sentence != UICopy.voiceAgentEnd(.sessionLimit))
-  }
-
-  // Catches a standby limit armed once on entering standby: speech that starts just before it would be cut off by
-  // the old deadline in the middle of the user's words.
-  @Test("speech that starts on standby just before its limit moves the asleep end to 3600 s after that speech")
-  func standbySpeechStartMovesItsLimit() async {
-    let rig = StandbyRig()
-    await rig.ready()
-    rig.clock.advance(10)
-    rig.device.socket.reply(RealtimeSample.speechStarted)
-    rig.device.socket.reply(RealtimeSample.speechStopped)
-    let spoke = rig.clock.now
-    #expect(rig.session.setStandby(true))
-    rig.clock.advance(spoke + VoiceAgentSession.standbyLimit - 1 - rig.clock.now)
-    // Speech the server hears and never closes while the conversation stands by.
-    rig.device.socket.reply(RealtimeSample.speechStarted)
-    let started = rig.clock.now
-    rig.clock.advance(1)
-    #expect(rig.session.isActive && rig.session.standby, "the old deadline passed while the user speaks")
-    rig.clock.advance(started + VoiceAgentSession.standbyLimit - 1 - rig.clock.now)
+    rig.clock.advance(2)
     #expect(rig.session.isActive && rig.session.standby)
     rig.clock.advance(1)
-    #expect(rig.session.phase == .ended(.asleep(.standbyLimit)))
-    #expect(rig.session.asleepReason == .standbyLimit)
-    #expect(rig.endLines.count == 1, "\(rig.endLines)")
-  }
-
-  // Catches a standby limit that only a speech start moves: speech that started before standby and stops on it
-  // would leave the deadline at the start, not at its last moment.
-  @Test("heard speech that stops on standby moves the asleep end to 3600 s after the stop")
-  func standbySpeechStopMovesItsLimit() async {
-    let rig = StandbyRig()
-    await rig.ready()
-    rig.clock.advance(10)
-    rig.device.socket.reply(RealtimeSample.speechStarted)
-    let started = rig.clock.now
-    #expect(rig.session.setStandby(true))
-    rig.clock.advance(30)
-    rig.device.socket.reply(RealtimeSample.speechStopped)
-    let stopped = rig.clock.now
-    rig.clock.advance(started + VoiceAgentSession.standbyLimit - rig.clock.now)
-    #expect(rig.session.isActive && rig.session.standby, "3600 s after the start, 3570 s after the stop")
-    rig.clock.advance(stopped + VoiceAgentSession.standbyLimit - 1 - rig.clock.now)
-    #expect(rig.session.isActive && rig.session.standby)
-    rig.clock.advance(1)
-    #expect(rig.session.phase == .ended(.asleep(.standbyLimit)))
-    #expect(rig.endLines.count == 1, "\(rig.endLines)")
-  }
-
-  // Catches speech on standby counted as conversation time, or a moved standby timer that resets what the length
-  // limit had counted: after standby the conversation would end early or late.
-  @Test("speech on standby leaves the length limit as it was: after standby it ends after exactly the time left")
-  func standbySpeechKeepsSessionLimit() async {
-    let rig = StandbyRig()
-    await rig.ready()
-    rig.clock.advance(600)
-    #expect(rig.session.setStandby(true))
-    rig.clock.advance(300)
-    rig.device.socket.reply(RealtimeSample.speechStarted)
-    rig.clock.advance(5)
-    rig.device.socket.reply(RealtimeSample.speechStopped)
-    rig.clock.advance(300)
-    #expect(rig.session.setStandby(false))
-    rig.clock.advance(VoiceAgentSession.sessionLimit - 601)
-    #expect(rig.session.isActive && !rig.session.standby)
-    rig.clock.advance(1)
     #expect(rig.session.phase == .ended(.sessionLimit))
+    #expect(rig.session.asleepReason == .sessionLimit)
+    #expect(!rig.session.standby, "the end clears standby")
     #expect(rig.endLines.count == 1, "\(rig.endLines)")
-  }
-
-  // Catches a standby timer that outlives the standby: a conversation that went on would fall asleep mid-talk.
-  @Test("standby taken off before its limit: no asleep end, the length limit ends the conversation later")
-  func standbyOffCancelsItsLimit() async {
-    let rig = StandbyRig()
-    await rig.ready()
-    #expect(rig.session.setStandby(true))
-    rig.clock.advance(VoiceAgentSession.standbyLimit - 10)
-    #expect(rig.session.setStandby(false))
-    rig.clock.advance(VoiceAgentSession.sessionLimit - 1)
-    #expect(rig.session.phase == .listening)
-    rig.clock.advance(1)
-    #expect(rig.session.phase == .ended(.sessionLimit))
   }
 
   // Catches an end of the sleep list that leaves no reason (no sleep flag, no push into the report), and an end the
@@ -273,7 +179,6 @@ extension VoiceAgentSessionTests {
   @Test("every sleep end gives its asleep reason; other ends give none")
   func asleepReasonTable() {
     let cases: [(RealtimeConversation.End, VoiceAgentWatch.Reason?, RealtimeConversation.AsleepReason?)] = [
-      (.asleep(.standbyLimit), nil, .standbyLimit),
       (.sessionLimit, nil, .sessionLimit),
       (.audioInterrupted, nil, .audioInterrupted),
       (.dropped, nil, .dropped),
@@ -281,12 +186,10 @@ extension VoiceAgentSessionTests {
       (.speechUnavailable, nil, .speechKeyMissing),
       (.throttled, nil, .speechKeyMissing),
       (.closed, .connectionLost, .serverLost),
-      (.asleep(.renewFailed), nil, .renewFailed),
-      (.asleep(.serverLost), nil, .serverLost),
       (.closed, nil, nil),
       (.closed, .background, nil),
       (.closed, .loggedOut, nil),
-      (.speechFailed, nil, nil),
+      (.speechFailed, nil, .speechDropped),
       (.failed, nil, nil),
       (.keyMissing, nil, nil),
       (.microphone(.denied), nil, nil),

@@ -5247,6 +5247,114 @@
         }
       }
     },
+    "server.project.closing" : {
+      "comment" : "Server sentence, area project, code project.closing. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This project is already closing."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten projekt już się zamyka."
+          }
+        }
+      }
+    },
+    "server.project.herdr-unavailable" : {
+      "comment" : "Server sentence, area project, code project.herdr-unavailable. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "herdr is unavailable right now. Nothing was closed. Try again when it's back."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "herdr jest teraz niedostępny. Nic nie zostało zamknięte. Spróbuj ponownie, gdy wróci."
+          }
+        }
+      }
+    },
+    "server.project.launch-off" : {
+      "comment" : "Server sentence, area project, code project.launch-off. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closing a project needs pane control in herdr (RAROG_HERDR_LAUNCH=1). Nothing was closed."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamknięcie projektu wymaga sterowania panelami w herdr (RAROG_HERDR_LAUNCH=1). Nic nie zostało zamknięte."
+          }
+        }
+      }
+    },
+    "server.project.restarting" : {
+      "comment" : "Server sentence, area project, code project.restarting. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A session of this project is restarting. Nothing was closed. Try again when it's done."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesja tego projektu właśnie się restartuje. Nic nie zostało zamknięte. Spróbuj ponownie po restarcie."
+          }
+        }
+      }
+    },
+    "server.project.send-off" : {
+      "comment" : "Server sentence, area project, code project.send-off. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closing a project needs the write channel to herdr (RAROG_HERDR_SEND=1). Nothing was closed."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamknięcie projektu wymaga kanału zapisu do herdr (RAROG_HERDR_SEND=1). Nic nie zostało zamknięte."
+          }
+        }
+      }
+    },
+    "server.project.terms-not-ready" : {
+      "comment" : "Server sentence, area project, code project.terms-not-ready. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The project's terminals aren't ready yet. Nothing was closed. Try again in a moment."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminale projektu nie są jeszcze gotowe. Nic nie zostało zamknięte. Spróbuj ponownie za chwilę."
+          }
+        }
+      }
+    },
     "server.rest.apns-device-unknown" : {
       "comment" : "Server sentence, area rest, code rest.apns-device-unknown. No arguments.",
       "extractionState" : "manual",

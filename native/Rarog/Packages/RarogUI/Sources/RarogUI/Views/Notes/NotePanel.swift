@@ -41,7 +41,7 @@ struct NotePanel: View {
           NoteReader(text: doc.readingText)
         }
       }
-      .padding(PopoverLayout.contentInset)
+      .popoverContentPadding(EdgeInsets(all: PopoverLayout.contentInset), sheet: compact, footer: true)
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
     }
     .scrollBounceBehavior(.basedOnSize)
@@ -49,6 +49,7 @@ struct NotePanel: View {
       NotePanelFooter(hardwareKeyboard: hardwareKeyboard, edit: edit, dictate: doc.editable ? dictate : nil)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
     }
+    .popoverSafeAreaReader()
     .popoverLayout(
       contentHeight: contentHeight, footerHeight: footerHeight, ceiling: compact ? nil : PopoverLayout.ceiling)
     .onAppear {

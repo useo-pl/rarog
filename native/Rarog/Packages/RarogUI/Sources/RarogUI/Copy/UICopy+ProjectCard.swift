@@ -1,7 +1,13 @@
 import Foundation
 
-// Texts of the project card's header: the groups of the folded card's line of dots. Owner: list and projects.
+// Texts of the project card's header: the second line of a card without a branch and the groups of the folded card's
+// line of dots. Owner: list and projects.
 extension UICopy {
+  /// "no repository": the second line of a card whose project has no branch, in the branch's place.
+  public static var cardNoRepository: String { L("tree.header.noRepository") }
+  /// "branch unknown": the same place when the project's sessions run only in its linked worktrees.
+  public static var cardBranchUnknown: String { L("tree.header.branchUnknown") }
+
   // MARK: Line of state dots of a folded project card
 
   /// "2 failed": agents stopped on an error or a plan limit.

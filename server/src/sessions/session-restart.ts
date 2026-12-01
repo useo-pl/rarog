@@ -3,8 +3,10 @@
  * record from the reservation to the note after the new process starts, and the block of every other card action
  * meanwhile (`assertNotRestarting`, the in-flight counter `track`). The manager keeps the synchronous checks of
  * `restart()` and the launch slot, the end of the start (`#finishLaunch`) and `#herdrGone`, which call this module.
- * The pane is driver interface (restart probe, `requestExit`, `clearBlockedLeftover`). Does not import `manager.ts`.
+ * The pane is driver interface (restart probe, `requestExit`, `clearBlockedLeftover`, the exit dialog reads and the
+ * worktree key of `restart-worktree.ts`). Does not import `manager.ts`.
  */
+import { randomUUID } from 'node:crypto';
 import type { ServerSystem } from '@rarog/shared/rest';
 import { type ServerSentence, say } from '@rarog/shared/sentences';
 import type { Session, RecentSend } from './session.ts';
@@ -21,6 +23,7 @@ import {
 import type { RestartExitCode } from './state-sentences.ts';
 import type { CliRegistryState } from './cli-registry.ts';
 import type { LaunchGate, LaunchOptions } from './launch-gate.ts';
+import { keepWorktreeOnExit } from './restart-worktree.ts';
 import { serverSystem } from '../version.ts';
 import { runningCliVersion } from '../cli-version.ts';
 import type { CliVersionReader } from '../cli-version.ts';
@@ -30,6 +33,8 @@ import type { InternalBlock, SessionDriver } from '../drivers/types.ts';
 import { HERDR_PANE_CAP_MESSAGE } from '../herdr/types.ts';
 import type { HerdrAgent, HerdrSupervisor } from '../herdr/types.ts';
 import type { RestartReason } from '../herdr/audit.ts';
+import { buildClaudeArgs } from '../herdr/argv.ts';
+import type { TranscriptWorktree } from '../herdr/jsonl-pending.ts';
 import { onlyWaitingAgents, tasksBlockRestart } from '../herdr/background/work.ts';
 
 /** Restart w toku — rezerwacja karty od bramek do rozstrzygnięcia startu. */
@@ -44,7 +49,14 @@ export interface RestartOp {
   readonly reason: RestartReason;
   /** Znacznik zajętego slotu throttle'a startów — zwracany przy odmowie przed `/exit`. */
   readonly slotAt: number;
+  /** Rarog started the old pane: the pane cap check of the worktree key counts it out, like `restart()`. */
+  readonly rarogPane: boolean;
   stage: 'checking' | 'exiting' | 'launching';
+  /**
+   * The worktree the restart kept on the exit dialog (`restart-worktree.ts`): set once the key went or its send failed,
+   * so the wait after `/exit` sends no second key and no Esc.
+   */
+  keptWorktree?: string;
   /** Opcje startu nowego procesu; przy ponownej wysyłce z `prompt` i `promptDisplay`. */
   options?: LaunchOptions;
 }
@@ -63,6 +75,8 @@ export interface SessionRestartConfig {
     readonly resumeSource?: {
       locate(root: string, cwd: string, engineSessionId: string): Promise<string | null>;
       cwdOf(file: string): Promise<string | null>;
+      /** The worktree of the conversation from the transcript tail; missing = no restart keeps a worktree. */
+      worktreeOf?(file: string): Promise<TranscriptWorktree | null>;
     };
   };
 }
@@ -91,6 +105,8 @@ export interface SessionRestartPort {
   readonly recreate: (session: Session, opts: LaunchOptions, slotTaken: boolean) => Promise<void>;
   /** `bypassPermissions` only under `RAROG_YOLO_ROOTS` (manager `#assertPermissionMode`). */
   readonly assertPermissionMode: (cwd: string, mode: string | undefined) => void;
+  /** Directory allow-list (manager `#assertAllowedCwd`): a gate of the resume the worktree key commits to. */
+  readonly assertAllowedCwd: (cwd: string) => void;
 }
 
 /** What the manager's `restart()` has read and reserved before the restart record exists. */
@@ -196,7 +212,7 @@ export class SessionRestart {
     const { driver, supervisor, key, agent, update, engineSessionId, send, slotAt } = start;
     const op: RestartOp = {
       key, tabId: agent?.tabId ?? '', update, reason: send === undefined ? 'cli-update' : 'prompt-blocked',
-      slotAt, stage: 'checking',
+      slotAt, rarogPane: agent?.launchedByRarog === true, stage: 'checking',
     };
     this.restarts.set(id, op);
     const refuse = (error: unknown): never => {
@@ -395,16 +411,24 @@ export class SessionRestart {
        * nieznanym dialogu też niczego nie zatwierdza, więc jeden klawisz jest bezpieczny.
        * The task lines of that dialog are read BEFORE the Esc. Esc goes whatever the read gives, and the read has its
        * own time limit, so a stuck read does not hold the restart.
+       * The exit dialog of a session in a Claude Code worktree instead gets one key that keeps the worktree, when
+       * everything the resume needs holds before it (`restart-worktree.ts`); the wait then goes on without Esc and
+       * without a second key while the dialog stays on the screen until the process ends.
        */
       const driver = session.driver;
-      if (driver !== null && (session.state === 'waiting-permission' || session.herdrDialog !== undefined)) {
-        const tasks = await this.#readExitTasks(driver);
-        await driver.interrupt().catch(() => false);
-        const count = tasks === null ? 'task list not read'
-          : `${String(tasks.length)} background ${tasks.length === 1 ? 'task' : 'tasks'}`;
-        this.#config.logger?.(`rarog: restart ${session.id} canceled — Claude Code asked on exit (${count})`);
-        this.#abortRestart(session, op, 'restart.exit-asked', restartExitTasksNotice(tasks));
-        return;
+      if (driver !== null && op.keptWorktree === undefined
+        && (session.state === 'waiting-permission' || session.herdrDialog !== undefined)) {
+        const kept = await this.#keepWorktree(session, op, driver, engineSessionId);
+        if (this.#port.disposed() || this.restarts.get(session.id) !== op) return;
+        if (!kept) {
+          const tasks = await this.#readExitTasks(driver);
+          await driver.interrupt().catch(() => false);
+          const count = tasks === null ? 'task list not read'
+            : `${String(tasks.length)} background ${tasks.length === 1 ? 'task' : 'tasks'}`;
+          this.#config.logger?.(`rarog: restart ${session.id} canceled — Claude Code asked on exit (${count})`);
+          this.#abortRestart(session, op, 'restart.exit-asked', restartExitTasksNotice(tasks));
+          return;
+        }
       }
       gone = await this.#restartProcessGone(engineSessionId);
     }
@@ -422,7 +446,8 @@ export class SessionRestart {
     if (session.driver !== null) this.#port.herdrGone(op.key);
     op.stage = 'launching';
     try {
-      await this.#port.recreate(session, options, true);
+      // `op.options`, not `options`: the worktree key adds `worktree` to the options during the wait.
+      await this.#port.recreate(session, op.options ?? options, true);
     } catch (error: unknown) {
       // `#recreate` przywrócił kartę (`resumable` z `#herdrGone`) — dopisujemy powód.
       this.restarts.delete(session.id);
@@ -434,13 +459,56 @@ export class SessionRestart {
     // Dalej prowadzi `#finishLaunch` nowej karty — rezerwacja zostaje do jego rozstrzygnięcia.
   }
 
+  /** Time limit of each screen read and key of the exit dialog. */
+  get #dialogReadMs(): number {
+    return this.#config.restartTiming?.dialogReadMs ?? RESTART_EXIT_DIALOG_READ_MS;
+  }
+
+  /**
+   * The worktree key on the exit dialog (`keepWorktreeOnExit`), with the gates of the resume it commits to checked dry
+   * right before it: work area, permission mode, launch switch and pane cap, and the argv with `--worktree`.
+   *
+   * @returns `true` when the key went or its send failed: the name is on the restart record, the card and the start
+   *   options, so the resume after the process ends, and the card's resume after a failed start, carry `--worktree`
+   */
+  async #keepWorktree(
+    session: Session, op: RestartOp, driver: SessionDriver, engineSessionId: string,
+  ): Promise<boolean> {
+    const name = await keepWorktreeOnExit(session.cwd, driver, {
+      transcriptWorktree: () => this.#transcriptWorktree(session.cwd, engineSessionId),
+      gates: (worktree) => {
+        this.#port.assertAllowedCwd(session.cwd);
+        this.#port.assertPermissionMode(session.cwd, op.options?.permissionMode);
+        this.assertCanRelaunch(this.#requireSupervisor(), op.rarogPane);
+        buildClaudeArgs({ cwd: session.cwd, resumeFrom: engineSessionId, worktree }, randomUUID());
+      },
+      limitMs: this.#dialogReadMs,
+      // A key that comes after the restart ended (aborted, reservation released) must not go.
+      valid: () => !this.#port.disposed() && this.restarts.get(session.id) === op,
+    });
+    if (name === null) return false;
+    op.keptWorktree = name;
+    session.worktree = name;
+    if (op.options !== undefined) op.options = { ...op.options, worktree: name };
+    this.#config.logger?.(`rarog: restart ${session.id} keeps the worktree on exit`);
+    return true;
+  }
+
+  /** The worktree of the conversation from its transcript tail; `null` without a reader or a transcript. */
+  async #transcriptWorktree(cwd: string, engineSessionId: string): Promise<TranscriptWorktree | null> {
+    const source = this.#config.herdrDeps?.resumeSource;
+    if (source?.worktreeOf === undefined) return null;
+    const file = await source.locate(this.#config.transcriptRoot ?? defaultStoreRoot(), cwd, engineSessionId);
+    return file === null ? null : source.worktreeOf(file);
+  }
+
   /**
    * Task lines of the exit dialog from the driver (`readExitTasks`), or `null` when the driver has no such read, the
    * read fails, or it does not answer within the limit.
    */
   async #readExitTasks(driver: SessionDriver): Promise<readonly string[] | null> {
     if (driver.readExitTasks === undefined) return null;
-    const limitMs = this.#config.restartTiming?.dialogReadMs ?? RESTART_EXIT_DIALOG_READ_MS;
+    const limitMs = this.#dialogReadMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolveLate) => { timer = setTimeout(() => { resolveLate(null); }, limitMs); });
     try {

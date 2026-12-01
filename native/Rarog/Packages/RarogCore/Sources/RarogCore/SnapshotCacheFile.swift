@@ -3,13 +3,15 @@ import RarogContract
 
 /// Treść pliku pamięci podręcznej listy — czysta arytmetyka, bez dysku.
 ///
-/// Plik to obiekt `{version, protocolVersion, savedAt, sessions}`:
+/// Plik to obiekt `{version, protocolVersion, savedAt, sessions, openProjects?}`:
 /// - `version` = wersja FORMATU tego pliku (nie protokołu): inna = plik nieważny;
 /// - `protocolVersion` = `PROTOCOL_VERSION` z chwili zapisu: przy innym protokole `SessionSummary`
 ///   mogłoby znaczyć co innego, więc taki plik też jest nieważny;
 /// - `sessions` = lista z ostatniego ŚWIEŻEGO `sessions-snapshot`, w kolejności rangi. Teksty serwera są już
 ///   w języku apki (tłumacz na wejściu reduktora): po zmianie języka lista z pamięci mówi poprzednim do
-///   pierwszej świeżej listy, tak jak `lastSummary`.
+///   pierwszej świeżej listy, tak jak `lastSummary`;
+/// - `openProjects` = the open projects of the same moment (keys and the `closing` mark only); missing = a server that
+///   does not say. Optional, so a file without it keeps its format version.
 ///
 /// Co NIE trafia na dysk (`docs/security-model.md`, „Native client"): nic
 /// z transkryptu i nic o stojących decyzjach. Ramka listy nie niesie kart zgód i pytań, ale niesie
@@ -29,6 +31,7 @@ enum SnapshotCacheFile {
     let protocolVersion: Int
     let savedAt: String
     let sessions: [SessionSummary]
+    let openProjects: [OpenProject]?
   }
 
   /// Nagłówek czytany PRZED resztą: plik nowszego formatu może mieć inny kształt listy.
@@ -40,6 +43,7 @@ enum SnapshotCacheFile {
 
   private struct Body: Decodable {
     let sessions: [SessionSummary]
+    let openProjects: [OpenProject]?
   }
 
   /// Treść pliku albo `nil`, gdy nie ma czego zapisać (nawet pusta lista nie mieści się w sufitcie).
@@ -47,14 +51,16 @@ enum SnapshotCacheFile {
   /// Kolejność `sessions` jest ZNACZĄCA: lista za duża traci sesje od KOŃCA, więc wołający podaje
   /// ją w kolejności rangi (czekające pierwsze). Przycinanie proporcjonalne, nie po jednej sesji:
   /// kilka przebiegów zamiast setek, z bezpiecznikiem liczby przebiegów.
-  static func encode(_ sessions: [SessionSummary], savedAt: Date, maxBytes: Int = maxBytes) -> Data? {
+  static func encode(
+    _ sessions: [SessionSummary], openProjects: [OpenProject]? = nil, savedAt: Date, maxBytes: Int = maxBytes
+  ) -> Data? {
     var kept = sessions.map(scrub)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     func build() -> Data? {
       try? encoder.encode(Envelope(
         version: version, protocolVersion: CoreLimits.protocolVersion, savedAt: ISOTime.string(savedAt),
-        sessions: kept))
+        sessions: kept, openProjects: openProjects))
     }
     guard var data = build() else { return nil }
     var guardCount = 0
@@ -79,7 +85,7 @@ enum SnapshotCacheFile {
     // Ten sam dekoder co strumień: nieznana wartość degraduje pole, uszkodzony kształt
     // unieważnia cały plik. Degradacji nie raportujemy — raport należy do strumienia.
     guard let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
-    return CachedList(sessions: body.sessions, savedAt: savedAt)
+    return CachedList(sessions: body.sessions, openProjects: body.openProjects, savedAt: savedAt)
   }
 
   /// Sesja bez pól, które nie mają prawa leżeć na dysku: skrót stojącej decyzji, rozpoznany dialog

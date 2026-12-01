@@ -1,0 +1,52 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Exiting worktree session
+  This session was named "atlas". Keep the worktree to resume it later, or remove it to clean up.
+
+  ❯ 1. Keep worktree    Stays at /Users/u/Projects/atlas-demo-workspace-with-a-long-name-for-the-worktree-dialog/.claude/work
+                        trees/atlas
+    2. Remove worktree  Clean up the worktree directory.
+
+  Enter to confirm · Esc to cancel

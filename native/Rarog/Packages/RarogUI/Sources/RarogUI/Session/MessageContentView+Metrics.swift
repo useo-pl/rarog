@@ -1,9 +1,8 @@
 #if os(iOS)
 import UIKit
 
-// Static measures of a message row: the bubble cap, the folded prompt window and its button row, the time label
-// and whether it fits beside the bubble. Pure functions of traits and text, shared by the row and the session
-// screen (`placePromptClock`). Owner: transcript, markdown.
+// Static measures of a message row: the bubble cap, the folded prompt window and its button row, the time label.
+// Pure functions of traits and text. Owner: transcript, markdown.
 extension MessageContentView {
   /// The widest bubble: the density's readable measure (``TranscriptSpacing/readableEm``, where readable prose ends)
   /// in the body text at the current text size, in both width modes.
@@ -59,25 +58,6 @@ extension MessageContentView {
   /// Pismo godziny przy dymku: jak znacznik czasu (`caption`, stała szerokość), rośnie z Dynamic Type.
   static func clockFont(_ traits: UITraitCollection) -> UIFont {
     Fonts.mono(.caption1, traits: traits)
-  }
-
-  /// Whether the time fits BESIDE the bubble in a row `rowWidth` wide (after the side margins). A wide column (iPad in
-  /// landscape) always has room; a narrower one when the widest text line leaves the gap and the label at the current
-  /// text size on the right. Measured with the same TextKit 2 as the field, in a container of min(column, the bubble's
-  /// cap at the density `spacing`) minus the insets. A long prompt (`fold`) has a bubble at least as wide as the
-  /// button label at its bottom (``PromptFoldButton/showWidth(lines:traits:)``).
-  static func clockFitsBeside(
-    text: NSAttributedString, clock: String, rowWidth: CGFloat, traits: UITraitCollection, spacing: TranscriptSpacing,
-    fold: PromptFold? = nil
-  ) -> Bool {
-    guard rowWidth > 0 else { return true }
-    let clockWidth = (clock as NSString).size(withAttributes: [.font: clockFont(traits)]).width.rounded(.up)
-    let cap = plateCap(traits, spacing: spacing)
-    if rowWidth >= cap + clockGap + clockWidth { return true }
-    let container = min(rowWidth, cap) - 2 * plateHorizontal
-    let floor = fold.map { PromptFoldButton.showWidth(lines: $0.lines, traits: traits) } ?? 0
-    let used = needsFullWidth(text) ? container : min(container, max(floor, measuredWidth(text, container: container)))
-    return used + 2 * plateHorizontal + clockGap + clockWidth <= rowWidth
   }
 
   /// Najszersza linia tekstu w kontenerze `container` (TextKit 2, `usageBoundsForTextContainer`).

@@ -29,6 +29,17 @@ public enum PopoverLayout {
   /// Najniższy dymek: jeden cel dotyku.
   public static let minHeight: CGFloat = 44
 
+  /// The content padding on one edge of an iPad popover, `base` as seen from the popover's edge. The popover keeps a
+  /// safe-area inset of its own on the edge toward its source (13 pt on iPadOS 27.2, which draws no arrow), grows by
+  /// it beyond the height the content asks for, and the scroll view insets its content by it as well; a full padding
+  /// inside would stand 13 pt further from that edge than from the others, so the content takes that inset off its
+  /// own padding. An inset larger than `contentInset` (the keyboard, a phone sheet's title bar) is not the arrow
+  /// edge and leaves the padding whole.
+  public static func contentPadding(_ base: CGFloat, safeArea: CGFloat) -> CGFloat {
+    guard safeArea > 0, safeArea <= contentInset else { return base }
+    return max(base - safeArea, 0)
+  }
+
   /// The bubble's ideal width: its own (`preferred`, between the floor and the ceiling), the widest in an
   /// accessibility text size (titles broke in the middle of a word).
   public static func idealWidth(preferred: CGFloat = idealWidth, accessibility: Bool) -> CGFloat {
@@ -77,6 +88,62 @@ extension View {
   /// outer detents would win over the content's.
   func popoverSheetChrome(title: String, fitsContent: Bool = false) -> some View {
     modifier(PopoverSheetChrome(title: title, fitsContent: fitsContent))
+  }
+
+  /// Reads the popover's own safe-area insets for `popoverContentPadding` in its content. Stands on the popover's
+  /// outermost scrolling view, outside a pinned footer (`safeAreaInset`), whose height is not the popover's inset.
+  func popoverSafeAreaReader() -> some View {
+    modifier(PopoverSafeAreaReader())
+  }
+
+  /// The popover content's padding, `base` as seen from the popover's top and bottom edges
+  /// (`PopoverLayout.contentPadding`). `sheet`: the window stands as a sheet (narrowed iPad window), which keeps `base`
+  /// whole, as on a phone. `footer`: a pinned footer row stands at the bottom edge, so the content's bottom keeps
+  /// `base` over it.
+  func popoverContentPadding(_ base: EdgeInsets, sheet: Bool, footer: Bool = false) -> some View {
+    modifier(PopoverContentPadding(base: base, sheet: sheet, footer: footer))
+  }
+}
+
+extension EdgeInsets {
+  /// The same inset on every side.
+  init(all inset: CGFloat) {
+    self.init(top: inset, leading: inset, bottom: inset, trailing: inset)
+  }
+}
+
+extension EnvironmentValues {
+  /// The popover's own safe-area insets (`popoverSafeAreaReader`).
+  @Entry var popoverSafeArea = EdgeInsets()
+}
+
+private struct PopoverSafeAreaReader: ViewModifier {
+  @State private var insets = EdgeInsets()
+
+  func body(content: Content) -> some View {
+    content
+      .environment(\.popoverSafeArea, insets)
+      .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+  }
+}
+
+private struct PopoverContentPadding: ViewModifier {
+  let base: EdgeInsets
+  let sheet: Bool
+  let footer: Bool
+  @Environment(\.popoverSafeArea) private var safeArea
+
+  func body(content: Content) -> some View {
+    content.padding(padding)
+  }
+
+  private var padding: EdgeInsets {
+    // A phone shows every popover as a sheet, whatever its width class says.
+    guard !sheet, !PopoverLayout.sheetBar else { return base }
+    let bottom = footer ? base.bottom : PopoverLayout.contentPadding(base.bottom, safeArea: safeArea.bottom)
+    return EdgeInsets(
+      top: PopoverLayout.contentPadding(base.top, safeArea: safeArea.top), leading: base.leading, bottom: bottom,
+      trailing: base.trailing)
   }
 }
 

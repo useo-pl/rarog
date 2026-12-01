@@ -114,15 +114,26 @@ export const TERMINAL_DIALOG_IDS: readonly TerminalDialogId[] = TERMINAL_DIALOGS
  */
 export function matchTerminalDialog(title: string, options: readonly ScreenOption[]): TerminalDialogId | null {
   for (const dialog of TERMINAL_DIALOGS) {
-    if (!dialog.title.test(title.trim()) || options.length !== dialog.options.length) continue;
-    const taken = new Set<string>();
-    const complete = dialog.options.every((pattern) => {
-      const hit = options.find((option) => !taken.has(option.digit) && pattern.test(option.label));
-      if (hit === undefined) return false;
-      taken.add(hit.digit);
-      return true;
-    });
-    if (complete) return dialog.id;
+    if (dialog.title.test(title.trim()) && closedOptionSet(dialog.options, options) !== null) return dialog.id;
   }
   return null;
+}
+
+/**
+ * The options of a block as the WHOLE set `patterns`: as many options as patterns, each hit by another pattern.
+ * Returns the options in the order of `patterns`, or `null` when the set differs.
+ */
+export function closedOptionSet(
+  patterns: readonly RegExp[], options: readonly ScreenOption[],
+): readonly ScreenOption[] | null {
+  if (options.length !== patterns.length) return null;
+  const taken = new Set<string>();
+  const hits: ScreenOption[] = [];
+  for (const pattern of patterns) {
+    const hit = options.find((option) => !taken.has(option.digit) && pattern.test(option.label));
+    if (hit === undefined) return null;
+    taken.add(hit.digit);
+    hits.push(hit);
+  }
+  return hits;
 }

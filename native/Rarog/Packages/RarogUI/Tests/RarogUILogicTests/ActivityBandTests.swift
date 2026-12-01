@@ -52,6 +52,21 @@ struct ActivityBandTests {
     #expect(!ActivityBand.isOpen(rowHasContent: false, session: .waitingInput, conversation: false))
   }
 
+  @Test("a dictation in the field opens the band of an idle session")
+  func dictation() {
+    #expect(ActivityBand.isOpen(rowHasContent: false, session: .waitingInput, dictating: true))
+    #expect(ActivityBand.isOpen(rowHasContent: false, session: nil, dictating: true))
+    #expect(!ActivityBand.isOpen(rowHasContent: false, session: .waitingInput, dictating: false))
+  }
+
+  @Test("the top line: the voice conversation, then the dictation, then the activity row")
+  func topLine() {
+    #expect(ActivityBand.line(conversation: true, dictating: true) == .voiceAgent)
+    #expect(ActivityBand.line(conversation: true, dictating: false) == .voiceAgent)
+    #expect(ActivityBand.line(conversation: false, dictating: true) == .dictation)
+    #expect(ActivityBand.line(conversation: false, dictating: false) == .activity)
+  }
+
   @Test("a transient status opens the band outside a turn")
   func transient() {
     #expect(ActivityBand.isOpen(rowHasContent: true, session: .waitingInput))

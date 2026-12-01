@@ -25,7 +25,8 @@ import {
   companionAskSchema, companionTokenSchema,
   companionSessionsSchema, companionSpeechTokenSchema, companionTurnsSchema, deviceListSchema, deviceMeSchema, deviceRevokedBodySchema, errorBodySchema, liveActivityMacSchema, messageAcceptedSchema, okAckSchema,
   inboxActionResponseSchema, inboxCardResponseSchema, inboxListSchema, fileIndexSchema, fileListingSchema, fileTooLargeBodySchema,
-  pairResponseSchema, pairingIssuedSchema, planUsageSchema, queueTakeBackResponseSchema, restartResponseSchema,
+  pairResponseSchema, pairingIssuedSchema, planUsageSchema, projectCloseResponseSchema, queueTakeBackResponseSchema,
+  restartResponseSchema,
   resumeResponseSchema,
   termHistoryResponseSchema, termListResponseSchema, termOpenResponseSchema, termRenameResponseSchema,
   versionResponseSchema,
@@ -108,6 +109,8 @@ const SCHEMAS: Record<string, ZodType> = {
   closedThreadsResponse: closedThreadsResponseSchema,
   // The answer of a key from the live dialog card: the card after the key, or `null` when the dialog closed.
   dialogKeyResponse: dialogKeyResponseSchema,
+  // Closing an open project: what the close ended and what outlived it (a full close and a partial one).
+  projectCloseResponse: projectCloseResponseSchema,
 };
 
 /**

@@ -41,6 +41,7 @@ import { STATE_ONLY_REFUSALS, isStateOnlyEngine } from './engines.ts';
 import { SessionIndex } from './session-index.ts';
 import { createHiddenStore, sessionIdFor } from './identity.ts';
 import { createLabelMigration, isLegacyPaneLabel } from './label-migration.ts';
+import { closeAgentForProject } from './project-close.ts';
 import type { HiddenStore } from './identity.ts';
 import { createSendThrottle } from './commands/index.ts';
 import type { SendSlotOptions, SendThrottle } from './commands/index.ts';
@@ -66,7 +67,7 @@ import type {
   HerdrAgent, HerdrAgentHandle, HerdrAgentInfo, HerdrAgentStatus, HerdrClient,
   HerdrLaunchClient,
   HerdrLaunchHandle, HerdrLaunchRegistration, HerdrLaunchRequest, HerdrLaunchResult,
-  HerdrLauncher, HerdrLifecycleEvent, HerdrPaneEvent, HerdrPaneInfo, HerdrStartPhase,
+  HerdrLauncher, HerdrLifecycleEvent, HerdrPaneEvent, HerdrPaneInfo, HerdrProjectScope, HerdrStartPhase,
   HerdrSupervisor, HerdrTabInfo,
 } from './types.ts';
 
@@ -2118,6 +2119,19 @@ export function createHerdrSupervisor(
       // Nie czekamy na `pane.closed` z subskrypcji: karta ma zniknąć w tej samej chwili,
       // w której użytkownik potwierdził zamknięcie. Spóźnione zdarzenie trafi w pustkę.
       forget(key, 'closed');
+    },
+
+    async closeForProject(key: string, scope: HerdrProjectScope): Promise<void> {
+      await closeAgentForProject({
+        agent: (k) => agents.get(k)?.agent,
+        client,
+        launchClient,
+        audit: (method, k, agent, tabId) => {
+          audit.log({ sessionId: sessionIdFor(k), key: k, paneId: agent.paneId, cwd: agent.cwd, method, mode: agent.mode, tabId });
+        },
+        forget: (k) => { forget(k, 'closed'); },
+        gone: agentGone,
+      }, key, scope);
     },
 
     async closeShellTab(tabId: string, cwd: string): Promise<boolean> {

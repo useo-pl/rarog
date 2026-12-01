@@ -21,7 +21,7 @@ final class VoiceActivityControllerTests: XCTestCase {
   /// clears the use when `endClears` (a conversation) and keeps it otherwise (a dictation that finishes its text).
   /// Its Send gives `send`'s task (`nil` = nothing to send) and writes `send` to the journal.
   @MainActor
-  private final class Place: DictationHost {
+  final class Place: DictationHost {
     var microphoneUse: MicrophoneUse?
     var endClears = true
     var send: SendGate?
@@ -57,7 +57,7 @@ final class VoiceActivityControllerTests: XCTestCase {
 
   /// The task of a send whose result the test gives.
   @MainActor
-  private final class SendGate {
+  final class SendGate {
     private var result: LockScreenSend?
     private var waiter: CheckedContinuation<LockScreenSend, Never>?
     private(set) lazy var task = Task { @MainActor in await self.value() }
@@ -76,13 +76,13 @@ final class VoiceActivityControllerTests: XCTestCase {
 
   /// What happened, in order, across the fakes.
   @MainActor
-  private final class Journal {
+  final class Journal {
     var all: [String] = []
   }
 
   /// The background work: begins and ends in the journal, an optional refusal, and the system's expiry by token.
   @MainActor
-  private final class FakeWork {
+  final class FakeWork {
     var refuse = false
     /// The system takes the time back inside `begin`, before the token returns.
     var expireWhileBeginning = false
@@ -129,7 +129,7 @@ final class VoiceActivityControllerTests: XCTestCase {
 
   /// ActivityKit's part: the calls in order, the ids it hands out and an optional refusal of every request.
   @MainActor
-  private final class FakeActivities: VoiceActivitySystem {
+  final class FakeActivities: VoiceActivitySystem {
     enum Call: Equatable {
       case request(State.Kind, State.Phase)
       case update(String, State.Kind, State.Phase)
@@ -153,14 +153,24 @@ final class VoiceActivityControllerTests: XCTestCase {
     private(set) var states: [State] = []
     /// The stale date of each update, in order.
     private(set) var staleDates: [Date?] = []
+    /// The stale date of each request, in order.
+    private(set) var requestStaleDates: [Date?] = []
     /// The last content of each end that carried one, in order.
     private(set) var finals: [State] = []
     private(set) var live: [String] = []
+    /// Activities ended with a dismissal date, as ActivityKit keeps them: shown until the date, or until an end at
+    /// once takes them off.
+    private(set) var ended: [String: Date] = [:]
+    /// The fake's clock for those dates (the rig's).
+    var now: () -> Date = { .distantPast }
     private var issued = 0
     /// The controller's callback for an activity the system reports ended or dismissed (the last request's).
     private var gone: (@MainActor (String) -> Void)?
 
-    func shownIds() -> [String] { leftovers + live }
+    func shownIds() -> [String] {
+      let now = now()
+      return leftovers + live + ended.filter { $0.value > now }.keys.sorted()
+    }
 
     /// The person removes activity `id` from the Lock Screen: the system reports it gone.
     func remove(_ id: String) {
@@ -168,10 +178,13 @@ final class VoiceActivityControllerTests: XCTestCase {
       gone?(id)
     }
 
-    func request(_ state: State, gone: @escaping @MainActor (String) -> Void) throws(VoiceActivityRefusal) -> String {
+    func request(
+      _ state: State, staleDate: Date?, gone: @escaping @MainActor (String) -> Void
+    ) throws(VoiceActivityRefusal) -> String {
       self.gone = gone
       calls.append(.request(state.kind, state.phase))
       states.append(state)
+      requestStaleDates.append(staleDate)
       if let refusal { throw refusal }
       if let capacity, live.count >= capacity { throw .limit }
       issued += 1
@@ -196,6 +209,10 @@ final class VoiceActivityControllerTests: XCTestCase {
       journal?.all.append("activity end \(id)")
       leftovers.removeAll { $0 == id }
       live.removeAll { $0 == id }
+      switch dismissal {
+      case .immediate: ended[id] = nil
+      case let .after(date): ended[id] = date
+      }
       let during = duringEnd
       duringEnd = nil
       during?()
@@ -203,7 +220,7 @@ final class VoiceActivityControllerTests: XCTestCase {
   }
 
   @MainActor
-  private struct Rig {
+  struct Rig {
     let center = DictationCenter()
     /// The background rule the controller tells whether the running recording's tile stands.
     let background = BackgroundRecording()
@@ -218,6 +235,8 @@ final class VoiceActivityControllerTests: XCTestCase {
       system.leftovers = leftovers
       system.refusal = refusal
       system.journal = journal
+      let clockForSystem = clock
+      system.now = { clockForSystem.now }
       work = FakeWork(journal: journal)
       let lines = lines
       let clock = clock
@@ -249,13 +268,13 @@ final class VoiceActivityControllerTests: XCTestCase {
   }
 
   @MainActor
-  private final class Lines {
+  final class Lines {
     var all: [String] = []
   }
 
   /// The controller's clock; the test moves it.
   @MainActor
-  private final class Clock {
+  final class Clock {
     var now = Date(timeIntervalSince1970: 1000)
   }
 
@@ -292,6 +311,41 @@ final class VoiceActivityControllerTests: XCTestCase {
       State(kind: .conversation, phase: .listening, scope: .allSessions, startedAt: started),
       named(.listening), named(.prompt),
     ])
+  }
+
+  /// Catches a tile that does not know the conversation's end (it could not count down), a new phase or subject
+  /// that drops the end or moves it, and a stale date that the first update clears: the request and every update
+  /// carry the same end, also as the date from which the system shows the tile as stale when no process took it off.
+  func testTheConversationsEndReachesTheTileAndStaysAcrossPhases() async {
+    let rig = Rig()
+    let end = Date(timeIntervalSince1970: 1000 + 3570)
+    let place = rig.record(nil)
+    place.microphoneUse = MicrophoneUse(
+      kind: .conversation, audio: true, openAI: true, soniox: false, phase: .listening, subject: .allSessions,
+      endsAt: end)
+    place.report()
+    rig.clock.now += 600
+    place.microphoneUse?.phase = .answering
+    place.report()
+    place.microphoneUse?.subject = .session(project: "atlas", name: "demo")
+    place.report()
+    await rig.controller.settled()
+    XCTAssertEqual(rig.system.states.map(\.endsAt), [end, end, end])
+    XCTAssertEqual(rig.system.states.map(\.startedAt), Array(repeating: Date(timeIntervalSince1970: 1000), count: 3))
+    XCTAssertEqual(rig.system.requestStaleDates, [end])
+    XCTAssertEqual(rig.system.staleDates, [end, end])
+  }
+
+  /// Catches a dictation tile that starts counting down or turns stale at some end: its state has no end, its
+  /// request no stale date.
+  func testADictationHasNoEnd() async {
+    let rig = Rig()
+    let place = rig.record(.dictation)
+    place.microphoneUse?.endsAt = Date(timeIntervalSince1970: 5000)
+    place.report()
+    await rig.controller.settled()
+    XCTAssertEqual(rig.system.states.map(\.endsAt), [nil])
+    XCTAssertEqual(rig.system.requestStaleDates, [nil])
   }
 
   /// Catches a timer that goes on from the conversation when a dictation takes the same activity: another kind is

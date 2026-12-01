@@ -17,6 +17,12 @@ public enum ProjectTreeID: Sendable, Hashable {
   /// The terminals row at the end of the expanded card of the project in this directory (the list's own row, not a
   /// node of the core's tree).
   case terminals(String)
+  /// A terminal's row under its card's unfolded terminals row, by the terminal's id (the list's own row).
+  case terminal(String)
+  /// "Terminal in a window" under the unfolded terminals of the project in this directory (the list's own row).
+  case terminalWindow(String)
+  /// "New terminal", the last row of the unfolded terminals of the project in this directory (the list's own row).
+  case newTerminal(String)
 }
 
 /// Nagłówek projektu w drzewie: grupa (nazwa, ton licznika, git) i to, ilu jej agentów stoi pod nim.
@@ -63,7 +69,8 @@ extension AppState {
   /// included (the same set as ``projectSessions(_:)``, not
   /// ``projectTabs(_:)``). A coordinator stands at its own age with its threads right under it, so a thread younger
   /// or older than its coordinator never stands apart from it (``coordinationOrder(_:)``). A project without sessions
-  /// has no header. A collapsed project is a card that hides its agents: only the rows
+  /// has no header unless the server keeps it open (``projectGroups(pinned:)``); such a header stands expanded with no
+  /// rows under it. A collapsed project is a card that hides its agents: only the rows
   /// ``treeShows(_:collapsed:foldedThread:)`` keeps stand under its header, and the header's
   /// ``ProjectTreeHeader/aggregate`` carries the state of all of them; a project outside `collapsed` is expanded.
   ///
@@ -81,8 +88,8 @@ extension AppState {
   ///
   /// A project belongs to a segment when one of its sessions does, whether its card shows that row or not. A header
   /// stands over a project that belongs to the segment or has a visible row, so a collapsed card with agents of the
-  /// segment stays as a header with its aggregate; its `shown` counts the filtered rows. When no session belongs to
-  /// the segment, the tree starts with ``ProjectTreeNode/Kind/emptyFilter(_:)``.
+  /// segment stays as a header with its aggregate; its `shown` counts the filtered rows. A project without sessions
+  /// belongs to no segment, so a filter hides it. When no session belongs to the segment, the tree starts with ``ProjectTreeNode/Kind/emptyFilter(_:)``.
   public func projectTree(
     collapsed: CollapsedProjects, pinned: PinnedProjects = PinnedProjects(), filter: ListFilter = .all,
     held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators()

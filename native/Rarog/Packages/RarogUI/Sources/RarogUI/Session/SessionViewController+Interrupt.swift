@@ -57,6 +57,8 @@ extension SessionViewController {
       self.renderPrimaryAction()
       // Mikrofon jest jeden: w trakcie dyktowania rozmowa z agentem głosowym nie rusza (`+VoiceAgent`).
       self.renderVoiceAgent(self.store.state)
+      // The recording's state stands in the field card's band, in the activity row's place, until it ends.
+      self.placeActivityRow()
     }
     installInterruptKeys()
     installQueueTakeBack()

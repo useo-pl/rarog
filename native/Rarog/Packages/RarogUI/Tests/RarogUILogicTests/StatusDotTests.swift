@@ -1,6 +1,7 @@
 import Foundation
 import RarogCore
 @testable import RarogUI
+import SwiftUI
 import Testing
 
 // The status dot of a list row changing its tone: what moves, and what stands under Reduce Motion. Owner: list.
@@ -49,5 +50,18 @@ struct StatusDotTests {
   @Test("a change from or into a frozen row stands still")
   func frozenStandsStill() {
     #expect(StatusDotChange(from: .working, to: .waiting, live: false, reduceMotion: false) == nil)
+  }
+
+  /// Catches a hub drawn off the dot's centre line, where the threads' connector axis would miss it, or spilling out
+  /// of its square into the row's text.
+  @Test("the coordinator's hub fills its square, centred on the dot's axis")
+  func hubCentredInItsSquare() {
+    let side = CoordinatorHub.side
+    for rect in [CGRect(x: 0, y: 0, width: side, height: side), CGRect(x: 20, y: 5, width: 28, height: 28)] {
+      let box = CoordinatorHub().path(in: rect).boundingRect
+      #expect(abs(box.midX - rect.midX) < 0.01, "\(rect): centred on the axis (\(box))")
+      #expect(rect.insetBy(dx: -0.01, dy: -0.01).contains(box), "\(rect): inside its square (\(box))")
+      #expect(box.height > rect.height * 0.7, "\(rect): fills its square (\(box))")
+    }
   }
 }

@@ -77,6 +77,7 @@ import { INBOX_REST_SCHEMAS, produceInboxRest } from './rest-fixtures-producenci
 import { FILES_REST_SCHEMAS, produceFilesRest } from './rest-fixtures-producenci-files.ts';
 import { COORDINATION_REST_SCHEMAS, produceCoordinationRest } from './rest-fixtures-producenci-coordination.ts';
 import { DIALOG_KEY_REST_SCHEMAS, produceDialogKeyRest } from './rest-fixtures-producenci-live.ts';
+import { PROJECTS_REST_SCHEMAS, produceProjectsRest } from './rest-fixtures-producenci-projects.ts';
 import { demoContentPl } from '../src/demo/content/pl.ts';
 
 const FIXTURES_DIR = path.resolve(
@@ -146,10 +147,8 @@ const SCHEMAS: Record<string, ZodType> = {
   companionTurns: companionTurnsSchema,
   companionSessions: companionSessionsSchema,
   dirEntry: dirEntrySchema,
-  ...INBOX_REST_SCHEMAS,
-  ...FILES_REST_SCHEMAS,
-  ...COORDINATION_REST_SCHEMAS,
-  ...DIALOG_KEY_REST_SCHEMAS,
+  ...INBOX_REST_SCHEMAS, ...FILES_REST_SCHEMAS, ...COORDINATION_REST_SCHEMAS,
+  ...DIALOG_KEY_REST_SCHEMAS, ...PROJECTS_REST_SCHEMAS,
 };
 
 const serialize = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
@@ -378,6 +377,7 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       await produceFilesRest(produced);
       await produceCoordinationRest(produced, routerDeps, device.headers);
       await produceDialogKeyRest(produced, routerDeps, device.headers, ORIGIN);
+      await produceProjectsRest(produced, routerDeps, device.headers, ORIGIN);
       const cwd = manager.projects().find((p) => p.path.endsWith('/willow'))?.path ?? '';
       await call('resumable.json', 'GET', `/api/resumable?cwd=${encodeURIComponent(cwd)}`);
       // Zrzut sprzed 2 min: świeże liczby z chwilą zrzutu i e-mailem konta, bez `stale`.
@@ -1078,6 +1078,7 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       list: () => registry.list(),
       rename: (id, name) => registry.rename(id, name),
       close: (id) => registry.close(id),
+      closeAndWait: async (id, waitMs) => await registry.closeAndWait(id, waitMs), adoptedWithin: async () => true,
       history: async (id, lines) => await registry.history(id, lines),
       handleUpgrade: () => { /* WS ma własnego producenta: `term-fixtures-producenci.test.ts` */ },
       closeOwner: () => 0,

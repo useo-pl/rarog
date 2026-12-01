@@ -32,20 +32,23 @@ struct RenameFieldRules {
 
 /// The agent row as a field: the name in an accent outline, all of it selected, and under it the counter `n / 28`
 /// and the keys. Return saves; Esc, losing focus and a tap elsewhere cancel. Without a hardware keyboard Cancel stands
-/// at the end of the field's line, because touch has no Esc. The terminals menu of a project card uses the same field
-/// with the terminal's rules (`RenameFieldRules.terminal`).
+/// at the end of the field's line, because touch has no Esc. A terminal's row in a project card uses the one-line form
+/// (`oneLine`) with the terminal's rules (`RenameFieldRules.terminal`): the counter after the field and no keys line,
+/// so the field fits the height of the row it stands in for.
 struct SessionRenameField: View {
   let initial: String
   /// The edit this field serves (`SessionRenamer.edit`).
   let edit: Int
   let hardwareKeyboard: Bool
   let rules: RenameFieldRules
+  /// The field, the counter and Cancel on one line, without the keys and the vertical padding.
+  let oneLine: Bool
   let save: (String) -> Void
   let cancel: () -> Void
   @State private var count: Int
 
   init(
-    initial: String, edit: Int, hardwareKeyboard: Bool, rules: RenameFieldRules = .session,
+    initial: String, edit: Int, hardwareKeyboard: Bool, rules: RenameFieldRules = .session, oneLine: Bool = false,
     save: @escaping (String) -> Void, cancel: @escaping () -> Void
   ) {
     let text = rules.fieldText(initial)
@@ -53,49 +56,75 @@ struct SessionRenameField: View {
     self.edit = edit
     self.hardwareKeyboard = hardwareKeyboard
     self.rules = rules
+    self.oneLine = oneLine
     self.save = save
     self.cancel = cancel
     _count = State(initialValue: rules.count(text))
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 8) {
-        RenameTextField(
-          initial: initial, edit: edit, rules: rules, changed: { count = rules.count($0) }, save: save, cancel: cancel)
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 8)
-          .padding(.vertical, 5)
-          .background(RoundedRectangle.inner.fill(Color(uiColor: Palette.input)))
-          .overlay(RoundedRectangle.inner.strokeBorder(Color(uiColor: Palette.accent), lineWidth: 1.5))
-        if !hardwareKeyboard {
-          Button(action: cancel) {
-            Text(UICopy.renameCancel)
-              .appFont(.subheadline)
-              .frame(minWidth: 44, minHeight: 44)
-              .contentShape(Rectangle())
-          }
-          // Borderless: in a list row only the button's own frame takes the tap, not the whole row.
-          .buttonStyle(.borderless)
-          .tint(Color(uiColor: Palette.accent))
-          .accessibilityIdentifier("list.renameCancel")
+    Group {
+      if oneLine {
+        // One line, no taller than the row it stands in for: the field, its counter, Cancel.
+        HStack(spacing: 8) {
+          field
+          counter
+            .appFont(.caption.monospaced())
+            .foregroundStyle(Color(uiColor: Palette.muted))
+            .fixedSize()
+            .accessibilityHidden(true)
+          if !hardwareKeyboard { cancelButton }
         }
+      } else {
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 8) {
+            field
+            if !hardwareKeyboard { cancelButton }
+          }
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            counter
+            Spacer(minLength: 4)
+            Text(SessionRename.hint(hardwareKeyboard: hardwareKeyboard)).lineLimit(1)
+          }
+          .appFont(.caption.monospaced())
+          .foregroundStyle(Color(uiColor: Palette.muted))
+          // The field says its limit through the counter's value; the keys are for the eye.
+          .accessibilityHidden(true)
+        }
+        .padding(.vertical, SessionListMetrics.agentRowPadding)
       }
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(UICopy.renameCounter(count, limit: rules.limit))
-          .monospacedDigit()
-          .accessibilityIdentifier("list.renameCounter")
-        Spacer(minLength: 4)
-        Text(SessionRename.hint(hardwareKeyboard: hardwareKeyboard)).lineLimit(1)
-      }
-      .appFont(.caption.monospaced())
-      .foregroundStyle(Color(uiColor: Palette.muted))
-      // The field says its limit through the counter's value; the keys are for the eye.
-      .accessibilityHidden(true)
     }
-    .padding(.vertical, SessionListMetrics.agentRowPadding)
     // A view the list hands the next edit keeps its state: the counter starts from the new edit's name.
     .onChange(of: edit) { count = rules.count(initial) }
+  }
+
+  private var field: some View {
+    RenameTextField(
+      initial: initial, edit: edit, rules: rules, changed: { count = rules.count($0) }, save: save, cancel: cancel)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 5)
+      .background(RoundedRectangle.inner.fill(Color(uiColor: Palette.input)))
+      .overlay(RoundedRectangle.inner.strokeBorder(Color(uiColor: Palette.accent), lineWidth: 1.5))
+  }
+
+  private var counter: some View {
+    Text(UICopy.renameCounter(count, limit: rules.limit))
+      .monospacedDigit()
+      .accessibilityIdentifier("list.renameCounter")
+  }
+
+  private var cancelButton: some View {
+    Button(action: cancel) {
+      Text(UICopy.renameCancel)
+        .appFont(.subheadline)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+    // Borderless: in a list row only the button's own frame takes the tap, not the whole row.
+    .buttonStyle(.borderless)
+    .tint(Color(uiColor: Palette.accent))
+    .accessibilityIdentifier("list.renameCancel")
   }
 }
 

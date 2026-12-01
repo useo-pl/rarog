@@ -56,6 +56,8 @@ export const REVIEW_ROUTES: readonly ReviewRoute[] = [
   { route: '/api/presence', class: 'allow' },
   { route: '/api/projects', class: 'allow' },
   { route: '/api/projects/recent', class: 'allow' },
+  // Closing a project closes the demo's mock panes, as a session's close does.
+  { route: '/api/projects/close', class: 'allow' },
   { route: '/api/resumable', class: 'allow' },
   { route: '/api/resumable/recent', class: 'allow' },
   { route: '/api/usage', class: 'allow' },

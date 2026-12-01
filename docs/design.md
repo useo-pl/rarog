@@ -18,7 +18,7 @@ so the dark theme is the primary mode. The main screen has one job: answer "is a
 
 **Color = state, not decoration.** The interface is achromatic (neutral black and white); colors carry the meaning of
 session states. Buttons have no accent color of their own: contrast, fill and outline set them apart. Only Resume on
-the state card has the accent; Send in the message field is white while there is something to send
+the state card and Send in the message field, while there is something to send, have the accent
 (`docs/design-controls.md`, "Message field"). So amber next to a session (the dot, the tab mark, the decision card,
 the Scroll to Decision button) means
 "someone is waiting for you". Outside a session amber carries only warnings: the hourglass of a subagent that has
@@ -123,7 +123,8 @@ rest. The quote bar above the transcript wears the same plate.
 ### Typography
 
 - **Mono** (the system `.monospaced()` face) is the machine's voice: state labels, timers, the branch and git
-  counters, commands, tool lines, section labels (uppercase, 0.08 em tracking).
+  counters, commands, tool lines, section labels (uppercase, 0.08 em tracking) except the right panel's, which
+  stand in the proportional face ("Element types").
 - **Proportional** system face: the agent's text and yours. Transcript prose uses `callout`; code in a block is
   2 pt smaller.
 - Type follows Dynamic Type: sizes are system text styles. Exception: the terminal ("Anti-patterns").
@@ -138,7 +139,8 @@ rest. The quote bar above the transcript wears the same plate.
   transcript), touch targets are ≥ 44 pt (exceptions: "Shape, surfaces and density"), safe-area insets apply.
 - Beside a session (iPad, Mac) the list and the inspector stand in boxes on the `--bg` column ground: the `box` fill,
   the `Radius.box` corner, 8 pt from the top, bottom and outer edges of the window (`docs/design-controls.md`,
-  "Metrics"), flush with the session column and with no line between the columns. The box clips what scrolls in it.
+  "Metrics"), flush with the session column and with no line between the columns. The box clips what scrolls in it
+  and carries a rim: a light inner ring, a dark outer line and a shadow (`docs/design-controls.md`, "Box rim").
   The list's 320 pt column holds a 312 pt box; the rows keep their 4 pt and 8 pt margins and the 8 pt plate edge from
   the box's edges. Code: `ColumnBox` in `Views/RarogRootView.swift`. On the phone the list is a screen of its own,
   without a box.
@@ -341,9 +343,12 @@ inspector moves: opening or closing it, its box slides in from the right edge or
 narrows or widens in the same move (`surface`, 0.42 s); under Reduce Motion the column changes at once and the box
 fades. A session switch with the inspector open, a drag of its edge and a new column width change it at once, and the
 list column has no motion of its own (`PanelMotion` in `Views/RarogRootView.swift`). The activity row's glyph ticks
-once when the session's own stream brings an event, and while dictation records, eight bars after its status
-sentence follow the voice level (under Reduce Motion they stand still; `VoiceWave` in
-`Session/Voice/VoiceWaveView.swift`); nothing in the activity row moves on its own.
+once when the session's own stream brings an event, and while dictation records, the wave after its sentence in the
+field card's band is a moving history of the voice level: each microphone frame (100 ms) adds a bar on the right and
+the older bars slide left, a bar's height follows the frame's loudness in decibels, and a frame under the silence
+threshold is a dot, so silence is a flat line of dots (under
+Reduce Motion the bars stand still; `VoiceWave` in `Session/Voice/VoiceWaveView.swift`); nothing in the activity row
+moves on its own.
 
 The state dot in the list moves once when its state changes: the old colour shrinks to a point (`dotFadeOut`,
 0.16 s) and the new one grows back with a slight overshoot (`dotGrow`, 0.34 s after 0.14 s); entering "waiting" adds
@@ -464,9 +469,10 @@ line height (`ProseLeading`) and the transcript's gaps and side margin in both s
 Between the tokens and the screens sits a layer of TYPES: an element of a type takes its definition instead of
 repeating it.
 
-- **eyebrow** (`Eyebrow`): a machine label in mono `caption`, medium weight, uppercase, tracked, `--muted`: card,
-  popover and inspector section labels, AGENTS (N). Uppercase is visual only: VoiceOver gets normal case. Form
-  `Section` headers are system headers in `--muted`, as in Settings.
+- **eyebrow** (`Eyebrow`): a machine label in mono `caption`, medium weight, uppercase, tracked, `--muted`: card
+  and popover section labels, AGENTS (N). The right panel's section labels are the one larger variant: 14 pt in the
+  proportional system face, medium weight, uppercase, 1.12 pt tracking (`EyebrowStyle` with a size). Uppercase is
+  visual only: VoiceOver gets normal case. Form `Section` headers are system headers in `--muted`, as in Settings.
 - **state dot**: the state color stays with the element (`--wait`, `--run`, `--err`, `--new`, `--done`).
 - **pill** (`PillLabel`): a capsule with a 44 pt target, mono, one line, a `--border` hairline. A tone (`auto` in
   amber, `plan` in `--new`) changes the text and the background, not the shape. The `.ctl` variant (the message
@@ -555,9 +561,12 @@ what stands as a tab and what folds: `Model/TabBarTerminals.swift`, the chip: `T
   (error, waiting, unread, working, waiting on a background task, quiet; a tie keeps the bar's order), at most three
   dots, then "+N" in mono `--text-2`. A tap opens the session search scoped to the project, as a tap on the current tab
   does; while that window stands the chip takes the selected fill (`ctlOnColumn`), `--text` and the lit
-  `selectedRim` of an open control (`TabTokens.chip`). VoiceOver hears "Other sessions: N" and the most urgent state
-  that is not quiet. One session has no chip. On a terminal no session is current, so every session stands behind
-  the chip. The chip changes nothing in the shortcut numbering: Cmd+1…9 counts the sessions from the oldest, then the
+  `selectedRim` of an open control (`TabTokens.chip`); under the pointer the `hoverFill` plate over its fill, without a
+  rim, like a tab that is not current. VoiceOver hears "Other sessions: N" and the most urgent state
+  that is not quiet. One session has no chip. On a terminal no session is current: the last session tab this device
+  stood on in the project stays a tab beside it, without the plate and the "×", and a tap goes back to it; the other
+  sessions stand behind the chip. When that session closes its tab goes and no older session takes its place. The
+  chip changes nothing in the shortcut numbering: Cmd+1…9 counts the sessions from the oldest, then the
   terminals, as if every one stood on the bar.
 - **State is a MARK before the label, in the color of the session list dot** (`PaletteTokens.tone`): a small square on
   a session tab. A new state changes the square's color in 0.2 s, after the list dot has started to change
@@ -575,7 +584,9 @@ what stands as a tab and what folds: `Model/TabBarTerminals.swift`, the chip: `T
   hover"). Other tabs have no background and a `--muted-2` label; under the pointer such a tab and the note get
   `hoverFill` (ink 4 %) without a rim, so hover never reads as the current tab. A tapped tab dims and comes back in
   one step: a smooth return would look like a new tab lighting up. The tab's content stands 12 pt in from its target
-  (`HeaderMetrics.tabLabelInset`), and the first tab's content on the header's 16 pt inset.
+  (`HeaderMetrics.tabLabelInset`). Beside the list the first tab's content stands on the header's 16 pt inset; in
+  the phone's stack the first tab's target starts on the navigation bar's margin, in line with the system back button
+  (20 pt on a wide phone, 16 pt on a narrower one, `HeaderMetrics.tabBarSideInset`).
 - **Terminals and + are ORDINARY items at the end of the one row**: items pinned to the right edge would split the bar
   in two. A 1 × 18 pt line (ink 10 %, `TabTokens.separatorAlpha`) stands between the sessions (the current tab and the
   chip) and the terminals. A terminal carries its glyph and a mono label (the process name), no square
@@ -585,8 +596,11 @@ what stands as a tab and what folds: `Model/TabBarTerminals.swift`, the chip: `T
   an `--err` dot says there is text not saved on the device ("Project note"). + is a 22 pt circle of the control
   fill (`ctlColumn`) with a `--muted` glyph (`--text` under the pointer) in its 44 pt target.
 - **On a compact width the terminals fold into one chip** (`TabBarTerminals`), so the session keeps the row: the
-  terminal glyph and their count on a 28 pt capsule of the control fill (count in `--text-2`), after the line. A tap
-  opens the system menu of those terminals, and a pick opens the terminal as its tab would; VoiceOver hears
+  terminal glyph and their count on a 28 pt capsule of the control fill (count in `--text-2`), after the line; it
+  takes its room before the session's label, so a long current tab truncates, not the count. A tap opens a popover of
+  those terminals under the chip on the app's glass (glyph and mono label per 44 pt row, `hoverFill` under the
+  pointer), the chip in the siblings chip's open look while it stands, and a pick opens the terminal as its tab would;
+  VoiceOver hears
   "Terminals: N". The current terminal stays a tab, because its "×" stands in it, and so does the terminal invite.
   On a regular width they fold only when the column is narrower than the row with every item at its smallest width.
 - **The bar does not scroll.** The current tab stands first and always whole on screen (`PhoneTabsUITests` on
@@ -606,7 +620,8 @@ what stands as a tab and what folds: `Model/TabBarTerminals.swift`, the chip: `T
   the header icon group, where an armed press asks "Sure?" in text.
 - **A running voice conversation across sessions lights a circle first in the header icon group** where the list
   header is off screen (iPhone with a detail screen over the list, iPad with the list column hidden): the list
-  header's 32 pt circle filled with the state's tone, with the voice bars inside, in the same 44 pt target; a tap
+  header's circle at the size of the circles beside it (44 pt) filled with the state's tone, with the voice bars
+  inside, in the same 44 pt target; a tap
   ends the conversation. The group holds three icons at most, so on a terminal without a tab bar Pop-Up Terminal
   gives way to it (`HeaderTrailingIcons`). The Inbox at the root of the iPhone's stack shows the same circle after
   its title. Beside the list column it stands in the list header only. After an end, the end sentence stands in one
@@ -651,7 +666,10 @@ edge. Its first line is the activity row's band, parted from the text by a hairl
 turn (the session working or starting, or
 the row with a transient status: interrupting, connecting…, the agent starting) and closes at the turn's end, so the
 card keeps its height while the line goes out and comes back in a turn, and an idle card is only as tall as the field.
-A voice conversation holds the band open, also outside a turn, and its status row takes the activity row's place.
+A voice conversation or a recording of the field holds the band open, also outside a turn, and its status row takes
+the activity row's place (the conversation first, then the recording): the recording's row has a dot (`--err` while it
+records, `--wait` while it connects or finishes), its sentence and the wave. Its notices (silence, a failed stream, a
+refused microphone with Settings) stand in the row under the field.
 The card grows and shrinks upwards (its bottom, the field and the buttons stay) over 0.2 s, without motion under
 Reduce Motion (`ActivityBand`). Its last line is the message line (a failed send, an interrupt refusal), which wraps and
 shows only with a sentence. The text field grows with its content up to 8 lines; under it a row of controls: the
@@ -660,7 +678,7 @@ agent's waveform (when the feature is on), the microphone and **a round ↑ butt
 stand side by side, all 40 pt, on one centre line and 6 pt apart; the waveform coming or going moves neither the
 microphone nor Send. The controls are filled circles; the microphone has a brighter icon than the others, because
 dictation is the main way in. While recording, or with a voice conversation muted, the microphone turns
-`--mic-plate-live` and its outline and icon `--err`. Send is filled white when there is something to send (text
+`--mic-plate-live` and its outline and icon `--err`. Send is filled amber when there is something to send (text
 other than whitespace, an attachment, dictation in progress), otherwise outlined and still enabled (a tap focuses the
 field). Fills, sizes and the short model pill on the phone: `docs/design-controls.md`, "Message field".
 A state-only session (Codex, Antigravity CLI) has no pills: it has no model or mode to change. Code:
@@ -852,8 +870,9 @@ outside (a notification, a vanishing session) closes a window, not a form.
 | no × on phone popovers | Cancel at the bar start | shortcut, tap outside, swipe down |
 
 **The terminal window** (`Terminal/TerminalWindow.swift`) has a UIKit bar, so terminal focus and Esc can be tested.
-The bar is the bar of every window: × on the left, the "KIND project" title, ⋯ on the right. The grid starts below
-the bar, so row 0, where `clear` puts the prompt, is never under the glass; the grid bottom touches the corner arc.
+The bar is the bar of every window: × on the left, the "KIND project" title, ⋯ on the right. The grid starts 16 pt
+below the bar (`WindowLayout.terminalTopInset`), so row 0, where `clear` puts the prompt, is never under the glass;
+the gap takes the top row's colours like the sides, and the grid bottom touches the corner arc.
 The ×, Cmd+F or Cmd+G, Esc in the shell, a tap outside (iPad), a swipe down from the system grabber (iPhone), `exit`
 and the VoiceOver back gesture close it; every close only detaches, and the pane in herdr keeps running. The device
 decides about the grabber, not the window width. History is a page of the same window (‹, Copy All; Esc, Cmd+W and
@@ -872,8 +891,10 @@ project, Copy All sits on the right, and Esc, Cmd+W and × close it, as in Histo
 **The band around the grid** takes the color of the neighboring cells, so nvim with a theme or lazygit get no frame in
 the app color (`Terminal/TerminalEdgeFill.swift`). A row extends always on the alternate screen, and on the main
 screen only when no cell has the default background: zsh prints an inverted `%` in column 0 after output without a
-final newline, and that block must not reach the window edge. Under a bottom row with a powerline glyph (nvim's
-lualine) the band takes the row's most common background, so lualine's rounded capsules get no square "feet".
+final newline, and that block must not reach the window edge. The band runs along the sides, under the bottom row and
+in the gap between the bar and the top row, which follows the same rule. Next to a top or bottom row with a powerline
+glyph (nvim's lualine) the band takes the row's most common background, so lualine's rounded capsules get no square
+"feet".
 
 **The Esc grace window:** for 300 ms after a presentation closes with Esc, another Esc neither interrupts the turn nor
 denies the card below.
@@ -974,14 +995,14 @@ Project Note. Its one color is `--note-ink` on the glyph of a note with content;
 `--muted-2`. `err` appears only for a failed save, the cap and the copy on the device. Code: `Views/Notes/`,
 `Model/NoteTabModel.swift` (shape, color and VoiceOver value of the glyph).
 
-**Entry points** (all vanish with `notesEnabled: false`): the note glyph, ⌘J, Project Note in the project header
-context menu, and a NOTE section on the project screen without sessions. The glyph is one model in two places: the
-note tab before + in the project tab bar, and a button in every project header of the tree ("The note circle stands at
-EVERY project"). The glyph is always `note.text`: in `--note-ink` when there is content, and a tap opens the
-popover; in `--muted-2` when empty or unknown, and a tap opens the form; an `err` dot, or `!` with Differentiate
-Without Color, means text not saved on this device, and then the glyph is grey and a tap opens the form with that
-text. Only the color tells content from none; VoiceOver hears the state in the glyph's value ("has content",
-"empty", "not saved on this device").
+**Entry points** (all vanish with `notesEnabled: false`): the note tab, ⌘J, Project Note in the project header's
+context menu and in its "⋯" menu (the tree's header circles, below), and a NOTE section on the project screen
+without sessions. One model (`NoteTabModel`) gives the tab's glyph and the menu item's subtitle. The note tab stands
+before + in the project tab bar; its glyph is always `note.text`: in `--note-ink` when there is content, and a tap
+opens the popover; in `--muted-2` when empty or unknown, and a tap opens the form; an `err` dot, or `!` with
+Differentiate Without Color, means text not saved on this device, and then the glyph is grey and a tap opens the form
+with that text. Only the color tells content from none; VoiceOver hears the state in the glyph's value ("has
+content", "empty", "not saved on this device"), the same words the menu item shows as its subtitle.
 
 **Popover**: a meta row (`saved 14:07`) and the text through the transcript renderer; on the phone a half or full
 sheet that leaves the screen under it usable. On iPad, opened from a project header of the tree, it stands beside the
@@ -1099,16 +1120,31 @@ in `Views/Header/BackgroundTasksSection.swift`.
   "(N)" in `--muted-2`. Folded by default; VoiceOver hears "Merged and closed: N" and the expanded or collapsed
   value. With no merged or closed PR the row is absent; with only those the section holds just this row.
 - THREADS (`docs/coordinator.md`, "Closed threads"): only in a coordinator's inspector, after PULL REQUESTS and before
-  FILES, shown only when at least one thread has an artifact or a pull request. The coordinator's open threads come
-  first, from the session list; then, on a server with `closed-threads`, the closed threads of its project in server
-  order, newest close first. A closed thread with the name of an open one is the same thread file (a merged thread
-  whose pane still lives) and shows once, in the open thread's place, with the closed state and close time; a thread
-  the list shows as merged reads `merged` without a time. Each thread has one line: an `arrow.triangle.branch` glyph
-  in `--muted-2`, the name in `--text-2` semibold, and under it a `--muted-2` line `merged · 2h ago` (`open`, `merged`
-  or `abandoned`; no time while the thread is open or its close is unknown; `· no history` when the server has neither
-  the conversation nor its archive entry). Under the line stand its artifacts and pull requests in the rows of
-  ARTIFACTS and PULL REQUESTS, without the fold of merged PRs. A thread with nothing under it is one quiet line: name,
-  state and time side by side in `--muted-2`. The thread line is not a button; VoiceOver hears "Thread Report layout,
+  FILES, shown only when at least one thread has an artifact or a pull request. The title line carries the counts on
+  its right in `--muted-2` with tabular digits, `2 open · 5 closed`, a part whose count is 0 left out. The open
+  threads come first, from the session list. Each has an 8 pt state dot in the glyph column, the name in `--text`
+  semibold and under it the word and clock of its session list row in `--muted-2` (`ready to merge · 3m`); the dot
+  takes that row's colour (`--wait` for `ready to merge`, `--run` working, `--done` idle). Without contact with its
+  source (a session without contact with herdr, or a list from the cache) the line freezes as that row does: dimmed to
+  the row's opacity, the colour kept, the clock standing at the moment contact went. VoiceOver hears the row's word,
+  its clock in full words and, while frozen, the row's note ("Thread Report layout, ready to merge, for 3 minutes").
+  Its artifacts and pull requests stand under it in the rows of ARTIFACTS and PULL REQUESTS, without the fold of
+  merged PRs, inset past a 1 pt `--border` guide line that runs down the glyph column. An open thread with nothing
+  under it is its name and state line alone. Then, on a server with `closed-threads`, the closed threads of its
+  project in server order, newest close first. A closed thread with the name of an open one is the same thread file (a
+  merged thread whose pane still lives) and shows once, first among the closed, with the closed state and close time;
+  a thread the list shows as merged is closed too, without a time. The closed threads fold under a hairline and one
+  button row: a checkmark in the glyph column, `Closed` in `--text-2`, then the count and the newest known close in
+  `--muted-2` (`Closed · 5 · last 12h ago`), and a `chevron.right` at the trailing end that turns down when unfolded.
+  The row is at least 44 pt tall; VoiceOver hears "5 closed threads, the last closed 12 hours ago" with the expanded
+  or collapsed value. Folded by default; the device remembers the choice for all sessions
+  (`rarog.inspectorClosedThreadsExpanded`), and the fold fades in and out briefly with the app's content fade (its
+  short linear fade under Reduce Motion). Unfolded, each closed thread has an empty glyph column, the name in
+  `--text-2` and under it a `--muted-2` line `merged · 2h ago` (`merged` or `abandoned`; no time when the close is
+  unknown; `· no history` when the server has neither the conversation nor its archive entry). A closed thread with
+  items ends in a small outlined capsule button in `--muted-2`, `2 artifacts · 1 PR`, that shows them under it on the
+  same guide line; several may stand open at once, a merged thread keeps them open when its session leaves the list,
+  and the panel forgets them when it closes. The thread lines are not buttons; VoiceOver hears "Thread Report layout,
   merged, closed 2 hours ago". The closed threads are asked for when the inspector opens, on return to the foreground,
   when the connection comes back and, while the inspector stands, when the coordinator's threads change, at most one
   request per 2 s; while a pull request waits for GitHub the request repeats every 5 s, at most 6 times. A failed
@@ -1217,25 +1253,39 @@ Readability rules for the transcript and the list. They live on the client; the 
 - **Project name and branch never share a line**: the header is the name with the agent count after it, and under
   it `branch ↑3 ↓1 · path`. On one line every shrink rule would pick WHICH identity gets cut, and a long branch would cut
   both. The branch is cut in the middle, the path from the start, and the arrows never.
-- **The header buttons are 30 pt circles** at the trailing end of the header, vertically centred: the pop-up
-  terminal, the Recent Sessions clock and the note, in that order (`TreeHeaderCircleStyle` in
-  `Views/List/ProjectTreeHeaderRow.swift`). Each circle has the control fill of the list's ground (`ctl` of the box
-  beside a session, of the phone list on the phone, as the filter bar and Inbox above them) with the `--muted` glyph
-  of round icon buttons, lit to `--text` under the pointer; at accessibility text sizes a long press shows the large
-  content viewer. The header is one VoiceOver element that ignores its children, so every circle is a separate
-  button after it.
-- **The note circle stands at EVERY project**: grey `note.text` without a note, amber `note.text` with one, so the
-  amber ones still say "you wrote something here" at a glance, and any project's note opens or starts with one tap,
-  without entering a session. VoiceOver hears "Project Note" with the value "has content" or "empty". The header's
-  context menu keeps Project Note.
-- **The Recent Sessions clock stands right before the note**, at every project, also on a server without notes
-  (`clock.arrow.circlepath`). A tap opens Recent Sessions of that project without entering a session. For VoiceOver:
-  "Recent sessions to resume: <project>". The session header has no clock.
-- **The pop-up terminal circle stands right before the clock**, at every project while the server has the terminal
-  on (off, there is no circle). A tap opens that project's shell in the Cmd+F window, whatever stands on the screen;
-  a second tap closes it. While that window stands open, the circle is on: `ctlOn` with the selected rim and
-  `--text` ink, and VoiceOver hears it selected (`terminalOpen` of `ProjectTreeHeaderRow`). For VoiceOver: "Pop-up
-  terminal in <project>".
+- **The header buttons are always three 30 pt circles** at the trailing end of the header, vertically centred:
+  "+", the pop-up terminal and "⋯", in that order, at every project and whatever the server offers
+  (`TreeHeaderCircleStyle` in `Views/List/ProjectTreeHeaderRow.swift`). Each circle has the control fill of the
+  list's ground (`ctl` of the box beside a session, of the phone list on the phone, as the filter bar and Inbox
+  above them) with the `--muted` glyph of round icon buttons, lit to `--text` under the pointer; at accessibility
+  text sizes a long press shows the large content viewer. The header is one VoiceOver element that ignores its
+  children, so every circle is a separate button after it.
+- **The "+" circle starts a session in that project at once** (`plus`), without the form: the same quick start as
+  New Session in the header's context menu (`RarogNavigation.createSession(in:store:)`), dimmed while a start is
+  under way. For VoiceOver: "New Session".
+- **The pop-up terminal circle stands in the middle at every project**, also while the server has the terminal off:
+  then a tap says so in a sentence (`togglePopup`) instead of opening a window. Otherwise a tap opens that
+  project's shell in the Cmd+F window, whatever stands on the screen; a second tap closes it. The circle has no on
+  state: with that window open it looks like "+" and "⋯". For VoiceOver: "Pop-up terminal in <project>".
+- **The "⋯" circle opens a system menu** (`Views/List/TreeMoreMenu.swift`, `ellipsis`, for VoiceOver "More"): Recent
+  Sessions (`clock.arrow.circlepath`) opens Recent Sessions of that project without entering a session, and Project
+  Note (`note.text`, only on a server with notes) shows the note's state as its subtitle ("empty", "has content",
+  "not saved on this device") and opens the note as the note tab does: with content the popover at the header (a
+  sheet on the phone), otherwise the form. The circle carries no mark for the note; amber stays on the note tab.
+  On a server that keeps open projects, a separator and the red Close Project (`xmark.circle`, destructive role)
+  end the menu; the list from the cache has no such item. Close Project closes everything of the project on the
+  server: its agents (Codex too), its terminals and its pop-up terminal windows. When there is any of that, a system
+  alert asks first: the title names the project ("Close Project atlas?"), the message says what the close ends in
+  one sentence and that the project leaves the list ("You'll close 8 agents, 2 of them working, and the project's
+  terminals. The project leaves the list."; the working clause only when someone works, the terminals only when the
+  project has any, and with no agent the number of terminals), and the buttons are Cancel and the red Close. The
+  counts come after one fresh read of the terminal list. A project with nothing to close closes at once, but only
+  when that read succeeded; otherwise the alert asks anyway.
+  After a full close the app leaves the project only when the screen still shows it, one of its sessions or its
+  terminal (the phone goes back to the list), and closes its pop-up terminal window. A partial close says under the
+  tab bar how much is left and keeps the project open; a screen whose session or terminal the close ended shows the
+  project's screen instead. A refusal says the server's sentence. The items keep a fixed order from the top. The
+  header's context menu keeps New Session, New Terminal and Project Note. The session header has no Recent Sessions.
 - **The header circles stand close, at equal gaps**: 4 pt between every two circles, more only where a target needs
   it; each target is 44 pt high and at least 36 pt wide, the targets touch and never overlap, and the last one
   reaches through the cell's trailing inset (`Model/TreeHeaderButtonGeometry`).
@@ -1246,14 +1296,19 @@ Readability rules for the transcript and the list. They live on the client; the 
   the gap past its circle. While New Session or Settings stands open, its circle has `ctlOn` with the selected rim
   and `--text` ink. Where the server offers the voice conversation across sessions, a waveform
   circle stands before New Session (`VoiceAgentSessionsListButton`), and the list title keeps
-  room for it (`SessionListMetrics.headerMinWidth`). The bar measures "AGENTS (N)" at the current text size and
-  count (`ListHeaderTitle.width`) and keeps it 16 pt before the first button's target: where it does not fit, the
-  gear's margin gives way first (a 44 pt circle down to 1.5 pt), and then the circles shrink to 40 pt (four circles
-  in a 320 pt iPad column at the default text size). Four buttons in a 320 pt column at the largest standard text
-  size still reach over the title's end. While that conversation runs, the title stays and a 32 pt circle
-  filled with the state's tone, with the voice bars inside, stands where the waveform stood and ends the conversation
-  on a tap (`VoiceAgentSessionsLitCircle`); with the list off screen the same circle stands in the session header or
-  the Inbox's header.
+  room for it (`SessionListMetrics.headerMinWidth`). "AGENTS (N)" starts 16 pt inside the list box, and in the
+  stack 16 pt from the column's edge (`ListHeaderLine`). The bar measures it at the current text size and count
+  (`ListHeaderTitle.width`) and keeps it 16 pt before the first button's target, counted from where the title stands
+  (8 pt further in beside a session, where the box starts 8 pt in); the title line and the button group size their
+  circles from the same position. Where it does not fit, the gear's margin gives way first (a 44 pt circle down to
+  1.5 pt), and then the circles shrink to 40 pt (four circles in a 320 pt iPad column at the default text size).
+  With four buttons at the largest standard text size the title still runs under the magnifier's target: by 14 pt
+  in a 320 pt column in the stack, and beside a session by 22 pt in a 320 pt column and 2 pt in a 340 pt one. These
+  overlaps are accepted: the circles keep their least size, gap and margin, and the column keeps its width. While
+  that conversation runs, the title stays and a circle of the bar's circles' size filled with the state's tone, with
+  the voice bars inside, stands where the waveform stood and ends the conversation on a tap
+  (`VoiceAgentSessionsLitCircle`); with the list off screen the same circle stands in the session header or the
+  Inbox's header.
 - **A WAITING row says what it waits for** on its second line, in the waiting colour, in place of the state word and
   the clock, in the grammar `<kind>: <what> · <tail>`: `permission: Bash · pnpm test` (a path for `Edit`, `Write` or
   `Read`), `plan`, `question 1/3: Which file?`, `dialog: directory trust`, `dialog in the terminal · no digit`; the
@@ -1296,13 +1351,17 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   header is 54 pt high, folded or not (`ProjectCardHeaderMetrics`): a fold chevron, the name in semibold mono and
   7 pt after it the agent count without a bracket, `willow 2`, in `caption` mono on the name's baseline, without the
   weight and in `--muted-2`, in the light theme a step darker (#66666E) (only above zero; the name truncates before
-  it, the count stays), and under it the branch with `↑`/`↓` and, for an ambiguous name, the path. The header
-  circles stand at its trailing end. The whole header folds and lights up under the pointer as one plate.
-  Agents are indented so their dot lines up with the first letter of the project name, and show the session name
-  alone. A folded project hides every agent, whatever its state: only the selected session and the one opened last
-  stay under its header. The header's model counts all the project's agents by the state of their dots
+  it, the count stays), and under it the branch with `↑`/`↓` and, for an ambiguous name, the path; a project without
+  a branch says "no repository" there in the same ink ("branch unknown" when only its worktree sessions know a
+  branch), so every header has two lines and its chevron stands on their middle. The header circles stand at its
+  trailing end. The whole header folds and lights up under the pointer as one plate.
+  An agent's dot stands under the header's chevron, 16 pt inside the card, so its title starts just before the
+  project name; a two-line agent row is 52 pt. Agents show the session name alone. A folded project hides every
+  agent, whatever its state: only the selected session and the one opened last stay under its header. The header's
+  model counts all the project's agents by the state of their dots
   (`ProjectCardAggregate`: failed, waiting, unread, working, quiet, and merged threads apart, each agent once), and a
-  folded header draws that count in the branch's place, cross-fading with the fold: one 7 pt dot per group with its
+  folded header draws that count in the branch's place, swapping with the fold (the line going fades out before the
+  line coming fades in, `Motion.swap`, so the two never overlap): one 7 pt dot per group with its
   count, the most urgent first, merged threads as an empty ring in `--muted-2` (`ProjectCardDotsLine`). Failed and
   waiting counts are bold in their state's text color, the others `--muted`; with Differentiate Without Color each
   count says its group ("1 waiting"). Both lines keep their room, so folding moves neither the name nor the height.
@@ -1312,9 +1371,13 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   a filter segment a folded project with an agent in the segment keeps its header without rows, and the segment
   shows no empty notice. The app never folds or unfolds anything by itself; a
   new project is unfolded.
-  Only a project with at least one session has a header: a project leaves the list with its last session and
-  comes back with the next new session in its directory (a pinned one comes back on top, its pin kept). Recent
-  projects from the session history appear only as pills in the New Session window.
+  On a server that keeps open projects, a project comes onto the list with its first session and stays after its
+  last one closes, until Close Project in its "⋯" menu: its card then has no count and no chevron, its second line
+  says "no agents" in the branch's place (VoiceOver hears it as the header's value), and a tap opens the project
+  screen with New Session. Such a card stands under All only, and the list draws the tree for it also with no
+  session at all. On a server without open projects a project has a header only while it has a session: it leaves
+  the list with its last session and comes back with the next new session in its directory (a pinned one comes back
+  on top, its pin kept). Recent projects from the session history appear only as pills in the New Session window.
 - **Pinned project**: a small `pin.fill` glyph after the name and the count, in the count's quiet color, hidden from
   VoiceOver, which hears "pinned" in the header's value next to the fold state. The name truncates before the glyph,
   and the glyph never pushes the header buttons out. There is no "Pinned" section header.
@@ -1351,15 +1414,28 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   and the cached list have none. Tabs and the session header do not rename.
 - **Terminals row.** Under All, an expanded card whose project has shell terminals ends with one quiet row, folded
   away with the card's agents: the terminal glyph where an agent's dot stands, "2 terminals" in `--text-2` semibold
-  mono, the terminals' labels in `--muted-2` mono, truncated, and a chevron; a 34 pt plate with the block radius in a
-  44 pt target, no state dot. A terminal's label is the name the user gave it, else its process. A tap opens the
-  terminals menu under the row, a popover on the app's glass on the iPad and the iPhone alike; while it stands the
-  row takes the control's on fill with the selection rim and the chevron points up. Each terminal is a menu row: the
-  glyph, the label in medium mono, under a given name the process, and a 28 pt pencil circle. A tap on the row opens
-  the terminal; the pencil turns the row into the rename field of the list (accent outline, counter, keys) with the
-  server's limit for a terminal name. Return stores the name and every label shows it at once; an empty name clears
-  it, and a refusal keeps the old one with a sentence card. Under a line, Pop-Up Terminal (Cmd+F) and New Terminal
-  (Shift+Cmd+N) act on the card's project, with their shortcuts in mono at the trailing edge.
+  mono, the terminals' labels in `--muted-2` mono, truncated, and a chevron in a 44 pt target, no state dot. A
+  terminal's label is the name the user gave it, else its process. A tap unfolds the terminals under the row, inside
+  the card, on the iPad and the iPhone alike, and a second tap folds them; folding the card folds them too, and a tap
+  on another card's row moves them there (one card's terminals stand unfolded at a time). Each terminal, and each of
+  the two items under them, is a list row of the card, so they come and go the way a card's agent rows do when the
+  card expands and collapses: the row stays, the rows fade in under it while the cards below slide down with them on
+  the card's 0.36 s curve, and on a fold the rows go at once and the cards below slide up at the next display frame
+  (the card's two-step fold); the card's bottom corners move to the last row with the motion. Unfolded, the row takes
+  the control's on fill with the selection rim, the chevron turns down like a card's and the labels brighten to
+  `--muted`. Each terminal is a row one step deeper than the row's glyph: the glyph, the label in medium mono, under a
+  given name the process, and a 28 pt pencil circle. A tap on the row opens the terminal; the pencil turns the row
+  into the rename field of the list on one line (accent outline, the counter after it, Cancel without a hardware
+  keyboard, no keys line) with the server's limit for a terminal name. The field takes the row's place at the row's
+  height, so opening the field and closing it with Return or Esc never moves the cards below. Return stores the name
+  and every label shows it at once; an empty name clears it, and a refusal keeps the old one with a sentence card. A
+  first name or a cleared one adds or removes the process line under it, and the row's height changes with it. Under a
+  line, Pop-Up Terminal (Cmd+F) and New Terminal (Shift+Cmd+N) act on the card's project, each a row with its shortcut
+  in mono at the trailing edge; the line belongs to the first of them, above its plate. The pointer lights the folded
+  row as it lights an agent row, and the on fill of the unfolded row stands in the same place, a card row's plate over
+  its cell; each terminal and each item takes the card's quiet pointer plate over its own cell like an agent row (New
+  Terminal none while it cannot act). The rows under the terminals row are no list selection, and VoiceOver hears the
+  project's terminals named once, on the first terminal's row.
 - **A sentence under the bar in the stack.** A sentence card (a refused start of a session or a terminal, a refused
   close, a rename that did not take) sits under the tab bar; when the list is on top of the stack it lands at the top
   of the list instead, so a refusal never vanishes without a word. VoiceOver hears it once (`RarogNavigation.post`);
@@ -1372,21 +1448,41 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   content (`TreeCardSlice`: header on top, rows in the middle, the last row at the bottom), not in the cell
   background, because the list reapplies cell backgrounds only after the animation (measured: 0.47 s in a UIKit
   test, 0.7–4 s on a recording) and the card would break apart. Folding and unfolding takes 0.36 s on the app's one
-  curve; a header that gains or loses its rows rounds or squares its bottom corners with it. A row that slides inside
+  curve; a header that gains or loses its rows rounds or squares its bottom corners with it. A fold with motion goes
+  in two steps (`ProjectTreeRows+Fold.swift`): the rows it takes from under the card, below its last kept row, go at
+  once, card slice and content, and at the next display frame the fold runs and the cards below slide up, so the gap
+  under the folding card shows only the column in every frame (with Reduce Motion one step); a card's terminals fold
+  the same way, and unfold like the card's rows. A row that slides inside
   its card while the rows above it fade (a fold or unfold around a kept row) keeps an underlay below every cell, the
-  card from the header's top (from the list's top when the header has scrolled out of the list) to that row's
-  bottom, until it rests, so the list never shows through the card. A swiped row leaves a copy of its slice at its
-  resting place; the copy and the underlay follow a theme change. Gaps between cards are equal within each pair
-  (header → agent and agent ↔ agent; last agent → next header) and do not grow with type; a row's height depends only
-  on itself and on the row above, so folding a project does not change the rows that stay.
+  card from the header's middle (from the list's top when the header has scrolled out of the list) to that row's
+  middle, or to its bottom in the row's own shape while it moves down, until it rests, so the list never shows through
+  the card and the underlay, a frame behind the move, never reaches a gap between cards; a card that moves whole has
+  none, also when it moves past the place of rows it gives up (its terminals fold while another card's unfold above
+  it) and when the list sets its rows' new places out of order in the update, and neither has a row the list places
+  without an animation while it scrolls (a reused cell put at its new row, a row resized once filled). A swiped row
+  leaves a copy of its slice at its resting place, whole and in the card's colours from the swipe's first frame (it
+  is built and enters the list outside the list's swipe animation, so neither its frame nor its corner and colours animate in); the copy and
+  the underlay follow a theme change. Cards stand 8 pt apart, whatever their last row,
+  and a card ends 4 pt under its last row (a folded card under its header: 54 + 4 pt), so the last row's plate never
+  touches the card's edge; neither grows with type. Those 4 pt lie below the last row's cell, and the first card's top
+  corners lie in the list's first cell. The phone's list clips its cells, each to its bounds and its first cell to
+  the list's own top corners, wider than the card's, and sets that clip again whenever it places a cell (a fold or an
+  unfold) or updates it for a new state, such as a finger down on the row. Clipped, a card's bottom corners end in a
+  flat cut and the first card's top corners take the list's curve, off-centre on the leading side; so the cell of a
+  row that rounds an edge of its card never clips: the slice watches the cell's clip and takes it off each time
+  (`TreeCardSliceView.releaseCellClip`).
 - **Plates in a card**: the selected row's plate is the neutral ink at 6 % over the card (3.5 % in the light theme)
-  with a flat 10 % rim, 5 pt inside the card on both sides, so its 11 pt corner is concentric with the card's; the
-  row's content ends 9 pt inside it. Under the pointer a row gets a plate without a rim, white 4 % in the dark theme
+  with a flat 10 % rim, 5 pt inside the card on both sides, and 5 pt under the card's top edge on a header and above
+  its bottom edge on the card's last row, so its 11 pt corner is concentric with the card's; the row's content ends
+  9 pt inside it. Each row of a card has its plate in its own cell, the unfolded terminals and their items too; a
+  row with a line at its top (Pop-Up Terminal) starts its plate under the line. Under the pointer a row gets a plate
+  without a rim, white 4 % in the dark theme
   and black 2.5 % in the light one, so it never reads as the selection; a header's pointer plate is quieter (2.5 % and
   2 %), so its branch line keeps 4.5:1 on the active card. The light steps are low because the card and its plates
   together darken white, and the background-wait dot keeps 3:1 only down to about #EDEDED: every state dot keeps 3:1
   on the card and on both plates, except the quiet dot on the dark plates, which stays in the idle ink's band.
-- **The active project**, the one whose session or terminal is on screen, has a brighter card (5 %, light 3.5 % on
+- **The active project**, the one whose session or terminal is on screen (on the phone's list, the project of the
+  last visited session, whose row keeps the selection plate), has a brighter card (5 %, light 3.5 % on
   the white box) with a 12 % rim, stronger than a row's. A coordinator's dotted thread connectors take `treeGuide`
   (`treeGuideActive` in the active card), ornament in the 1.15–1.40:1 band. The Cmd+1–9 digits stand on the tab bar
   only, not in the agent rows.
@@ -1405,15 +1501,17 @@ The bottom of the list is one bar docked to the bottom edge, from one side of th
 scrolling under it. While no rows stand under it the bar is solid, a step off the list (`boxFooter` `#1A1A1A` in the
 box, `boxFooterPhone` `#121212` on the phone, `#F7F7FA` light), with a quiet 1 px `--border` line along its top edge.
 While rows pass beneath it turns to glass: a system blur (`ultraThinMaterial`, no Liquid Glass rim) under its rest
-color at 0.7 (dark) and 0.6 (light), so the rows show through, with the list edge (below). The header block above
-the list (the navigation bar's band and the filter row) does the same mirrored: the list's own ground at rest, flush
-with it, and `#101010` at 0.84 over the blur (the list's ground in the light theme) while the list is scrolled up.
+color at 0.6, so the rows show through, with the list edge (below). The header block above the list (the navigation
+bar's band and the filter row, 6 pt under the row) does the same mirrored: the list's own ground at rest, flush with
+it, and `#101010` over the blur at 0.64 dark (0.84 light, the list's ground) while the list is scrolled up. The dark
+values are the lowest that keep the edges' inks at 4.5:1 over the brightest rows.
 The state is pure scroll geometry (`ListEdgeState`): an edge turns to glass once more than 2 pt of rows are hidden
 under it, and rubber-band overscroll hides nothing.
 
-- **Edge**: while rows pass beneath, a 1 pt hairline of white 16 % (black 14 % light) right outside the surface,
-  facing the rows, and a soft shadow cast onto them, the CSS `0 ∓10px 20px -12px` (black 0.7 dark, 0.2 light). It is
-  the same edge as the New Session footer's (`PaletteTokens.FooterEdge`). Increase Contrast draws the high hairline in
+- **Edge**: while rows pass beneath, a 1 pt hairline of white 8 % (black 14 % light, `ListEdge.lineAlpha`) right
+  outside the surface, facing the rows, and a soft shadow cast onto them, the CSS `0 ∓10px 20px -12px` (black 0.7
+  dark, 0.2 light). The shadow is the New Session footer's (`PaletteTokens.FooterEdge`); its hairline is brighter.
+  Increase Contrast draws the high hairline in
   every state. Reduce Transparency draws the glass color solid and keeps the edge.
 - **One edge**: the list has no system scroll edge effect at either end: the soft one fades the rows before the glass
   could show them, and the automatic one turns hard beside an open session (a hairline and an opaque band). On a Mac,
@@ -1464,8 +1562,8 @@ typed letters away instead of a scroll down the list. Code: `SessionSearch/` (th
   with the window open closes it.
 - **The siblings chip** ("●● +N") **and a tap** (finger or pointer) on the current tab, also a terminal tab: the
   project's window, the search scoped to the bar's project, standing under the tab bar. The chip opens it also when
-  no tab of the project is current (a terminal being opened, a terminal with every session behind the chip); then
-  no row is selected. The current tab of a terminal that is still being opened has no id yet, so a tap on that tab
+  no session tab of the project is current (a terminal being opened, a terminal with no kept session); then no row
+  is selected. The current tab of a terminal that is still being opened has no id yet, so a tap on that tab
   opens nothing.
 
 The window stays silent before login and while anything is presented (a sheet, a popover, a terminal window). It
@@ -1496,9 +1594,10 @@ stays open until a row is picked or the window is closed.
   session and one waiting on a background task (`PaletteTokens.projectWindowState`). The window follows the tab bar
   when the bar moves (the iPad window narrows and the list column hides). It is an overlay, never a presented
   controller, so the presentation gate never closes it.
-- **Session row:** the state dot, the session's name with "#n" of a repeated name, a you're here pill on the tab on
-  screen, and on the right the state word in its color (with "· codex" or "· agy" for a state-only entry) and the time in mono.
-  Under it "project · branch" in mono and the secondary ink. A session that waits for a decision has a third line
+- **Session row:** the state dot, the session's name with "#n" of a repeated name and a you're here pill on the tab on
+  screen; the Cmd key stays at the end of this line. Under it "project · branch" in mono and the secondary ink, then
+  the state word in its color (with "· codex" or "· agy" for a state-only entry) and the time, so a long state word
+  never truncates the name; the path gives way first. A session that waits for a decision has a third line
   with what it waits for, in its state color. An idle session's name is `--muted`; a row without contact with its
   source is dimmed and shows no time.
 - **Terminal row:** the terminal glyph in `--muted-2` in the place of the dot (a terminal has no state color, like

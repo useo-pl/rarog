@@ -1543,12 +1543,12 @@ class FakeLaunchClient implements HerdrLaunchClient {
   }
 
   /*
-   * `pane.close` należy WYŁĄCZNIE do terminala na backendzie herdr (`term/herdr-backend.ts`).
-   * Nadzorca sesji nie ma prawa go wołać i ta atrapa tego pilnuje: wywołanie stąd znaczy,
-   * że ktoś dołożył supervisorowi władzy zamykania cudzych paneli.
+   * The supervisor closes a single pane only for Close Project (`closeForProject` in a shared tab, tested in
+   * `herdr-project-close.test.ts`); no path this file drives may call it, so a pane close from here means someone
+   * gave the supervisor another way to close panes.
    */
   closePane(paneId: string): Promise<void> {
-    return Promise.reject(new Error(`nadzorca nie zamyka paneli (${paneId})`));
+    return Promise.reject(new Error(`the supervisor closes no pane here (${paneId})`));
   }
 
   probeAgent(): Promise<never> {

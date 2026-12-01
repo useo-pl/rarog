@@ -133,10 +133,10 @@ struct PopoverSurfaceSourceTests {
   /// The files whose popover asks for the glass, each with why it floats; every other popover stays solid.
   static let glass: [String: String] = [
     "Views/Header/BackgroundTasksPanel.swift": "the background-tasks bubble floats for a moment over the session",
-    "Views/List/ProjectTreeList.swift": "the terminals menu floats under its row like a menu, over the list",
+    "Views/Projects/ProjectTabBar.swift": "the folded terminals of the tab bar float under their chip like a menu",
   ]
 
-  @Test("the background-tasks bubble and the terminals menu ask for the glass; the other popovers stay solid")
+  @Test("the background-tasks bubble and the tab bar's terminals menu ask for the glass; the other popovers stay solid")
   func backgroundBubbleIsGlass() throws {
     let files = try Self.files()
     let users = Set(files.filter { $0.code.contains(".popoverGlass()") }.map(\.name))

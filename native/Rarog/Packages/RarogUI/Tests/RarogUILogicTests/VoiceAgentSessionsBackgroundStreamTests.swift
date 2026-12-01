@@ -19,17 +19,6 @@ private func soon(_ condition: () -> Bool) async -> Bool {
   return condition()
 }
 
-/// The app state of `appState(_:)` with a server that also offers the loop (`companionLoop`, `companion-loop`).
-private func loopState(_ sessions: [SessionSummary]) -> AppState {
-  var state = appState(sessions)
-  state.capabilities = Capabilities(
-    Sample.decode(
-      VersionInfo.self,
-      #"{"version":"1","protocolVersion":3,"serverStartId":"s","companionEnabled":true,"companionSpeech":true,"companionSessions":true,"companionLoop":true,"capabilities":["companion-sessions","companion-loop"]}"#
-    ))
-  return state
-}
-
 /// Dictation as the microphone center sees it.
 @MainActor
 private final class Recording: DictationHost {

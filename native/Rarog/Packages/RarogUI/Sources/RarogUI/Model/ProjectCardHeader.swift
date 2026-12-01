@@ -63,6 +63,21 @@ extension ProjectCardAggregate {
 extension ProjectTreeHeaderModel {
   /// The folded card's line, the same folded or not: the fold decides only whether it stands in place of the branch.
   public var dots: [ProjectCardDot] { aggregate.dots }
+
+  /// What the second line says in the branch's place when the project has none ("no repository", or "branch
+  /// unknown" when its worktree sessions know theirs), so every card has two lines and the chevron, centred on the
+  /// header, stays on their middle; `nil` with a branch. Decoration: the header's sentence names the branch only when
+  /// there is one.
+  public var branchPlaceholder: String? {
+    guard row.branch == nil else { return nil }
+    return row.branchElsewhere ? UICopy.cardBranchUnknown : UICopy.cardNoRepository
+  }
+
+  /// "no agents": the second line of an open project without agents, in the branch's place (such a project has no
+  /// session to tell its branch); `nil` while the project has agents. The reader hears it as the header's value.
+  public var emptyLine: String? {
+    row.agents == 0 ? UICopy.cardNoAgents : nil
+  }
 }
 
 /// Measures of the project card's header: a 54 pt row of two lines (the name with the count, then the branch or the

@@ -4,9 +4,10 @@ import RarogContract
 // Texts of the jump pill of the session list (`Model/ListJumpPill.swift`). Owner: list.
 extension UICopy {
   /// The pill's text in parts the view colors by role: the state phrases in the state's color, the rest in ink. The
-  /// number counts every agent; only waiting and failed agents get a part (``ListJumpPill/named``), in that order.
-  /// Several: "3 below ↓ · 1 failed", or "12 below ↓" when none waits or failed. One agent in a row adds its name:
-  /// "1 waiting below ↓ · rotate keys", "1 below ↓ · tidy config"; one agent in a collapsed card reads like several.
+  /// number counts every agent the rule counts (all but the idle ones); only waiting and failed agents get a part
+  /// (``ListJumpPill/named``), in that order. Several: "3 below ↓ · 1 failed", or "12 below ↓" when none waits or
+  /// failed. One agent in a row adds its name: "1 waiting below ↓ · rotate keys", "1 below ↓ · tidy config"; one
+  /// agent in a collapsed card reads like several.
   static func listJumpSegments(
     _ side: ListJumpPill.Side, _ direction: ListJumpPill.Direction, language: CopyLanguage = .current
   ) -> [ListJumpPill.Segment] {

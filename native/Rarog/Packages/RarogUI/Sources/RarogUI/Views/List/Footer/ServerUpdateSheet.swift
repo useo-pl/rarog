@@ -22,6 +22,7 @@ struct ServerUpdateSheet: View {
       content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
     }
     .scrollBounceBehavior(.basedOnSize)
+    .popoverSafeAreaReader()
     .popoverLayout(contentHeight: contentHeight, ceiling: compact ? nil : PopoverLayout.ceiling)
     .popoverSheetChrome(title: UICopy.serverUpdateSheetTitle)
     .accessibilityElement(children: .contain)
@@ -47,7 +48,7 @@ struct ServerUpdateSheet: View {
         .foregroundStyle(Color(uiColor: Palette.muted))
         .fixedSize(horizontal: false, vertical: true)
     }
-    .padding(PopoverLayout.contentInset)
+    .popoverContentPadding(EdgeInsets(all: PopoverLayout.contentInset), sheet: compact)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 

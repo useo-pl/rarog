@@ -94,8 +94,8 @@ public enum InspectorToggle: Sendable, Equatable {
   case unavailable
 }
 
-/// Stan panelu: preferencje urządzenia `rarog.inspectorOpen`, `rarog.inspectorChangesCollapsed` i
-/// `rarog.inspectorWidth` (przeżywają
+/// Stan panelu: preferencje urządzenia `rarog.inspectorOpen`, `rarog.inspectorChangesCollapsed`,
+/// `rarog.inspectorClosedThreadsExpanded` i `rarog.inspectorWidth` (przeżywają
 /// zmianę sesji, obrót i restart apki),
 /// pomiar kolumny szczegółu (`DetailView`) i to, czy otwarty panel stoi (histereza tylko dla stojącego), oraz —
 /// w pamięci procesu — kotwica przewinięcia
@@ -120,6 +120,9 @@ public final class RarogInspector {
   /// for all sessions. Folded by hand stays folded, unfolded stays unfolded, also after a session switch, a new git
   /// frame and a relaunch. The directory toggles of the tree (`FileTreeStore`, per session) are apart from it.
   public private(set) var changesCollapsed: Bool
+  /// The closed threads of THREADS unfolded under their row: the device preference
+  /// `rarog.inspectorClosedThreadsExpanded`, one for all sessions, folded by default.
+  public private(set) var closedThreadsExpanded: Bool
   /// Telefon: sesja, przy której stoi panel jako arkusz (`Model/InspectorSheet.swift`). Otwiera go tylko tap
   /// człowieka, zamyka gest, okno apki i zmiana ekranu (`RarogNavigation.detail`).
   public internal(set) var sheet: String?
@@ -145,6 +148,7 @@ public final class RarogInspector {
     self.prefs = prefs
     open = prefs.bool(forKey: NavigationPreferences.inspectorOpen)
     changesCollapsed = prefs.bool(forKey: NavigationPreferences.inspectorChangesCollapsed)
+    closedThreadsExpanded = prefs.bool(forKey: NavigationPreferences.inspectorClosedThreadsExpanded)
     preferredWidth = InspectorModel.preferredWidth(stored: prefs.object(forKey: NavigationPreferences.inspectorWidth))
     filesMode = (prefs.object(forKey: InspectorFilesPreferences.mode) as? String).flatMap(FileTreeMode.init) ?? .all
     searchRegex = prefs.bool(forKey: InspectorFilesPreferences.regex)
@@ -245,6 +249,12 @@ public final class RarogInspector {
     guard value != changesCollapsed else { return }
     changesCollapsed = value
     prefs.set(value, forKey: NavigationPreferences.inspectorChangesCollapsed)
+  }
+
+  public func setClosedThreadsExpanded(_ value: Bool) {
+    guard value != closedThreadsExpanded else { return }
+    closedThreadsExpanded = value
+    prefs.set(value, forKey: NavigationPreferences.inspectorClosedThreadsExpanded)
   }
 
   /// Stojący panel trzyma się do 880 pt, niestojący (także zamknięty przed chwilą) staje od 920 pt.

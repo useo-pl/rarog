@@ -67,6 +67,8 @@ struct SessionListView: View {
     let state = store.state
     layoutList(state)
     .listStyle(.sidebar)
+    // The alert before Close Project of a card's "⋯" menu: one for the whole list, not one per header.
+    .modifier(ProjectCloseAlertPresenter(navigation: navigation, store: store))
     // Zwijanie listy mieszka w nagłówku sesji (`HeaderListToggle`), więc systemowego uchwytu w pasku listy
     // obok „Nowej sesji” nie ma. Zdjęty TU, na samej liście: ten sam modyfikator na kolumnie (`MainSplitView`, za
     // `.navigationSplitViewColumnWidth`) zapętlał układ przy wysunięciu klawiatury — 100 % procesora w wątku
@@ -123,8 +125,8 @@ struct SessionListView: View {
           InboxButton(store: store, navigation: navigation, ground: controlGround)
         }
         .padding(.horizontal, ListFilterBar.glassEdge)
-        .padding(.top, ListFilterBar.glassEdge)
-        .padding(.bottom, ListFilterBar.trackInset)
+        .padding(.top, ListFilterBar.barGap)
+        .padding(.bottom, ListFilterBar.edgeGap)
       }
       .padding(.top, -ListFilterBar.rise)
       // The header block (the navigation bar's band and this inset) has its own surface, solid at rest and glass
@@ -174,7 +176,9 @@ struct SessionListView: View {
       // Jeden element na całą szerokość między krawędzią a przyciskami, tytuł po lewej.
       ToolbarItem(placement: .principal) {
         // "AGENTS (N)" with the minimum width that keeps it at the leading edge.
-        ListHeaderLine(count: state.sessions.count, columnWidth: column.width)
+        ListHeaderLine(
+          count: state.sessions.count, columnWidth: column.width,
+          boxInset: besideDetail ? ControlMetrics.Box.screenInset : 0)
       }
       // Napisy, nie przyciski — bez szklanej kapsuły paska narzędzi.
       .sharedBackgroundVisibility(.hidden)
@@ -189,7 +193,8 @@ struct SessionListView: View {
     // The segment's sessions as the list shows them now: they stay when they leave the segment (held rows).
     let filterMembers = navigation.listFilter == .all ? [] : state.listFilterMembers(navigation.listFilter)
     // Wiersze drzewa, które dostanie kolekcja: przy szkielecie i pustej liście kolekcja ma inne wiersze (pusto).
-    let treeIds = state.sessionsLoaded && !state.sessions.isEmpty ? rows.map(\.id) : []
+    let showsTree = rows.showsTree(state)
+    let treeIds = showsTree ? rows.map(\.id) : []
     // Odczyt „przed” (`TreeListAnchor`): to ciało liczy się, zanim kolekcja dostanie nowe wiersze.
     let _ = treeAnchor.body(ids: treeIds, columnHidden: navigation.listHidden) { [navigation, store] in
       navigation.listSelection(store.state)
@@ -208,9 +213,9 @@ struct SessionListView: View {
       if !state.sessionsLoaded {
         ForEach(0..<5, id: \.self) { _ in SkeletonRow().modifier(PlainListRow(highlighted: false)) }
       } else {
-        // Without sessions there is no tree: a project has a header only while it has a session, and the filter's
-        // sentence row gives way to the list's own sentence.
-        if state.sessions.isEmpty {
+        // Without sessions the tree stands only while an open project has a card; otherwise the list's own sentence,
+        // also in place of the filter's sentence row.
+        if !showsTree {
           emptyRow
         } else {
           ProjectTreeRows(
@@ -294,8 +299,9 @@ struct SessionListView: View {
         }
       case let .session(id)?:
         selection.wrappedValue = id
-      case .emptyFilter?, .terminals?:
-        // The filter's sentence row is not a target; the terminals row opens its menu with its own button.
+      case .emptyFilter?, .terminals?, .terminal?, .terminalWindow?, .newTerminal?:
+        // The filter's sentence row is not a target; the terminals row and the rows it unfolds act with their own
+        // buttons.
         break
       case nil:
         selection.wrappedValue = nil

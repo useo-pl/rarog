@@ -154,22 +154,14 @@ extension SessionViewController {
     config.toggleFold = { [weak self] in self?.togglePromptFold(rowId) }
   }
 
-  /// Cecha nagłówka i godzina promptu: obok dymku, gdy mieści się po prawej przy bieżącej szerokości listy,
-  /// inaczej pod nim. Zmiana szerokości listy przekonfigurowuje wiersze z godziną (`refreshPromptClocks`). Znacznika
-  /// szerokości (`clockWidth`) konfiguracja nie rusza: komórka skonfigurowana przy nowej szerokości przed
-  /// `refreshPromptClocks` odebrałaby przeliczenie pozostałym.
+  /// The prompt's heading trait and its time, which the row draws under the bubble at any list width.
   func placePromptClock(_ config: inout MessageContentConfiguration, turn: TurnMark) {
     config.header = turn.promptHead
     config.clock = turn.clock
-    // An agent reply's time always stands under its last line (`MessageContentConfiguration.clockUnder`).
-    guard let clock = turn.clock, config.plate else { return }
-    let rowWidth = collectionView.bounds.width - 2 * transcriptSide()
-    config.clockBelow = !MessageContentView.clockFitsBeside(
-      text: config.text, clock: clock, rowWidth: rowWidth, traits: traitCollection, spacing: transcriptSpacing,
-      fold: turn.fold)
   }
 
-  /// Szerokość listy się zmieniła (obrót, okno, lista sesji): godzina przy dymku mogła przejść obok ↔ pod.
+  /// The list width changed (rotation, window, session list): reconfigures the rows that carry a time. The time does
+  /// not depend on the width (it stands under the text), so this only lays those rows out again.
   func refreshPromptClocks() {
     let width = collectionView.bounds.width
     guard width > 0, width != readingChrome.clockWidth else { return }

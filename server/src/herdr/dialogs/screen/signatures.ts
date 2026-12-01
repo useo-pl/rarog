@@ -576,6 +576,26 @@ export const SCREEN_SIGNATURES = {
     cli: '2.1.322',
   },
   /*
+   * Exit dialog of a worktree session (`policy/worktree-exit.ts`), outside `TERMINAL_DIALOGS`: only the session restart
+   * reads it. Option 1 goes on with "Stays at <path>" and the path wraps, so the option patterns match the label's
+   * start only. Captures: `restart/wyjscie-worktree-*-2.1.333.txt`.
+   */
+  worktreeExitTitle: {
+    what: 'title of the exit dialog of a session in a Claude Code worktree ("Exiting worktree session")',
+    pattern: /^Exiting worktree session$/,
+    cli: '2.1.333',
+  },
+  worktreeExitKeepOption: {
+    what: 'option of the worktree exit dialog that keeps the worktree and ends the process ("Keep worktree")',
+    pattern: /^Keep worktree(?:\s|$)/,
+    cli: '2.1.333',
+  },
+  worktreeExitRemoveOption: {
+    what: 'option of the worktree exit dialog that removes the worktree ("Remove worktree")',
+    pattern: /^Remove worktree(?:\s|$)/,
+    cli: '2.1.333',
+  },
+  /*
    * Chrome formularza `AskUserQuestion`: dwie pozycje, które CLI dokłada pod opcjami autora.
    * Rozpoznaje je `optionRole` (`herdr/dialogs/cards/roles.ts`) i oddaje klientowi jako ROLĘ opcji.
    * Dopasowanie do ETYKIETY po kanonizacji, nie do linii.

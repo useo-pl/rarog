@@ -232,6 +232,23 @@ struct PushV3RoutingTests {
     let plain = try #require(PushRouting.note(userInfo: PlainV1.blocking, keys: MemoryKeychain()))
     #expect(plain.source == .v1 && plain.kind == .permission && plain.target != nil)
   }
+
+  @Test("the notification's delivery time passes through every source (NSE, app, v1); without it the note has none")
+  func deliveryTime() throws {
+    let delivered = Date(timeIntervalSince1970: 1_800_000_000)
+    var fromNSE = try apnsFrame("alert.done.v3.json")
+    fromNSE[PushOpen.userInfoKey] = PushOpen(kind: .done, sessionId: "demo-atlas").userInfoValue
+    let sources: [([AnyHashable: Any], any PushKeyReader)] = [
+      (fromNSE, MemoryKeychain()),
+      (try apnsFrame("alert.done.v3.json"), FramesKey.keychain()),
+      (PlainV1.placeholder, MemoryKeychain()),
+    ]
+    for (userInfo, keys) in sources {
+      let note = try #require(PushRouting.note(userInfo: userInfo, keys: keys, deliveredAt: delivered))
+      #expect(note.deliveredAt == delivered, "source \(note.source.rawValue)")
+      #expect(PushRouting.note(userInfo: userInfo, keys: keys)?.deliveredAt == nil)
+    }
+  }
 }
 
 /// Czytnik NSE na atrapie: tylko wpis współdzielony (bez kopii prywatnej), jak `SharedPushKeychain`.
@@ -309,6 +326,53 @@ struct StorePushV3Tests {
       "push: tap — źródło v1, rodzaj permission, z celem",
     ])
     #expect(!messages(transport).joined().contains("demo-willow"), "bez id sesji w client.log")
+  }
+
+  @Test("tap on a `done` push: an event with the kind, the target and the notification's time; navigation as before")
+  func doneTapEvent() async throws {
+    let (store, transport) = makeStore()
+    store.attachSystem(
+      push: FakePushSystem(), background: FakeBackgroundWork(log: EventLog()), preferences: MemoryPreferences())
+    let delivered = Date(timeIntervalSince1970: 1_800_000_000)
+    let done = try #require(
+      PushRouting.note(userInfo: try apnsFrame("alert.done.v3.json"), keys: FramesKey.keychain(), deliveredAt: delivered))
+    // Cold start: the event is there at once, before login and the list; the target still waits for both.
+    store.pushTapped(done)
+    let target = PushTarget(sessionId: "demo-codex", termId: "0123456789abcdef")
+    #expect(store.state.push.lastTap == PushTap(kind: .done, target: target, deliveredAt: delivered, serial: 1))
+    #expect(store.state.readyPushTarget == nil, "before login and the list")
+    await store.start()
+    await bringOnline(store, transport)
+    #expect(store.state.readyPushTarget == target)
+    store.consumePushTarget(target)
+    #expect(store.state.push.lastTap?.serial == 1, "entering the target leaves the event")
+    // The same notification tapped again is a new event.
+    store.pushTapped(done)
+    #expect(store.state.push.lastTap == PushTap(kind: .done, target: target, deliveredAt: delivered, serial: 2))
+    #expect(store.state.readyPushTarget == target)
+  }
+
+  @Test("no event: an ordinary link, a push received in the foreground, a tap without the notification's time")
+  func noTapEvent() async throws {
+    let (store, transport) = makeStore()
+    store.attachSystem(
+      push: FakePushSystem(), background: FakeBackgroundWork(log: EventLog()), preferences: MemoryPreferences())
+    await store.start()
+    await bringOnline(store, transport)
+    let target = PushTarget(sessionId: "demo-willow")
+    store.openLink(.session(target))
+    #expect(store.state.readyPushTarget == target, "the link navigates")
+    store.consumePushTarget(target)
+    store.openPushTarget(target)
+    store.openLink(.list)
+    let delivered = Date(timeIntervalSince1970: 1_800_000_000)
+    let received = try #require(
+      PushRouting.note(userInfo: try apnsFrame("alert.done.v3.json"), keys: FramesKey.keychain(), deliveredAt: delivered))
+    store.pushReceived(received)
+    let undated = try #require(PushRouting.note(userInfo: try apnsFrame("alert.blocking.v3.json"), keys: FramesKey.keychain()))
+    store.pushTapped(undated)
+    #expect(store.state.readyPushTarget == target, "the tap without a time navigates")
+    #expect(store.state.push.lastTap == nil)
   }
 
   @Test("tap w `version-changed` v3: ekran „Serwer” bez sesji; rodzaj nieznany apce otwiera samą apkę")

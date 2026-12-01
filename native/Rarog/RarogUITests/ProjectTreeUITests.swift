@@ -110,26 +110,59 @@ final class ProjectTreeUITests: XCTestCase {
     }
   }
 
-  /// Glif notatki przy KAŻDYM projekcie: osobny przycisk za nagłówkiem (nagłówek ignoruje
-  /// dzieci), w pierwszej linii nagłówka po prawej, przed dymkiem agentów; wartość mówi, czy notatka ma treść.
+  /// The three circles at EVERY project, the terminal one also on the demo without a terminal: "+", terminal, "⋯",
+  /// each a button of its own after the header (the header ignores its children), right of the content, on one line,
+  /// in that order. The "⋯" menu's Project Note says in its subtitle whether the note has content.
   @MainActor
-  func testNoteGlyphAtEveryProject() throws {
+  func testHeaderCirclesAtEveryProject() throws {
     let app = try launchLoggedIn()
     for (project, value) in [("data-loader", "jest treść"), ("willow", "pusta")] {
       let header = DemoServer.revealProject(app, project)
       XCTAssertTrue(header.waitForAppearance(timeout: 10), "nagłówek \(project)")
-      let glyph = element(app, "tree.note-glyph.\(project)")
-      XCTAssertTrue(glyph.waitForAppearance(timeout: 10), "glif notatki przy \(project)")
-      XCTAssertEqual(glyph.elementType, .button, "\(project): przycisk")
-      XCTAssertTrue(wait("value == '\(value)'", glyph), "\(project): \(glyph.value ?? "—")")
-      XCTAssertTrue(glyph.isHittable, "\(project): glif klikalny")
-      // Target 44 pt high in the header's first line, right of the content. The header buttons are narrower on
-      // purpose (at least 36 pt, `SessionListMetrics.treeButtonWidth`): the three glyphs stand close at equal gaps.
-      XCTAssertGreaterThanOrEqual(glyph.frame.width, 36)
-      XCTAssertGreaterThanOrEqual(glyph.frame.height, 44)
-      XCTAssertGreaterThan(glyph.frame.midX, header.frame.midX, "\(project): glif po prawej")
-      XCTAssertLessThan(glyph.frame.midY, header.frame.midY + 1, "\(project): glif w pierwszej linii")
+      let circles = ["new", "terminal", "more"].map { element(app, "tree.\($0).\(project)") }
+      for circle in circles {
+        XCTAssertTrue(circle.waitForAppearance(timeout: 10), "\(project): \(circle.identifier)")
+        XCTAssertEqual(circle.elementType, .button, "\(project): \(circle.identifier) is a button")
+        XCTAssertTrue(circle.isHittable, "\(project): \(circle.identifier) hittable")
+        // Target 44 pt high, right of the content. The header buttons are narrower on purpose (at least 36 pt,
+        // `SessionListMetrics.treeButtonWidth`): the three circles stand close at equal gaps.
+        XCTAssertGreaterThanOrEqual(circle.frame.width, 36, "\(project): \(circle.identifier) \(circle.frame)")
+        XCTAssertGreaterThanOrEqual(circle.frame.height, 44, "\(project): \(circle.identifier) \(circle.frame)")
+        XCTAssertGreaterThan(circle.frame.midX, header.frame.midX, "\(project): \(circle.identifier) on the right")
+        XCTAssertEqual(circle.frame.midY, circles[0].frame.midY, accuracy: 1, "\(project): one line")
+      }
+      let order = circles.map(\.frame.minX)
+      XCTAssertEqual(order, order.sorted(), "\(project): \"+\", terminal, \"⋯\": \(order)")
+      let note = DemoServer.headerMoreItem(app, project: project, item: "note", label: "Notatka projektu, \(value)")
+      XCTAssertTrue(note.waitForAppearance(timeout: 5), "\(project): Project Note in the \"⋯\" menu")
+      XCTAssertEqual(note.label, "Notatka projektu, \(value)", "\(project): the note's state as the subtitle")
+      // A tap outside the menu, at the top of the detail column, closes it (Escape does not reach a system menu).
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.04)).tap()
+      // The closed menu's items can linger in the accessibility tree for a while; the circle hittable again is the
+      // sign that no menu stands over the list.
+      XCTAssertTrue(wait("hittable == true", circles[2]), "\(project): the menu closes")
     }
+  }
+
+  /// The "+" circle starts a session in the header's project at once, without the form, and enters it.
+  @MainActor
+  func testHeaderPlusStartsSessionInProject() async throws {
+    let port = try DemoServer.requirePort()
+    let control = DemoControl(port: port)
+    try await control.reset()
+    addTeardownBlock { try? await control.reset() }
+    let app = try launchLoggedIn()
+    XCTAssertTrue(DemoServer.revealProject(app, "map-view").waitForAppearance(timeout: 10), "nagłówek map-view")
+    let plus = element(app, "tree.new.map-view")
+    XCTAssertTrue(plus.waitForAppearance(timeout: 10), "\"+\" in the header")
+    plus.tap()
+    XCTAssertFalse(element(app, "newSession.project").waitForAppearance(timeout: 2), "no New Session form")
+    XCTAssertTrue(app.textViews["composer.field"].waitForAppearance(timeout: 15), "the new session's field")
+    let current = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'tab.' AND selected == true")).firstMatch
+    XCTAssertTrue(current.waitForAppearance(timeout: 15), "the new session's tab is the current one")
+    XCTAssertNotEqual(current.identifier, "tab.demo-map-view", "a new session, not the sibling")
+    XCTAssertTrue(element(app, "tabs.siblings").exists, "the new session in the header's project: the sibling's chip")
   }
 
   /// The header's context menu: a long press → “Nowa sesja” starts a session in THIS project and enters it, and a
@@ -271,11 +304,12 @@ final class ProjectTreeUITests: XCTestCase {
     XCTAssertEqual(chevron.value as? String, "zwinięte", "a new coordinator stands collapsed")
     XCTAssertTrue(chevron.label.hasPrefix("Pokaż"), "the chevron says it shows the threads: \(chevron.label)")
     XCTAssertFalse(thread.exists, "the threads fold under the coordinator")
-    // An agent's dot starts under the ink of its project's name, 1 pt after the name's frame
-    // (`ProjectTreeRows.agentIndent`); the coordinator's too, with no slot before it.
+    // An agent's dot stands under its project's chevron, 24 pt before the name's frame (the 44 pt chevron target
+    // against the dot 20 pt into the cell, `ProjectTreeRows.agentIndent`); the coordinator's too, with no slot before
+    // it.
     let nameLeading = DemoServer.revealProject(app, "atlas").frame.minX
     XCTAssertEqual(
-      DemoServer.row(app, coordinator).frame.minX, nameLeading + 1, accuracy: 1,
+      DemoServer.row(app, coordinator).frame.minX, nameLeading - 24, accuracy: 1,
       "the coordinator's dot starts where an ordinary row's does")
     assertChevronAtRowEnd(app, coordinator: coordinator, chevron: chevron, "folded")
 
@@ -395,13 +429,13 @@ final class ProjectTreeUITests: XCTestCase {
     _ app: XCUIApplication, coordinator: String, chevron: XCUIElement, _ state: String
   ) {
     let row = DemoServer.row(app, coordinator).frame
-    let note = element(app, "tree.note-glyph.atlas")
-    XCTAssertTrue(note.waitForAppearance(timeout: 10), "\(state): the note glyph of atlas")
+    let more = element(app, "tree.more.atlas")
+    XCTAssertTrue(more.waitForAppearance(timeout: 10), "\(state): the \"⋯\" circle of atlas")
     let target = chevron.frame
     XCTAssertGreaterThanOrEqual(target.width, 44, "\(state): the chevron's target width")
     XCTAssertGreaterThanOrEqual(target.height, 44, "\(state): the chevron's target height")
     XCTAssertGreaterThanOrEqual(target.minX, row.maxX - 1, "\(state): the chevron after the name: \(target) \(row)")
-    XCTAssertEqual(target.maxX, note.frame.maxX, accuracy: 1, "\(state): the chevron at the trailing edge")
+    XCTAssertEqual(target.maxX, more.frame.maxX, accuracy: 1, "\(state): the chevron at the trailing edge")
     XCTAssertLessThan(target.midY, row.midY, "\(state): the chevron on the title line")
   }
 

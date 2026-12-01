@@ -146,4 +146,166 @@ struct InspectorThreadsTests {
     let alone = InspectorThreads.groups(coordinator: coordinator, open: [live], closed: [], timeZone: utc)
     #expect(alone.map(\.status) == [.merged] && alone[0].closedAt == nil)
   }
+
+  /// Catches a merged twin left among the open threads, and a header that counts the wrong group or says "0 open".
+  @Test("open threads first and closed ones after them, a merged twin among the closed; the header counts both")
+  func openClosedSplit() {
+    let merged = #""coordination":{"role":"thread","name":"Report layout","coordinatorId":"C","#
+      + #""merge":{"state":"merged","commits":1,"files":2,"since":"2026-11-21T09:30:00.000Z"}}"#
+    let twin = Sample.session(id: "M", title: "atlas", extra: merged + #","artifacts":[\#(artifact(report))]"#)
+    let groups = InspectorThreads.groups(
+      coordinator: coordinator,
+      open: [open("R", "Checkout fix", #""artifacts":[\#(artifact(mockups))]"#), twin],
+      closed: [
+        closed("Report layout", closedAt: "2026-11-21T09:30:00.000Z"),
+        closed("Widget mockups", state: "abandoned", artifacts: "[\(artifact(mockups))]"),
+        closed("Demo spike", state: "abandoned", closedAt: nil),
+      ],
+      timeZone: utc)
+    let split = InspectorThreads.split(groups)
+    #expect(split.open.map(\.id) == ["thread.open.R"])
+    #expect(split.closed.map(\.id) == ["thread.open.M", "thread.closed.Widget mockups", "thread.closed.Demo spike"])
+    #expect(InspectorThreads.header(groups) == "1 otwarty · 3 zamknięte")
+    #expect(InspectorThreads.header(split.closed) == "3 zamknięte", "a part whose count is 0 is left out")
+    #expect(InspectorThreads.header(split.open) == "1 otwarty")
+    #expect(UICopy.threadsCounts(open: 2, closed: 5, language: .en) == "2 open · 5 closed")
+    #expect(UICopy.threadsCounts(open: 0, closed: 1, language: .en) == "1 closed")
+    #expect(UICopy.threadsCounts(open: 2, closed: 5, language: .pl) == "2 otwarte · 5 zamkniętych")
+    // The disclosure row: the count and the newest known close, which here is the twin's, not the first server row's.
+    let now = ServerTime.parse("2026-11-21T11:30:00.000Z")!
+    #expect(InspectorThreads.closedSummary(split.closed, now: now) == ["3", "ostatni 2\u{00A0}h\u{00A0}temu"])
+    #expect(InspectorThreads.closedSummary([groups[3]], now: now) == ["1"], "no known close, no \"last\"")
+    #expect(InspectorThreads.closedSpoken(split.closed, now: now)
+      == "3 zamknięte wątki, ostatni zamknięty 2 godziny temu")
+  }
+
+  /// Catches a count button that says "1 artifacts", shows "0 PR", or keeps English plural rules in Polish.
+  @Test("the count button of a closed thread: plurals in English and Polish, a zero part left out")
+  func itemsLabel() {
+    #expect(UICopy.threadItems(artifacts: 1, pullRequests: 0, language: .en) == "1 artifact")
+    #expect(UICopy.threadItems(artifacts: 2, pullRequests: 1, language: .en) == "2 artifacts · 1 PR")
+    #expect(UICopy.threadItems(artifacts: 0, pullRequests: 5, language: .en) == "5 PRs")
+    #expect(UICopy.threadItems(artifacts: 1, pullRequests: 0, language: .pl) == "1 artefakt")
+    #expect(UICopy.threadItems(artifacts: 2, pullRequests: 1, language: .pl) == "2 artefakty · 1 PR")
+    #expect(UICopy.threadItems(artifacts: 5, pullRequests: 2, language: .pl) == "5 artefaktów · 2 PR-y")
+    #expect(UICopy.threadItems(artifacts: 0, pullRequests: 5, language: .pl) == "5 PR-ów")
+    let groups = InspectorThreads.groups(
+      coordinator: coordinator, open: [],
+      closed: [
+        closed("Report layout", artifacts: "[\(artifact(mockups)),\(artifact(report))]", pullRequests: pullRequest),
+      ],
+      timeZone: utc)
+    #expect(groups.first?.itemsLabel == "2 artefakty · 1 PR")
+    // VoiceOver hears the words in full, not the abbreviation.
+    #expect(UICopy.threadItemsSpoken(name: "Report layout", artifacts: 2, pullRequests: 1, language: .en)
+      == "Items of thread Report layout: 2 artifacts, 1 pull request")
+    #expect(groups.first?.itemsSpoken == "Elementy wątku Report layout: 2 artefakty, 1 pull request")
+  }
+
+  /// Catches an open thread whose dot or word drifts from its row on the session list (a ready thread that is not
+  /// amber, a working one that says "open"), or whose line loses the list's clock.
+  @Test("an open thread takes the list row's tone, word and clock: ready to merge, working, idle")
+  func openThreadMatchesList() throws {
+    let ready = Sample.session(
+      id: "A", title: "atlas", state: "waiting-input",
+      extra: #""coordination":{"role":"thread","name":"Report layout","coordinatorId":"C","#
+        + #""merge":{"state":"ready","commits":1,"files":2,"since":"\#(Sample.iso(180))"}},"#
+        + #""artifacts":[\#(artifact(report))]"#,
+      activityAgo: 180)
+    let working = Sample.session(
+      id: "B", title: "atlas", state: "running",
+      extra: #""coordination":{"role":"thread","name":"Checkout fix","coordinatorId":"C"}"#, stateAgo: 300)
+    let idle = Sample.session(
+      id: "D", title: "atlas", state: "waiting-input",
+      extra: #""seen":true,"coordination":{"role":"thread","name":"Demo spike","coordinatorId":"C"}"#,
+      activityAgo: 1500)
+    let groups = InspectorThreads.groups(
+      coordinator: coordinator, open: [ready, working, idle], closed: [], timeZone: utc)
+    #expect(groups.map(\.status) == [.open, .open, .open])
+    #expect(groups.map { $0.live?.status.tone } == [.waiting, .working, .quiet])
+    for (group, session) in zip(groups, [ready, working, idle]) {
+      let row = SessionRowModel(session, ordinal: nil)
+      let live = try #require(group.live)
+      #expect(live.status == row.status, "\(group.name)")
+      #expect(group.status(now: Sample.now) == [row.status.text, row.clock(now: Sample.now)], "\(group.name)")
+      #expect(group.spoken(now: Sample.now).contains(row.status.text))
+    }
+    #expect(groups[0].status(now: Sample.now).first == UICopy.coordinationStateReadyToMerge)
+    #expect(groups[0].status(now: Sample.now).last == "3\u{00A0}min")
+  }
+
+  /// Catches an open thread whose clock keeps growing in the working tone while its session has no contact (`stale`)
+  /// or the whole list comes from the cache, and whose reader sentence leaves out why the numbers stand still.
+  @Test("a thread without contact freezes like its list row: still clock, the row's tone and the row's spoken part")
+  func frozenThread() throws {
+    let fields = #""coordination":{"role":"thread","name":"Checkout fix","coordinatorId":"C"},"#
+      + #""artifacts":[\#(artifact(report))]"#
+    let stale = Sample.session(id: "B", title: "atlas", state: "running", extra: #""stale":true,"# + fields, stateAgo: 300)
+    let fresh = Sample.session(id: "B", title: "atlas", state: "running", extra: fields, stateAgo: 300)
+    let later = Sample.now.addingTimeInterval(600)
+    let cases: [(SessionSummary, Bool, String)] = [
+      (stale, false, "dane mogą być nieaktualne"), (fresh, true, "stan sprzed ponownego połączenia"),
+    ]
+    for (session, listStale, why) in cases {
+      let group = try #require(InspectorThreads.groups(
+        coordinator: coordinator, open: [session], closed: [], listStale: listStale, timeZone: utc).first)
+      let live = try #require(group.live)
+      let row = SessionRowModel(session, ordinal: nil, listStale: listStale)
+      #expect(live.frozen && row.frozen, "\(why)")
+      // The tone stays the row's own, as a frozen list row keeps its dot's colour under the dim.
+      #expect(live.status.tone == .working && live.status == row.status)
+      let now = live.clockNow(later, frozenAt: Sample.now)
+      #expect(now == Sample.now, "the clock stops at the moment contact went")
+      #expect(group.status(now: now) == ["pracuje", "5\u{00A0}min"])
+      #expect(group.spoken(now: now) == "Wątek Checkout fix, pracuje, od 5 minut, \(why).")
+      #expect(row.spoken(now: row.clockNow(later, frozenAt: Sample.now)).hasSuffix("pracuje, od 5 minut, \(why)"))
+    }
+    let live = try #require(InspectorThreads.groups(
+      coordinator: coordinator, open: [fresh], closed: [], timeZone: utc).first?.live)
+    #expect(!live.frozen && live.clockNow(later, frozenAt: Sample.now) == later, "a live thread's clock runs")
+  }
+
+  /// Catches a closed thread's unfolded items folding by themselves when a merged thread's session leaves the list:
+  /// the same thread then comes from the route under another view id.
+  @Test("the item fold key of a merged thread is the same from its live card and from the closed list")
+  func expansionKeySurvivesCard() throws {
+    let merged = #""coordination":{"role":"thread","name":"Report layout","coordinatorId":"C","#
+      + #""merge":{"state":"merged","commits":1,"files":2,"since":"2026-11-21T09:30:00.000Z"}}"#
+    let twin = Sample.session(id: "M", title: "atlas", extra: merged + #","artifacts":[\#(artifact(report))]"#)
+    let closedList = [
+      closed("Report layout", closedAt: "2026-11-21T09:30:00.000Z", artifacts: "[\(artifact(report))]"),
+      closed("Report layout", state: "abandoned", artifacts: "[\(artifact(mockups))]"),
+      closed("Widget mockups", state: "abandoned", artifacts: "[\(artifact(mockups))]"),
+    ]
+    let before = InspectorThreads.groups(coordinator: coordinator, open: [twin], closed: closedList, timeZone: utc)
+    let after = InspectorThreads.groups(coordinator: coordinator, open: [], closed: closedList, timeZone: utc)
+    let card = try #require(before.first { $0.name == "Report layout" })
+    let route = try #require(after.first { $0.name == "Report layout" })
+    #expect(card.id != route.id, "the view identity changes with the source")
+    #expect(card.expansionKey == route.expansionKey)
+    let keys = after.map(\.expansionKey)
+    #expect(Set(keys).count == keys.count, "a repeated name gets its own key: \(keys)")
+    let widget = try #require(before.first { $0.name == "Widget mockups" })
+    #expect(widget.expansionKey == after.last?.expansionKey)
+  }
+
+  /// Catches an open thread whose visible clock ("ready to merge · 3m") reaches VoiceOver without the time, or with
+  /// the "closed …" words of a close.
+  @Test("VoiceOver hears an open thread's clock in full words, in the list's wording")
+  func spokenClock() throws {
+    let ready = Sample.session(
+      id: "A", title: "atlas", state: "waiting-input",
+      extra: #""coordination":{"role":"thread","name":"Report layout","coordinatorId":"C","#
+        + #""merge":{"state":"ready","commits":1,"files":2,"since":"\#(Sample.iso(180))"}},"#
+        + #""artifacts":[\#(artifact(report))]"#,
+      activityAgo: 180)
+    let asking = Sample.session(
+      id: "Q", title: "atlas", state: "waiting-permission",
+      extra: #""coordination":{"role":"thread","name":"Checkout fix","coordinatorId":"C"}"#, activityAgo: 240)
+    let groups = InspectorThreads.groups(coordinator: coordinator, open: [ready, asking], closed: [], timeZone: utc)
+    #expect(groups.first?.spoken(now: Sample.now) == "Wątek Report layout, gotowy do scalenia, od 3 minut.")
+    let decision = try #require(groups.last?.live)
+    #expect(groups.last?.spoken(now: Sample.now) == "Wątek Checkout fix, \(decision.status.text), czeka od 4 minut.")
+    #expect(groups.allSatisfy { !$0.spoken(now: Sample.now).contains("zamknięty") })
+  }
 }

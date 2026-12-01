@@ -39,6 +39,7 @@ import type { FileListingAnswer, SessionFilesPort } from '../files/session-files
 import type { BranchDiffPort } from './branch-diff.ts';
 import type { ConsentCardView } from '../herdr/dialogs/layer1/cards.ts';
 import type { ConsentDecision } from '../herdr/dialogs/layer1/contract.ts';
+import type { HerdrProjectScope } from '../herdr/types.ts';
 import type { SeenPickUp, UnseenOrigin } from './seen-marks.ts';
 
 /**
@@ -199,7 +200,16 @@ export interface ManagerApi {
    * karta znika, bo taki był zamiar tapnięcia. Każda odmowa stoi PRZED pierwszą mutacją
    * stanu sesji, więc odrzucone „×" nie gubi pending decyzji ani drivera.
    */
-  close(id: string, opts?: { closePanel?: boolean }): Promise<void>;
+  close(id: string, opts?: { closePanel?: boolean; project?: HerdrProjectScope }): Promise<void>;
+  /**
+   * Close Project: whether a restart of the session runs now. Optional: test fakes of the manager have no restarts.
+   */
+  isRestarting?(id: string): boolean;
+  /**
+   * Close Project: the herdr key of the live pane the card owns (for the supervisor's close of a state-only pane);
+   * `undefined` for a card without one. Optional: test fakes of the manager have no panes.
+   */
+  herdrKeyOf?(id: string): string | undefined;
   /**
    * Otwiera NOWY panel dla sesji, której panel zniknął — ta sama karta, ten sam `sessionId`.
    *

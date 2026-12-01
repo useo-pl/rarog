@@ -171,6 +171,16 @@ enum DemoServer {
                   file: file, line: line)
   }
 
+  /// Opens the "⋯" menu of project `project`'s header (`tree.more.<project>`, the header already on screen) and
+  /// returns its item `item` (`recent`, `note`): by its identifier `tree.<item>.<project>`, else by `label`.
+  @MainActor
+  static func headerMoreItem(_ app: XCUIApplication, project: String, item: String, label: String) -> XCUIElement {
+    let more = app.descendants(matching: .any)["tree.more.\(project)"].firstMatch
+    XCTAssertTrue(more.waitForAppearance(timeout: 10), "the \"⋯\" circle of \(project)")
+    more.tap()
+    return menuItem(app, id: "tree.\(item).\(project)", label: label)
+  }
+
   /// Pozycja otwartego menu: po identyfikatorze, a gdy system go nie przeniósł — po napisie w menu.
   @MainActor
   static func menuItem(_ app: XCUIApplication, id: String, label: String) -> XCUIElement {

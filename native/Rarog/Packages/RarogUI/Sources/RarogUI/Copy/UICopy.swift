@@ -36,13 +36,13 @@ public enum UICopy {
   }
 
   /// Pozycje złączone separatorem z katalogu (`app.list.*`); puste pozycje zostają — filtruje wywołujący.
-  public static func list(_ items: [String], _ separator: ListSeparator) -> String {
+  public static func list(_ items: [String], _ separator: ListSeparator, language: CopyLanguage = .current) -> String {
     let glue =
       switch separator {
-      case .comma: L("app.list.comma")
-      case .dot: L("app.list.dot")
-      case .semicolon: L("app.list.semicolon")
-      case .sentence: L("app.list.sentence")
+      case .comma: L("app.list.comma", language: language)
+      case .dot: L("app.list.dot", language: language)
+      case .semicolon: L("app.list.semicolon", language: language)
+      case .sentence: L("app.list.sentence", language: language)
       }
     return items.joined(separator: glue)
   }

@@ -18,6 +18,10 @@ struct NewSessionListButton: ViewModifier {
   let navigation: RarogNavigation
   /// The ground the circles stand on: the box beside a session, the column while the list stands alone.
   var ground: ControlGround = .box
+  /// How far the list box stands in from the column's leading edge (`ControlMetrics.Box.screenInset` beside a
+  /// session, 0 in the stack), where "AGENTS (N)" moves by it (`ListHeaderLine`): the circles are sized from where
+  /// the title stands.
+  var boxInset: CGFloat = 0
   @Environment(NewSessionPresenter.self) private var presenter: NewSessionPresenter?
   @Environment(SessionSearch.self) private var search: SessionSearch?
   @Environment(\.voiceAgentSessionsFeed) private var feed
@@ -35,20 +39,21 @@ struct NewSessionListButton: ViewModifier {
   func body(content: Content) -> some View {
     let state = store.state
     let blocked = state.launchBlocked ? UICopy.launchBlocked(state.launchBlockedDetail) : nil
-    let voiceButton = VoiceAgentSessionsListHeader.make(
-      content: feed?.content, action: owner.map(VoiceAgentSessionsListAction.of)
-    ).trailing != .none
+    let voiceHeader = VoiceAgentSessionsListHeader.make(
+      content: feed?.content, action: owner.map(VoiceAgentSessionsListAction.of))
+    let voiceButton = voiceHeader.trailing != .none
     content
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
           ListBarGroup(
-            count: state.sessions.count, columnWidth: columnWidth, voiceButton: voiceButton, ground: ground
+            count: state.sessions.count, columnWidth: columnWidth, voiceButton: voiceButton, ground: ground,
+            boxInset: boxInset
           ) { circle in
             // The targets touch; the circles stand `SessionListMetrics.headerCircleGap` apart.
             HStack(spacing: 0) {
-              // The session search over every project, the window of Cmd+S. Before the others, so the gear keeps its
-              // place.
+              // The session search over every project, the window of Cmd+S. Before the others, so the gear keeps
+              // its place.
               Button {
                 if let search { SessionSearchHost.openGlobal(search: search, store: store, navigation: navigation) }
               } label: {
@@ -90,21 +95,26 @@ private struct ListBarGroup<Buttons: View>: View {
   let columnWidth: CGFloat
   let voiceButton: Bool
   let ground: ControlGround
+  /// The list box's inset from the column's leading edge, by which the title moves.
+  let boxInset: CGFloat
   @ViewBuilder let group: (ListBarCircle) -> Buttons
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.textStyleFlat) private var flat
 
   var body: some View {
     let titleWidth = ListHeaderTitle.width(count: count, typeSize: typeSize, flat: flat)
-    let bar = SessionListMetrics.headerBar(columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth)
+    let bar = SessionListMetrics.headerBar(
+      columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth, boxInset: boxInset)
     group(ListBarCircle(diameter: bar.circle, ground: ground))
-      .offset(x: bar.shift(barInset: Self.barInset))
+      .offset(x: bar.shift(barInset: Self.barInset(columnWidth: columnWidth)))
   }
 
-  /// Where the bar ends the group before its shift: a phone's bar keeps a wider margin than the iPad's list column.
-  @MainActor private static var barInset: CGFloat {
+  /// Where the bar ends the group before its shift: a phone's bar keeps a wider margin than the iPad's list column,
+  /// and a wide phone's bar a wider one still (`SessionListMetrics.headerBarTrailingInsetPhone(columnWidth:)`).
+  @MainActor private static func barInset(columnWidth: CGFloat) -> CGFloat {
     UIDevice.current.userInterfaceIdiom == .phone
-      ? SessionListMetrics.headerBarTrailingInsetPhone : SessionListMetrics.headerBarTrailingInset
+      ? SessionListMetrics.headerBarTrailingInsetPhone(columnWidth: columnWidth)
+      : SessionListMetrics.headerBarTrailingInset
   }
 }
 

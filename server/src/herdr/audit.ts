@@ -539,7 +539,7 @@ export interface HerdrAuditEvent extends AuditCaseShape {
    * `live-verify` is the verify read after a key that went: `reqId`, `liveKey` and what the read saw (`liveOutcome`).
    * Neither carries screen text.
    */
-  method: 'prompt' | 'send_keys' | 'approve' | 'launch' | 'close_tab' | 'model_change'
+  method: 'prompt' | 'send_keys' | 'approve' | 'launch' | 'close_tab' | 'close_pane' | 'model_change'
   | 'answer-hook' | 'refuse' | 'degrade' | 'restart' | 'block-card' | 'layer2-episode' | 'layer2-verify'
   | 'live-card' | 'live-key' | 'live-verify';
   /**

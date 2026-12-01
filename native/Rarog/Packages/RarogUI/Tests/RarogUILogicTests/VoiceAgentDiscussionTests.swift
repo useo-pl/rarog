@@ -90,3 +90,105 @@ struct VoiceAgentDiscussionTests {
     #expect(discussion.playedWhole() == nil)
   }
 }
+
+private let notes = VoiceAgentDiscussed(sessionId: "id-x", handle: "s1", project: "atlas", name: "Release notes")
+private let docs = VoiceAgentDiscussed(sessionId: "id-y", handle: "s2", project: "atlas", name: "Docs")
+private let build = VoiceAgentDiscussed(sessionId: "id-z", handle: "s3", project: "demo", name: "Build")
+
+/// The voice loop's report on `session` as the host makes it: shown when its order went out, then heard.
+private func reportHeard(_ discussion: inout VoiceAgentDiscussion, _ session: VoiceAgentDiscussed) {
+  discussion.show(session)
+  discussion.read([session.sessionId])
+}
+
+@Suite("voice conversation across sessions: the session of the last report")
+struct VoiceAgentDiscussionReportTests {
+  // Catches a report that leaves no trace, and one that a tool's pointing at the reported session itself (the show of
+  // its prompt) or speech lifts.
+  @Test("a heard report stays the reported session through a pointing at it, a cut and an overtaken pointing")
+  func reportStays() {
+    var discussion = VoiceAgentDiscussion()
+    discussion.show(notes)
+    #expect(discussion.reported == notes)
+    discussion.read([notes.sessionId])
+    #expect(discussion.reported == notes, "the report was heard")
+    discussion.point(notes, since: discussion.cuts)
+    discussion.cut()
+    let start = discussion.cuts
+    discussion.cut()
+    discussion.point(build, since: start)
+    #expect(discussion.reported == notes)
+    #expect(discussion.session == notes)
+  }
+
+  // Catches a reported session that a later tool pointing or read does not lift.
+  @Test(
+    "a tool's pointing at another session or at none, or a read, lifts the reported session",
+    arguments: ["another session", "none", "read of the reported one", "read of several"])
+  func toolLifts(_ pointing: String) {
+    var discussion = VoiceAgentDiscussion()
+    reportHeard(&discussion, notes)
+    switch pointing {
+    case "another session":
+      discussion.point(build, since: discussion.cuts)
+    case "none":
+      discussion.point(nil, since: discussion.cuts)
+    case "read of the reported one":
+      discussion.read([notes.sessionId])
+      discussion.point(notes, since: discussion.cuts)
+    default:
+      discussion.read([docs.sessionId, build.sessionId])
+      discussion.point(nil, since: discussion.cuts)
+    }
+    #expect(discussion.reported == nil)
+  }
+
+  // Catches a report that was not heard and leaves a reported session behind, or that drops the one before it.
+  @Test(
+    "a report not heard brings back the discussed and the reported session from before it",
+    arguments: ["nothing", "a tool pointing at another session", "a tool pointing at the same session", "a heard report"])
+  func notHeardRestores(_ before: String) {
+    var discussion = VoiceAgentDiscussion()
+    switch before {
+    case "nothing": break
+    case "a tool pointing at another session": discussion.point(docs, since: discussion.cuts)
+    case "a tool pointing at the same session": discussion.point(notes, since: discussion.cuts)
+    default: reportHeard(&discussion, docs)
+    }
+    let previous = discussion.session
+    let reported = discussion.reported
+    discussion.show(notes)
+    #expect(discussion.reported == notes)
+    discussion.cut()
+    discussion.show(previous)
+    #expect(discussion.session == previous)
+    #expect(discussion.reported == reported)
+    discussion.show(build)
+    #expect(discussion.reported == build, "the next report is a report, not a restore")
+  }
+
+  // Catches a restore armed by a report whose discussed session a tool replaced meanwhile, which would take the next
+  // report for a restore.
+  @Test("a tool pointing during a report's outcome leaves nothing to restore")
+  func pointingDuringOutcome() {
+    var discussion = VoiceAgentDiscussion()
+    discussion.show(notes)
+    discussion.point(docs, since: discussion.cuts)
+    #expect(discussion.reported == nil)
+    discussion.show(build)
+    #expect(discussion.reported == build)
+    #expect(discussion.session == build)
+  }
+
+  // Catches a heard report that leaves its restore armed, so the next report of the same session counts as a restore.
+  @Test("after a heard report the next report of the same session is a report again")
+  func secondReportSameSession() {
+    var discussion = VoiceAgentDiscussion()
+    discussion.point(notes, since: discussion.cuts)
+    reportHeard(&discussion, notes)
+    discussion.show(notes)
+    #expect(discussion.reported == notes, "a report, not the restore of the tool's pointing")
+    discussion.show(notes)
+    #expect(discussion.reported == notes, "not heard: back to the heard report")
+  }
+}

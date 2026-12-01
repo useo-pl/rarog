@@ -5,8 +5,8 @@ import XCTest
 /// w testach UIKit szkła ani rozmycia nie oddaje; wiarygodny obraz daje tylko `XCUIApplication.screenshot()`.
 /// iPad w poziomie, jak u użytkownika. Kolejno: „Ostatnie sesje", rozwinięcie gita i okno diffa (plik stuknięty
 /// w dymku rozwinięty, potem drugi obok), panel „w tle", „Model i effort", „Nowa sesja", menu kontekstowe wiersza
-/// z zamknięciem i lista promptów. Dymek gita ma pliki z ramki `git-status`, więc stoi
-/// w sesji odbioru, której test tę ramkę wysyła.
+/// z zamknięciem i lista promptów; przed „Ostatnimi sesjami” otwarte menu „⋯” nagłówka projektu. Dymek gita ma pliki
+/// z ramki `git-status`, więc stoi w sesji odbioru, której test tę ramkę wysyła.
 /// Terminala w demo nie ma (`PhoneTerminalUITests`), więc okna terminala i jego historii test nie otwiera.
 /// Test pisze `<nazwa>-<motyw>.png` do `RAROG_SCREENSHOT_DIR`; bez katalogu jest pomijany: zrzuty robi się ręcznie,
 /// poza bramką. Powierzchnia, której nie udało się otworzyć, nie zatrzymuje reszty (asercja zostaje w wyniku).
@@ -62,10 +62,12 @@ final class GlassScreenshotUITests: XCTestCase {
     XCTAssertTrue(DemoServer.listShown(app), "lista sesji")
     DemoServer.hideKeyboard(app)
 
-    // „Ostatnie sesje" projektu (arkusz z zegara w nagłówku projektu na liście).
+    // The project's Recent Sessions (the sheet from the "⋯" menu of the project header in the list).
     _ = DemoServer.revealProject(app, "willow")
-    let recent = element(app, "tree.recent.willow")
+    let recent = DemoServer.headerMoreItem(app, project: "willow", item: "recent", label: "Ostatnie sesje")
     if recent.waitForAppearance(timeout: 5) {
+      settle(1)
+      try shot(app, "menu-projektu", theme)
       recent.tap()
       let sheet = element(app, "recent.sheet")
       if sheet.waitForAppearance(timeout: 10) {

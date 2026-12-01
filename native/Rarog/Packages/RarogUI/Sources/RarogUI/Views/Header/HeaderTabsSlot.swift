@@ -28,6 +28,8 @@ struct HeaderTabsSlot: ViewModifier {
   /// The session search: a tap on the siblings chip or on the current tab opens its window with the project's tabs.
   @Environment(SessionSearch.self) private var search: SessionSearch?
   @Environment(\.scenePhase) private var scenePhase
+  /// The stack (compact width) puts the bar's first tab in line with the system back button.
+  @Environment(\.horizontalSizeClass) private var sizeClass
   /// Klawiatura sprzętowa: dymek notatki pokazuje przy niej „⌘J”.
   @State private var hardwareKeyboard = TerminalKeyboard.isConnected()
   /// The tab bar's frame in window coordinates, the anchor of the project's window.
@@ -59,7 +61,8 @@ struct HeaderTabsSlot: ViewModifier {
       }
       .safeAreaInset(edge: .top, spacing: 0) {
         if let cwd {
-          let tabs = state.projectTabModels(cwd: cwd, current: navigation.currentTab(state), opening: opening)
+          // The same models Cmd+1…9 counts (`RarogNavigation.stripTabs`), with the session kept beside a terminal.
+          let tabs = navigation.stripTabs(state)
           ProjectTabBar(
             tabs: tabs,
             addBlocked: state.launchBlocked ? UICopy.launchBlocked(state.launchBlockedDetail) : nil,
@@ -83,7 +86,7 @@ struct HeaderTabsSlot: ViewModifier {
           // while the window stands (the iPad window narrows and the list column hides).
           .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bar in
             barFrame = bar
-            search?.anchorMoved(Self.windowAnchor(bar))
+            search?.anchorMoved(windowAnchor(bar))
           }
         }
       }
@@ -122,12 +125,6 @@ struct HeaderTabsSlot: ViewModifier {
       .receive(on: DispatchQueue.main)
   }
 
-  /// Na ekranie terminal, którego id jeszcze nie znamy (zaproszenie, „Nowy terminal").
-  private var opening: Bool {
-    if case .openingTerminal = navigation.detail { return true }
-    return false
-  }
-
   /// A press of the current tab's "×": the first arms, the second within 5 s closes. A session goes where the screen
   /// went before (`RarogNavigation.close`); a terminal route runs the terminal screen's close, the same as Cmd+X there
   /// (`TerminalChrome.tapClose`). The arming speaks when it arms; the press says nothing itself.
@@ -145,15 +142,14 @@ struct HeaderTabsSlot: ViewModifier {
   private func openProjectWindow(_ cwd: String) {
     if let search {
       SessionSearchHost.openScoped(
-        search: search, store: store, navigation: navigation, scope: cwd, anchor: barFrame.map(Self.windowAnchor))
+        search: search, store: store, navigation: navigation, scope: cwd, anchor: barFrame.map(windowAnchor))
     }
   }
 
   /// The rectangle the project's window stands under: the bar `bar` (window coordinates) within its side insets.
-  private static func windowAnchor(_ bar: CGRect) -> CGRect {
-    CGRect(
-      x: bar.minX + HeaderMetrics.tabBarInset, y: bar.minY, width: bar.width - 2 * HeaderMetrics.tabBarInset,
-      height: bar.height)
+  private func windowAnchor(_ bar: CGRect) -> CGRect {
+    let inset = HeaderMetrics.tabBarSideInset(compact: sizeClass == .compact, columnWidth: bar.width)
+    return CGRect(x: bar.minX + inset, y: bar.minY, width: bar.width - 2 * inset, height: bar.height)
   }
 
   /// The window of the project `cwd` stands: the siblings chip shows it is open.

@@ -7,8 +7,8 @@ import SwiftUI
 /// where the mode is not offered, the consent sheet while a consent is missing or a start asks for the loop's consent
 /// (`VoiceAgentSessionsConsentFlow.asksLoop` over the store), otherwise a start. While a
 /// conversation runs the lit circle stands in the glyph's place (`VoiceAgentSessionsLitCircle`, from the root's
-/// `voiceAgentSessionsFeed`) and a tap ends the conversation. The look of the other list bar buttons: a circle of
-/// `ListBarCircleStyle`; the lit circle takes the same target width.
+/// `voiceAgentSessionsFeed`; in the last minutes it counts the time left down) and a tap ends the conversation. The
+/// look of the other list bar buttons: a circle of `ListBarCircleStyle`; the lit circle takes the same target width.
 struct VoiceAgentSessionsListButton: View {
   let store: RarogStore
   let navigation: RarogNavigation
@@ -17,13 +17,15 @@ struct VoiceAgentSessionsListButton: View {
   @Environment(\.voiceAgentSessionsFeed) private var feed
 
   var body: some View {
-    switch VoiceAgentSessionsListHeader.make(
-      content: feed?.content, action: owner.map(VoiceAgentSessionsListAction.of)
-    ).trailing {
+    let header = VoiceAgentSessionsListHeader.make(
+      content: feed?.content, action: owner.map(VoiceAgentSessionsListAction.of))
+    switch header.trailing {
     case .none:
       EmptyView()
     case let .circle(indicator):
-      VoiceAgentSessionsLitCircle(indicator: indicator, owner: owner) { tap() }
+      VoiceAgentSessionsLitCircle(
+        indicator: indicator, timeLeft: feed?.content?.timeLeft, owner: owner, diameter: circle.diameter
+      ) { tap() }
         .frame(width: circle.targetWidth)
     case .glyph:
       Button { tap() } label: {

@@ -80,8 +80,10 @@ struct ModelPill: View {
       HStack(spacing: 4) {
         if pill.switching { ProgressView().controlSize(.mini) }
         let quiet = pill.unknown || reason != nil
+        // Open, the pill stands lit on the selected control fill, like the circles beside it with their panel open.
         PillLabel(
-          text: sizeClass == .compact ? pill.compactText : pill.text, tone: quiet ? .muted : .neutral, variant: .ctl(.field))
+          text: sizeClass == .compact ? pill.compactText : pill.text, tone: quiet ? .muted : .neutral, variant: .ctl(.field),
+          open: sheet.current != nil)
       }
       .dynamicTypeSize(...PillLabel.barCeiling)
     }

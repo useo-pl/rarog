@@ -1,12 +1,14 @@
 /**
  * Sources of the new-session window: projects (`/api/projects`, `/api/projects/recent`), resumable conversations of
  * a project (`/api/resumable`, `/api/resumable/recent`), models (`/api/models`), directory browsing (`/api/fs`) and
- * creating one directory in a listed directory (`/api/fs/mkdir`, the only write of the group, in `fs-mkdir.ts`).
+ * creating one directory in a listed directory (`/api/fs/mkdir`, in `fs-mkdir.ts`), and closing an open project
+ * (`/api/projects/close`, in `projects/close.ts`).
  * `checkCwd` is the directory gate of every route that takes a project directory from the client.
  */
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { MAX_RECENT_PROJECTS, MAX_RECENT_SESSIONS, makeDirBodySchema } from '@rarog/shared';
+import { projectCloseBodySchema } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
 import { redact } from '../auth/index.ts';
 import { type CwdCheck, type RarogConfig, validateProjectCwd } from '../config.ts';
@@ -124,6 +126,27 @@ export async function routeProjects(
     });
     if (result.ok) sendJson(res, 200, result.entry);
     else if (result.status !== 401) sendError(res, result.status, result.error, result.sentence);
+    return true;
+  }
+
+  /*
+   * POST /api/projects/close {key} → 200 `{closed, left}` (`docs/implementation-spec.md`, "Open projects"). The body
+   * is read first, so the device check after the body holds here; every refusal of the closer comes before its first
+   * close but its 500, a removal the store could not write. Without a closer the path is unknown (404).
+   */
+  if (pathname === '/api/projects/close' && ctx.deps.projectCloser !== undefined) {
+    if (method !== 'POST') return methodNotAllowed(res, 'POST');
+    const closer = ctx.deps.projectCloser;
+    const body = await readValidatedBody(req, res, config, projectCloseBodySchema);
+    if (body === null) return true;
+    try {
+      const outcome = await closer.close(body.key);
+      if (outcome.ok) sendJson(res, 200, outcome.answer);
+      else sendError(res, outcome.status, outcome.error, outcome.sentence);
+    } catch (err) {
+      log.error(`projects/close: ${redact(err, secrets)}`);
+      sendFailure(res, 500, err);
+    }
     return true;
   }
 

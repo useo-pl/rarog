@@ -19,6 +19,41 @@ public struct PushTarget: Sendable, Equatable {
   }
 }
 
+/// A tap on a notification as an event of its own, next to the navigation target: the kind and the time the system
+/// delivered the notification, so a reader can judge the notification's age. Only ``RarogStore/pushTapped(_:)``
+/// produces it; an app address (`rarog://session/<id>`) navigates without one. `serial` tells a second tap on the
+/// same notification apart from the first.
+public struct PushTap: Sendable, Equatable {
+  /// `nil` = a kind this app version does not know.
+  public let kind: ApnsPushKind?
+  /// The notification's session, `nil` for a push without one.
+  public let target: PushTarget?
+  /// The time the system delivered the notification (`UNNotification.date`), not the time of the tap.
+  public let deliveredAt: Date
+  public let serial: Int
+
+  public init(kind: ApnsPushKind?, target: PushTarget?, deliveredAt: Date, serial: Int) {
+    self.kind = kind
+    self.target = target
+    self.deliveredAt = deliveredAt
+    self.serial = serial
+  }
+}
+
+extension PushTap {
+  /// The kinds whose tap resumes the asleep voice conversation: a session asks the user something or failed. `done`
+  /// and the rest only navigate.
+  public static let resumingKinds: Set<ApnsPushKind> = [.question, .permission, .error]
+
+  /// Whether this tap resumes the voice conversation that fell asleep at `asleepSince`: one of ``resumingKinds``,
+  /// with a session, delivered after the sleep and not after `now` (a notification from before the sleep, or one
+  /// whose time lies ahead of the clock, only navigates).
+  public func resumes(asleepSince: Date, now: Date) -> Bool {
+    guard let kind, Self.resumingKinds.contains(kind), target != nil else { return false }
+    return deliveredAt > asleepSince && deliveredAt <= now
+  }
+}
+
 /// Rodzaj sesji z liczby na kaflu Live Activity (`rarog://jump/<rodzaj>`). Te same definicje co
 /// liczniki kafla (`server/src/notify/live-activity-state.ts`) i kropka listy: ``AppState/firstSession(_:)``.
 public enum SessionJump: String, Sendable, Equatable, CaseIterable {
@@ -64,11 +99,15 @@ public struct PushNote: Sendable, Equatable {
   public let target: PushTarget?
   /// Źródło rodzaju i celu.
   public let source: PushNoteSource
+  /// The time the system delivered the notification (`UNNotification.date`); the payload carries none. `nil` when
+  /// the caller did not give it, and then a tap produces no ``PushTap``.
+  public let deliveredAt: Date?
 
-  public init(kind: ApnsPushKind?, target: PushTarget?, source: PushNoteSource = .v1) {
+  public init(kind: ApnsPushKind?, target: PushTarget?, source: PushNoteSource = .v1, deliveredAt: Date? = nil) {
     self.kind = kind
     self.target = target
     self.source = source
+    self.deliveredAt = deliveredAt
   }
 
   /// The Settings screen a tap opens instead of a session, independent of the session list: Pairing for a new device
@@ -114,30 +153,40 @@ public enum PushRouting {
   /// (nieczytelny — dalej, nie koniec), blok `rarog` v3 odszyfrowany kluczem apki (bez sprawdzania `exp`: stare
   /// powiadomienie z Centrum powiadomień dalej otwiera sesję), jawny blok `rarog` v1. v3, którego apka nie otworzy,
   /// nie spada do v1: oddaje powód (``PushInspection/unreadableV3(_:)``).
-  public static func inspect(userInfo: [AnyHashable: Any], keys: any PushKeyReader) -> PushInspection {
+  ///
+  /// `deliveredAt`: the notification's delivery time from the system (`UNNotification.date`), copied into the note.
+  public static func inspect(
+    userInfo: [AnyHashable: Any], keys: any PushKeyReader, deliveredAt: Date? = nil
+  ) -> PushInspection {
     if let open = PushOpen(userInfoValue: userInfo[PushOpen.userInfoKey]) {
-      return .note(PushNote(kind: open.kind, target: target(open.sessionId, open.termId), source: .serviceExtension))
+      return .note(PushNote(
+        kind: open.kind, target: target(open.sessionId, open.termId), source: .serviceExtension,
+        deliveredAt: deliveredAt))
     }
     switch PushOpening.open(userInfo: userInfo, keys: keys) {
     case let .success(plaintext):
-      return .note(PushNote(kind: plaintext.kind, target: target(plaintext.sessionId, plaintext.termId), source: .app))
+      return .note(PushNote(
+        kind: plaintext.kind, target: target(plaintext.sessionId, plaintext.termId), source: .app,
+        deliveredAt: deliveredAt))
     case .failure(.notV3):
       break
     case let .failure(refusal):
       return .unreadableV3(refusal)
     }
-    return v1(userInfo: userInfo).map(PushInspection.note) ?? .foreign
+    return v1(userInfo: userInfo, deliveredAt: deliveredAt).map(PushInspection.note) ?? .foreign
   }
 
   /// ``inspect(userInfo:keys:)`` bez powodu odmowy: `nil` = nie nasz kształt albo v3, którego apka nie otworzy
   /// (tap otwiera wtedy samą apkę).
-  public static func note(userInfo: [AnyHashable: Any], keys: any PushKeyReader) -> PushNote? {
-    guard case let .note(note) = inspect(userInfo: userInfo, keys: keys) else { return nil }
+  public static func note(
+    userInfo: [AnyHashable: Any], keys: any PushKeyReader, deliveredAt: Date? = nil
+  ) -> PushNote? {
+    guard case let .note(note) = inspect(userInfo: userInfo, keys: keys, deliveredAt: deliveredAt) else { return nil }
     return note
   }
 
   /// Jawny blok `rarog` v1.
-  private static func v1(userInfo: [AnyHashable: Any]) -> PushNote? {
+  private static func v1(userInfo: [AnyHashable: Any], deliveredAt: Date?) -> PushNote? {
     var object: [String: Any] = [:]
     for (key, value) in userInfo {
       if let key = key as? String { object[key] = value }
@@ -147,12 +196,25 @@ public enum PushRouting {
       let rarog = (try? JSONDecoder().decode(ApnsAlertEnvelope.self, from: data))?.rarog,
       rarog.version == ApnsRarogPayload.supportedVersion
     else { return nil }
-    return PushNote(kind: rarog.kind, target: target(rarog.sessionId, rarog.termId), source: .v1)
+    return PushNote(
+      kind: rarog.kind, target: target(rarog.sessionId, rarog.termId), source: .v1, deliveredAt: deliveredAt)
   }
 
   private static func target(_ sessionId: String?, _ termId: String?) -> PushTarget? {
     sessionId.map { PushTarget(sessionId: $0, termId: termId) }
   }
+
+  /// The asleep conversation's Resume address, `rarog://resume/<value>` (the voice Live Activity's button) → the
+  /// value's text; any other address → `nil`.
+  public static func resumeValue(url: URL) -> String? {
+    guard url.scheme?.lowercased() == scheme, url.host() == resumeHost else { return nil }
+    let segments = url.pathComponents.filter { $0 != "/" }
+    guard segments.count == 1, let value = segments.first, !value.isEmpty else { return nil }
+    return value
+  }
+
+  /// The host of the Resume address; the same word as `VoiceActivityPresentation.resumeHost` on the tile.
+  private static let resumeHost = "resume"
 
   /// Path of the universal pairing link `https://<PairingLinkWire.host>/pair#…`; the site's association file hands
   /// the app only this path.
@@ -181,6 +243,10 @@ public enum PushRouting {
     case "jump":
       guard segments.count == 1, let kind = SessionJump(rawValue: segments[0]) else { return nil }
       return .jump(kind)
+    case resumeHost:
+      // The asleep conversation's Resume (``resumeValue(url:)``) navigates nowhere, and its value stays out of the
+      // store's pending links.
+      return nil
     default:
       return target(url: url).map(AppLink.session)
     }

@@ -9,8 +9,9 @@ import UIKit
 // button. Owner: list.
 
 /// One capsule track of segments under the navigation bar and the banners, a flat control on the list's ground: the
-/// track in the control fill (`ground.rest`), the chosen segment on a plate in the selected fill (`ground.selected`)
-/// with the selection rim, like every segmented control, no glass. It stands from the first frame: on the skeleton and
+/// track in the control fill (`ground.rest`), the chosen segment on one sliding plate a step over the track
+/// (`ground.segmentPlate`) with the selection rim, like every segmented control, no glass; its glyph and count in
+/// weight 600. It stands from the first frame: on the skeleton and
 /// on an empty list the segments are disabled and the counts muted, so the list appearing does not change the top
 /// inset. The segments share the track's width inside its 4 pt inset and 2 pt gaps (`ListFilterSegmentWidths`), so
 /// the plate is one segment of the track and the row fits without scrolling; it scrolls sideways only when even the
@@ -22,10 +23,11 @@ struct ListFilterBar: View {
   var ground: ControlGround = .box
   /// The row's width, measured; the segments spread over it when they fit.
   @State private var width: CGFloat = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let state = store.state
-    let ready = state.sessionsLoaded && !state.sessions.isEmpty
+    let ready = state.listFilterReady
     // One scroll view at every text size: equal segments across the column when they fit, so it does not scroll;
     // only when even the glyphs do not fit (the largest accessibility sizes in a narrow column) the row scrolls
     // sideways instead of truncating. Not `ViewThatFits`: swapping the view on a text size change made the Dynamic
@@ -39,21 +41,30 @@ struct ListFilterBar: View {
       .accessibilityIdentifier("list.filter")
   }
 
+  /// One plate under the chosen segment, placed by the layout, so a new choice slides it there
+  /// (`Motion.Move.segmentPlate`, still under Reduce Motion) instead of swapping two fills.
   private func segments(_ state: AppState, ready: Bool) -> some View {
-    FilterSegmentsLayout(available: width) {
+    let selected = ListFilter.allCases.firstIndex(of: navigation.listFilter) ?? 0
+    return FilterSegmentsLayout(available: width, selected: selected) {
+      Capsule().fill(Color(uiColor: ground.segmentPlate)).selectedRim()
       ForEach(ListFilter.allCases, id: \.self) { filter in
         segment(filter, count: state.listFilterCount(filter), ready: ready)
       }
     }
     .background(Capsule().fill(Color(uiColor: ground.rest)))
+    .animation(Motion.animation(for: .segmentPlate, reduceMotion: reduceMotion), value: selected)
   }
 
   /// The gap between the track's edge and a segment's plate. The segment's target includes it above and below.
   static let trackInset = ListFilterSegmentWidths.inset
   /// The plate's height; with the inset above and below the track and every target are 44 pt tall.
   static let plateHeight = ControlMetrics.Segment.regular.plate
-  /// The row's distance from the column's sides and from the navigation bar above it.
+  /// The row's distance from the column's sides.
   static let glassEdge: CGFloat = 12
+  /// The row's distance from the navigation bar above it.
+  static let barGap: CGFloat = 8
+  /// The air between the row and the header block's lower edge (its hairline over the rows).
+  static let edgeGap: CGFloat = 6
 
   /// A segment is its glyph and its count; the word is what VoiceOver says and what the pointer shows in the app's
   /// own tip (`pointerTip`: the system `help` does not show on an iPad). Words did not fit the column without
@@ -76,7 +87,7 @@ struct ListFilterBar: View {
         Image(systemName: Self.glyph(filter))
           .foregroundStyle(Color(uiColor: ready ? (lit ? Palette.text : Palette.muted) : Palette.muted2))
         Text(count, format: .number)
-          .appFont(.subheadline.monospacedDigit())
+          .appFont(.subheadline.monospacedDigit().weight(active ? .semibold : .regular))
           .foregroundStyle(Color(uiColor: Self.countInk(filter, count: count, ready: ready, lit: lit)))
       }
       .appFont(.subheadline.weight(active ? .semibold : .regular))
@@ -86,9 +97,8 @@ struct ListFilterBar: View {
       .padding(.vertical, 6)
       .frame(maxWidth: .infinity, minHeight: Self.plateHeight)
       .background {
-        if active {
-          Capsule().fill(Color(uiColor: ground.selected)).selectedRim()
-        } else if hovered {
+        // The chosen segment's plate is the track's one sliding plate (`segments`).
+        if hovered && !active {
           Capsule().fill(Color(uiColor: Palette.hoverFill))
         }
       }
@@ -133,27 +143,38 @@ struct ListFilterBar: View {
   }
 }
 
-/// The segments in one track at the widths and places of `ListFilterSegmentWidths`: spread over `available` when
-/// they fit, at their own widths when they do not (the scroll view around them then scrolls).
+/// The plate (the first subview) under the chosen segment and the segments in one track at the widths and places of
+/// `ListFilterSegmentWidths`: spread over `available` when they fit, at their own widths when they do not (the scroll
+/// view around them then scrolls). The plate stands the track's inset inside its segment's target, top and bottom.
 private struct FilterSegmentsLayout: Layout {
   let available: CGFloat
+  let selected: Int
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-    return CGSize(width: ListFilterSegmentWidths.trackWidth(widths(subviews)), height: height)
+    let segments = subviews.dropFirst()
+    let height = segments.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+    return CGSize(width: ListFilterSegmentWidths.trackWidth(widths(segments)), height: height)
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    let widths = widths(subviews)
-    for ((subview, width), x) in zip(zip(subviews, widths), ListFilterSegmentWidths.origins(widths)) {
+    guard let plate = subviews.first else { return }
+    let segments = subviews.dropFirst()
+    let widths = widths(segments)
+    let origins = ListFilterSegmentWidths.origins(widths)
+    for ((subview, width), x) in zip(zip(segments, widths), origins) {
       subview.place(
         at: CGPoint(x: bounds.minX + x, y: bounds.minY), anchor: .topLeading,
         proposal: ProposedViewSize(width: width, height: bounds.height))
     }
+    guard widths.indices.contains(selected) else { return }
+    let inset = ListFilterBar.trackInset
+    plate.place(
+      at: CGPoint(x: bounds.minX + origins[selected], y: bounds.minY + inset), anchor: .topLeading,
+      proposal: ProposedViewSize(width: widths[selected], height: max(0, bounds.height - 2 * inset)))
   }
 
-  private func widths(_ subviews: Subviews) -> [CGFloat] {
-    ListFilterSegmentWidths.widths(ideal: subviews.map { $0.sizeThatFits(.unspecified).width }, available: available)
+  private func widths(_ segments: Subviews.SubSequence) -> [CGFloat] {
+    ListFilterSegmentWidths.widths(ideal: segments.map { $0.sizeThatFits(.unspecified).width }, available: available)
   }
 }
 

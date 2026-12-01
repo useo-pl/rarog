@@ -251,6 +251,12 @@ extension SessionViewController {
   var voiceAgentHoldsBand: Bool { VoiceAgentLine.top(voiceAgentChrome.session?.indicator) != nil }
 
   private func showVoiceAgent(_ indicator: VoiceAgentIndicator?) {
+    let session = voiceAgentChrome.session
+    // The conversation's end is read when the time is drawn: it comes with readiness, which need not change the
+    // indicator (a conversation muted before it was ready).
+    voiceAgentChrome.statusRow.timeLeft(session?.microphoneCenter?.timeLeft, of: session) { [weak session] in
+      session?.endsAt
+    }
     voiceAgentChrome.statusRow.render(VoiceAgentLine.top(indicator))
     dictation.status.renderAgent(VoiceAgentLine.underField(indicator))
     placeActivityRow()

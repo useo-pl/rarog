@@ -24,9 +24,11 @@ private func sessions() -> [SessionSummary] {
   ]
 }
 
-private func header(collapsed: Bool, shown: Int = 0, pinned: Bool = false, agents: Int = 5) -> ProjectTreeHeaderModel {
+private func header(
+  collapsed: Bool, shown: Int = 0, pinned: Bool = false, agents: Int = 5, branch: String? = "main"
+) -> ProjectTreeHeaderModel {
   let row = ProjectRowModel(
-    cwd: willow, name: "willow", agents: agents, tone: .waiting, branch: "main", ahead: nil, behind: nil, path: nil,
+    cwd: willow, name: "willow", agents: agents, tone: .waiting, branch: branch, ahead: nil, behind: nil, path: nil,
     open: false, jumpTarget: false)
   return ProjectTreeHeaderModel(
     row: row, collapsed: collapsed, shown: shown, pinned: pinned, aggregate: ProjectCardAggregate(sessions()))
@@ -54,6 +56,33 @@ struct ProjectCardHeaderTests {
     #expect(header(collapsed: false, agents: 10).row.agentsBadge == "10")
     #expect(header(collapsed: false, agents: 1).row.agentsBadge == "1")
     #expect(header(collapsed: false, agents: 0).row.agentsBadge == nil)
+  }
+
+  /// Catches a card without a branch drawing an empty second line (the name then sits above the chevron's middle),
+  /// or a placeholder standing beside a real branch.
+  @Test("a card without a branch says “no repository” in the branch's place, a card with one does not")
+  func placeholderWithoutBranch() {
+    for collapsed in [false, true] {
+      #expect(header(collapsed: collapsed, branch: nil).branchPlaceholder == UICopy.cardNoRepository)
+      #expect(header(collapsed: collapsed, agents: 0, branch: nil).branchPlaceholder == UICopy.cardNoRepository)
+      #expect(header(collapsed: collapsed).branchPlaceholder == nil)
+    }
+    #expect(!UICopy.cardNoRepository.isEmpty)
+  }
+
+  /// Catches "no repository" under a project whose sessions all run in its linked worktrees: they know their branch,
+  /// only the main checkout's own branch is unknown.
+  @Test("a project with sessions only in its worktrees says the branch is unknown, not that there is no repository")
+  func placeholderForWorktreesOnly() throws {
+    var state = Sample.state(
+      session: Sample.session(id: "wt", title: "atlas", extra: #""branch":"fix""#, worktree: "fix"))
+    let row = try #require(state.projectRows(openCwd: nil, jumpCwd: nil).first)
+    #expect(row.branch == nil && row.branchElsewhere)
+    let header = ProjectTreeHeaderModel(row: row, collapsed: false, shown: 1)
+    #expect(header.branchPlaceholder == UICopy.cardBranchUnknown)
+    state.sessions["wt"] = Sample.session(id: "wt", title: "atlas", worktree: "fix")
+    #expect(state.projectRows(openCwd: nil, jumpCwd: nil).first?.branchElsewhere == false, "no branch anywhere")
+    #expect(UICopy.cardBranchUnknown != UICopy.cardNoRepository)
   }
 
   @Test("reader value: a folded card names its groups after the fold state; an unfolded one stays “rozwinięty”")

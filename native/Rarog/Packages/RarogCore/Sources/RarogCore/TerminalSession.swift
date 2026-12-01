@@ -8,7 +8,8 @@ import RarogTransport
 // w RAM serwera, a Rarog restartuje się po każdej zmianie w `server/`), gniazdo WS, rytm ponawiania 1/2/5 s,
 // kolejka wyjścia z bramką zgodności. Wyjątek: próba świeża (start, powrót
 // z tła) przy znanym id powłoki albo okna Cmd+F idzie gniazdem bez `POST` (`direct=1`), o jeden obieg sieci
-// krócej; odmowę serwera (gniazdo zamknięte przed otwarciem) ta sama próba ponawia od razu przez `POST`.
+// krócej; odmowę serwera (gniazdo zamknięte przed otwarciem) ta sama próba ponawia od razu przez `POST` (the store may
+// hold that `POST` until the open-projects list arrives: ``TerminalSession/holdsRecreation``).
 //
 // Treść terminala nie trafia do logów, na dysk ani do pamięci podręcznej: ten plik nie
 // loguje, nie zapisuje i nie przekazuje bajtów nigdzie poza `onBytes`. Czasy próby świeżej (`onConnectTiming`,
@@ -482,6 +483,12 @@ public final class TerminalSession {
   /// Czasy próby świeżej (start, wznowienie), raz, przy jej pierwszych bajtach — tuż przed ``onBytes``.
   /// Ponowienia po zerwaniu i gest ``restart()`` ich nie mają; próba porzucona przed bajtami też nie.
   @ObservationIgnored public var onConnectTiming: ((TerminalConnectTiming) -> Void)?
+  /// The store says the server's open-projects list is not confirmed on the current global connection (``RarogStore``
+  /// sets it): an automatic `POST` that would re-create this terminal's shell waits in ``heldOpen`` until
+  /// ``releaseHeldOpen()``. Gating here, at the `POST` alone, keeps the return from the background fast: the socket
+  /// to a known id goes at once and can never create a shell, while a `POST` after its refusal could bring back a
+  /// project closed on another device while the app slept.
+  @ObservationIgnored var holdsRecreation: (() -> Bool)?
 
   @ObservationIgnored private var machine: TerminalMachine
   @ObservationIgnored private let transport: any TerminalTransporting
@@ -502,6 +509,8 @@ public final class TerminalSession {
   /// Ostatni znany rozmiar (do query następnego upgrade'u) i ostatni wysłany `rs` na tym gnieździe.
   @ObservationIgnored private var grid: TerminalGrid?
   @ObservationIgnored private var sentGrid: TerminalGrid?
+  /// The `POST` held by ``holdsRecreation``, with its attempt's generation.
+  @ObservationIgnored private var heldOpen: (generation: Int, body: TerminalOpenBody)?
 
   public init(
     target: TerminalTarget, transport: any TerminalTransporting, timing: TerminalTiming = .production,
@@ -521,22 +530,53 @@ public final class TerminalSession {
 
   // MARK: Cykl życia
 
-  public func start() { handle(.start, timing: .start) }
+  public func start() { lifecycle(.start, timing: .start) }
 
   /// „Uruchom ponownie" / „Spróbuj od nowa": nowe połączenie od razu, z każdego stanu.
-  public func restart() { handle(.restart) }
+  public func restart() { lifecycle(.restart) }
 
   /// Apka w tle: gniazdo zamknięte, budzik ponawiania zgaszony.
-  public func suspend() { handle(.suspend) }
+  public func suspend() { lifecycle(.suspend, keepsProjectStop: true) }
 
   /// Powrót na wierzch: nowe gniazdo `fresh=1` z rozmiarem zmierzonym przed upgrade'em.
-  public func resume() { handle(.resume, timing: .resume) }
+  public func resume() { lifecycle(.resume, timing: .resume, keepsProjectStop: true) }
 
   /// Koniec: zmiana ekranu, wylogowanie. Wszystko spóźnione po nim jest ignorowane.
-  public func stop() { handle(.stop) }
+  public func stop() { lifecycle(.stop) }
 
   /// Niezgodność trwała (magazyn: `tooOld`/`protocolMismatch`) — gniazdo zamknięte, wejście zablokowane.
-  public func block(_ message: String) { handle(.incompatible(message)) }
+  public func block(_ message: String) { lifecycle(.incompatible(message)) }
+
+  /// The store's stop when the terminal's project leaves the open list. Unlike ``stop()`` it marks the session
+  /// (``stoppedForProject``), so a partial close may start it again; any later lifecycle call clears the mark, so a
+  /// stop by the view that holds the session is never undone.
+  func stopForProject() {
+    lifecycle(.stop)
+    stoppedForProject = true
+  }
+
+  /// Stopped by ``stopForProject()`` and by nothing since.
+  @ObservationIgnored private(set) var stoppedForProject = false
+
+  /// `keepsProjectStop`: the scene's automatic suspend and resume leave a project stop in place, since on a stopped
+  /// session they change nothing; every explicit call (start, restart, stop, block) clears it.
+  private func lifecycle(
+    _ event: TerminalMachine.Event, timing trigger: TerminalConnectTiming.Trigger? = nil, keepsProjectStop: Bool = false
+  ) {
+    if !keepsProjectStop || phase != .idle { stoppedForProject = false }
+    handle(event, timing: trigger)
+  }
+
+  /// A `POST` is held for the open-projects list (``holdsRecreation``).
+  var holdsOpen: Bool { heldOpen?.generation == machine.generation }
+
+  /// The open-projects list came (or the server does not keep one): the held `POST` goes, if its attempt still runs.
+  func releaseHeldOpen() {
+    guard let held = heldOpen else { return }
+    heldOpen = nil
+    guard held.generation == machine.generation else { return }
+    open(held.body, generation: held.generation)
+  }
 
   // MARK: Wejście
 
@@ -585,7 +625,25 @@ public final class TerminalSession {
     phase = machine.phase
     terminalId = machine.target.id
     noteTiming(event, effects: effects, began: machine.generation != generation ? trigger : nil)
-    for effect in effects { perform(effect) }
+    for effect in effects {
+      if case let .open(generation, body) = effect, Self.recreates(event, body), holdsRecreation?() == true {
+        heldOpen = (generation, body)
+      } else {
+        perform(effect)
+      }
+    }
+  }
+
+  /// The `POST` re-creates a known shell on the automaton's own: a return from the background, a retry or a refused
+  /// socket (also the refused socket of a start). The `POST` of a start or a restart goes at once, and so does
+  /// `slot: next`: a new shell is no re-creation, and a held allocation would leave later attempts waiting for an
+  /// answer that never comes.
+  private static func recreates(_ event: TerminalMachine.Event, _ body: TerminalOpenBody) -> Bool {
+    if body.slot == .next { return false }
+    switch event {
+    case .start, .restart: return false
+    default: return true
+    }
   }
 
   /// Znaczniki próby świeżej: start, gdy `start`/`resume` zaczęły próbę; koniec `POST`, gdy gniazdo zleca odpowiedź
@@ -741,6 +799,7 @@ public final class TerminalSession {
   }
 
   private func disconnect() {
+    heldOpen = nil
     pending.removeAll()
     drain?.task.cancel()
     drain = nil

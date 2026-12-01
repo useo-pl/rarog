@@ -269,8 +269,9 @@ final class ListJumpPillTracker {
       insetTop: insets.top, insetBottom: insets.bottom)
   }
 
-  /// A pill's height before its first measurement: the minimum touch target, which the pill keeps.
-  static let estimatedHeight: CGFloat = 44
+  /// A pill's band before its first measurement: a one-line capsule in the minimum touch target, which the pill keeps,
+  /// at its gap from the edge.
+  static let estimatedHeight = ListJumpPill.band(capsule: 36, minFrame: 44)
   /// How often the end of an animated jump is checked, and for how long at most (2 s).
   static let pollInterval: TimeInterval = 0.05
   static let pollLimit = 40

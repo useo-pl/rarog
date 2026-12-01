@@ -47,6 +47,7 @@ import { AtrapaDrivera, AtrapaNadzorcy } from './helpers/atrapa-sesji.ts';
 import { consentBash, consentView, produceConsent, screenConsentEvents } from './sse-fixtures-producenci-zgody.ts';
 import { produceInbox } from './sse-fixtures-producenci-inbox.ts';
 import { produceFolders } from './sse-fixtures-producenci-folders.ts';
+import { produceProjects } from './sse-fixtures-producenci-projects.ts';
 import { produceCoordination } from './sse-fixtures-producenci-coordination.ts';
 import { produceDemo } from './sse-fixtures-producenci-demo.ts';
 import { produceOwnerTurn } from './sse-fixtures-producenci-owner-turn.ts';
@@ -1406,7 +1407,7 @@ describe('złote ramki SSE: producenci → pliki', () => {
   beforeAll(async () => {
     for (const run of [
       produceHerdr, produceDemo, produceBare, produceSeenMarks, produceInbox, produceFolders, produceOwnerTurn,
-      produceLiveDialog,
+      produceLiveDialog, produceProjects,
     ]) {
       const dir = await mkdtemp(path.join(tmpdir(), 'rarog-fixtures-'));
       dirs.push(dir);

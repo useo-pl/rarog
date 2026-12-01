@@ -16,6 +16,9 @@ struct VoiceAgentSessionsBarContent: Sendable, Equatable {
   /// The prompt `show_prompt` bound that waits for the user's spoken word: its card shows where it goes and its
   /// exact text.
   var prompt: VoiceAgentShownPrompt? = nil
+  /// The running conversation's end while its time left shows (`VoiceAgentTimeLeft`): the lit circle counts it down
+  /// (`VoiceAgentSessionsCircleFace`). `nil` before the last minutes and after the end.
+  var timeLeft: Date? = nil
 
   /// The VoiceOver label of the prompt card; the whole text is its value.
   var promptSpokenLabel: String? {
@@ -23,12 +26,13 @@ struct VoiceAgentSessionsBarContent: Sendable, Equatable {
   }
 
   /// `nil` = nothing to show: no conversation and no end sentence. A running conversation without a state yet shows
-  /// connecting; only a running conversation shows a waiting prompt.
+  /// connecting; only a running conversation shows a waiting prompt and its time left.
   static func make(
-    isActive: Bool, indicator: VoiceAgentIndicator?, prompt: VoiceAgentShownPrompt? = nil
+    isActive: Bool, indicator: VoiceAgentIndicator?, prompt: VoiceAgentShownPrompt? = nil, timeLeft: Date? = nil
   ) -> VoiceAgentSessionsBarContent? {
     if isActive {
-      return VoiceAgentSessionsBarContent(indicator: indicator ?? .connecting, running: true, prompt: prompt)
+      return VoiceAgentSessionsBarContent(
+        indicator: indicator ?? .connecting, running: true, prompt: prompt, timeLeft: timeLeft)
     }
     guard let indicator else { return nil }
     return VoiceAgentSessionsBarContent(indicator: indicator, running: false)
@@ -37,6 +41,37 @@ struct VoiceAgentSessionsBarContent: Sendable, Equatable {
   /// The content of `owner` now.
   @MainActor
   static func of(_ owner: VoiceAgentSessionsConversation) -> VoiceAgentSessionsBarContent? {
-    make(isActive: owner.isActive, indicator: owner.indicator, prompt: owner.prompt)
+    make(isActive: owner.isActive, indicator: owner.indicator, prompt: owner.prompt, timeLeft: owner.timeLeft)
+  }
+}
+
+/// What the lit circle of the conversation draws in the list header, the session header and the Inbox's header: the
+/// state's bars on the state's tone, or in the conversation's last minutes its time left counting down on the error
+/// tone, so the coming end shows in the one control every header already has.
+enum VoiceAgentSessionsCircleFace: Sendable, Equatable {
+  /// Bars that follow the levels, on the state's tone.
+  case bars(VoiceAgentIndicator)
+  /// The system's countdown to `endsAt`, on the error tone; no bars and no motion under the digits.
+  case countdown(endsAt: Date)
+
+  /// The face for the circle's state and the content's time left (`nil` = not in the last minutes).
+  static func make(indicator: VoiceAgentIndicator, timeLeft: Date?) -> VoiceAgentSessionsCircleFace {
+    timeLeft.map { .countdown(endsAt: $0) } ?? .bars(indicator)
+  }
+
+  /// The circle's fill.
+  var tone: VoiceAgentIndicator.Tone {
+    switch self {
+    case let .bars(indicator): indicator.tone
+    case .countdown: .err
+    }
+  }
+
+  /// Which level moves the bars; the countdown draws none.
+  var motion: VoiceAgentIndicator.Motion {
+    switch self {
+    case let .bars(indicator): indicator.motion
+    case .countdown: .none
+    }
   }
 }

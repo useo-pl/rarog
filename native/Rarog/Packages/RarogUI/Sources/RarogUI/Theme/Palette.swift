@@ -286,9 +286,9 @@ enum Fonts {
   }
 }
 
-/// Etykieta sekcji jak `.eyebrow` w PWA: mono, kapitaliki, rozstrzelenie 0,08 em, wyciszony atrament.
-/// Jeden styl na wszystkie etykiety („AGENCI (9)”, „PROJEKTY”, „ZGODA · RYZYKOWNA”, „TOKEN”) kart, dymków
-/// i inspektora. Nagłówki `Section` formularzy są systemowe, jak w Ustawieniach.
+/// A section label: mono, uppercase, 0.08 em tracking, muted ink. One style for the labels of cards, popovers and
+/// the list ("AGENTS (9)", "PROJECTS", "PERMISSION · RISKY", "TOKEN"); the right panel's section labels are its
+/// larger variant in the proportional face (`panelSize`). Form `Section` headers are system ones, as in Settings.
 /// Pismo `.caption` (nie `caption2`: stałe 11 pt do Large, strażnik `DynamicTypeSourceTests`), więc rośnie
 /// z Dynamic Type. Kapitaliki są tylko wizualne: czytnik dostaje zdanie zwykłą wielkością liter.
 enum Eyebrow {
@@ -296,9 +296,9 @@ enum Eyebrow {
   static let tracking: CGFloat = 0.96
   /// Rozmiar `caption1` w Large — punkt odniesienia dla większych etykiet.
   static let baseSize: CGFloat = 12
-  /// Etykiety sekcji prawego panelu („W tle", „Skończone ostatnio", „Zmiany w katalogu"): 14 pt przy domyślnym
-  /// piśmie, 2 pt więcej niż reszta etykiet. Rośnie i maleje z Dynamic Type jak `caption`:
-  /// przy piśmie systemu poniżej domyślnego zwykła etykieta ma 11 pt, a ta 13.
+  /// The right panel's section labels ("Background", "Recently finished", "Files"): 14 pt at the default text
+  /// size, 2 pt more than the other labels, in the proportional system face. They grow and shrink with Dynamic
+  /// Type like `caption`: below the default text size a plain label is 11 pt and this one 13.
   static let panelSize: CGFloat = 14
   /// The label's font at the default size (`caption` monospaced, medium); also what the list bar measures its title
   /// with (`ListHeaderTitle.width`).
@@ -327,8 +327,9 @@ private struct EyebrowStyle: ViewModifier {
     _scaled = AppScaledMetric(wrappedValue: size ?? Eyebrow.baseSize, relativeTo: .caption)
   }
 
-  /// The larger label: a fixed face at the scaled size.
-  private var sizedFont: Font { .system(size: scaled, weight: .medium, design: .monospaced) }
+  /// The larger label, only the right panel's section labels: the proportional system face at the scaled size,
+  /// while every other label stays mono.
+  private var sizedFont: Font { .system(size: scaled, weight: .medium) }
 
   @ViewBuilder private func styled(_ content: Content) -> some View {
     if size != nil {

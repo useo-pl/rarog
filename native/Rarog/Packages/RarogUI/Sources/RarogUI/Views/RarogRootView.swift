@@ -28,13 +28,17 @@ public struct RarogRootView: View {
   /// The voice conversation across sessions: one owner above navigation, so going from the list to a session and back
   /// keeps the conversation; the list button starts it, and the lit circle in the header on screen shows and ends it.
   @State private var voiceSessions: VoiceAgentSessionsConversation
+  /// The tile's Resume and the notification taps that resume the asleep conversation, held until the scene is active.
+  @State private var resumeTrigger: VoiceAgentResumeTrigger
   @Environment(\.scenePhase) private var scenePhase
 
   public init(store: RarogStore) {
     self.store = store
     _drafts = State(initialValue: ComposerDrafts.inSpace(store.dataSpaceDirectory))
     _notes = State(initialValue: ProjectNotes.live(store: store, drafts: NoteDrafts.inSpace(store.dataSpaceDirectory)))
-    _voiceSessions = State(initialValue: VoiceAgentSessionsConversation.live(store: store))
+    let voiceSessions = VoiceAgentSessionsConversation.live(store: store)
+    _voiceSessions = State(initialValue: voiceSessions)
+    _resumeTrigger = State(initialValue: .live(owner: voiceSessions))
   }
 
   public var body: some View {
@@ -70,6 +74,8 @@ public struct RarogRootView: View {
     .environment(search)
     .environment(notes)
     .environment(voiceSessions)
+    // The tile's Resume address and the notification taps for the asleep conversation.
+    .modifier(VoiceAgentResumeHost(trigger: resumeTrigger, store: store))
     // Sygnały notatek ze strumienia: nowa epoka (powrót z przerwy), zmiany katalogów, flaga serwera.
     .onChange(of: store.state.notesEpoch) { notes.sync(store.state) }
     .onChange(of: store.state.notesRevision) { notes.sync(store.state) }
@@ -97,6 +103,8 @@ public struct RarogRootView: View {
         loggedIn: store.state.auth == .loggedIn, now: Date())
       // In the background the conversation across sessions ends and no start begins.
       voiceSessions.scene(RarogCore.ScenePhase(phase))
+      // After the owner: a resume waiting for the active scene finds the owner in it.
+      resumeTrigger.scene(RarogCore.ScenePhase(phase))
       switch phase {
       case .background: NoteBackgroundSave.run(notes, store: store)
       case .active: notes.enterForeground()
@@ -344,7 +352,8 @@ struct MainSplitView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
         // „Ustawienia” i „Nowa sesja" jedną grupą w pasku listy.
         .modifier(NewSessionListButton(
-          store: store, navigation: navigation, ground: sizeClass != .compact ? .box : .phoneList))
+          store: store, navigation: navigation, ground: sizeClass != .compact ? .box : .phoneList,
+          boxInset: sizeClass != .compact ? ControlMetrics.Box.screenInset : 0))
         // iPhone: lista to osobny ekran stosu — dymek z akcją („Cofnij" po notatce) staje też nad nią. Na iPadzie
         // lista stoi obok szczegółu, który dymek już pokazuje.
         .modifier(ToastOverlay(
@@ -473,23 +482,65 @@ struct DetailChrome: ViewModifier {
 }
 
 /// The box the list and the panel stand in beside a session (iPad, Mac): the `box` fill with the `Radius.box` corner,
-/// one screen inset (`ControlMetrics.Box.screenInset`) from the top and bottom edges of the window, with no line
-/// around it. The content is clipped to the box, so rows scrolled under the bar do not show in the inset. The view
-/// sets its own width; the inset on its outer side is the caller's padding. Off (`enabled == false`, the list in the
-/// stack) the modifier draws and clips nothing, and the view keeps its identity.
+/// one screen inset (`ControlMetrics.Box.screenInset`) from the top and bottom edges of the window, with a rim
+/// (`PaletteTokens.BoxRim`): a light 1 pt ring just inside the edge, brightest at the top, a dark 1 pt line right
+/// outside it and a shadow cast down. The content is clipped to the box, so rows scrolled under the bar do not show in
+/// the inset; the rim stands outside that clip, the ring over the content (the bar band and the footer included),
+/// the line and the shadow behind the box, and none of them takes touches. The list's box is flush with the session
+/// column, which draws over the line and the shadow on that side. Reduce Transparency keeps the whole rim.
+/// The view sets its own width; the inset on its outer side is the caller's padding. Off (`enabled == false`, the
+/// list in the stack) the modifier draws and clips nothing, and the view keeps its identity.
 struct ColumnBox: ViewModifier {
+  typealias Rim = PaletteTokens.BoxRim
   var enabled = true
+  @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
     content
       .background {
-        if enabled { shape.fill(Color(uiColor: Palette.box)).padding(.vertical, inset).ignoresSafeArea(edges: .vertical) }
+        if enabled { boxed(shape.fill(Color(uiColor: Palette.box))) }
       }
-      .mask { shape.padding(.vertical, inset).ignoresSafeArea(edges: .vertical) }
+      .mask { boxed(shape) }
+      .overlay {
+        if enabled { boxed(ring).allowsHitTesting(false).accessibilityHidden(true) }
+      }
+      .background {
+        if enabled { boxed(outside).allowsHitTesting(false).accessibilityHidden(true) }
+      }
   }
 
+  private var dark: Bool { colorScheme == .dark }
   private var inset: CGFloat { enabled ? ControlMetrics.Box.screenInset : 0 }
   private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: enabled ? Radius.box : 0, style: .continuous) }
+
+  /// The box's frame: one screen inset off the window's top and bottom edges.
+  private func boxed(_ view: some View) -> some View {
+    view.padding(.vertical, inset).ignoresSafeArea(edges: .vertical)
+  }
+
+  /// The light ring inside the edge. Its gradient has a stop in points, so it reads the box's height.
+  private var ring: some View {
+    GeometryReader { proxy in
+      let stops = Rim.ringStops(height: proxy.size.height, dark: dark).map {
+        Gradient.Stop(color: .white.opacity($0.alpha), location: $0.location)
+      }
+      shape.strokeBorder(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom), lineWidth: 1)
+    }
+  }
+
+  /// Behind the box: the shadow, cast by an opaque copy of the box so the content is never rasterised for it, and
+  /// the dark line on a shape 1 pt larger on every side, its corner 1 pt rounder, like a CSS spread.
+  private var outside: some View {
+    let black = { (alpha: PaletteTokens.Alpha) in Color.black.opacity(dark ? alpha.dark : alpha.light) }
+    return ZStack {
+      shape
+        .fill(Color(uiColor: Palette.box))
+        .shadow(color: black(Rim.shadowAlpha), radius: Rim.shadowBlur / 2, y: Rim.shadowOffsetY)
+      RoundedRectangle(cornerRadius: Radius.box + 1, style: .continuous)
+        .strokeBorder(black(Rim.lineAlpha), lineWidth: 1)
+        .padding(-1)
+    }
+  }
 }
 
 /// The detail column's width and whether the panel can stand at all: one value for `onChange`.

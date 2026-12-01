@@ -46,7 +46,9 @@ private struct FormFooterBar: ViewModifier {
             .padding(Edge.shadowInset)
             .offset(y: Edge.shadowOffsetY)
             .blur(radius: Edge.shadowBlur / 2)
-          Rectangle().fill(Color(uiColor: Palette.windowFill))
+          // A footer pinned in the bottom safe-area inset ends above the home indicator: the fill goes on under
+          // it, or the scrolling content shows through the strip below the footer's button.
+          Rectangle().fill(Color(uiColor: Palette.windowFill)).ignoresSafeArea(.container, edges: .bottom)
         }
         .accessibilityHidden(true)
       }

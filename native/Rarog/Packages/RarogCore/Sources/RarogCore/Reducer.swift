@@ -93,6 +93,7 @@ extension AppState {
     case let .versionProbed(info):
       applyVersion(info)
       settleInboxCapability()
+      settleOpenProjectsCapability()
     case let .catalog(event):
       return applyCatalog(event)
     case let .session(event):
@@ -118,6 +119,7 @@ extension AppState {
     case let .notesProbed(cwd, present):
       // Własny odczyt apki: bit bez sygnału „przeczytaj jeszcze raz" — treść model notatek już ma.
       notesPresent[ProjectPath.normalized(cwd)] = present
+      snapshotNotes?.superseded.insert(ProjectPath.normalized(cwd))
     case let .pairing(event):
       return applyPairing(event)
     case let .queueTakeBack(event):
@@ -133,7 +135,7 @@ extension AppState {
   }
 
   /// Bit „ma notatkę" od serwera (snapshot): zmiana względem znanego to też sygnał dla modelu notatek.
-  private mutating func noteServerBit(_ cwd: String, present: Bool) {
+  mutating func noteServerBit(_ cwd: String, present: Bool) {
     if let known = notesPresent[cwd], known != present { notesRevision[cwd, default: 0] += 1 }
     notesPresent[cwd] = present
   }
@@ -183,9 +185,16 @@ extension AppState {
             noteServerBit(cwd, present: withNotes.contains(cwd))
           }
         }
+        // The open projects too: a project with no session left still shows whether it has a note, also when the
+        // note went while the stream was down (the list survives the new connection's `hello`).
+        for key in openProjectKeys { noteServerBit(key, present: withNotes.contains(key)) }
         for cwd in withNotes { noteServerBit(cwd, present: true) }
+        notesListed = true
+        snapshotNotes = SnapshotNotes(cwds: withNotes, epoch: notesEpoch)
       } else {
         notesPresent.removeAll()
+        notesListed = false
+        snapshotNotes = nil
       }
       // Jedyne wyjście z listy nieświeżej i jedyna lista warta pamięci podręcznej.
       listCache.staleSince = nil
@@ -325,12 +334,16 @@ extension AppState {
       let cwd = ProjectPath.normalized(event.cwd)
       notesPresent[cwd] = !event.empty
       notesRevision[cwd, default: 0] += 1
+      snapshotNotes?.superseded.insert(cwd)
 
     case .inboxHeads, .inboxHead, .inboxRemoved:
       applyInboxFrame(frame, source: source)
 
     case let .folderAccess(event):
       applyFolderAccess(event)
+
+    case let .openProjects(event):
+      return applyOpenProjects(event)
     }
     return []
   }
@@ -635,6 +648,9 @@ extension AppState {
     queuedIdleSince = [:]
     commands = CommandListState()
     clearMacFolders()
+    openProjects = nil
+    notesListed = false
+    snapshotNotes = nil
     resetPushView()
   }
 }

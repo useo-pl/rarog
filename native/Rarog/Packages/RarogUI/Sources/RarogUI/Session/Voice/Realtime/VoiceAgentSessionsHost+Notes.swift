@@ -24,12 +24,29 @@ import RarogCore
 //   (`VoiceAgentHandles`), as a catalog read would give it. Nothing goes while a tool would be refused
 //   (``VoiceAgentSessionsHost/blocked()``).
 // - The notes take nothing from the board's queue: a waiting event stays for the delivery of its report.
+// - The loop's own deliveries leave lines for the next note (`VoiceAgentSessionsHost+Loop.swift`): a session whose news
+//   the app spoke itself gets its line with `VoiceAgentLoopText.appSaid`, and a report that turned into a note gets its
+//   plain line. They come first, before the board's events.
+
+/// The lines of the next note and what giving them marks (``VoiceAgentSessionsHost/pendingNotes()``).
+struct PendingNotes: Sendable, Equatable {
+  /// The lines of the `<session-update>` block, in order.
+  let lines: [String]
+  /// The board events the note gives.
+  let events: [VoiceAgentSessionEvent]
+  /// The sessions whose current list state the model hears in it.
+  let heard: [String]
+  /// How many of the loop's waiting lines it carries, from the front.
+  let waiting: Int
+}
 
 extension VoiceAgentSessionsHost {
-  /// The owner's app state changed. With the loop and after a catalog read, the board sees the new picture.
+  /// The owner's app state changed. With the loop and after a catalog read, the board sees the new picture, and the
+  /// queue may deliver (`VoiceAgentSessionsHost+Loop.swift`).
   func sessionsChanged(_ state: AppState) {
     guard loop else { return }
     observe(state, at: now())
+    pump()
   }
 
   /// A catalog read succeeded: the scope is the new catalog. A session that was outside moves to the board with its
@@ -48,25 +65,52 @@ extension VoiceAgentSessionsHost {
 
   /// The `<session-update>` item with the changes not given yet; `nil` = none, no loop, or the tools are refused.
   func notes() -> String? {
+    guard let pending = pendingNotes() else { return nil }
+    give(pending)
+    return pending.lines.isEmpty ? nil : Self.updateItem(pending.lines)
+  }
+
+  /// What the next note gives: the lines of the loop's own deliveries still waiting (``VoiceAgentLoopRun/lines``),
+  /// then one line per board event not given yet, oldest first. `nil` = nothing, no loop, or the tools are refused.
+  /// Nothing counts as given until ``give(_:)``.
+  func pendingNotes() -> PendingNotes? {
     guard loop, blocked() == nil, let catalog else { return nil }
     let moment = now()
     board.advance(to: moment)
     noted.removeAll { !board.queue.contains($0) }
     let fresh = board.queue.filter { !noted.contains($0) }.sorted { $0.since < $1.since }
-    guard !fresh.isEmpty else { return nil }
-    let rows = VoiceAgentSessionList.rows(catalog: catalog, state: backend.state, handles: &handles, now: moment)
-    var lines: [String] = []
-    for event in fresh {
-      guard let row = rows.first(where: { $0.sessionId == event.sessionId }) else { continue }
-      lines.append(
-        VoiceAgentLoopText.updateLine(
-          handle: row.handle, project: row.project, name: row.name, change: Self.change(event.kind, row: row)))
-      board.heard(event.sessionId)
+    guard !fresh.isEmpty || !loopRun.lines.isEmpty else { return nil }
+    var lines = loopRun.lines
+    var heard: [String] = []
+    if !fresh.isEmpty {
+      let rows = VoiceAgentSessionList.rows(catalog: catalog, state: backend.state, handles: &handles, now: moment)
+      for event in fresh {
+        guard let row = rows.first(where: { $0.sessionId == event.sessionId }) else { continue }
+        lines.append(Self.updateLine(event, row: row))
+        heard.append(event.sessionId)
+      }
     }
-    noted += fresh
-    guard !lines.isEmpty else { return nil }
-    return ([VoiceAgentLoopText.updateHeader, "<session-update>"] + lines + ["</session-update>"])
+    return PendingNotes(lines: lines, events: fresh, heard: heard, waiting: loopRun.lines.count)
+  }
+
+  /// The lines of `pending` reached the model: its events count as given, and the waiting lines it carried are gone.
+  func give(_ pending: PendingNotes) {
+    for sessionId in pending.heard { board.heard(sessionId) }
+    noted += pending.events.filter { !noted.contains($0) }
+    loopRun.lines.removeFirst(min(pending.waiting, loopRun.lines.count))
+  }
+
+  /// One update item: the header, the `<session-update>` block with `lines`, then `rest` (a report's last turn and its
+  /// order, or the dialog order), as the gate's harness builds it.
+  static func updateItem(_ lines: [String], rest: [String] = []) -> String {
+    ([VoiceAgentLoopText.updateHeader, "<session-update>"] + lines + ["</session-update>"] + rest)
       .joined(separator: "\n")
+  }
+
+  /// The update line of `event`, with the handle, project and name of its session's `row`.
+  static func updateLine(_ event: VoiceAgentSessionEvent, row: VoiceAgentSessionRow) -> String {
+    VoiceAgentLoopText.updateLine(
+      handle: row.handle, project: row.project, name: row.name, change: change(event.kind, row: row))
   }
 
   /// A new conversation or its end: nothing of the old scope, lines or notes stays.

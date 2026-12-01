@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_CLAUDE_FLAGS, ARG_VALUE_PATTERN, FORBIDDEN_CLAUDE_FLAGS, HerdrArgvError, PATH_CLAUDE_FLAGS,
-  VALUELESS_CLAUDE_FLAGS, assertAllowedArgs, buildClaudeArgs, isPluginDirValue,
+  VALUELESS_CLAUDE_FLAGS, WORKTREE_CLAUDE_FLAGS, assertAllowedArgs, buildClaudeArgs, isPluginDirValue, isWorktreeName,
 } from '../src/herdr/argv.ts';
 import type { HerdrLaunchRequest } from '../src/herdr/types.ts';
 import { ULTRACODE_FLAG_VALUE } from '../src/herdr/ultracode.ts';
@@ -290,6 +290,41 @@ describe('--plugin-dir: the coordinator plugin copy', () => {
     expect(() => assertAllowedArgs(['--session-id', SID, '--model', PLUGIN])).toThrow(HerdrArgvError);
     expect(() => assertAllowedArgs(['--session-id', SID, '--plugin-dir', 'opus'])).toThrow(HerdrArgvError);
     expect(() => assertAllowedArgs(['--plugin-dir', PLUGIN, '--plugin-dir', PLUGIN])).toThrow(HerdrArgvError);
+  });
+});
+
+describe('--worktree: the worktree of a resumed worktree session', () => {
+  it('is a flag of its own, outside the five value flags', () => {
+    expect([...WORKTREE_CLAUDE_FLAGS]).toEqual(['--worktree']);
+    expect(ALLOWED_CLAUDE_FLAGS.has('--worktree')).toBe(false);
+  });
+
+  it('a resume with a valid name gets `--worktree <name>` before `--resume`, and the array passes the gate', () => {
+    const args = buildClaudeArgs(req({ resumeFrom: OTHER, worktree: 'atlas', permissionMode: 'auto' }), SID);
+    expect(args).toEqual(['--worktree', 'atlas', '--resume', OTHER, '--permission-mode', 'auto']);
+    expect(() => assertAllowedArgs(args)).not.toThrow();
+    expect(() => assertAllowedArgs(['--worktree', `a.b_c-${'d'.repeat(57)}`, '--resume', OTHER])).not.toThrow();
+  });
+
+  const BAD: readonly string[] = [
+    '../x', 'a/b', '-x', '.x', '_x', 'a..b', 'a'.repeat(65), 'a b', 'a:b', 'a@b', 'a=b', 'a[1]', '$(id)', 'a;b', '',
+  ];
+
+  for (const value of BAD) {
+    it(`refuses the name ${JSON.stringify(value)} at build and at the gate`, () => {
+      expect(isWorktreeName(value)).toBe(false);
+      expect(() => buildClaudeArgs(req({ resumeFrom: OTHER, worktree: value }), SID)).toThrow(HerdrArgvError);
+      expect(() => assertAllowedArgs(['--worktree', value, '--resume', OTHER])).toThrow(HerdrArgvError);
+    });
+  }
+
+  it('without `--resume`, or with a fork → refused at build and at the gate', () => {
+    expect(() => buildClaudeArgs(req({ worktree: 'atlas' }), SID)).toThrow(HerdrArgvError);
+    expect(() => buildClaudeArgs(req({ resumeFrom: OTHER, fork: true, worktree: 'atlas' }), SID))
+      .toThrow(HerdrArgvError);
+    expect(() => assertAllowedArgs(['--session-id', SID, '--worktree', 'atlas'])).toThrow(HerdrArgvError);
+    expect(() => assertAllowedArgs(['--session-id', SID, '--resume', OTHER, '--fork-session', '--worktree', 'atlas']))
+      .toThrow(HerdrArgvError);
   });
 });
 

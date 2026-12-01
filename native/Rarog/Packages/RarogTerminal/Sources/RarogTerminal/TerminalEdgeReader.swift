@@ -54,23 +54,26 @@ enum TerminalEdgeReader {
     }
     var leading: [TerminalEdgeColor?] = []
     var trailing: [TerminalEdgeColor?] = []
+    var first: BufferLine?
     var last: BufferLine?
     for row in 0..<rows {
       let line = extended(row)
       leading.append(line.map { resolve($0[0]) })
       trailing.append(line.map { resolve($0[cols - 1]) })
+      if row == 0 { first = line }
       if row == rows - 1 { last = line }
     }
     return TerminalEdges(
       background: background, leading: leading, trailing: trailing,
-      bottom: last.map { bottomBand($0, cols: cols, resolve: resolve) }, selecting: selecting)
+      bottom: last.map { bottomBand($0, cols: cols, resolve: resolve) },
+      top: first.map { bottomBand($0, cols: cols, resolve: resolve) }, selecting: selecting)
   }
 
-  /// Pas pod dolnym wierszem: kolumna po kolumnie, a pod wierszem ze znakiem powerline jeden kolor — najczęstsze tło
-  /// wiersza (przy remisie to, które wcześniej doszło do tej liczby). Kapsułę lualine rysuje sam znak, a tło jego
-  /// komórki to kolor
-  /// SĄSIEDNIEGO segmentu, więc pas kolumna po kolumnie dawałby pod zaokrągleniami kanciaste stopki przesunięte
-  /// o komórkę. Boki wiersza zostają w kolorach skrajnych komórek.
+  /// The band below the bottom row and above the top row (the window's top gap): column by column, and next to a
+  /// row with a powerline glyph one colour, the row's most frequent background (on a tie the one that reached the
+  /// count first). The lualine capsule is drawn by the glyph itself and its cell's background is the NEIGHBOURING
+  /// segment's colour, so a column-by-column band would give square feet shifted by a cell under the rounded ends.
+  /// The row's sides keep the colours of its outermost cells.
   static func bottomBand(
     _ line: BufferLine, cols: Int, resolve: (CharData) -> TerminalEdgeColor
   ) -> [TerminalEdgeColor] {

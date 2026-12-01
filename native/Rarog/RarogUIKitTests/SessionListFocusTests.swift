@@ -358,6 +358,64 @@ final class SessionListFocusTests: XCTestCase {
     XCTAssertGreaterThan(Int(try XCTUnwrap(Self.pixel(image, x: end - 4, y: 60)).r), Int(card.r), "plate up to there")
   }
 
+  /// A header's plate stands as far from the card's top edge as from its sides, and a folded card's header as far from
+  /// its bottom edge, so its corners are concentric with the card's. The plate stood 1 pt under the card's top while
+  /// it kept 5 pt on the other sides. Measured on the rendered row, under the breath above a later card and with none
+  /// for the list's first one; the selection plate has the frame the pointer's plate has (`PlainListRow.cardPlate`).
+  func testHeaderPlateStandsEvenlyInsideCard() throws {
+    for (role, gap) in [(TreeCardRole.single, CGFloat(12)), (.single, 0), (.top, 12), (.top, 0)] {
+      let label = "\(role), gap \(gap)"
+      let reach = role.roundsBottom ? SessionListMetrics.cardBottomPadding : 0
+      let height: CGFloat = gap + ProjectCardHeaderMetrics.minHeight
+      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: height + 20))
+      window.overrideUserInterfaceStyle = .dark
+      let host = UIHostingController(rootView: Color.clear
+        .frame(width: 200, height: height)
+        .modifier(PlainListRow(
+          highlighted: true, topInset: gap, leadingInset: TreeCardMetrics.plateLeading,
+          card: TreeCardSlice(role: role, topInset: gap, bottomReach: reach, besideDetail: true)))
+        .frame(maxHeight: .infinity, alignment: .top))
+      host.view.backgroundColor = .clear
+      window.backgroundColor = .clear
+      window.rootViewController = host
+      window.makeKeyAndVisible()
+      defer { window.isHidden = true }
+      RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 2
+      format.opaque = false
+      let image = try XCTUnwrap(UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { context in
+        window.layer.render(in: context.cgContext)
+      }.cgImage)
+      let midY = Int((gap + height) / 2 * 2)
+      let card = try XCTUnwrap(Self.pixel(image, x: Int(TreeCardMetrics.leading * 2) + 2, y: midY))
+      XCTAssertEqual(card.a, 255, "\(label): card at its leading edge")
+      // Card and plate edges along one line: the first and last opaque pixel, and the first and last of the plate
+      // (its rim and fill are lighter than the card).
+      func edges(_ count: Int, _ pixel: (Int) throws -> (r: UInt8, g: UInt8, b: UInt8, a: UInt8)?) throws
+        -> (card: ClosedRange<Int>, plate: ClosedRange<Int>) {
+        var cardEdges: [Int] = [], plateEdges: [Int] = []
+        for index in 0..<count {
+          let value = try XCTUnwrap(try pixel(index))
+          if value.a == 255 { cardEdges.append(index) }
+          if value.a == 255, Int(value.r) > Int(card.r) + 2 { plateEdges.append(index) }
+        }
+        let cardRange = try XCTUnwrap(cardEdges.first, label)...(try XCTUnwrap(cardEdges.last, label))
+        let plateRange = try XCTUnwrap(plateEdges.first, label)...(try XCTUnwrap(plateEdges.last, label))
+        return (cardRange, plateRange)
+      }
+      let across = try edges(image.width) { try Self.pixel(image, x: $0, y: midY) }
+      let down = try edges(image.height) { try Self.pixel(image, x: image.width / 2, y: $0) }
+      let side = across.plate.lowerBound - across.card.lowerBound
+      XCTAssertGreaterThan(side, 0, "\(label): plate inside the card")
+      XCTAssertEqual(across.card.upperBound - across.plate.upperBound, side, "\(label): trailing side")
+      XCTAssertEqual(down.plate.lowerBound - down.card.lowerBound, side, "\(label): top edge as far as the sides")
+      if role.roundsBottom {
+        XCTAssertEqual(down.card.upperBound - down.plate.upperBound, side, "\(label): bottom edge as far as the sides")
+      }
+    }
+  }
+
   /// Plama nagłówka (wskaźnik, fokus) stoi 8 pt od lewej krawędzi kolumny, choć komórka zaczyna się od 4 pt: pas
   /// 0–4 pt komórki pusty.
   func testHeaderPlateStartsAtPlateEdge() throws {

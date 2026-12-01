@@ -14067,6 +14067,78 @@
         }
       }
     },
+    "inspector.threadArtifactCount" : {
+      "comment" : "Session inspector › Threads: number of artifacts on the small count button of a closed thread (\"2 artifacts · 1 PR\"); lowercase, short. Plural by parameter 1 (number of artifacts).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artifact"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artifacts"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artefakty"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artefaktów"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artefakt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artefaktów"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "inspector.threadItemsSpoken" : {
+      "comment" : "Session inspector › Threads, VoiceOver: label of the count button of a closed thread, which shows its artifacts and pull requests under it. Parameters: 1. thread name; 2. the counts joined with commas (\"2 artifacts, 1 PR\").",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Items of thread %1$@: %2$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elementy wątku %1$@: %2$@"
+          }
+        }
+      }
+    },
     "inspector.threadNoHistory" : {
       "comment" : "Session inspector › Threads: last part of the line under a closed thread's name when the server has neither its conversation nor an archived list of its artifacts. Lowercase, short.",
       "extractionState" : "manual",
@@ -14081,6 +14153,114 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "brak historii"
+          }
+        }
+      }
+    },
+    "inspector.threadPullRequestCount" : {
+      "comment" : "Session inspector › Threads: number of pull requests on the small count button of a closed thread (\"2 artifacts · 1 PR\"); PR is the abbreviation of pull request. Short. Plural by parameter 1 (number of pull requests).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PR"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PRs"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PR-y"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PR-ów"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PR"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld PR-ów"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "inspector.threadPullRequestCountSpoken" : {
+      "comment" : "Session inspector › Threads, VoiceOver: number of pull requests in the label of a closed thread's count button, after a comma (\"2 artifacts, 1 pull request\"); the words in full, not \"PR\". Plural by parameter 1 (number of pull requests).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pull request"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pull requests"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pull requesty"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pull requestów"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pull request"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pull requestów"
+                }
+              }
+            }
           }
         }
       }
@@ -14171,6 +14351,222 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "otwarty"
+          }
+        }
+      }
+    },
+    "inspector.threadsClosed" : {
+      "comment" : "Session inspector › Threads: label of the row that folds the closed threads, followed by their count and when the last one closed (\"Closed · 5 · last 12h ago\"). One word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamknięte"
+          }
+        }
+      }
+    },
+    "inspector.threadsClosedCount" : {
+      "comment" : "Session inspector › Threads: number of closed (merged or abandoned) threads beside the section title, after the open count (\"2 open · 5 closed\"); lowercase, short. Plural by parameter 1 (number of threads).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld closed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld closed"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zamknięte"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zamkniętych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zamknięty"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zamkniętych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "inspector.threadsClosedLast" : {
+      "comment" : "Session inspector › Threads: last part of the row that folds the closed threads: when the newest one closed. Parameters: 1. relative time with \"ago\" (\"12h ago\"). Lowercase.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "last %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ostatni %@"
+          }
+        }
+      }
+    },
+    "inspector.threadsClosedSpoken" : {
+      "comment" : "Session inspector › Threads, VoiceOver: label of the button that folds the closed threads (\"5 closed threads\"); the expanded or collapsed state is heard apart. Plural by parameter 1 (number of threads).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld closed thread"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld closed threads"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zamknięte wątki"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zamkniętych wątków"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zamknięty wątek"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zamkniętych wątków"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "inspector.threadsClosedSpokenLast" : {
+      "comment" : "Session inspector › Threads, VoiceOver: part after the count of closed threads, after a comma (\"5 closed threads, the last closed 12 hours ago\"). Parameters: 1. spoken relative time with \"ago\". Lowercase.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the last closed %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ostatni zamknięty %@"
+          }
+        }
+      }
+    },
+    "inspector.threadsOpenCount" : {
+      "comment" : "Session inspector › Threads: number of open threads beside the section title, before the closed count (\"2 open · 5 closed\"); lowercase, short. Plural by parameter 1 (number of threads).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld open"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld open"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld otwarte"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld otwartych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld otwarty"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld otwartych"
+                }
+              }
+            }
           }
         }
       }
@@ -19345,24 +19741,6 @@
         }
       }
     },
-    "newSession.recentSessionsLabel" : {
-      "comment" : "Nowa sesja i wznawianie › Ostatnie sesje. Zegar w nagłówku: dokąd prowadzi. Parametry: 1. project (tekst).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recent sessions to resume: %@"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ostatnie sesje do wznowienia: %@"
-          }
-        }
-      }
-    },
     "newSession.recentSessionsTitle" : {
       "comment" : "Nowa sesja i wznawianie › Ostatnie sesje.",
       "extractionState" : "manual",
@@ -23851,6 +24229,586 @@
         }
       }
     },
+    "projects.closeProject" : {
+      "comment" : "Session list › Project header › \"⋯\" menu item (red). Closes every agent and terminal of the project and takes the project off the list, after an alert when there is anything to close.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Project"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamknij projekt"
+          }
+        }
+      }
+    },
+    "projects.closeProjectBody.agents" : {
+      "comment" : "Session list › Close Project alert › Message, the first sentence: what the close ends, the project's agents only (nobody working, no terminal). Parameter 1: number of agents (plural, at least 1). The sentence \"The project leaves the list.\" (projects.closeProjectLeaves) follows it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll close %1$#@agents@."
+          },
+          "substitutions" : {
+            "agents" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agent"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agents"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamkniesz %1$#@agents@."
+          },
+          "substitutions" : {
+            "agents" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agenta"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "projects.closeProjectBody.agentsTerminals" : {
+      "comment" : "Session list › Close Project alert › Message, the first sentence: what the close ends, the project's agents (nobody working) and its terminals. Parameter 1: number of agents (plural, at least 1). The sentence \"The project leaves the list.\" (projects.closeProjectLeaves) follows it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll close %1$#@agents@ and the project's terminals."
+          },
+          "substitutions" : {
+            "agents" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agent"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agents"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamkniesz %1$#@agents@ oraz terminale projektu."
+          },
+          "substitutions" : {
+            "agents" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agenta"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "projects.closeProjectBody.agentsWorking" : {
+      "comment" : "Session list › Close Project alert › Message, the first sentence: what the close ends, the project's agents and how many of them work now (no terminal). Parameters: 1. number of agents (plural, at least 1), 2. how many of them work (plural, at least 1). The sentence \"The project leaves the list.\" (projects.closeProjectLeaves) follows it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll close %1$#@agents@, %2$#@working@."
+          },
+          "substitutions" : {
+            "agents" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agent"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agents"
+                    }
+                  }
+                }
+              }
+            },
+            "working" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg of them working"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg of them working"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamkniesz %1$#@agents@, w tym %2$#@working@."
+          },
+          "substitutions" : {
+            "agents" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agenta"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  }
+                }
+              }
+            },
+            "working" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pracujących"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pracujących"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pracującego"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pracujących"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "projects.closeProjectBody.agentsWorkingTerminals" : {
+      "comment" : "Session list › Close Project alert › Message, the first sentence: what the close ends, the project's agents, how many of them work now, and its terminals. Parameters: 1. number of agents (plural, at least 1), 2. how many of them work (plural, at least 1). The sentence \"The project leaves the list.\" (projects.closeProjectLeaves) follows it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll close %1$#@agents@, %2$#@working@, and the project's terminals."
+          },
+          "substitutions" : {
+            "agents" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agent"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agents"
+                    }
+                  }
+                }
+              }
+            },
+            "working" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg of them working"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg of them working"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamkniesz %1$#@agents@, w tym %2$#@working@, oraz terminale projektu."
+          },
+          "substitutions" : {
+            "agents" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agenta"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg agentów"
+                    }
+                  }
+                }
+              }
+            },
+            "working" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "few" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pracujących"
+                    }
+                  },
+                  "many" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pracujących"
+                    }
+                  },
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pracującego"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pracujących"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "projects.closeProjectBody.terminals" : {
+      "comment" : "Session list › Close Project alert › Message, the first sentence: what the close ends when the project has no agent, its terminals (shells and the pop-up terminal windows alike). Plural by parameter 1 (number of terminals, at least 1). The sentence \"The project leaves the list.\" (projects.closeProjectLeaves) follows it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You'll close %lld terminal."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You'll close %lld terminals."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zamkniesz %lld terminale."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zamkniesz %lld terminali."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zamkniesz %lld terminal."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zamkniesz %lld terminali."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "projects.closeProjectConfirm" : {
+      "comment" : "Session list › Close Project alert › The red destructive button: closes every agent and terminal of the project and takes the project off the list. The alert's title names the project, so the verb stands alone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamknij"
+          }
+        }
+      }
+    },
+    "projects.closeProjectFailed" : {
+      "comment" : "Session list › Message under the tab bar when Close Project failed without a sentence from the server.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't close the project. Try again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się zamknąć projektu. Spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "projects.closeProjectLeaves" : {
+      "comment" : "Session list › Close Project alert › Message, the last sentence: the project leaves the list of open projects. Follows the sentence of what the close ends; stands alone when the app could not read the terminal list and knows no agent of the project.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The project leaves the list."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projekt zniknie z listy."
+          }
+        }
+      }
+    },
+    "projects.closeProjectLeft" : {
+      "comment" : "Session list › Message under the tab bar after Close Project when some agents or terminals outlived the close. Parameter 1: how many agents and terminals are left (at least 1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not everything closed: %lld left. The project stays open."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie wszystko się zamknęło, zostało: %lld. Projekt zostaje otwarty."
+          }
+        }
+      }
+    },
+    "projects.closeProjectTimedOut" : {
+      "comment" : "Session list › Message under the tab bar when the Close Project request outlived its limit; the server may still finish the close, and the list then shows it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server didn't answer in time. The project may still be closing."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serwer nie odpowiedział na czas. Projekt może się jeszcze zamykać."
+          }
+        }
+      }
+    },
+    "projects.closeProjectTitle" : {
+      "comment" : "Session list › Close Project alert › Title, a short question. Parameter 1: the project name as the list shows it, without quotes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Project %@?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamknąć projekt %@?"
+          }
+        }
+      }
+    },
     "projects.confirmQuestion" : {
       "comment" : "Projekty i zakładki › Zamknięcie sesji.",
       "extractionState" : "manual",
@@ -26536,7 +27494,7 @@
       }
     },
     "terminal.menuSpoken" : {
-      "comment" : "List › Project card › Terminals menu. VoiceOver label of the menu that lists the project's terminals. Parameters: 1. project name.",
+      "comment" : "List › Project card › Terminals section. VoiceOver label of the section, unfolded inside the card, that lists the project's terminals. Parameters: 1. project name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -30297,6 +31255,78 @@
         }
       }
     },
+    "tree.header.branchUnknown" : {
+      "comment" : "Second line of a project card header when the project's own folder has no known git branch but its sessions in linked worktrees do, in place of the branch name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "branch unknown"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gałąź nieznana"
+          }
+        }
+      }
+    },
+    "tree.header.noAgents" : {
+      "comment" : "Session list › Project card header › Second line of an open project without agents, in the branch's place; also the header's value for the screen reader. Lowercase, monospaced, the width of the card.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no agents"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "brak agentów"
+          }
+        }
+      }
+    },
+    "tree.header.noRepository" : {
+      "comment" : "Second line of a project card header for a project without a git branch, in place of the branch name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no repository"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "brak repozytorium"
+          }
+        }
+      }
+    },
+    "tree.more" : {
+      "comment" : "Project header in the list: the label and tip of the circle with three dots that opens the menu with Recent Sessions and Project Note. Short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Więcej"
+          }
+        }
+      }
+    },
     "tree.pin" : {
       "comment" : "Project list tree › project header: context menu item and screen reader action that pins the project on top of the list.",
       "extractionState" : "manual",
@@ -30675,24 +31705,6 @@
         }
       }
     },
-    "voiceAgent.call.end.asleep" : {
-      "comment" : "Voice conversation ended by itself and went to sleep: it stood by for an hour without a word from the user, or its connection could not be kept. Status row under the message field, the Inbox card and the session list.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The conversation went to sleep. Start it again when you need it."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rozmowa zasnęła. Uruchom ją ponownie, gdy będzie potrzebna."
-          }
-        }
-      }
-    },
     "voiceAgent.call.end.audioInterrupted" : {
       "comment" : "Voice conversation ended: iOS took the audio.",
       "extractionState" : "manual",
@@ -30765,6 +31777,24 @@
         }
       }
     },
+    "voiceAgent.call.end.hour" : {
+      "comment" : "Voice conversation ended by itself: it reached its length limit of an hour from its start. Status row under the message field, the Inbox card and the session list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The conversation ended after an hour."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozmowa zakończona po godzinie."
+          }
+        }
+      }
+    },
     "voiceAgent.call.end.keyMissing" : {
       "comment" : "Voice conversation did not start. \"rarog voice-agent status\" is a command, keep it verbatim.",
       "extractionState" : "manual",
@@ -30815,24 +31845,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limit konta OpenAI jest wyczerpany. Spróbuj później."
-          }
-        }
-      }
-    },
-    "voiceAgent.call.end.sessionLimit" : {
-      "comment" : "Voice conversation ended by itself: it reached its length limit of 20 minutes from the tap. Status row under the message field, the Inbox card and the session list.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The conversation ended after 20 minutes."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rozmowa zakończona po 20 minutach."
           }
         }
       }
@@ -30941,6 +31953,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agent głosowy jest teraz niedostępny. Spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "voiceAgent.call.endingSoon" : {
+      "comment" : "Spoken aloud by speech synthesis in a voice conversation, without the model, once, about five minutes before the conversation ends by itself; it may come a little later, when nobody speaks. A whole sentence with a period, no number of minutes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The conversation ends in a few minutes."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozmowa skończy się za kilka minut."
           }
         }
       }
@@ -31468,19 +32498,19 @@
       }
     },
     "voiceAgent.sessions.consent.standby" : {
-      "comment" : "Consent page of the voice conversation across sessions, the paragraph after the voice reports, shown only where the server offers them: while the agent is silent and waits for the next event or question, the microphone keeps sending audio to OpenAI. Full sentence.",
+      "comment" : "Consent page of the voice conversation across sessions, the paragraph after the voice reports, shown only where the server offers them: while the agent is silent and waits for the next event or question, the microphone keeps sending audio to OpenAI; then that for an hour after a conversation ends by itself, the Resume button on its Live Activity or a tap on a notification of one of its sessions opens the microphone again. Full sentences; Resume is the button's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When the agent goes quiet and waits, the microphone stays open and its sound keeps going to OpenAI until the conversation ends."
+            "value" : "When the agent goes quiet and waits, the microphone stays open and its sound keeps going to OpenAI until the conversation ends. For an hour after a conversation ends by itself, Resume on its Live Activity or a tap on a notification from one of its sessions opens the microphone again."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gdy agent milknie i czeka, mikrofon zostaje otwarty, a jego dźwięk dalej płynie do OpenAI, aż rozmowa się skończy."
+            "value" : "Gdy agent milknie i czeka, mikrofon zostaje otwarty, a jego dźwięk dalej płynie do OpenAI, aż rozmowa się skończy. Przez godzinę po tym, jak rozmowa sama się skończy, przycisk „Wznów” na jej kaflu albo stuknięcie w powiadomienie jednej z jej sesji znów otwiera mikrofon."
           }
         }
       }
@@ -31575,6 +32605,78 @@
         }
       }
     },
+    "voiceAgent.sessions.news.asks" : {
+      "comment" : "Spoken aloud by speech synthesis in the voice conversation across sessions, without the model: a session the conversation is not about ended its turn with a question to the user. The parameter is the session name. A whole sentence with a period: several of these sentences are joined into one spoken message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session %@ has a question."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesja %@ ma pytanie."
+          }
+        }
+      }
+    },
+    "voiceAgent.sessions.news.failed" : {
+      "comment" : "Spoken aloud by speech synthesis in the voice conversation across sessions, without the model: a session the conversation is not about stopped with an error. The parameter is the session name. A whole sentence with a period: several of these sentences are joined into one spoken message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session %@ has an error."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesja %@ ma błąd."
+          }
+        }
+      }
+    },
+    "voiceAgent.sessions.news.finished" : {
+      "comment" : "Spoken aloud by speech synthesis in the voice conversation across sessions, without the model: a session the conversation is not about finished its turn. The parameter is the session name. A whole sentence with a period: several of these sentences are joined into one spoken message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session %@ is done."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesja %@ skończyła pracę."
+          }
+        }
+      }
+    },
+    "voiceAgent.sessions.promptTarget" : {
+      "comment" : "Spoken aloud by speech synthesis in the voice conversation across sessions, without the model: right after a prompt is shown on the screen for the user's spoken confirmation, it names the session and the project the prompt is for, before the model's own words. The first parameter is the session name, the second the project name, as the prompt card shows them. A whole sentence with a period.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt for session %@ in project %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt do sesji %@ w projekcie %@."
+          }
+        }
+      }
+    },
     "voiceAgent.sessions.title" : {
       "comment" : "Voice conversation across sessions: the switch label on the Voice Agent page in Settings and the VoiceOver label of the waveform button in the session list bar, next to New Session. Title case, short: it stands in one row with a switch.",
       "extractionState" : "manual",
@@ -31589,6 +32691,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rozmowa o wszystkich sesjach"
+          }
+        }
+      }
+    },
+    "voiceAgent.sessions.wake" : {
+      "comment" : "VoiceOver label and pointer tip of the lit circle in the headers while the voice conversation across sessions stands by; a tap ends the standby and the conversation goes on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume voice conversation"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wznów rozmowę głosową"
           }
         }
       }
@@ -31787,6 +32907,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Włączony"
+          }
+        }
+      }
+    },
+    "voiceAgent.timeLeft" : {
+      "comment" : "VoiceOver only: label of the countdown inside the lit circle of the voice conversation across sessions, in a conversation's status row and on the Inbox card's voice strip in the conversation's last five minutes; the countdown figure is read as its value.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time left"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pozostały czas"
           }
         }
       }

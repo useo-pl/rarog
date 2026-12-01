@@ -193,6 +193,10 @@ extension ForwardingProbe {
   func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse {
     try await base.renameTerminal(id: id, name: name)
   }
+
+  func closeProject(key: String) async throws(TransportError) -> ProjectCloseResponse {
+    try await base.closeProject(key: key)
+  }
 }
 
 extension ProbeTransport: ForwardingProbe {}

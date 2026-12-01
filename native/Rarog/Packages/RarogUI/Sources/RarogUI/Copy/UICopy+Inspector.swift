@@ -153,13 +153,60 @@ extension UICopy {
   static var threadNoHistory: String { L("inspector.threadNoHistory") }
 
   /// Spoken thread row: "Thread Report layout, merged, closed 2 hours ago, no history." — without a known close no
-  /// "closed".
-  static func threadSpoken(name: String, state: String, closed: String?, noHistory: Bool) -> String {
+  /// "closed". `live`: an open thread's parts after its state word, already in words (its clock, the frozen part).
+  static func threadSpoken(
+    name: String, state: String, live: [String] = [], closed: String?, noHistory: Bool
+  ) -> String {
+    let parts = [L("inspector.threadSpoken.name", name), state] + live + [
+      closed.map { L("inspector.threadSpoken.closed", $0) }, noHistory ? threadNoHistory : nil,
+    ].compactMap { $0 }
+    return L("inspector.artifactSpoken.sentence", list(parts, .comma))
+  }
+
+  /// The counts beside the THREADS title: "2 open · 5 closed"; a part whose count is 0 is left out.
+  static func threadsCounts(open: Int, closed: Int, language: CopyLanguage = .current) -> String {
     let parts = [
-      L("inspector.threadSpoken.name", name), state, closed.map { L("inspector.threadSpoken.closed", $0) },
-      noHistory ? threadNoHistory : nil,
+      open > 0 ? L("inspector.threadsOpenCount", language: language, open) : nil,
+      closed > 0 ? L("inspector.threadsClosedCount", language: language, closed) : nil,
     ]
-    return L("inspector.artifactSpoken.sentence", list(parts.compactMap { $0 }, .comma))
+    return parts.compactMap { $0 }.joined(separator: L("app.list.dot", language: language))
+  }
+
+  /// Label of the row that folds the closed threads ("Closed"), before its count.
+  static var threadsClosed: String { L("inspector.threadsClosed") }
+
+  /// "last 12h ago" in that row: when the newest closed thread closed.
+  static func threadsClosedLast(_ ago: String) -> String { L("inspector.threadsClosedLast", ago) }
+
+  /// VoiceOver label of that row: "5 closed threads, the last closed 12 hours ago".
+  static func threadsClosedSpoken(count: Int, last: String?) -> String {
+    let parts = [L("inspector.threadsClosedSpoken", count), last.map { L("inspector.threadsClosedSpokenLast", $0) }]
+    return list(parts.compactMap { $0 }, .comma)
+  }
+
+  /// The count button of a closed thread: "2 artifacts · 1 PR"; a part whose count is 0 is left out.
+  static func threadItems(artifacts: Int, pullRequests: Int, language: CopyLanguage = .current) -> String {
+    threadItemParts(artifacts: artifacts, pullRequests: pullRequests, language: language)
+      .joined(separator: L("app.list.dot", language: language))
+  }
+
+  /// That button on the ear, with the words in full: "Items of thread Report layout: 2 artifacts, 1 pull request".
+  static func threadItemsSpoken(
+    name: String, artifacts: Int, pullRequests: Int, language: CopyLanguage = .current
+  ) -> String {
+    let parts = [
+      artifacts > 0 ? L("inspector.threadArtifactCount", language: language, artifacts) : nil,
+      pullRequests > 0 ? L("inspector.threadPullRequestCountSpoken", language: language, pullRequests) : nil,
+    ]
+    return L("inspector.threadItemsSpoken", language: language, name,
+      parts.compactMap { $0 }.joined(separator: L("app.list.comma", language: language)))
+  }
+
+  private static func threadItemParts(artifacts: Int, pullRequests: Int, language: CopyLanguage) -> [String] {
+    [
+      artifacts > 0 ? L("inspector.threadArtifactCount", language: language, artifacts) : nil,
+      pullRequests > 0 ? L("inspector.threadPullRequestCount", language: language, pullRequests) : nil,
+    ].compactMap { $0 }
   }
 
   // MARK: Pull requesty

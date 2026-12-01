@@ -40,30 +40,20 @@ final class TranscriptPlateTests: XCTestCase {
     XCTAssertLessThanOrEqual(try Self.plate(phone.view).maxX, 390 - 16 + 0.5, "w wąskiej kolumnie do prawego marginesu")
   }
 
-  /// Godzina obok dymku, gdy mieści się po prawej (szeroka kolumna, krótki prompt w wąskiej), inaczej pod dymkiem —
-  /// także w dużym piśmie; wiersz rośnie o miejsce na godzinę pod dymkiem.
-  func testClockBesideOrBelowPlate() throws {
-    let large = UITraitCollection(preferredContentSizeCategory: .large)
-    let huge = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
-    let style = { (traits: UITraitCollection) in
-      MarkdownRenderer.Style(textColor: Palette.text, base: MarkdownRenderer.transcriptStyle, traits: traits)
-    }
-    let shortText = MarkdownCache().text("Krótko.", style: style(large))
-    XCTAssertTrue(MessageContentView.clockFitsBeside(text: shortText, clock: "14:05", rowWidth: 968, traits: large, spacing: .standard))
-    XCTAssertTrue(MessageContentView.clockFitsBeside(text: shortText, clock: "14:05", rowWidth: 358, traits: large, spacing: .standard),
-                  "telefon: krótki prompt zostawia miejsce po prawej")
-    let longHuge = MarkdownCache().text(Self.long, style: style(huge))
-    XCTAssertFalse(MessageContentView.clockFitsBeside(text: longHuge, clock: "14:05", rowWidth: 358, traits: huge, spacing: .standard),
-                   "duże pismo, pełny dymek: godzina pod")
+  /// A prompt's time stands under its bubble, from its left edge, for a short prompt in a wide column and a long one
+  /// in a narrow column at the largest text size alike; the row grows by the time's line.
+  func testClockUnderPlate() throws {
+    // A short prompt in a wide column, where the time would fit beside the bubble, still has it on its own line under
+    // the bubble, from its left edge.
+    let wide = try Self.host("Krótko.", width: 1_000, clock: "14:05")
+    defer { wide.window.isHidden = true }
+    let widePlate = try Self.plate(wide.view)
+    let wideClock = try Self.clock(wide.view)
+    XCTAssertGreaterThanOrEqual(wideClock.minY, widePlate.maxY + MessageContentView.clockUnderGap - 0.5, "under the bubble")
+    XCTAssertEqual(wideClock.minX, widePlate.minX, accuracy: 0.5, "from the bubble's left edge")
+    XCTAssertLessThanOrEqual(wideClock.maxY, wide.view.bounds.maxY + 0.5, "the row holds the time")
 
-    let beside = try Self.host("Krótko.", width: 1_000, clock: "14:05")
-    defer { beside.window.isHidden = true }
-    let besidePlate = try Self.plate(beside.view)
-    let besideClock = try Self.clock(beside.view)
-    XCTAssertGreaterThanOrEqual(besideClock.minX, besidePlate.maxX + MessageContentView.clockGap - 0.5, "obok dymku")
-    XCTAssertLessThan(besideClock.minY, besidePlate.maxY, "na wysokości dymku")
-
-    let below = try Self.host(Self.long, width: 390, clock: "14:05", clockBelow: true, category: .accessibilityExtraExtraExtraLarge)
+    let below = try Self.host(Self.long, width: 390, clock: "14:05", category: .accessibilityExtraExtraExtraLarge)
     defer { below.window.isHidden = true }
     let belowPlate = try Self.plate(below.view)
     let belowClock = try Self.clock(below.view)
@@ -72,9 +62,8 @@ final class TranscriptPlateTests: XCTestCase {
     XCTAssertLessThanOrEqual(belowClock.maxY, below.view.bounds.maxY + 0.5, "wiersz mieści godzinę")
   }
 
-  /// Ekran sesji liczy miejsce godziny z szerokości listy: krótki prompt — obok, długi w wąskiej kolumnie przy dużym
-  /// piśmie — pod.
-  func testSessionPlacesPromptClockFromListWidth() throws {
+  /// The session screen gives a prompt's row its time and the heading trait of the prompt's first row.
+  func testSessionPlacesPromptClock() throws {
     let fixture = try SessionLayoutTests.makeSession(safeBottom: 0)
     defer { fixture.window.isHidden = true }
     addTeardownBlock { @MainActor in TranscriptMemory.positions = TranscriptPositionMemory() }
@@ -82,11 +71,7 @@ final class TranscriptPlateTests: XCTestCase {
     let turn = TurnMark(promptHead: true, clock: "14:05")
     let short = controller.textConfiguration(.text(id: "m1.0", role: .user, voice: .user, markdown: "Krótko.", turn: turn))
     XCTAssertEqual(short.clock, "14:05")
-    XCTAssertFalse(short.clockBelow)
-    controller.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
-    controller.view.layoutIfNeeded()
-    let long = controller.textConfiguration(.text(id: "m2.0", role: .user, voice: .user, markdown: Self.long, turn: turn))
-    XCTAssertTrue(long.clockBelow)
+    XCTAssertTrue(short.header)
   }
 
   /// Komórka skonfigurowana przy nowej szerokości listy nie odbiera przeliczenia godzin pozostałym wierszom: znacznik
@@ -324,7 +309,7 @@ final class TranscriptPlateTests: XCTestCase {
 
   /// Dymek promptu w oknie o szerokości `width`; konfiguracja wpięta drugi raz już w oknie (cechy pisma okna).
   private static func host(
-    _ markdown: String, width: CGFloat, clock: String? = nil, clockBelow: Bool = false,
+    _ markdown: String, width: CGFloat, clock: String? = nil,
     category: UIContentSizeCategory = .large, theme: UIUserInterfaceStyle = .dark, dimmed: Bool = false,
     inFlight: Bool = false, plate: Bool = true
   ) throws -> Hosted {
@@ -341,7 +326,6 @@ final class TranscriptPlateTests: XCTestCase {
     var config = MessageContentConfiguration(
       voice: "ty", text: text, plate: plate, dimmed: dimmed, accessibilityIdentifier: "message.m1.0", accessibilityPrefix: "Ty")
     config.clock = clock
-    config.clockBelow = clockBelow
     config.inFlight = inFlight
     let view = config.makeContentView()
     view.frame = CGRect(x: 0, y: 0, width: width, height: 1_000)

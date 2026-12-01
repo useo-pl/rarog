@@ -8,8 +8,10 @@ import WidgetKit
 /// none while a dictation is sent or after its send failed. The app starts, updates and ends it (no pushes); the views
 /// come from `RarogActivity`, and the buttons run `EndVoiceActivityIntent` and `SendDictationActivityIntent` in the
 /// app's process with the activity's id, so the app acts only on the activity the button stood on. The content's
-/// stale flag reaches the presentation, so a send whose outcome never came reads as not confirmed. A tap elsewhere
-/// opens the app.
+/// stale flag reaches the presentation, so a send whose outcome never came reads as not confirmed, and a conversation's
+/// tile left past its end is dimmed without End. A conversation's timer counts down to its end and stays at zero; a
+/// dictation's counts up. The asleep conversation's ended tile has no timer and a Resume `Link` that opens the app
+/// with the resume address. A tap elsewhere opens the app.
 ///
 /// Lock Screen: one row on translucent black, pinned to the dark theme like the sessions board: the kind and the
 /// timer, the phase word, the subject. Dynamic Island: compact, the glyph and the timer; minimal, the glyph;

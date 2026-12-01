@@ -76,6 +76,7 @@ public final class RarogNavigation {
       }
       if case .openingTerminal = detail {} else { openingOwners.removeAll() }
       inboxOrigin = inboxOrigin?.following(from: oldValue, to: detail, adopting: adopting)
+      noteProjectCloseRoute()
     }
   }
 
@@ -113,6 +114,9 @@ public final class RarogNavigation {
   /// Prawy panel sesji na iPadzie (`Model/Inspector.swift`).
   public let inspector: RarogInspector
   public private(set) var tabMemory: ProjectTabMemory
+  /// The last SESSION tab this device stood on per project (a terminal does not overwrite it): its tab stays in the
+  /// bar while a terminal is on screen (``keptSession(_:cwd:)``).
+  public private(set) var sessionTabMemory: ProjectTabMemory
   public private(set) var history: ProjectHistory
   /// Sessions visited on this device, newest last (``lastVisitedSession(_:)``, ``noteSessionVisit(_:)``).
   public private(set) var sessionHistory: SessionHistory
@@ -123,13 +127,25 @@ public final class RarogNavigation {
   public private(set) var closing: Set<String> = []
   /// Sesje zamknięte, które lista jeszcze ma: odpowiedź HTTP bywa przed ramką SSE, która je zdejmuje.
   private var closedPendingList: Set<String> = []
+  /// The alert before Close Project, while it stands (`Navigation+ProjectClose`).
+  public internal(set) var projectCloseAlert: ProjectCloseAlert?
+  /// Projects whose close request is under way: a second Close Project of the same project does nothing meanwhile.
+  public internal(set) var closingProjects: Set<String> = []
+  /// The project whose count before the alert runs: one count at a time, so two requests cannot both reach the one
+  /// alert (`Navigation+ProjectClose`).
+  @ObservationIgnored var projectCloseCount: String?
+  /// The closes under way by project key, with what belongs to each (`Navigation+ProjectClose`).
+  @ObservationIgnored var projectCloseRuns: [String: ProjectCloseRun] = [:]
   public private(set) var launch: Launch?
   /// Katalog notatki stojącej w dymku do czytania (dymek z paska albo z drzewa): ⌘J otwiera formularz TEJ
   /// notatki, nie notatki projektu z ekranu pod spodem. Ustawia i zdejmuje sam dymek.
   public var noteBubble: String?
-  /// The terminals menu standing under the terminals row of a list card (`TreeTerminalsMenu`), with the terminal being
-  /// renamed in it; `nil` = none. Set and cleared by the row, the menu and the menu's popover.
+  /// The card whose terminals stand unfolded under its terminals row as rows of the list (`treeRows`), with the
+  /// terminal being renamed there; `nil` = none. Set and cleared by the row, the terminals' rows and the card's fold.
   public var terminalMenu: TerminalMenuState?
+  /// A card fold between its two steps (`ProjectTreeRows.toggle`): the rows it hides at once and the fold the list
+  /// runs a frame later; `nil` = none.
+  var pendingFold: PendingFold?
   /// Arkusz nad ekranem: okno (terminal Cmd+F/Cmd+G, historia trasy, diff) albo formularz („Nowa sesja”,
   /// „Ostatnie sesje”) — jeden naraz (`Model/AppSheet.swift`). Zmienia się przez ``openSheet(_:)``,
   /// ``closeSheet(id:)`` i wejścia okien w `Navigation+Terminal.swift`.
@@ -178,6 +194,8 @@ public final class RarogNavigation {
       ExpandedCoordinators.self, key: NavigationPreferences.expandedCoordinators, from: prefs) ?? ExpandedCoordinators()
     tabMemory = NavigationPreferences.load(ProjectTabMemory.self, key: NavigationPreferences.projectTabs, from: prefs)
       ?? ProjectTabMemory()
+    sessionTabMemory = NavigationPreferences.load(
+      ProjectTabMemory.self, key: NavigationPreferences.projectSessionTabs, from: prefs) ?? ProjectTabMemory()
     history = NavigationPreferences.load(ProjectHistory.self, key: NavigationPreferences.projectHistory, from: prefs)
       ?? ProjectHistory()
     sessionHistory = NavigationPreferences.load(
@@ -280,6 +298,9 @@ public final class RarogNavigation {
     if tabMemory.note(cwd: cwd, tab: tab) {
       NavigationPreferences.save(tabMemory, key: NavigationPreferences.projectTabs, to: prefs)
     }
+    if case .session = tab, sessionTabMemory.note(cwd: cwd, tab: tab) {
+      NavigationPreferences.save(sessionTabMemory, key: NavigationPreferences.projectSessionTabs, to: prefs)
+    }
     if history.note(cwd) {
       NavigationPreferences.save(history, key: NavigationPreferences.projectHistory, to: prefs)
     }
@@ -344,7 +365,18 @@ public final class RarogNavigation {
     guard let cwd = currentProjectCwd(state) else { return [] }
     var opening = false
     if case .openingTerminal = detail { opening = true }
-    return state.projectTabModels(cwd: cwd, current: currentTab(state), opening: opening)
+    return state.projectTabModels(
+      cwd: cwd, current: currentTab(state), opening: opening, kept: keptSession(state, cwd: cwd))
+  }
+
+  /// The session whose tab stays in the bar of the project `cwd` while no session is current: the last session tab
+  /// this device stood on in the project. Only that one: when it is gone (closed, now an agent inside a terminal) no
+  /// earlier session takes its place, the bar keeps no session tab until the next session is opened.
+  func keptSession(_ state: AppState, cwd: String) -> String? {
+    guard case let .session(id)? = sessionTabMemory.remembered(cwd: cwd),
+      state.projectTabs(cwd).contains(where: { $0.id == id })
+    else { return nil }
+    return id
   }
 
   /// Tap w zakładkę i Cmd+1…9: cel to identyfikator z chwili rysowania (`ShortcutMenu`). Zakładki, której

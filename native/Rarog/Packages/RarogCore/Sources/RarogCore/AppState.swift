@@ -308,6 +308,20 @@ public struct AppState: Sendable, Equatable {
   /// Changed only by `Reducer+DialogLive`; the action is `RarogStore+DialogLive`.
   public internal(set) var dialogLive = DialogLiveState()
 
+  /// The projects the server keeps open (`open-projects`), in the server's order; `nil` = the server does not say (an
+  /// older server, no frame yet, or the capability lost), and a project exists only while it has sessions. A new
+  /// connection's `hello` keeps the list: the next frame replaces it. Changed only by `Reducer+OpenProjects`; the tree
+  /// reads it through ``projectGroups(pinned:)``.
+  public internal(set) var openProjects: [OpenProject]?
+
+  /// The last `sessions-snapshot` carried `notesCwds`, so a directory it did not list has no note. Changed only by
+  /// the reducer.
+  var notesListed = false
+
+  /// The last `sessions-snapshot`'s `notesCwds` until the first `open-projects` frame after it settles the open keys
+  /// (`Reducer+OpenProjects`). Changed only by the reducer.
+  var snapshotNotes: SnapshotNotes?
+
   public init(clientBuild: Int) {
     self.clientBuild = clientBuild
   }

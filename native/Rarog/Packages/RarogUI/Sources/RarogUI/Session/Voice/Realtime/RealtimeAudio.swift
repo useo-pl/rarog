@@ -86,11 +86,15 @@ protocol RealtimeAudio: AnyObject {
   /// state, so it never delays an answer and never counts as agent speech. A cue already sounding is replaced.
   /// Without a running engine nothing.
   func cue(_ cue: RealtimeCue)
+  /// Seconds from the start of `cue` until its last sample reaches the ear; 0 without a running engine or without the
+  /// cue. The conversation's end waits that long after its end cue, so the cue plays out whole before `stop()`.
+  func cueSeconds(_ cue: RealtimeCue) -> TimeInterval
 }
 
 extension RealtimeAudio {
   /// Engines without cues (the scripted engine, test doubles) stay silent.
   func cue(_ cue: RealtimeCue) {}
+  func cueSeconds(_ cue: RealtimeCue) -> TimeInterval { 0 }
 }
 
 /// The short sounds of the conversation. System sounds do not play while the session records, so the conversation's

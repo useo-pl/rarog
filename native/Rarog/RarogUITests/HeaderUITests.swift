@@ -193,6 +193,53 @@ final class HeaderUITests: XCTestCase {
     XCTAssertTrue(element(app, "model.sheet").waitForDisappearance(timeout: 10), "arkusz zamknięty")
   }
 
+  /// The model window's content stands the same distance from every edge it touches. The iPad popover keeps a
+  /// safe-area inset on the edge toward the pill (no arrow is drawn), so a padding that ignores it leaves a wider band
+  /// under Apply than at the sides. On the phone the sheet's title bar is the top edge. Gaps are compared with each
+  /// other, so the phone sheet's scale (drawn smaller than laid out) cancels out.
+  @MainActor
+  func testModelWindowInsetIsEven() async throws {
+    let port = try DemoServer.requirePort()
+    let control = DemoControl(port: port)
+    try await control.reset()
+    let id = try await control.create("idle", label: "Tidy the parser")
+    addTeardownBlock { try? await control.reset() }
+    let phone = UIDevice.current.userInterfaceIdiom == .phone
+    // The phone stands for a phone in the hand: without a reported hardware keyboard the field gives its focus up.
+    let app = DemoServer.launch(port: port, environment: phone ? ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"] : [:])
+    addTeardownBlock { @MainActor in app.terminate() }
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    openReceiving(app, id)
+    let pill = element(app, "composer.model")
+    XCTAssertTrue(pill.waitForAppearance(timeout: 10), "model pill")
+    pill.tap()
+    let sheet = element(app, "model.sheet")
+    XCTAssertTrue(sheet.waitForAppearance(timeout: 10), "model window")
+    XCTAssertFalse(element(app, "model.blocked").exists, "the window offers a change")
+    let apply = element(app, "model.apply")
+    XCTAssertTrue(apply.waitForAppearance(timeout: 10), "Apply")
+    // The popover first lays out at the floor height and then grows to its content.
+    DemoServer.waitUntilStill(apply)
+    let label = sheet.staticTexts["Model"].firstMatch
+    XCTAssertTrue(label.exists, "the Model row's name")
+    let window = sheet.frame
+    let leading = label.frame.minX - window.minX
+    if phone {
+      let bar = app.navigationBars.allElementsBoundByIndex.map(\.frame)
+        .filter { $0.maxY <= label.frame.minY + 0.5 }
+        .max { $0.maxY < $1.maxY }
+      let barBottom = try XCTUnwrap(bar, "the sheet's title bar above the content").maxY
+      let top = label.frame.minY - barBottom
+      XCTAssertEqual(top, leading, accuracy: 1, "title bar to the first row \(top) against the side \(leading)")
+    } else {
+      let top = label.frame.minY - window.minY
+      let bottom = window.maxY - apply.frame.maxY
+      XCTAssertEqual(top, leading, accuracy: 1, "top \(top) against the side \(leading) in \(window)")
+      XCTAssertEqual(bottom, leading, accuracy: 1, "under Apply \(bottom) against the side \(leading) in \(window)")
+    }
+  }
+
   // MARK: - Pomocnicze
 
   /// Własna sesja testu z listy; zwinięty projekt „rarog" rozwija stuknięcie w nagłówek (`DemoServer.openRow`).

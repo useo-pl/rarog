@@ -119,8 +119,15 @@ extension RarogStore {
   /// (``openPushTarget(_:)``); without a target, just the app.
   /// `weekly-limit` opens the session list through the Live Activity background link (``openLink(_:)``,
   /// `.list`): it waits for login and a fresh list.
+  ///
+  /// With the notification's delivery time the tap is also an event of its own (``PushState/lastTap``): kind, target
+  /// and time, before and independent of the navigation. Without the time there is no event, because the age of the
+  /// notification cannot be judged.
   public func pushTapped(_ note: PushNote) {
     tracePush(note, tapped: true)
+    if let deliveredAt = note.deliveredAt {
+      dispatch(.push(.tapped(kind: note.kind, target: note.target, deliveredAt: deliveredAt)))
+    }
     if let screen = note.opensSettings {
       openSettingsScreen(screen)
     } else if note.opensList {

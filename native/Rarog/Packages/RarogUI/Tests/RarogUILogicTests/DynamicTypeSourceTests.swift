@@ -10,6 +10,11 @@ struct DynamicTypeSourceTests {
     // The pin glyph of a pinned project header: an SF Symbol, small on purpose, hidden from the screen reader.
     "Views/List/ProjectTreeHeaderRow.swift: .appFont(.caption2)",
     "Views/Projects/ProjectTabButton.swift: .appFont(.caption2.weight(.bold))",
+    // The terminal glyph and the chevron of a card's terminals row and its unfolded terminal rows, and the terminal
+    // glyph of a row in the tab bar's terminals menu: SF Symbols before text that stands in `caption` or larger.
+    "Views/List/TreeTerminalsRow.swift: .appFont(.caption2)",
+    "Views/List/TreeTerminalsRow.swift: .appFont(.caption2.weight(.semibold))",
+    "Views/Projects/ProjectTabBar.swift: .appFont(.caption2)",
     // Glif terminala przed etykietą zakładki terminala — etykieta stoi w `caption`.
     "Views/Projects/ProjectTabButton.swift: tab.showsLabel ? .caption2.weight(tab.current ? .semibold : .regular) : .caption",
   ]

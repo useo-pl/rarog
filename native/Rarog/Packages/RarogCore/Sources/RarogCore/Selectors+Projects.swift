@@ -92,6 +92,12 @@ public enum ProjectPath {
     return path
   }
 
+  /// `path` is `dir` or lies under it (both normalized). A name that only starts the same (`/atlas-2` beside `/atlas`)
+  /// is another directory.
+  public static func isWithin(_ path: String, _ dir: String) -> Bool {
+    path == dir || path.hasPrefix(dir == "/" ? dir : dir + "/")
+  }
+
   public static func name(_ cwd: String) -> String {
     let path = normalized(cwd)
     return path.split(separator: "/").last.map(String.init) ?? path
@@ -99,17 +105,24 @@ public enum ProjectPath {
 }
 
 extension AppState {
-  /// Sekcja PROJEKTY: katalogi sesji z listy, tylko z co najmniej jedną sesją.
-  /// Ostatnie projekty z historii CLI (`catalog.recent`) stoją wyłącznie w oknie nowej sesji, więc projekt znika
-  /// z listy w tej samej aktualizacji stanu, w której znika jego ostatnia sesja.
+  /// Sekcja PROJEKTY: the project keys of the listed sessions together with the projects the server keeps open
+  /// (``openProjects``). An open project without sessions is a group with an empty session list named after its
+  /// directory; a project being closed (`closing`) has no group, also while its sessions are still listed, so the
+  /// card goes before its sessions do. A server that does not say (`openProjects == nil`) keeps the rule without the
+  /// list: a project has a group only with a session and leaves in the same state update as its last session.
+  /// Ostatnie projekty z historii CLI (`catalog.recent`) stoją wyłącznie w oknie nowej sesji.
   ///
   /// Order: projects in `pinned` first, then the rest; in both parts the project name alphabetically in the app
   /// language, numbers compared naturally ("rarog2" before "rarog10"), and the path breaks a tie. Activity and agent
   /// state never move a project, so the list does not reorder itself while the human looks at it. A pinned project
-  /// without sessions has no group, like any other.
+  /// that is neither open nor has sessions has no group, like any other.
   public func projectGroups(pinned: PinnedProjects = PinnedProjects()) -> [ProjectGroup] {
     var byKey: [String: [SessionSummary]] = [:]
-    for session in sessions.values {
+    for project in openProjects ?? [] where project.closing != true {
+      byKey[ProjectPath.normalized(project.key)] = []
+    }
+    let closing = closingProjectKeys
+    for session in sessions.values where !closing.contains(session.projectKey) {
       byKey[session.projectKey, default: []].append(session)
     }
     let groups: [ProjectGroup] = byKey.map { cwd, members in

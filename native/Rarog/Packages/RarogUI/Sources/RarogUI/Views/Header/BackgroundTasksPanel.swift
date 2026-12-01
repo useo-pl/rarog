@@ -60,9 +60,9 @@ struct BackgroundTasksPanel: View {
           }
           .scrollTargetLayout()
         }
-        .padding(.horizontal, PopoverLayout.contentInset)
-        .padding(.top, 16)
-        .padding(.bottom, 16)
+        .popoverContentPadding(
+          EdgeInsets(top: 16, leading: PopoverLayout.contentInset, bottom: 16, trailing: PopoverLayout.contentInset),
+          sheet: ceiling == nil, footer: openInPanel != nil)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
       }
       .scrollPosition(id: $anchor, anchor: .top)
@@ -79,6 +79,7 @@ struct BackgroundTasksPanel: View {
         }
       }
     }
+    .popoverSafeAreaReader()
     // Dymek rośnie do treści z sufitem; arkusz telefonu bierze wysokość z detentu (`PopoverLayout`).
     .popoverLayout(
       contentHeight: contentHeight, footerHeight: openInPanel == nil ? 0 : footerHeight, ceiling: ceiling,

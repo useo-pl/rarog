@@ -17,7 +17,7 @@ import {
   answersBodySchema, apnsRegisterBodySchema, apnsStatusBodySchema, apnsUnregisterBodySchema, companionAskBodySchema,
   companionSpeechTokenBodySchema, companionTokenBodySchema,
   liveActivityEndBodySchema, liveActivityRegisterBodySchema, messageBodySchema, pairBodySchema, restartBodySchema,
-  inboxActionBodySchema, seenBodySchema, termOpenBodySchema,
+  inboxActionBodySchema, projectCloseBodySchema, seenBodySchema, termOpenBodySchema,
 } from '../src/rest.ts';
 import {
   createSessionBodySchema, dialogKeyBodySchema, makeDirBodySchema, notesPutBodySchema, sessionModelBodySchema,
@@ -61,6 +61,8 @@ const SCHEMAS: Record<string, ZodType> = {
   inboxActionBody: inboxActionBodySchema,
   // A key from the live dialog card: the occurrence and the view revision the device shows, and the key.
   dialogKeyBody: dialogKeyBodySchema,
+  // Closing an open project: its key as the `open-projects` frame carries it.
+  projectCloseBody: projectCloseBodySchema,
 };
 
 const entrySchema = z.strictObject({

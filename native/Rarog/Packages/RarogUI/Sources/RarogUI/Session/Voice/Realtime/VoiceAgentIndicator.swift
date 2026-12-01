@@ -144,9 +144,11 @@ enum VoiceStatusOwner: Sendable, Equatable {
   case voiceAgent(VoiceAgentIndicator)
   case none
 
-  /// A running conversation owns the row; an end sentence of the conversation gives way to dictation's own text.
-  static func pick(dictationText: String, agent: VoiceAgentIndicator?) -> VoiceStatusOwner {
+  /// A running conversation owns the row; an end sentence of the conversation gives way to dictation's own text, and
+  /// to a recording that shows in the field card's band (`recordingInBand`), which leaves the row empty.
+  static func pick(dictationText: String, agent: VoiceAgentIndicator?, recordingInBand: Bool = false) -> VoiceStatusOwner {
     if let agent, agent.isActive { return .voiceAgent(agent) }
+    if recordingInBand { return .none }
     if !dictationText.isEmpty { return .dictation }
     if let agent { return .voiceAgent(agent) }
     return .none

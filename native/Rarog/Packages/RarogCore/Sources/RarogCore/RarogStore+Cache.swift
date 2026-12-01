@@ -37,10 +37,11 @@ extension RarogStore {
   func persistListCache() {
     guard let cache = listCacheDisk.cache, state.auth == .loggedIn, state.sessionsLoaded, !state.listStale else { return }
     let sessions = state.sortedSessions
-    guard !sessions.isEmpty || state.global == .online else { return }
+    let projects = state.openProjects
+    guard !sessions.isEmpty || !(projects ?? []).isEmpty || state.global == .online else { return }
     // Po utracie sieci zegar zapisu nie może odmłodzić stanu, którego serwer nie potwierdził.
     guard let savedAt = state.listCache.confirmedAt else { return }
-    chainListCache { await cache.save(sessions, at: savedAt) }
+    chainListCache { await cache.save(sessions, openProjects: projects, at: savedAt) }
   }
 
   /// 401 i wylogowanie: plik znika — także zlecony wcześniej zapis nie wróci po nim.

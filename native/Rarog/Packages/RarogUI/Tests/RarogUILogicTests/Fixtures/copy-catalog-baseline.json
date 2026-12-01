@@ -467,7 +467,6 @@
   "newSession.recentSessionsEmpty": ["Brak zamkniętych sesji do wznowienia.",""],
   "newSession.recentSessionsFailed": ["Nie udało się sprawdzić ostatnich sesji.",""],
   "newSession.recentSessionsHint": ["Otwarte sesje stoją na liście agentów — tutaj są tylko te do wznowienia.",""],
-  "newSession.recentSessionsLabel": ["Ostatnie sesje do wznowienia: ⟪0⟫","s"],
   "newSession.recentSessionsTitle": ["Ostatnie sesje",""],
   "newSession.resumeEmpty": ["Brak zapisanych sesji CLI w tym katalogu.",""],
   "newSession.resumeFork": ["Rozwidl",""],

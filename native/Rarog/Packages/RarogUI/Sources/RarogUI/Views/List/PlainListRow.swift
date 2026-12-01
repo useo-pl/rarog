@@ -49,6 +49,11 @@ struct PlainListRow: ViewModifier {
   var card: TreeCardSlice?
   /// The cell insets of the row (`listRowInsets`), undone by the card's layers so they cover the whole cell.
   var cellInsets = EdgeInsets()
+  /// The pointer lights the row (a row that cannot act now has no pointer plate).
+  var pointerPlate = true
+  /// The selection takes the control's on fill of this ground with the lit rim instead of the card's row plate (a
+  /// card's unfolded terminals row); the geometry stays the card row's.
+  var controlSelection: ControlGround?
   @State private var focused = false
   @State private var hovered = false
   @State private var pressed = false
@@ -65,24 +70,11 @@ struct PlainListRow: ViewModifier {
   }
 
   /// The card slice and the row's plate behind the row's content, over the whole cell; the cell background stays
-  /// clear. The plate stands 5 pt inside the card (`TreeCardMetrics.rowInset`), concentric with its corner.
+  /// clear. The plate stands 5 pt inside the card (`TreeCardMetrics.rowInset`) on every edge the slice rounds,
+  /// concentric with its corner (`TreeCardMetrics.plateInsets`), and under `topInset`.
   private func inCard(_ content: Content, card: TreeCardSlice) -> some View {
     content
-      .background {
-        ZStack(alignment: .topLeading) {
-          card
-          cardPlate(card)
-            .padding(.top, ListRowBackground.verticalInset + topInset)
-            .padding(.bottom, ListRowBackground.verticalInset)
-            .padding(.leading, max(leadingInset, TreeCardMetrics.plateLeading))
-            .padding(.trailing, TreeCardMetrics.plateTrailing)
-        }
-        .padding(EdgeInsets(
-          top: -cellInsets.top, leading: -cellInsets.leading, bottom: -cellInsets.bottom,
-          trailing: -cellInsets.trailing))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-      }
+      .background { cardLayers(card) }
       .background(
         ListCellFocusBridge(
           onFocusChange: { focused = $0 }, onHoverChange: { hovered = $0 },
@@ -92,16 +84,37 @@ struct PlainListRow: ViewModifier {
       .listRowBackground(Color.clear)
   }
 
+  /// The card slice and the plate over the whole cell.
+  private func cardLayers(_ card: TreeCardSlice) -> some View {
+    let insets = TreeCardMetrics.plateInsets(card)
+    return ZStack(alignment: .topLeading) {
+      card
+      cardPlate(card)
+        // A header's `topInset` is the gap its slice starts under; another row's is its own part above the plate.
+        .padding(.top, max(insets.top, topInset + ListRowBackground.verticalInset))
+        .padding(.bottom, insets.bottom)
+        .padding(.leading, max(leadingInset, insets.leading))
+        .padding(.trailing, insets.trailing)
+    }
+    .padding(EdgeInsets(
+      top: -cellInsets.top, leading: -cellInsets.leading, bottom: -cellInsets.bottom,
+      trailing: -cellInsets.trailing))
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
   /// The selection (and a finger in the stack) gives the plate with its flat rim; the pointer a quieter plate without
   /// a rim (a header's quieter still); the keyboard focus a ring in the text ink.
   private func cardPlate(_ card: TreeCardSlice) -> some View {
     let shape = RoundedRectangle(cornerRadius: Radius.cardRow, style: .continuous)
     let selected = highlighted || (pressFeedback && pressed)
     return Group {
-      if selected {
+      if selected, let controlSelection {
+        shape.fill(Color(uiColor: controlSelection.selected)).overlay(shape.selectionRimStroke())
+      } else if selected {
         TreeCardRowPlate(
           fill: Color(uiColor: TreeCardMetrics.plate(active: card.active, besideDetail: card.besideDetail)), rim: true)
-      } else if hovered {
+      } else if hovered, pointerPlate {
         TreeCardRowPlate(
           fill: Color(uiColor: TreeCardMetrics.hover(
             active: card.active, besideDetail: card.besideDetail, header: card.role.roundsTop)),

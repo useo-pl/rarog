@@ -158,21 +158,7 @@ final class SmokedGlassScreenshotUITests: XCTestCase {
   @MainActor
   func testModelWindowDark() async throws {
     try requirePad()
-    let port = try DemoServer.requirePort()
-    let control = DemoControl(port: port)
-    try await control.reset()
-    let idle = try await control.create("idle", label: "Tidy the parser")
-    addTeardownBlock { try? await control.reset() }
-    let app = launch(port: port, theme: "dark")
-    openCreated(app, idle)
-    XCTAssertTrue(app.textViews["composer.field"].waitForAppearance(timeout: 15), "idle session")
-    hideKeyboard(app)
-    let pill = element(app, "composer.model")
-    XCTAssertTrue(pill.waitForAppearance(timeout: 10), "model pill in the field")
-    pill.tap()
-    XCTAssertTrue(element(app, "model.sheet").waitForAppearance(timeout: 10), "model window")
-    XCTAssertFalse(element(app, "model.blocked").exists, "the model window offers a change")
-    settle(1.5)
+    let app = try await openModelWindow("dark")
     try shot(app, "model-window-dark")
   }
 
@@ -272,7 +258,36 @@ final class SmokedGlassScreenshotUITests: XCTestCase {
     try shot(app, "phone-new-session-dark")
   }
 
+  /// The model window as the phone's sheet with its title bar.
+  @MainActor
+  func testPhoneModelWindowDark() async throws {
+    guard !pad else { throw XCTSkip("phone screen: runs on the phone simulator only") }
+    let app = try await openModelWindow("dark")
+    try shot(app, "phone-model-window-dark")
+  }
+
   // MARK: - Screens shared by the themes
+
+  /// The model window over an idle session the demo control creates, opened from the model pill in the field.
+  @MainActor
+  private func openModelWindow(_ theme: String) async throws -> XCUIApplication {
+    let port = try DemoServer.requirePort()
+    let control = DemoControl(port: port)
+    try await control.reset()
+    let idle = try await control.create("idle", label: "Tidy the parser")
+    addTeardownBlock { try? await control.reset() }
+    let app = launch(port: port, theme: theme)
+    openCreated(app, idle)
+    XCTAssertTrue(app.textViews["composer.field"].waitForAppearance(timeout: 15), "idle session")
+    hideKeyboard(app)
+    let pill = element(app, "composer.model")
+    XCTAssertTrue(pill.waitForAppearance(timeout: 10), "model pill in the field")
+    pill.tap()
+    XCTAssertTrue(element(app, "model.sheet").waitForAppearance(timeout: 10), "model window")
+    XCTAssertFalse(element(app, "model.blocked").exists, "the model window offers a change")
+    settle(1.5)
+    return app
+  }
 
   @MainActor
   private func start(_ theme: String) throws {

@@ -365,14 +365,20 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     and `version-changed` the "Server" page, at once (`opensSettings`), `weekly-limit` opens the session list through
     `openLink(.list)` (`opensList`), which waits like a session target. The foreground badge (`syncPushBadge`) is
     `badgeCount` from the same list.
+    A tap on a notification is also an event of its own: when the note carries the notification's delivery time
+    (`PushNote.deliveredAt`), `pushTapped` records `PushState.lastTap` (`PushTap`: kind, target, delivery time and a
+    `serial` that tells repeated taps apart), independent of the navigation. Navigation does not read it and nothing
+    clears it; it survives logout like the tap target. An app address (`openLink`, `openPushTarget`), a push received
+    in the foreground and a note without a delivery time record nothing.
   - **Routing:** `PushRouting` and `ProvisioningProfile` (`PushRouting.swift`) are pure functions for `userInfo`,
     `rarog://session/<id>`, `rarog://terminal/<termId>?session=<id>` and `aps-environment`.
-    `PushRouting.inspect(userInfo:keys:)` reads in order the `rarogOpen` added by the notification service extension,
-    the `rarog` v3 block decrypted with the app's key (`PushKeyReader`, without checking `exp`), and the plain `rarog`
-    v1. The result is `note`, `unreadableV3` (with a `PushRefusal` reason) or `foreign`. `pushReceived` and
-    `pushTapped` write one `client.log` line with the `push:` prefix about the source, without content and session id;
-    an unreadable v3 gives only the line with the reason, so "it arrived, the app could not open it" does not look like
-    "it did not arrive".
+    `PushRouting.inspect(userInfo:keys:deliveredAt:)` reads in order the `rarogOpen` added by the notification
+    service extension, the `rarog` v3 block decrypted with the app's key (`PushKeyReader`, without checking `exp`),
+    and the plain `rarog` v1. The optional `deliveredAt` (the system's `UNNotification.date`; no payload block
+    carries a time) is copied into the note for every source. The result is `note`, `unreadableV3` (with a
+    `PushRefusal` reason) or `foreign`. `pushReceived` and `pushTapped` write one `client.log` line with the `push:`
+    prefix about the source, without content and session id; an unreadable v3 gives only the line with the reason, so
+    "it arrived, the app could not open it" does not look like "it did not arrive".
   - **Keys and kinds:** a start with a key restores the shared push key from the private copy
     (`restoreSharedPushKey`). Banners come for permission, question, "waiting in the terminal", error and usage limit;
     `done` is a badge only, because the Live Activity and the in-app toast carry the result.
@@ -489,6 +495,38 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `persistence`, `dispatch`, `currentLogin`, `isCurrentLogin(_:)` and `handleUnauthorized(since:)` as `internal`), one case
   `CoreEvent.<area>(<Area>Event)` with branches in `Reducer+<Area>`, a state field at the end of `AppState`, transport
   methods at the end of `RarogTransporting` (and `FakeTransport`), REST types in `RarogContract/RestResponses+<Area>`.
+- **Open projects (`Reducer+OpenProjects`, `Selectors+OpenProjects`):** `AppState.openProjects` holds the
+  `open-projects` frame, the full list each time; `nil` means the server does not say (no `open-projects` capability,
+  no frame yet), and then a project exists only while it has sessions. A new connection's `hello` keeps the list, the
+  next frame replaces it; a version probe without the capability (`Capabilities.openProjects`), logout and a server
+  switch clear it. `projectGroups(pinned:)` joins the keys of the listed sessions with the open keys, so an open
+  project without sessions is a group with no sessions named after its directory, expanded and hidden by any filter
+  but All; a key with `closing` has no group, also while its sessions are still listed. The note bits cover the open
+  keys: the snapshot settles the keys known then (a note deleted while the stream was down), and the first frame after
+  it settles every listed key with the same `notesCwds`, also a key holding an old bit (a project back on the list
+  during a disconnect), unless a `notes` event or the app's own read answered that directory since; each next frame
+  gives a key without a bit the snapshot's answer. `projectCloseImpact(_:)` counts for the close alert every agent
+  of the project (Codex and worktree threads too), the working ones, and the terminals of `projectDirectories(_:)`, shells and the
+  Cmd+F and Cmd+G windows alike. A terminal belongs to a project when its directory is the key or lies under it (a
+  `/` boundary, so `/atlas-2` is not under `/atlas`; a worktree inside the project counts with no session), unless
+  it lies in a deeper project the app knows, and when it stands in the own directory of a listed session of the
+  project. A worktree outside the key directory with no listed session is unknown to the app: not counted, not
+  stopped.
+  `RarogStore.projectCloseImpact(_:)` reads `GET /api/term` once before counting, because the list is polled only on
+  a project screen. `RarogStore.closeProject(_:)` (`RarogStore+Projects`, only with the capability) sends
+  `POST /api/projects/close` with a 60 s limit and changes no state of its own: the frame takes the project off the
+  tree. After an answer the terminal list reads sent before it lose their worth and a fresh list goes. A project
+  that leaves the visible list (marked `closing` or gone from the frame) stops the store's terminal sessions in its
+  directories on every device, so no retry re-creates a shell the server is closing; a refused close stops nothing.
+  The store remembers the sessions a `closing` stopped: when the project comes back without the mark (a partial
+  close), the next accepted terminal list starts again those whose terminal it still has and that nothing stopped or
+  started since; a closed terminal and a session without an id stay stopped, and a project gone from the list
+  forgets them.
+  With the capability, from the background or a new global connection until that connection's `open-projects`
+  frame, a terminal session holds the `POST` that would re-create its shell (a retry, or the refused socket to a
+  known id; the socket itself goes at once); after the frame a session in a project gone or `closing` stops without
+  it, the rest send it. The `POST` of a start or a restart and a new shell (`slot: next`) never wait. A terminal in a
+  worktree outside the key directory with no listed session is unknown, so it sends its `POST`.
 - **Device memory (`ProjectMemory`):** the project tab (32 entries, LRU), the directory history under Cmd+L (16), the
   list collapse, the projects folded in the tree (`CollapsedProjects`), the projects pinned in the tree
   (`PinnedProjects`, key `rarog.pinnedProjects`: a cap of 64 that drops the earliest pinned directory not in the tree
@@ -502,7 +540,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `Copy/CoreCopy.swift`; after a transient refusal (`PolicyRefusal.transient`) the terminal tries again.
 - **List cache (`SnapshotCache`, `SnapshotCacheFile`, `RarogStore+Cache`):** one file with the last fresh list (24 h,
   2 MB), without the content of decisions, the screen, the live dialog card, activity and background task commands
-  (`SnapshotCacheFile.scrub`). It is written at every fresh `sessions-snapshot` and on going to the background, read in
+  (`SnapshotCacheFile.scrub`), with the open projects of the same moment (keys and the `closing` mark; a list of open
+  projects without sessions restores too). It is written at every fresh `sessions-snapshot`, at every changed
+  `open-projects` frame and on going to the background, read in
   `start()` and at every pairing before `.loggedIn` (so the first frame with a key is the list), and never written
   back. It lives in `<space>/list/`; a 401 deletes it (`clearCaches`).
   - **Stale list:** `listCache.staleSince` goes away only at a fresh `sessions-snapshot` and at logout; until then

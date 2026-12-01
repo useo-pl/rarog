@@ -15,9 +15,9 @@ struct GoldenFramesTests {
     #expect(try frames.frameFiles() == frames.names)
   }
 
-  @Test("każdy z 21 typów ramki ma `<type>.max.json` oczekiwany jako ok i dekoduje się do swojego przypadku")
+  @Test("każdy z 22 typów ramki ma `<type>.max.json` oczekiwany jako ok i dekoduje się do swojego przypadku")
   func everyWireTypeHasMaxFrame() throws {
-    #expect(ServerEvent.WireType.allCases.count == 21)
+    #expect(ServerEvent.WireType.allCases.count == 22)
     for type in ServerEvent.WireType.allCases {
       let name = "\(type.rawValue).max.json"
       #expect(frames.entries[name]?.expect == .ok, "brak \(name)")

@@ -96,6 +96,7 @@ struct TerminalEdgeReaderTests {
     #expect(edges.trailing == [truecolor, palette[196], palette[1], navy])
     #expect(palette[1] == TerminalEdgeColor(red8: 194, green8: 54, blue8: 33), "ANSI 0–15: Terminal.app")
     #expect(edges.bottom == [palette[240]] + Array(repeating: navy, count: 9), "ekran alternatywny: dół zawsze")
+    #expect(edges.top == Array(repeating: truecolor, count: 10), "alternate screen: the top row always extends up")
     #expect(!edges.selecting)
   }
 
@@ -147,6 +148,9 @@ struct TerminalEdgeReaderTests {
     terminal.feed(text: "\(esc)4;1H\(esc)44m\(esc)K\(esc)4;9H\(esc)42m  \(esc)0m")
     let filled = edges(terminal).bottom
     #expect(filled == Array(repeating: palette[4], count: 8) + [palette[2], palette[2]], "pasek statusu na dole")
+    #expect(edges(terminal).top == nil, "main screen: a top row with default cells does not extend up")
+    terminal.feed(text: "\(esc)1;1H\(esc)42m\(esc)K\(esc)0m")
+    #expect(edges(terminal).top == Array(repeating: palette[2], count: 10), "main screen: a filled top row extends up")
 
     terminal.feed(text: "\(esc)4;5H\(esc)44m\u{E0B0}\(esc)0m")
     #expect(

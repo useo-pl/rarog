@@ -79,8 +79,11 @@ struct ListEdgeStateTests {
     #expect(Edge.rest(.footer, phone: true) == PaletteTokens.boxFooterPhone)
   }
 
-  @Test("rows beneath: glass over the blur with the firm hairline and the soft shadow of the form footer's edge")
+  @Test("rows beneath: glass over the blur, the list's own hairline and the soft shadow of the form footer's edge")
   func contentIsGlass() {
+    // The list's hairline over the rows is quieter than the form footer's in the dark theme: a brighter line read as
+    // a stripe cut across the list.
+    #expect(Edge.lineAlpha.dark < PaletteTokens.FooterEdge.lineAlpha.dark)
     for place in Self.places {
       for phone in [false, true] {
         for dark in [true, false] {
@@ -88,7 +91,7 @@ struct ListEdgeStateTests {
             place, phone: phone, content: true, dark: dark, reduceTransparency: false, increaseContrast: false)
           let edge = PaletteTokens.FooterEdge.look(edge: true, increaseContrast: false)
           #expect(look.material && look.alpha < 1, "\(place) dark \(dark): translucent")
-          #expect(look.line == (dark ? edge.dark.line : edge.light.line), "\(place): the firm hairline")
+          #expect(look.line == (dark ? Edge.lineAlpha.dark : Edge.lineAlpha.light), "\(place): the list's hairline")
           #expect(look.shadow == (dark ? edge.dark.shadow : edge.light.shadow), "\(place): the soft shadow")
         }
       }

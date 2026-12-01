@@ -65,9 +65,22 @@ struct SettingsRowButtonStyle: ButtonStyle {
       .padding(.horizontal, 14)
       .padding(.vertical, 8)
       .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
-      .background(configuration.isPressed ? Color(uiColor: Palette.hoverFill) : .clear)
+      .background(configuration.isPressed ? Color(uiColor: Palette.hoverFill) : .clear, in: SettingsRowPlate())
       .contentShape(Rectangle())
-      .rarogHover(.fill)
+      .rarogHover(.fill, in: SettingsRowPlate())
+  }
+}
+
+/// The plate of a group's row under the finger and the pointer: its edge 5 pt inside the group's edge, so its corner
+/// (`Radius.cardRow`) is concentric with the group's, like a row's plate in a project card. A full-width rectangle
+/// stuck out of the group's rounded corners on the first and the last row.
+struct SettingsRowPlate: Shape {
+  /// From the row's frame: the group (`ControlGroup`) already keeps 2 pt above its first row and below its last.
+  static let inset = CGSize(width: Radius.card - Radius.cardRow, height: Radius.card - Radius.cardRow - 2)
+
+  func path(in rect: CGRect) -> Path {
+    RoundedRectangle(cornerRadius: Radius.cardRow, style: .continuous)
+      .path(in: rect.insetBy(dx: Self.inset.width, dy: Self.inset.height))
   }
 }
 

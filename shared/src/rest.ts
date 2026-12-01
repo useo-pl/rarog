@@ -31,6 +31,7 @@ import {
   MAX_FILES_PER_MESSAGE,
   MAX_IMAGES_PER_MESSAGE,
   MAX_MESSAGE_TEXT_CHARS,
+  PROJECT_KEY_MAX_CHARS,
   PUSH_LABEL_MAX_CHARS,
   TERM_ID_RE,
   diffFileListSchema,
@@ -1028,6 +1029,43 @@ export const closedThreadsResponseSchema = z.object({
   pullRequestsPending: z.literal(true).optional(),
 });
 export type ClosedThreadsResponse = z.infer<typeof closedThreadsResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Open projects: closing a project (`docs/implementation-spec.md`, "Open projects")
+// ---------------------------------------------------------------------------
+
+/** Body of `POST /api/projects/close`: the key of an open project, as the `open-projects` frame carries it. */
+export const projectCloseBodySchema = z.strictObject({
+  key: z.string().min(1).max(PROJECT_KEY_MAX_CHARS),
+});
+export type ProjectCloseBody = z.infer<typeof projectCloseBodySchema>;
+
+/** Why an item of the project outlived its close: `failed` = the server tried and it is still there. */
+export const PROJECT_CLOSE_LEFT_REASONS = ['failed'] as const;
+
+/**
+ * 200 of `POST /api/projects/close`. `closed`: the sessions and the terminals of the project the close ended (a session
+ * that ran in a closed terminal counts once, as a session). `left`: the session or terminal ids still alive after the
+ * close; empty = the project left the list of open projects, otherwise it stays open.
+ */
+export const projectCloseResponseSchema = z.object({
+  closed: z.object({ sessions: z.number().int().min(0), terminals: z.number().int().min(0) }),
+  left: z.array(z.object({ id: z.string().min(1), reason: z.enum(PROJECT_CLOSE_LEFT_REASONS) })),
+});
+export type ProjectCloseResponse = z.infer<typeof projectCloseResponseSchema>;
+
+/** 400 of `POST /api/projects/close`: the write channel to herdr is off (`RAROG_HERDR_SEND=0`); nothing was closed. */
+export const PROJECT_CLOSE_SEND_OFF_ERROR = 'herdr-send-off';
+/** 400 of `POST /api/projects/close`: creating and closing panes from Rarog is off (`RAROG_HERDR_LAUNCH=0`). */
+export const PROJECT_CLOSE_LAUNCH_OFF_ERROR = 'herdr-launch-off';
+/** 409 of `POST /api/projects/close`: the herdr socket does not answer; nothing was closed. */
+export const PROJECT_CLOSE_HERDR_UNAVAILABLE_ERROR = 'herdr-unavailable';
+/** 409 of `POST /api/projects/close`: a close of this project already runs. */
+export const PROJECT_CLOSING_ERROR = 'project-closing';
+/** 409 of `POST /api/projects/close`: a session of the project is restarting; nothing was closed. */
+export const PROJECT_RESTARTING_ERROR = 'project-restarting';
+/** 409 of `POST /api/projects/close`: the terminals were not adopted within the route's wait; nothing was closed. */
+export const PROJECT_CLOSE_TERMS_NOT_READY_ERROR = 'terms-not-ready';
 
 // ---------------------------------------------------------------------------
 // Inbox: the cards with their text (`docs/implementation-spec.md`, "Inbox")

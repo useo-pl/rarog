@@ -210,11 +210,69 @@ final class ComposerLayoutTests: XCTestCase {
     }
   }
 
+  /// A wide iPad field whose model label arrives after the first layout (the session's model, the server's model
+  /// labels): the pills' host, sized from its content like the session screen's (`installComposerPills`), grows with
+  /// the label, so the model pill keeps its text and is not squeezed to a sliver beside the mode pill.
+  func testModelPillKeepsItsTextWhenTheLabelArrivesLate() throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1_024, height: 768))
+    window.traitOverrides.userInterfaceIdiom = .pad
+    window.traitOverrides.horizontalSizeClass = .regular
+    let composer = ComposerView(frame: window.bounds)
+    window.addSubview(composer)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let label = LatePillLabel()
+    let host = UIHostingController(rootView: LatePills(label: label))
+    host.sizingOptions = [.intrinsicContentSize]
+    host.safeAreaRegions = []
+    host.view.backgroundColor = .clear
+    composer.installControls(host.view)
+    let settle = {
+      for _ in 0..<3 {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        composer.setNeedsLayout()
+        composer.layoutIfNeeded()
+      }
+    }
+    settle()
+    var widths: [String: CGFloat] = [:]
+    for text in ["", "Opus", "Opus 5 (1M) · xhigh · ultracode", "Fable 5.1 · high"] {
+      label.text = text
+      settle()
+      let needed = host.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44)).width
+      XCTAssertGreaterThanOrEqual(
+        host.view.bounds.width, needed - 0.5, "the pills' host is as wide as its content for \"\(text)\"")
+      widths[text] = host.view.bounds.width
+    }
+    // The label change reached the pills: the long label's host is wider than the empty one's.
+    XCTAssertGreaterThan(widths["Opus 5 (1M) · xhigh · ultracode"] ?? 0, (widths[""] ?? 0) + 100, "\(widths)")
+  }
+
   private static func views<T: UIView>(of type: T.Type, in view: UIView) -> [T] {
     view.subviews.flatMap { ($0 as? T).map { [$0] } ?? [] + views(of: type, in: $0) }
   }
 
   private static func labels(in view: UIView) -> [UILabel] {
     view.subviews.flatMap { ($0 as? UILabel).map { [$0] } ?? [] + labels(in: $0) }
+  }
+}
+
+/// The model label of the late-label test: it changes after the pills are laid out.
+@MainActor
+@Observable
+private final class LatePillLabel {
+  var text = ""
+}
+
+/// The composer's pills as `ComposerPills` lays them out: the model pill, then the mode pill that does not give way.
+private struct LatePills: View {
+  let label: LatePillLabel
+
+  var body: some View {
+    HStack(spacing: 6) {
+      PillLabel(text: label.text, variant: .ctl(.field)).dynamicTypeSize(...PillLabel.barCeiling)
+      PillLabel(text: "auto", tone: .wait, variant: .ctl(.field)).dynamicTypeSize(...PillLabel.barCeiling)
+        .layoutPriority(1)
+    }
   }
 }

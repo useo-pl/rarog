@@ -38,6 +38,7 @@ import { DEMO_SENTENCES } from './demo.ts';
 import { DIALOGS_SENTENCES } from './dialogs.ts';
 import { HERDR_SENTENCES } from './herdr.ts';
 import { MODEL_SENTENCES } from './model.ts';
+import { PROJECT_SENTENCES } from './project.ts';
 import { PUSH_SENTENCES } from './push.ts';
 import { RESTART_SENTENCES } from './restart.ts';
 import { REST_SENTENCES } from './rest.ts';
@@ -93,6 +94,7 @@ export const SENTENCE_AREAS = Object.freeze({
   dialogs: DIALOGS_SENTENCES,
   herdr: HERDR_SENTENCES,
   model: MODEL_SENTENCES,
+  project: PROJECT_SENTENCES,
   push: PUSH_SENTENCES,
   rest: REST_SENTENCES,
   restart: RESTART_SENTENCES,
@@ -110,6 +112,7 @@ export const SENTENCES = Object.freeze({
   ...DIALOGS_SENTENCES,
   ...HERDR_SENTENCES,
   ...MODEL_SENTENCES,
+  ...PROJECT_SENTENCES,
   ...PUSH_SENTENCES,
   ...REST_SENTENCES,
   ...RESTART_SENTENCES,

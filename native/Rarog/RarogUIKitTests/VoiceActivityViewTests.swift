@@ -19,18 +19,24 @@ final class VoiceActivityViewTests: XCTestCase {
     let started = Date(timeIntervalSinceNow: -42)
     func state(
       _ kind: State.Kind, _ phase: State.Phase, _ scope: State.Scope, _ names: (String, String)?,
-      stoppedAt: Date? = nil
+      stoppedAt: Date? = nil, endsAt: Date? = nil
     ) -> State {
       State(
         kind: kind, phase: phase, scope: scope, project: names?.0, name: names?.1, startedAt: started,
-        stoppedAt: stoppedAt)
+        stoppedAt: stoppedAt, endsAt: endsAt)
     }
+    // A conversation in its last minutes, and one whose end passed (a tile a stopped process left, shown stale).
+    let end = Date(timeIntervalSinceNow: 272)
+    let passed = Date(timeIntervalSinceNow: -3)
     // A send turns stale 30 s after its press; a failure stopped the timer at its outcome.
     let stale = Date(timeIntervalSinceNow: 30)
     let outcome = Date(timeIntervalSinceNow: -2)
     let long = String(repeating: "atlas ", count: 20)
     return [
       (state(.conversation, .listening, .allSessions, nil), "listening-all-sessions"),
+      (state(.conversation, .listening, .allSessions, nil, endsAt: end), "countdown-listening-all-sessions"),
+      (state(.conversation, .answering, .session, ("atlas", "demo"), endsAt: end), "countdown-answering-session"),
+      (state(.conversation, .listening, .allSessions, nil, endsAt: passed), "countdown-at-zero"),
       (state(.conversation, .answering, .session, ("atlas", "demo")), "answering-session"),
       (state(.conversation, .reading, .session, ("atlas", "demo")), "reading-session"),
       (state(.conversation, .prompt, .session, ("atlas", "demo")), "prompt-waiting"),
@@ -199,7 +205,7 @@ final class VoiceActivityViewTests: XCTestCase {
 
   /// Catches a failure tile whose timer keeps counting after the send failed: rendered twice a second and a half
   /// apart, a tile stopped at its outcome (also a stale send, stopped at its stale date) looks the same, while the
-  /// timer of a recording dictation moved.
+  /// timer of a recording dictation moved. A conversation's countdown moves before its end and stays at zero after it.
   func testTimerStopsAtTheStateStop() async throws {
     let started = Date(timeIntervalSinceNow: -42)
     func state(_ phase: State.Phase, stoppedAt: Date?) -> State {
@@ -207,12 +213,18 @@ final class VoiceActivityViewTests: XCTestCase {
         kind: .dictation, phase: phase, scope: .session, project: "atlas", name: "demo", startedAt: started,
         stoppedAt: stoppedAt)
     }
+    // A conversation counts down to its end and stays at zero once it passed.
+    func conversation(endsAt: Date) -> State {
+      State(kind: .conversation, phase: .listening, scope: .allSessions, startedAt: started, endsAt: endsAt)
+    }
     let stopped = Date(timeIntervalSinceNow: -5)
     let tiles: [(VoiceActivityPresentation, String, Bool)] = [
       (VoiceActivityPresentation(state(.notSent, stoppedAt: stopped)), "not sent", false),
       (VoiceActivityPresentation(state(.unconfirmed, stoppedAt: stopped)), "not confirmed", false),
       (VoiceActivityPresentation(state(.sending, stoppedAt: stopped), isStale: true), "stale send", false),
       (VoiceActivityPresentation(state(.dictating, stoppedAt: nil)), "dictating", true),
+      (VoiceActivityPresentation(conversation(endsAt: Date(timeIntervalSinceNow: 200))), "countdown", true),
+      (VoiceActivityPresentation(conversation(endsAt: Date(timeIntervalSinceNow: -2))), "countdown at zero", false),
     ]
     let before = try tiles.map { try render(lockScreen($0.0), name: "voice-tile-timer-\($0.1)").bytes }
     try await Task.sleep(for: .milliseconds(1500))
@@ -230,11 +242,55 @@ final class VoiceActivityViewTests: XCTestCase {
     guard let dir = ProcessInfo.processInfo.environment["RAROG_VOICE_LA_SNAPSHOT_DIR"], !dir.isEmpty else {
       throw XCTSkip("RAROG_VOICE_LA_SNAPSHOT_DIR not set")
     }
-    for (state, name) in Self.states {
-      let tile = try render(lockScreen(VoiceActivityPresentation(state)), name: name)
-      let url = URL(filePath: dir).appending(path: "voice-activity-lock-screen-\(name).png")
-      try XCTUnwrap(UIImage(cgImage: tile.image).pngData(), name).write(to: url)
+    func save(_ bitmap: Bitmap, _ name: String) throws {
+      let url = URL(filePath: dir).appending(path: "\(name).png")
+      try XCTUnwrap(UIImage(cgImage: bitmap.image).pngData(), name).write(to: url)
     }
+    for (state, name) in Self.states {
+      // A conversation whose end passed reaches the screen only as stale content (its end is its stale date).
+      let presentation = VoiceActivityPresentation(state, isStale: name == "countdown-at-zero")
+      try save(try render(lockScreen(presentation), name: name), "voice-activity-lock-screen-\(name)")
+    }
+    // The Dynamic Island of a conversation in its last minutes, compact and expanded, drawn as the widget places
+    // the pieces (a render of the views, not a system screenshot).
+    let countdown = try XCTUnwrap(Self.states.first { $0.1 == "countdown-answering-session" }?.0)
+    let island = VoiceActivityPresentation(countdown)
+    try save(try render(compactIsland(island), name: "compact"), "voice-activity-island-compact-countdown")
+    try save(try render(expandedIsland(island), name: "expanded"), "voice-activity-island-expanded-countdown")
+  }
+
+  /// The compact Dynamic Island: the glyph left of the camera, the timer right of it, on a black capsule.
+  private func compactIsland(_ presentation: VoiceActivityPresentation) -> some View {
+    HStack {
+      VoiceActivityCompactLeading(presentation: presentation)
+      Spacer(minLength: 120)
+      VoiceActivityCompactTrailing(presentation: presentation)
+    }
+    .padding(.horizontal, 14)
+    .frame(width: 250, height: 37)
+    .background(Capsule().fill(Color.black))
+    .padding(8)
+    .background(Color(white: 0.2))
+    .environment(\.colorScheme, .dark)
+  }
+
+  /// The expanded Dynamic Island: the glyph and the phase word, the timer, and the subject with End below.
+  private func expandedIsland(_ presentation: VoiceActivityPresentation) -> some View {
+    VStack(spacing: 10) {
+      HStack {
+        VoiceActivityExpandedLeading(presentation: presentation)
+        Spacer(minLength: 8)
+        VoiceActivityExpandedTrailing(presentation: presentation)
+      }
+      VoiceActivityExpandedBottom(presentation: presentation, activityID: "voice-1")
+    }
+    .padding(.horizontal, 20)
+    .padding(.vertical, 16)
+    .frame(width: 371)
+    .background(RoundedRectangle(cornerRadius: 44).fill(Color.black))
+    .padding(8)
+    .background(Color(white: 0.2))
+    .environment(\.colorScheme, .dark)
   }
 
   // MARK: - Render

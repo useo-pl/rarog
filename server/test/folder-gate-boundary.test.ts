@@ -150,6 +150,7 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/notify/consent-canary-push.ts': 'data-dir',
   'server/src/notify/weekly-limit.ts': 'data-dir',
   'server/src/pr-status/gh.ts': 'fixed-path',
+  'server/src/projects/store.ts': 'data-dir',
   'server/src/safe-read.ts': 'work-area', // reads whatever path its callers hand in
   'server/src/sessions/manager.ts': 'data-dir',
   'server/src/sessions/project-scan.ts': 'work-area',

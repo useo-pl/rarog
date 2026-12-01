@@ -517,7 +517,7 @@ describe('złote ramki SSE: manifest i pliki', () => {
   });
 
   it('każdy typ zdarzenia z kontraktu ma ramkę `<type>.max.json` oczekiwaną jako ok', () => {
-    expect(EVENT_TYPES).toHaveLength(21);
+    expect(EVENT_TYPES).toHaveLength(22);
     for (const type of EVENT_TYPES) {
       expect(manifest[`${type}.max.json`]?.expect, `brak ${type}.max.json`).toBe('ok');
     }

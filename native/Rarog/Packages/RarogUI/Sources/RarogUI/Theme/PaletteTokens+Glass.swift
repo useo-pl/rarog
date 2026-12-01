@@ -36,11 +36,15 @@ extension PaletteTokens {
     /// The header's glass layer: near black in the dark theme, a step under the box; the list's own ground in the
     /// light one.
     public static let headerGlassDark: UInt32 = 0x101010
-    /// The opacity of the glass layer over the blur (`ultraThinMaterial`). The footer lets more of the rows show
-    /// than the header: its labels stay ≥ 4.5:1 over the brightest glass measured under the field card
-    /// (`brightestUnder`). Light theme: lower takes `muted2` under 4.5:1 over the list.
-    public static let headerGlassAlpha: Alpha = (0.84, 0.84)
-    public static let footerGlassAlpha: Alpha = (0.7, 0.6)
+    /// The opacity of the glass layer over the blur (`ultraThinMaterial`): in the dark theme the lowest that keeps the
+    /// edges' inks ≥ 4.5:1 over the brightest glass measured under the field card (`brightestUnder`), so the rows
+    /// show through the blur. The footer lets more of the rows show than the header. Light theme: lower takes
+    /// `muted2` under 4.5:1 over the list.
+    public static let headerGlassAlpha: Alpha = (0.64, 0.84)
+    public static let footerGlassAlpha: Alpha = (0.6, 0.6)
+    /// The hairline at an edge's inner side while rows pass beneath: `controlInk` at this opacity, a quieter line in
+    /// the dark theme than the form footer's (`FooterEdge.lineAlpha`), so the edge reads as a shade, not a stripe.
+    public static let lineAlpha: Alpha = (0.08, FooterEdge.lineAlpha.light)
     /// The brightest untinted glass measured under the dark field card with prose and a code block beneath; the
     /// rows under the list's edges are no brighter.
     public static let brightestUnder: UInt32 = 0x3D3D3D
@@ -75,7 +79,7 @@ extension PaletteTokens {
     public static let headerGlassWorst = over(headerGlassDark, alpha: headerGlassAlpha.dark, on: brightestUnder)
 
     /// What an edge draws in one theme: its fill (`alpha` 1 = solid) over the blur or not, the hairline at its inner
-    /// side (`controlInk` at `line`) and the shadow cast onto the rows (black at `shadow`).
+    /// side (`controlInk` at `line`, `lineAlpha` over the rows) and the shadow cast onto the rows (black at `shadow`).
     public struct Look: Equatable, Sendable {
       public let fill: UInt32
       public let alpha: Double
@@ -94,6 +98,7 @@ extension PaletteTokens {
       func pick(_ alpha: Alpha) -> Double { dark ? alpha.dark : alpha.light }
       let edge = FooterEdge.look(edge: content, increaseContrast: increaseContrast)
       var line = dark ? edge.dark.line : edge.light.line
+      if content && !increaseContrast { line = pick(lineAlpha) }
       if !content && !increaseContrast && place == .footer { line = pick(borderAlpha) }
       let shadow = dark ? edge.dark.shadow : edge.light.shadow
       guard content else {

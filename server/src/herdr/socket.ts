@@ -123,6 +123,8 @@ export const MUTATING_METHODS: ReadonlySet<string> = new Set([
    * `rarog-term`. Terminal panelowy musi umieć posprzątać po sobie (`DELETE /api/term/:id`
    * i żniwa bezczynności), a `tab.close` nie jest zamiennikiem — Rarog zakłada tab w CUDZYM
    * workspace i nie ma prawa zamykać całego taba, gdy panel jest w nim jednym z wielu.
+   * The second caller is Close Project (`herdr/project-close.ts`), with its own gate: an agent pane whose fresh
+   * `agent.get` shows the engine of the card in the project being closed, in a tab that holds other panes too.
    */
   'pane.close',
   /*

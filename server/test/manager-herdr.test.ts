@@ -2827,6 +2827,22 @@ describe('manager — sesje herdr', () => {
     expect(manager.get(created.sessionId)).toBeUndefined();
   });
 
+  it('close for a project goes through the checked close of the supervisor, never the plain tab close', async () => {
+    const supervisor = makeSupervisor();
+    const manager = await build(supervisor, makeDeps());
+    supervisor.appear(makeAgent());
+    await flush();
+    const id = manager.list()[0]?.id ?? '';
+    expect(manager.herdrKeyOf?.(id)).toBe('w9:p72');
+    expect(manager.isRestarting?.(id)).toBe(false);
+
+    await manager.close(id, { closePanel: true, project: { engine: 'claude', belongs: () => Promise.resolve(true) } });
+    expect(supervisor.projectCloseCalls).toEqual([{ key: 'w9:p72', engine: 'claude' }]);
+    expect(supervisor.closeTabCalls).toEqual([]);
+    expect(manager.get(id)).toBeUndefined();
+    expect(manager.herdrKeyOf?.(id)).toBeUndefined();
+  });
+
   it('close(closePanel) na SZAREJ karcie (panel już zniknął) zdejmuje kartę zamiast 410',
     async () => {
       /*

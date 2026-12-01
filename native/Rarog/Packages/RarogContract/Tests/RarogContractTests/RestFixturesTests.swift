@@ -102,6 +102,8 @@ struct RestFixturesTests {
     "closedThreadsResponse": { try JSONDecoder().decode(ClosedThreadsResponse.self, from: $0) },
     // A key from the live dialog card: the card after the key, or none when the dialog closed.
     "dialogKeyResponse": { try JSONDecoder().decode(DialogKeyResponse.self, from: $0) },
+    // Closing an open project: what the close ended and what outlived it.
+    "projectCloseResponse": { try JSONDecoder().decode(ProjectCloseResponse.self, from: $0) },
   ]
 
   static func body(_ name: String) throws -> Data {

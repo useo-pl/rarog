@@ -14,7 +14,12 @@ import RarogCore
 //   loop (``VoiceAgentSessionsHost/loop``) nothing arrives on its own during the conversation: the model calls
 //   `list_sessions` when the list may have changed. With it, the session changes the owner reports
 //   (``VoiceAgentSessionsHost/sessionsChanged(_:)``) reach the model as `<session-update>` lines before every
-//   response the conversation orders (`VoiceAgentSessionsHost+Notes.swift`).
+//   response the conversation orders (`VoiceAgentSessionsHost+Notes.swift`), the role carries the loop's measured
+//   text, the tool `stand_by` comes last, and the board's queue drains at the thread boundary into a report, a dialog
+//   notice or a sentence of the app (`VoiceAgentSessionsHost+Loop.swift`). The conversation goes on standby and leaves
+//   it (`VoiceAgentSessionsHost+Standby.swift`). The items that hold sessions' turns leave the conversation as it
+//   moves on (`VoiceAgentSessionsHost+Context.swift`), and OpenAI keeps the conversation under a history limit
+//   (`RealtimeInstructions.historyLimit`).
 // - Tools: `list_sessions` (the list), `read_sessions` (the turns route, `GET /api/sessions/<id>/companion/turns`),
 //   `discuss_session` (the discussed session) and `ask_session` (the question route,
 //   `POST /api/sessions/<id>/companion/ask`, at most ``questionCeiling`` per conversation) and `check_open_requests`
@@ -140,15 +145,31 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
   var outside = VoiceAgentSessionsBoard()
   /// Events of ``board`` already given in a note, while they wait in its queue (`+Notes.swift`).
   var noted: [VoiceAgentSessionEvent] = []
+  /// The running conversation this host orders in, given by the core (`attach(port:)`); held weak, the core owns the
+  /// host.
+  weak var port: (any VoiceAgentConversationPort)?
+  /// The clock of the loop's own timer (`+Loop.swift`): the board's window and the quiet before a delivery.
+  let scheduler: any VoiceScheduler
+  /// The loop's deliveries in this conversation (`+Loop.swift`).
+  var loopRun = VoiceAgentLoopRun()
+  /// Wakes the queue when the board's window or the quiet ends (`+Loop.swift`).
+  var loopTimer: VoiceTimer?
+  /// The loop's map of the items that hold sessions' turns in the conversation (`+Context.swift`).
+  var context = VoiceAgentContext()
+  /// The loop's standby: false wakes and the quiet's moment (`+Standby.swift`); the flag stands in ``loopRun``.
+  var standby = VoiceAgentStandby()
+  /// Ends the quiet after an answer that played out whole (`+Standby.swift`).
+  var standbyTimer: VoiceTimer?
 
   init(
     backend: any VoiceAgentSessionsBackend, sonioxAllowed: Bool, loop: Bool = false,
-    now: @escaping @MainActor () -> Date = Date.init
+    now: @escaping @MainActor () -> Date = Date.init, scheduler: (any VoiceScheduler)? = nil
   ) {
     self.backend = backend
     self.sonioxAllowed = sonioxAllowed
     self.loop = loop
     self.now = now
+    self.scheduler = scheduler ?? TaskVoiceScheduler()
   }
 
   /// The newest read of the session behind `handle` in this conversation.
@@ -172,6 +193,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     consent = RealtimePromptConsent()
     conversations = [:]
     resetNotes()
+    resetLoop()
     guard backend.state.auth == .loggedIn else { return .loggedOut }
     guard backend.state.companionSessionsOffered(sonioxAllowed: sonioxAllowed) else { return .off }
     login = backend.loginEpoch
@@ -207,69 +229,81 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     prompts.end()
     consent = RealtimePromptConsent()
     resetNotes()
+    resetLoop()
   }
 
   func content() -> RealtimeConversation.Content {
-    RealtimeConversation.Content(
+    let loop = loop
+    let tools = loop ? standbyAware(sessionsTools()) + [standByTool()] : sessionsTools()
+    return RealtimeConversation.Content(
       budget: RealtimeProjector.budget,
       // The list is small next to the budget: the retry with half the budget sends the same list.
-      instructions: { [weak self] _ in RealtimeInstructions.sessionsFull(list: self?.opening ?? "[]") },
+      instructions: { [weak self] _ in RealtimeInstructions.sessionsFull(list: self?.opening ?? "[]", loop: loop) },
       update: { [weak self] in self?.notes() },
-      tools: [
-        RealtimeToolSpec(
-          name: VoiceAgentSessionsTool.listSessions.rawValue, schema: Self.schema(.listSessions), tally: nil,
-          action: { [weak self] _ in .work(checking: false) { await self?.list() ?? Refusal.unreachable.output } }),
-        RealtimeToolSpec(
-          name: VoiceAgentSessionsTool.readSessions.rawValue, schema: Self.schema(.readSessions), tally: nil,
-          action: { [weak self] arguments in
-            let request = VoiceAgentReadRequest(arguments: arguments)
-            return .work(checking: true) { await self?.readSessions(request) ?? Refusal.unreachable.output }
-          }),
-        RealtimeToolSpec(
-          name: VoiceAgentSessionsTool.discussSession.rawValue, schema: Self.schema(.discussSession), tally: nil,
-          action: { [weak self] arguments in
-            let handle = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.handleField)
-            return .work(checking: false) { await self?.discuss(handle: handle) ?? Refusal.unreachable.output }
-          }),
-        RealtimeToolSpec(
-          name: VoiceAgentSessionsTool.askSession.rawValue, schema: Self.schema(.askSession), tally: .ask,
-          action: { [weak self] arguments in
-            let handle = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.handleField)
-            let question = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.questionField)
-            return .work(checking: true) {
-              await self?.ask(handle: handle, question: question) ?? Refusal.unreachable.output
-            }
-          }),
-        RealtimeToolSpec(
-          name: VoiceAgentSessionsTool.checkOpenRequests.rawValue, schema: Self.schema(.checkOpenRequests),
-          tally: nil,
-          action: { [weak self] _ in
-            .workAtTurn(checking: true) { turn in
-              await self?.checkOpenRequests(at: turn) ?? Refusal.unreachable.output
-            }
-          }),
-        RealtimeToolSpec(
-          name: VoiceAgentSessionsTool.showPrompt.rawValue, schema: Self.schema(.showPrompt), tally: nil,
-          action: { [weak self] arguments in
-            // The one effect at the call's moment: the call counts as a show when the conversation places its mark
-            // (`marksShow`), before a window of speech over the answer can hold it, so a send in flight sees it.
-            self?.showCalls += 1
-            let handle = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.handleField)
-            let text = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.textField)
-            return .workAtTurn(checking: false) { turn in
-              await self?.showPrompt(handle: handle, text: text, at: turn) ?? Refusal.unreachable.output
-            }
-          }, marksShow: true),
-        RealtimeToolSpec(
-          name: VoiceAgentSessionsTool.sendPrompt.rawValue, schema: Self.schema(.sendPrompt), tally: .send,
-          action: { [weak self] _ in
-            let shows = self?.showCalls ?? 0
-            return .workAtTurn(checking: false) { turn in
-              await self?.sendPrompt(at: turn, shows: shows) ?? Refusal.unreachable.output
-            }
-          }),
-      ],
-      updateBeforeEveryOrder: loop)
+      tools: tools,
+      updateBeforeEveryOrder: loop,
+      historyLimit: loop ? RealtimeInstructions.historyLimit : nil)
+  }
+
+  /// The tools of the conversation across sessions, without the loop's `stand_by`.
+  private func sessionsTools() -> [RealtimeToolSpec] {
+    [
+      RealtimeToolSpec(
+        name: VoiceAgentSessionsTool.listSessions.rawValue, schema: Self.schema(.listSessions), tally: nil,
+        action: { [weak self] _ in .work(checking: false) { await self?.list() ?? Refusal.unreachable.output } }),
+      RealtimeToolSpec(
+        name: VoiceAgentSessionsTool.readSessions.rawValue, schema: Self.schema(.readSessions), tally: nil,
+        action: { [weak self] arguments in
+          let request = VoiceAgentReadRequest(arguments: arguments)
+          // The call's id names the output that holds the turns it read (`+Context.swift`).
+          return .workAtTurn(checking: true) { turn in
+            await self?.readSessions(request, callId: turn.callId) ?? Refusal.unreachable.output
+          }
+        }),
+      RealtimeToolSpec(
+        name: VoiceAgentSessionsTool.discussSession.rawValue, schema: Self.schema(.discussSession), tally: nil,
+        action: { [weak self] arguments in
+          let handle = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.handleField)
+          return .work(checking: false) { await self?.discuss(handle: handle) ?? Refusal.unreachable.output }
+        }),
+      RealtimeToolSpec(
+        name: VoiceAgentSessionsTool.askSession.rawValue, schema: Self.schema(.askSession), tally: .ask,
+        action: { [weak self] arguments in
+          let handle = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.handleField)
+          let question = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.questionField)
+          return .work(checking: true) {
+            await self?.ask(handle: handle, question: question) ?? Refusal.unreachable.output
+          }
+        }),
+      RealtimeToolSpec(
+        name: VoiceAgentSessionsTool.checkOpenRequests.rawValue, schema: Self.schema(.checkOpenRequests),
+        tally: nil,
+        action: { [weak self] _ in
+          .workAtTurn(checking: true) { turn in
+            await self?.checkOpenRequests(at: turn) ?? Refusal.unreachable.output
+          }
+        }),
+      RealtimeToolSpec(
+        name: VoiceAgentSessionsTool.showPrompt.rawValue, schema: Self.schema(.showPrompt), tally: nil,
+        action: { [weak self] arguments in
+          // The one effect at the call's moment: the call counts as a show when the conversation places its mark
+          // (`marksShow`), before a window of speech over the answer can hold it, so a send in flight sees it.
+          self?.showCalls += 1
+          let handle = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.handleField)
+          let text = RealtimeConversation.argument(arguments, VoiceAgentSessionsTool.textField)
+          return .workAtTurn(checking: false) { turn in
+            await self?.showPrompt(handle: handle, text: text, at: turn) ?? Refusal.unreachable.output
+          }
+        }, marksShow: true),
+      RealtimeToolSpec(
+        name: VoiceAgentSessionsTool.sendPrompt.rawValue, schema: Self.schema(.sendPrompt), tally: .send,
+        action: { [weak self] _ in
+          let shows = self?.showCalls ?? 0
+          return .workAtTurn(checking: false) { turn in
+            await self?.sendPrompt(at: turn, shows: shows) ?? Refusal.unreachable.output
+          }
+        }),
+    ]
   }
 
   /// Not logged in, another login since ``prepare()``, the mode not offered, the owner's reason, or no opening list.
@@ -325,6 +359,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
         "The user spoke over this call. Call \(VoiceAgentSessionsTool.discussSession.rawValue) again.")
     }
     point(at: row, since: start)
+    if discussion.session?.sessionId == row.sessionId { focusContext(on: row.sessionId) }
     trace("voice-agent: discuss")
     return RealtimeConversation.toolResult("The app shows this session as the one under discussion.")
   }

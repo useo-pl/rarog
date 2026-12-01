@@ -49,7 +49,7 @@ final class ReadingChrome {
   var hold: (rowId: String, screenY: CGFloat, bottom: Bool)?
   /// Wymiary listy przy poprzednim układzie — zmiana to obrót, klawiatura albo Cmd+Tab.
   var layoutSize: CGSize = .zero
-  /// Szerokość listy, przy której policzono miejsce godziny przy dymku (obok albo pod, `refreshPromptClocks`).
+  /// The list width at which the rows with a time were last laid out (`refreshPromptClocks`).
   var clockWidth: CGFloat = 0
   /// `settleAtBottom` w toku — blokada ponownego wejścia (zmiana wysokości treści w środku układu).
   var settling = false

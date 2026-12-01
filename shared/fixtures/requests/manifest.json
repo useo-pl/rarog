@@ -19,6 +19,7 @@
   "messages.voice-agent.json": { "route": "POST /api/sessions/{id}/messages", "schema": "messageBody" },
   "notes.put.json": { "route": "PUT /api/notes", "schema": "notesPutBody" },
   "pair.json": { "route": "POST /api/pair", "schema": "pairBody" },
+  "projects.close.json": { "route": "POST /api/projects/close", "schema": "projectCloseBody" },
   "restart.json": { "route": "POST /api/sessions/{id}/restart", "schema": "restartBody" },
   "restart.resend.json": { "route": "POST /api/sessions/{id}/restart", "schema": "restartBody" },
   "seen.json": { "route": "POST /api/sessions/{id}/seen", "schema": "seenBody" },

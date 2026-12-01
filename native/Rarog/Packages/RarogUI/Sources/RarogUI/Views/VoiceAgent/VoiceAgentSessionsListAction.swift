@@ -17,7 +17,8 @@ enum VoiceAgentSessionsListAction: Sendable, Equatable {
   case consent
   /// A tap starts the conversation.
   case start
-  /// A conversation runs: the button is the lit circle, and a tap ends the conversation.
+  /// A conversation runs: the button is the lit circle, and a tap ends the conversation, or on the loop's standby
+  /// the standby (`VoiceAgentSessionsConversation.circleTapped()`).
   case running
 
   static func make(entry: VoiceAgentSessionsEntry, isActive: Bool) -> VoiceAgentSessionsListAction {
@@ -51,7 +52,7 @@ enum VoiceAgentSessionsListAction: Sendable, Equatable {
         Task { await owner.start() }
       }
     case .running:
-      owner.end()
+      owner.circleTapped()
     }
   }
 }

@@ -1273,6 +1273,24 @@
         }
       }
     },
+    "voiceActivity.phase.asleep" : {
+      "comment" : "Voice Live Activity, the large word of the ended tile of a voice conversation that fell asleep and can be resumed with the Resume button; one line beside the button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation asleep"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozmowa uśpiona"
+          }
+        }
+      }
+    },
     "voiceActivity.phase.dictating" : {
       "comment" : "Voice Live Activity (Lock Screen and expanded Dynamic Island): what the recording does, the large word beside the glyph and part of the VoiceOver label after a comma. About 12 characters.",
       "extractionState" : "manual",
@@ -1453,6 +1471,24 @@
         }
       }
     },
+    "voiceActivity.resume" : {
+      "comment" : "Voice Live Activity, the button on the asleep conversation's tile that opens the app and resumes the conversation; also its VoiceOver label. A short capsule.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wznów"
+          }
+        }
+      }
+    },
     "voiceActivity.send" : {
       "comment" : "Voice Live Activity: VoiceOver label of the round up-arrow button beside Stop on a message-field dictation (Lock Screen and expanded Dynamic Island); it ends the dictation and sends the message field to the session. Not shown on screen.",
       "extractionState" : "manual",
@@ -1557,6 +1593,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Powiedz tak albo nie"
+          }
+        }
+      }
+    },
+    "voiceActivity.timeLeft" : {
+      "comment" : "VoiceOver only, on the voice conversation's Live Activity tile: read after the phase and the subject, before the countdown figure, which tells how long the conversation still lasts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time left"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pozostały czas"
           }
         }
       }

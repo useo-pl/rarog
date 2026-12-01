@@ -34,6 +34,23 @@ Values are dark / light.
 
 `--muted-2` keeps at least 4.5:1 on every ground in the table.
 
+### Box rim
+
+> The list box and the inspector carry a rim of three layers (`PaletteTokens.BoxRim`, drawn by `ColumnBox` in
+> `Views/RarogRootView.swift`): a light ring inside the edge, a dark line outside it and a shadow cast down.
+
+- **Ring:** 1 pt of white just inside the box's edge, over the box's content, lit from above. Its opacity runs down
+  the box: 17 % at the top edge, 7 % 64 pt below it, 3.5 % from 45 % to 80 % of the height, 7 % at the bottom edge.
+  In a box under about 142 pt the 64 pt stop meets the 45 % one. The light theme has no ring: white on the white box
+  shows nothing.
+- **Line:** 1 pt of black right outside the edge, on a corner 1 pt rounder: 60 % / 8 %. In the light theme this
+  hairline is what parts the white box from the light column.
+- **Shadow:** black 50 % / 10 %, 14 pt down with a 36 pt CSS blur (an 18 pt SwiftUI radius).
+
+The rim stays outside the box's clip and takes no touches. The list box is flush with the session column, which
+covers its line and shadow on that side, so there the list box shows only the ring (light theme: only the step from
+the white box to the column). Reduce Transparency keeps all three layers. A graphic, no contrast threshold.
+
 ### Controls
 
 | Token | ink opacity | Role |
@@ -235,7 +252,7 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
 ## Message field
 
 > The field card stands 16 pt from the column's edges on the iPad and 8 pt on the phone. Its controls are filled
-> circles on the field's `ctl`, and only Send, when there is something to send, is white.
+> circles on the field's `ctl`, and only Send, when there is something to send, is amber.
 
 - **Card:** `glassCard` (`#141414` dark, white light) over Liquid Glass: a layer at 92 % in the dark theme, a 40 %
   tint in the light one (`GlassSurfaceView`), with a 1 px `--border` edge (stronger with Increase Contrast). Reduce
@@ -254,8 +271,8 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
   `--text-2` ink at rest. In a state color (the microphone recording, a muted voice conversation) the outline and the
   ink take that color, and the pointer tints the background with it; the recording microphone stands on
   `--mic-plate-live`.
-- **Send** is filled with `--text` ink and its arrow in the background color while there is something to send; under
-  the pointer the fill mixes in the background ink (`SendButton.hoverFill`). An empty Send is outlined and still
+- **Send** is filled with `--accent` and its arrow in `--on-state` while there is something to send, as Send in
+  Inbox; under the pointer the fill mixes in the text ink (`SendButton.hoverFill`). An empty Send is outlined and still
   enabled. Stop stands in Send's place in `--err` with a ■.
 - **Pills:** the model and mode pills are `PillLabel` `.ctl(.field)`. A pill that only explains on a tap (an unknown
   model, a change that has to wait, the muted tone) dims to 60 % (`ComposerPills.quietOpacity`). In a compact width
@@ -299,8 +316,9 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
   (glyph `ellipsis`). The right panel toggle is selected while the panel is open.
 - **Spacing:** `HeaderMetrics.iconSpacing` 8 pt between the circles; the title keeps 10 pt from the list toggle
   (`titleSpacing`).
-- **Title:** leading on the iPad; on the phone it fills its width cap and is centered between the back button and the
-  icons (`HeaderLeadingTitle(centered:)`). A coordinator's or a thread's role tag after the path is monospaced
+- **Title:** the project name and path aligned to the leading edge on both devices: after the list toggle on the
+  iPad, right after the back button on the phone (`HeaderLeadingTitle`). A coordinator's or a thread's role tag after
+  the path is monospaced
   `caption` with `--text-2` ink on a `ctlColumn` capsule.
 - **Status pills:** the update pill (a newer Claude Code) first, then the background pill, both `PillLabel`
   `.ctl(.column)`; the background pill takes the open look while its popover is shown.
@@ -309,17 +327,18 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
 
 ## Popovers
 
-> Popovers stand on the full `--surface`, except the background tasks popover and the terminals menu of a project
-> card, which float over what is under them on the app's own glass.
+> Popovers stand on the full `--surface`, except the background tasks popover and the folded terminals of the tab
+> bar, which float over what is under them on the app's own glass.
 
 - **Glass:** the popover's content calls `.popoverGlass()`, and the enclosing `popoverSurface()` paints
-  `PopoverGlassFill`: the `popoverGlass` tint (`#141416` / `#FFFFFF`) at 0.88 / 0.92 over a system blur. The light
-  opacity is the lowest that keeps `--muted-2` at 4.5:1 over the transcript's darkest ink (`PopoverGlassTests`). Reduce
+  `PopoverGlassFill`: the `popoverGlass` tint (`#141416` / `#FFFFFF`) at 0.8 / 0.92 over a system blur. Both
+  opacities keep every ink at 4.5:1 over the worst backdrop (`PopoverGlassTests`); the light one is the lowest that keeps
+  `--muted-2` there over the transcript's darkest ink. Reduce
   Transparency gives the same color, opaque. The pinned footer covers the rows with the same glass, and the phone's
   sheet bar is clear over it, so the glass stays one layer. The
   platform under the glass is clear, so the popover is a rounded card without a visible arrow, also when it stays a
-  popover on the phone (the terminals menu). A guard keeps `.popoverGlass()` to the background tasks popover and the
-  terminals menu.
+  popover on the phone (the tab bar's folded terminals). A guard keeps `.popoverGlass()` to the background tasks
+  popover and the tab bar's folded terminals.
 - **Width:** 500 pt (`PopoverLayout.backgroundWidth`) within the shared 320–560 pt; 560 pt at accessibility text
   sizes.
 - **Rows:** in the popover the tasks hang on a steps axis, a 1.5 pt line in `--muted-2` at 40 % from one task's node
@@ -340,7 +359,9 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
   `--muted` or a value in `subheadline` `--muted`, and a chevron in `--muted-2`. The least height comes from
   `SettingsHubRow.Size`: the server row 68 pt, a row with a subtitle 56 pt, any other row 46 pt
   (`ControlMetrics.WindowRow`), and larger text grows it. The line between rows starts under the title
-  (`SettingsHubRowView.separatorInset`, 56 pt). Press and pointer show the hover wash. While pairing runs, the pairing
+  (`SettingsHubRowView.separatorInset`, 56 pt). Press and pointer show the hover wash on the row's plate
+  (`SettingsRowPlate`): 5 pt inside the group's edge with the `Radius.cardRow` corner, as on every Settings page's
+  tappable row. While pairing runs, the pairing
   card stands in a group of its own above the rows.
 - **Settings pages** (`Views/Settings/SettingsPageParts.swift`): every page is a scroll column on `windowFill` with
   groups 8 pt apart (`SettingsPageScroll`). A header without a group under it, over segments, is `SettingsPageHeader`,
@@ -357,21 +378,26 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
   14 pt inset, and a note under a group stands at the same inset in `footnote`. The project row has a 44 pt round
   folder tile on `ctlWindow`, the name in bold monospaced `headline`, the path in monospaced `footnote` and Change as
   `NeutralButtonStyle` `.sec(.window)`. The mode is `CapsuleSegmented` on the window ground (a menu pill at
-  accessibility text sizes), model and effort are menu pills, and the ultracode and Coordinator switches share one
-  group. Opening and closing the directory browser folds Start and swaps the project blocks with `cardCollapse`, and a
-  switch's sentence unfolds the same way.
+  accessibility text sizes): Plan, Ask and Edits take the neutral plate, and Auto, chosen, stands on `--wait` at 22 %
+  over the track with its label in amber (`PaletteTokens.autoSegmentPlateWindow`, `autoSegmentInk`: the deeper
+  amber of the project's window in the light theme, where `--wait` falls under 4.5:1 on the plate). Model and
+  effort are menu pills, and the ultracode and Coordinator switches share one group. Opening and closing the
+  directory browser folds Start and swaps the project blocks with `cardCollapse`, and a switch's
+  sentence unfolds the same way.
 - **Menu pill** (`Views/Common/MenuPill.swift`): the value and the menu sign in an outlined capsule, 32 pt with a
   44 pt target, monospaced `footnote` in `--text-2`, a 1 pt `ctlLine` outline and no fill, so it reads as a menu
   beside the filled controls. `ctlLine` is `controlInk` at 12 % / 15 % (`PaletteTokens.ctlLineAlpha`), stronger than
   `--border` and at least 1.2:1 on the window; under Increase Contrast it takes the high `--border` step.
 - **Choice pill** (`Views/Common/RecentChip.swift`): monospaced `--text-2` on its ground's `ctl`, 32 pt with a 44 pt
-  target; the chosen pill is `ctlOn` with the selected rim and `--text` ink. The recent project pills flow into further
+  target; the chosen pill stands on the segment plate of its ground, like a chosen segment, with the selected rim and
+  `--text` ink. The recent project pills flow into further
   lines, and More… ends them as a pill without a fill and with the same `ctlLine` outline.
 - **Directory browser:** the filter field with Up and New Directory beside it as small round buttons, the path under
   them in monospaced `footnote`, then 44 pt directory rows in a group whose lines start past the folder icon. The
   chosen directory carries a ✓ in `--run`, without a plate, and a tap anywhere on a row opens that directory.
-- **Footer:** the pinned footer of a form window is opaque `windowFill`. At rest it is flush with the content; while
-  content scrolls under it, the footer edge separates the two: a 1 pt hairline right above the footer in
+- **Footer:** the launch summary ("willow · Auto · Opus · xhigh") is `footnote` in `--muted` with the project name
+  in `--text` and the Auto word in amber. The pinned footer of a form window is opaque `windowFill`. At rest it is
+  flush with the content; while content scrolls under it, the footer edge separates the two: a 1 pt hairline right above the footer in
   `controlInk` at 16 % / 14 % and an upward shadow, black at 0.7 / 0.2 with a 20 pt blur, moved 10 pt up and drawn
   12 pt smaller than the footer, so only its soft tail shows (`PaletteTokens.FooterEdge`, the CSS
   `0 -1px 0` and `0 -10px 20px -12px`). Under Increase Contrast the hairline is
@@ -390,7 +416,8 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
 > The FILES section of the right panel takes the controls on the box ground: All | Changed as small capsule segments
 > beside the section label, and the file search as a `ctl` capsule.
 
-- **Section labels** in the panel are 14 pt type on an 18 pt line that grows with the text (`PanelEyebrowLine` in
+- **Section labels** in the panel are 14 pt type in the proportional system face (the other eyebrows are mono,
+  `docs/design.md`, "Element types") on an 18 pt line that grows with the text (`PanelEyebrowLine` in
   `Views/Header/BackgroundTasksSection.swift`); the background tasks popover keeps the type's own line.
 - **All | Changed** is `CapsuleSegmented` in the small size on `.box`, at the right edge of the FILES header row; when
   the two do not fit side by side, the segment goes under the label, and when it is wider than the panel there (the

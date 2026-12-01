@@ -115,6 +115,22 @@ struct InspectorToggleTests {
     #expect(!restarted.inspector.open, "zwinięcie drzewa nie otwiera ani nie zamyka panelu")
   }
 
+  @Test("closed threads: folded by default, unfolded by hand stays unfolded after a session switch and a relaunch")
+  func closedThreadsExpansionIsDevicePreference() {
+    let prefs = MemoryPreferences()
+    let navigation = roomy(prefs)
+    #expect(!navigation.inspector.closedThreadsExpanded, "folded by default")
+    navigation.inspector.setClosedThreadsExpanded(true)
+    #expect(prefs.bool(forKey: NavigationPreferences.inspectorClosedThreadsExpanded))
+    navigation.detail = .session("s2")
+    #expect(navigation.inspector.closedThreadsExpanded, "one device flag, not per session")
+
+    let restarted = RarogNavigation(prefs: prefs)
+    #expect(restarted.inspector.closedThreadsExpanded, "unfolded after a relaunch")
+    restarted.inspector.setClosedThreadsExpanded(false)
+    #expect(!RarogNavigation(prefs: prefs).inspector.closedThreadsExpanded, "folded again is remembered too")
+  }
+
   @Test("the Files mode and the regex button are device preferences; an unknown stored mode reads as Files")
   func filesModeAndRegexAreDevicePreferences() {
     let prefs = MemoryPreferences()

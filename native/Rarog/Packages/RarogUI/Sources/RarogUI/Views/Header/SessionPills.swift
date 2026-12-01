@@ -103,9 +103,11 @@ struct PillLabel: View {
         .lineLimit(1)
     }
     .foregroundStyle(Color(uiColor: ink))
-    // Widocznie ~32 pt jak `--control` w PWA; palec dostaje 44 pt z ramki niżej.
-    .padding(.horizontal, 10)
-    .padding(.vertical, 8)
+    // Drawn 32 pt (`ControlMetrics.Pill.height`, the mockups' `.pill`), taller with a larger text size; the finger
+    // gets 44 pt from the frame below.
+    .padding(.horizontal, 11)
+    .padding(.vertical, 4)
+    .frame(minHeight: ControlMetrics.Pill.height)
   }
 
   private func standard(hovered: Bool) -> some View {

@@ -513,6 +513,8 @@ key → 401 `device-unknown`; the key of a revoked device → 401 `device-revoke
   (rules: `distribution.md`, "Pairing from the app");
 - `GET /api/stream`; `GET /api/projects` (roots and projects from the allow-list); `GET /api/fs?path=` (directory
   listing for New Session, `fs-browse.ts`; `canCreate` says whether the server creates directories);
+  `POST /api/projects/close` (Close Project: every session card and Rarog terminal of an open project, then the
+  project leaves the list; `implementation-spec.md`, "Open projects");
   `POST /api/fs/mkdir` (one new directory in a listed directory, made by a child process, `fs-mkdir.ts`;
   `security-model.md`, "Creating a directory from the New Session form"); `GET /api/resumable` (the whole history of
   a directory, `listSessions({ dir })`; a conversation alive in a Rarog card carries `liveInHerdr` and that card's
@@ -846,10 +848,13 @@ backend answers only "how to create", "how to attach", "how to kill". What follo
   restores the panes with a bare shell (a known, accepted cost). The PANE survives: the token comes back from the
   label, so opening the terminal does not create a second tab. An EXPLICIT open of the `lazygit` role on a pane with
   a bare shell closes it and creates a fresh one; a live lazygit and another program stay.
-- **When the shell dies.** `DELETE /api/term/:id` → `pane.close`, plus the idle reaper at server start (it closes a
-  shell pane that has been silent for `RAROG_TERM_IDLE_DAYS` days, default 7, by the age in `term-herdr.json`), ONLY on a
-  pane that carries, in a FRESH `pane.list`, a `rarog-term` token whose VALUE equals this terminal's identity (pane
-  addresses are positional, so the mere presence of a token would let the shell of another project under the knife).
+- **When the shell dies.** `DELETE /api/term/:id` → `pane.close`, the close of its project (`POST /api/projects/close`,
+  which waits for a pane still being created and then until a fresh pane list no longer shows the pane, at most 3 s in
+  all; a pane created after that is closed when it is made), plus the idle reaper at server start (it
+  closes a shell pane that has been silent for `RAROG_TERM_IDLE_DAYS` days, default 7, by the age in
+  `term-herdr.json`), ONLY on a pane that carries, in a FRESH `pane.list`, a `rarog-term` token whose VALUE equals
+  this terminal's identity (pane addresses are positional, so the mere presence of a token would let the shell of
+  another project under the knife).
   ATTACH uses the same gate, because `--takeover` evicts a foreign controller. Losing the last socket does not kill
   the shell: after the 120 s grace period only the stream dies ("Pane size after release" above).
 - **The shell gets one marker.** `tab.create`/`workspace.create` of a terminal carry `RAROG_TERM_PANE=1`, an
@@ -1438,6 +1443,14 @@ the start. Devices get card heads on the global stream and card text through rou
      most 200 entries and 1 MiB (the oldest Launch goes first). Read once at start; a missing file is no coordinator,
      a broken one gives one log line and an empty registry, which the next Launch replaces. Which live session holds
      the role lives in memory only.
+   - `open-projects.json`: the open projects (`server/src/projects/store.ts`; `implementation-spec.md`, "Open
+     projects"), `{format: 1, projects: [{key, identity}]}`: per project the real path of its main checkout and the
+     spelling of the first session that opened it; ZERO content, `0o600` in a `0o700` directory, tmp+rename, at most
+     500 entries (a new project past that is not kept, with one log line; nothing is dropped; an entry leaves only by
+     a project close, written before the frame says so, and a removal whose write fails keeps the project open and on
+     the list). Read once at start; a missing file is no open project, a broken one gives one log line and an empty
+     list, which the next opened project replaces. The `closing` mark lives in memory only; demo mode keeps the list in
+     memory. Created at the first session outside demo mode.
    - `closed-threads.json`: the archive of closed coordinator threads
      (`server/src/coordination/closed-threads-archive.ts`; `coordinator.md`, "Closed threads"), `{format: 1, projects:
      [{main, threads: [{session, name, state, closedAt?, artifacts: [{url, title, publishedAt, gone?}],

@@ -281,35 +281,45 @@ Code: `server/src/iroh/` (listener) and `server/src/auth/` (rules of the iroh so
   locally; the server ends it 10 min before the system's 8 h limit and deletes the `liveActivity` block after `410`,
   and in any case 8 h after the start. Without updates the Live Activity marks its data as stale after 15 minutes.
 - **Voice Live Activity of the native app.** The second Live Activity stands only while a voice conversation or a
-  message-field dictation records, and while a dictation sent from it goes to its session
-  (`docs/voice-agent-sessions.md`, "Locked phone"). On a phone it is also the condition of the microphone in the
-  background: a recording the user
-  started with a tap in the app goes on after the app leaves the foreground only while its tile stands; refused
-  (Live Activities off, a limit, an error) or removed, the recording ends at the background, or at once when the
-  app is already there. A device without tiles (an iPad, the app on a Mac) keeps it until the screen locks, which
-  the app learns only with a passcode set; without one it records to the recording's limit. The limits hold in the
-  background too: 10 minutes for a message-field dictation, 20 for a conversation. Nothing opens the microphone in
-  the background: a start or a recording still preparing ends there. The app starts, updates and ends the Live
-  Activity itself, without a push type, so nothing from the server reaches it. Its state carries ONLY the kind
-  (conversation or dictation), a phase from a closed set, the start time of the system timer and the time it stops at,
-  the scope (all sessions or one session) and, for one session, its project and session name as the app's list shows
-  them, each through the voice agent's secret mask (`MicrophoneSubject.of`) and cut to 80 characters
-  (`VoiceActivityAttributes.ContentState`; `VoiceActivityAttributesTests` checks the encoded keys): NEVER a prompt,
-  dictated text or a question. While it stands, the Lock Screen shows that project and session name to anyone who
-  holds the phone. It has two actions,
-  both `LiveActivityIntent`s that declare `IntentAuthenticationPolicy.alwaysAllowed`, which Apple's documentation
-  describes as letting the intent run at any time, including when the device is locked; each carries the id of the
-  activity it stands on, and the app acts only on its current activity. End (Stop for a dictation,
-  `EndVoiceActivityIntent`) only stops the microphone the way the user's own end does: it sends nothing, a
-  dictation keeps its text in the field unsent, and it opens no app. Send (`SendDictationActivityIntent`, a
-  recording dictation only) ends the dictation and sends the WHOLE message field to its session through the
-  screen's one send, text typed before the dictation included, with the login of the press: a field with
-  attachments and a field whose whole text is an app command do not go, and a pairing or server that changed since
-  the press sends nothing. Observed on an iPhone: the system asks for the unlock before it runs any button of a
-  Live Activity on the Lock Screen. The app does not ask for it, and Apple's documentation does not describe that
-  step. If the system ever ran Send on a locked phone, whoever holds the phone during a dictation could send the
-  field to the session's agent, the same class of access as the voice conversation on a locked phone, which takes a
-  spoken prompt and a spoken "yes". Its `client.log` lines name the kind and the outcome word and nothing else.
+  message-field dictation records, and while a dictation sent from it goes to its session, and, ended, up to an hour
+  after a conversation across sessions fell asleep (`docs/voice-agent-sessions.md`, "Locked phone"). On a phone it is
+  also the condition of the microphone in the background: a recording the user started with a tap in the app goes on
+  after the app leaves the foreground only while its tile stands; refused (Live Activities off, a limit, an error) or
+  removed, the recording ends at the background, or at once when the app is already there. A device without tiles (an
+  iPad, the app on a Mac) keeps it until the screen locks, which the app learns only with a passcode set; without one
+  it records to the recording's limit. The limits hold in the background too: 10 minutes for a message-field
+  dictation, 20 for a conversation. Nothing opens the microphone in the background: a start or a recording still
+  preparing ends there. The app starts, updates and ends the Live Activity itself, without a push type, so nothing
+  from the server reaches it. Its state carries ONLY the kind (conversation or dictation), a phase from a closed set,
+  the start time of the system timer and the time it stops at, for a conversation the time it ends at, the scope (all
+  sessions or one session) and, for one session, its project and session name as the app's list shows them, each
+  through the voice agent's secret mask (`MicrophoneSubject.of`) and cut to 80 characters, and, on the asleep tile
+  only, the one-time resume value (`VoiceActivityAttributes.ContentState`; `VoiceActivityAttributesTests` checks the
+  encoded keys): NEVER a prompt, dictated text or a question. While it stands, the Lock Screen shows that project and
+  session name to anyone who holds the phone. It has two actions, both `LiveActivityIntent`s that declare
+  `IntentAuthenticationPolicy.alwaysAllowed`, which Apple's documentation describes as letting the intent run at any
+  time, including when the device is locked; each carries the id of the activity it stands on, and the app acts only
+  on its current activity. End (Stop for a dictation, `EndVoiceActivityIntent`) only stops the microphone the way the
+  user's own end does: it sends nothing, a dictation keeps its text in the field unsent, and it opens no app. Send
+  (`SendDictationActivityIntent`, a recording dictation only) ends the dictation and sends the WHOLE message field to
+  its session through the screen's one send, text typed before the dictation included, with the login of the press: a
+  field with attachments and a field whose whole text is an app command do not go, and a pairing or server that
+  changed since the press sends nothing. Observed on an iPhone: the system asks for the unlock before it runs any
+  button of a Live Activity on the Lock Screen. The app does not ask for it, and Apple's documentation does not
+  describe that step. If the system ever ran Send on a locked phone, whoever holds the phone during a dictation could
+  send the field to the session's agent, the same class of access as the voice conversation on a locked phone, which
+  takes a spoken prompt and a spoken "yes". Its `client.log` lines name the kind and the outcome word and nothing
+  else.
+  The asleep tile's Resume opens `rarog://resume/<value>`. The value is a bearer right: whoever opens that address
+  while the app's process remembers the asleep conversation resumes it and opens the microphone. It is random per
+  sleep and lives only in process memory and in the ended tile's state; it never goes to a log, a trace, a stored
+  queue or a printed form (`MicrophoneResumeValue` and `VoiceActivityResumeKey` print without it), and the store never
+  holds it (`PushRouting.link(url:)` gives no navigation link for the address). Any resume entry uses it up, started
+  or refused, and it goes with the memory (a claim of the microphone, a logout, another login or server, the consent
+  taken back, an hour on either clock); after the process ends nothing restores it from ActivityKit. A wrong or old
+  value changes nothing. The address reaches the app only once the app really opens, the entry runs only in the active
+  scene, and an address that waited for that scene longer than 60 s opens nothing, so on a locked phone the value does
+  not open the microphone before the unlock.
 
 ## iroh relay on a VPS (`relay-vps/`)
 
@@ -552,8 +562,12 @@ send a digit: "Starting sessions from the phone" below.
      Claude session at that pane address (the method also writes to a pane without an agent) and after the checks
      in `docs/dialogs.md`, "Sending while a turn runs". It is a WRITE: `RAROG_HERDR_SEND=0` switches it off.
    - **Console pane ownership.** `pane.close` is the only method that closes something addressed by PANE, and herdr
-     pane ids are positional, so its ONLY caller (`term/herdr-backend.ts`) closes only a pane that carries the
-     `rarog-term` token in a FRESH `pane.list`. Three READS of a console pane share that gate: `pane.read`,
+     pane ids are positional, so each of its two callers proves the pane with a FRESH read first. The console backend
+     (`term/herdr-backend.ts`) closes only a pane that carries the `rarog-term` token in a FRESH `pane.list`. Close
+     Project (`herdr/project-close.ts`) closes only an agent pane whose FRESH `agent.get` shows the engine of the card
+     in a directory of the project being closed, and only in a tab that holds other panes too; a pane alone in its tab
+     goes with `tab.close` ("Starting sessions from the phone", rule 7). Three READS of a console pane share the
+     console gate: `pane.read`,
      `pane.process_info` and `pane.layout` (point 10 of "Emergency console"). They are reads on purpose: with
      `RAROG_HERDR_SEND=0` Rarog still sees its own shell, and they change nothing.
    - **`workspace.list` is a READ** (labels and checkout paths, `worktree.checkout_path`/`repo_root`) for choosing
@@ -727,8 +741,8 @@ send a digit: "Starting sessions from the phone" below.
    `KEY=value` keeps the name and masks the value). The full text never reaches the file. A `prompt` the voice agent
    sent (`source` of the message body) carries `"sender":"voice-agent"`; that is the only value that reaches the file,
    and a prompt without it is a message as any other (`docs/companion.md`, "Sending from the conversation"). The
-   closed union of methods has eleven values: `prompt`, `send_keys`, `approve`, `launch`, `close_tab`, `model_change`,
-   `restart`, `refuse`,
+   closed union of methods has twelve values: `prompt`, `send_keys`, `approve`, `launch`, `close_tab`, `close_pane`
+   (Close Project's close of one pane in a shared tab), `model_change`, `restart`, `refuse`,
    `degrade` (a card without a decision), `answer-hook` (an `AskUserQuestion` answer delivered through the HOOK
    CHANNEL, without a key) and `block-card` (a card built from the screen alone: block fingerprint, option count and
    button verdict, no content; `docs/dialogs.md`, "Case shape in the log"). `refuse`, `degrade` and `block-card` are
@@ -881,7 +895,8 @@ rules below keep the three powers, **start a process, close a pane, press a digi
 1. **The only real boundary is Rarog's credential** (the device key). Whoever has a device key can start a
    `claude` process on the Mac.
 2. **Creating and closing methods are writes:** `workspace.create`, `tab.create`, `agent.start`,
-   `pane.report_metadata` and `tab.close` are in `MUTATING_METHODS`, so `RAROG_HERDR_SEND=0` covers creation.
+   `pane.report_metadata`, `tab.close` and `pane.close` are in `MUTATING_METHODS`, so `RAROG_HERDR_SEND=0` covers
+   creation and closing.
 3. **`claude` flag allow-list and ZERO positional arguments.** `agent.start` types a line into the pane's SHELL, so
    every argv element is shell text. Allowed: `--session-id`, `--model`, `--effort`, `--permission-mode`,
    `--resume`, `--fork-session`. `--effort` carries a level from `EFFORT_LEVELS` or `ultracode` (the CLI then sets
@@ -894,6 +909,13 @@ rules below keep the three powers, **start a process, close a pane, press a digi
    `/plugins/coordinator/<version>`, at most 512 characters. Only the server sets it (`HerdrLaunchRequest.pluginDir`),
    from the copy it made, for a coordinator start or resume (`coordinator.md`, "Launch and resume"); a fork drops it.
    The copy and its directory: `distribution.md`, "Coordinator plugin copy".
+   One worktree flag, `--worktree` (`WORKTREE_CLAUDE_FLAGS`), brings a resumed conversation back into its Claude
+   Code worktree `<cwd>/.claude/worktrees/<name>` while the process starts in the card's directory. Its value passes
+   its own rule (`isWorktreeName`): letters, digits, `.`, `_` and `-`, a letter or a digit first, no `..`, at most 64
+   characters. The argv refuses it without `--resume` and with `--fork-session`. Only the server sets it
+   (`HerdrLaunchRequest.worktree`): a session restart that kept that worktree on exit ("Session restart adds no
+   power" below), and the card's Resume after that restart failed to start; the launch gate refuses it when
+   `<cwd>/.claude/worktrees/<name>` is no longer a directory inside the card's directory.
 4. **The user's prompt NEVER enters argv.** It goes as `agent.prompt` after `interactive_ready`, the same channel as
    every other send (`assertSendable`, throttle, audit). `agent.start` carries an explicit `timeout_ms`
    (`HERDR_START_WAIT_MS` = 60 s, socket cap 65 s; in herdr 0.9.x `timeout_ms` is the LIFETIME of the start record).
@@ -917,6 +939,25 @@ rules below keep the three powers, **start a process, close a pane, press a digi
 7. **Rarog closes any pane.** Closing only its own tabs would protect multi-user access, which this system does not
    have: Rarog and herdr are tools of one person. × closes the pane regardless of `launchedByRarog`; the technical
    conditions remain (a known tab address, the write channel on) plus a two-tap confirmation in the UI.
+   - **Close Project closes a whole project at once** (`POST /api/projects/close`, `server/src/projects/close.ts`):
+     every session card that would open the project, in a directory of it, and every Rarog terminal of it, so no
+     agent of a closed project keeps running unseen. It refuses before the first close without an answering herdr
+     socket, with `RAROG_HERDR_SEND=0` and with `RAROG_HERDR_LAUNCH=0`: the closing methods ride the creating
+     channel, as for the card's ×. A session out of the work area opens no project, so a close never reaches it, and
+     the closer resolves only directories the server holds (cards, terminals, panes), never the key the client sent.
+   - **It is the ONLY path that closes the pane of a state-only engine** (Codex, agy); the card's own × still
+     refuses there. Every agent pane is proven by a fresh `agent.get` right before the write (`closeForProject` in
+     `herdr/project-close.ts`): the engine the card showed, in a directory of the project. A Claude start whose
+     session herdr does not report yet (its trust dialog) counts as an agent there, so its pane closes too. A successor
+     of another engine, or an agent that works in another project, keeps its pane, and the answer lists the card as
+     left.
+   - **A shared tab keeps its other panes.** A tab that holds the project's pane alone closes with `tab.close`
+     (audited as `close_tab`), a tab with other panes too loses only that pane (`pane.close`, `close_pane`), and a
+     tab whose composition cannot be read loses only the pane. Panes close one at a time, each after its own fresh
+     read, because pane addresses are positional. A second `agent.get` after the tab count must find the same agent at
+     the same address in the same tab, and the supervisor's entry must still hold that pane and tab: a pane that moved
+     meanwhile is not closed, and the answer lists its card as left. A Rarog terminal closes behind the console's own
+     gate, and the close waits until herdr no longer shows its pane.
 8. **An untrusted directory is a WARNING, not a refusal.** The trust dialog is on the closed signature list
    (`KNOWN_DIALOGS`): with numbered options the phone confirms it with a digit, without digits (CLI 2.1.319) through
    the arrow path in item 3, and a render the trust parser rejects gets a card that says to answer in the terminal.
@@ -1181,9 +1222,9 @@ rules below keep the three powers, **start a process, close a pane, press a digi
     `❯`, whose full label with continuation lines the card shows, and any doubt (no cursor or two, options cut or
     scrolled, a hidden character, the consent guards) takes Enter off its keys.
 16. **The audit answers "what was approved"**, not only "which digit was sent": `approve` with `toolName` and
-    `optionLabel`, `launch` with `cwd`/`argv`/`paneId`/`tabId`, `close_tab` with `tabId`. Enter of the live dialog
-    card writes `approve` with `toolName` and the label under the cursor, next to `live-key` (the occurrence, revision,
-    key, result, `toolUseId` when known) and `live-verify` (what the read after the key saw).
+    `optionLabel`, `launch` with `cwd`/`argv`/`paneId`/`tabId`, `close_tab` and `close_pane` with `tabId`. Enter of the
+    live dialog card writes `approve` with `toolName` and the label under the cursor, next to `live-key` (the
+    occurrence, revision, key, result, `toolUseId` when known) and `live-verify` (what the read after the key saw).
 17. **There is no session registry, so it has no surface.** Zero transcripts in `<dataDir>`. The full list of what
     lies there is item "Persistent state on disk" in `docs/architecture.md`, the list for the "what to delete"
     runbook. Three files matter for this model:
@@ -1210,6 +1251,8 @@ rules below keep the three powers, **start a process, close a pane, press a digi
       `claude` sessions.
     - Creating a directory from the New Session form depends on the first two as well: either one refuses
       `POST /api/fs/mkdir` with 409 `mkdir-disabled` ("Creating a directory from the New Session form").
+    - So does Close Project: either one refuses `POST /api/projects/close` with 400 before the first close (rule 7
+      of "Starting sessions from the phone").
     - The first three take away POWER over the Mac; `RAROG_PUSH=0` silences only the OUTGOING channel (useful for a
       lost phone); `RAROG_NOTES=0` takes content Rarog keeps forever out of a device key's reach without deleting it.
     - **Rarog has no git mutations and needs no switch for them:** `git switch`, `pull` and `push` from the iPad go
@@ -1218,11 +1261,13 @@ rules below keep the three powers, **start a process, close a pane, press a digi
       `RAROG_HERDR_SEND=0` covers. `RAROG_HERDR_TAB_LABELS=0` governs only renames after a tab exists, also writes
       (runbook "Tab name set by Rarog" below).
     - `RAROG_CODEX_STATUS=0` is NOT a sixth killswitch either: the flag (ON by default) lets `agent === 'codex'` panes
-      into the sidebar as STATE-ONLY entries and adds no power. Such an entry has `inScope: false` (no jsonl
-      follower), the `readMode` gate forbids reading a Codex pane's SCREEN, and the SERVER refuses the session channel
-      (`…/messages`, `…/model`, `…/answers/:qId` and the diff routes 400, `…/resume` and `…/close` with `closePanel:
-      true` 409). The only mutation is `agent.focus` (`POST …/focus`), which the app does not call. A Codex started
-      in RAROG'S CONSOLE is reached through that console, and its row only shortens the way to a power already open.
+      into the sidebar as STATE-ONLY entries. Such an entry has `inScope: false` (no jsonl follower), the `readMode`
+      gate forbids reading a Codex pane's SCREEN, and the SERVER refuses the session channel (`…/messages`,
+      `…/model`, `…/answers/:qId` and the diff routes 400, `…/resume` and `…/close` with `closePanel: true` 409). Two
+      mutations reach the pane: `agent.focus` (`POST …/focus`), which the app does not call, and its close by Close
+      Project (rule 7 of "Starting sessions from the phone"), which needs both write switches and a fresh read of the
+      pane. With the flag off a Codex pane has no entry, so Close Project does not reach it. A Codex started in
+      RAROG'S CONSOLE is reached through that console, and its row only shortens the way to a power already open.
       `RAROG_AGY_STATUS=0` is the same kind of flag for `agent === 'agy'` panes (Antigravity CLI): the same
       state-only entry under the same gates (`isStateOnlyEngine` in `herdr/engines.ts`), so it adds no power either.
     - `RAROG_PR_STATUS=0` is NOT a sixth killswitch: it turns off an outbound read channel (the facts and state of
@@ -1234,7 +1279,9 @@ rules below keep the three powers, **start a process, close a pane, press a digi
     - **Both boundaries, reading and closing, can be broken by a RACE, not a rule.** So a late snapshot with an OLDER
       `state_change_seq` does not change the pane's engine, and a HISTORICAL card does not close the pane of a
       successor that inherits its `herdrKey` (the key must point at that card in the manager's index, and `closeTab`
-      on an entry of a state-only engine, `codex` or `agy`, refuses in the supervisor).
+      on an entry of a state-only engine, `codex` or `agy`, refuses in the supervisor). Close Project's close of a
+      pane reads it fresh right before the write and refuses when another engine sits there or the entry changed
+      during the reads.
 
 ## Emergency console: a full shell from the phone
 
@@ -1289,8 +1336,9 @@ describe where this power ends.
    the APNs key entries to programs git runs from repository config.
 7. **Rarog runs no terminal server of its own.** Shells live in herdr panes; outside herdr there are no Rarog shells
    it does not see.
-8. **Shells do not live forever.** Two mechanisms, both through `pane.close` of ONE pane: an explicit close
-   (`DELETE /api/term/:id`) and an idle reaper at server START for Rarog shells without a client and without
+8. **Shells do not live forever.** Three mechanisms, all through `pane.close` of ONE pane: an explicit close
+   (`DELETE /api/term/:id`), the close of the terminal's project (Close Project, which waits until herdr no longer
+   shows the pane) and an idle reaper at server START for Rarog shells without a client and without
    activity for `RAROG_TERM_IDLE_DAYS` (7 by default; age from `<dataDir>/term-herdr.json`). Accepted: a shell with a
    long-running SILENT process is reaped too, with an agent in it. The reaper first asks whether the backend MAY open
    a console (`refusal()`), so at `RAROG_HERDR_LAUNCH=0` or `RAROG_HERDR_SEND=0` it does not even read `pane.list`. A
@@ -1302,7 +1350,7 @@ describe where this power ends.
 10. **The shell lives in a herdr pane, so the console IS in the control plane.** The pane is visible on the Mac
     (tab `rarog <slot> · <directory>`), and Rarog creates, stamps, names and closes it through allow-listed methods,
     so under `RAROG_HERDR_LAUNCH` and `RAROG_HERDR_SEND`. Limits:
-    - **Closing AND TAKING OVER a pane share one gate at the ONLY caller** (`term/herdr-backend.ts`): both
+    - **Closing AND TAKING OVER a pane share one gate in the console backend** (`term/herdr-backend.ts`): both
       `pane.close` and spawning the controller with `--takeover` first ask a FRESH `pane.list` whether the pane at
       the address carries a `rarog-term` token whose VALUE equals THIS console's identity
       (`termIdFor(realpath(cwd), slot)`). Not from registry memory: herdr pane ids are positional (`w15:p1`), and the
@@ -1646,11 +1694,25 @@ blocked by a `UserPromptSubmit` hook (body `{resend: {seq, id}}`). Limits:
   `tasksBlockRestart`). Limit: a DORMANT subagent is not on the list, and own tasks of other shapes are unknown, so a
   restart kills them without a refusal (`docs/background-tasks.md`, "Known gaps").
 - **A question on exit cancels the restart with one Esc.** When the session waits on a dialog after `/exit`, Rarog
-  reads the screen once (2 s limit) and then sends one Esc whatever the read gave. On the exit dialog "Background work
+  reads the screen once (2 s limit) and then sends one Esc whatever the read gave, except for the worktree exit
+  dialog below. On the exit dialog "Background work
   is running" Esc means "Stay" (measured on CLI 2.1.322, `kontrolny/wyjscie-tlo-2.1.322.txt`): the process and its
   tasks stay. When that dialog is on the screen, the transcript note names up to three of its task lines, each cut
   to 80 characters, and counts the rest; another dialog, a failed read or a late one gives the general note. This
   catches tasks the checks above do not list, such as a scheduled task.
+- **The worktree exit dialog gets one key that keeps the worktree.** For a session in a Claude Code worktree
+  `/exit` raises "Exiting worktree session" with "Keep worktree" and "Remove worktree" (measured on CLI 2.1.333,
+  `restart/wyjscie-worktree-*-2.1.333.txt`). Rarog sends the digit of "Keep worktree" once (`send_keys`, audit
+  `toolName: "dialog:worktree-exit"`) only when all of this holds before it: the screen shows that title with
+  exactly those two options; the last `worktree-state` entry of the transcript tail names a worktree that passes
+  `isWorktreeName`, whose directory `<cwd>/.claude/worktrees/<name>` exists inside the card's directory by realpath
+  and is the entry's `worktreePath`; and the gates of the resume pass dry (work area, permission mode, launch switch,
+  pane cap, argv). The driver reads the screen once more right before the key and sends it only if the dialog
+  still stands and the restart has not ended. A key call over the 2 s limit that has not reached that check can no
+  longer send, and the restart cancels with the Esc above; one that has passed it counts as a key that may have
+  gone. "Keep worktree" removes nothing and ends the process; no Esc and no second key follow. The resume is
+  `claude --worktree <name> --resume <uuid>` from the card's directory under the launch gates of every resume.
+  Anything else on that dialog gets the Esc above; "Remove worktree" is never pressed.
 - **The previous tab closes only when empty** (`closeShellTab`): a fresh `pane.list` and `tab.get` show one pane,
   `agent.get` finds no agent and `pane.process_info` shows EXACTLY one foreground process that is a shell. A split
   with a user pane or a program started after `claude` (`claude; nvim`) stays.
@@ -1663,8 +1725,9 @@ blocked by a `UserPromptSubmit` hook (body `{resend: {seq, id}}`). Limits:
   pairs, and the restart continues only with the WHOLE field empty. **Accepted risk:** text added at the Mac to the
   blocked prompt without sending is lost with it. `RAROG_PROMPT_BLOCK=0` turns clearing off.
 - **Log:** `restart` with `reason` (`cli-update` or `prompt-blocked`) next to its parts (`prompt` with `/exit`,
-  `launch` with `--resume`, possibly `close_tab`, and on resend `send_keys` and `prompt`). A restart canceled by
-  a question on exit leaves a line in `server.log` with the number of task lines read, never their text.
+  `launch` with `--resume`, possibly `close_tab`, on resend `send_keys` and `prompt`, and in a worktree the
+  `send_keys` of the keep key). A restart canceled by a question on exit leaves a line in `server.log` with the
+  number of task lines read, never their text; the keep key leaves a line without the worktree name or a path.
 
 ## Git reads (git line, session diff): Rarog only reads git
 
@@ -2286,7 +2349,8 @@ and before any route handler (`classifyReviewRoute` in `server/src/router.ts`). 
 
 - `allow`: the route works as in the plain demo, method and body checks included: `/health`, `/api/version`,
   `/api/pair`, `/api/devices` (also `/me` and `/forget`), `/api/stream`, `/api/notes`, `/api/client-log`,
-  `/api/presence`, projects, resumable sessions, usage, `/api/mac`, `/api/models`, `/api/fs`, `/api/voice/token`,
+  `/api/presence`, projects (the close of a project closes mock panes), resumable sessions, usage, `/api/mac`,
+  `/api/models`, `/api/fs`, `/api/voice/token`,
   push registration (a no-op without APNs), `/api/sessions` and the 20 actions under `/api/sessions/:id/` (sub-paths
   such as `diff/files` or `uploads/:file` take the class of their action).
 - `retired`: `/api/login`, the fixed 410 `login-retired`.
@@ -2456,10 +2520,11 @@ Directory layout of the per-server spaces: `native/Rarog/docs/app-target.md`, "D
   `tmp/rarog-preview/` with class `complete` and deletes it on close, and thumbnails live only in process memory
   (`NSCache`, up to 120 items).
 - **Preferences** in `UserDefaults` hold paths, session ids, flags and dates, zero conversation content:
-  `rarog.projectTabs`, `rarog.projectHistory`, `rarog.listCollapsed`, `rarog.newSession`,
+  `rarog.projectTabs`, `rarog.projectSessionTabs`, `rarog.projectHistory`, `rarog.listCollapsed`, `rarog.newSession`,
   `rarog.transcript.lastSeen`, `rarog.collapsedProjects`, `rarog.pinnedProjects`, `rarog.expandedCoordinators`,
   `rarog.sessionHistory`,
-  `rarog.inspectorOpen`, `rarog.inspectorChangesCollapsed`, `rarog.push.snoozedUntil`, the pairing state
+  `rarog.inspectorOpen`, `rarog.inspectorChangesCollapsed`, `rarog.inspectorClosedThreadsExpanded`,
+  `rarog.push.snoozedUntil`, the pairing state
   `rarog.server.revoked`, `rarog.devices.known.<serverId>` and `rarog.devices.notices.<serverId>` (Forget Server
   removes both for the forgotten server), and the dictation choice `rarog.dictation.choice`.
 - **Dictation:** no Soniox secret on the device: the app gets only a TEMPORARY Soniox key per connection attempt.
@@ -2468,7 +2533,8 @@ Directory layout of the per-server spaces: `native/Rarog/docs/app-target.md`, "D
   background, except a message-field recording the background rule keeps (its Live Activity tile on a phone, until
   the screen lock on a device without tiles: "Voice Live Activity of the native app" above).
 - **List cache** (`<space>/list/sessions.json`): the last FRESH session list (project, directory, session label,
-  state and its time, branch, counters and last commit, model). Before writing, these are removed: the standing
+  state and its time, branch, counters and last commit, model) and the keys of the open projects (project directory
+  paths). Before writing, these are removed: the standing
   decision summary (`waitingFor`), the recognized dialog with its screen excerpt, transient activity, state detail,
   the turn summary, background task descriptions and commands, and the session's whole artifact, pull request and
   scheduled task lists (a scheduled task's prompt is text the session runs at a set time). The file is

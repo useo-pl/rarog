@@ -29,8 +29,8 @@ import { type OwnText, say } from '@rarog/shared/sentences';
 import type { ServerSystem } from '@rarog/shared/rest';
 import { TermBackendRetryError, TermHandleStaleError, errFrame } from './backend.ts';
 import type {
-  TermBackend, TermBackendRefusalCode, TermEventFrame, TermReleaseOptions, TermSessionHandle, TermStream,
-  TermStreamExit,
+  TermBackend, TermBackendRefusalCode, TermBackendSession, TermEventFrame, TermReleaseOptions, TermSessionHandle,
+  TermStream, TermStreamExit,
 } from './backend.ts';
 import {
   TERM_GRACE_MS, isBreakerTripped, recordCrash, shouldPausePty, shouldTerminateSocket, termIdFor,
@@ -75,6 +75,9 @@ export const TERM_OPEN_LOG = 'term: open';
 export const TERM_CLOSE_LOG = 'term: close';
 /** Fraza linii startu strumienia PTY (wzór przy {@link TERM_OPEN_LOG}). */
 export const TERM_SPAWN_LOG = 'term: spawn PTY';
+
+/** How long {@link TermRegistry.closeAndWait} waits for a killed pane to leave herdr's pane list. */
+export const TERM_CLOSE_WAIT_MS = 3_000;
 
 /**
  * Gniazdo klienta widziane przez rejestr — minimalny kontrakt, żeby rejestr nie wiedział
@@ -287,6 +290,19 @@ interface TermEntry {
 function firstFreeSlot(taken: ReadonlySet<number>): number | null {
   for (let slot = 1; slot <= TERM_SLOTS_MAX; slot += 1) if (!taken.has(slot)) return slot;
   return null;
+}
+
+/** Whether `pending` settles, resolved or rejected, before `deadline` (epoch ms). */
+async function settlesBy(pending: Promise<unknown>, deadline: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => { resolve(false); }, Math.max(0, deadline - Date.now()));
+  });
+  try {
+    return await Promise.race([pending.then(() => true, () => true), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface TermRegistryOptions {
@@ -736,12 +752,7 @@ export class TermRegistry {
   close(id: string): boolean {
     const entry = this.entries.get(id);
     if (entry === undefined) return false;
-    this.entries.delete(id);
-    this.clearGrace(entry);
-    this.clearStartupTimer(entry);
-    this.killStream(entry);
-    for (const socket of entry.sockets) socket.terminate();
-    entry.sockets.clear();
+    this.drop(entry);
     void entry.handle
       .then(async (handle) => {
         this.log.info(`${TERM_CLOSE_LOG} ${id} — kill session ${handle.ref}`);
@@ -752,6 +763,69 @@ export class TermRegistry {
         this.log.info(`term: kill session ${id} had no effect (${redact(err)})`);
       });
     return true;
+  }
+
+  /**
+   * Close Project's close of one terminal: the entry goes as in {@link close}, a creation of its pane still in flight
+   * (an `open()` whose `ensureSession` has not settled) is waited for, then the pane is killed through the handle of a
+   * FRESH {@link TermBackend.listSessions} (a remembered handle may point at another pane after a herdr restart) and
+   * the call waits until a fresh list no longer shows this terminal; all of it within `waitMs`. `true` = no pane
+   * carries this terminal any more; `false` = the pane outlived the wait, its creation did (the pane it makes is
+   * killed when it is made, as in {@link close}), or herdr could not be read. A pane that outlives the wait comes back
+   * through adoption on the next recovery pass.
+   */
+  async closeAndWait(id: string, waitMs = TERM_CLOSE_WAIT_MS, pollMs = 100): Promise<boolean> {
+    const deadline = Date.now() + waitMs;
+    const entry = this.entries.get(id);
+    if (entry !== undefined) {
+      this.drop(entry);
+      // A pane still being created reaches herdr only after a list below may already show none.
+      if (!(await settlesBy(entry.handle, deadline))) {
+        this.log.info(`term: close of ${id} outlived the creation of its pane — the pane is killed when it is made`);
+        void entry.handle
+          .then(async (handle) => {
+            this.log.info(`${TERM_CLOSE_LOG} ${id} — kill session ${handle.ref} made after the close`);
+            await this.backend.killSession(handle);
+          })
+          .catch((err: unknown) => {
+            this.log.info(`term: kill session ${id} had no effect (${redact(err)})`);
+          });
+        return false;
+      }
+    }
+    let killed = false;
+    for (;;) {
+      let target: TermBackendSession | undefined;
+      try {
+        target = (await this.backend.listSessions()).find((session) => session.id === id);
+      } catch (err: unknown) {
+        this.log.info(`term: close of ${id} could not read herdr (${redact(err)})`);
+        return false;
+      }
+      if (target === undefined) return true;
+      if (!killed) {
+        killed = true;
+        try {
+          this.log.info(`${TERM_CLOSE_LOG} ${id} — kill session ${target.handle.ref}, waiting for the pane`);
+          await this.backend.killSession(target.handle);
+        } catch (err: unknown) {
+          this.log.info(`term: kill session ${id} had no effect (${redact(err)})`);
+        }
+        continue;
+      }
+      if (Date.now() >= deadline) return false;
+      await new Promise<void>((resolve) => { setTimeout(resolve, pollMs); });
+    }
+  }
+
+  /** Takes an entry out of the registry: grace and startup timers, its stream and its sockets; the pane stays. */
+  private drop(entry: TermEntry): void {
+    this.entries.delete(entry.id);
+    this.clearGrace(entry);
+    this.clearStartupTimer(entry);
+    this.killStream(entry);
+    for (const socket of entry.sockets) socket.terminate();
+    entry.sockets.clear();
   }
 
   /**

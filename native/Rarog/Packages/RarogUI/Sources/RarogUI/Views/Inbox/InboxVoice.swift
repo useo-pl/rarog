@@ -70,6 +70,8 @@ struct InboxVoiceStrip: View {
   var body: some View {
     let state = InboxVoiceStripState.make(indicator: voice.indicator) ?? .indicator(.connecting)
     let tone = Color(uiColor: VoiceStatusView.color(state.tone))
+    // The time left in the conversation's last minutes, at the strip's trailing edge on the sentence's line.
+    let time = voice.timeLeft
     HStack(spacing: 8) {
       HStack(spacing: 10) {
         InboxVoiceBars(voice: voice, motion: state.motion)
@@ -78,6 +80,10 @@ struct InboxVoiceStrip: View {
           .lineLimit(1)
           .truncationMode(.tail)
         Spacer(minLength: 0)
+        if let time {
+          VoiceAgentTimeLeftText(endsAt: time, font: .subheadline.weight(.semibold))
+            .fixedSize()
+        }
       }
       .foregroundStyle(tone)
       .padding(.horizontal, 14)
@@ -85,6 +91,7 @@ struct InboxVoiceStrip: View {
       .background(RoundedRectangle.block.fill(tone.opacity(InboxVoiceStripState.tintAlpha)))
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(Self.sentence(state))
+      .accessibilityValue(time.map(VoiceAgentTimeLeftText.spoken) ?? Text(verbatim: ""))
       .accessibilityAddTraits(.updatesFrequently)
       .accessibilityIdentifier("inbox.voiceStrip.\(card.id)")
       mute

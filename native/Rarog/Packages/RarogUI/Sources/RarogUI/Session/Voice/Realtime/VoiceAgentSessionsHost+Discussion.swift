@@ -14,7 +14,9 @@ import RarogCore
 // - Pick-up: when the answer that follows an armed pointing plays out whole, the host sends the pick-up of that session
 //   with the `conversation` and `readMark` of its newest read in this conversation, as the server sent them. None for a
 //   read without messages (its mark names no read), after the end of the conversation or while ``blocked()`` refuses,
-//   and none twice for one read.
+//   and none twice for one read. The voice loop's report shows its session without arming it and sends its pick-up
+//   itself, after the user's next utterance (`VoiceAgentSessionsHost+Loop.swift`). A report or a dialog notice of the
+//   loop that plays out whole is not the answer after a pointing: the pointing waits for the next one.
 // - The pick-up's outcome changes nothing in the app and says nothing to the model; the conversation goes on. The
 //   server's session frame brings `seenBy` when it accepted the pick-up.
 // - `client.log`: `voice-agent: pick-up accepted` or `voice-agent: pick-up refused (<code>)`, without the session.
@@ -46,6 +48,8 @@ extension VoiceAgentSessionsHost {
       check.playedWhole()
       // The model got the last send's outcome unless a cut came since the call that returned it.
       prompts.playedWhole(cuts: discussion.cuts)
+      // The loop's own order played out: it is no answer about the session a tool pointed at, so the pointing waits.
+      guard !loopOrderInFlight else { return }
       guard let target = discussion.playedWhole(), blocked() == nil, let read = reads[target.sessionId],
         read.hadMessages
       else { return }
@@ -59,9 +63,12 @@ extension VoiceAgentSessionsHost {
       VoiceAgentDiscussed(sessionId: $0.sessionId, handle: $0.handle, project: $0.project, name: $0.name)
     }
     discussion.point(session, since: since)
+    // The voice loop reports later turns of a session the conversation pointed at (`VoiceAgentSessionsBoard`).
+    if let row, !discussion.overtaken(since: since) { board.pointedAt(row.sessionId) }
   }
 
-  private func pickUp(_ read: VoiceAgentSessionRead) {
+  /// Sends the pick-up of `read`'s session with its `conversation` and `readMark`, unless the end rules refuse.
+  func pickUp(_ read: VoiceAgentSessionRead) {
     Task { [weak self] in
       // The conversation may end before the task starts: the end drops the reads, and no pick-up goes out after it.
       guard let self, blocked() == nil else { return }

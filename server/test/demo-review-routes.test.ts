@@ -87,6 +87,7 @@ const K3: ReadonlyArray<readonly [string, ReviewRouteClass]> = [
   ['/api/presence', 'allow'],
   ['/api/projects', 'allow'],
   ['/api/projects/recent', 'allow'],
+  ['/api/projects/close', 'allow'],
   ['/api/resumable', 'allow'],
   ['/api/resumable/recent', 'allow'],
   ['/api/usage', 'allow'],
@@ -203,6 +204,8 @@ async function uruchom(tryb: 'recenzja' | 'demo' | 'serwer'): Promise<Uprzaz> {
     list: () => { uprzaz.listyTerminala += 1; return []; },
     rename: () => false,
     close: () => false,
+    closeAndWait: () => Promise.resolve(false),
+    adoptedWithin: () => Promise.resolve(true),
     history: () => Promise.reject(new Error('atrapa: history')),
     handleUpgrade: () => {},
     closeOwner: () => 0,
@@ -697,7 +700,7 @@ describe('inwentarz tras routera (pomocniczy, nie dowód izolacji)', () => {
     expect(opisRoznicy(KOD_TRAS)).toBe('');
   });
 
-  it('widzi trzy postaci dopasowania: 35 literałów, segmenty terminala i Inboxa oraz 23 akcji sesji (z agentem głosowym)', () => {
+  it('widzi trzy postaci dopasowania: 36 literałów, segmenty terminala i Inboxa oraz 23 akcji sesji (z agentem głosowym)', () => {
     const { trasy } = inwentarzPlikow(KOD_TRAS);
     expect(trasy.has('/api/demo/pairing')).toBe(true);
     expect(trasy.has('/api/term/:id/history')).toBe(true);
@@ -706,7 +709,7 @@ describe('inwentarz tras routera (pomocniczy, nie dowód izolacji)', () => {
     expect(trasy.has('/api/sessions/:id/companion')).toBe(true);
     expect(trasy.has('/api/sessions/:id/branch-diff')).toBe(true);
     expect(trasy.has('/api/sessions/:id/queue')).toBe(true);
-    expect([...trasy].filter((t) => !t.includes(':'))).toHaveLength(35);
+    expect([...trasy].filter((t) => !t.includes(':'))).toHaveLength(36);
     expect([...trasy].filter((t) => t.startsWith('/api/inbox')).sort())
       .toEqual(['/api/inbox', '/api/inbox/:id', '/api/inbox/:id/remove', '/api/inbox/:id/restore']);
     expect(trasy.has('/api/fs/mkdir')).toBe(true);

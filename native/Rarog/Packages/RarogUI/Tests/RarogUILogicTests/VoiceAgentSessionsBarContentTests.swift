@@ -50,4 +50,18 @@ struct VoiceAgentSessionsBarContentTests {
     let content = try #require(VoiceAgentSessionsBarContent.make(isActive: false, indicator: indicator))
     #expect(content.indicator == indicator && !content.running)
   }
+
+  // Catches a circle that keeps the bars or the state's tone while the time left shows (the end then comes unseen in
+  // a header), a countdown that appears before the last minutes, and bars that keep moving under the digits.
+  @Test("the lit circle: the state's bars without the time left, the countdown in the error tone with it",
+    arguments: [VoiceAgentIndicator.listening, .answering, .standby, .muted, .connecting])
+  func circleFace(indicator: VoiceAgentIndicator) {
+    let bars = VoiceAgentSessionsCircleFace.make(indicator: indicator, timeLeft: nil)
+    #expect(bars == .bars(indicator))
+    #expect(bars.tone == indicator.tone && bars.motion == indicator.motion)
+    let end = Date(timeIntervalSinceReferenceDate: 1_000)
+    let countdown = VoiceAgentSessionsCircleFace.make(indicator: indicator, timeLeft: end)
+    #expect(countdown == .countdown(endsAt: end))
+    #expect(countdown.tone == .err && countdown.motion == .none)
+  }
 }

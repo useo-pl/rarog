@@ -41,14 +41,20 @@ describe('relay-canary.mjs: werdykt kroku `rate`', () => {
     expect(judgeTransfer(ok)).toBeNull();
     // Nadawca i odbiorca w jednym procesie na VPS relaya: ok. 4,8 MB/s na starcie, całość 15,3 s.
     expect(judgeTransfer({ ...ok, burstMs: 3318, totalMs: 15_281 })).toBeNull();
-    expect(judgeTransfer({ ...ok, totalMs: 6000 })).toMatch(/the rx limit does not work/);
-    expect(judgeTransfer({ ...ok, burstMs: 1640, totalMs: 20_100 })).toMatch(/no 16 MB burst/);
-    expect(judgeTransfer({ ...ok, burstMs: 5333, totalMs: 20_000 })).toMatch(/client or network too slow/);
+    expect(judgeTransfer({ ...ok, totalMs: 6000 })?.fail).toMatch(/the rx limit does not work/);
+    expect(judgeTransfer({ ...ok, burstMs: 1640, totalMs: 20_100 })?.fail).toMatch(/no 16 MB burst/);
+    expect(judgeTransfer({ ...ok, burstMs: 5333, totalMs: 20_000 })?.invalid).toMatch(/client or network too slow/);
     // Stałe 4 MB/s bez limitu i bez burstu: 15 s mieści się w oknie, ale pomiar nie odróżnia limitu od sieci.
-    expect(judgeTransfer({ ...ok, burstMs: 4000, totalMs: 15_000 })).toMatch(/measurement invalid/);
+    expect(judgeTransfer({ ...ok, burstMs: 4000, totalMs: 15_000 })?.invalid).toMatch(/measurement invalid/);
     // Klient 4,5 MB/s bez limitu kończy w 13,3 s, więc wypada jako brak limitu, nie jako zaliczenie.
-    expect(judgeTransfer({ ...ok, burstMs: 3556, totalMs: 13_333 })).toMatch(/the rx limit does not work/);
-    expect(judgeTransfer({ ...ok, bytes: 59_000_000 })).toMatch(/received 59000000/);
+    expect(judgeTransfer({ ...ok, burstMs: 3556, totalMs: 13_333 })?.fail).toMatch(/the rx limit does not work/);
+    expect(judgeTransfer({ ...ok, bytes: 59_000_000 })?.fail).toMatch(/received 59000000/);
+    // A GitHub runner at 3.9 MB/s: the relay was not measured, so the verdict is invalid, never a failure.
+    expect(judgeTransfer({ ...ok, burstMs: 4138, totalMs: 16_284 })).toEqual({
+      invalid: expect.stringMatching(/measurement invalid/),
+    });
+    // A too-slow client does not hide a missing limit: under 14 s stays a failure.
+    expect(judgeTransfer({ ...ok, burstMs: 4138, totalMs: 13_000 })?.fail).toMatch(/the rx limit does not work/);
   });
 
   it('opis transferu: czasy i tempo obu części', () => {

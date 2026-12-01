@@ -5,17 +5,20 @@ import RarogCore
 // above or below, in rows and in collapsed cards. Pure numbers, tested on macOS (`ListJumpPillTests`); texts:
 // `Copy/UICopy+ListJump.swift`. Owner: list.
 
-/// Agents can stand under the scroll, where the list does not show them. The pill says how many agents stand below
-/// (or above) the visible part, every one of them whatever its state, and names only the waiting and the failed ones
-/// (``named``); a tap scrolls to the nearest row off screen that stands for a waiting or failed agent, and only when
-/// that side has none, to the nearest row that counts.
+/// Agents can stand under the scroll, where the list does not show them. The pill says how many agents below (or
+/// above) the visible part need the human or work: waiting, failed, with an unread result (pulsing, or marked unread by
+/// hand with a still dot) and working, a wait on a background task included. Idle agents (a read result, idle, done)
+/// and merged threads count nothing, so a side with only them has no pill. The pill names only the waiting and the
+/// failed ones (``named``); a tap scrolls to the nearest row off screen that stands for a waiting or failed agent, and
+/// only when that side has none, to the nearest row that counts.
 ///
-/// What counts: an agent row counts one agent; a folded coordinator's row in an expanded card counts itself and the
-/// threads it folds (the thread rows under it count themselves), so on the unfiltered list unfolding it does not change
-/// the count (under a segment it counts the threads its dots show, also those the segment hides); the header
-/// of a collapsed card counts the card's agents that its rows do not show (its aggregate less the rows the card keeps
-/// on screen, which count themselves), at the header's place. An expanded header and the filter's sentence count
-/// nothing.
+/// What counts, idle agents left out everywhere: an agent row counts its agent; a folded coordinator's row in an
+/// expanded card counts itself and the threads it folds (the thread rows under it count themselves), so on the
+/// unfiltered list unfolding it does not change the count (under a segment it counts the threads its dots show, also
+/// those the segment hides); the header of a collapsed card counts the card's agents that its rows do not show (its
+/// aggregate less the rows the card keeps on screen, which count themselves), at the header's place. Rows and the
+/// aggregate read the same dot tone, so collapsing a card does not change the count either. An expanded header and the
+/// filter's sentence count nothing.
 ///
 /// The rule takes the rows of the tree version the collection really holds and the rows' frames from the collection's
 /// layout (estimated ones too). Two passes, no loop and no fixed bands:
@@ -32,7 +35,7 @@ public enum ListJumpPill {
 
   /// The state of a row that needs the human. Counted from `SessionSummary.statusTone`, never from the row's color:
   /// a result held after reading has the quiet tone, so it is not unread; an unread result with a background task
-  /// that works has the working tone. The list pill names ``named``; the Inbox pill names all three.
+  /// that works has the working tone. The list pill names ``named``; the Inbox pill counts and names only these three.
   public enum Attention: Sendable, Equatable, CaseIterable {
     case waiting
     case failed
@@ -49,7 +52,8 @@ public enum ListJumpPill {
     }
   }
 
-  /// The states the list pill names; the other agents count in its number without a part of their own.
+  /// The states the list pill names; the other counted agents (unread, working) count in its number without a part of
+  /// their own.
   public static let named: [Attention] = [.waiting, .failed]
 
   public enum Direction: Sendable, Equatable {
@@ -60,8 +64,9 @@ public enum ListJumpPill {
   /// One row of the tree, in the collection's order: a project header or an agent row.
   public struct Row: Sendable, Equatable {
     public let id: ProjectTreeID
-    /// `nil` for a header and for a session that does not need the human (it still counts as an agent).
-    public let attention: Attention?
+    /// The agent's dot tone (`SessionSummary.statusTone`); `nil` for a header, the filter's sentence and the
+    /// terminals row. Waiting, failed, unread, working and a wait on a background task count; quiet does not.
+    public let tone: StatusTone?
     /// The session's name as the row shows it; the pill shows it when it counts one session.
     public let name: String
     /// The aggregate of a collapsed card's header: the states of all the card's agents, a row the card keeps (the
@@ -74,11 +79,11 @@ public enum ListJumpPill {
     public let isThread: Bool
 
     public init(
-      id: ProjectTreeID, attention: Attention?, name: String, folded: ProjectCardAggregate? = nil,
+      id: ProjectTreeID, tone: StatusTone?, name: String, folded: ProjectCardAggregate? = nil,
       threads: [CoordinationDotCount]? = nil, isThread: Bool = false
     ) {
       self.id = id
-      self.attention = attention
+      self.tone = tone
       self.name = name
       self.folded = folded
       self.threads = threads
@@ -86,11 +91,11 @@ public enum ListJumpPill {
     }
 
     public static func project(_ cwd: String, folded: ProjectCardAggregate? = nil) -> Row {
-      Row(id: .project(cwd), attention: nil, name: "", folded: folded)
+      Row(id: .project(cwd), tone: nil, name: "", folded: folded)
     }
 
     public static func session(_ id: String, tone: StatusTone, name: String) -> Row {
-      Row(id: .session(id), attention: Attention(tone), name: name)
+      Row(id: .session(id), tone: tone, name: name)
     }
 
     var isSession: Bool {
@@ -113,13 +118,28 @@ public enum ListJumpPill {
     }
   }
 
+  /// How far a pill's capsule stands from its edge of the visible list: under the header block above, over the footer
+  /// below. Close to the edge, with just enough air that it does not read as stuck to it.
+  public static let edgeGap: CGFloat = 11
+
+  /// How far the pill's touch frame (at least `minFrame` high, the capsule `capsule` high in its middle) stands from
+  /// the edge, so the capsule stands `edgeGap` from it.
+  public static func frameOffset(capsule: CGFloat, minFrame: CGFloat) -> CGFloat {
+    max(0, edgeGap - max(0, minFrame - capsule) / 2)
+  }
+
+  /// The band a pill covers from its edge, the height ``PillHeights`` counts with: the frame's offset and the frame.
+  public static func band(capsule: CGFloat, minFrame: CGFloat) -> CGFloat {
+    frameOffset(capsule: capsule, minFrame: minFrame) + max(capsule, minFrame)
+  }
+
   /// One side's pill: how many agents of each state, the name at a count of one, and where a tap scrolls.
   public struct Side: Sendable, Equatable {
     public var waiting: Int
     public var failed: Int
     public var unread: Int
-    /// Agents in no state of ``Attention``: working, quiet, waiting on a background task.
-    public var other: Int
+    /// Working agents, a wait on a background task included. The Inbox pill never counts them.
+    public var working: Int
     /// The agent's name when the side counts exactly one agent and it stands in a row, otherwise `nil` (a collapsed
     /// card shows no agent's name).
     public var name: String?
@@ -130,17 +150,18 @@ public enum ListJumpPill {
     public var target: ProjectTreeID
 
     public init(
-      waiting: Int = 0, failed: Int = 0, unread: Int = 0, other: Int = 0, name: String? = nil, target: ProjectTreeID
+      waiting: Int = 0, failed: Int = 0, unread: Int = 0, working: Int = 0, name: String? = nil,
+      target: ProjectTreeID
     ) {
       self.waiting = waiting
       self.failed = failed
       self.unread = unread
-      self.other = other
+      self.working = working
       self.name = name
       self.target = target
     }
 
-    public var count: Int { waiting + failed + unread + other }
+    public var count: Int { waiting + failed + unread + working }
 
     public func count(_ attention: Attention) -> Int {
       switch attention {
@@ -150,49 +171,56 @@ public enum ListJumpPill {
       }
     }
 
-    /// One agent in this state; `nil` — in none.
-    mutating func add(_ attention: Attention?) {
-      add(Tally(attention))
+    /// One agent in this state.
+    mutating func add(_ attention: Attention) {
+      switch attention {
+      case .waiting: waiting += 1
+      case .failed: failed += 1
+      case .unread: unread += 1
+      }
     }
 
     mutating func add(_ tally: Tally) {
       waiting += tally.waiting
       failed += tally.failed
       unread += tally.unread
-      other += tally.other
+      working += tally.working
     }
   }
 
-  /// How many agents a row stands for, by state: one for an agent row, itself and its hidden threads for a folded
-  /// coordinator's row, the hidden agents for a collapsed card's header.
+  /// How many counted agents a row stands for, by state: its agent for an agent row, itself and its hidden threads for
+  /// a folded coordinator's row, the hidden agents for a collapsed card's header. Idle agents and merged threads have
+  /// no part: they count nothing.
   struct Tally: Sendable, Equatable {
     var waiting = 0
     var failed = 0
     var unread = 0
-    var other = 0
+    var working = 0
 
-    var count: Int { waiting + failed + unread + other }
+    var count: Int { waiting + failed + unread + working }
 
     init() {}
 
-    /// One agent in this state; `nil` — in none.
-    init(_ attention: Attention?) {
-      switch attention {
+    /// One agent with this dot tone; quiet, and `nil` for a row without an agent, count nothing.
+    init(_ tone: StatusTone?) {
+      switch tone {
       case .waiting: waiting = 1
       case .failed: failed = 1
       case .unread: unread = 1
-      case nil: other = 1
+      case .working, .backgroundWait: working = 1
+      case .quiet, nil: break
       }
     }
 
-    /// The agents of a collapsed card's aggregate.
+    /// The agents of a collapsed card's aggregate (its `working` group holds the waits on a background task).
     init(_ aggregate: ProjectCardAggregate) {
       for group in aggregate.groups {
         switch group.group {
         case .failed: failed += group.count
         case .waiting: waiting += group.count
         case .unread: unread += group.count
-        case .working, .quiet, .merged: other += group.count
+        case .working: working += group.count
+        case .quiet, .merged: break
         }
       }
     }
@@ -204,35 +232,28 @@ public enum ListJumpPill {
         case .failed: failed += group.count
         case .waiting: waiting += group.count
         case .unread: unread += group.count
-        case .working, .quiet: other += group.count
+        case .working: working += group.count
+        case .quiet: break
         }
       }
     }
 
-    /// The agents of `all` less the rows that stand on screen for some of them (`kept`, by their rows' tones). The
-    /// groups of `all` follow the agents' tones as the rows do; where a kept row's tone and its group differ (a
-    /// result marked unread by hand reads as quiet in the row), the total stays right and no part goes below zero.
-    init(_ all: Tally, keeping kept: [Attention?]) {
-      let shown = kept.reduce(into: Tally()) { tally, attention in tally.add(Tally(attention)) }
-      let total = max(0, all.count - shown.count)
+    /// The agents of `all` less the rows that stand on screen for some of them (`kept`, by their rows' tones), part by
+    /// part. The groups of `all` and the rows' tones come from the same `SessionSummary.statusTone`, so a kept row
+    /// takes from its own part; a kept idle row takes nothing, and no part goes below zero.
+    init(_ all: Tally, keeping kept: [StatusTone?]) {
+      let shown = kept.reduce(into: Tally()) { tally, tone in tally.add(Tally(tone)) }
       waiting = max(0, all.waiting - shown.waiting)
       failed = max(0, all.failed - shown.failed)
       unread = max(0, all.unread - shown.unread)
-      // A mismatch takes from the part the list does not name first.
-      var excess = waiting + failed + unread - total
-      for part in [\Tally.unread, \Tally.waiting, \Tally.failed] where excess > 0 {
-        let cut = min(self[keyPath: part], excess)
-        self[keyPath: part] -= cut
-        excess -= cut
-      }
-      other = total - waiting - failed - unread
+      working = max(0, all.working - shown.working)
     }
 
     mutating func add(_ tally: Tally) {
       waiting += tally.waiting
       failed += tally.failed
       unread += tally.unread
-      other += tally.other
+      working += tally.working
     }
   }
 
@@ -308,34 +329,35 @@ public enum ListJumpPill {
       below: side(below, target: belowTarget, rows: rows, tallies: tallies))
   }
 
-  /// What each row stands for, by index: an agent row one agent; a folded coordinator's row in an expanded card
+  /// What each row stands for, by index: an agent row its agent; a folded coordinator's row in an expanded card
   /// itself and its threads less the thread rows that follow it (the selected or held thread, a thread of the filter
   /// segment), which count themselves; a collapsed card's header its agents less the session rows that follow it up
   /// to the next header (the rows the card keeps on screen, a coordinator among them counting only itself, because
-  /// the header's aggregate already holds its threads); `nil` for a row that counts nothing (an expanded header, the
-  /// filter's sentence, a card whose agents all stand in kept rows).
+  /// the header's aggregate already holds its threads). `nil` for a row that counts nothing (an expanded header, the
+  /// filter's sentence, an idle agent's row, a card whose counted agents all stand in kept rows or that has none), so
+  /// such a row is never a candidate: it raises no pill, is no target and is not counted under a pill.
   static func tallies(_ rows: [Row]) -> [Tally?] {
     var inCollapsedCard = false
     return rows.indices.map { index in
       let row = rows[index]
       switch row.id {
       case .session:
-        var tally = Tally(row.attention)
+        var tally = Tally(row.tone)
         if let threads = row.threads, !inCollapsedCard {
-          let kept = rows[(index + 1)...].prefix(while: \.isThread).map(\.attention)
+          let kept = rows[(index + 1)...].prefix(while: \.isThread).map(\.tone)
           tally.add(Tally(Tally(threads), keeping: Array(kept)))
         }
-        return tally
+        return tally.count > 0 ? tally : nil
       case .project:
         inCollapsedCard = row.folded != nil
         guard let folded = row.folded else { return nil }
-        let kept = rows[(index + 1)...].prefix { $0.isSession }.map(\.attention)
+        let kept = rows[(index + 1)...].prefix { $0.isSession }.map(\.tone)
         let tally = Tally(Tally(folded), keeping: Array(kept))
         return tally.count > 0 ? tally : nil
       case .emptyFilter:
         inCollapsedCard = false
         return nil
-      case .terminals:
+      case .terminals, .terminal, .terminalWindow, .newTerminal:
         return nil
       }
     }
@@ -368,7 +390,10 @@ public enum ListJumpPill {
     for index in indices {
       if let tally = tallies[index] { side.add(tally) }
     }
-    if side.count == 1, rows[target].isSession { side.name = rows[target].name }
+    guard side.count > 0 else { return nil }
+    // The name only when the one counted agent is the target row's own: a quiet folded coordinator can stand for one
+    // working thread, and its name would be the wrong agent's.
+    if side.count == 1, rows[target].isSession, Tally(rows[target].tone).count == 1 { side.name = rows[target].name }
     return side
   }
 

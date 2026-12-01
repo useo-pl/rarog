@@ -121,7 +121,7 @@ final class SegmentedLookTests: XCTestCase {
     XCTAssertEqual(rig.model.mode, .plan, "the choice follows the activation")
     XCTAssertEqual(segments().filter { $0.accessibilityTraits.contains(.selected) }.map(\.accessibilityLabel), ["Plan"])
     let pixels = try Self.render(rig.window)
-    let plate = Self.hex(ControlGround.window.selected, .dark)
+    let plate = Self.hex(ControlGround.window.segmentPlate, .dark)
     let track = Self.hex(ControlGround.window.rest, .dark)
     for index in Mode.allCases.indices {
       let expected = index == 1 ? plate : track
@@ -138,7 +138,7 @@ final class SegmentedLookTests: XCTestCase {
   func testReduceMotionStopsThePlateAlsoWhenSwitchedOnScreen() throws {
     let rig = makeRig()
     defer { rig.window.isHidden = true }
-    let plate = Self.hex(ControlGround.window.selected, .dark)
+    let plate = Self.hex(ControlGround.window.segmentPlate, .dark)
     func plateAt(_ index: Int) throws -> Bool {
       let pixels = try Self.render(rig.window)
       return RenderedPixels.distance(pixels.color(at: rig.probe(index)), plate) <= 3
@@ -176,7 +176,7 @@ final class SegmentedLookTests: XCTestCase {
       let name = style == .dark ? "dark" : "light"
       let window = Self.hex(Palette.windowFill, style)
       let track = Self.hex(ControlGround.window.rest, style)
-      let plate = Self.hex(ControlGround.window.selected, style)
+      let plate = Self.hex(ControlGround.window.segmentPlate, style)
 
       XCTAssertLessThanOrEqual(RenderedPixels.distance(pixels.color(at: rig.probe(0)), track), 3, "\(name): track")
       XCTAssertLessThanOrEqual(RenderedPixels.distance(pixels.color(at: rig.probe(2)), plate), 3, "\(name): plate")

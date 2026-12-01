@@ -278,22 +278,20 @@ final class SessionControlUITests: XCTestCase {
     XCTAssertTrue(element(app, "newSession.project").waitForAppearance(timeout: 5), "browser closed back to the project row")
   }
 
-  /// The Recent Sessions clock stands in the project header of the list, right before the note glyph:
-  /// its own button, 44 pt high and at least 36 pt wide, whose target does not overlap the note's.
+  /// Recent Sessions stand in the "⋯" menu of the project header in the list: the "⋯" circle is its own button,
+  /// 44 pt high and at least 36 pt wide, and its first item opens Recent Sessions of that project.
   @MainActor
-  func testRecentSessionsFromTreeClock() throws {
+  func testRecentSessionsFromTreeMenu() throws {
     let app = try launchLoggedIn()
     XCTAssertTrue(DemoServer.revealProject(app, "willow").waitForAppearance(timeout: 10), "nagłówek willow")
-    let clock = element(app, "tree.recent.willow")
-    XCTAssertTrue(clock.waitForAppearance(timeout: 10), "zegar w nagłówku projektu")
-    XCTAssertEqual(clock.elementType, .button, "zegar to przycisk, osobny od nagłówka")
-    XCTAssertTrue(clock.isHittable, "zegar klikalny")
-    let note = element(app, "tree.note-glyph.willow")
-    XCTAssertTrue(note.waitForAppearance(timeout: 10), "glif notatki obok")
-    XCTAssertGreaterThanOrEqual(clock.frame.height, 44, "clock target height \(clock.frame)")
-    XCTAssertGreaterThanOrEqual(clock.frame.width, 36, "clock target width \(clock.frame)")
-    XCTAssertLessThanOrEqual(clock.frame.maxX, note.frame.minX, "zegar przed notatką, cele bez nakładania")
-    XCTAssertEqual(clock.frame.midY, note.frame.midY, accuracy: 1, "ta sama linia")
+    let more = element(app, "tree.more.willow")
+    XCTAssertTrue(more.waitForAppearance(timeout: 10), "\"⋯\" in the project header")
+    XCTAssertEqual(more.elementType, .button, "\"⋯\" is a button of its own, outside the header")
+    XCTAssertTrue(more.isHittable, "\"⋯\" hittable")
+    XCTAssertGreaterThanOrEqual(more.frame.height, 44, "\"⋯\" target height \(more.frame)")
+    XCTAssertGreaterThanOrEqual(more.frame.width, 36, "\"⋯\" target width \(more.frame)")
+    let clock = DemoServer.headerMoreItem(app, project: "willow", item: "recent", label: "Ostatnie sesje")
+    XCTAssertTrue(clock.waitForAppearance(timeout: 5), "Recent Sessions in the \"⋯\" menu")
     clock.tap()
     XCTAssertTrue(element(app, "recent.sheet").waitForAppearance(timeout: 10), "„Ostatnie sesje”")
     XCTAssertTrue(element(app, "resume.resume.demo-engine-willow-1").waitForAppearance(timeout: 10), "rozmowy do wznowienia")

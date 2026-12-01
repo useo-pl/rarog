@@ -89,6 +89,55 @@ struct ProjectTerminalsRowTests {
     #expect(ProjectTreeRowLayout.layout(rows).map(\.card) == [.top, .middle, .middle, .bottom])
   }
 
+  @Test("unfolded, the card's terminals are its rows under the terminals row, the actions after them; the last rounds")
+  func unfoldedRows() {
+    let state = state([named, plain])
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.terminalMenu = TerminalMenuState(cwd: rarog)
+    let rows = navigation.treeRows(state, openCwd: nil, jumpCwd: nil)
+    #expect(rows.map(\.id) == [
+      .project(rarog), .session("r1"), .session("r2"), .terminals(rarog), .terminal(named.id), .terminal(plain.id),
+      .terminalWindow(rarog), .newTerminal(rarog),
+    ])
+    let layouts = ProjectTreeRowLayout.layout(rows)
+    #expect(layouts.map(\.card) == [.top, .middle, .middle, .middle, .middle, .middle, .middle, .bottom])
+    #expect(layouts.map(\.bottomPadding).filter { $0 > 0 }.count == 1 && layouts.last?.bottomPadding ?? 0 > 0)
+    #expect(rows.filter(\.isUnfoldedTerminal).count == 4)
+    let leads = rows.compactMap { row -> Bool? in
+      if case let .terminal(model) = row { return model.leadsGroup }
+      return nil
+    }
+    #expect(leads == [true, false], "only the first terminal's row names the group for VoiceOver")
+
+    navigation.terminalMenu = TerminalMenuState(cwd: "/Users/demo/Projects/atlas")
+    #expect(navigation.treeRows(state, openCwd: nil, jumpCwd: nil).count == 4, "another card's: none here")
+    navigation.terminalMenu = TerminalMenuState(cwd: rarog)
+    navigation.selectListFilter(.needsYou, state: state)
+    #expect(navigation.treeRows(state, openCwd: nil, jumpCwd: nil).filter(\.isUnfoldedTerminal).isEmpty, "filter")
+    navigation.selectListFilter(.all, state: state)
+    navigation.setProjectsCollapsed([rarog], collapsed: true)
+    #expect(navigation.treeRows(state, openCwd: nil, jumpCwd: nil).filter(\.isUnfoldedTerminal).isEmpty, "collapsed")
+  }
+
+  @Test("a fold of the terminals hides first their rows, a move to another card only the rows that go, an unfold none")
+  func rowsFoldingAwayWithTerminals() {
+    let state = state([named, plain])
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    let open = TerminalMenuState(cwd: rarog)
+    let unfolded: Set<ProjectTreeID> = [
+      .terminal(named.id), .terminal(plain.id), .terminalWindow(rarog), .newTerminal(rarog),
+    ]
+    #expect(navigation.rowsFoldingAway(terminals: open, state: state).isEmpty, "an unfold takes nothing away")
+    navigation.terminalMenu = open
+    #expect(navigation.rowsFoldingAway(terminals: nil, state: state) == unfolded)
+    #expect(navigation.rowsFoldingAway(
+      terminals: TerminalMenuState(cwd: "/Users/demo/Projects/atlas"), state: state) == unfolded, "moved away")
+    #expect(navigation.rowsFoldingAway(terminals: open, state: state).isEmpty, "unchanged")
+    // Folding the card takes its unfolded terminals with its agents.
+    #expect(navigation.rowsFoldingAway([rarog], state: state, present: [])
+      == unfolded.union([.session("r1"), .session("r2"), .terminals(rarog)]))
+  }
+
   @Test("a menu row's quiet line is the process, only under a name the user gave")
   func menuDetail() {
     #expect(ProjectTerminalsRowModel.detail(named) == "tail")
@@ -115,7 +164,47 @@ struct ProjectTerminalsRowTests {
     #expect(TerminalRename.count(wide.text) == TerminalRename.limit)
   }
 
-  @Test("the menu's pencil: each edit gets a new number, also the same terminal again; ending keeps the menu")
+  @Test("a tap on the row unfolds its section, a second folds it, another card's row unfolds that card instead")
+  func sectionToggle() {
+    let other = "/Users/demo/Projects/atlas"
+    let open = TerminalMenuState.toggled(nil, cwd: rarog)
+    #expect(open?.cwd == rarog && open?.renaming == nil)
+    #expect(TerminalMenuState.toggled(open, cwd: rarog) == nil, "second tap: folded")
+    #expect(TerminalMenuState.toggled(open, cwd: other)?.cwd == other, "one section at a time")
+  }
+
+  @Test("a fold's second step keeps a state that already names its card, with its rename; else a fresh one or none")
+  func settledAtSecondStep() {
+    let other = "/Users/demo/Projects/atlas"
+    var renaming = TerminalMenuState(cwd: rarog)
+    renaming.beginRename(named.id)
+    #expect(TerminalMenuState.settled(renaming, target: rarog) == renaming, "a rename made between the steps stays")
+    #expect(TerminalMenuState.settled(renaming, target: other) == TerminalMenuState(cwd: other), "another card")
+    #expect(TerminalMenuState.settled(nil, target: other) == TerminalMenuState(cwd: other))
+    #expect(TerminalMenuState.settled(renaming, target: nil) == nil, "a fold")
+  }
+
+  @Test("folding the card folds its section, a field in it too; folding another card keeps it")
+  func sectionFoldsWithCard() {
+    var open = TerminalMenuState(cwd: rarog)
+    open.beginRename(named.id)
+    #expect(TerminalMenuState.folding(open, cwds: [rarog]) == nil)
+    #expect(TerminalMenuState.folding(open, cwds: ["/Users/demo/Projects/atlas"]) == open)
+    #expect(TerminalMenuState.folding(nil, cwds: [rarog]) == nil)
+  }
+
+  @Test("the list changes under an unfolded section: the field stays while its terminal does, and ends once it is gone")
+  func sectionKeepsListedTerminal() {
+    var open = TerminalMenuState(cwd: rarog)
+    open.beginRename(plain.id)
+    let editing = open.renaming
+    open.keep([named, plain, entry("00000000000000c3", slot: 3)])
+    #expect(open.renaming == editing, "a terminal added beside it keeps the field")
+    open.keep([named])
+    #expect(open.renaming == nil && open.cwd == rarog, "its terminal gone: the field ends, the section stays")
+  }
+
+  @Test("the pencil: each edit gets a new number, also the same terminal again; ending keeps the section")
   func menuRename() {
     var menu = TerminalMenuState(cwd: rarog)
     #expect(menu.renaming == nil)

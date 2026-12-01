@@ -120,6 +120,9 @@ public struct Capabilities: Sendable, Equatable {
   /// The server lists a project's closed threads: the capability `closed-threads`. Missing = the coordinator's
   /// inspector shows its open threads only.
   public let closedThreads: Bool
+  /// The server keeps the open projects and sends them as `open-projects`: the capability `open-projects`. Missing =
+  /// a project exists only while it has sessions, and there is no Close Project.
+  public let openProjects: Bool
 
   /// The capability name of the mode across sessions in `/api/version` `capabilities`.
   public static let companionSessionsCapability = "companion-sessions"
@@ -135,6 +138,8 @@ public struct Capabilities: Sendable, Equatable {
   public static let coordinationCapability = "coordination"
   /// The capability name of the closed threads route in `/api/version` `capabilities`.
   public static let closedThreadsCapability = "closed-threads"
+  /// The capability name of the open projects in `/api/version` `capabilities`.
+  public static let openProjectsCapability = "open-projects"
 
   public init(_ version: VersionInfo) {
     // Brak `voiceEnabled` = WŁĄCZONE (starszy serwer); brak pozostałych flag = wyłączone.
@@ -152,6 +157,7 @@ public struct Capabilities: Sendable, Equatable {
     fileIndex = version.capabilities.contains(Self.fileIndexCapability)
     coordination = version.capabilities.contains(Self.coordinationCapability)
     closedThreads = version.capabilities.contains(Self.closedThreadsCapability)
+    openProjects = version.capabilities.contains(Self.openProjectsCapability)
   }
 }
 

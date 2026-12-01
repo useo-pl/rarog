@@ -162,7 +162,8 @@ struct DictationCenterTests {
       rig.center.use
         == MicrophoneUse(
           kind: .conversation, audio: false, openAI: true, soniox: true, phase: .listening,
-          subject: .session(project: "atlas", name: "demo")))
+          subject: .session(project: "atlas", name: "demo"), endsAt: rig.voice.endsAt))
+    #expect(rig.voice.endsAt != nil)
     try rig.device.input(milliseconds: 20)
     #expect(rig.center.use?.audio == true)
     rig.device.scheduler.advance(MicrophoneUse.frameWindow)

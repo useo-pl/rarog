@@ -12,6 +12,10 @@ extension UICopy {
   /// The composer mic during a conversation: mute it, or turn it back on.
   static var voiceAgentMute: String { L("voiceAgent.call.mute") }
   static var voiceAgentUnmute: String { L("voiceAgent.call.unmute") }
+  /// The app's own spoken sentence a few minutes before the conversation ends by itself.
+  static var voiceAgentEndingSoon: String { L("voiceAgent.call.endingSoon") }
+  /// VoiceOver label of the countdown in the conversation's last minutes; the figure is its value.
+  static var voiceAgentTimeLeft: String { L("voiceAgent.timeLeft") }
 
   // MARK: Status row
 
@@ -51,8 +55,7 @@ extension UICopy {
     case .speechOff: L("voiceAgent.call.end.speechOff")
     case .speechUnavailable: L("voiceAgent.call.end.speechUnavailable")
     case .speechFailed: L("voiceAgent.call.end.speechFailed")
-    case .sessionLimit: L("voiceAgent.call.end.sessionLimit")
-    case .asleep: L("voiceAgent.call.end.asleep")
+    case .sessionLimit: L("voiceAgent.call.end.hour")
     }
   }
 

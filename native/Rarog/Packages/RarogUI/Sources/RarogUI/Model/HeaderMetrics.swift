@@ -75,6 +75,13 @@ enum HeaderMetrics {
   static let phoneWideBarMinWidth: CGFloat = 414
   static func phoneBarSideInset(columnWidth: CGFloat) -> CGFloat { columnWidth >= phoneWideBarMinWidth ? 20 : 16 }
 
+  /// The tab bar's side inset: in the stack (compact width) the first tab's target starts in line with the system
+  /// back button, on the bar's margin (``phoneBarSideInset(columnWidth:)``); beside the list ``tabBarInset``, the
+  /// first tab's content on the shared inset. A column not measured yet (0) takes ``tabBarInset``.
+  static func tabBarSideInset(compact: Bool, columnWidth: CGFloat) -> CGFloat {
+    compact && columnWidth > 0 ? phoneBarSideInset(columnWidth: columnWidth) : tabBarInset
+  }
+
   /// Najszerszy tytuł na telefonie: kolumna bez marginesów paska z obu stron, „wstecz", kompletu ikon i dwóch
   /// odstępów paska (wzór iPada z marginesem 16 pt i odstępami 2 i 16 pt chowałby ikony w „⋯" przy długiej nazwie
   /// albo ścieżce projektu).
@@ -91,9 +98,9 @@ enum HeaderMetrics {
 /// "⋯", which does not show the group, so a tap does nothing. The rule keeps it at three: the right panel toggle never
 /// stands on a terminal route (`RarogNavigation.inspectorSession`), and the terminal's "×" stands here only without a
 /// tab bar (``RarogNavigation/terminalCloseInCorner(_:)``); the session's and, with a bar, the terminal's "×" stand in
-/// the current tab. The Recent Sessions clock does not stand here either: it is a button in the project header of the
-/// list. The lit circle of a running voice conversation across sessions stands first where the session header shows
-/// it (`VoiceAgentSessionsPlacement`); where it would be a fourth icon (a terminal without a tab bar: "Pop-Up
+/// the current tab. Recent Sessions do not stand here either: they are an item of the "⋯" menu in the project header
+/// of the list. The lit circle of a running voice conversation across sessions stands first where the session header
+/// shows it (`VoiceAgentSessionsPlacement`); where it would be a fourth icon (a terminal without a tab bar: "Pop-Up
 /// Terminal", "⋯", "×"), "Pop-Up Terminal" gives way while the conversation runs, and Cmd+F still opens the window.
 /// The rule holds on the iPad too, whose title ceiling also counts three icons.
 struct HeaderTrailingIcons: Equatable {

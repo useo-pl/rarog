@@ -58,7 +58,7 @@ struct HeaderTitleSlot: ViewModifier {
               if toggle { HeaderListToggle(navigation: navigation) }
               HeaderLeadingTitle(
                 title: title.title, subtitle: title.subtitle, count: Self.count(store.state, detail: navigation.detail),
-                tag: Self.tag(store.state, detail: navigation.detail), maxWidth: maxWidth, centered: !toggle)
+                tag: Self.tag(store.state, detail: navigation.detail), maxWidth: maxWidth)
             }
           }
           // The circle and the title without the bar's glass capsule (like the icons of the right corner).
@@ -132,18 +132,17 @@ struct HeaderListToggle: View {
 /// Jedna linia każda: długa nazwa ucina się na końcu, długa ścieżka w środku, w suficie `maxWidth`.
 /// The Inbox puts its number of cards after the title (`count`, quiet monospaced digits; `0` = none). A coordinator's
 /// or a thread's session puts its role in a tag after the path (`tag`), in the status pills' control fill: the path
-/// truncates in the middle, the tag never. On the phone (`centered`) the title fills its ceiling and stands centred
-/// between the system back button and the icons.
+/// truncates in the middle, the tag never. The phone keeps it at the leading edge too, right after the system back
+/// button.
 struct HeaderLeadingTitle: View {
   let title: String
   let subtitle: String
   var count = 0
   var tag: String?
   let maxWidth: CGFloat?
-  var centered = false
 
   var body: some View {
-    VStack(alignment: centered ? .center : .leading, spacing: 0) {
+    VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(title)
           .appFont(.headline)
@@ -185,8 +184,6 @@ struct HeaderLeadingTitle: View {
     // dłuższy tekst ucina się w tej szerokości.
     .frame(maxWidth: maxWidth ?? .infinity, alignment: .leading)
     .fixedSize(horizontal: true, vertical: false)
-    // Centred: the whole ceiling, so the text stands in the middle of the room between the back button and the icons.
-    .frame(width: centered ? maxWidth : nil)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
     .accessibilityShowsLargeContentViewer()

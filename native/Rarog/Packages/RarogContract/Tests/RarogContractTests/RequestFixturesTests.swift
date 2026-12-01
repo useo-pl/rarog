@@ -129,6 +129,8 @@ struct RequestFixturesTests {
     "inbox.action.json": InboxActionBody(turnId: "pX8n2cHq5zKe4uTy9bWa1f", version: "iVg-BNMOCnubka4wnzQxI7"),
     // A key from the live dialog card: the occurrence and the view revision from the card, and the key.
     "dialog-key.json": DialogKeyBody(id: "lv:3f9a0c2e7b41", rev: 3, key: .enter),
+    // Closing an open project: its key from the `open-projects` frame.
+    "projects.close.json": ProjectCloseBody(key: "/Users/demo/Projects/atlas"),
   ]
 
   @Test("a seen body without a pick-up encodes to the bytes of the app's empty body, with no pick-up field")

@@ -28,7 +28,9 @@ import Foundation
 //   went out, `SonioxSpeech.StreamText`), a speech line per response (characters, GENERATED audio, price) and the total
 //   in the end line.
 // - The app's own sentence (`RealtimeConversation+AppSpeech.swift`) speaks through the same client and playback as an
-//   answer item, with no response behind it: it keeps out of the per-response lines and the answer events.
+//   answer item, with no response behind it: it keeps out of the per-response lines and the answer events. A sentence
+//   of the app that leads an answer is an item of that answer's response instead, spoken before its first text; its
+//   item's end tells the app speech that it is over.
 
 /// Why there is no Soniox speech key.
 enum SonioxSpeechKeyError: Error, Sendable, Equatable {
@@ -119,6 +121,9 @@ extension RealtimeConversation {
     var keyForApp = false
     /// A renewal for the app's sentences failed: the client still waits for a key, and the next text asks for one.
     var keyLost = false
+    /// The sentence armed to lead the next answer after tool results, and the sentences that led one in this run.
+    var lead: AnswerLead?
+    var answerLeads = 0
   }
 
   /// An item that played audio has not ended: the conversation speaks.
@@ -169,6 +174,7 @@ extension RealtimeConversation {
       !tts.settled.contains(item), !tts.limited.contains(item)
     else { return }
     if tts.items[item] == nil {
+      speakLead(before: response)
       tts.items[item] = SpokenItem(response: response)
       handlers.diagnostic(.speechStart)
       askSpeechKeyAgain(forApp: false)
@@ -198,6 +204,7 @@ extension RealtimeConversation {
   /// `output_text.done`), and its speech line goes out once its items are over.
   func speechResponseDone(_ response: String) {
     for (item, entry) in tts.items where entry.response == response && !entry.textEnded { speechTextDone(item: item) }
+    leadResponseDone(response)
     fixAtDone(response)
     logSpeech(response)
     answerMayBeOver(response)
@@ -280,11 +287,14 @@ extension RealtimeConversation {
     }
     // Text the user never heard: the response does not count as played out whole.
     if !entry.hadAudio { answers.silent.insert(entry.response) }
+    // A sentence that leads the answer is over before its span leaves the playback axis.
+    if Self.isAnswerLead(item) { leadItemOver(item) }
     if !playbackPending, items[item] != nil {
       items[item] = nil
       itemOrder.removeAll { $0 == item }
     }
-    if entry.cut {
+    // A sentence that leads the answer has no item at OpenAI to fix.
+    if entry.cut, !Self.isAnswerLead(item) {
       tts.heardText[item] = entry.spoken.heard(playedSamples: .max, sampleRate: RealtimeAudioFormat.sampleRate)
       if doneResponses.contains(entry.response) { fixItem(item) }
     } else {

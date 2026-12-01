@@ -6,17 +6,18 @@ import SwiftUI
 // Pasek zakładek projektu w nagłówku sesji i terminala. Właściciel: projekty
 // i zakładki.
 
-/// One row that never scrolls: the current session's tab, the chip with the project's other sessions ("●● +N",
-/// `SiblingsChip`), a line, the terminals by slot (or one invitation), then the note and "+" with the menu "New
-/// Session / New Terminal" (`TabBarTerminals`). On a compact width, and on a regular one narrower than every item's
-/// smallest width (`TabBarMinimums`), the terminals other than the current one fold into their chip, which opens their
-/// menu. A session tab's state is the color of the square before its label (`TabStateSquare`, `TabTokens`); a terminal
+/// One row that never scrolls: the current session's tab (on a terminal the project's last session, kept so a tap goes
+/// back to it), the chip with the project's other sessions ("●● +N", `SiblingsChip`), a line, the terminals by slot
+/// (or one invitation), then the note and "+" with the menu "New Session / New Terminal" (`TabBarTerminals`). On a
+/// compact width, and on a regular one narrower than every item's smallest width (`TabBarMinimums`), the terminals
+/// other than the current one fold into their chip, which opens their menu. A session tab's state is the color of the square before its label (`TabStateSquare`, `TabTokens`); a terminal
 /// has its glyph and name. "You are here" is the plate under the current tab (a capsule with a flat rim) and its
 /// bright, bold label. The Cmd+1…9 digits stand in the rows of the project's window, which the chip and the current tab
 /// open; the numbering keeps the bar's order with every session (`RarogNavigation.stripTabs`). When the row runs out of
-/// room the labels truncate, the session's last. A change of the current tab within the row (on the iPad, between
-/// terminals) moves the room for the "×" from the old tab to the new one (`TabCloseRoomMotion`); any other change
-/// switches at once.
+/// room the labels truncate, the current session's last; a session kept beside the current terminal gives up its room
+/// like the terminals, so the current terminal keeps its label. A change of the current tab within the row (between
+/// terminals on the iPad, between a kept session and a terminal) moves the room for the "×" from the old tab to the new
+/// one (`TabCloseRoomMotion`); any other change switches at once.
 struct ProjectTabBar: View {
   let tabs: [ProjectTabModel]
   /// Zdanie blokady zakładania (`nil` = wolno; lista z pamięci podręcznej też blokuje) — „Nowa sesja"
@@ -80,7 +81,12 @@ struct ProjectTabBar: View {
       siblingsChip: max(target, siblingsChipWidth),
       trailing: max((note == nil ? 1 : 2) * target, trailingWidth), separator: TabBarSeparator.width,
       spacing: Self.spacing,
-      insets: 2 * HeaderMetrics.tabBarInset)
+      insets: 2 * sideInset)
+  }
+
+  /// The bar's side inset for its size class and measured width.
+  private var sideInset: CGFloat {
+    HeaderMetrics.tabBarSideInset(compact: sizeClass == .compact, columnWidth: barWidth)
   }
 
   private var tabIds: [String] { row.tabs.map(\.id) }
@@ -101,8 +107,9 @@ struct ProjectTabBar: View {
     return HStack(spacing: Self.spacing) {
       ForEach(row.tabs.filter { $0.kind == .session }) { tab in
         tabButton(tab)
-          // The session's label truncates last: the terminals give up their room first.
-          .layoutPriority(1)
+          // The current session's label truncates last: the terminals give up their room first. A kept session (a
+          // terminal is current) has no such right: a long name of it would squeeze the current terminal's label.
+          .layoutPriority(tab.current ? 1 : 0)
       }
       if let chip = TabSiblingsChip(row.siblings) {
         SiblingsChip(chip: chip, open: windowOpen, action: openWindow)
@@ -116,6 +123,9 @@ struct ProjectTabBar: View {
       }
       if !row.folded.isEmpty {
         TerminalsChip(terminals: row.folded, select: select)
+          // The chip takes its room before the session's label: beside a long current tab the label truncates, not
+          // the count. Only a row too narrow for both still squeezes it, so "+" stays inside the column.
+          .layoutPriority(2)
       }
       // The note and "+" stand without the bar's gap: their glyphs are much narrower than their 44 pt targets, so the
       // targets themselves give the air. With the 8 pt gap "+" would stand farther from the note than the note from
@@ -138,8 +148,9 @@ struct ProjectTabBar: View {
         ProjectTabLabelFloor(tab: current, showsMark: differentiateWithoutColor) { currentLabelFloor = $0 }
       }
     }
-    // The first tab's content on the header's shared inset (16 pt, `HeaderMetrics`).
-    .padding(.horizontal, HeaderMetrics.tabBarInset)
+    // Beside the list the first tab's content on the header's shared inset (16 pt); in the stack the first tab's
+    // target in line with the system back button (`HeaderMetrics.tabBarSideInset`).
+    .padding(.horizontal, sideInset)
     // The bar's width is the width offered to it: clamped on both sides, this frame reports that width also while the
     // row's minimums run past it, so the measure never follows the row it decides (`TabBarTerminals`).
     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -232,42 +243,87 @@ struct TabBarSeparator: View {
 }
 
 /// The folded terminals behind one chip (`TabBarTerminals.folded`: the phone, a narrow column): the terminal glyph and
-/// their count on a capsule of the control color, in a 44 pt target. A tap opens the system menu of those terminals;
-/// a pick opens the terminal, as a tap on its tab does.
+/// their count on a capsule of the control color, in a 44 pt target. A tap opens a popover of those terminals under
+/// the chip, on the app's glass like the terminals menu of a project card, also on the phone; while it stands the chip
+/// takes the open look of the siblings chip. A pick opens the terminal, as a tap on its tab does.
 struct TerminalsChip: View {
   let terminals: [ProjectTabModel]
   let select: (ProjectTabModel) -> Void
+  @State private var shown = false
 
   var body: some View {
+    let look = TabTokens.chip(open: shown)
     RarogHoverReader { hovered in
-      Menu {
-        ForEach(terminals) { tab in
-          Button(tab.label, systemImage: "terminal") { select(tab) }
-            .accessibilityLabel(tab.spoken)
-            .accessibilityIdentifier("tabs.terminals.\(tab.id)")
-        }
-      } label: {
+      Button { shown.toggle() } label: {
         HStack(spacing: 6) {
           Image(systemName: "terminal")
             .appFont(.caption)
-            .foregroundStyle(Color(uiColor: hovered ? Palette.text : Palette.muted))
+            .foregroundStyle(Color(uiColor: hovered || shown ? Palette.text : Palette.muted))
           Text(String(terminals.count))
             .appFont(.caption.monospaced())
-            .foregroundStyle(Color(uiColor: Palette.text2))
+            .foregroundStyle(Color(uiColor: Palette.dynamic(look.ink)))
         }
         .padding(.horizontal, TabTokens.chipPadding)
         .frame(minHeight: TabTokens.chipHeight)
-        .background(Capsule(style: .continuous).fill(Color(uiColor: Palette.ctlColumn)))
+        .modifier(ChipPlate(look: look, hovered: hovered))
         // W osi etykiet zakładek, które stoją `tabLabelDrop` niżej środka celu.
         .offset(y: HeaderMetrics.tabLabelDrop)
         .frame(minWidth: HeaderMetrics.tabTarget, minHeight: HeaderMetrics.tabTarget)
         .contentShape(Rectangle())
       }
-      .menuStyle(.button)
       .buttonStyle(.plain)
       .accessibilityLabel(UICopy.terminalsChip(terminals.count))
+      .accessibilityAddTraits(shown ? .isSelected : [])
       .accessibilityIdentifier("tabs.terminals")
     }
+    .popover(isPresented: $shown, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+      TerminalsChipMenu(terminals: terminals) { tab in
+        shown = false
+        select(tab)
+      }
+      .popoverGlass()
+      .popoverSurface()
+      .presentationCompactAdaptation(.popover)
+    }
+  }
+}
+
+/// The popover of the folded terminals: per terminal the glyph and its label in mono, in a row the height of a touch
+/// target with the hover fill under the pointer.
+private struct TerminalsChipMenu: View {
+  let terminals: [ProjectTabModel]
+  let select: (ProjectTabModel) -> Void
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(terminals) { tab in
+        RarogHoverReader { hovered in
+          Button { select(tab) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: TabTokens.menuRowSpacing) {
+              Image(systemName: "terminal")
+                .appFont(.caption2)
+                .foregroundStyle(Color(uiColor: Palette.muted))
+              Text(tab.label)
+                .appFont(.subheadline.monospaced().weight(.medium))
+                .foregroundStyle(Color(uiColor: Palette.text))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, TabTokens.menuRowPadding)
+            .frame(minHeight: HeaderMetrics.tabTarget)
+            .background(hovered ? Color(uiColor: Palette.hoverFill) : .clear, in: RoundedRectangle.block)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(tab.spoken)
+          .accessibilityIdentifier("tabs.terminals.\(tab.id)")
+        }
+      }
+    }
+    .padding(TabTokens.menuPadding)
+    .frame(minWidth: TabTokens.menuMinWidth)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("tabs.terminals.menu")
   }
 }
 
@@ -299,8 +355,7 @@ struct SiblingsChip: View {
         }
         .padding(.horizontal, TabTokens.chipPadding)
         .frame(minHeight: TabTokens.chipHeight)
-        .background(Capsule(style: .continuous).fill(Color(uiColor: Palette.dynamic(look.fill))))
-        .modifier(OpenChipRim(lit: look.rim))
+        .modifier(ChipPlate(look: look, hovered: hovered))
         // W osi etykiet zakładek, które stoją `tabLabelDrop` niżej środka celu.
         .offset(y: HeaderMetrics.tabLabelDrop)
         .frame(minWidth: HeaderMetrics.tabTarget, minHeight: HeaderMetrics.tabTarget)
@@ -316,12 +371,21 @@ struct SiblingsChip: View {
   }
 }
 
-/// The lit rim of the open chip (`selectedRim`); at rest none.
-private struct OpenChipRim: ViewModifier {
-  let lit: Bool
+/// A chip's capsule: its fill, under the pointer the faint hover plate over it (no rim, like a tab that is not the
+/// current one), and the lit rim of the open chip (`selectedRim`).
+private struct ChipPlate: ViewModifier {
+  let look: TabTokens.ChipLook
+  let hovered: Bool
 
   func body(content: Content) -> some View {
-    if lit { content.selectedRim() } else { content }
+    let plated = content
+      .background {
+        Capsule(style: .continuous).fill(Color(uiColor: Palette.dynamic(look.fill)))
+          .overlay {
+            if hovered, !look.rim { Capsule(style: .continuous).fill(Color(uiColor: Palette.hoverFill)) }
+          }
+      }
+    if look.rim { plated.selectedRim() } else { plated }
   }
 }
 

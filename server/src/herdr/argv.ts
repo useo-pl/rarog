@@ -66,6 +66,31 @@ export function isPluginDirValue(value: string): boolean {
 }
 
 /**
+ * The worktree flag of a resume: `--worktree <name>` brings a conversation back into its Claude Code worktree
+ * `<cwd>/.claude/worktrees/<name>` while the process starts in the card's directory. Its value passes
+ * {@link isWorktreeName}, stricter than {@link ARG_VALUE_PATTERN}; kept out of {@link ALLOWED_CLAUDE_FLAGS} for the same
+ * reason as {@link PATH_CLAUDE_FLAGS}. Only with `--resume` and without `--fork-session`: without a conversation to
+ * resume the flag would start a new session in a worktree. Only the server sets it (`HerdrLaunchRequest.worktree`),
+ * from a session restart that kept that worktree.
+ */
+export const WORKTREE_CLAUDE_FLAGS: ReadonlySet<string> = new Set(['--worktree']);
+
+/** Ceiling of a worktree name in characters. */
+export const WORKTREE_NAME_MAX = 64;
+
+/** Worktree name: letters, digits, `.`, `_`, `-`, the first character a letter or a digit. */
+const WORKTREE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/**
+ * Whether `name` may follow `--worktree`: the shape above, at most {@link WORKTREE_NAME_MAX} characters and no `..`,
+ * so the name stays one segment under `.claude/worktrees/`. The session restart checks the name read from the
+ * transcript with this same function before any key.
+ */
+export function isWorktreeName(name: string): boolean {
+  return name.length <= WORKTREE_NAME_MAX && WORKTREE_NAME_PATTERN.test(name) && !name.includes('..');
+}
+
+/**
  * Flagi wymienione w planie jako zablokowane NA STAŁE.
  *
  * Nie są używane przez kod produkcyjny (allow-lista i tak odrzuca wszystko spoza siebie) —
@@ -158,7 +183,11 @@ export function assertAllowedArgs(args: readonly string[]): void {
       continue;
     }
     const path = PATH_CLAUDE_FLAGS.has(flag);
-    if (!path && !ALLOWED_CLAUDE_FLAGS.has(flag)) {
+    const worktree = WORKTREE_CLAUDE_FLAGS.has(flag);
+    if (!path && !worktree && !ALLOWED_CLAUDE_FLAGS.has(flag)) {
+      throw notAllowed(i, flag);
+    }
+    if (worktree && (!args.includes('--resume') || args.includes('--fork-session'))) {
       throw notAllowed(i, flag);
     }
 
@@ -169,7 +198,8 @@ export function assertAllowedArgs(args: readonly string[]): void {
     if (value.startsWith('-')) {
       throw new HerdrArgvError(say('herdr.argv-value-like-flag.quoted', { flag }));
     }
-    if (path ? !isPluginDirValue(value) : !ARG_VALUE_PATTERN.test(value)) {
+    const valid = path ? isPluginDirValue(value) : worktree ? isWorktreeName(value) : ARG_VALUE_PATTERN.test(value);
+    if (!valid) {
       throw new HerdrArgvError(say('herdr.argv-value-charset.quoted', { flag }));
     }
     i += 2;
@@ -189,7 +219,7 @@ function assertValue(flag: string, value: string): string {
  *
  * **ZERO argumentów pozycyjnych** — funkcja nie ma nawet parametru na prompt i mieć go nie
  * będzie (`docs/security-model.md`, „Starting sessions from the phone: three powers”).
- * Kolejność flag jest kontraktem: `--session-id`, `--resume` (+ `--fork-session`),
+ * Kolejność flag jest kontraktem: `--session-id`, `--worktree` (a resume only), `--resume` (+ `--fork-session`),
  * `--model`, `--effort`, `--permission-mode`, `--plugin-dir` (coordinator start and resume only, never a fork).
  *
  * Brak `req.model` → BRAK flagi `--model` (model domyślny konta) — to jest ścieżka DOMYŚLNA,
@@ -240,6 +270,15 @@ export function buildClaudeArgs(req: HerdrLaunchRequest, sessionId: string): str
   const forking = req.fork === true;
   if (req.resumeFrom === undefined || forking) {
     args.push('--session-id', assertValue('--session-id', sessionId));
+  }
+
+  if (req.worktree !== undefined) {
+    // Position 0: a resume has no `--session-id`, so the flag stands first.
+    if (req.resumeFrom === undefined || forking) throw notAllowed(0, '--worktree');
+    if (!isWorktreeName(req.worktree)) {
+      throw new HerdrArgvError(say('herdr.argv-value-charset.quoted', { flag: '--worktree' }));
+    }
+    args.push('--worktree', req.worktree);
   }
 
   if (req.resumeFrom !== undefined) {

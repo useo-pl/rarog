@@ -236,7 +236,7 @@ struct NewSessionSheet: View {
     }
   }
 
-  /// "willow · Auto · Opus · xhigh" — the auto mode word in amber, the rest muted.
+  /// "willow · Auto · Opus · xhigh" — the project name in `text`, the auto mode word in amber, the rest muted.
   @ViewBuilder
   private var launchSummary: some View {
     let cwd = browser.canLaunch ? browser.chosen ?? "" : ""
@@ -244,9 +244,11 @@ struct NewSessionSheet: View {
     let summary = form.launchSummary(cwd: cwd)
     if !summary.isEmpty {
       let prefix = form.launchPrefix(cwd: cwd)
+      let project = PathField.basename(cwd)
       let mode = UICopy.startModeShort(settings.mode)
       let rest = summary.dropFirst("\(prefix) · \(mode)".count)
-      (Text("\(prefix) · ")
+      (Text(project).foregroundStyle(Color(uiColor: Palette.text))
+        + Text("\(prefix.dropFirst(project.count)) · ")
         + Text(mode).foregroundStyle(Color(uiColor: settings.mode == .auto ? Palette.wait : Palette.muted))
         + Text(String(rest)))
         .appFont(.footnote)

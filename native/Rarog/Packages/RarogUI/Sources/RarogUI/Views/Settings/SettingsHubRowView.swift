@@ -88,15 +88,16 @@ struct SettingsHubRowView: View {
   }
 }
 
-/// A row of the list: a faint wash under the finger while pressed and under the pointer, nothing else; the row draws
-/// its own ink.
+/// A row of the list: a faint wash under the finger while pressed and under the pointer, on the row's plate
+/// (`SettingsRowPlate`), nothing else; the row draws its own ink.
 private struct SettingsHubRowButtonStyle: ButtonStyle {
   let enabled: Bool
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .background(configuration.isPressed ? Color(uiColor: Palette.text).opacity(HoverTokens.wash) : .clear)
-      .rarogHover(.fill, enabled: enabled && !configuration.isPressed)
+      .background(
+        configuration.isPressed ? Color(uiColor: Palette.text).opacity(HoverTokens.wash) : .clear, in: SettingsRowPlate())
+      .rarogHover(.fill, in: SettingsRowPlate(), enabled: enabled && !configuration.isPressed)
   }
 }
 

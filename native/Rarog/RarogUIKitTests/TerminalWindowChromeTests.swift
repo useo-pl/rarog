@@ -5,7 +5,7 @@ import UIKit
 import XCTest
 
 /// Okno terminala Cmd+F/Cmd+G w kontenerze nawigacji systemu: bez własnego tła i szkła, terminal zaczyna się
-/// pod paskiem, 8 pt od boków okna, a dół przy łuku rogu.
+/// 16 pt pod paskiem, 8 pt od boków okna, a dół przy łuku rogu.
 /// Szerokości PREZENTOWANEGO arkusza ten cel nie zmierzy: proces testów nie ma `UIApplication`, a arkusz SwiftUI zawisa
 /// w „presenter is not yet in the window" — wektory szerokości sprawdza
 /// `TerminalWindowChromeSourceTests`, a arkusz na żywo `WindowsUITests`. Atrapy drutu
@@ -54,10 +54,11 @@ final class TerminalWindowChromeTests: XCTestCase {
       "terminal przy dolnej krawędzi (promień \(radius), obszar bezpieczny \(safeBottom))")
     let bar = navigation.navigationBar.convert(navigation.navigationBar.bounds, to: popup.view)
     XCTAssertGreaterThan(bar.height, 0, "pasek systemu")
-    // Terminal zaczyna się pod paskiem: żaden wiersz nie leży pod szkłem paska.
-    XCTAssertEqual(frame.minY, bar.maxY, accuracy: 0.5, "terminal tuż pod paskiem")
+    // The terminal starts below the bar with the window's gap: no row lies under the bar's glass or touches it.
+    let top = WindowLayout.terminalTopInset
+    XCTAssertEqual(frame.minY, bar.maxY + top, accuracy: 0.5, "terminal 16 pt below the bar")
     let surface = screen.surface.view.convert(screen.surface.view.bounds, to: popup.view)
-    XCTAssertEqual(surface.minY, bar.maxY, accuracy: 0.5, "siatka od dołu paska")
+    XCTAssertEqual(surface.minY, bar.maxY + top, accuracy: 0.5, "grid 16 pt below the bar")
     XCTAssertEqual(screen.view.layer.cornerRadius, 0, "bez własnych rogów: kształt daje arkusz")
     XCTAssertNotEqual(screen.view.backgroundColor, .clear, "terminal nieprzezroczysty")
   }
@@ -100,9 +101,10 @@ final class TerminalWindowChromeTests: XCTestCase {
     screen.sceneIsActive = { true }
     screen.announcer = Announcer(sink: { _ in }, now: Date.init)
     let navy = TerminalEdgeColor(red8: 0x1a, green8: 0x1b, blue8: 0x26)
+    let tabs = TerminalEdgeColor(red8: 0x24, green8: 0x24, blue8: 0x24)
     surface.edges = TerminalEdges(
       background: navy, leading: Array(repeating: navy, count: 60), trailing: Array(repeating: navy, count: 60),
-      bottom: Array(repeating: navy, count: 120))
+      bottom: Array(repeating: navy, count: 120), top: Array(repeating: tabs, count: 120))
     let popup = TerminalPopupController(screen: screen, request: TerminalPopupRequest(cwd: cwd, role: .lazygit))
     let navigation = TerminalPopupController.window(popup)
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1000, height: 700))
@@ -118,7 +120,11 @@ final class TerminalWindowChromeTests: XCTestCase {
     XCTAssertNotNil(surface.onEdgesChanged, "okno słucha krawędzi")
     let frame = screen.view.convert(screen.view.bounds, to: popup.view)
     XCTAssertEqual(frame.minX, WindowLayout.contentInset, accuracy: 0.5, "ramka ekranu bez zmian")
+    let bar = popup.view.safeAreaInsets.top
+    XCTAssertEqual(
+      frame.minY, bar + WindowLayout.terminalTopInset, accuracy: 0.5, "the window's gap between the bar and the screen")
     let reach = screen.windowInsets
+    XCTAssertEqual(reach.top, frame.minY - bar, accuracy: 0.5, "the band reaches up to the bar")
     XCTAssertEqual(reach.left, frame.minX, accuracy: 0.5)
     XCTAssertEqual(reach.right, popup.view.bounds.maxX - frame.maxX, accuracy: 0.5)
     XCTAssertEqual(reach.bottom, popup.view.bounds.maxY - frame.maxY, accuracy: 0.5)
@@ -126,12 +132,15 @@ final class TerminalWindowChromeTests: XCTestCase {
     XCTAssertEqual(fill.minX, 0, accuracy: 0.5, "pas od lewej krawędzi arkusza")
     XCTAssertEqual(fill.maxX, popup.view.bounds.maxX, accuracy: 0.5, "do prawej")
     XCTAssertEqual(fill.maxY, popup.view.bounds.maxY, accuracy: 0.5, "i do dołu")
-    // Nakładka od górnej krawędzi ekranu, czyli od dołu paska; nad siatką pasa nie ma (góra 0).
-    XCTAssertEqual(fill.minY, frame.minY, accuracy: 0.5, "od górnej krawędzi ekranu")
+    // The fill starts at the bar's bottom edge: the gap above the grid takes the top row's colours.
+    XCTAssertEqual(fill.minY, bar, accuracy: 0.5, "from the bar's bottom edge")
     let grid = screen.surface.view.convert(screen.surface.gridFrame, to: popup.view)
     XCTAssertEqual(grid.minY, frame.minY, accuracy: 0.5, "siatka od górnej krawędzi ekranu")
-    let painted = screen.edgeFill.bands.map { screen.edgeFill.convert($0.rect, to: popup.view) }
-    XCTAssertFalse(painted.contains { $0.minY < grid.minY - 0.5 }, "nad siatką pasa nie ma")
+    let bands = screen.edgeFill.bands.map { (rect: screen.edgeFill.convert($0.rect, to: popup.view), color: $0.color) }
+    let painted = bands.map(\.rect)
+    XCTAssertEqual(
+      bands.last { $0.rect.contains(CGPoint(x: frame.midX, y: bar + 2)) }?.color, tabs, "above the grid: the top row")
+    XCTAssertEqual(bands.last { $0.rect.contains(CGPoint(x: 2, y: bar + 2)) }?.color, tabs, "top left corner")
     XCTAssertTrue(painted.contains { $0.contains(CGPoint(x: 2, y: grid.minY + 2)) }, "pas boczny od wiersza 0")
     XCTAssertTrue(painted.contains { $0.contains(CGPoint(x: 2, y: frame.minY + 5)) }, "pas okna z lewej")
     XCTAssertTrue(painted.contains { $0.contains(CGPoint(x: frame.midX, y: popup.view.bounds.maxY - 2)) }, "u dołu")

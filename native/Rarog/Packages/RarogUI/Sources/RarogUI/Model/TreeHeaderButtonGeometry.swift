@@ -2,7 +2,7 @@ import CoreGraphics
 
 // Placement of the circles at the trailing end of a project header. Owner: list and projects.
 
-/// Where the project header's buttons (pop-up terminal, Recent Sessions clock, note; any of them may be absent) stand:
+/// Where the project header's buttons (New Session, the pop-up terminal and the "⋯" menu, all 30 pt circles) stand:
 /// one gap between every two circles ("glyphs" below), the smallest from `minGap` up that still gives each button a
 /// target of at least `minWidth` without overlapping its neighbour's. The targets touch, so the whole row reacts to a
 /// tap.

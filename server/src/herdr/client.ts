@@ -40,7 +40,7 @@ import {
   HerdrBlockedError, HerdrError, HerdrGoneError, HerdrReadOnlyError, HerdrStalledError,
 } from './types.ts';
 import type {
-  HerdrAgentInfo, HerdrAgentStatus, HerdrClient, HerdrCreateTabResult,
+  HerdrAgentInfo, HerdrAgentRead, HerdrAgentStatus, HerdrClient, HerdrCreateTabResult,
   HerdrCreateWorkspaceResult, HerdrLaunchClient, HerdrLaunchProbeInfo,
   HerdrPaneHistory, HerdrPaneInfo, HerdrPaneLayout, HerdrPaneProcessInfo, HerdrScreen,
   HerdrStartAgentResult, HerdrTabInfo, HerdrWorkspaceInfo,
@@ -314,7 +314,7 @@ export interface HerdrClientOptions {
  * `agent-list.json` — inaczej musiałyby zduplikować filtr i sprawdzałyby własną kopię reguł.
  */
 export function normalizeAgentInfo(
-  raw: unknown, opts: HerdrClientOptions = {},
+  raw: unknown, opts: HerdrClientOptions = {}, read: HerdrAgentRead = {},
 ): HerdrAgentInfo | null {
   const parsed = agentInfoSchema.safeParse(raw);
   if (!parsed.success) return null;
@@ -329,8 +329,9 @@ export function normalizeAgentInfo(
   const value = session?.kind === 'id' && typeof session.value === 'string'
     && ENGINE_SESSION_ID_PATTERN.test(session.value) ? session.value : '';
   // Claude needs its session (the transcript file). A state-only engine enters without one, as `''`: herdr 0.9.5
-  // reports no `agent_session` for Codex CLI 0.171.0, and the session only addresses the seen mark.
-  if (value === '' && !isStateOnlyEngine(engine)) return null;
+  // reports no `agent_session` for Codex CLI 0.171.0, and the session only addresses the seen mark. A read with
+  // `anySession` takes a Claude without one too, as `''`: a start on its trust dialog has none yet.
+  if (value === '' && !isStateOnlyEngine(engine) && read.anySession !== true) return null;
   const cwd = info.cwd;
   if (typeof cwd !== 'string' || cwd === '') return null;
 
@@ -593,10 +594,10 @@ export function createHerdrClient(
       return parseAgentList(await call('agent.list', {}), opts);
     },
 
-    async getAgent(paneId: string): Promise<HerdrAgentInfo> {
+    async getAgent(paneId: string, read: HerdrAgentRead = {}): Promise<HerdrAgentInfo> {
       const result = await call('agent.get', { target: paneId });
       const parsed = agentInfoResultSchema.safeParse(result);
-      const info = parsed.success ? normalizeAgentInfo(parsed.data.agent, opts) : null;
+      const info = parsed.success ? normalizeAgentInfo(parsed.data.agent, opts, read) : null;
       if (info === null) {
         // Panel istnieje, ale nie jest już agentem obsługiwanym przez Raroga (Claude, a przy
         // fladze silnika także Codex albo agy) — dla Raroga to dokładnie to samo,
@@ -887,7 +888,7 @@ export function createHerdrLaunchClient(requester: HerdrRequester): HerdrLaunchC
 
     async closePane(paneId: string): Promise<void> {
       // Ta sama zasada co w `closeTab`: pusty adres nie ma prawa dotknąć gniazda. Bramka
-      // własności (token `rarog-term`) jest u wołającego — patrz kontrakt `closePane`.
+      // własności (token `rarog-term` albo świeży odczyt agenta) jest u wołającego — patrz kontrakt `closePane`.
       if (paneId === '') throw new HerdrError(say('herdr.pane-id-missing', { method: 'pane.close' }));
       await call('pane.close', { pane_id: paneId });
     },

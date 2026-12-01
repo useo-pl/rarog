@@ -38,5 +38,33 @@ enum ControlGround: Sendable {
     case .phoneList: Palette.ctlOnPhoneList
     }
   }
+
+  /// The chosen segment's plate on a segmented track drawn in `rest` (`PaletteTokens.segmentPlate`).
+  var segmentPlate: UIColor {
+    switch self {
+    case .box: Palette.segmentPlateBox
+    case .field: Palette.segmentPlateField
+    case .window: Palette.segmentPlateWindow
+    case .column: Palette.segmentPlateColumn
+    case .phoneList: Palette.segmentPlatePhoneList
+    }
+  }
+}
+
+extension Palette {
+  /// The chosen segment's plate over each ground's track.
+  static let segmentPlateBox = dynamic(
+    PaletteTokens.segmentPlate(rest: PaletteTokens.ctl(on: PaletteTokens.box), ground: PaletteTokens.box))
+  static let segmentPlateField = dynamic(
+    PaletteTokens.segmentPlate(rest: PaletteTokens.ctlField, ground: PaletteTokens.glassCard))
+  static let segmentPlateWindow = dynamic(
+    PaletteTokens.segmentPlate(rest: PaletteTokens.ctl(on: PaletteTokens.windowFill), ground: PaletteTokens.windowFill))
+  static let segmentPlateColumn = dynamic(
+    PaletteTokens.segmentPlate(rest: PaletteTokens.ctlColumn, ground: PaletteTokens.background))
+  static let segmentPlatePhoneList = dynamic(
+    PaletteTokens.segmentPlate(rest: PaletteTokens.ctlPhoneList, ground: PaletteTokens.listPhone))
+  /// The chosen Auto segment of New Session on the window's track, and its label.
+  static let autoSegmentPlateWindow = dynamic(PaletteTokens.autoSegmentPlateWindow)
+  static let autoSegmentInk = dynamic(PaletteTokens.autoSegmentInk)
 }
 #endif

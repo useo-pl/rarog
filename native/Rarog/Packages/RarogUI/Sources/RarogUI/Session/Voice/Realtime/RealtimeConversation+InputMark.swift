@@ -11,6 +11,10 @@ import Foundation
 // - A shown prompt places the mark, at the moment of the show (``markShow()``): the session screen's `showPrompt`,
 //   shown or refused, and the call of a tool with `RealtimeToolSpec.marksShow`. The yes to a shown prompt counts only
 //   in an utterance that began after it (`RealtimePromptConsent`).
+// - A sentence of the app that leads an answer and names the prompt's target moves the mark to the moment its audio
+//   stopped, once it played out whole (`RealtimeConversation+AppSpeech.swift`), so the yes counts only after the
+//   whole sentence. The conversation sees that end at the latest at the first buffer captured after it, so that
+//   buffer, captured at or after the moment, places the moved mark the same way.
 // - The mark lies by capture time. Microphone audio captured before the show can still be on its way from the engine
 //   when the show happens, so the conversation notes the time on the engine's host clock (`Dependencies.hostClock`,
 //   the clock of the capture times in `RealtimeAudioHandlers.input`) and the mark is pending. The first appended
@@ -25,8 +29,9 @@ import Foundation
 // - The comparison is on the app's count, not a guarantee about OpenAI's clock. OpenAI's reference (not measured in
 //   this repo) says `audio_start_ms` includes `prefix_padding_ms`, so speech that starts within the padding after the
 //   show counts as not after.
-// - `client.log`, never the text: per show `show mark pending` and `show mark <ms> ms` when it is placed, and per kept
-//   utterance while a mark stands `utterance start <ms|none> vs mark <ms ms|pending>: after|not-after`.
+// - `client.log`, never the text: per show, and per move after the app's sentence, `show mark pending` and
+//   `show mark <ms> ms` when it is placed, and per kept utterance while a mark stands
+//   `utterance start <ms|none> vs mark <ms ms|pending>: after|not-after`.
 
 extension RealtimeConversation {
   /// The mark of the last shown prompt on the input audio axis.
@@ -52,6 +57,8 @@ extension RealtimeConversation {
     var afterMark = false
     /// The counted `speech_started` of the utterance in progress.
     var speechStart: SpeechStart?
+    /// The item of the last kept utterance in this run (`RealtimeToolTurn.utteranceItem`).
+    var lastUtterance: String?
   }
 
   /// A counted `speech_started`: the item it names and its `audio_start_ms` (`nil` when the event carries none).
@@ -61,9 +68,11 @@ extension RealtimeConversation {
   }
 
   /// Microphone audio went to OpenAI's input buffer: the position moves by its samples. The first buffer captured at
-  /// or after the show places its pending mark after itself.
+  /// or after the show places its pending mark after itself. A sentence of the app that led an answer and played out
+  /// whole by now moves the mark first (`RealtimeConversation+AppSpeech.swift`), so this buffer can place it.
   func inputAppended(_ pcm: Data, capturedAt: TimeInterval?) {
     inputMark.inputSamples += RealtimeAudioFormat.samples(in: pcm)
+    leadMayHaveEnded()
     guard case let .pending(shownAt) = inputMark.mark, let capturedAt, capturedAt >= shownAt else { return }
     inputMark.mark = .placed(ms: inputMs)
     handlers.diagnostic(.showMark(ms: inputMs))
@@ -72,7 +81,13 @@ extension RealtimeConversation {
   /// A prompt is shown now: the mark is pending at this moment on the host clock, and no utterance counts as after it
   /// yet.
   func markShow() {
-    inputMark.mark = .pending(shownAt: dependencies.hostClock())
+    moveMark(to: dependencies.hostClock())
+  }
+
+  /// The mark is pending at `moment` on the host clock (now, or a moment that just passed), and no utterance counts as
+  /// after it yet.
+  func moveMark(to moment: TimeInterval) {
+    inputMark.mark = .pending(shownAt: moment)
     inputMark.afterMark = false
     handlers.diagnostic(.showMark(ms: nil))
   }
@@ -92,6 +107,7 @@ extension RealtimeConversation {
   /// A kept utterance against the mark: after it when the mark is placed and its `audio_start_ms` is greater. A
   /// pending mark, no time, a start that names another item, or no mark: not after. Logged only while a mark stands.
   func compareUtterance(_ item: String?, start: SpeechStart?) {
+    inputMark.lastUtterance = item
     guard let mark = inputMark.mark else { return }
     let startMs = start.flatMap { start in start.item == nil || item == nil || start.item == item ? start.ms : nil }
     let after = mark.ms.flatMap { mark in startMs.map { $0 > mark } } ?? false

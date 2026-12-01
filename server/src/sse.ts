@@ -21,12 +21,17 @@
  *   i odpięciu urządzenia,
  * - Inbox heads go only to a global stream opened with `inbox=1` and only when the server keeps an Inbox: `inbox-heads`
  *   right after `sessions-snapshot`, then the events of {@link SseInbox} as they come; a stream without it gets none,
+ * - with the open projects given, every global stream gets `open-projects` (the full list, also empty) right after
+ *   `sessions-snapshot`, and again whenever that list changes; `notesCwds` covers the open projects too,
  * - with the folder gate on, every global stream gets `folder-access` (the macOS folders the gate keeps closed, also an
- *   empty list) right after `sessions-snapshot`, and again whenever that list changes; without the gate, never,
+ *   empty list) after `sessions-snapshot` and `open-projects`, and again whenever that list changes; without the gate,
+ *   never,
  * - a stream whose unsent bytes (socket buffer plus compressor input) pass {@link SSE_WRITE_BUFFER_MAX} plus twice its
  *   largest frame is cut with one log line; the client reconnects and gets a snapshot or a replay.
  */
-import type { Block, InboxEventOf, InboxHeadOf, ServerEvent, SessionState, TranscriptMessage } from '@rarog/shared';
+import type {
+  Block, InboxEventOf, InboxHeadOf, OpenProject, ServerEvent, SessionState, TranscriptMessage,
+} from '@rarog/shared';
 import { HELLO_HEARTBEAT_MS, MAX_IMAGE_DATA_URL_BYTES } from '@rarog/shared';
 import { say } from '@rarog/shared/sentences';
 import { type Gzip, constants as zlibConstants, createGzip } from 'node:zlib';
@@ -182,6 +187,12 @@ export interface SseResponse {
   destroy?(): unknown;
 }
 
+/** The open projects the hub sends as `open-projects` (`OpenProjectStore`). */
+export interface SseOpenProjects {
+  list(): OpenProject[];
+  onChange(listener: () => void): () => void;
+}
+
 /** The Inbox heads the hub sends to streams that ask for them (`InboxHeads` in `server/src/inbox/`). */
 export interface SseInbox {
   /** The visible cards' heads, newest first, for the start of a stream. */
@@ -251,6 +262,11 @@ export interface SseHubOptions {
    * `start()` (bootstrap installs it before the hub starts); a disabled gate means no frame at all.
    */
   readonly folderGate?: FolderGate;
+  /**
+   * The open projects (`projects/store.ts`) that go out as `open-projects`; missing = no frame and no project keys in
+   * `notesCwds` (test hubs).
+   */
+  readonly openProjects?: SseOpenProjects;
   /** Odstęp heartbeatu; w testach zwykle bardzo mały albo heartbeat wyłączony (`0`). */
   readonly heartbeatMs?: number;
   /** Injected timers: tests pass fakes so they do not wait for a real interval. */
@@ -345,6 +361,9 @@ export class SseHub {
   private folderGate: FolderGate | undefined;
   /** The closed folders as JSON, as the streams last heard them: a change that keeps the list sends nothing. */
   private folderBlocked = '';
+  private readonly openProjects: SseOpenProjects | undefined;
+  /** The open projects as JSON, as the streams last heard them: a change that keeps the list sends nothing. */
+  private openProjectsSent = '';
   private readonly gzipEnabled: boolean;
   private readonly createGzipFn: () => Gzip;
   /**
@@ -368,6 +387,7 @@ export class SseHub {
   private subscription: object | null = null;
   private detachInbox: (() => void) | undefined;
   private detachFolderGate: (() => void) | undefined;
+  private detachOpenProjects: (() => void) | undefined;
 
   constructor(options: SseHubOptions) {
     this.manager = options.manager;
@@ -379,6 +399,7 @@ export class SseHub {
     this.onClientCount = options.onClientCount;
     this.inbox = options.inbox;
     this.folderGateOption = options.folderGate;
+    this.openProjects = options.openProjects;
     this.gzipEnabled = options.gzip ?? false;
     this.createGzipFn = options.createGzip ?? ((): Gzip => createGzip());
     this.heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
@@ -416,6 +437,11 @@ export class SseHub {
       this.folderGate = gate;
       this.folderBlocked = JSON.stringify(gate.blocked());
       this.detachFolderGate = gate.onChange(() => { this.broadcastFolderAccess(gate); });
+    }
+    const projects = this.openProjects;
+    if (projects !== undefined) {
+      this.openProjectsSent = JSON.stringify(projects.list());
+      this.detachOpenProjects = projects.onChange(() => { this.broadcastOpenProjects(projects); });
     }
     if (this.heartbeatMs > 0) {
       this.heartbeat = this.setIntervalFn(() => { this.sendHeartbeat(); }, this.heartbeatMs);
@@ -502,7 +528,7 @@ export class SseHub {
   /**
    * Sends `folder-access` to every global stream when the list of closed folders changed. The gate tells about every
    * change of state, also one the list does not show (unknown to open, a missing folder). Fleeting like `herdr-status`:
-   * no `id:`, and a stream that opens later gets the list right after `sessions-snapshot`.
+   * no `id:`, and a stream that opens later gets the list after `sessions-snapshot` and `open-projects`.
    */
   private broadcastFolderAccess(gate: FolderGate): void {
     const blocked = gate.blocked();
@@ -510,6 +536,20 @@ export class SseHub {
     if (json === this.folderBlocked) return;
     this.folderBlocked = json;
     this.broadcast('global', null, { type: 'folder-access', blocked });
+  }
+
+  /**
+   * Sends `open-projects` to every global stream when the list of open projects changed; a project new to the streams
+   * then gets its `notes` bit, as a session in a new directory does. Fleeting like `folder-access`: no `id:`, and a
+   * stream that opens later gets the list right after `sessions-snapshot`.
+   */
+  private broadcastOpenProjects(projects: SseOpenProjects): void {
+    const list = projects.list();
+    const json = JSON.stringify(list);
+    if (json === this.openProjectsSent) return;
+    this.openProjectsSent = json;
+    this.broadcast('global', null, { type: 'open-projects', projects: list });
+    if (this.clients.size > 0) for (const project of list) this.announceNewCwd(project.key);
   }
 
   /**
@@ -524,7 +564,11 @@ export class SseHub {
   ): Extract<ServerEvent, { type: 'sessions-snapshot' }> {
     // Katalogi BEZ POWTÓRZEŃ: projekt z trzema sesjami to trzy razy ten sam `cwd`, a pytanie
     // („czy ten katalog ma notatkę") jest o katalog i kosztuje odczyt z dysku.
-    const cwds = [...new Set(snapshot.sessions.map((session) => session.cwd))];
+    // The open projects count too: a project with no session left still shows its note mark.
+    const cwds = [...new Set([
+      ...snapshot.sessions.map((session) => session.cwd),
+      ...(this.openProjects?.list() ?? []).map((project) => project.key),
+    ])];
     /*
      * Pełna ramka mówi całą prawdę o katalogach, które niesie — więc zbiór „już wiedzą"
      * ZASTĘPUJEMY, a nie uzupełniamy. Katalog, który z listy zniknął i wróci, ma dostać
@@ -557,7 +601,8 @@ export class SseHub {
   /**
    * Otwiera strumień globalny: `hello` + `sessions-snapshot`, potem live.
    * `Last-Event-ID` jest tu celowo ignorowany — snapshot listy jest tani i zawsze aktualny.
-   * With the folder gate on, `folder-access` follows the list.
+   * With the open projects given, `open-projects` follows the list; with the folder gate on, `folder-access` follows
+   * after it.
    * `inbox`: the client asked for the Inbox heads (`inbox=1`); on a server with an Inbox `inbox-heads` follows the
    * list and the stream gets the Inbox events from then on.
    */
@@ -588,6 +633,10 @@ export class SseHub {
      * Liczy to `withNotes`, ta sama metoda co przy ramkach z managera — patrz `broadcast`.
      */
     this.send(client, this.withNotes(snapshot), null);
+    // The open projects, also none: an empty list clears projects the app kept from before the reconnect.
+    if (this.openProjects !== undefined) {
+      this.send(client, { type: 'open-projects', projects: this.openProjects.list() }, null);
+    }
     // The closed macOS folders, also none: an empty list clears a banner the app kept from before the reconnect.
     if (this.folderGate !== undefined) {
       this.send(client, { type: 'folder-access', blocked: this.folderGate.blocked() }, null);
@@ -688,6 +737,8 @@ export class SseHub {
     this.detachFolderGate?.();
     this.detachFolderGate = undefined;
     this.folderGate = undefined;
+    this.detachOpenProjects?.();
+    this.detachOpenProjects = undefined;
     this.started = false;
   }
 

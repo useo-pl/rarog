@@ -8,9 +8,10 @@ extension PaletteTokens {
   /// The tint over the blur, and the whole fill with Reduce Transparency.
   public static let popoverGlass = Pair(dark: 0x141416, light: 0xFFFFFF)
 
-  /// Opacity of the `popoverGlass` tint over the blur. Light: 0.92, the lowest that keeps `muted2` at 4.5:1 over
-  /// the transcript's darkest ink.
-  public static let popoverGlassAlpha: (dark: Double, light: Double) = (0.88, 0.92)
+  /// Opacity of the `popoverGlass` tint over the blur. Dark: 0.8, a little more show-through than the mockup's 0.88
+  /// while every ink keeps 4.5:1 over the brightest backdrop. Light: 0.92, the lowest that keeps `muted2` at 4.5:1
+  /// over the transcript's darkest ink.
+  public static let popoverGlassAlpha: (dark: Double, light: Double) = (0.8, 0.92)
 }
 
 /// What the bubble's fill is made of: the tint color, its opacity per theme and whether a blur sits under it.

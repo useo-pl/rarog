@@ -28,9 +28,6 @@ enum CoordinatorRowMetrics {
   static let chevronTargetWidth: CGFloat = chevronReserve + chevronReach
   /// The chevron's circle inside its target.
   static let circle: CGFloat = 24
-  /// The element is taller than a session row: its text stands as far from its cell's edges as the breath between
-  /// projects (`SessionListMetrics.projectGap`), not `agentEdge`.
-  static let coordinatorExtraPadding: CGFloat = SessionListMetrics.projectGap - SessionListMetrics.agentEdge
   /// The threads' connectors hang from the coordinator's dot axis.
   static let connectorAxis: CGFloat = dotLeading + dotSize / 2
   /// The branch from the connector's vertical to a thread, on its dot's centre line.

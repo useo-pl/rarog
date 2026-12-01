@@ -127,7 +127,8 @@ struct RarogApp: App {
         // `rarog://session/<id>`, `rarog://terminal/<termId>?session=<id>` (UI tests: the notification path),
         // `rarog://jump/<kind>` and `rarog://list` (the Live Activity tally and background), `rarog://pair#…` and the
         // universal link `https://rarog.ai/pair#…` (the `applinks:` entitlement): a pairing link from `rarog pair` or
-        // from a paired device — always the confirmation sheet.
+        // from a paired device — always the confirmation sheet. The asleep conversation's Resume (`rarog://resume/…`)
+        // is no link here: the root view's own handler takes it (`VoiceAgentResumeHost`).
         .onOpenURL { url in
           if let link = PushRouting.link(url: url) { store.openLink(link) }
         }
@@ -151,6 +152,10 @@ struct RarogApp: App {
       store.voiceAgent.background.scene(next)
       lockedPhone.scene(next)
       voiceActivity.scene(next)
+      #if DEBUG
+      // Screenshots of the asleep tile without a conversation: only in a process launched with the debug key.
+      voiceActivity.postAsleepIfAsked(next)
+      #endif
     }
     .commands { RarogCommands(store: store) }
   }

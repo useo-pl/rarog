@@ -144,6 +144,8 @@ final class FakeTransport: RarogTransporting, @unchecked Sendable {
   let coordination = FakeCoordinationBackend()
   /// The key route of the live dialog card — `Support/FakeDialogLive.swift`.
   let dialogLive = FakeDialogLiveBackend()
+  /// The project close route — `Support/FakeProjects.swift`.
+  let projects = FakeProjectsBackend()
 
   init(credential: Bool = true) {
     lock.withLock { $0.credential = credential }

@@ -5,7 +5,7 @@ import Testing
 
 // Texts of the jump pill of the session list: the parts the view colors by state and the VoiceOver
 // sentence, in Polish and English, at counts 1, 2 and 5. The pill names only waiting and failed agents; the rest
-// count in the number. The rule: `ListJumpPillTests`. Owner: list.
+// count in the number; idle agents do not count at all. The rule: `ListJumpPillTests`. Owner: list.
 
 @Suite("list jump pill: texts")
 struct ListJumpPillCopyTests {
@@ -25,12 +25,12 @@ struct ListJumpPillCopyTests {
     ])
     #expect(text(UICopy.listJumpSegments(waiting, .below, language: .pl)) == "1 czeka poniżej ↓ · rotate keys")
 
-    // An unread or quiet agent has no state part: the count, the direction and its name.
+    // An unread or working agent has no state part: the count, the direction and its name.
     let unread = Pill.Side(unread: 1, name: "note saving", target: .session("b"))
     #expect(text(UICopy.listJumpSegments(unread, .above, language: .en)) == "1 above ↑ · note saving")
     #expect(text(UICopy.listJumpSegments(unread, .above, language: .pl)) == "1 powyżej ↑ · note saving")
-    let quiet = Pill.Side(other: 1, name: "tidy config", target: .session("q"))
-    #expect(UICopy.listJumpSegments(quiet, .below, language: .en) == [
+    let working = Pill.Side(working: 1, name: "tidy config", target: .session("q"))
+    #expect(UICopy.listJumpSegments(working, .below, language: .en) == [
       Segment("1 below ↓", .plain), Segment(" · ", .plain), Segment("tidy config", .name),
     ])
     let failed = Pill.Side(failed: 1, name: "deploy", target: .session("c"))
@@ -70,10 +70,10 @@ struct ListJumpPillCopyTests {
 
   @Test("no waiting or failed agent: the count and direction alone, without a dot")
   func countOnly() {
-    let quiet = Pill.Side(unread: 2, other: 10, target: .session("a"))
-    #expect(UICopy.listJumpSegments(quiet, .below, language: .en) == [Segment("12 below ↓", .plain)])
-    #expect(text(UICopy.listJumpSegments(quiet, .above, language: .pl)) == "12 powyżej ↑")
-    let folded = Pill.Side(other: 1, target: .project("/c"))
+    let unnamed = Pill.Side(unread: 2, working: 10, target: .session("a"))
+    #expect(UICopy.listJumpSegments(unnamed, .below, language: .en) == [Segment("12 below ↓", .plain)])
+    #expect(text(UICopy.listJumpSegments(unnamed, .above, language: .pl)) == "12 powyżej ↑")
+    let folded = Pill.Side(working: 1, target: .project("/c"))
     #expect(text(UICopy.listJumpSegments(folded, .above, language: .en)) == "1 above ↑")
   }
 
@@ -82,7 +82,7 @@ struct ListJumpPillCopyTests {
     let cases: [(Pill.Side, String)] = [
       (Pill.Side(waiting: 5, target: .session("a")), "5 poniżej ↓ · 5 czeka"),
       (Pill.Side(failed: 5, target: .session("a")), "5 poniżej ↓ · 5 błędów"),
-      (Pill.Side(waiting: 2, other: 3, target: .session("a")), "5 poniżej ↓ · 2 czekają"),
+      (Pill.Side(waiting: 2, working: 3, target: .session("a")), "5 poniżej ↓ · 2 czekają"),
       (Pill.Side(waiting: 2, failed: 2, unread: 1, target: .session("a")), "5 poniżej ↓ · 2 czekają, 2 błędy"),
     ]
     for (side, expected) in cases {
@@ -101,15 +101,15 @@ struct ListJumpPillCopyTests {
     let one = Pill.Side(waiting: 1, name: "rotate keys", target: .session("a"))
     #expect(UICopy.listJumpSpoken(one, .below, language: .pl) == "1 sesja poniżej: 1 czeka, rotate keys")
     #expect(UICopy.listJumpSpoken(one, .below, language: .en) == "1 session below: 1 waiting, rotate keys")
-    let quietOne = Pill.Side(other: 1, name: "tidy config", target: .session("a"))
-    #expect(UICopy.listJumpSpoken(quietOne, .above, language: .en) == "1 session above: tidy config")
+    let workingOne = Pill.Side(working: 1, name: "tidy config", target: .session("a"))
+    #expect(UICopy.listJumpSpoken(workingOne, .above, language: .en) == "1 session above: tidy config")
     // Nothing to name: the sentence ends with the count, no colon.
-    let quiet = Pill.Side(unread: 1, other: 4, target: .session("a"))
-    #expect(UICopy.listJumpSpoken(quiet, .below, language: .en) == "5 sessions below")
-    #expect(UICopy.listJumpSpoken(quiet, .below, language: .pl) == "5 sesji poniżej")
-    let two = Pill.Side(other: 2, target: .session("a"))
+    let unnamed = Pill.Side(unread: 1, working: 4, target: .session("a"))
+    #expect(UICopy.listJumpSpoken(unnamed, .below, language: .en) == "5 sessions below")
+    #expect(UICopy.listJumpSpoken(unnamed, .below, language: .pl) == "5 sesji poniżej")
+    let two = Pill.Side(working: 2, target: .session("a"))
     #expect(UICopy.listJumpSpoken(two, .above, language: .pl) == "2 sesje powyżej")
-    #expect(UICopy.listJumpSpoken(Pill.Side(other: 1, target: .project("/c")), .above, language: .en)
+    #expect(UICopy.listJumpSpoken(Pill.Side(working: 1, target: .project("/c")), .above, language: .en)
       == "1 session above")
   }
 }

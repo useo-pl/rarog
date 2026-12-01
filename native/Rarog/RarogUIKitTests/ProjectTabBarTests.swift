@@ -43,7 +43,91 @@ final class ProjectTabBarTests: XCTestCase {
     XCTAssertEqual(folded.last, false, "the widest column keeps the terminals' tabs")
   }
 
+  /// A phone column with a long name on the current tab and four terminals folded into their chip: the chip keeps its
+  /// whole width, the same as beside a short name, and the current tab's label truncates instead. The first tab's
+  /// target starts on the navigation bar's margin, in line with the system back button.
+  func testTerminalsChipKeepsItsWidthBesideALongTab() throws {
+    InboxScreenTests.enableAccessibility()
+    for width: CGFloat in [402, 430] {
+      let short = try terminalsChip(title: "rarog", width: width)
+      let long = try terminalsChip(title: "Architecture review of the session search window", width: width)
+      XCTAssertEqual(long.width, short.width, accuracy: 0.5, "\(width) pt: the terminals chip is not truncated")
+    }
+  }
+
+  /// A terminal entered from the session `s1` with a long name: the session keeps its tab beside the current terminal
+  /// on a phone and in the narrowest and widest iPad columns, at the default and the largest text size. Both tabs and
+  /// "+" stay inside the column, and the long name does not squeeze the current terminal under its 44 pt target.
+  func testKeptSessionTabBesideTheCurrentTerminal() throws {
+    InboxScreenTests.enableAccessibility()
+    let long = "Architecture review of the session search window"
+    for (width, compact) in [(CGFloat(402), true), (430, true), (342, false), (564, false)] {
+      for size in [DynamicTypeSize.large, .accessibility5] {
+        try keptSessionBar(title: long, width: width, compact: compact, size: size)
+      }
+    }
+  }
+
   // MARK: - Helpers
+
+  /// The bar on the terminal `a1` entered from the session `s1` named `title`, in a column `width` wide.
+  private func keptSessionBar(title: String, width: CGFloat, compact: Bool, size: DynamicTypeSize) throws {
+    let store = try Self.store(title: title)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .session("s1")
+    navigation.noteVisit(store.state)
+    navigation.detail = .terminal("00000000000000a1")
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 300))
+    window.overrideUserInterfaceStyle = .dark
+    window.rootViewController = UIHostingController(rootView: Color(uiColor: Palette.background)
+      .modifier(HeaderTabsSlot(store: store, selection: nil, terminal: TerminalChrome()))
+      .environment(navigation)
+      .environment(\.dynamicTypeSize, size)
+      .environment(\.horizontalSizeClass, compact ? .compact : .regular))
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    ProjectTreeListTests.spin()
+    for _ in 0..<3 { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    let label = "\(size) \(width) pt"
+    let terminal = try InboxScreenTests.frame("tab.term.00000000000000a1", in: window)
+    let add = try InboxScreenTests.frame("tabs.add", in: window)
+    // When even the folded row does not fit (the largest text sizes), the kept session goes behind the siblings chip.
+    let lead = try InboxScreenTests.element("tab.s1", in: window) == nil
+      ? InboxScreenTests.frame("tabs.siblings", in: window) : InboxScreenTests.frame("tab.s1", in: window)
+    print("tab bar on a terminal \(label): kept session or chip \(lead.minX)…\(lead.maxX), "
+      + "current terminal \(terminal.minX)…\(terminal.maxX), “+” to \(add.maxX)")
+    XCTAssertGreaterThanOrEqual(lead.minX, -0.5, "\(label): the kept session or the chip inside the column")
+    XCTAssertGreaterThanOrEqual(terminal.minX, lead.maxX - 0.5, "\(label): the current terminal after it")
+    XCTAssertGreaterThanOrEqual(
+      terminal.width, HeaderMetrics.tabTarget - 0.5, "\(label): the current terminal keeps its target")
+    XCTAssertLessThanOrEqual(add.maxX, width + 0.5, "\(label): “+” inside the column")
+  }
+
+  /// The terminals chip's frame on a compact column `width` wide whose current session is named `title`.
+  private func terminalsChip(title: String, width: CGFloat) throws -> CGRect {
+    let store = try Self.store(title: title)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .session("s1")
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 300))
+    window.overrideUserInterfaceStyle = .dark
+    window.rootViewController = UIHostingController(rootView: Color(uiColor: Palette.background)
+      .modifier(HeaderTabsSlot(store: store, selection: "s1", terminal: TerminalChrome()))
+      .environment(navigation)
+      .environment(\.horizontalSizeClass, .compact))
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    ProjectTreeListTests.spin()
+    for _ in 0..<3 { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    let chip = try InboxScreenTests.frame("tabs.terminals", in: window)
+    let add = try InboxScreenTests.frame("tabs.add", in: window)
+    let current = try InboxScreenTests.frame("tab.s1", in: window)
+    XCTAssertEqual(
+      current.minX, HeaderMetrics.phoneBarSideInset(columnWidth: width), accuracy: 0.5,
+      "\(width) pt: the first tab's target in line with the back button")
+    print("tab bar compact \(width) pt, “\(title)”: terminals chip \(chip.minX)…\(chip.maxX), “+” to \(add.maxX)")
+    XCTAssertLessThanOrEqual(add.maxX, width + 0.5, "\(width) pt: “+” inside the column")
+    return chip
+  }
 
   private static let widths = Array(stride(from: CGFloat(342), through: 564, by: 6))
 
@@ -139,11 +223,18 @@ final class ProjectTabBarTests: XCTestCase {
 
   /// The session `s1` of `/Users/demo/rarog` with the sibling `s2` and four live shells of the same project, on a
   /// server with the terminal on. `working`: `s1` runs; `notes`: the server keeps project notes.
-  private static func store(working: Bool = false, notes: Bool = false) throws -> RarogStore {
+  private static func store(working: Bool = false, notes: Bool = false, title: String? = nil) throws -> RarogStore {
     let (store, _) = try HeaderChromeTests.store(session: "")
     let version = #"{"version":"1.0.0","protocolVersion":3,"serverStartId":"test","termEnabled":true,"#
       + #""notesEnabled":\#(notes)}"#
     store.dispatch(.versionProbed(try JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))))
+    if let title {
+      try InboxScreenTests.Rig.frame(store, #"""
+        {"type":"session-changed","session":{"id":"s1","cwd":"/Users/demo/rarog","title":"rarog","state":"idle",
+         "label":"\#(title)","stateSince":"2026-10-06T10:00:00.000Z","createdAt":"2026-10-06T10:00:00.000Z",
+         "lastActivityAt":"2026-10-06T10:00:00.000Z"}}
+        """#)
+    }
     if working {
       try InboxScreenTests.Rig.frame(store, #"""
         {"type":"session-changed","session":{"id":"s1","cwd":"/Users/demo/rarog","title":"rarog","state":"running",

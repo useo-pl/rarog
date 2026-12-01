@@ -25,6 +25,10 @@
   "closed-threads.json": {
     "route": "GET /api/sessions/:id/closed-threads", "status": 200, "schema": "closedThreadsResponse"
   },
+  "projects.close.json": { "route": "POST /api/projects/close", "status": 200, "schema": "projectCloseResponse" },
+  "projects.close.partial.json": {
+    "route": "POST /api/projects/close", "status": 200, "schema": "projectCloseResponse"
+  },
   "files.list.json": { "route": "GET /api/sessions/:id/files?dir=", "status": 200, "schema": "fileListing" },
   "files.list.truncated.json": {
     "route": "GET /api/sessions/:id/files?dir=", "status": 200, "schema": "fileListing"

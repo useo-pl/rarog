@@ -23,35 +23,30 @@ enum SessionListMetrics {
   /// Nagłówek projektu w drzewie: najniższa wysokość (cel dotyku) i odstęp tekstu od góry — 44 pt.
   static let projectRowMinHeight: CGFloat = 44
   static let projectRowPadding: CGFloat = 6
-  /// The agent row's content padding inside its top and bottom insets (`SessionRow`).
-  static let agentRowPadding: CGFloat = 1.5
-  /// From an agent's text to the edge of its cell: the inset and the row padding (5.5 + 1.5 pt), the row's 7 pt top
-  /// and bottom padding.
+  /// The agent row's content padding inside its top and bottom insets (`SessionRow`): a two-line row (title and state
+  /// line at the default text size) is 52 pt, as in the mockup, whose lines are taller than the system's.
+  static let agentRowPadding: CGFloat = 3.25
+  /// A thread row's padding: its name and state word stand closer, a two-line thread row is ~48 pt.
+  static let threadRowPadding: CGFloat = 1.5
+  /// From an agent's text to the edge of its cell: the inset and the row padding (5.5 + 3.25 pt).
   static let agentEdge: CGFloat = rowVerticalInset + agentRowPadding
 
-  // The tree's gaps set projects apart. The rule: the gap from the baseline of the last line of the block above to
-  // the top of the lowercase letters of the first line below is equal in the pairs (a) header → first agent and
-  // agent ↔ agent and (b) last agent → next header and header without agents → next header (~32.5 pt before a header
-  // with a branch: 22.5 pt without the breath + 10 pt). A row's height depends only on the row itself and on whether
-  // the row above is a header without a branch line, so collapsing a project does not change the height of the rows
-  // that stay and the scroll anchor holds the selected row (`ProjectTreeListTests`). The constants do not grow with
-  // the text size.
+  // Every project is a card on the list (`TreeCardSlice`): the cards stand `projectGap` apart whatever their last row
+  // is, and a card ends `cardBottomPadding` under its last row, a folded card under its header too. The constants do
+  // not grow with the text size.
 
-  /// Pod tekstem nagłówka tyle co pod tekstem agenta. Linia gałęzi nagłówka i linia stanu
-  /// agenta to ten sam krój (`caption` mono), więc (a) nagłówek → pierwszy agent = agent ↔ agent, a zwinięty nagłówek z gałęzią kończy się jak agent (b).
+  /// Under the header's text as much as under an agent's text: the branch line and an agent's state line are the same
+  /// face (`caption` mono).
   static let projectRowBottomPadding: CGFloat = agentEdge
-  /// Oddech między projektami: nad nagłówkiem, który nie stoi pierwszy na liście, po agencie i po nagłówku z gałęzią.
-  /// Nigdy między agentami. Plama i fokus nagłówka zaczynają się pod nim.
-  static let projectGap: CGFloat = 10
-  /// (b) How much lower a header without a branch line (a project without git) ends than an agent or a header with a
-  /// branch. The 44 pt chevron target holds the name (an 18 pt line of 15 pt text) in its middle, so (44 − 18) / 2 =
-  /// 13 pt stay under the line, against `agentEdge` = 7 pt under an agent's state line: 6 pt plus ~0.5 pt for the
-  /// different descenders of 15 and 12 pt text. The breath after such a header is that much smaller (10 − 6.5 =
-  /// 3.5 pt).
-  static let emptyHeaderBottomExtra: CGFloat = 6.5
+  /// The gap between two project cards: above a header that does not stand first on the list. Never between agents.
+  /// The header's plate and focus start under it.
+  static let projectGap: CGFloat = 8
+  /// Air between a card's last row (or a folded card's header) and the card's bottom edge, so the last row's plate
+  /// stays inside the card.
+  static let cardBottomPadding: CGFloat = 4
 
-  // Buttons at the end of a project header's first line: the pop-up terminal, the Recent Sessions clock and the note
-  // glyph, placed by `TreeHeaderButtonGeometry`.
+  // Buttons at the end of a project header's first line: New Session, the pop-up terminal and the "⋯" menu, placed by
+  // `TreeHeaderButtonGeometry`.
 
   /// Height of a project header button's target: the full 44 pt touch height.
   static let treeButtonHeight: CGFloat = 44
@@ -82,9 +77,18 @@ enum SessionListMetrics {
   /// Where the bar ends its trailing item before the group's shift: this far before the column's edge. Measured on an
   /// iPad with iOS 27 (a 320 pt column: the targets ended at 310 pt).
   static let headerBarTrailingInset: CGFloat = 10
-  /// The same on a phone, where the bar spans the screen and keeps a wider margin. Measured on an iPhone 17 Pro with
-  /// iOS 27 (402 pt wide: unshifted, the targets ended at 386 pt).
-  static let headerBarTrailingInsetPhone: CGFloat = 16
+  /// The same on a phone, where the bar spans the screen and keeps its side margin
+  /// (`HeaderMetrics.phoneBarSideInset(columnWidth:)`): measured on an iPhone 17 Pro with iOS 27 (402 pt wide:
+  /// unshifted, the targets ended at 386 pt); a wide phone (iPhone Air, 420 pt) keeps 20 pt, and a fixed 16 left its
+  /// gear 4 pt further from the edge than the Inbox circle under it.
+  static func headerBarTrailingInsetPhone(columnWidth: CGFloat) -> CGFloat {
+    HeaderMetrics.phoneBarSideInset(columnWidth: columnWidth)
+  }
+  /// How far the phone bar's leading margin puts "AGENTS (N)" past `headerTitleInset`; the title line moves back by
+  /// it (`ListHeaderLine`), so the title stands where the filter row's track starts on every phone.
+  static func headerTitleShiftPhone(columnWidth: CGFloat) -> CGFloat {
+    max(0, HeaderMetrics.phoneBarSideInset(columnWidth: columnWidth) - headerTitleInset)
+  }
   /// The gear circle's distance from the edge of the list box (the column's edge where no box stands) while the
   /// title fits with it.
   static let headerGearMargin: CGFloat = 12
@@ -92,8 +96,9 @@ enum SessionListMetrics {
   /// one 3.5 pt. Where the title needs the room, the gear moves towards this first; the circles shrink only after.
   static let headerGearCentreMin: CGFloat = 23.5
   /// The least air the title keeps before the first button's target, so the title never runs up to a circle. More
-  /// than the 13 pt that four full-size circles leave "AGENTS (15)" at the default text size in a 320 pt column, so
-  /// there they shrink; as much as the title's own inset from the column's edge.
+  /// than the 13 pt that four full-size circles leave "AGENTS (15)" at the default text size in a 320 pt column in
+  /// the stack (5 pt beside a session), so there they shrink; as much as the title's own inset from the list box's
+  /// edge.
   static let headerTitleSlack: CGFloat = 16
 
   /// The list bar's circles and the gear's margin for a column, the title's measured width and the buttons.
@@ -116,16 +121,23 @@ enum SessionListMetrics {
     }
   }
 
-  /// The circles and the gear's margin that keep the title `headerTitleSlack` before the first target. The margin
+  /// The circles and the gear's margin that keep the title `headerTitleSlack` before the first target. The title's
+  /// end counts from where the title stands: `headerTitleInset` past the list box's leading edge, which stands
+  /// `boxInset` in from the column's edge (`ControlMetrics.Box.screenInset` beside a session, 0 in the stack). The
+  /// title line (`headerMinWidth`) and the button group pass the same inset, so both size the same circles. The margin
   /// gives way first, from `headerGearMargin` down to the least `headerGearCentreMin` allows; then the circles shrink
   /// to the compact size, which takes the largest margin that fits again. Where even that does not fit, compact
-  /// circles at the least margin: the title runs up to the buttons (four buttons in a 320 pt column at the largest
-  /// standard text size overlap it by ~14 pt). Column unmeasured (0): full size at the full margin.
-  static func headerBar(columnWidth: CGFloat, voiceButton: Bool, titleWidth: CGFloat) -> HeaderBar {
+  /// circles at the least margin: the title runs under the first target. With four buttons at the largest standard
+  /// text size that happens in a 320 pt column (by 14 pt in the stack, 22 pt beside a session) and in a 340 pt column
+  /// beside a session (by 2 pt); the circles keep their least size and the column its width. Column unmeasured (0):
+  /// full size at the full margin.
+  static func headerBar(
+    columnWidth: CGFloat, voiceButton: Bool, titleWidth: CGFloat, boxInset: CGFloat
+  ) -> HeaderBar {
     let buttons = headerButtons + (voiceButton ? 1 : 0)
     let full = ControlMetrics.Icon.large
     guard columnWidth > 0 else { return HeaderBar(circle: full, gearMargin: headerGearMargin, buttons: buttons) }
-    let titleEnd = headerTitleInset + titleWidth + headerTitleSlack
+    let titleEnd = boxInset + headerTitleInset + titleWidth + headerTitleSlack
     for circle in [full, headerCircleCompact] {
       let least = headerGearCentreMin - circle / 2
       // The largest margin whose first target still starts at the title's end with the slack.
@@ -139,9 +151,11 @@ enum SessionListMetrics {
       circle: headerCircleCompact, gearMargin: headerGearCentreMin - headerCircleCompact / 2, buttons: buttons)
   }
 
-  /// The diameter of the list bar's circles (`headerBar(columnWidth:voiceButton:titleWidth:)`).
-  static func headerCircle(columnWidth: CGFloat, voiceButton: Bool, titleWidth: CGFloat) -> CGFloat {
-    headerBar(columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth).circle
+  /// The diameter of the list bar's circles (`headerBar(columnWidth:voiceButton:titleWidth:boxInset:)`).
+  static func headerCircle(
+    columnWidth: CGFloat, voiceButton: Bool, titleWidth: CGFloat, boxInset: CGFloat
+  ) -> CGFloat {
+    headerBar(columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth, boxInset: boxInset).circle
   }
 
   /// The width of one list bar button's target: its circle and the gap to the next circle.
@@ -155,9 +169,14 @@ enum SessionListMetrics {
   /// `voiceButton`: the waveform glyph of the voice conversation across sessions, or the lit circle while it runs,
   /// stands before New Session as one more target.
   /// `titleWidth`: the title's measured width, which sets the circles' size.
-  static func headerMinWidth(columnWidth: CGFloat, voiceButton: Bool, titleWidth: CGFloat) -> CGFloat {
+  /// `boxInset`: the list box's inset from the column's edge, by which the title moves; the same as the button
+  /// group's (`headerBar`), so the minimum reserves the circles the buttons draw.
+  static func headerMinWidth(
+    columnWidth: CGFloat, voiceButton: Bool, titleWidth: CGFloat, boxInset: CGFloat
+  ) -> CGFloat {
     let buttons = CGFloat(headerButtons + (voiceButton ? 1 : 0))
-    let circle = headerCircle(columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth)
+    let circle = headerCircle(
+      columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth, boxInset: boxInset)
     let reserve = headerTrailingMargin + buttons * headerButtonWidth(circle: circle)
     return max(0, columnWidth - reserve)
   }

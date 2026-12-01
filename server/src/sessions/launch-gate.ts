@@ -14,6 +14,7 @@ import type { ServerSentence } from '@rarog/shared/sentences';
 import type { CreateSessionOptions } from './manager-api.ts';
 import type { CliRegistryState } from './cli-registry.ts';
 import { type CoordinatorTicket, coordinatorLabel, coordinatorPrompt } from './coordinator-start.ts';
+import { worktreeDirOf } from './restart-worktree.ts';
 import { BadRequestError, BadStateError, TooManyRequestsError, UltracodeRefusedError } from './errors.ts';
 import {
   HERDR_DOUBLE_WRITER_MESSAGE, HERDR_LAUNCH_OFF_MESSAGE, RESUME_FOREIGN_CWD_MESSAGE, RESUME_NOT_FOUND_MESSAGE,
@@ -161,6 +162,11 @@ export class LaunchGate {
         opts = { ...opts, permissionMode: opts.permissionModeFallback };
       }
       this.#port.assertPermissionMode(opts.cwd, opts.permissionMode);
+    }
+    // `--worktree` of a resume: the worktree must still be a directory under the card's directory.
+    if (opts.worktree !== undefined && (opts.resumeFrom === undefined || opts.fork === true
+      || await worktreeDirOf(opts.cwd, opts.worktree) === null)) {
+      throw new BadRequestError(RESUME_FOREIGN_CWD_MESSAGE);
     }
     /*
      * Ultracode PO scaleniu z plikiem rozmowy: bramka ma widzieć poziom, który naprawdę trafi do argv.
@@ -365,6 +371,11 @@ export type LaunchOptions = CreateSessionOptions & {
    * go zdejmuje ze zdaniem {@link RESUME_WITHOUT_ULTRACODE_MESSAGE}, zamiast odbić start 400.
    */
   ultracodeInherited?: boolean;
+  /**
+   * `--worktree <name>` of a resume (`HerdrLaunchRequest.worktree`): set only by a session restart that kept that
+   * worktree and by the card's resume after it; no client field reaches it.
+   */
+  worktree?: string;
 };
 
 /** Dymek promptu startowego — bloki i wizytówki jak w echu wysyłki z Raroga. */

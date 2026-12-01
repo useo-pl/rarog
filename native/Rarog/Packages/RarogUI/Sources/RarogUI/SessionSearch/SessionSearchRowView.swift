@@ -4,8 +4,9 @@ import RarogCore
 import SwiftUI
 
 // A row of the session search window (`SessionSearchRow`): in the first line the state dot (a terminal: its glyph),
-// the name with the parts the query matched marked, the "you're here" pill, and on the right the state word and the
-// time; under it "project · branch" (a terminal: "project · slot"); a session that waits gets a third line with
+// the name with the parts the query matched marked and the "you're here" pill; under it "project · branch" (a
+// terminal: "project · slot") and, after them, the state word and the time, so a long state word ("working in the
+// background") never takes the name's room; a session that waits gets a third line with
 // what it waits for, in its state color. The matched parts come as runs (`SessionSearchRow.titleRuns`,
 // `detailRuns`), so the view only colors them. In the project's window under the tab bar (`Style.project`) the row
 // takes the look of the list's rows: the title in `text` at medium weight, the Cmd key of the tab at the end of the
@@ -57,7 +58,6 @@ struct SessionSearchRowView: View {
               .truncationMode(.tail)
             if item.isCurrent, style == .search || !selected { here }
             Spacer(minLength: 8)
-            if let row = item.session { meta(row, now: timeline.date) }
             if let key {
               Text(SessionSearchRows.keyLabel(key))
                 .appFont(.caption.monospaced())
@@ -66,11 +66,17 @@ struct SessionSearchRowView: View {
                 .fixedSize()
             }
           }
-          Self.text(item.detailRuns)
-            .appFont(.caption.monospaced())
-            .foregroundStyle(secondary)
-            .lineLimit(1)
-            .truncationMode(.middle)
+          HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Self.text(item.detailRuns)
+              .foregroundStyle(secondary)
+              .lineLimit(1)
+              .truncationMode(.middle)
+            if let row = item.session {
+              Text(UICopy.searchDot).foregroundStyle(secondary).fixedSize()
+              meta(row, now: timeline.date)
+            }
+          }
+          .appFont(.caption.monospaced())
           if let row = item.session, let waiting = row.waiting, !waiting.isEmpty {
             Text(waiting)
               .appFont(.caption)

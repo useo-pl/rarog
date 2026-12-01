@@ -12,9 +12,11 @@ enum RealtimeClientEvent {
   }
 
   /// A text session: the answers come as text only, Soniox speaks them. `tools`: the host's function schemas.
-  static func sessionUpdate(instructions: String, tools: [[String: Any]]) -> String {
+  /// `historyLimit`: the conversation's token limit after the instructions (`RealtimeInstructions.session`).
+  static func sessionUpdate(instructions: String, tools: [[String: Any]], historyLimit: Int? = nil) -> String {
     encode([
-      "type": "session.update", "session": RealtimeInstructions.session(instructions: instructions, tools: tools),
+      "type": "session.update",
+      "session": RealtimeInstructions.session(instructions: instructions, tools: tools, historyLimit: historyLimit),
     ])
   }
 

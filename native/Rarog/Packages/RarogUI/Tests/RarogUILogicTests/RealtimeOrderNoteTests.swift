@@ -50,7 +50,11 @@ private final class NoteRig {
       name: "quiet_tool", schema: ["type": "function", "name": "quiet_tool"], tally: nil,
       action: { _ in .answer(#"{"result":"quiet"}"#) })
     quiet.noResponseAfterResult = true
-    h = RealtimeHarness(speech: SpeechFakeKeys(), tools: [probe, quiet])
+    var refusing = RealtimeToolSpec(
+      name: "refusing_tool", schema: ["type": "function", "name": "refusing_tool"], tally: nil,
+      action: { _ in .answer(RealtimeConversation.toolError("Not now.")) })
+    refusing.noResponseAfterResult = true
+    h = RealtimeHarness(speech: SpeechFakeKeys(), tools: [probe, quiet, refusing])
     let log = log
     var content = h.conversation.content
     content.update = {
@@ -212,6 +216,17 @@ struct RealtimeOrderNoteTests {
     r.utterance("in2")
     r.calls("r2", ["quiet_tool", "quiet_tool"])
     #expect(r.steps(from: second) == ["note", "order", "output c1", "output c2"], "two quiet calls order nothing too")
+  }
+
+  // Catches a refusal the model never gets to act on: the user would hear nothing after asking.
+  @Test("a quiet tool that refuses: its result goes out and the response is ordered", arguments: [false, true])
+  func refusingQuietToolOrders(every: Bool) async {
+    let r = NoteRig(updateBeforeEveryOrder: every)
+    await r.ready()
+    r.utterance()
+    let mark = r.mark
+    r.calls("r1", ["refusing_tool"])
+    #expect(r.steps(from: mark) == (every ? ["output c1", "note", "order"] : ["output c1", "order"]))
   }
 
   @Test("a quiet tool next to another tool in one response: the response is ordered as usual", arguments: [false, true])

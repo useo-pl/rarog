@@ -79,10 +79,11 @@ final class ProjectTreeListTests: XCTestCase {
     }
   }
 
-  /// Wcięcia drzewa trafiają do komórek (postawione w gałęzi `switch` lista gubi je dla wierszy agentów): nagłówek
-  /// od krawędzi komórki (cel strzałki), agent 45 pt — kropka od tuszu nazwy projektu. Nad nagłówkiem po agencie oddech
-  /// 10 pt; komórki stykają się bez szczeliny, więc prowadnica (nakładka treści rozciągnięta na całą komórkę) jest
-  /// jedną kreską.
+  /// The tree's insets reach the cells (set inside a `switch` branch the list drops them for agent rows): a header from
+  /// the cell's edge (the chevron's target), an agent's dot 20 pt in, 16 pt inside the card, under the chevron. A
+  /// two-line agent row is 52 pt; the card's last row ends 4 pt above the card's bottom edge, and the next card
+  /// starts 8 pt below it. The cells touch without a gap, so the connector (the content's overlay stretched over the
+  /// whole cell) is one line.
   func testTreeRowInsetsReachCells() throws {
     let store = try Self.store()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -109,14 +110,16 @@ final class ProjectTreeListTests: XCTestCase {
       try XCTUnwrap(list.cellForItem(at: IndexPath(item: item, section: 0)), "komórka \(item)").frame
     }
     XCTAssertEqual(try content(0).minX, 0, accuracy: 0.5, "nagłówek od krawędzi komórki")
-    XCTAssertEqual(try content(1).minX, ProjectTreeHeaderRow.chevronTarget + ProjectTreeRows.nameInkInset,
-                   accuracy: 0.5, "kropka agenta od tuszu nazwy projektu")
-    XCTAssertEqual(SessionListMetrics.rowSideInset + ProjectTreeRows.agentIndent, 45)
+    XCTAssertEqual(try content(1).minX, TreeCardMetrics.leading + ProjectTreeRows.agentDotInset,
+                   accuracy: 0.5, "the agent's dot 16 pt inside the card")
+    // The dot stands under the header's chevron (the mockup's card + 16), no longer under the project's name (45 pt).
+    XCTAssertEqual(SessionListMetrics.rowSideInset + ProjectTreeRows.agentIndent, 20)
 
     // Pierwszy projekt (z gałęzią): nagłówek (0) i cztery ciche sesje (1–4), potem nagłówek następnego (5).
     let layout = ProjectTreeRowLayout.layout(rows)
     XCTAssertTrue(rows[0].isHeader && rows[5].isHeader && !rows[1].isHeader && !rows[2].isHeader, "układ danych")
-    let gap = SessionListMetrics.projectGap
+    // The header's top inset holds the card above's bottom padding and the gap between the cards.
+    let gap = SessionListMetrics.projectGap + SessionListMetrics.cardBottomPadding
     XCTAssertEqual(layout[5], ProjectTreeRowLayout(card: .top, gapAbove: gap))
     XCTAssertEqual(try content(0).minY, 0, accuracy: 0.5, "pierwszy nagłówek bez oddechu")
     XCTAssertEqual(try content(5).minY, gap, accuracy: 0.5, "oddech nad nagłówkiem po agencie")
@@ -124,13 +127,97 @@ final class ProjectTreeListTests: XCTestCase {
                    "nagłówek z oddechem wyższy dokładnie o oddech")
     XCTAssertEqual(try content(1).minY, SessionListMetrics.rowVerticalInset, accuracy: 0.5, "agent pod nagłówkiem")
     XCTAssertEqual(try content(2).minY, SessionListMetrics.rowVerticalInset, accuracy: 0.5, "agent ↔ agent bez zmian")
-    XCTAssertGreaterThanOrEqual(try cellFrame(2).height, 44, "agent w dwóch liniach ≥ 44 pt")
     let heights = try (0...5).map { try cellFrame($0).height }
-    print("drzewo: wysokości komórek 0–5 \(heights)")
+    XCTAssertEqual(try cellFrame(2).height, 52, accuracy: 0.5, "a two-line agent row is 52 pt: \(heights)")
+    XCTAssertEqual(heights[4], heights[3], accuracy: 0.5,
+                   "the card's last row is as tall as any agent row: \(heights)")
+    // Rendered on white: the card reaches its bottom padding below the last row's cell, then the gap shows the list
+    // for `projectGap` before the next card (the card is darker than white).
+    let image = UIGraphicsImageRenderer(size: list.bounds.size).image { context in
+      UIColor.white.setFill()
+      context.fill(CGRect(origin: .zero, size: list.bounds.size))
+      context.cgContext.translateBy(x: -list.bounds.minX, y: -list.bounds.minY)
+      list.layer.render(in: context.cgContext)
+    }
+    let cg = try XCTUnwrap(image.cgImage)
+    let bytes = try XCTUnwrap(CFDataGetBytePtr(try XCTUnwrap(cg.dataProvider?.data)))
+    let last = try cellFrame(4).offsetBy(dx: -list.bounds.minX, dy: -list.bounds.minY)
+    let x = Int(((last.minX + TreeCardMetrics.leading + 20) * image.scale).rounded(.down))
+    func onCard(_ y: CGFloat) -> Bool {
+      bytes[Int((y * image.scale).rounded(.down)) * cg.bytesPerRow + x * 4 + 1] < 253
+    }
+    let pad = SessionListMetrics.cardBottomPadding
+    XCTAssertTrue(onCard(last.maxY + 0.5) && onCard(last.maxY + pad - 0.5), "the card under the last row's cell")
+    XCTAssertFalse(onCard(last.maxY + pad + 0.5), "the gap starts under the card's bottom padding")
+    XCTAssertFalse(onCard(last.maxY + pad + SessionListMetrics.projectGap - 0.5), "the gap before the next card")
+    XCTAssertTrue(onCard(last.maxY + pad + SessionListMetrics.projectGap + 0.5), "the next card")
     for item in 0..<5 {
       XCTAssertEqual(try cellFrame(item).maxY, try cellFrame(item + 1).minY, accuracy: 0.01,
                      "cells \(item) and \(item + 1) touch (the card without a gap)")
     }
+  }
+
+  /// The stacked list on the phone, back from a session: nothing stands beside the list, so the card of the last
+  /// visited session's project is the active one (brighter fill and rim), as the row carries the selection plate. Every
+  /// slice of that card is active, no slice of another card is.
+  func testStackedListActivatesCardOfLastVisitedSession() throws {
+    let store = try Self.store()
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 430, height: 932))
+    window.rootViewController = UIHostingController(rootView: NavigationStack {
+      SessionListView(store: store, navigation: navigation, memory: ConnectionMemory(), besideDetail: false)
+    })
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    navigation.detail = .session("p2-b")
+    navigation.noteSessionVisit(store.state)
+    navigation.detail = nil
+    Self.spin()
+    XCTAssertEqual(navigation.lastVisitedSession(store.state), "p2-b", "the visit is recorded")
+    let slices = Self.views(TreeCardSliceView.self, in: window).filter { $0.window != nil && !$0.slice.cardID.isEmpty }
+    let p2 = slices.filter { $0.slice.cardID == "/Users/demo/p2" }
+    let others = slices.filter { $0.slice.cardID != "/Users/demo/p2" }
+    XCTAssertFalse(p2.isEmpty, "p2's card on screen")
+    XCTAssertFalse(others.isEmpty, "other cards on screen")
+    XCTAssertTrue(p2.allSatisfy(\.slice.active), "every slice of p2's card is active")
+    XCTAssertTrue(others.allSatisfy { !$0.slice.active }, "no other card is active")
+  }
+
+  /// The list moves a swiped cell inside its own spring animation, so the card's stand-in is made inside that animation
+  /// too. It still stands at the row's resting place from its first frame: a copy whose first frame animated from zero
+  /// grew from the list's corner for a fifth of a second, and the row showed no card meanwhile.
+  func testCardStandInStandsWholeFromSwipesFirstFrame() throws {
+    let store = try Self.store()
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
+    window.rootViewController = UIHostingController(rootView: NavigationSplitView {
+      SessionListView(store: store, navigation: navigation, memory: ConnectionMemory(), besideDetail: true)
+    } detail: {
+      Text("szczegół")
+    })
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    Self.spin()
+    let list = try XCTUnwrap(Self.views(UICollectionView.self, in: window).first { $0.numberOfSections > 0 })
+    let cell = try XCTUnwrap(list.cellForItem(at: IndexPath(item: 1, section: 0)), "agent cell")
+    let guide = try XCTUnwrap(Self.views(TreeGuideLineView.self, in: cell).first, "swipe watch in the agent cell")
+    guide.readSwiped = { _ in true }
+    let start = Date()
+    UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0) {
+      cell.layer.position.x -= 60
+    }
+    let standIn = try XCTUnwrap(guide.cardStandIn, "card stand-in once the cell moves")
+    var off: [String] = []
+    for delay in [0.02, 0.05, 0.08, 0.12, 0.18, 0.25] {
+      RunLoop.main.run(until: start.addingTimeInterval(delay))
+      let shown = standIn.layer.presentation()?.frame ?? standIn.frame
+      let box = standIn.box.layer.presentation()?.frame ?? standIn.box.frame
+      if !shown.equalTo(standIn.frame) || !box.equalTo(standIn.box.frame) {
+        off.append("\(delay) s: \(shown) of \(standIn.frame), box \(box) of \(standIn.box.frame)")
+      }
+    }
+    XCTAssertEqual(off, [], "the stand-in stands at its place in every frame of the swipe")
+    guide.readSwiped = { _ in false }
   }
 
   /// A swipe moves the whole cell: the list sets the cell's `layer.position` (measured on iOS 27). The project card

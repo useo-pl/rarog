@@ -25,6 +25,8 @@ struct ResumeRowView: View {
   /// Plama wskaźnika wychodzi tyle poza treść wiersza: kończąca się równo z tekstem wygląda na uciętą.
   /// Ujemny odstęp oddaje to miejsce, więc tekst zostaje w linii z nagłówkiem sekcji.
   static let hoverOutset: CGFloat = 8
+  /// The ▶ circle of a closed conversation.
+  static let playSide: CGFloat = 32
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -64,12 +66,12 @@ struct ResumeRowView: View {
             // The status of an open conversation is a muted word in the metadata (`ResumeRow.meta`), not a capsule
             // (mockup); a closed one has the ▶ circle.
             if !entry.liveInHerdr, !busy {
-              // Koło bez wypełnienia: wiersz formularza systemowego nie niesie kryjących plam akcentu.
+              // A filled control circle like every other round button: the control fill of a row group, no accent.
               Image(systemName: "play.fill")
                 .appFont(.caption)
-                .foregroundStyle(Color(uiColor: Palette.text))
-                .frame(width: 28, height: 28)
-                .overlay(Circle().strokeBorder(Color(uiColor: Palette.muted)))
+                .foregroundStyle(Color(uiColor: Palette.text2))
+                .frame(width: Self.playSide, height: Self.playSide)
+                .background(Circle().fill(Color(uiColor: Palette.ctlGroup)))
             }
           }
           // A wrapped title does not touch the top and bottom of the highlight; one line has that room from the 44 pt

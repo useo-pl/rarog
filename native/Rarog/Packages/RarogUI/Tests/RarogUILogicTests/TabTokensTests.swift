@@ -41,8 +41,12 @@ struct TabTokensTests {
     }
   }
 
-  private static func row(_ id: String, _ kind: ProjectTabModel.Kind, current: Bool = false) -> ProjectTabModel {
-    ProjectTabModel(id: id, kind: kind, target: nil, label: id, tone: .quiet, current: current, spoken: id)
+  private static func row(
+    _ id: String, _ kind: ProjectTabModel.Kind, current: Bool = false, kept: Bool = false
+  ) -> ProjectTabModel {
+    var tab = ProjectTabModel(id: id, kind: kind, target: nil, label: id, tone: .quiet, current: current, spoken: id)
+    tab.kept = kept
+    return tab
   }
 
   @Test("only the current session is a tab: its siblings go behind the chip in the bar's order; one session, no chip")
@@ -58,16 +62,24 @@ struct TabTokensTests {
     #expect(!one.separator, "no terminals: no separator")
   }
 
-  @Test("a current terminal: no session tab, every session behind the chip; the terminals keep their tabs on iPad")
+  @Test("a current terminal: the kept session stays a tab, the others behind the chip; none kept, all behind it")
   func terminalCurrent() {
     let all = [
       Self.row("s1", .session), Self.row("s2", .session),
       Self.row("term.a", .terminal, current: true), Self.row("term.b", .terminal),
     ]
     let pad = TabBarTerminals(all, compact: false)
-    #expect(pad.tabs.map(\.id) == ["term.a", "term.b"])
+    #expect(pad.tabs.map(\.id) == ["term.a", "term.b"], "no session kept: no session tab")
     #expect(pad.siblings.map(\.id) == ["s1", "s2"])
     #expect(pad.folded.isEmpty && pad.separator, "the separator between the chip and the terminals")
+
+    var kept = all
+    kept[1] = Self.row("s2", .session, kept: true)
+    let keptPad = TabBarTerminals(kept, compact: false)
+    #expect(keptPad.tabs.map(\.id) == ["s2", "term.a", "term.b"], "the kept session before the terminals")
+    #expect(keptPad.siblings.map(\.id) == ["s1"] && keptPad.separator, "the chip without the kept session")
+    let keptPhone = TabBarTerminals(kept, compact: true)
+    #expect(keptPhone.tabs.map(\.id) == ["s2", "term.a"] && keptPhone.folded.map(\.id) == ["term.b"])
   }
 
   @Test("phone: the terminals fold into their chip, the current terminal and the invitation stay tabs; iPad folds none")
@@ -141,6 +153,28 @@ struct TabTokensTests {
     let invite = [session, Self.row("terminal-invite", .invite(enabled: true))]
     #expect(TabBarTerminals(invite, compact: false, width: 100, minimums: Self.targets).tabs.map(\.id)
       == ["s1", "terminal-invite"])
+  }
+
+  /// On a terminal the kept session's tab stands beside the current terminal while the folded row fits; when even the
+  /// folded row (kept tab, chip, line, current terminal, terminals chip, note and "+") runs past the column, the kept
+  /// session goes back behind the siblings chip, so nothing runs out of the bar.
+  @Test("a kept session gives up its tab when even the folded row does not fit the column")
+  func keptSessionGivesWayInANarrowColumn() {
+    let tabs = [
+      Self.row("s1", .session), Self.row("s2", .session, kept: true),
+      Self.row("term.1", .terminal, current: true), Self.row("term.2", .terminal), Self.row("term.3", .terminal),
+    ]
+    // Inset, kept tab, current terminal, terminals chip, siblings chip, line, note and "+", and six gaps.
+    let fits = TabBarTerminals(tabs, compact: false, width: 357, minimums: Self.targets)
+    #expect(fits.tabs.map(\.id) == ["s2", "term.1"] && fits.siblings.map(\.id) == ["s1"], "357 pt: the kept tab stands")
+    #expect(fits.folded.map(\.id) == ["term.2", "term.3"], "357 pt: the other terminals behind their chip")
+    let narrow = TabBarTerminals(tabs, compact: false, width: 342, minimums: Self.targets)
+    #expect(narrow.tabs.map(\.id) == ["term.1"], "342 pt: only the current terminal stays a tab")
+    #expect(narrow.siblings.map(\.id) == ["s1", "s2"] && narrow.folded.map(\.id) == ["term.2", "term.3"])
+    #expect(Self.targets.width(of: narrow) <= 342, "the row without the kept tab fits the column")
+    let phone = TabBarTerminals(tabs, compact: true, width: 342, minimums: Self.targets)
+    #expect(phone.tabs.map(\.id) == ["term.1"], "a compact bar measured too narrow gives the kept tab up as well")
+    #expect(TabBarTerminals(tabs, compact: true).tabs.map(\.id) == ["s2", "term.1"], "not measured: the kept tab stays")
   }
 
   /// The current tab's label shrinks to the parts that do not shrink: the state square and, under "Differentiate

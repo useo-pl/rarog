@@ -41,6 +41,22 @@
     ],
     "degrades": ["folder-access.block"]
   },
+  "open-projects.max.json": { "expect": "ok" },
+  "open-projects.empty.json": { "expect": "ok" },
+  "open-projects.closing-false.json": {
+    "expect": "ignored",
+    "base": "open-projects.max.json",
+    "patch": [
+      { "path": "/projects/1/closing", "value": false }
+    ]
+  },
+  "open-projects.empty-key.json": {
+    "expect": "ignored",
+    "base": "open-projects.max.json",
+    "patch": [
+      { "path": "/projects/0/key", "value": "" }
+    ]
+  },
   "git-status.file-detail-without-path.json": {
     "expect": "ignored",
     "base": "git-status.max.json",

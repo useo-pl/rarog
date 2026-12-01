@@ -48,17 +48,13 @@ extension RealtimeConversation {
     case speechUnavailable
     /// Soniox speech failed during the conversation (a dropped socket, an error frame, a refused key).
     case speechFailed
-    /// The conversation reached its length limit from the tap (`VoiceAgentSession.sessionLimit`).
+    /// The conversation reached its length limit from its start (`VoiceAgentSession.sessionLimit`).
     case sessionLimit
-    /// The conversation fell asleep for this reason. Today only the standby limit ends a conversation with it
-    /// (`VoiceAgentSession`).
-    case asleep(AsleepReason)
   }
 
-  /// Why a conversation fell asleep (`End.asleep`).
+  /// Why a conversation fell asleep (`VoiceAgentSession.asleepReason`): the ends that leave a conversation with the
+  /// loop to resume.
   enum AsleepReason: Sendable, Equatable {
-    /// The standby limit, counted from the user's last utterance.
-    case standbyLimit
     /// The conversation's length limit (`VoiceAgentSession.sessionLimit`).
     case sessionLimit
     /// The system interrupted the audio.
@@ -67,21 +63,20 @@ extension RealtimeConversation {
     case dropped
     /// No Soniox speech key.
     case speechKeyMissing
+    /// The socket to Soniox closed or failed.
+    case speechDropped
     /// The connection to the Rarog server was lost.
     case serverLost
-    /// A new socket to OpenAI in a live conversation did not open.
-    case renewFailed
 
     /// Name of the reason in a log line.
     var traceName: String {
       switch self {
-      case .standbyLimit: "standby-limit"
       case .sessionLimit: "session-limit"
       case .audioInterrupted: "audio-interrupted"
       case .dropped: "dropped"
       case .speechKeyMissing: "speech-key-missing"
+      case .speechDropped: "speech-dropped"
       case .serverLost: "server-lost"
-      case .renewFailed: "renew-failed"
       }
     }
   }
@@ -167,6 +162,13 @@ extension RealtimeConversation {
     case sendRefused(RealtimePromptConsent.Refusal)
     /// A response the app ordered called a tool: the call did not run (`RealtimeConversation+AppOrder.swift`).
     case toolRefused
+    /// The first order of a report did not name its session: its response is dropped unheard, with the count of the
+    /// words held (`RealtimeConversation+ReportCheck.swift`).
+    case reportMissed(words: Int)
+    /// The report was ordered once more after that miss, with no new item.
+    case reportOrderedAgain
+    /// The second order missed too: the report is dropped, with the count of the words held.
+    case reportDropped(words: Int)
 
     var traceLine: String {
       switch self {
@@ -203,6 +205,9 @@ extension RealtimeConversation {
           + "\(markMs.map { "\($0) ms" } ?? "pending"): " + (after ? "after" : "not-after")
       case let .sendRefused(refusal): "voice-agent: send refused (\(refusal.rawValue))"
       case .toolRefused: "voice-agent: tool call refused in an app response"
+      case let .reportMissed(words): "voice-agent: report missed its name at order 1, \(words) words held"
+      case .reportOrderedAgain: "voice-agent: report ordered again"
+      case let .reportDropped(words): "voice-agent: report dropped at order 2, \(words) words held"
       }
     }
 
@@ -271,6 +276,9 @@ extension RealtimeConversation {
     /// `update` goes before every `response.create`, not only at the end of the turn grace: after tool results,
     /// before an order held for fixes, before the retry of a refused order and before the app's order (`orderByApp`).
     var updateBeforeEveryOrder = false
+    /// Tokens of the conversation after the instructions that OpenAI keeps before it drops the oldest items
+    /// (`RealtimeInstructions.session`); `nil`: OpenAI's own limit.
+    var historyLimit: Int?
   }
 
   struct Handlers {
@@ -292,6 +300,10 @@ extension RealtimeConversation {
     /// OpenAI added an item the host may delete later: its id, its kind, and the call id of a tool call or result.
     /// Called as OpenAI confirms the item (`RealtimeConversation+Items.swift`).
     var itemAdded: @MainActor (_ id: String, _ kind: ItemKind, _ callId: String?) -> Void = { _, _, _ in }
+    /// A report the app ordered (`orderByApp(_:id:reportOn:)`) missed its session's name twice, and nothing of it was
+    /// heard: the id of the order's system item (`nil`: the order had none), which stays in the conversation
+    /// (`RealtimeConversation+ReportCheck.swift`).
+    var reportDropped: @MainActor (_ itemId: String?) -> Void = { _ in }
   }
 }
 
@@ -351,7 +363,8 @@ struct RealtimeToolSpec {
   /// `showPrompt` action places it itself.
   var marksShow = false
   /// No response follows this tool's result when every call of its response is such a tool: the results go out and
-  /// nothing is ordered (`flush`). Next to any other tool in one response the response is ordered as usual.
+  /// nothing is ordered (`flush`). Next to any other tool in one response, and after a refusal of this tool
+  /// (`RealtimeConversation.isToolError`), the response is ordered as usual.
   var noResponseAfterResult = false
 }
 
@@ -381,6 +394,15 @@ struct RealtimeToolTurn: Sendable, Equatable {
   /// The mark of the last shown prompt stands placed, and a kept utterance since began after it by the VAD's time
   /// (`RealtimeConversation+InputMark.swift`). Every doubt reads `false`.
   var utteranceAfterMark = false
+  /// A sentence of the app armed to lead an answer still holds and has not played out yet
+  /// (`RealtimeConversation+AppSpeech.swift`): the user has not heard all of it.
+  var leadUnheard = false
+  /// The call's id at OpenAI, which its output item carries too; `nil` for a moment read without a call.
+  var callId: String?
+  /// The item of the user's last kept utterance in this run, which the host may delete; `nil` before the first.
+  var utteranceItem: String?
+  /// Calls `response` made up to and with this one; a later call of the same response is not counted yet.
+  var callsInResponse = 1
 }
 
 /// What a `showPrompt` effect did, as the encoded result for the model.

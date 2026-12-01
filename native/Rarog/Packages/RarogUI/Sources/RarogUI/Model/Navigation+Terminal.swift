@@ -225,12 +225,6 @@ extension RarogNavigation {
     sheet = popup == request ? nil : .terminal(request, token: UUID())
   }
 
-  /// Whether a project header of the tree shows the pop-up terminal glyph: only with the terminal on (off, the glyph
-  /// would stand dead at every project), or in the UI test seam.
-  func showsProjectPopupGlyph(_ state: AppState) -> Bool {
-    state.terminalFeature == .on || Self.demoTerminal
-  }
-
   /// Okno terminala w demo bez terminala — tylko build Debug i szew testów UI (``TerminalDemoSeam``).
   private static var demoTerminal: Bool {
     #if DEBUG

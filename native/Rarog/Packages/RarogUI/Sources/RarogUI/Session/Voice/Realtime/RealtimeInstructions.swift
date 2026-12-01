@@ -6,7 +6,9 @@ import Foundation
 //
 // Event, field and value names measured on the live API (`gpt-realtime-2.1`): GA events
 // (`session.update` with `type: realtime`), input `audio/pcm` 24 kHz, `server_vad`; its end of speech comes after
-// 800 ms of silence (`silenceMs`). The session answers with text only; Soniox reads the answers aloud.
+// 800 ms of silence (`silenceMs`). The session answers with text only; Soniox reads the answers aloud. A host may set a
+// history limit (`historyLimit`): OpenAI then drops the oldest items past it (`truncation` with `retention_ratio` and
+// `token_limits.post_instructions`, accepted by the live API for this model).
 
 enum RealtimeInstructions {
   /// Wykrywanie końca mowy po stronie serwera. `create_response: false`: odpowiedź zamawia apka po
@@ -19,11 +21,19 @@ enum RealtimeInstructions {
   /// Audio the VAD keeps before the detected start of speech; `speech_started` reports its time with it
   /// (`RealtimeBargeIn.speechLength`).
   static let prefixPaddingMs = 300
+  /// Tokens of the conversation after the instructions (tools included) that OpenAI keeps before it drops the oldest
+  /// items: the voice loop's limit. One read of sessions holds at most 15,000 characters, so a few reads and a report
+  /// fit under it, while a conversation that kept every read grew past 45,000 tokens in under three minutes.
+  static let historyLimit = 20_000
+  /// The share of ``historyLimit`` OpenAI keeps when it drops items, so it does not drop again at the next response
+  /// (every drop costs the cache of the conversation after it).
+  static let historyRetention = 0.8
 
   /// Ciało `session` zdarzenia `session.update`. Modelu tu nie ma: wiąże go klucz krótki od serwera.
   /// Text output only and no output audio, because Soniox speaks the answers (`RealtimeConversation+Speech.swift`).
-  /// `tools`: the host's function schemas (`RealtimeToolSpec.schema`).
-  static func session(instructions: String, tools: [[String: Any]]) -> [String: Any] {
+  /// `tools`: the host's function schemas (`RealtimeToolSpec.schema`). `historyLimit`: the tokens after the
+  /// instructions OpenAI keeps (`truncation`); `nil`: OpenAI's own limit, no `truncation` field.
+  static func session(instructions: String, tools: [[String: Any]], historyLimit: Int? = nil) -> [String: Any] {
     let pcm: [String: Any] = ["type": "audio/pcm", "rate": RealtimeAudioFormat.sampleRate]
     let audio: [String: Any] = [
       "input": [
@@ -38,7 +48,7 @@ enum RealtimeInstructions {
         ] as [String: Any],
       ] as [String: Any]
     ]
-    return [
+    var session: [String: Any] = [
       "type": "realtime",
       "output_modalities": ["text"],
       "instructions": instructions,
@@ -46,5 +56,12 @@ enum RealtimeInstructions {
       "tool_choice": "auto",
       "audio": audio,
     ]
+    if let historyLimit {
+      session["truncation"] = [
+        "type": "retention_ratio", "retention_ratio": historyRetention,
+        "token_limits": ["post_instructions": historyLimit],
+      ] as [String: Any]
+    }
+    return session
   }
 }

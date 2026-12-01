@@ -34,14 +34,8 @@ struct MessageContentConfiguration: UIContentConfiguration {
   var spacing: TranscriptSpacing = .standard
   /// Pierwszy wiersz promptu: cecha nagłówka dla VoiceOvera (raz na prompt — skok po promptach).
   var header = false
-  /// The time: by the bubble on a prompt's last row, under the last text of a closed agent reply; `nil` = none.
+  /// The time, on its own line under a prompt's bubble or under the last text of a closed agent reply; `nil` = none.
   var clock: String?
-  /// Godzina pod dymkiem, bo obok się nie mieści (``MessageContentView/clockFitsBeside(text:clock:rowWidth:traits:spacing:fold:)``,
-  /// liczy ekran sesji z szerokości listy).
-  var clockBelow = false
-
-  /// The time stands under the text: a prompt's when it does not fit beside the bubble, an agent reply's always.
-  var clockUnder: Bool { clockBelow || !plate }
   /// Długi prompt zwinięty do 6 linii albo rozwinięty; `nil` = bez przycisku.
   var fold: PromptFold?
   /// „Pokaż całość” / „Zwiń”: ekran sesji przestawia stan w `TranscriptReading` i trzyma miejsce czytania.
@@ -71,8 +65,7 @@ final class MessageContentView: UIView, UIContentView {
   /// Wstawki tekstu w dymku.
   static let plateVertical: CGFloat = 10
   static let plateHorizontal: CGFloat = 12
-  /// Godzina obok dymku: odstęp od jego prawej krawędzi; pod dymkiem: odstęp od dolnej.
-  static let clockGap: CGFloat = 8
+  /// The time under the bubble (or the reply's last line): the gap above it.
   static let clockUnderGap: CGFloat = 4
   /// Najmniejszy cel dotyku przycisku „Pokaż całość” / „Zwiń”.
   static let foldTarget: CGFloat = 44
@@ -315,7 +308,7 @@ final class MessageContentView: UIView, UIContentView {
 
     let vertical = config.plate ? Self.plateVertical : 0
     let horizontal = config.plate ? Self.plateHorizontal : 0
-    clockReserve = config.clock != nil && config.clockUnder
+    clockReserve = config.clock != nil
       ? clockLift + Self.clockFont(traitCollection).lineHeight.rounded(.up) + Self.clockUnderGap : 0
     // Długi prompt: okno tekstu zwinięte do 6 linii prozy, pod nim, jeszcze w dymku, wiersz przycisku.
     let collapsed = config.fold.map { !$0.expanded } ?? false
@@ -445,22 +438,13 @@ final class MessageContentView: UIView, UIContentView {
     shimmer.layout(plateView.bounds)
   }
 
-  /// Godzina obok dymku, na wysokości jego ostatniej linii (przy długim prompcie — wiersza przycisku), albo pod nim,
-  /// od jego lewej krawędzi.
-  /// An agent reply's time: always under its last line, from the prose's left edge.
+  /// The time on its own line under the bubble (a prompt) or under the last line (an agent reply), from the left edge.
   private func placeClock() {
     guard current.clock != nil else { return }
     let size = clockLabel.intrinsicContentSize
     let plate = current.plate ? plateView.frame : clipView.frame
-    if current.clockUnder {
-      let top = plate.maxY + clockLift + Self.clockUnderGap
-      clockLabel.frame = CGRect(x: plate.minX, y: top, width: size.width, height: size.height)
-    } else {
-      let limit = bounds.width - directionalLayoutMargins.trailing - size.width
-      let x = min(plate.maxX + Self.clockGap, max(plate.minX, limit))
-      let line = clipView.frame.maxY + foldReserve
-      clockLabel.frame = CGRect(x: x, y: line - size.height, width: size.width, height: size.height)
-    }
+    let top = plate.maxY + clockLift + Self.clockUnderGap
+    clockLabel.frame = CGRect(x: plate.minX, y: top, width: size.width, height: size.height)
   }
 
   // MARK: - Długi prompt

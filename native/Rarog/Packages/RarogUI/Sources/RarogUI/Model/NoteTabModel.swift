@@ -1,10 +1,10 @@
 import Foundation
 import RarogCore
 
-// Glif notatki projektu jako dane: w pasku zakładek i przy każdym projekcie w drzewie.
-// Kształt, kolor i zdanie dla czytnika z rejestru notatek i bitu w stanie apki. Widoki: `Views/Notes/NoteTabButton.swift`
-// (pasek, `NoteGlyph`) i nagłówek drzewa (`ProjectTreeList.swift`). Logika bez UIKit — testy na macOS.
-// Właściciel: notatki.
+// The project note's state as data: the note tab in the tab bar, and the Project Note item of a tree header's "⋯"
+// menu, whose subtitle is `spokenValue`. Shape, colour and the reader's sentence from the notes registry and the bit
+// in the app state. Views: `Views/Notes/NoteTabButton.swift` (the bar, `NoteGlyph`) and `Views/List/TreeMoreMenu.swift`.
+// Logic without UIKit, tested on macOS. Owner: notes.
 
 /// Note glyph color: grey without content (empty, unknown or an unsaved draft), amber with content. The shape is the
 /// same in every state; VoiceOver hears the state from `spokenValue`.

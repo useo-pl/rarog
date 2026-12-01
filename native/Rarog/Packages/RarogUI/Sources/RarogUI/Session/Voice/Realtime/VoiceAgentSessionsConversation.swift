@@ -5,8 +5,8 @@ import RarogCore
 
 // The owner of the voice conversation across sessions. Owner: voice agent. It belongs to the root of the app, above
 // navigation, so going from the list to a session and back does not end the conversation. It has no view of its own:
-// a view reads `entry`, `isActive`, `indicator`, `prompt` and `levels` and calls `start()`, `end()` and
-// `dismissNotice()`;
+// a view reads `entry`, `isActive`, `indicator`, `prompt` and `levels` and calls `start()`, `end()`, `circleTapped()`
+// (on the loop's standby it ends the standby, otherwise the conversation) and `dismissNotice()`;
 // the rules stand here, so the tests run on macOS.
 //
 // - Entry rule (`VoiceAgentSessionsEntry`): no button where the mode is not offered
@@ -31,12 +31,21 @@ import RarogCore
 // - While a conversation runs or its opening list is read, each change of the store's state, of the consent or of the
 //   background rule's inputs (the tile, the lock) checks the end rules (`observe()`), so a withdrawn consent, the
 //   tile removed or the lock ends the conversation without any call from a view.
+// - The loop: a start reads `AppState.loopOn` once and builds its host with it (`VoiceAgentSessionsHost.loop`). Each
+//   observation of a running conversation past its opening list passes the store's state to the host
+//   (`VoiceAgentSessionsHost.sessionsChanged`), in front and in the background, so its notes see every session change,
+//   also the session list the stream brings back after an outage. The owner passes the state always and keeps no
+//   copy of it: without the loop the host ignores it, and the host's board compares each picture with its own lines,
+//   so a picture seen twice gives nothing new.
 // - The global stream in the background: while the conversation is ready and the loop is on
 //   (`AppState.loopOn`), the owner asks the store to keep the global stream open in the background (`holdStream`,
 //   `RarogStore.keepGlobalStreamInBackground`), and clears it at every other value, the end included. Only this owner
 //   feeds it: dictation and the conversation at a session never hold the stream. Each session state change it sees
 //   in the background while it holds the stream writes one `client.log` line with the state and its delay against
 //   the session's `stateSince` in milliseconds, never the session's name.
+// - Asleep: a conversation with the loop that ends without the user's order falls asleep; the owner remembers it for
+//   an hour and resumes it from the conversation's tile or a session's notification
+//   (`VoiceAgentSessionsConversation+Asleep.swift`). A manual start forgets it and works as without it.
 
 /// What the list button does now (``VoiceAgentSessionsConversation/entry``).
 enum VoiceAgentSessionsEntry: Sendable, Equatable {
@@ -90,15 +99,22 @@ final class VoiceAgentSessionsConversation {
   /// writes them; the UIKit tests set them to draw the bars without a conversation.
   var levels = RealtimeLevels.zero
 
+  /// The running conversation's end while its time left shows (the microphone's `VoiceAgentTimeLeft`), only for this
+  /// owner's own conversation; `nil` otherwise. A view that reads it redraws when the time appears or goes.
+  var timeLeft: Date? {
+    guard isActive, let shown = microphone.timeLeft.endsAt, shown == session?.endsAt else { return nil }
+    return shown
+  }
+
   /// The host and the core of the running or the last conversation.
   @ObservationIgnored private(set) var host: VoiceAgentSessionsHost?
   @ObservationIgnored private(set) var session: VoiceAgentSession?
 
-  @ObservationIgnored private let backend: any VoiceAgentSessionsBackend
-  @ObservationIgnored private let settings: VoiceAgentSettings
-  @ObservationIgnored private let sonioxAllowed: Bool
-  @ObservationIgnored private let microphone: DictationCenter
-  @ObservationIgnored private let now: @MainActor () -> Date
+  @ObservationIgnored let backend: any VoiceAgentSessionsBackend
+  @ObservationIgnored let settings: VoiceAgentSettings
+  @ObservationIgnored let sonioxAllowed: Bool
+  @ObservationIgnored let microphone: DictationCenter
+  @ObservationIgnored let now: @MainActor () -> Date
   @ObservationIgnored private let dependencies: @MainActor (VoiceAgentKeys) -> RealtimeConversation.Dependencies
   @ObservationIgnored private var background = false
   /// The opening list of the start number ``run`` is being read.
@@ -106,7 +122,7 @@ final class VoiceAgentSessionsConversation {
   /// Number of the last start: a start that the end action and a newer start overtook builds nothing.
   @ObservationIgnored private var run = 0
   @ObservationIgnored private var watching = false
-  @ObservationIgnored private let scheduler: any VoiceScheduler
+  @ObservationIgnored let scheduler: any VoiceScheduler
   @ObservationIgnored private let holdStream: @MainActor (Bool) -> Void
   /// The last value given to ``holdStream``.
   @ObservationIgnored private var streamHeld = false
@@ -115,6 +131,13 @@ final class VoiceAgentSessionsConversation {
   @ObservationIgnored private var outage: (since: TimeInterval, check: VoiceTimer)?
   /// Each session's state at the last observation: the background state lines compare against it.
   @ObservationIgnored private var seenStates: [String: SessionState] = [:]
+  /// The asleep conversation this owner remembers, its timer and the resume that runs now; only
+  /// `VoiceAgentSessionsConversation+Asleep.swift` writes them.
+  @ObservationIgnored var asleep: VoiceAgentAsleepMemory?
+  @ObservationIgnored var asleepTimer: VoiceTimer?
+  @ObservationIgnored var resuming: VoiceAgentResumeRun?
+  /// The last scene phase the root reported; the root reports changes only, and the app starts in front.
+  @ObservationIgnored var scenePhase: ScenePhase = .active
 
   /// How long the stream may stay down in the background before the conversation ends with the lost connection: a
   /// change of network on a locked phone drops the stream for a few seconds, and its own retries bring it back.
@@ -149,6 +172,8 @@ final class VoiceAgentSessionsConversation {
     session?.end()
     outage?.check.cancel()
     if streamHeld { holdStream(false) }
+    asleepTimer?.cancel()
+    if let asleep { microphone.wake(asleep.value) }
   }
 
   /// What the list button does now.
@@ -165,7 +190,8 @@ final class VoiceAgentSessionsConversation {
     backend.prefetchCompanionKeys(forStart: false)
   }
 
-  /// The list button: a new host reads the opening list, then the conversation takes the microphone and starts.
+  /// The list button: a new host reads the opening list, then the conversation takes the microphone and starts. An
+  /// asleep conversation is forgotten: the start is a new conversation, as without it.
   @discardableResult
   func start() async -> StartOutcome {
     switch entry {
@@ -174,15 +200,27 @@ final class VoiceAgentSessionsConversation {
     case .start: break
     }
     guard !isActive else { return .running }
+    forgetAsleep()
+    resuming = nil
     if let reason = ownReason() {
       indicator = .closed(reason)
       return .refused(.closed(reason))
     }
+    return await begin(resume: nil)
+  }
+
+  /// A start past the entry rule: the host, the opening list, then the conversation. `resume`: what the new host gets
+  /// of the asleep conversation it resumes, after its opening list, while the resume's rules still hold
+  /// (`VoiceAgentSessionsConversation+Asleep.swift`).
+  func begin(resume: VoiceAgentResumeRun?) async -> StartOutcome {
+    resuming = resume
     // The keys come while the opening list is read, not after it.
     backend.prefetchCompanionKeys(forStart: true)
     run += 1
     let number = run
-    let host = VoiceAgentSessionsHost(backend: backend, sonioxAllowed: sonioxAllowed, now: now)
+    // The loop is read once, at the start: the host serves one conversation with or without it.
+    let loop = backend.state.loopOn(sonioxAllowed: sonioxAllowed, loopAllowed: settings.loopAllowed)
+    let host = VoiceAgentSessionsHost(backend: backend, sonioxAllowed: sonioxAllowed, loop: loop, now: now)
     host.ownerReason = { [weak self] in self?.ownReason() }
     // The host's discussed session and waiting prompt are also what the app's microphone reports the conversation
     // is about (`VoiceAgentHost.microphoneSubject`), so each change reaches it too.
@@ -210,17 +248,30 @@ final class VoiceAgentSessionsConversation {
     let refusal = await host.prepare()
     guard number == run, preparing else {
       host.conversationEnded()
+      if number == run { resuming = nil }
       // Stopped while the list was read: by the end action, by a newer recording, or by an end reason.
       if number == run, case let .closed(reason)? = indicator { return .refused(.closed(reason)) }
       return .cancelled
     }
     preparing = false
     if let refusal {
+      resuming = nil
       host.conversationEnded()
       let shown = Self.indicator(refusal)
       isActive = false
       indicator = shown
       return .refused(shown)
+    }
+    if let resume {
+      // The awaited list gave the resume's rules time to change: the scene, the loop, the consent, the hour.
+      guard resumeHolds() else {
+        resuming = nil
+        host.conversationEnded()
+        isActive = false
+        indicator = nil
+        return .cancelled
+      }
+      host.resume(resume.forHost, listFresh: Self.fresh(backend.state))
     }
     let session = VoiceAgentSession(
       host: host, speechSpeed: settings.speechSpeed, backend: backend, dependencies: dependencies)
@@ -252,13 +303,30 @@ final class VoiceAgentSessionsConversation {
     host?.conversationEnded()
   }
 
+  /// A tap on the lit circle: while the indicator stands by it ends the standby and the conversation goes on
+  /// (`VoiceAgentSessionsHost.wake()`); otherwise it ends the conversation (``end()``), also on a standby the
+  /// indicator does not show (muted, or a report that plays), where the circle's label says End.
+  func circleTapped() {
+    if !preparing, isActive, indicator == .standby, host?.wake() == true { return }
+    end()
+  }
+
   /// The app state or the consent changed: an end rule ends the running conversation with its reason. The owner
   /// calls it itself while a conversation runs; calling it more often changes nothing.
   func observe() {
+    checkAsleep()
     noteBackgroundStates()
     trackOutage()
     checkEnds()
     syncStreamHold()
+    feedHost()
+  }
+
+  /// The running conversation's host sees the store's state at each observation, in front and in the background; the
+  /// host's own loop flag decides whether it does anything with it.
+  private func feedHost() {
+    guard isActive, !preparing else { return }
+    host?.sessionsChanged(backend.state)
   }
 
   private func checkEnds() {
@@ -275,6 +343,7 @@ final class VoiceAgentSessionsConversation {
   /// The scene phase of the app: in the background no start begins, and the running conversation ends unless the
   /// background rule keeps it (``ownReason()``).
   func scene(_ phase: ScenePhase) {
+    scenePhase = phase
     background = phase == .background
     observe()
   }
@@ -298,6 +367,9 @@ final class VoiceAgentSessionsConversation {
     defer { syncStreamHold() }
     guard isActive, !session.isActive else { return }
     isActive = false
+    resuming = nil
+    // Before the host's end clears its board, which holds the sessions of the conversation.
+    fallAsleep(after: session)
     host?.conversationEnded()
     discussed = nil
     prompt = nil
@@ -310,6 +382,7 @@ final class VoiceAgentSessionsConversation {
   private func ownReason() -> VoiceAgentWatch.Reason? {
     if background, !settings.background.keeps(running: session?.isReady == true) { return .background }
     if !settings.sessionsAllowed { return .disabled }
+    if let reason = resumeReason() { return reason }
     if background {
       if let outage, scheduler.now - outage.since >= Self.backgroundOutageGrace { return .connectionLost }
     } else if case .offline = backend.state.global {
@@ -373,7 +446,7 @@ final class VoiceAgentSessionsConversation {
   /// While a conversation runs or its opening list is read, the next change of the store's state, of the consent or of
   /// the background rule's inputs (the tile, the lock) checks the end rules. The change comes before the new value is
   /// in place, so the check runs on the next turn of the main actor.
-  private func watch() {
+  func watch() {
     guard !watching else { return }
     watching = true
     let owner = WeakOwner(self)
@@ -385,7 +458,8 @@ final class VoiceAgentSessionsConversation {
       Task { @MainActor in
         guard let self = owner.value as? VoiceAgentSessionsConversation else { return }
         self.watching = false
-        guard self.isActive else { return }
+        // The asleep conversation follows the login and the consent too.
+        guard self.isActive || self.asleep != nil else { return }
         self.observe()
         self.watch()
       }

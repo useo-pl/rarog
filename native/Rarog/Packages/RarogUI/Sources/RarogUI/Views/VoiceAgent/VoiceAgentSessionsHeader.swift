@@ -10,7 +10,9 @@ import UIKit
 // with `VoiceAgentSessionsHeaderCircle`) and the Inbox's header (`InboxHeaderVoiceSlot`) read it in their own
 // bodies, so a change of the state redraws them and not the list, the session screen or the Inbox. The end
 // sentence's line (`VoiceAgentSessionsNoticeLine`) stands under the list header and above the screen alike. What
-// each shows: `VoiceAgentSessionsListHeader`, `VoiceAgentSessionsPlacement`.
+// each shows: `VoiceAgentSessionsListHeader`, `VoiceAgentSessionsPlacement`. In the conversation's last minutes the
+// lit circle itself turns to the error tone and counts the time left down inside (`VoiceAgentSessionsCircleFace`,
+// from the content's `timeLeft`) in all three headers, so no other header control moves or goes.
 
 /// The conversation as the root's slot gives it: its content (`nil` = none and no end sentence), the place that
 /// shows it now and the removal of the end sentence. Equal by content and place: the action calls the same owner.
@@ -23,6 +25,7 @@ struct VoiceAgentSessionsFeed: Equatable, Sendable {
 
   /// The state of the lit circle in the session screen's header, `nil` = no circle there.
   var sessionHeaderCircle: VoiceAgentIndicator? { placement.sessionHeaderCircle(content) }
+
 }
 
 extension EnvironmentValues {
@@ -33,51 +36,95 @@ extension EnvironmentValues {
 
 /// The running conversation in the list bar's button group, where the waveform glyph stands otherwise, and where the
 /// list header is off screen first in the session header's icon group or after the Inbox's title: a circle filled
-/// with the state's tone with five voice bars inside in the background colour, as the message field's agent button
-/// and End on an Inbox card show a conversation. A tap ends the conversation (`VoiceAgentSessionsListAction`). The
-/// header icons' 44 pt target, so the icons beside it keep their places. One VoiceOver button: End voice
-/// conversation, with the state's sentence as its value.
+/// with the state's tone with four voice bars inside in the background colour, as the message field's agent button
+/// and End on an Inbox card show a conversation; in the conversation's last minutes a circle filled with the error
+/// tone with the time left counting down inside in the same colour (`VoiceAgentSessionsCircleFace`). A tap ends the
+/// conversation, or on the loop's standby the standby (`VoiceAgentSessionsListAction`). The header icons' 44 pt
+/// target, so the icons beside it keep their places. One VoiceOver button: End voice conversation (Resume voice
+/// conversation on standby), with the state's sentence as its value, or "Time left" and the time while it counts.
 struct VoiceAgentSessionsLitCircle: View {
-  static let diameter: CGFloat = 32
-  /// The bars' heights from `VoiceAgentBars` (drawn for the Inbox's 40 pt circle) scaled to this circle.
-  static let barScale = 0.75
+  /// The circle's size where it stands among the session header's circles and alone in the Inbox's header: theirs.
+  static let diameter: CGFloat = ControlMetrics.Icon.large
+  /// The bars' heights from `VoiceAgentBars` (drawn for the Inbox's 40 pt circle) scaled to a circle `diameter` wide:
+  /// three quarters of them in a 32 pt circle.
+  static func barScale(diameter: CGFloat) -> CGFloat { 0.75 * diameter / 32 }
 
   let indicator: VoiceAgentIndicator
+  /// The conversation's end while its time left shows (`VoiceAgentSessionsBarContent.timeLeft`).
+  var timeLeft: Date? = nil
   let owner: VoiceAgentSessionsConversation?
+  /// The circle's size: the size of the circles beside it, so lighting it never shrinks the button (the list bar
+  /// passes its own, `ListBarCircle`).
+  var diameter: CGFloat = Self.diameter
   /// The list bar's circle, the session header's or the Inbox header's (UI tests tell them apart).
   var identifier = "list.voiceAgentSessions.end"
   let end: () -> Void
 
+  /// On standby a tap ends the standby (`VoiceAgentSessionsConversation.circleTapped()`), otherwise the conversation.
+  private var label: String { indicator == .standby ? UICopy.voiceAgentSessionsWake : UICopy.voiceAgentEndButton }
+
   var body: some View {
+    let face = VoiceAgentSessionsCircleFace.make(indicator: indicator, timeLeft: timeLeft)
     Button(action: end) {
-      VoiceAgentSessionsCircleBars(owner: owner, motion: indicator.motion)
-        .frame(width: Self.diameter, height: Self.diameter)
-        // A colour clipped to a circle, not a filled shape: the list column's bar on iPad draws a filled shape white
-        // whatever its colour (iOS 27), and the circle would lose the state's tone.
-        .background(Color(uiColor: VoiceStatusView.color(indicator.tone)).clipShape(Circle()))
-        .frame(width: HeaderMetrics.iconTarget, height: HeaderMetrics.iconTarget)
-        .contentShape(Rectangle())
+      Group {
+        switch face {
+        case .bars:
+          VoiceAgentSessionsCircleBars(owner: owner, motion: face.motion, scale: Self.barScale(diameter: diameter))
+        case let .countdown(endsAt):
+          VoiceAgentSessionsCircleCountdown(endsAt: endsAt, diameter: diameter)
+        }
+      }
+      .frame(width: diameter, height: diameter)
+      // A colour clipped to a circle, not a filled shape: the list column's bar on iPad draws a filled shape white
+      // whatever its colour (iOS 27), and the circle would lose the state's tone.
+      .background(Color(uiColor: VoiceStatusView.color(face.tone)).clipShape(Circle()))
+      .frame(width: HeaderMetrics.iconTarget, height: HeaderMetrics.iconTarget)
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .pointerTip(UICopy.voiceAgentEndButton)
-    .accessibilityLabel(UICopy.voiceAgentEndButton)
-    .accessibilityValue(UICopy.voiceAgentStatus(indicator))
+    .pointerTip(label)
+    .accessibilityLabel(label)
+    .accessibilityValue(timeLeft.map(VoiceAgentTimeLeftText.spoken) ?? Text(UICopy.voiceAgentStatus(indicator)))
     .accessibilityAddTraits(.updatesFrequently)
     .accessibilityIdentifier(identifier)
   }
 }
 
+/// The time left inside the lit circle: the system's countdown in monospaced digits, in the bars' colour, scaled down
+/// to fit the circle on one line. VoiceOver reads it through the circle's value, so the digits are hidden.
+struct VoiceAgentSessionsCircleCountdown: View {
+  let endsAt: Date
+  let diameter: CGFloat
+
+  var body: some View {
+    VoiceAgentTimeLeftText.timer(endsAt)
+      .appFont(.caption.weight(.semibold))
+      .monospacedDigit()
+      .lineLimit(1)
+      .minimumScaleFactor(0.4)
+      .multilineTextAlignment(.center)
+      .foregroundStyle(Color(uiColor: Palette.background))
+      // The chord of the circle at the digits' height leaves about this much room.
+      .frame(width: diameter * 0.8)
+      .accessibilityHidden(true)
+  }
+}
+
 /// The lit circle first in the session header's icon group (`HeaderSessionSlot`) or in the Inbox's header
 /// (`InboxHeaderVoiceSlot`), where the list header is off screen. The tap goes through the list button's action over
-/// the root's owner, which ends the running conversation.
+/// the root's owner, which ends the running conversation or its standby.
 struct VoiceAgentSessionsHeaderCircle: View {
   let indicator: VoiceAgentIndicator
   let navigation: RarogNavigation
   var identifier = "header.voiceAgentSessions.end"
   @Environment(VoiceAgentSessionsConversation.self) private var owner: VoiceAgentSessionsConversation?
 
+  @Environment(\.voiceAgentSessionsFeed) private var feed
+
   var body: some View {
-    VoiceAgentSessionsLitCircle(indicator: indicator, owner: owner, identifier: identifier) {
+    VoiceAgentSessionsLitCircle(
+      indicator: indicator, timeLeft: feed?.content?.timeLeft, owner: owner, identifier: identifier
+    ) {
       if let owner { VoiceAgentSessionsListAction.tap(owner, navigation: navigation) }
     }
   }
@@ -89,6 +136,8 @@ struct VoiceAgentSessionsHeaderCircle: View {
 struct VoiceAgentSessionsCircleBars: View {
   let owner: VoiceAgentSessionsConversation?
   let motion: VoiceAgentIndicator.Motion
+  /// The bars' scale for the circle they stand in (`VoiceAgentSessionsLitCircle.barScale(diameter:)`).
+  let scale: CGFloat
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -98,7 +147,7 @@ struct VoiceAgentSessionsCircleBars: View {
       // Colours clipped to capsules, for the same reason as the circle's fill.
       ForEach(heights.indices, id: \.self) { index in
         Color(uiColor: Palette.background)
-          .frame(width: 2.5, height: heights[index] * VoiceAgentSessionsLitCircle.barScale)
+          .frame(width: 2.5, height: heights[index] * scale)
           .clipShape(Capsule())
       }
     }

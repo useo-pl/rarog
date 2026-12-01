@@ -63,8 +63,8 @@ struct NoteTabButton: View {
   }
 }
 
-/// Glif notatki: kształt i kolor z modelu (`NoteGlyphTone`), nad nim znak tekstu niezapisanego. Pismo daje miejsce
-/// użycia (`.font`). Wspólny dla paska zakładek (`NoteTabLabel`) i nagłówka projektu w drzewie (`TreeNoteButton`).
+/// The note glyph: shape and colour from the model (`NoteGlyphTone`), the unsaved-text mark over it. The place of use
+/// gives the font (`.font`). Drawn by the tab bar's note tab (`NoteTabLabel`).
 struct NoteGlyph: View {
   let model: NoteTabModel
   /// Pod wskaźnikiem albo przy otwartym dymku szary glif wraca do pełnego tekstu; bursztyn zostaje bursztynem.

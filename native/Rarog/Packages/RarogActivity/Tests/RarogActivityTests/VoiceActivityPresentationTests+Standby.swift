@@ -16,7 +16,8 @@ extension VoiceActivityPresentationTests {
     #expect(standby.tint == LiveActivityPalette.quietPair.dark)
     for phase in State.Phase.allCases where phase != .standby {
       let other = VoiceActivityPresentation(Self.state(Self.kind(of: phase), phase))
-      #expect(other.tint != standby.tint, "\(phase)")
+      // The asleep tile shares the quiet tone (nothing records); its word, glyph and Resume tell it apart.
+      if phase != .asleep { #expect(other.tint != standby.tint, "\(phase)") }
       #expect(other.symbol != standby.symbol, "\(phase)")
     }
     #expect(standby.controls == .end)

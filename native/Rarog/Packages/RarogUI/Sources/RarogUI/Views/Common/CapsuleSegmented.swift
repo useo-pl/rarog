@@ -63,6 +63,12 @@ enum CapsuleSegments {
 }
 
 #if os(iOS)
+/// The plate and the label of a chosen segment that stands out from the neutral plate (the Auto mode of New Session).
+struct SegmentTint {
+  let plate: UIColor
+  let ink: UIColor
+}
+
 /// Segments that pick one of `options`. The plate slides under the chosen segment (`Motion.Move.segmentPlate`) and
 /// stops moving under Reduce Motion; a tap, VoiceOver and the keyboard all change the same binding, so the plate
 /// follows every way of choosing. The width follows the proposal; with none (`fixedSize()`) it follows the widest
@@ -76,6 +82,8 @@ struct CapsuleSegmented<Value: Hashable>: View {
   let title: (Value) -> String
   /// Replaces the system's Reduce Motion setting when set; `nil` reads the setting.
   let reduceMotion: Bool?
+  /// The plate and label of the chosen segment when it is this value; `nil` keeps the neutral plate and `text`.
+  let tint: (Value) -> SegmentTint?
 
   @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
   /// The drawn control's size: the representation takes it, so each of its buttons stands over its drawn segment.
@@ -83,7 +91,8 @@ struct CapsuleSegmented<Value: Hashable>: View {
 
   init(
     _ label: String, selection: Binding<Value>, options: [Value], size: ControlMetrics.Segment = .regular,
-    ground: ControlGround, reduceMotion: Bool? = nil, title: @escaping (Value) -> String
+    ground: ControlGround, reduceMotion: Bool? = nil, tint: @escaping (Value) -> SegmentTint? = { _ in nil },
+    title: @escaping (Value) -> String
   ) {
     self.label = label
     _selection = selection
@@ -91,6 +100,7 @@ struct CapsuleSegmented<Value: Hashable>: View {
     self.size = size
     self.ground = ground
     self.reduceMotion = reduceMotion
+    self.tint = tint
     self.title = title
   }
 
@@ -103,15 +113,16 @@ struct CapsuleSegmented<Value: Hashable>: View {
   var body: some View {
     let selected = selectedIndex
     let geometry = CapsuleSegments.Geometry(size: size)
+    let chosenTint = tint(selection)
     SegmentColumns(geometry: geometry, selected: selected) {
       Capsule()
-        .fill(Color(uiColor: ground.selected))
+        .fill(Color(uiColor: chosenTint?.plate ?? ground.segmentPlate))
         .selectedRim()
       ForEach(Array(options.enumerated()), id: \.offset) { index, value in
         Text(title(value))
           .appFont(font)
           .lineLimit(1)
-          .foregroundStyle(Color(uiColor: index == selected ? Palette.text : Palette.muted))
+          .foregroundStyle(Color(uiColor: index == selected ? chosenTint?.ink ?? Palette.text : Palette.muted))
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .contentShape(VerticalOutset(outset: geometry.tapOutset))
           // A gesture, not a `Button`: in a `Form` row every button of the row fires on a tap anywhere in it.

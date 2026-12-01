@@ -1,0 +1,16 @@
+{
+  "closed": {
+    "sessions": 2,
+    "terminals": 1
+  },
+  "left": [
+    {
+      "id": "atlas-codex",
+      "reason": "failed"
+    },
+    {
+      "id": "0000000000000002",
+      "reason": "failed"
+    }
+  ]
+}

@@ -64,8 +64,8 @@ final class SplitChromeUITests: XCTestCase {
   /// prawego rogu nagłówka sesji, nie odstęp systemu). The search magnifier, New Session and Settings stand evenly
   /// spaced: the ink gap magnifier → pencil equals pencil → gear. The pencil's glyph stands level with the gear
   /// (`NewSessionListButton.glyphLift`, `glyphShift`). With the default text size the gear's circle stands 12 pt
-  /// from the list box's edge (`SessionListMetrics.headerGearMargin`). With the terminal seam on, the header's
-  /// terminal target ends where the clock's begins.
+  /// from the list box's edge (`SessionListMetrics.headerGearMargin`). The header's "+", terminal and "⋯" targets
+  /// touch.
   @MainActor
   func testListBarIconsTogether() throws {
     let app = try launch(theme: nil, fakeTerminal: true)
@@ -101,9 +101,10 @@ final class SplitChromeUITests: XCTestCase {
     print("list bar: box \(list.frame), gear target \(settings.frame)")
     XCTAssertEqual(
       list.frame.maxX - settings.frame.maxX, 12 - 3, accuracy: 1, "gear 12 pt from the box: \(settings.frame)")
-    let recent = headerButton("tree.recent."), terminal = headerButton("tree.terminal.")
-    XCTAssertTrue(recent.exists && terminal.exists, "clock and terminal in a project header")
-    XCTAssertEqual(terminal.frame.maxX, recent.frame.minX, accuracy: 0.5, "terminal target ends at the clock's")
+    let plus = headerButton("tree.new."), terminal = headerButton("tree.terminal."), more = headerButton("tree.more.")
+    XCTAssertTrue(plus.exists && terminal.exists && more.exists, "\"+\", terminal and \"⋯\" in a project header")
+    XCTAssertEqual(plus.frame.maxX, terminal.frame.minX, accuracy: 0.5, "\"+\" target ends at the terminal's")
+    XCTAssertEqual(terminal.frame.maxX, more.frame.minX, accuracy: 0.5, "terminal target ends at the \"⋯\" one")
     app.terminate()
   }
 

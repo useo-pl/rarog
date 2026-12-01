@@ -56,7 +56,10 @@ final class ComposerDictation: DictationHost {
   private var draftOnDisk: (@MainActor () async -> Void)?
   private let services: VoiceServices
   let buttons = VoiceButtons()
+  /// The notices under the field: a refused microphone with Settings, a failed stream, silence.
   let status = VoiceStatusView()
+  /// The running recording at the top of the field card, in the activity row's place (`DictationBandRow`).
+  let band = DictationBandRow()
 
   private var recorder: VoiceRecorder?
   /// Numer nagrania: widok od nagrywarki, której już nie ma, nie rusza ekranu.
@@ -148,6 +151,7 @@ final class ComposerDictation: DictationHost {
     self.persistDraft = persistDraft
     self.draftOnDisk = draftOnDisk
     composer.installVoice(mic: buttons.mic, status: status)
+    composer.installTopLine(band)
     buttons.onMic = { [weak self] in self?.toggle() }
     let services = services
     status.onSettings = { services.openSettings() }
@@ -315,7 +319,7 @@ final class ComposerDictation: DictationHost {
           guard let self, self.recording == id else { return }
           self.show(view)
         },
-        level: { [weak self] peak in self?.status.level(peak) },
+        level: { [weak self] peak in self?.band.level(peak) },
         disabled: { [weak self] message in self?.serverDisabled(message) }))
     self.recorder = recorder
     recorder.start()
@@ -331,7 +335,9 @@ final class ComposerDictation: DictationHost {
     // field): its first finalizing view comes before the recorder closes the microphone.
     if view.phase == .finalizing, inBackground, field != nil { holdFinalization() }
     field?.show(view.buffers, final: view.phase == .idle)
-    status.render(view)
+    // The running phases stand in the band, the notices of an idle field under it.
+    band.render(view)
+    status.render(view.active ? VoiceView() : view, recordingInBand: view.active)
     renderButtons()
     onActiveChange?()
     announce(view)

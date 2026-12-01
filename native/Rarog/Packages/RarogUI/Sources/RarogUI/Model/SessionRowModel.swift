@@ -326,10 +326,7 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
     if isThread { return UICopy.list(parts + frozenSpoken, .comma) }
     // The orange hourglass of a long wait is colour only; the reader gets it in words after the status word.
     if let words = hourglass?.spoken { parts.append(words) }
-    if let since = clockSince {
-      let value = RelativeTime.spokenSince(since: since, now: now)
-      parts.append(clockKind == .waiting ? UICopy.cardWaitClock(value) : UICopy.sinceSpoken(value))
-    }
+    if let clock = clockSpoken(now: now) { parts.append(clock) }
     if let waiting, !waiting.isEmpty { parts.append(waiting) }
     // The hourglass stands for the word "waiting:", which the reader hears before the line.
     if let stage, !stage.isEmpty { parts.append(hourglass == nil ? stage : UICopy.waitingLead(stage)) }
@@ -342,8 +339,16 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
     return UICopy.list(parts, .comma)
   }
 
+  /// The row's clock for the reader, in full words: a decision's wait (`list.cardWaitClock`) or "for 4 minutes" for
+  /// any other clock; `nil` without one. A frozen row passes the moment it froze (`clockNow(_:frozenAt:)`).
+  func clockSpoken(now: Date) -> String? {
+    guard let since = clockSince else { return nil }
+    let value = RelativeTime.spokenSince(since: since, now: now)
+    return clockKind == .waiting ? UICopy.cardWaitClock(value) : UICopy.sinceSpoken(value)
+  }
+
   /// What the reader hears of a row without contact with its source.
-  private var frozenSpoken: [String] {
+  var frozenSpoken: [String] {
     stale ? [UICopy.staleSpoken] : cached ? [UICopy.cachedRowSpoken] : []
   }
 }

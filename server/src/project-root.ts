@@ -4,9 +4,9 @@
  * see and when a changed file stops the read. A layout the function cannot read unambiguously comes back as "no
  * proof" with the `.git` path; the caller turns it into its own refusal.
  *
- * `ProjectRoots` is that read for session summaries: on the work-area disk port, only for a main checkout inside the
- * work area, with conclusive answers remembered per directory until the session's git watcher reports a change. It
- * never runs `git` and never writes.
+ * `ProjectRoots` is that read for session summaries and for the open projects (`resolve`, three states): on the
+ * work-area disk port, only for a main checkout inside the work area, with conclusive answers remembered per
+ * directory until the session's git watcher reports a change. It never runs `git` and never writes.
  */
 import path from 'node:path';
 import { areaDiskOf, inExcludedOnDisk, inWorkAreaOnDisk } from './config/work-area.ts';
@@ -140,15 +140,31 @@ interface Known {
   stale: boolean;
 }
 
+/** The answer of one read: conclusive (a main checkout or none), or refused and not remembered. */
+type Verdict = { readonly kind: 'root'; readonly root: string | null } | { readonly kind: 'refused' };
+
 /** A read in flight for a directory: its number, the directories (as written) that asked, and its answer. */
 interface Pending {
   readonly id: number;
   readonly askers: Set<string>;
-  readonly answer: Promise<string | undefined>;
+  readonly answer: Promise<Verdict>;
 }
 
-/** The answer of one read: conclusive (a main checkout or none), or refused and not remembered. */
-type Verdict = { readonly kind: 'root'; readonly root: string | null } | { readonly kind: 'refused' };
+/**
+ * The project a directory belongs to, in three states: `root`, a linked worktree of a main checkout inside the work
+ * area (its real path); `none`, a directory that is its own project (`real`, its real path through the disk port);
+ * `refused`, a read the server may not make or could not finish (an excluded or closed folder, a main checkout outside
+ * the work area, a layout without proof).
+ */
+export type ProjectResolution =
+  | { readonly kind: 'root'; readonly root: string }
+  | { readonly kind: 'none'; readonly real: string }
+  | { readonly kind: 'refused' };
+
+/** The port that resolves the project of a session directory (`ProjectRoots.resolve`). */
+export interface ProjectResolver {
+  resolve(cwd: string): Promise<ProjectResolution>;
+}
 
 const REFUSED: Verdict = { kind: 'refused' };
 
@@ -193,9 +209,26 @@ export class ProjectRoots {
 
   /** The main checkout of `cwd` now: the remembered fresh answer, else the read in flight or a new one. */
   read(cwd: string): Promise<string | undefined> {
+    return this.#verdict(cwd, this.#keyOf(cwd)).then((verdict) => (verdict.kind === 'root' ? verdict.root ?? undefined
+      : undefined));
+  }
+
+  /**
+   * The project of `cwd` now, from the same answers as {@link read}, without folding a directory that is its own
+   * project into a refusal: a remembered fresh answer, else the read in flight or a new one.
+   */
+  resolve(cwd: string): Promise<ProjectResolution> {
     const key = this.#keyOf(cwd);
+    return this.#verdict(cwd, key).then((verdict): ProjectResolution => {
+      if (verdict.kind === 'refused') return { kind: 'refused' };
+      return verdict.root === null ? { kind: 'none', real: key } : { kind: 'root', root: verdict.root };
+    });
+  }
+
+  /** The remembered fresh answer for `key`, else the read in flight or a new one. */
+  #verdict(cwd: string, key: string): Promise<Verdict> {
     const known = this.#known.get(key);
-    if (known !== undefined && !known.stale) return Promise.resolve(known.root ?? undefined);
+    if (known !== undefined && !known.stale) return Promise.resolve({ kind: 'root', root: known.root });
     return this.#start(cwd, key, false);
   }
 
@@ -223,7 +256,7 @@ export class ProjectRoots {
   }
 
   /** Joins the read in flight for `key`, or starts one; `restart` starts a new one that takes over its askers. */
-  #start(cwd: string, key: string, restart: boolean): Promise<string | undefined> {
+  #start(cwd: string, key: string, restart: boolean): Promise<Verdict> {
     const running = this.#pending.get(key);
     if (running !== undefined && !restart) {
       running.askers.add(cwd);
@@ -238,16 +271,16 @@ export class ProjectRoots {
   }
 
   /** Remembers a conclusive answer, drops a refused one, and tells the askers when the served answer changed. */
-  #settle(key: string, id: number, verdict: Verdict): string | undefined {
+  #settle(key: string, id: number, verdict: Verdict): Verdict {
     const found = verdict.kind === 'root' ? verdict.root : null;
     const pending = this.#pending.get(key);
-    if (pending?.id !== id) return found ?? undefined;
+    if (pending?.id !== id) return verdict;
     this.#pending.delete(key);
     const served = this.#known.get(key)?.root ?? null;
     if (verdict.kind === 'root') this.#known.set(key, { root: verdict.root, stale: false });
     else this.#known.delete(key);
     if (found !== served) for (const cwd of pending.askers) this.#changed(cwd);
-    return found ?? undefined;
+    return verdict;
   }
 
   async #lookUp(cwd: string): Promise<Verdict> {

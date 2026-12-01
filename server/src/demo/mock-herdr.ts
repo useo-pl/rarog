@@ -6,7 +6,7 @@
  * a to jest dokładnie ta klasa błędu, której cały ten plan unika. Dlatego demo
  * podstawia NADZORCĘ: `attach(key)` oddaje `MockDriver` ze scenariuszem ziarna, `launch()`
  * udaje `tab.create` (razem z throttlem i sufitem paneli, żeby ścieżki 429 i 409 dało się
- * przeklikać), a `closeTab()` zdejmuje panel z listy.
+ * przeklikać), a `closeTab()` i `closeForProject()` zdejmują panel z listy.
  *
  * Czego tu NIE MA świadomie: gniazda, dysku, `~/.claude` i jakiegokolwiek procesu potomnego.
  * Demo ma być pokazem, a nie drugą implementacją integracji. Zdjęcia (seedów i wysłane w pokazie)
@@ -23,9 +23,9 @@ import { createMockDriverFactory } from '../drivers/mock-driver.ts';
 import type { MockDriver, MockScenario } from '../drivers/mock-driver.ts';
 import type { HerdrManagerDeps } from '../sessions/manager.ts';
 import type {
-  HerdrLaunchHandle, HerdrLaunchRequest, HerdrLaunchResult, HerdrLifecycleEvent, HerdrSupervisor,
+  HerdrLaunchHandle, HerdrLaunchRequest, HerdrLaunchResult, HerdrLifecycleEvent, HerdrProjectScope, HerdrSupervisor,
 } from '../herdr/types.ts';
-import { HerdrError, HerdrNotOwnedError } from '../herdr/types.ts';
+import { HerdrError, HerdrGoneError, HerdrNotOwnedError } from '../herdr/types.ts';
 import type { UploadImage } from '../herdr/uploads.ts';
 import { demoProjectCwd, demoSeedUploads, demoSeeds } from './seeds.ts';
 import type { DemoContent } from './content/types.ts';
@@ -220,6 +220,18 @@ export function createMockHerdr(content: DemoContent): MockHerdr {
       }
       panes.delete(key);
       return Promise.resolve();
+    },
+
+    async closeForProject(key: string, scope: HerdrProjectScope): Promise<void> {
+      // The checks of the supervisor's close, over the demo panes: a card without a pane (a seed with no live scene) is
+      // gone, so the manager forgets it; every demo pane holds Claude, so another engine is a successor and refuses.
+      const pane = panes.get(key);
+      if (pane === undefined) throw new HerdrGoneError(say('herdr.agent-gone', { key }));
+      if (scope.engine !== 'claude' || !(await scope.belongs(pane.cwd))) {
+        throw new HerdrNotOwnedError(say('herdr.agent-gone', { key }));
+      }
+      panes.delete(key);
+      lifecycle.push({ type: 'gone', key });
     },
 
     rarogPaneCount(): number {

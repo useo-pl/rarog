@@ -110,16 +110,16 @@ final class NotesUITests: XCTestCase {
     XCTAssertTrue(element(app, "note.panel").waitForAppearance(timeout: 10), "dymek notatki z drzewa")
   }
 
-  /// Glif notatki przy nagłówku projektu w drzewie jest przyciskiem: projekt bez notatki
-  /// (willow) → formularz od razu, bez dymka; projekt z notatką (data-loader) → dymek do czytania przy nagłówku.
+  /// Project Note in the "⋯" menu of the project header in the tree, its state as the subtitle: a project without a
+  /// note (willow) → the form at once, no bubble; a project with a note (data-loader) → the bubble to read by the
+  /// header.
   @MainActor
-  func testTreeGlyphOpensFormOrBubble() async throws {
+  func testTreeMenuNoteOpensFormOrBubble() async throws {
     let (app, _) = try await launchLoggedIn()
     XCTAssertTrue(DemoServer.revealProject(app, "willow").waitForAppearance(timeout: 10))
-    let empty = element(app, "tree.note-glyph.willow")
-    XCTAssertTrue(empty.waitForAppearance(timeout: 10), "glif przy projekcie bez notatki")
-    XCTAssertTrue(waitValue(empty, "pusta"), "projekt bez notatki: „pusta”")
-    XCTAssertEqual(empty.elementType, .button, "glif to przycisk, osobny od nagłówka")
+    let empty = DemoServer.headerMoreItem(app, project: "willow", item: "note", label: "Notatka projektu, pusta")
+    XCTAssertTrue(empty.waitForAppearance(timeout: 10), "Project Note at a project without a note")
+    XCTAssertEqual(empty.label, "Notatka projektu, pusta", "a project without a note: \"empty\" as the subtitle")
     empty.tap()
     let editor = app.textViews["note.editor"]
     XCTAssertTrue(editor.waitForAppearance(timeout: 10), "formularz od razu")
@@ -128,11 +128,12 @@ final class NotesUITests: XCTestCase {
     XCTAssertTrue(editor.waitForDisappearance(timeout: 10))
 
     XCTAssertTrue(DemoServer.revealProject(app, "data-loader").waitForAppearance(timeout: 10))
-    let present = element(app, "tree.note-glyph.data-loader")
-    XCTAssertTrue(present.waitForAppearance(timeout: 10), "glif przy projekcie z notatką")
-    XCTAssertTrue(waitValue(present, "jest treść"), "projekt z notatką: „jest treść”")
+    let present = DemoServer.headerMoreItem(
+      app, project: "data-loader", item: "note", label: "Notatka projektu, jest treść")
+    XCTAssertTrue(present.waitForAppearance(timeout: 10), "Project Note at a project with a note")
+    XCTAssertEqual(present.label, "Notatka projektu, jest treść", "a project with a note: \"has content\"")
     present.tap()
-    XCTAssertTrue(element(app, "note.panel").waitForAppearance(timeout: 10), "dymek notatki z glifu w drzewie")
+    XCTAssertTrue(element(app, "note.panel").waitForAppearance(timeout: 10), "the note bubble from the tree's menu")
     XCTAssertFalse(editor.exists, "z treścią najpierw dymek, nie formularz")
   }
 

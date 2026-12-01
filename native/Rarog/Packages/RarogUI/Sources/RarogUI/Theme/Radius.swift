@@ -20,6 +20,8 @@ enum Radius {
   /// na karcie, kafel „zawsze” w stopce karty zgody, miniatury i chipy załączników w polu wiadomości, zaznaczenie
   /// projektu w karcie PROJEKTY.
   static let inner: CGFloat = 8
+  /// A block of changed lines in an edit's mini diff: a tint inside a card row, softer than a code block's corner.
+  static let diffBlock: CGFloat = 4
   /// The list box and the panel.
   static let box: CGFloat = 24
   /// A project card and a group in a window.

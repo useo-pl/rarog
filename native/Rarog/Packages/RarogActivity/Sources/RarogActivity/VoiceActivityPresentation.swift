@@ -15,16 +15,33 @@ public struct VoiceActivityPresentation: Sendable, Equatable {
     case stopAndSend
     /// None: a dictation that is being sent or whose send failed.
     case none
+    /// Resume, one capsule that opens the app with ``VoiceActivityPresentation/resumeLink``: the asleep conversation.
+    case resume
+  }
+
+  /// What the system timer on the activity counts.
+  public enum Timer: Sendable, Equatable {
+    /// Up from the recording's start; at `stop` it stops and stays (`nil` = it runs).
+    case up(from: Date, stop: Date?)
+    /// Down to a conversation's end over `from...to`; the system timer stops at zero there.
+    case down(from: Date, to: Date)
   }
 
   public let state: State
+  /// What the timer counts: a conversation with an end counts down to it, everything else counts up. `nil` = no
+  /// timer: the asleep conversation, whose tile counts nothing.
+  public let timer: Timer?
+  /// A conversation's tile still shown after its end, which only a stopped process leaves (the state's end is its stale
+  /// date): it is dimmed and offers no End, since nothing records any more. Never the asleep tile, which stands on
+  /// purpose after the end.
+  public let dimmed: Bool
   /// The phase the activity shows: the state's, except a stale ``State/Phase/sending``, which shows
   /// ``State/Phase/unconfirmed``. The state of a send carries a stale date, and the system marks it stale also when
   /// the app's process stopped before the outcome, so the tile does not keep saying "Sending…".
   public let phase: State.Phase
   /// What records: "Voice agent" or "Dictation" (the small line before the timer).
   public let kindWord: String
-  /// The kind word with the tile's separator, before the timer: "Voice agent · ".
+  /// The kind word with the tile's separator, before the timer: "Voice agent · "; the kind word alone without a timer.
   public let lead: String
   /// What the recording does (the large word).
   public let phaseWord: String
@@ -39,15 +56,16 @@ public struct VoiceActivityPresentation: Sendable, Equatable {
   public let sendWord: String
   /// The buttons this phase offers.
   public let controls: Controls
-  /// VoiceOver label of the text part: the kind, the phase and the subject in words.
+  /// VoiceOver label of the text part: the kind, the phase and the subject in words, and "Time left" where the timer
+  /// counts down.
   public let spoken: String
   /// SF Symbol of the glyph in the tinted circle.
   public let symbol: String
   /// Colour of the phase in the dark theme the activity is pinned to, the tones of the app's voice agent status:
   /// green while it listens (`runPair`), blue while it answers and for a dictation (`newPair`), amber while it works,
   /// reads a session, a prompt waits for the user's word or a dictation is being sent (`waitPair`), red while muted
-  /// and when a send failed or was not confirmed (`errPair`), grey while the conversation stands by (`quietPair`, the
-  /// app's `muted2`).
+  /// and when a send failed or was not confirmed (`errPair`), grey while the conversation stands by and once it fell
+  /// asleep (`quietPair`, the app's `muted2`).
   public let tint: UInt32
 
   /// `isStale` is the system's flag of the shown content (`context.isStale` in the widget extension).
@@ -55,6 +73,17 @@ public struct VoiceActivityPresentation: Sendable, Equatable {
     self.state = state
     let phase: State.Phase = isStale && state.phase == .sending ? .unconfirmed : state.phase
     self.phase = phase
+    let asleep = phase == .asleep
+    let end = state.kind == .conversation && !asleep ? state.endsAt : nil
+    if asleep {
+      timer = nil
+    } else if let end {
+      // A tile that appeared after the end shows zero: a range that starts past its end would trap.
+      timer = .down(from: min(state.startedAt, end), to: end)
+    } else {
+      timer = .up(from: state.startedAt, stop: state.stoppedAt)
+    }
+    dimmed = isStale && end != nil
     sendWord = L("voiceActivity.send")
     switch state.kind {
     case .conversation:
@@ -65,7 +94,9 @@ public struct VoiceActivityPresentation: Sendable, Equatable {
       endWord = L("voiceActivity.stop")
     }
     switch (phase, state.kind) {
+    case (.asleep, _): controls = state.resume == nil ? .none : .resume
     case (.sending, _), (.notSent, _), (.unconfirmed, _): controls = .none
+    case (_, .conversation) where dimmed: controls = .none
     case (_, .conversation): controls = .end
     case (_, .dictation): controls = .stopAndSend
     }
@@ -114,12 +145,36 @@ public struct VoiceActivityPresentation: Sendable, Equatable {
       phaseWord = L("voiceActivity.phase.unconfirmed")
       symbol = "questionmark"
       tint = LiveActivityPalette.errPair.dark
+    case .asleep:
+      phaseWord = L("voiceActivity.phase.asleep")
+      symbol = "moon.zzz.fill"
+      tint = LiveActivityPalette.quietPair.dark
     }
     let subject = Self.subjectParts(state, phase: phase)
     subjectLine = LiveActivityPresentation.list(subject, .dot)
-    lead = kindWord + L("liveActivity.list.dot")
-    spoken = LiveActivityPresentation.list([kindWord, phaseWord] + subject, .comma)
+    lead = timer == nil ? kindWord : kindWord + L("liveActivity.list.dot")
+    // The timer is the label's value: where it counts down, VoiceOver hears first that the figure is the time left.
+    let timeLeft = end == nil ? [] : [L("voiceActivity.timeLeft")]
+    spoken = LiveActivityPresentation.list([kindWord, phaseWord] + subject + timeLeft, .comma)
   }
+
+  /// The address of the asleep conversation's Resume button, `rarog://resume/<value>`, which the app reads in
+  /// `PushRouting.resumeValue(url:)`; `nil` without a resume value. Computed, so the value stays out of the
+  /// presentation's printed form.
+  public var resumeLink: URL? {
+    guard phase == .asleep, let resume = state.resume else { return nil }
+    var parts = URLComponents()
+    parts.scheme = LiveActivityPresentation.scheme
+    parts.host = Self.resumeHost
+    parts.path = "/" + resume.text
+    return parts.url
+  }
+
+  /// The host of the Resume button's address.
+  public static let resumeHost = "resume"
+
+  /// VoiceOver label and text of the Resume button.
+  public var resumeWord: String { L("voiceActivity.resume") }
 
   /// The parts of the subject line: the answer a waiting prompt asks for, then what the recording is about. A failed
   /// send points to the app instead: its text may stand in the message field, a draft or the send queue.

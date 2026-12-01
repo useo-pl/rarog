@@ -3,9 +3,9 @@ import Foundation
 import Testing
 
 // The host's port to its running conversation (`VoiceAgentConversationPort`, `VoiceAgentSession`): the app order, the
-// app's sentence, the removal of items and the boundary pass to the conversation only while it is ready and has not
-// ended; the boundary and the answer details reach the host; the session's tool wrapper keeps the flag "no response
-// after the result". Fakes: `FakeVoiceAgentBackend`, `VoiceAgentFakeDevice`. Owner: voice agent.
+// app's note, the app's sentence, the removal of items and the boundary pass to the conversation only while it is
+// ready and has not ended; the boundary and the answer details reach the host; the session's tool wrapper keeps the
+// flag "no response after the result". Fakes: `FakeVoiceAgentBackend`, `VoiceAgentFakeDevice`. Owner: voice agent.
 
 @MainActor
 private func eventually(_ condition: () -> Bool) async -> Bool {
@@ -24,6 +24,8 @@ private final class PortHost: VoiceAgentHost {
   private(set) var attached = 0
   private(set) var boundaries = 0
   private(set) var details: [RealtimeConversation.AnswerDetail] = []
+  /// The boundaries (`nil`) and the answer details in the order they reached the host.
+  private(set) var sequence: [RealtimeConversation.AnswerDetail?] = []
   var onBoundary: () -> Void = {}
 
   func content() -> RealtimeConversation.Content {
@@ -40,10 +42,14 @@ private final class PortHost: VoiceAgentHost {
 
   func atBoundary() {
     boundaries += 1
+    sequence.append(nil)
     onBoundary()
   }
 
-  func answerDetail(_ detail: RealtimeConversation.AnswerDetail) { details.append(detail) }
+  func answerDetail(_ detail: RealtimeConversation.AnswerDetail) {
+    details.append(detail)
+    sequence.append(detail)
+  }
 }
 
 /// A session with a `PortHost` on the fake device.
@@ -83,6 +89,7 @@ private struct PortRig {
     #expect(!session.atThreadBoundary, "\(label): boundary")
     #expect(!session.orderByApp("Session atlas finished.", id: "rarogsys1"), "\(label): order")
     #expect(!session.sayByApp("Session atlas finished."), "\(label): sentence")
+    #expect(!session.noteByApp("Session atlas finished.", id: "rarognote0"), "\(label): note")
     #expect(!session.deleteItems(["rarogsys0"]), "\(label): delete")
     #expect(device.sockets.map(\.texts.count) == socketTexts, "\(label): nothing to OpenAI")
     #expect(device.speechSockets.map(\.sent.count) == speechSent, "\(label): nothing to Soniox")
@@ -151,6 +158,35 @@ extension VoiceAgentSessionTests {
     #expect(rig.host.details.last == RealtimeConversation.AnswerDetail(event: .playedWhole, kind: .app, audible: true))
     #expect(rig.session.atThreadBoundary)
     #expect(rig.host.boundaries == 2, "back at the boundary, the host told again")
+    // The host takes a boundary with no outcome of its order for an order nobody heard.
+    #expect(
+      Array(rig.host.sequence.suffix(2))
+        == [RealtimeConversation.AnswerDetail(event: .playedWhole, kind: .app, audible: true), nil],
+      "the outcome reaches the host before the boundary")
+  }
+
+  // Catches a held report whose outcome comes after the next boundary: the host would take a heard report for one
+  // nobody heard, delete it and report it again.
+  @Test("a report released by its name check: played out whole reaches the host before the next boundary")
+  func portReportOutcomeBeforeBoundary() async throws {
+    let rig = PortRig()
+    rig.session.start()
+    await rig.device.ready(rig.session)
+    #expect(rig.session.orderByApp("Report.", id: "rarogsys1", reportOn: "atlas"))
+    rig.device.socket.reply(RealtimeSample.created("r1"))
+    let before = SpeechSample.streams(rig.device.speechSocket)
+    rig.device.socket.reply(
+      RealtimeSample.textDelta("r1", item: "m1", "Session atlas is done and all of its tests pass now."))
+    let stream = try #require(SpeechSample.streams(rig.device.speechSocket).first { !before.contains($0) })
+    rig.device.speechSocket.reply(SpeechSample.audio(stream, Data(count: 4800)))
+    rig.device.socket.reply(RealtimeSample.done("r1"))
+    rig.device.speechSocket.reply(SpeechSample.terminated(stream))
+    rig.device.audio.playedSamples = rig.device.audio.queuedSamples
+    try #require(rig.device.audio.handlers).drained()
+    #expect(rig.session.atThreadBoundary)
+    #expect(
+      Array(rig.host.sequence.suffix(2))
+        == [RealtimeConversation.AnswerDetail(event: .playedWhole, kind: .app, audible: true), nil])
   }
 
   @Test("speech before the app response's audio: the cut reaches the host with the kind app, unheard")
@@ -162,6 +198,22 @@ extension VoiceAgentSessionTests {
     rig.device.socket.reply(RealtimeSample.created("r1"))
     rig.device.socket.reply(RealtimeSample.speechStarted)
     #expect(rig.host.details.last == RealtimeConversation.AnswerDetail(event: .cut, kind: .app, audible: false))
+  }
+
+  // Catches a note held for the boundary or followed by a response: the model must know at once what the app said,
+  // before the user's next utterance reaches it, with nothing spoken about it.
+  @Test("ready: the app's note goes at once as a system item with its id, also off the boundary, with no response")
+  func portNotesByApp() async throws {
+    let rig = PortRig()
+    rig.session.start()
+    await rig.device.ready(rig.session)
+    #expect(rig.session.orderByApp("Session atlas finished.", id: "rarogsys1"))
+    #expect(!rig.session.atThreadBoundary, "the order waits for its response")
+    #expect(rig.session.noteByApp("Session demo finished.", id: "rarognote1"))
+    #expect(rig.systemTexts == ["Session atlas finished.", "Session demo finished."])
+    let items = rig.device.socket.sent("conversation.item.create").compactMap { $0["item"] as? [String: Any] }
+    #expect(items.last?["id"] as? String == "rarognote1")
+    #expect(rig.toolChoices == ["none"], "the note orders no response")
   }
 
   @Test("ready: the removal of items passes to the conversation, one conversation.item.delete per id")

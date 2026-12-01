@@ -1,12 +1,14 @@
 #if os(iOS)
 import UIKit
 
-// The dictation status row under the field; the mic is in `VoiceButtons.swift`. Owner: dictation.
+// The dictation status row under the field; the mic is in `VoiceButtons.swift`, the running recording at the top of
+// the field card (`DictationBandRow.swift`). Owner: dictation.
 
 /// Wiersz stanu dyktowania między polem a rzędem kontrolek: kropka i jedno zdanie (+ „Ustawienia"
 /// przy odmowie zgody na mikrofon albo na rozpoznawanie mowy, `VoiceNotice.opensSettings`). Pojawia się nad przyciskami, więc kciuk zastaje mikrofon i „Wyślij" tam,
 /// gdzie były. Do czytnika idzie ZMIANA STANU (ogłoszenie), nie każde tyknięcie licznika.
-/// While dictation records, the wave after the sentence draws the level (`VoiceWaveView`).
+/// The session's field gives it only the notices of an idle field; its running recording stands at the top of the field
+/// card (`DictationBandRow`).
 /// The voice conversation shows its state in the same row; one owner at a time (`VoiceStatusOwner`).
 @MainActor
 final class VoiceStatusView: UIView {
@@ -15,19 +17,15 @@ final class VoiceStatusView: UIView {
   private let dot = UIView()
   private let label = UILabel()
   private let settings = UIButton(type: .system)
-  private let wave = VoiceWaveView()
-  /// The space before the wave and its width; both zero while it is hidden, so the row lays out as without it.
-  private var waveGap: NSLayoutConstraint!
-  private var waveWidth: NSLayoutConstraint!
   private var level: CGFloat = 0
   /// The dot breathes with the voice conversation's level.
   private var pulsing = false
-  /// The wave draws dictation's level: dictation owns the row and records.
-  private var waving = false
   /// Dictation's state; shown unless the voice conversation owns the row (`VoiceStatusOwner`).
   private var dictation = VoiceView()
   /// The voice conversation's state (`SessionViewController+VoiceAgent.swift`); `nil` = none.
   private(set) var agent: VoiceAgentIndicator?
+  /// The field's recording runs in the band (`render(_:recordingInBand:)`).
+  private var recordingInBand = false
 
   var onSettings: (() -> Void)?
   /// The end sentence of the conversation was dismissed (tap on the row, field edit): its owner forgets it.
@@ -79,15 +77,12 @@ final class VoiceStatusView: UIView {
     settings.accessibilityHint = UICopy.voiceSettingsHint
     settings.addAction(UIAction { [weak self] _ in self?.onSettings?() }, for: .primaryActionTriggered)
 
-    for view in [dot, label, wave, settings] {
+    for view in [dot, label, settings] {
       view.translatesAutoresizingMaskIntoConstraints = false
       addSubview(view)
     }
     settings.setContentCompressionResistancePriority(.required, for: .horizontal)
     settings.setContentHuggingPriority(.required, for: .horizontal)
-    waveGap = wave.leadingAnchor.constraint(equalTo: label.trailingAnchor)
-    waveWidth = wave.widthAnchor.constraint(equalToConstant: 0)
-    wave.isHidden = true
     NSLayoutConstraint.activate([
       dot.widthAnchor.constraint(equalToConstant: Self.dotSide),
       dot.heightAnchor.constraint(equalToConstant: Self.dotSide),
@@ -96,19 +91,10 @@ final class VoiceStatusView: UIView {
       label.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 8),
       label.topAnchor.constraint(equalTo: topAnchor, constant: 2),
       label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
-      // On the first line, like the dot; no top or bottom, so the wave never sets the row's height.
-      wave.centerYAnchor.constraint(equalTo: dot.centerYAnchor),
-      wave.heightAnchor.constraint(equalToConstant: VoiceWave.height),
-      waveGap,
-      waveWidth,
-      settings.leadingAnchor.constraint(greaterThanOrEqualTo: wave.trailingAnchor, constant: 4),
+      settings.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 4),
       settings.trailingAnchor.constraint(equalTo: trailingAnchor),
       settings.centerYAnchor.constraint(equalTo: label.centerYAnchor),
     ])
-    // Weaker than the label's hugging: the label keeps its text's width and the wave follows the sentence.
-    let tight = wave.trailingAnchor.constraint(equalTo: trailingAnchor)
-    tight.priority = UILayoutPriority(UILayoutPriority.defaultLow.rawValue - 1)
-    tight.isActive = true
     isHidden = true
     // A tap dismisses the end sentence of the voice conversation (dictation's notices go with a field edit).
     addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
@@ -117,8 +103,11 @@ final class VoiceStatusView: UIView {
   }
 
   /// Rysuje stan; `text` puste chowa wiersz.
-  func render(_ view: VoiceView) {
+  /// `recordingInBand`: the field's recording stands in the field card's band, so the row stays hidden, also over an
+  /// end sentence of an earlier voice conversation, which would otherwise show beside the recording.
+  func render(_ view: VoiceView, recordingInBand: Bool = false) {
     dictation = view
+    self.recordingInBand = recordingInBand
     apply()
   }
 
@@ -142,13 +131,12 @@ final class VoiceStatusView: UIView {
 
   private func apply() {
     let dictationText = UICopy.voiceStatus(dictation)
-    switch VoiceStatusOwner.pick(dictationText: dictationText, agent: agent) {
+    switch VoiceStatusOwner.pick(dictationText: dictationText, agent: agent, recordingInBand: recordingInBand) {
     case .none:
       label.text = ""
       isHidden = true
       settings.isHidden = true
       pulsing = false
-      waving = false
     case .dictation:
       label.text = dictationText
       isHidden = false
@@ -159,33 +147,17 @@ final class VoiceStatusView: UIView {
         else if dictation.phase == .recording { Palette.err }
         else if dictation.phase == .idle { Palette.muted2 }
         else { Palette.wait }
-      // The wave carries dictation's level; the dot stays still in its colour.
       pulsing = false
-      waving = dictation.phase == .recording
     case let .voiceAgent(indicator):
       label.text = UICopy.voiceAgentStatus(indicator)
       isHidden = false
       settings.isHidden = !indicator.opensSettings
       dot.backgroundColor = Self.color(indicator.tone)
       pulsing = indicator.motion != .none
-      waving = false
     }
     if !pulsing, dot.transform != .identity {
       level = 0
       dot.transform = .identity
-    }
-    showWave(waving)
-  }
-
-  /// Shows or hides the wave; a wave that appears starts from silence (the still shape under Reduce Motion).
-  private func showWave(_ visible: Bool) {
-    guard wave.isHidden == visible else { return }
-    wave.isHidden = !visible
-    waveGap.constant = visible ? 8 : 0
-    waveWidth.constant = visible ? VoiceWave.width : 0
-    if visible {
-      level = 0
-      wave.show(level: 0, reduceMotion: UIAccessibility.isReduceMotionEnabled)
     }
   }
 
@@ -198,16 +170,6 @@ final class VoiceStatusView: UIView {
     case .err: Palette.err
     case .quiet: Palette.muted2
     }
-  }
-
-  /// The sound level (the frame's peak, 0…1) as the heights of the wave's bars, the only motion of dictation.
-  /// Under Reduce Motion the bars stand still (`VoiceWave.heights`); the red dot and the sentence say it records.
-  func level(_ peak: Float) {
-    guard waving else { return }
-    // Quick up, slow down: the bars do not flicker with every frame.
-    let target = CGFloat(min(1, max(0, peak * 3)))
-    level = max(target, level * 0.75)
-    wave.show(level: level, reduceMotion: UIAccessibility.isReduceMotionEnabled)
   }
 
   /// The level of the voice conversation (already smoothed, 0…1) as the breath of the dot.
@@ -232,12 +194,9 @@ final class VoiceStatusView: UIView {
   }
 
   @objc private func reduceMotionChanged() {
-    let reduceMotion = UIAccessibility.isReduceMotionEnabled
-    if reduceMotion {
-      level = 0
-      dot.transform = .identity
-    }
-    if waving { wave.show(level: level, reduceMotion: reduceMotion) }
+    guard UIAccessibility.isReduceMotionEnabled else { return }
+    level = 0
+    dot.transform = .identity
   }
 }
 #endif

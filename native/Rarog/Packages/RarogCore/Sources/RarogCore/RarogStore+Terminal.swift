@@ -11,7 +11,8 @@ import RarogTransport
 // - Rename (`PATCH`): the stored name goes into the list entry at once; of overlapping renames of one terminal only
 //   the latest one applies its answer.
 // Rdzeń woła `syncTerminals()` przy zmianie fazy sceny i wznowieniu, `stopTerminals()` przy wylogowaniu,
-// `blockTerminalsIfIncompatible()` po zmianie zgodności.
+// `blockTerminalsIfIncompatible()` po zmianie zgodności, `stopTerminalSessions(in:)` when a project leaves the open
+// list (`RarogStore+Projects`).
 
 /// Rytm listy terminali — wstrzykiwany (testy).
 public struct TerminalListTiming: Sendable, Equatable {
@@ -42,7 +43,7 @@ struct TerminalArea {
   var loop: Task<Void, Never>?
   /// Odczyt listy w drodze — najwyżej jeden; wylogowanie go anuluje, a wynik sprzed niego odcina numer
   /// zalogowania.
-  var read: Task<Void, Never>?
+  var read: Task<Bool, Never>?
   /// Numer odczytów listy: zamknięcie terminala go podbija, więc lista wysłana PRZED zamknięciem (jeszcze
   /// z tym wpisem) nie przywraca go po nim — a wybrany z niej wpis odtworzyłby powłokę `POST`-em.
   var listEpoch = 0
@@ -50,6 +51,15 @@ struct TerminalArea {
   /// rename's answer reaches the list entry, so an earlier one answering late does not overwrite it.
   var renameCount = 0
   var latestRename: [String: Int] = [:]
+  /// The global connection has not brought the open-projects list since it (re)started or the app went to the
+  /// background: an automatic `POST` of a session waits for it (``TerminalSession/holdsRecreation``). Only with a
+  /// server that keeps open projects (`RarogStore+Projects`).
+  var openProjectsUnconfirmed = false
+  /// The sessions a project's `closing` stopped, by project key, until the project leaves the list or comes back
+  /// without the mark (a partial close); `resumeAfterList` holds the keys that came back and wait for a fresh terminal
+  /// list (`RarogStore+Projects`).
+  var stoppedByClosing: [String: [WeakTerminalSession]] = [:]
+  var resumeAfterList: Set<String> = []
 }
 
 /// Wynik zamknięcia terminala.
@@ -109,13 +119,14 @@ extension RarogStore {
     session.storeHook = { [weak self] event in
       if case .unauthorized = event { self?.handleUnauthorized(since: login) }
     }
+    session.holdsRecreation = { [weak self] in self?.holdsTerminalRecreation ?? false }
     terminalArea.sessions.removeAll { $0.session == nil }
     terminalArea.sessions.append(WeakTerminalSession(session: session))
     return session
   }
 
   /// Sesje, które jeszcze żyją (widok ich nie puścił); martwe referencje wypadają przy okazji.
-  private func liveTerminalSessions() -> [TerminalSession] {
+  func liveTerminalSessions() -> [TerminalSession] {
     terminalArea.sessions.removeAll { $0.session == nil }
     return terminalArea.sessions.compactMap(\.session)
   }
@@ -137,6 +148,8 @@ extension RarogStore {
   /// wyłącznie zalogowana, na wierzchu i przy obserwowanym ekranie projektu.
   func syncTerminals() {
     let loggedIn = state.auth == .loggedIn
+    // The return always opens a new global connection, so the list the app holds is not confirmed until its frame.
+    if areaPhase == .background { terminalArea.openProjectsUnconfirmed = true }
     for session in liveTerminalSessions() {
       if areaPhase == .background {
         session.suspend()
@@ -166,6 +179,8 @@ extension RarogStore {
   func stopTerminals() {
     for session in liveTerminalSessions() { session.stop() }
     terminalArea.sessions.removeAll()
+    terminalArea.stoppedByClosing.removeAll()
+    terminalArea.resumeAfterList.removeAll()
     terminalArea.loop?.cancel()
     terminalArea.loop = nil
     terminalArea.read?.cancel()
@@ -180,10 +195,13 @@ extension RarogStore {
 
   /// `GET /api/term` → stan listy. Wołający w trakcie odczytu czeka na ten w drodze. Bez ficzeru po stronie
   /// serwera (`termEnabled: false` w sondzie wersji) nie pyta wcale.
-  func fetchTerminals() async {
-    guard state.auth == .loggedIn, state.capabilities?.terminal == true, let transport = terminalTransport else {
-      return
-    }
+  /// Returns whether the state now holds a list the server just gave: `true` after an accepted read and on a server
+  /// without terminals (there are none to read); `false` after a failure, a read that lost its worth (a newer read
+  /// or a logout cut it), or with nobody logged in.
+  @discardableResult
+  func fetchTerminals() async -> Bool {
+    guard state.capabilities?.terminal == true else { return true }
+    guard state.auth == .loggedIn, let transport = terminalTransport else { return false }
     if terminalArea.read == nil {
       let login = currentLogin
       let epoch = terminalArea.listEpoch
@@ -194,23 +212,30 @@ extension RarogStore {
         } catch {
           result = .failure(error)
         }
-        self?.finishTerminals(result, login: login, epoch: epoch)
+        return self?.finishTerminals(result, login: login, epoch: epoch) ?? false
       }
     }
-    await terminalArea.read?.value
+    return await terminalArea.read?.value ?? false
   }
 
-  private func finishTerminals(_ result: Result<TerminalList, TransportError>, login: Int, epoch: Int) {
+  private func finishTerminals(_ result: Result<TerminalList, TransportError>, login: Int, epoch: Int) -> Bool {
     // Odpowiedź sprzed wylogowania nie wraca na ekran i nie wylogowuje nowego logowania, a lista
     // sprzed zamknięcia terminala nie przywraca zamkniętego wpisu (odczyt po zamknięciu jest już osobny).
-    guard isCurrentLogin(login), epoch == terminalArea.listEpoch else { return }
+    guard isCurrentLogin(login), epoch == terminalArea.listEpoch else { return false }
     terminalArea.read = nil
-    guard state.auth == .loggedIn else { return }
+    guard state.auth == .loggedIn else { return false }
     switch result {
-    case let .success(list): areaDispatch(.terminals(.loaded(list.terminals, at: areaNow)))
-    case .failure(.cancelled): return
-    case .failure(.unauthorized): handleUnauthorized(since: login)
-    case .failure: areaDispatch(.terminals(.refreshFailed))
+    case let .success(list):
+      areaDispatch(.terminals(.loaded(list.terminals, at: areaNow)))
+      resumeSurvivorsOfPartialClose()
+      return true
+    case .failure(.cancelled): return false
+    case .failure(.unauthorized):
+      handleUnauthorized(since: login)
+      return false
+    case .failure:
+      areaDispatch(.terminals(.refreshFailed))
+      return false
     }
   }
 
@@ -253,6 +278,31 @@ extension RarogStore {
     terminalArea.read = nil
     areaDispatch(.terminals(.closed(id: id)))
     refreshTerminalsNow()
+  }
+
+  /// List reads sent before a change on the server (a project close) lose their worth, and a fresh list goes at once:
+  /// a stale entry would let a view re-create a closed shell by `POST`.
+  func invalidateTerminalList() {
+    terminalArea.listEpoch += 1
+    terminalArea.read?.cancel()
+    terminalArea.read = nil
+    refreshTerminalsNow()
+  }
+
+  /// Stops the live terminal sessions standing in one of `projects` (``ProjectDirectories``): their own directory, or
+  /// for a session without one the directory its id has on the terminal list. A stopped session does not retry.
+  /// Returns the sessions it stopped.
+  @discardableResult
+  func stopTerminalSessions(in projects: [ProjectDirectories]) -> [TerminalSession] {
+    var stopped: [TerminalSession] = []
+    for session in liveTerminalSessions() where session.phase != .idle && !session.phase.isHalted {
+      let cwd = session.cwd ?? session.terminalId.flatMap { state.projectCwd(ofTerminal: $0) }
+      if let cwd, projects.contains(where: { $0.contains(cwd) }) {
+        session.stopForProject()
+        stopped.append(session)
+      }
+    }
+    return stopped
   }
 
   // MARK: Name

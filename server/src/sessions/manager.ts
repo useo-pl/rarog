@@ -157,9 +157,9 @@ import {
 import type {
   CommandCatalog, SendSlotOptions, SendableOptions, SendableText,
 } from '../herdr/commands/index.ts';
-import type { ResumeSettings } from '../herdr/jsonl-pending.ts';
+import type { ResumeSettings, TranscriptWorktree } from '../herdr/jsonl-pending.ts';
 import type {
-  HerdrAgent, HerdrLaunchHandle, HerdrSupervisor,
+  HerdrAgent, HerdrLaunchHandle, HerdrProjectScope, HerdrSupervisor,
 } from '../herdr/types.ts';
 // Seedy demo ładują się dynamicznie (patrz `loadDemoModules`) — w procesie produkcyjnym nie
 // mają prawa istnieć w pamięci. Typy importujemy statycznie: `import type` znika w kompilacji.
@@ -282,6 +282,8 @@ export interface HerdrManagerDeps {
      * idzie bez flag, na tym, co przywróci samo CLI.
      */
     settingsOf?(file: string): Promise<ResumeSettings>;
+    /** The worktree of the conversation (`worktreeFrom`); missing = a restart never keeps a worktree. */
+    worktreeOf?(file: string): Promise<TranscriptWorktree | null>;
   };
   /**
    * Wszystko, co musi być prawdą o tekście, ZANIM pójdzie do cudzego panelu (5.4): `assertSendable`
@@ -784,6 +786,7 @@ class RarogManager implements Manager {
       herdrGone: (key) => { this.#herdrGone(key); },
       recreate: (session, opts, slotTaken) => this.#recreate(session, opts, slotTaken),
       assertPermissionMode: (cwd, mode) => { this.#assertPermissionMode(cwd, mode); },
+      assertAllowedCwd: (cwd) => { this.#assertAllowedCwd(cwd); },
     });
     this.#consentCards = new ConsentCards(config, {
       sessions: this.#sessions,
@@ -1235,6 +1238,7 @@ class RarogManager implements Manager {
       ...(opts.resumeFrom !== undefined ? { resumeFrom: opts.resumeFrom } : {}),
       ...(opts.fork === true ? { fork: true } : {}),
       ...(coordinator !== null ? { pluginDir: coordinator.pluginDir } : {}),
+      ...(opts.worktree !== undefined ? { worktree: opts.worktree } : {}),
     };
     // Chwila żądania ultracode PRZED startem procesu: znacznik z pliku młodszy od niej mówi o tym panelu.
     const ultracodeRequestedAt = this.#now();
@@ -1292,6 +1296,8 @@ class RarogManager implements Manager {
       launchedByRarog: true,
       pluginDir: coordinator?.pluginDir ?? null,
     });
+    // A failed start leaves the card `resumable`: its Resume keeps `--worktree` (cleared in `#finishLaunch` once ready).
+    if (opts.worktree !== undefined) session.worktree = opts.worktree;
     // Etykieta karty → etykieta taba w herdr. Launcher założył tab z nazwą katalogu;
     // nadzorca przemianuje go, gdy panel dostanie etykietę pochodzenia.
     this.#setLabel(session, label);
@@ -1361,6 +1367,8 @@ class RarogManager implements Manager {
     let interactiveReady: boolean;
     try {
       ({ interactiveReady } = await handle.ready);
+      // The process is up in its worktree: the next restart reads the name fresh from the transcript.
+      session.worktree = undefined;
     } catch (error: unknown) {
       session.launchPending = false;
       // Sesja mogła w międzyczasie zostać ukryta albo zamknięta.
@@ -2130,7 +2138,7 @@ class RarogManager implements Manager {
    * znaczenia czyja sesja"). Odmowa zostaje tylko
    * dla sesji bez panelu (409, np. demo) — nie ma czego adresować.
    */
-  async close(id: string, opts: { closePanel?: boolean } = {}): Promise<void> {
+  async close(id: string, opts: { closePanel?: boolean; project?: HerdrProjectScope } = {}): Promise<void> {
     const session = this.#require(id);
     this.#sessionRestart.assertNotRestarting(id);
     if (opts.closePanel === true) {
@@ -2195,7 +2203,10 @@ class RarogManager implements Manager {
       this.#detachDriver(session);
       await this.#consentCards.retireConsentCards(session, retiring);
       try {
-        await supervisor.closeTab(key);
+        // Close Project checks the pane and keeps a shared tab (`herdr/project-close.ts`); the card's × closes the tab.
+        if (opts.project !== undefined && supervisor.closeForProject !== undefined) {
+          await supervisor.closeForProject(key, opts.project);
+        } else await supervisor.closeTab(key);
       } catch (err) {
         /*
          * Panel już nie istnieje w herdr (zamknięty ręcznie w terminalu, `claude` wyszedł) —
@@ -2226,6 +2237,17 @@ class RarogManager implements Manager {
      * snapshotu (reconnect SSE). Ramka snapshotu jest tania i mówi całą prawdę naraz.
      */
     this.#emitSessionsSnapshot();
+  }
+
+  /** Whether a restart of the session runs now (Close Project refuses before any mutation). */
+  isRestarting(id: string): boolean {
+    return this.#sessionRestart.restarts.has(id);
+  }
+
+  /** The herdr key of the live pane this card owns, for Close Project's close of a state-only pane; else `undefined`. */
+  herdrKeyOf(id: string): string | undefined {
+    const session = this.#sessions.get(id);
+    return session !== undefined && ownsPaneKey(this.#herdrByKey, session) ? session.herdrKey : undefined;
   }
 
   /** Pełna lista sesji do strumienia globalnego — jedyny sposób „odjęcia" karty na żywo. */
@@ -2319,6 +2341,8 @@ class RarogManager implements Manager {
       sessionId: session.id,
       ...(session.effort !== undefined ? { effort: session.effort } : {}),
       ...resumeUltracodeOf(session),
+      // A worktree a failed restart kept (`Session.worktree`): never a plain `--resume` from the card's directory.
+      ...(session.worktree !== undefined ? { worktree: session.worktree } : {}),
       ...(session.permissionMode === 'bypassPermissions'
         ? { permissionMode: session.permissionMode }
         : session.permissionMode !== undefined ? { permissionModeFallback: session.permissionMode } : {}),

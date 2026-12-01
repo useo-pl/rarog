@@ -52,6 +52,9 @@ Top-level files:
 - `server/src/git-diff.ts` — per-file session diff: the changed file list and the patch of one file.
 - `server/src/git-branch-diff.ts` — branch diff of a coordinator's thread: the files, commits and one file's patch
   past the merge base with the main checkout's branch.
+- `server/src/projects/` — the open projects: the project of a session directory (`key.ts`), the store in the data
+  directory (`store.ts`), the observer that opens a project for every session summary (`observer.ts`) and Close
+  Project, which closes every card and terminal of a project (`close.ts`).
 - `server/src/coordination/` — project coordinator and its threads: the coordinator registry (`registry.ts`), thread
   files in `<main checkout>/.rarog/threads/` and their git facts, the `.rarog/` watcher, Merge in the coordinator's
   transcript, the pure thread state rule (`state.ts`), the summary overlay that puts them into summaries
@@ -144,6 +147,7 @@ Files:
 - `server/src/herdr/engines.ts` — engine registry: herdr agent kinds Rarog admits, the state-only rule, card titles.
 - `server/src/herdr/supervisor.ts` — which `claude` agents live in herdr, in what state and mode.
 - `server/src/herdr/session-index.ts` — the supervisor's index of entries by engine session ID; skips entries without.
+- `server/src/herdr/project-close.ts` — Close Project's close of one agent pane of any engine: fresh read, tab or pane.
 - `server/src/herdr/answer-recheck.ts` — status recheck of a pane after a dialog answer, for a lost `idle` push.
 - `server/src/herdr/launcher.ts` — turning a directory into a live agent: the whole pane creation procedure.
 - `server/src/herdr/start-dialog-wait.ts` — a start dialog herdr reads as ready ends the launch wait as `blocked`;

@@ -130,8 +130,9 @@ public final class TerminalScreenViewController: UIViewController {
   public var paintsEdges = false {
     didSet { if paintsEdges != oldValue { updateEdgeFill() } }
   }
-  /// Jak daleko poza widok ekranu sięga pas (boki i dół): okno podaje tu swój odstęp między ekranem a krawędzią
-  /// arkusza, więc jeden właściciel maluje cały pas, a ramka ekranu, siatki i paska klawiszy zostaje ta sama.
+  /// How far past the screen view the band reaches (every side): the window gives its gap between the screen and the
+  /// sheet's edge (at the top: the bar's bottom edge), so one owner paints the whole band while the frames of the
+  /// screen, the grid and the key bar stay the same.
   public var windowInsets = UIEdgeInsets.zero {
     didSet { if windowInsets != oldValue, isViewLoaded { view.setNeedsLayout() } }
   }
@@ -322,10 +323,10 @@ public final class TerminalScreenViewController: UIViewController {
   public override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     guard paintsEdges else { return }
-    // Pas sięga poza widok ekranu o pas okna (boki i dół); u góry kończy się na ekranie.
+    // The band reaches past the screen view by the window's gap on every side, the top gap under the bar included.
     let reach = windowInsets
     edgeFill.frame = view.bounds.inset(
-      by: UIEdgeInsets(top: 0, left: -reach.left, bottom: -reach.bottom, right: -reach.right))
+      by: UIEdgeInsets(top: -reach.top, left: -reach.left, bottom: -reach.bottom, right: -reach.right))
     renderEdges()
   }
 

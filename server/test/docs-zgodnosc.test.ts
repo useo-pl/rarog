@@ -44,6 +44,7 @@ import { CLOSED_THREADS_ARCHIVE_FILENAME } from '../src/coordination/closed-thre
 import { SERVER_ENV } from '../src/config-env.ts';
 import { USAGE } from '../src/cli/main.ts';
 import { inExportView } from './private-guard.ts';
+import { OPEN_PROJECTS_FILENAME } from '../src/projects/store.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel: string): string => readFileSync(path.join(repoRoot, rel), 'utf8');
@@ -236,6 +237,7 @@ describe('docs ↔ kod: architektura opisuje faktyczne środowisko i faktyczny d
       COORDINATOR_REGISTRY_FILENAME,
       // Closed coordinator threads: artifact titles and addresses and PR links kept past the conversation files.
       CLOSED_THREADS_ARCHIVE_FILENAME,
+      OPEN_PROJECTS_FILENAME,
     ]) {
       expect(punkt, `brak \`${file}\` na liście trwałego stanu`).toContain(file);
     }

@@ -141,9 +141,11 @@ Four frames are VOLATILE (`seq: null`, outside the ring buffer, no replay after 
 `sessions-snapshot.notesCwds`, `transcript-snapshot.activity`), because iOS drops the SSE stream at every sleep. The
 three Inbox frames are volatile too and go only to a stream that asks for them ("Inbox"). `folder-access` is volatile
 too and carries its own start state: with the folder gate on (`docs/macos-folders.md`), every global stream gets the
-full list of closed folders right after `sessions-snapshot` (before `inbox-heads`), also an empty one, and again on
-every change of the list; a server without the gate never sends it. A `MacFolderBlock` is `{name, path, state,
-since}`, `state` `waiting`, `denied` or `unchecked`, sorted by `name`; a block with an unknown `state` drops out of the
+full list of closed folders after `sessions-snapshot` and `open-projects` (before `inbox-heads`), also an empty one,
+and again on every change of the list; a server without the gate never sends it. `open-projects` is volatile and
+carries its own start state too: every global stream gets the full list of open projects right after
+`sessions-snapshot`, also an empty one, and again on every change ("Open projects"). A `MacFolderBlock` is `{name,
+path, state, since}`, `state` `waiting`, `denied` or `unchecked`, sorted by `name`; a block with an unknown `state` drops out of the
 list in the client (`folder-access.block` in `DEGRADATIONS`). The stream carries no push channel state: the app reads
 it per token from `POST /api/push/apns/status`.
 
@@ -384,7 +386,7 @@ driver's card has a random `id` and no server code fills `operation`), checked w
   whole rejection matrix of `shared/test/decode.test.ts`, so a client in another language does not guess the boundary.
 
 `shared/test/sse-fixtures.test.ts` imports nothing from `server/` and enforces: manifest and directory match; each of
-the 21 types has `<type>.max.json`; each `DEGRADATIONS` item has a `degraded` frame; and every schema path (from
+the 22 types has `<type>.max.json`; each `DEGRADATIONS` item has a `degraded` frame; and every schema path (from
 `z.toJSONSchema(serverEventSchema)`, with one path per discriminated variant) occurs in some `ok` frame, so a new field
 without golden frames fails `pnpm run check`. `message.unicode` carries Polish letters, emoji outside the BMP and an
 escaped U+2028. The app reads the same files in `GoldenFramesTests` (`RarogContract`, the `swift-contract` step): an
@@ -626,6 +628,7 @@ gates stand in "Gates on every route".
   unknown session; the device is checked again after the read. Capability `closed-threads`. Rules:
   `coordinator.md`, "Closed threads".
 - `GET /api/projects` → `{projects: [{path, name}]}` (the directory allow-list).
+- `POST /api/projects/close {key}` → 200 `{closed, left}`: closes an open project ("Open projects").
 - Git: Rarog only reads git ("Git in a session"). A human pulls and pushes in the terminal.
 
 ### Health, version and client log
@@ -671,6 +674,54 @@ One document per project; killswitch `RAROG_NOTES` (off → 404).
 - App side: `NotesDoc`, `NotesSaved`, `NotesConflictBody`, `NotesPutBody` and `NotesRules` (`maxUnits` = 49 152
   UTF-16 units; `isEmpty` with an explicit list of JS `trim` characters) in `RarogContract`; a 409 with `current` is a
   result, not an error.
+
+### Open projects
+
+The server keeps the projects open until the user closes them, also after their last session (capability
+`open-projects`). The store is `server/src/projects/store.ts` (`open-projects.json`, `docs/architecture.md`,
+"Persistent state on disk"); demo mode keeps the list in memory, so a project stays listed after its last demo session
+closes until it is closed or the demo restarts.
+
+- A project's identity is the real path of its main checkout; its key, the string the app sees, is the
+  `projectRoot ?? cwd` spelling of the first session that opened it, without a trailing `/` (the same string as
+  `SessionSummary` grouping in the app). Another spelling of an open identity adds nothing, and a second identity
+  under a key already open (a symlink whose target changed) is not kept; a file that repeats a key is unreadable.
+- The project of a directory comes from `projectIdOf` (`server/src/projects/key.ts`) over the three-state read
+  `ProjectRoots.resolve` (`server/src/project-root.ts`): a linked worktree belongs to its main checkout inside the work
+  area, any other directory is its own project, and a refused read (an excluded or closed folder, a main checkout
+  outside the work area) opens nothing.
+- The observer (`server/src/projects/observer.ts`) opens the project of every session at start and of every summary
+  on the global stream; a session with `outOfScope` opens nothing. A state-only engine (Codex, agy) is always
+  `outOfScope`, so its session opens its project when its directory lies in the herdr roots (`inWorkAreaOnDisk` in
+  `server/src/config/work-area.ts`). A project stays open when its last session goes.
+- Frame `open-projects {projects: [{key, closing?}]}` (`shared/src/protocol/projects.ts`), sorted by `key`, `seq:
+  null`; `closing: true` while a close of the project runs. `notesCwds` covers the open projects, and a project new
+  to the streams gets its `notes` bit.
+- `POST /api/projects/close {key}` (`projectCloseBodySchema`) → 200 `{closed: {sessions, terminals}, left: [{id,
+  reason: 'failed'}]}` (`projectCloseResponseSchema`), served by `server/src/projects/close.ts`. Refusals, each before
+  the first close and with a `project.*` sentence: 409 `herdr-unavailable` (no herdr integration or no answer from
+  its socket), 400 `herdr-send-off` (`RAROG_HERDR_SEND=0` or a read-only write channel) and `herdr-launch-off`
+  (`RAROG_HERDR_LAUNCH=0`), 409 `project-closing` (a close of this key runs), `project-restarting` (a session of the
+  project is restarting) and `terms-not-ready` (the terminals' start adoption did not end within 5 s). Demo mode has
+  no killswitch refusal: its panes are the supervisor mock's. One answer comes after the closes: 500 `internal`
+  (`rest.internal`, one log line) when nothing is left but `open-projects.json` could not be written without the key;
+  the key then stays open without `closing`.
+- A close takes every session card that would open the project (the observer's rule) in a directory of the project,
+  and every Rarog terminal whose directory belongs to it (a terminal in a worktree belongs to the main checkout):
+  - the key gets `closing` in the frame; the file keeps it;
+  - a Claude card closes through the manager's close with the project scope, a Codex or agy card through the
+    supervisor's checked close (`server/src/herdr/project-close.ts`), a card that runs in a Rarog terminal with that
+    terminal, which waits until herdr no longer shows its pane (3 s); a closed card without a pane is forgotten;
+  - a second sweep takes the sessions and terminals that appeared meanwhile; the close waits up to 5 s for closed
+    cards to leave the session list.
+- `closed` counts the cards no longer listed and the closed terminals without a card in them (a card in a terminal
+  counts once, as a session). `left` names every card and terminal of the project still alive. An empty `left` is
+  counted again once the last summaries of the closed cards have settled (a session that started meanwhile is left),
+  and then takes the key off the store: the file is written first, then the frame goes out; a failed write keeps the
+  key listed and tells no device (the 500 above). Otherwise the key stays open without `closing`. A key off the list
+  closes everything of that key with the real counts, and a retry of a close whose answer was lost gets `{0, 0}`.
+  Hidden cards are not on the session list, so a close does not reach their panes.
+- App side: `OpenProjectsEvent`, `ProjectCloseResponse` and `ProjectCloseBody` in `RarogContract`.
 
 ### Emergency console
 
@@ -2076,7 +2127,8 @@ CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detachin
   the transcript. The same guard applies to the start prompt, and the driver re-checks the command classification
   (`SendOptions.command`).
 - `POST …/interrupt` sends `escape`. `POST …/close {closePanel?}`: without the flag hides the card, with it `tab.close`
-  of any Claude pane; 409 for a Codex pane and a session without a pane. `POST …/resume`: 409 with a live pane, else a
+  of any Claude pane; 409 for a Codex pane (only Close Project closes it, "Open projects") and a session without a
+  pane. `POST …/resume`: 409 with a live pane, else a
   new pane with `--resume` and the same `sessionId` (alias in `herdr-hidden.json`).
 - `POST …/answers/:qId` on a screen card: the `keys` channel sends one digit (multiple choice → 409), the `hook`
   channel the full answer set by file; an option that escalates permissions is 422 on both.
@@ -2099,6 +2151,20 @@ CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detachin
   detail, `resumable`, a new card under the same id, and a notice with the new release; a failure after `/exit` gives
   `resumable` with the reason or `error`. Driver methods: `restartProbe()` and `requestExit()`; a `resumable` card
   ignores a late `gone`.
+- A session in a Claude Code worktree: `/exit` raises "Exiting worktree session" (measured on CLI 2.1.333). The
+  driver's `readWorktreeExit()` recognizes it (`worktreeKeepDigit`: that title and exactly the options "Keep
+  worktree" and "Remove worktree"); `resumeSource.worktreeOf(file)` reads the worktree from the last
+  `worktree-state` entry of the transcript tail (`worktreeFrom`, `HERDR_HISTORY_BYTES`; `worktreeSession: null`
+  means none); `keptWorktreeName` requires `<cwd>/.claude/worktrees/<name>` to be a directory inside the card's
+  directory by realpath and equal to the entry's `worktreePath`. With the dry gates of the resume passing,
+  `keepWorktreeOnExit(valid)` sends the digit of "Keep worktree" once, only while `valid()` (the restart still
+  stands) holds right before the send, and the wait for the process to end goes on without Esc. A key call over the
+  limit (`dialogReadMs`) that has not passed `valid` can no longer send and counts as no key; one that has passed it
+  counts as sent. The start is `--worktree <name> --resume <uuid>` from the card's directory
+  (`HerdrLaunchRequest.worktree`). Otherwise the restart cancels with one Esc and `restart.exit-asked`. A failed start
+  (a refused launch or a `ready` that rejects) leaves the name on the card (`Session.worktree`, not in
+  `SessionSummary`, cleared once a new process is ready), so its Resume carries `--worktree`, and the launch gate
+  refuses it with `RESUME_FOREIGN_CWD_MESSAGE` (400) once that directory is gone.
 - Resending a prompt a hook blocked: `SessionSummary.promptBlocked?: {seq, id}` names the notice and this block (`id`
   is a fresh `randomUUID()`), kept in RAM until the next send, a `user` entry, the restart's `/exit` or a detach. The
   body is `{resend: {seq: <integer>, id: <string>}}`, both fields required (no `id` → 400), carries no text, and the

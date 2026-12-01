@@ -69,6 +69,12 @@ public enum TabTokens {
   /// The siblings chip's dots: their side and the gap between them; the dots stand 6 pt before the count.
   public static let chipDot: CGFloat = 6
   public static let chipDotSpacing: CGFloat = 3
+  /// The popover of the folded terminals (`TerminalsChip`): its inset around the rows, a row's side inset, the gap
+  /// between a row's glyph and label, and its smallest width, like the terminals menu of a project card.
+  public static let menuPadding: CGFloat = 8
+  public static let menuRowPadding: CGFloat = 12
+  public static let menuRowSpacing: CGFloat = 10
+  public static let menuMinWidth: CGFloat = 264
 
   /// A chip's fill, label ink and rim, on the session column.
   public struct ChipLook: Sendable, Equatable {

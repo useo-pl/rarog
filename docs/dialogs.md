@@ -1943,7 +1943,8 @@ request from its file ("Dialog signals") and the desk fallback below.
     the pane from the phone removes the non-final cards from the devices the same way before the tab close: after the
     socket check (409) and the write gate (400), after `release` and `turnEnded`, and it waits for the `retired` field
     on disk before calling `closeTab` (a failed write goes to the log and the close goes on), so a server restart during
-    the tab close does not bring them back. A failed `closeTab` restores nothing and its error goes to the client: the
+    the tab close does not bring them back. Close Project closes a Claude card the same way, with `closeForProject`
+    (the pane alone in a shared tab) in place of `closeTab`. A failed `closeTab` restores nothing and its error goes to the client: the
     `pending` and `sent` cards are already released, and claimed cards without buttons do not come back on the pane that
     survived; the devices then miss any further change of these cards. A refusal before that (409, 400) leaves the cards
     and their records as they were. The removed cards are the ones the session card carries when the session ends,

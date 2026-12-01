@@ -1,6 +1,6 @@
 // The macOS folders the server keeps closed: the `folder-access` frame of the global stream, a mirror of
-// `shared/src/protocol/folders.ts`. A server with the folder gate on sends the full list right after
-// `sessions-snapshot`, also empty, and again on every change; a server without the gate never sends it.
+// `shared/src/protocol/folders.ts`. A server with the folder gate on sends the full list after `sessions-snapshot`
+// and `open-projects`, also empty, and again on every change; a server without the gate never sends it.
 // Golden frames: `folder-access.*.json` in `shared/fixtures/sse/`.
 // Owner: macOS folders (native app).
 

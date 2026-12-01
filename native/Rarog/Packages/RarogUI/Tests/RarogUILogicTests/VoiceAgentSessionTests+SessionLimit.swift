@@ -5,8 +5,8 @@ import RarogCore
 import Testing
 
 // The length limit of a voice conversation: one timer of `VoiceAgentSession` on the conversation's clock ends it
-// `VoiceAgentSession.sessionLimit` seconds after the tap, whatever happens in between, with one end line in
-// `client.log`. The end at each host: `VoiceAgentSessionsConversationTests`, `VoiceAgentInboxTests`,
+// `VoiceAgentSession.sessionLimit` seconds after the start, whatever happens in between, with one end line in
+// `client.log`; the rest of the hour: `VoiceAgentSessionTests+Hour.swift`. The end at each host: `VoiceAgentSessionsConversationTests`, `VoiceAgentInboxTests`,
 // `VoiceAgentRowTests`. Fakes: `FakeVoiceAgentBackend`, `VoiceAgentFakeDevice`. Owner: voice agent.
 
 @MainActor
@@ -38,7 +38,7 @@ private func endLines(_ backend: FakeVoiceAgentBackend) -> [String] {
 
 extension VoiceAgentSessionTests {
   // Catches a conversation that runs on with an open microphone and a paid connection for as long as nobody ends it.
-  @Test("the limit after the tap ends a conversation that changes nothing: session-limit, one end line, its sentence")
+  @Test("the limit after the start ends a conversation that changes nothing: session-limit, one end line")
   func sessionLimitEnds() async {
     let backend = FakeVoiceAgentBackend()
     let device = VoiceAgentFakeDevice()
@@ -46,19 +46,18 @@ extension VoiceAgentSessionTests {
     session.start()
     await device.ready(session)
     device.scheduler.advance(VoiceAgentSession.sessionLimit - 1)
-    #expect(session.phase == .listening)
+    // The app's sentence that the end is near may be speaking; the conversation runs.
+    #expect(session.isActive)
     device.scheduler.advance(1)
     #expect(session.phase == .ended(.sessionLimit) && session.indicator == .ended(.sessionLimit))
     #expect(device.socket.closed && device.audio.stops > 0)
     let ends = endLines(backend)
     #expect(ends.count == 1)
-    #expect(ends.first?.hasPrefix("voice-agent: ended session-limit after 1200.0 s") == true, "\(ends)")
-    // The sentence names the limit the timer counts.
-    #expect(UICopy.voiceAgentEnd(.sessionLimit).contains("\(Int(VoiceAgentSession.sessionLimit / 60))"))
+    #expect(ends.first?.hasPrefix("voice-agent: ended session-limit after 3570.0 s") == true, "\(ends)")
   }
 
   // Catches the timer of an ended conversation that ends the next one, started on the same session at once.
-  @Test("ended by hand at 1199 s and started again at once: the old timer leaves the new one, which gets its own")
+  @Test("ended by hand a second before the limit and started again at once: the new one gets its own deadline")
   func sessionLimitRestart() async {
     let backend = FakeVoiceAgentBackend()
     let device = VoiceAgentFakeDevice()
@@ -72,7 +71,7 @@ extension VoiceAgentSessionTests {
     device.scheduler.advance(1)
     #expect(session.phase == .listening, "the first conversation's limit passed")
     device.scheduler.advance(VoiceAgentSession.sessionLimit - 2)
-    #expect(session.phase == .listening)
+    #expect(session.isActive)
     device.scheduler.advance(1)
     #expect(session.phase == .ended(.sessionLimit))
     #expect(endLines(backend).map { $0.split(separator: " ").prefix(3).joined(separator: " ") }
@@ -96,7 +95,7 @@ extension VoiceAgentSessionTests {
 
   // Catches a limit that counts from the last activity instead of the tap: a muted microphone or a long answer would
   // keep the conversation going.
-  @Test("a mute and an answer that plays do not move the end: it comes 1200 s after the tap, mid-answer")
+  @Test("a mute and an answer that plays do not move the end: it comes at the limit after the start, mid-answer")
   func sessionLimitThroughMuteAndAnswer() async throws {
     let backend = FakeVoiceAgentBackend()
     let device = VoiceAgentFakeDevice()

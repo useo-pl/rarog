@@ -14,8 +14,9 @@ import UIKit
 // Okno stoi na wspólnej ramie okien apki (`windowFrame`): szerokość, obrys, bez własnego tła, szkła i promienia.
 // Pas między siatką a krawędzią okna ma kolor skrajnych komórek terminala: maluje go ekran, a okno podaje mu
 // swój odstęp (`windowInsets`), więc nvim i lazygit nie mają widocznej ramy. Pasek ma „×”, tytuł „RODZAJ projekt”
-// i „⋯”, a siatka zaczyna się POD nim: pierwszy wiersz, w którym `clear` stawia prompt,
-// jest zawsze widoczny. Dół siatki dotyka łuku rogu (`WindowLayout.terminalBottomInset`). Na iPhonie
+// i „⋯”. The grid starts 16 pt BELOW the bar (`WindowLayout.terminalTopInset`), and that gap takes the top row's
+// colours like the sides: the first row, where `clear` puts the prompt, is always visible. Dół siatki dotyka łuku
+// rogu (`WindowLayout.terminalBottomInset`). Na iPhonie
 // arkusz ma systemowy uchwyt na środku u góry (o nim rozstrzyga urządzenie, nie klasa szerokości — jak dymki).
 // Pasek to pasek nawigacji SYSTEMU w kontenerze UIKit (`UINavigationController`), nie `NavigationStack`: fokus
 // terminala i Esc da się wtedy sprawdzić testami UIKit. Esc w oknie powłoki zamyka okno; w lazygicie idzie do
@@ -231,6 +232,7 @@ final class TerminalPopupController: UIViewController {
     view.addSubview(cornerProbe)
     view.addSubview(screenView)
     let inset = WindowLayout.contentInset
+    let top = WindowLayout.terminalTopInset
     let bottom = screenView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
     screenBottom = bottom
     NSLayoutConstraint.activate([
@@ -238,8 +240,8 @@ final class TerminalPopupController: UIViewController {
       cornerProbe.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       cornerProbe.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       cornerProbe.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      // Terminal pod paskiem; siatka 16 pt od boków arkusza (8 pt tu i 8 pt w ekranie).
-      screenView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      // The terminal 16 pt below the bar; the grid 16 pt from the sheet's sides (8 pt here and 8 pt in the screen).
+      screenView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: top),
       screenView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
       screenView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
       bottom,
@@ -255,8 +257,8 @@ final class TerminalPopupController: UIViewController {
 
   /// Dolny odstęp terminala od krawędzi arkusza: narożnik treści dotyka łuku rogu, ale go nie przekracza
   /// (``WindowLayout/terminalBottomInset(radius:)``; iPad 5 pt). Promień podaje system; dolny obszar
-  /// bezpieczny (wskaźnik domu na telefonie) liczy się na poczet odstępu, bo ekran terminala sam go omija. Ten sam
-  /// odstęp (i 8 pt z boków) dostaje ekran jako zasięg pasa w kolorze krawędzi.
+  /// bezpieczny (wskaźnik domu na telefonie) liczy się na poczet odstępu, bo ekran terminala sam go omija.
+  /// The screen gets the same gap (8 pt at the sides, 16 pt under the bar) as the reach of the edge-coloured band.
   private func placeAboveCorners() {
     let needed = WindowLayout.terminalBottomInset(radius: cornerProbe.effectiveRadius(corner: .bottomLeft))
     let constant = -max(0, needed - view.safeAreaInsets.bottom)
@@ -264,7 +266,7 @@ final class TerminalPopupController: UIViewController {
     // Spóźniony układ starego okna nie przestawia ekranu, który stoi już w nowym (parking).
     guard holdsScreen else { return }
     let inset = WindowLayout.contentInset
-    screen.windowInsets = UIEdgeInsets(top: 0, left: inset, bottom: -constant, right: inset)
+    screen.windowInsets = UIEdgeInsets(top: WindowLayout.terminalTopInset, left: inset, bottom: -constant, right: inset)
   }
 
   override func viewIsAppearing(_ animated: Bool) {

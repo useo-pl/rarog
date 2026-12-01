@@ -249,6 +249,12 @@ export interface HerdrLaunchRequest {
    * so no field of a client request reaches it. A fork drops it (`argv.ts`).
    */
   pluginDir?: string;
+  /**
+   * `--worktree <name>` of a resume (`argv.ts`): the Claude Code worktree `<cwd>/.claude/worktrees/<name>` the
+   * conversation comes back into, while the process starts in `cwd`. Only the server sets it, from a session restart
+   * that kept that worktree (`sessions/restart-worktree.ts`); the manager builds this request field by field.
+   */
+  worktree?: string;
 }
 
 export interface HerdrLaunchResult {
@@ -337,6 +343,14 @@ export interface HerdrLaunchRegistration {
   label: string;
 }
 
+/** What a project close saw on the card of one pane, and the project test of a directory. */
+export interface HerdrProjectScope {
+  /** The engine the card showed; a fresh read that finds another engine in the pane (a successor) refuses. */
+  readonly engine: HerdrEngine;
+  /** Whether a pane directory belongs to the project being closed. */
+  belongs(cwd: string): Promise<boolean>;
+}
+
 /** Implementują: supervisor (realny) i mock herdr (demo). */
 export interface HerdrLauncher {
   /** Rezerwuje `key` i `sessionId` SYNCHRONICZNIE po `tab.create`, resztę robi w tle. */
@@ -374,6 +388,13 @@ export interface HerdrSupervisor extends HerdrLauncher {
    * dla wpisu Codexa, bez adresu taba albo bez kanału tworzenia.
    */
   closeTab(key: string): Promise<void>;
+  /**
+   * Close Project's close of one agent pane, of any engine; the only path that closes the pane of a state-only engine
+   * (`herdr/project-close.ts`): a fresh `agent.get` must show the engine of `scope` in a directory of the project, then
+   * a tab with this pane alone is closed and a shared tab loses only this pane. Throws `HerdrGoneError` when no agent
+   * stands there and `HerdrNotOwnedError` on a refusal. Optional: supervisor fakes in tests close no project.
+   */
+  closeForProject?(key: string, scope: HerdrProjectScope): Promise<void>;
   /**
    * Stary tab po restarcie sesji: zamyka go WYŁĄCZNIE, gdy świeży `pane.list` pokazuje
    * w nim jeden panel bez agenta. `true` = zamknięty; `false` = zostaje (split, agent, błąd).
@@ -473,7 +494,8 @@ export interface HerdrPaneHistory {
  */
 export interface HerdrClient {
   listAgents(): Promise<HerdrAgentInfo[]>;
-  getAgent(paneId: string): Promise<HerdrAgentInfo>;
+  /** `agent.get` through the gate of `agent.list`; `HerdrGoneError` when no agent Rarog admits stands at the pane. */
+  getAgent(paneId: string, read?: HerdrAgentRead): Promise<HerdrAgentInfo>;
   /**
    * @param source `'detection'` = wycinek dialogu (do wiadomości systemowej przy `blocked`),
    *               `'visible'` = widoczny ekran (do odczytu trybu ze stopki). Poza rozpoznanym
@@ -564,6 +586,16 @@ export interface HerdrClient {
    * `degrade` bez wierszy — tak samo jak błąd odczytu na produkcji.
    */
   readPaneRows?(paneId: string): Promise<number>;
+}
+
+/** How {@link HerdrClient.getAgent} reads one pane. */
+export interface HerdrAgentRead {
+  /**
+   * `true` also admits a Claude agent whose session herdr does not report yet (a start on its trust dialog), with
+   * `agentSessionId: ''`. Close Project reads so (`herdr/project-close.ts`): it proves a pane by engine and directory,
+   * and a live pane taken for gone would keep running after its project closed.
+   */
+  readonly anySession?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -862,12 +894,10 @@ export interface HerdrLaunchClient {
   renameTab(tabId: string, label: string): Promise<void>;
   closeTab(tabId: string): Promise<void>;
   /**
-   * Zamyka JEDEN panel (`pane.close`) — wyłącznie dla terminala na backendzie herdr.
-   *
-   * Metoda weszła na allow-listę gniazda razem z tym backendem (`socket.ts`) i jest jedyną,
-   * która zamyka coś adresowanego PANELEM, a nie tabem. Bramka „czy to nasz panel" (token
-   * `rarog-term` ze świeżego `pane.list`) stoi po stronie wołającego — `term/herdr-backend.ts`
-   * — bo tylko on wie, co jest terminalem Raroga.
+   * Zamyka JEDEN panel (`pane.close`). It closes something addressed by PANE, not by tab, and has two callers, each
+   * with its own gate: the terminal backend (`term/herdr-backend.ts`) closes only a pane that carries the `rarog-term`
+   * token of that terminal in a fresh `pane.list`; Close Project (`herdr/project-close.ts`) closes only an agent pane
+   * whose fresh `agent.get` shows the engine of the card in the project, and only in a tab with other panes.
    */
   closePane(paneId: string): Promise<void>;
   /** Sonda gotowości w trakcie startu — patrz {@link HerdrLaunchProbeInfo}. */

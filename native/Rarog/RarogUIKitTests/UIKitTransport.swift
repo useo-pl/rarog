@@ -201,6 +201,7 @@ struct UIKitTransport: RarogTransporting {
     guard let onRenameTerminal else { return try refused() }
     return try await onRenameTerminal(id, name)
   }
+  func closeProject(key: String) async throws(TransportError) -> ProjectCloseResponse { try refused() }
   func registerApns(
     token: String, environment: ApnsEnvironment, topic: String?, alerts: Bool, test: Bool
   ) async throws(TransportError) {

@@ -151,8 +151,8 @@ struct AppShortcutTests {
   @Test("guard: the sidebar's icon buttons without a shortcut show the name in the app's own tip, never the system one")
   func nameTips() throws {
     let tips = [
-      ("Views/List/TreeRecentButton.swift", ".pointerTip(UICopy.recentSessionsTitle)"),
-      ("Views/List/ProjectTreeHeaderRow.swift", ".pointerTip(UICopy.noteProject)"),
+      ("Views/List/TreeNewSessionButton.swift", ".pointerTip(UICopy.newSessionTitle)"),
+      ("Views/List/TreeMoreMenu.swift", ".pointerTip(UICopy.treeMore"),
       ("Views/List/TreeTerminalButton.swift", ".pointerTip(UICopy.shortcutPopupShell)"),
       ("Views/Settings/SettingsSheet.swift", ".pointerTip(UICopy.settingsTitle)"),
       ("Views/List/ListFilterBar.swift", ".pointerTip(label)"),

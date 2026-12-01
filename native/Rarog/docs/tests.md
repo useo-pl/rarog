@@ -203,37 +203,39 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   a conversation's phase from its status and a waiting prompt, and the session it names by project and name, never
   by a prompt's text (`DictationCenterTests`, `VoiceAgentInboxTests`,
   `VoiceAgentSessionsConversationTests`), and the activity's state, which encodes only its kind, phase, scope, start
-  time and the session's project and name cut to their ceiling (`VoiceActivityAttributesTests`), and its words,
-  subject line, VoiceOver label, colour of each phase and glyph (`VoiceActivityPresentationTests`);
-- `RarogUIKitTests`: a separate XCTest target without the production app host, for real view controllers and
-  layout (`ComposerPrimaryButtonTests`, `InspectorWidthTests`, `TreeListAnchorTests`, `LiveActivityViewTests`, which
-  renders the Live Activity views in both themes and writes PNGs with `TEST_RUNNER_RAROG_LA_SNAPSHOT_DIR=<dir>`;
+  time, a conversation's end and the session's project and name cut to their ceiling
+  (`VoiceActivityAttributesTests`), and its words, subject line, VoiceOver label, colour of each phase, glyph and
+  the timer that counts down to a conversation's end (`VoiceActivityPresentationTests`);
+- `RarogUIKitTests`: a separate XCTest target without the production app host, for real view controllers and layout
+  (`ComposerPrimaryButtonTests`, `InspectorWidthTests`, `TreeListAnchorTests`, `LiveActivityViewTests`, which renders
+  the Live Activity views in both themes and writes PNGs with `TEST_RUNNER_RAROG_LA_SNAPSHOT_DIR=<dir>`;
   `VoiceActivityViewTests`, which keeps the voice Live Activity's Lock Screen tile under 90 pt at the default type
   size (also with names at their ceiling and a waiting prompt), stops it growing past its type limit, checks the
-  phase's colour and writes the tile of each state with
-  `TEST_RUNNER_RAROG_VOICE_LA_SNAPSHOT_DIR=<dir>`;
+  phase's colour and writes the tile of each state with `TEST_RUNNER_RAROG_VOICE_LA_SNAPSHOT_DIR=<dir>`;
   `ListFilterBarTests`, which writes the stacked list under the Needs You segment and, in the light theme, a result
-  the voice agent picked up between a fresh and a read one with
-  `TEST_RUNNER_RAROG_LIST_SNAPSHOT_DIR=<dir>`, a phone picture with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`;
-  `VoiceAgentSessionsBarTests`, which checks the lit circle in the list bar, in the session header and in the
-  Inbox's header by its pixels (the state's tone, a bar in the background colour, on iPhone, in the iPad list column,
-  in the session header with the list column hidden and on the Inbox at the root of the iPhone's stack), that the
-  Inbox's circle ends the owner's conversation, that from the Inbox to a session opened from a card and back one
-  circle and one prompt card stand, that the end sentence stands in one line above the session screen and the Inbox
-  and a tap removes it, that the screen does not move while the conversation only runs, and that a long title keeps
-  the header's icon group with the circle out of the bar's overflow (an iPhone test, skipped elsewhere: run it with
-  `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`), and writes the voice conversation across sessions (the lit circle in both
-  themes, the iPad list column in each state, with a three-line and a 1000-character waiting prompt, the mode's
-  consent page, the session screen's header and the Inbox on iPhone running, with a waiting prompt and after the
-  end, and on iPad with the list column hidden and with both columns; the iPhone pictures with
-  `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`) with `TEST_RUNNER_RAROG_VOICE_SESSIONS_SNAPSHOT_DIR=<dir>`), and
-  for app files it compiles itself (`membershipExceptions`: `TunnelCoordinator`, `TunnelTrace`, `RelayGates`,
+  the voice agent picked up between a fresh and a read one with `TEST_RUNNER_RAROG_LIST_SNAPSHOT_DIR=<dir>`, a phone
+  picture with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`; `VoiceAgentSessionsBarTests`, which checks the lit circle in the
+  list bar, in the session header and in the Inbox's header by its pixels (the state's tone, a bar in the background
+  colour, on iPhone, in the iPad list column, in the session header with the list column hidden and on the Inbox at
+  the root of the iPhone's stack), that the Inbox's circle ends the owner's conversation, that from the Inbox to a
+  session opened from a card and back one circle and one prompt card stand, that the end sentence stands in one line
+  above the session screen and the Inbox and a tap removes it, that the screen does not move while the conversation
+  only runs, and that a long title keeps the header's icon group with the circle out of the bar's overflow (an iPhone
+  test, skipped elsewhere: run it with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`), and writes the voice conversation
+  across sessions (the lit circle in both themes, the iPad list column in each state, with a three-line and a
+  1000-character waiting prompt, the mode's consent page, the session screen's header and the Inbox on iPhone running,
+  with a waiting prompt and after the end, and on iPad with the list column hidden and with both columns; the iPhone
+  pictures with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`) with `TEST_RUNNER_RAROG_VOICE_SESSIONS_SNAPSHOT_DIR=<dir>`),
+  and for app files it compiles itself (`membershipExceptions`: `TunnelCoordinator`, `TunnelTrace`, `RelayGates`,
   `VoiceActivityController` and others) with the fake tunnel from `RarogTransportTesting` (`TunnelCoordinatorTests`,
-  `RelayGatesTests`, `SettingsSheetServerTests`) or a fake of ActivityKit and a real microphone center with
-  recording places of the test's own (`VoiceActivityControllerTests`: the voice Live Activity's start, update and
-  end, an update on a new phase or subject that keeps the timer, another kind that starts it anew, whether the
-  background rule counts the tile as shown (granted, refused, removed), leftovers at launch, a refused request, the
-  End button's handler and its lines);
+  `RelayGatesTests`, `SettingsSheetServerTests`) or a fake of ActivityKit and a real microphone center with recording
+  places of the test's own (`VoiceActivityControllerTests`: the voice Live Activity's start, update and end, an update
+  on a new phase or subject that keeps the timer, another kind that starts it anew, whether the background rule counts
+  the tile as shown (granted, refused, removed), leftovers at launch, a refused request, the End button's handler and
+  its lines, the asleep conversation's tile: ended with Resume until the sleep's end, taken off with the sleep and
+  before a new recording's tile; the fake keeps an ended tile until its dismissal date). A debug build launched with
+  `RAROG_UI_TEST_VOICE_ASLEEP=1` posts the asleep tile on its first active scene, for a screenshot of the real tile on
+  a simulator.
 - `RarogUITests` (XCUITest against the demo): `FlowUITests` (pair, list, transcript, send, decision cards),
   `CardsUITests`, `HeaderUITests` (status line, git, the diff window, the model pill), `ProjectsUITests`,
   `ProjectTreeUITests`, `QuestionUITests`, `MarkdownUITests`, `AttachmentUITests`, `VoiceUITests`,
@@ -249,7 +251,9 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   `PadFramesScreenshotUITests`, `FooterScreenshotUITests`, `AcceptanceScreenshotUITests`, `GlassScreenshotUITests`,
   `EnglishScreenshotUITests` (key screens in English; `RAROG_SCREENSHOT_PSEUDO=double` or
   `nonlocalized` adds a Foundation pseudo-language, `docs/localization.md`, "Tests"), `CoordinatorScreensUITests`
-  (the coordinator scene of project atlas in English), `SmokedGlassScreenshotUITests` (below), and the
+  (the coordinator scene of project atlas in English), `ProjectCloseUITests` (the Close Project alert and the card of
+  an open project without agents, iPad through `scripts/zrzut-ipad.sh`, phone with `RAROG_IOS_SIMULATOR="iPhone 17
+  Pro"`; the demo has no project close route, so the alert is cancelled), `SmokedGlassScreenshotUITests` (below), and the
   screenshot-only tests `WorkflowPanelUITests.testScreens*` and `InspectorUITests.testScreens*`; each is skipped without
   `RAROG_SCREENSHOT_DIR`.
   `ScreenshotUITests` and `ListScreenshotUITests` leave `<name>.request` in that directory and wait for

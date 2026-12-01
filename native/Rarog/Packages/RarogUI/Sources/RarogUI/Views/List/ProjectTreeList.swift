@@ -25,7 +25,7 @@ struct ProjectTreeRows: View {
   let renamer: SessionRenamer
   /// Zamknięcie sesji z akcji wiersza (`RowActions`): przesunięcie albo menu kontekstowe, bez pytania.
   let close: (String) -> Void
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
   @Environment(\.horizontalSizeClass) private var sizeClass
   /// Notatki projektów; bez rejestru (testy widoków) menu nagłówka nie ma pozycji notatki.
   @Environment(ProjectNotes.self) private var notes: ProjectNotes?
@@ -35,19 +35,13 @@ struct ProjectTreeRows: View {
   @State private var noteCwd: String?
   /// Formularz do otwarcia po zejściu dymka (wzór `openPanelAfterDismiss`).
   @State private var noteThen: NoteRequest.Start?
-  /// The window to open once the terminals menu is gone ("Terminal in a window"): a popover and a sheet do not stand
-  /// together on the phone (pattern of `noteThen`).
-  @State private var terminalWindowThen: String?
-  /// The terminals row's width: the menu under it takes the same. An observed object, not a value: the popover's
-  /// content reads it itself, because the list does not rebuild the row's popover when only this state changes, and
-  /// the menu would keep its minimum width.
-  @State private var terminalRowWidth = TerminalRowWidth()
 
-  /// Wcięcie agenta pod nagłówkiem: lewa krawędź kropki = lewa krawędź tuszu nazwy
-  /// projektu. Ramka nazwy zaczyna się na końcu celu strzałki (44 pt od krawędzi komórki), a tusz litery o
-  /// `nameInkInset` dalej.
-  static let agentIndent: CGFloat =
-    ProjectTreeHeaderRow.chevronTarget + nameInkInset - SessionListMetrics.rowSideInset
+  /// An agent's indent under its header, past `SessionListMetrics.rowSideInset`: the status dot stands under the
+  /// header's chevron, `agentDotInset` from the card's leading edge, and the title after the dot ends up just before
+  /// the project's name.
+  static let agentIndent: CGFloat = TreeCardMetrics.leading + agentDotInset - SessionListMetrics.rowSideInset
+  /// From the card's leading edge to an agent's status dot (the mockup's row padding inside the plate, 5 + 11 pt).
+  static let agentDotInset: CGFloat = 16
   /// Odstęp tuszu pierwszej litery nazwy od jej ramki (mono półgruba 15 pt). Zmierzone na zrzucie iPada
   /// przy kropce od ramki nazwy: kropka od 52,0 pt kolumny, pień h/p/u od 53,0 pt, s od 53,5, v i y od 52,5–53.
   static let nameInkInset: CGFloat = 1
@@ -60,8 +54,8 @@ struct ProjectTreeRows: View {
   /// The row's content ends 9 pt inside its plate, which ends 5 pt inside the card.
   static let agentTrailingInset: CGFloat = TreeCardMetrics.plateTrailing + TreeCardMetrics.contentTrailing
 
-  /// Wcięcia komórki: nagłówek od krawędzi komórki (cel strzałki zaczyna się przy niej), nad nim oddech między
-  /// projektami zależny od wiersza wyżej (`ProjectTreeRowLayout.gapAbove`); agent wcięty pod nazwę projektu.
+  /// The cell insets: a header from the cell's edge (the chevron's target starts at it) under the gap between cards
+  /// (`ProjectTreeRowLayout.gapAbove`); an agent with its dot under the header's chevron.
   static func insets(_ row: ProjectTreeRow, _ layout: ProjectTreeRowLayout) -> EdgeInsets {
     if row.isHeader {
       return EdgeInsets(top: layout.gapAbove, leading: 0, bottom: 0, trailing: SessionListMetrics.rowSideInset)
@@ -73,7 +67,12 @@ struct ProjectTreeRows: View {
         bottom: SessionListMetrics.rowVerticalInset, trailing: agentTrailingInset)
     }
     if case .terminals = row {
-      // The row draws its own plate where an agent's plate stands; the cell keeps the list's 44 pt target.
+      // The row's content starts where an agent's plate does; the cell keeps the list's 44 pt target.
+      return EdgeInsets(
+        top: 0, leading: agentPlateInset, bottom: 0, trailing: TreeCardMetrics.plateTrailing)
+    }
+    if row.isUnfoldedTerminal {
+      // The rows under the terminals row, the same way.
       return EdgeInsets(
         top: 0, leading: agentPlateInset, bottom: 0, trailing: TreeCardMetrics.plateTrailing)
     }
@@ -88,6 +87,12 @@ struct ProjectTreeRows: View {
       bottom: SessionListMetrics.rowVerticalInset, trailing: agentTrailingInset)
   }
 
+  /// The project whose card is active: the one on screen beside the list; in the stacked list, where nothing stands
+  /// beside it, the project of the last visited session, whose row carries the selection plate (`highlighted`).
+  static func activeCwd(onScreen: String?, lastVisited: String?, state: AppState) -> String? {
+    onScreen ?? lastVisited.flatMap { state.projectKey(ofSession: $0) }
+  }
+
   /// Where the row's plate, pointer and focus start in the cell, and the leading swipe actions next to it: a header and
   /// an agent 5 pt inside the card (a coordinator too: its chevron stands at the row's trailing end), a thread after
   /// its branch.
@@ -96,16 +101,26 @@ struct ProjectTreeRows: View {
     case .header: return TreeCardMetrics.plateLeading
     case let .session(model):
       return model.isThread ? CoordinatorRowMetrics.threadPlateInset : agentPlateInset
-    case .emptyFilter, .terminals: return agentPlateInset
+    case .emptyFilter, .terminals, .terminal, .terminalWindow, .newTerminal: return agentPlateInset
     }
+  }
+
+  /// The part of the row's cell over its plate: the line above "Terminal in a window" belongs to its row, above the
+  /// plate; any other row's plate starts at the cell's top (a header's under the gap above it, `topInset`).
+  static func plateTop(_ row: ProjectTreeRow) -> CGFloat {
+    if case .terminalWindow = row { return TreeTerminalsMetrics.separatorBand }
+    return 0
   }
 
   var body: some View {
     let state = store.state
     let selected = navigation.listSelection(state)
     let rows = self.rows.coordinated(state, expanded: navigation.expandedCoordinators)
+    let activeCwd = Self.activeCwd(
+      onScreen: navigation.currentProjectCwd(state),
+      lastVisited: besideDetail ? nil : navigation.lastVisitedSession(state), state: state)
     let layouts = Dictionary(
-      zip(rows.map(\.id), ProjectTreeRowLayout.layout(rows, activeCwd: navigation.currentProjectCwd(state))),
+      zip(rows.map(\.id), ProjectTreeRowLayout.layout(rows, activeCwd: activeCwd)),
       uniquingKeysWith: { first, _ in first })
     let cardIDs = Self.cardIDs(rows)
     ForEach(rows) { row in
@@ -114,8 +129,8 @@ struct ProjectTreeRows: View {
       let plateInset = Self.plateInset(row)
       let card = layout.card.map {
         TreeCardSlice(
-          role: $0, cardID: cardIDs[row.id] ?? "", topInset: layout.gapAbove, active: layout.active,
-          besideDetail: besideDetail)
+          role: $0, cardID: cardIDs[row.id] ?? "", topInset: layout.gapAbove, bottomReach: layout.bottomPadding,
+          active: layout.active, besideDetail: besideDetail)
       }
       // Cechy wiersza listy (wcięcia, tło, akcje przesunięcia) na zewnątrz rozgałęzienia: postawione w gałęzi `switch`
       // lista gubi je dla drugiej gałęzi (wiersz agenta bez wcięcia drzewa).
@@ -137,13 +152,16 @@ struct ProjectTreeRows: View {
         .listRowInsets(insets)
         .modifier(PlainListRow(
           highlighted: highlighted(row, selected: selected),
-          topInset: layout.gapAbove,
+          topInset: layout.gapAbove + Self.plateTop(row),
           leadingInset: plateInset,
           anchor: anchor,
           // Touch feedback only on an agent row of the stacked list: a header toggles in place, and a rename field
           // takes its touches for the text.
           pressFeedback: !besideDetail && row.sessionId != nil && !isEditing(row),
-          card: card, cellInsets: insets))
+          card: card, cellInsets: insets,
+          // "New terminal" while it cannot act takes no pointer plate.
+          pointerPlate: !isDisabledAction(row, state: state),
+          controlSelection: Self.terminalsRow(row) ? (besideDetail ? .box : .phoneList) : nil))
         // Lista z pamięci podręcznej: bez akcji do świeżego stanu. The field of a row being renamed has none either:
         // a touch and hold in it belongs to the text.
         .modifier(RowActions(
@@ -152,6 +170,8 @@ struct ProjectTreeRows: View {
           rename: renameEntry(row, state: state),
           close: close,
           setRead: { id, read in store.setResultRead(id, read: read) }))
+        // The first step of a fold hides the rows the fold takes from under the card (`startFold`).
+        .opacity(navigation.pendingFold?.hidden.contains(row.id) == true ? 0 : 1)
     }
   }
 
@@ -160,17 +180,18 @@ struct ProjectTreeRows: View {
   ) -> some View {
     switch row {
     case let .header(header):
-      // Strzałka i akcja czytnika: jeden projekt, nagłówek stoi (`TreeToggleGesture.project`). Glif notatki przy
-      // każdym projekcie, gdy serwer ma notatki; stuknięcie jak pozycja menu. The Recent
-      // Sessions clock stands at every project, independent of notes; the pop-up terminal glyph before it only while
-      // the server has the terminal on (off, it would be a dead glyph at every project).
+      // Strzałka i akcja czytnika: jeden projekt, nagłówek stoi (`TreeToggleGesture.project`). The three circles stand
+      // at every project: "+" is the context menu's New Session, the terminal circle stands also with the terminal
+      // off (its tap says why), and "⋯" holds Recent Sessions, while the server has notes the Project Note, and while
+      // it keeps open projects Close Project.
       ProjectTreeHeaderRow(
         header: header, note: notes.flatMap { NoteTabModel.make(cwd: header.row.cwd, state: state, notes: $0) },
         openNote: { openNote(header.row.cwd, state: state) },
         openRecent: presenter.map { presenter in { presenter.openRecent(cwd: header.row.cwd) } },
-        openTerminal: navigation.showsProjectPopupGlyph(state)
-          ? { navigation.togglePopup(.popup, in: header.row.cwd, state: store.state) } : nil,
-        terminalOpen: navigation.popup == TerminalPopupRequest(cwd: header.row.cwd, role: .popup),
+        closeProject: closeProject(header, state: state),
+        newSession: { Task { await navigation.createSession(in: header.row.cwd, store: store) } },
+        creating: navigation.creating,
+        openTerminal: { navigation.togglePopup(.popup, in: header.row.cwd, state: store.state) },
         ground: besideDetail ? .box : .phoneList,
         pin: { pin(header.row.cwd, pinned: !header.pinned) }
       ) { toggle([header.row.cwd], collapse: !header.collapsed, gesture: .project) }
@@ -189,7 +210,7 @@ struct ProjectTreeRows: View {
           allProjectsMenu(rows)
         }
         // The arrow edge is the popover's own edge: `.leading` opens the note on the header's trailing side, over the
-        // detail column beside the list, with the arrow at the header and its note glyph. The leading side has only
+        // detail column beside the list, with the arrow at the header and its "⋯" circle. The leading side has only
         // the box's screen inset before the window's edge; asked for it, UIKit kept the side and squeezed the popover
         // past that edge, its footer microphone out of reach. On the phone the popover adapts to a sheet.
         .popover(isPresented: noteShown(header.row.cwd), arrowEdge: .leading) {
@@ -235,81 +256,30 @@ struct ProjectTreeRows: View {
         .accessibilityIdentifier("list.filterEmpty")
     case let .terminals(terminals):
       terminalsRow(terminals)
+    case let .terminal(terminal):
+      terminalRow(terminal)
+    case let .terminalWindow(action):
+      terminalActionRow(action, window: true)
+    case let .newTerminal(action):
+      terminalActionRow(action, window: false)
     }
   }
 
-  /// The terminals row and the menu it opens under itself: a popover the row's width on the app's glass, also on the
-  /// phone.
-  private func terminalsRow(_ model: ProjectTerminalsRowModel) -> some View {
-    let open = navigation.terminalMenu?.cwd == model.cwd
-    return TreeTerminalsRow(model: model, open: open, ground: besideDetail ? .box : .phoneList) {
-      navigation.terminalMenu = open ? nil : TerminalMenuState(cwd: model.cwd)
-    }
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { terminalRowWidth.value = $0 }
-    // The row is no list selection: its button opens the menu.
-    .selectionDisabled()
-    .popover(isPresented: terminalMenuShown(model.cwd), attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
-      TreeTerminalsMenu(
-        model: model, renaming: navigation.terminalMenu?.renaming, hardwareKeyboard: hardwareKeyboard,
-        actions: terminalMenuActions(model.cwd))
-        .frame(width: max(terminalRowWidth.value, ControlMetrics.target * 6))
-        .popoverGlass()
-        .popoverSurface()
-        .presentationCompactAdaptation(.popover)
-        .onDisappear {
-          guard let cwd = terminalWindowThen else { return }
-          terminalWindowThen = nil
-          navigation.togglePopup(.popup, in: cwd, state: store.state)
-        }
+  /// Close Project in the header's "⋯" menu: only on a server that keeps open projects, and not on the list from the
+  /// cache (no action on a stale state). The alert, when the close ends anything, stands on the list
+  /// (`SessionListView`).
+  private func closeProject(_ header: ProjectTreeHeaderModel, state: AppState) -> (() -> Void)? {
+    guard state.capabilities?.openProjects == true, !state.listStale else { return nil }
+    return { [navigation, store] in
+      Task { await navigation.requestProjectClose(header.row.cwd, name: header.row.name, store: store) }
     }
   }
 
-  private func terminalMenuShown(_ cwd: String) -> Binding<Bool> {
-    Binding(get: { navigation.terminalMenu?.cwd == cwd }, set: {
-      guard !$0, navigation.terminalMenu?.cwd == cwd else { return }
-      navigation.terminalMenu = nil
-    })
-  }
-
-  /// What the menu's rows and items do. "Terminal in a window" and "New terminal" are the actions of Cmd+F and
-  /// Shift+Cmd+N for the card's project, with the gates of the header menu's "New terminal" (`newTabMenu`).
-  private func terminalMenuActions(_ cwd: String) -> TreeTerminalsMenuActions {
-    TreeTerminalsMenuActions(
-      open: openTerminal,
-      rename: { navigation.terminalMenu?.beginRename($0.id) },
-      save: saveTerminalName,
-      cancel: { navigation.terminalMenu?.endRename() },
-      window: {
-        terminalWindowThen = cwd
-        navigation.terminalMenu = nil
-      },
-      newTerminal: {
-        navigation.terminalMenu = nil
-        navigation.openTerminal(.next, in: cwd, state: store.state)
-      },
-      newTerminalEnabled: !navigation.creating && store.state.terminalFeature == .on)
-  }
-
-  /// A menu row: the terminal opens as a tap on its tab opens it, also from another project's card.
-  private func openTerminal(_ entry: TerminalListEntry) {
-    navigation.terminalMenu = nil
-    let tab = ProjectTabRef.terminal(entry.id)
-    if tab != navigation.currentTab(store.state) { navigation.open(tab, state: store.state) }
-  }
-
-  /// Return in the terminal's field: the name goes out unless it is the one the terminal has (`TerminalRename.save`);
-  /// the store puts the stored name on every label at once. A refusal leaves the old name and says why on a sentence
-  /// card (`RarogNavigation.post`).
-  private func saveTerminalName(_ entry: TerminalListEntry, _ draft: String) {
-    navigation.terminalMenu?.endRename()
-    guard case let .send(name) = TerminalRename.save(draft, current: entry.name) else { return }
-    Task {
-      switch await store.renameTerminal(id: entry.id, name: name) {
-      case .renamed: break
-      case .gone: navigation.post(UICopy.terminalRenameRefused(nil))
-      case let .failed(message): navigation.post(UICopy.terminalRenameRefused(message))
-      }
-    }
+  /// "New terminal" while the server has the terminal off or something is being created.
+  private func isDisabledAction(_ row: ProjectTreeRow, state: AppState) -> Bool {
+    guard case .newTerminal = row else { return false }
+    // The gates of `terminalActions`.
+    return navigation.creating || state.terminalFeature != .on
   }
 
   /// The row's rename item, when the row offers it (`SessionRename.available`).
@@ -346,6 +316,8 @@ struct ProjectTreeRows: View {
   /// The selection plate of an agent row (`ListRowHighlight`): the session open beside the list, in the stack the last
   /// opened one; a header never.
   private func highlighted(_ row: ProjectTreeRow, selected: String?) -> Bool {
+    // An unfolded terminals row shows the selection over its cell.
+    if unfoldsTerminals(row) { return true }
     guard let id = row.sessionId else { return false }
     let last = besideDetail ? nil : navigation.lastVisitedSession(store.state)
     return ListRowHighlight.isHighlighted(rowId: id, selectedId: selected, lastVisitedId: last, besideDetail: besideDetail)
@@ -370,8 +342,8 @@ struct ProjectTreeRows: View {
     .accessibilityIdentifier("tree.newTerminal")
   }
 
-  /// „Notatka projektu" z menu nagłówka i z glifu przy nazwie: z treścią dymek przy nagłówku, pusta (albo
-  /// niezapisana) — formularz od razu.
+  /// Project Note from the header's context menu and from its "⋯" menu: with content the bubble by the header,
+  /// empty (or unsaved) the form at once.
   private func openNote(_ cwd: String, state: AppState) {
     guard let notes else { return }
     if state.hasNote(cwd) == true, !notes.unsaved(cwd) {
@@ -434,8 +406,8 @@ struct ProjectTreeRows: View {
   static func pin(
     _ cwd: String, pinned: Bool, navigation: RarogNavigation, store: RarogStore, anchor: TreeListAnchor
   ) {
-    // Every project with sessions, also one a filter segment hides now: the memory's cap must not unpin it.
-    let present = Set(store.state.projectGroups().map(\.cwd))
+    // Every project on the tree, also one a filter segment hides or one being closed: the cap must not unpin it.
+    let present = store.state.projectMemoryKeys
     guard navigation.setProjectPinned(cwd, pinned: pinned, present: present) else { return }
     anchor.expect(nil)
   }
@@ -474,8 +446,8 @@ struct ProjectTreeRows: View {
     _ cwd: String, expand: Bool, navigation: RarogNavigation, store: RarogStore, anchor: TreeListAnchor,
     reduceMotion: Bool
   ) {
-    // Every project with sessions, also one a filter segment hides now: the memory's cap must not push it out.
-    let present = Set(store.state.projectGroups().map(\.cwd))
+    // Every project on the tree, also one a filter segment hides or one being closed: the cap must not push it out.
+    let present = store.state.projectMemoryKeys
     var changed = false
     withAnimation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion)) {
       guard navigation.setCoordinatorExpanded(cwd, expanded: expand, present: present) else { return }
@@ -499,18 +471,38 @@ struct ProjectTreeRows: View {
   /// (`SessionListView.layoutList`); `openCwd` i `jumpCwd` tożsamości wierszy nie zmieniają, a stan rdzenia
   /// (`RarogStore.projectsToggled`) i pamięć zwinięcia zmieniają się tu synchronicznie. Zapowiedź trafia do kotwicy
   /// przed następnym ciałem listy, które ją zużywa.
+  /// A fold with motion goes in two steps (`startFold`): the rows it takes from under the card first, then the fold.
   @MainActor
   static func toggle(
     _ cwds: [String], collapse: Bool, gesture: TreeToggleGesture, navigation: RarogNavigation,
     store: RarogStore, anchor: TreeListAnchor, reduceMotion: Bool
   ) {
     guard !cwds.isEmpty else { return }
-    // Every project with sessions, also one a filter segment hides now: the memory's cap must not push it out.
-    let present = Set(store.state.projectGroups().map(\.cwd))
+    // A fold waiting for its second step runs first: a gesture never overtakes it.
+    finishFold(navigation: navigation, store: store, anchor: anchor)
+    if collapse, !reduceMotion,
+       startFold(cwds, gesture: gesture, navigation: navigation, store: store, anchor: anchor) { return }
+    applyToggle(
+      cwds, collapse: collapse, gesture: gesture, navigation: navigation, store: store, anchor: anchor,
+      reduceMotion: reduceMotion)
+  }
+
+  /// The fold or unfold itself, in one animated update; it ends a fold's first step.
+  @MainActor
+  static func applyToggle(
+    _ cwds: [String], collapse: Bool, gesture: TreeToggleGesture, navigation: RarogNavigation,
+    store: RarogStore, anchor: TreeListAnchor, reduceMotion: Bool
+  ) {
+    // Every project on the tree, also one a filter segment hides or one being closed: the cap must not push it out.
+    let present = store.state.projectMemoryKeys
     var changed = false
     withAnimation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion)) {
+      // The rows hidden for this fold leave the list in this update; none stays hidden after it.
+      navigation.pendingFold = nil
       guard navigation.setProjectsCollapsed(cwds, collapsed: collapse, present: present) else { return }
       store.projectsToggled(cwds)
+      // A folded card takes its unfolded terminals with it.
+      if collapse { navigation.terminalMenu = TerminalMenuState.folding(navigation.terminalMenu, cwds: cwds) }
       changed = true
     }
     guard changed else { return }

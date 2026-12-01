@@ -87,8 +87,11 @@ struct TerminalWindowChromeSourceTests {
   func edgeFillOnlyInWindow() throws {
     let window = try Self.code("Terminal/TerminalWindow.swift")
     #expect(window.contains("screen.paintsEdges = true"), "okno włącza pas")
-    #expect(window.contains("screen.windowInsets = UIEdgeInsets(top: 0, left: inset, bottom: -constant, right: inset)"),
-            "pas sięga krawędzi arkusza: 8 pt z boków i dolny odstęp z łuku rogu")
+    let reach = "screen.windowInsets = UIEdgeInsets(top: WindowLayout.terminalTopInset, left: inset, "
+      + "bottom: -constant, right: inset)"
+    #expect(
+      window.contains(reach),
+      "the band reaches the sheet's edges: 8 pt at the sides, the bar's gap on top, the bottom gap from the corner arc")
     let root = Self.sources.appending(path: "Terminal")
     let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
     var enabling: [String] = []
@@ -110,8 +113,10 @@ struct TerminalWindowChromeSourceTests {
   @Test("siatka pod paskiem okna, nie pod nim schowana; tytuł „RODZAJ projekt”")
   func gridBelowBar() throws {
     let window = try Self.code("Terminal/TerminalWindow.swift")
-    #expect(window.contains("screenView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)"),
-            "ekran od dołu paska")
+    #expect(window.contains("let top = WindowLayout.terminalTopInset"), "the bar's gap from the window layout")
+    #expect(
+      window.contains("screenView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: top)"),
+      "the screen the bar's gap below the bar")
     #expect(!window.contains("screenView.topAnchor.constraint(equalTo: view.topAnchor)"))
     #expect(window.contains("kindLabel.attributedText = Eyebrow.text(kind)"), "tytuł „RODZAJ projekt” jak w oknach")
     #expect(window.contains("UIMenu(title: ProjectPath.name(request.cwd)"), "projekt w nagłówku menu „⋯”")

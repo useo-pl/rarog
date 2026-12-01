@@ -28,6 +28,9 @@ public struct ProjectRowModel: Sendable, Equatable, Identifiable {
   /// Projekt ma notatkę: dopisek w zdaniu nagłówka. Glif notatki stoi przy każdym projekcie osobnym
   /// przyciskiem (`NoteTabModel`).
   public var hasNote = false
+  /// No branch of the project's own folder, but a session in one of its linked worktrees knows its branch: the
+  /// project is a repository whose main checkout's branch is unknown here.
+  public var branchElsewhere = false
 
   public var id: String { cwd }
 
@@ -76,6 +79,10 @@ public struct ProjectTabModel: Sendable, Equatable, Identifiable {
   public let tone: StatusTone
   public let current: Bool
   public let spoken: String
+  /// A session tab that stays in the bar's row while no session is current: the project's last session, the one the
+  /// terminal on screen was entered from (`AppState.projectTabModels(cwd:current:opening:kept:)`). It is no current
+  /// tab: no plate, no "×", a tap goes back to it.
+  public var kept = false
 
   /// Zaproszenie przy wyłączonym terminalu: wygaszone (tap mówi dlaczego) — atrament ten sam co
   /// u sióstr (`muted2`, ≥ 4,5:1): `idleInk` oblewa audyt kontrastu (2,77:1), a nieczynna
@@ -163,7 +170,8 @@ extension AppState {
         path: (names[group.name] ?? 0) > 1 ? PathText.shortPath(group.cwd) : nil,
         open: openCwd == group.cwd,
         jumpTarget: jumpCwd == group.cwd && openCwd != group.cwd,
-        hasNote: notesAvailable && hasNote(group.cwd) == true
+        hasNote: notesAvailable && hasNote(group.cwd) == true,
+        branchElsewhere: git == nil && group.sessions.contains { !($0.branch ?? "").isEmpty }
       )
     }
   }
@@ -171,13 +179,20 @@ extension AppState {
   /// Pasek projektu: sesje od najstarszej, potem terminale po slotach; projekt bez terminala
   /// dostaje jedno zaproszenie, gdy serwer zna terminal (wygaszone przy `termEnabled: false`, bez niego
   /// przy nieznanej sondzie). `current` = zakładka na ekranie; `opening` = na ekranie terminal, którego id
-  /// jeszcze nie znamy (zaproszenie, „Nowy terminal") — stoi jako bieżąca zakładka bez celu.
-  public func projectTabModels(cwd: String, current: ProjectTabRef?, opening: Bool = false) -> [ProjectTabModel] {
+  /// jeszcze nie znamy (zaproszenie, „Nowy terminal") — stoi jako bieżąca zakładka bez celu. `kept` = the session
+  /// whose tab stays in the row while no session is current (on a terminal): it gets ``ProjectTabModel/kept``; the
+  /// order does not change, so Cmd+1…9 counts the same tabs.
+  public func projectTabModels(
+    cwd: String, current: ProjectTabRef?, opening: Bool = false, kept: String? = nil
+  ) -> [ProjectTabModel] {
+    let sessionCurrent: Bool = if case .session? = current { true } else { false }
     let sessions = projectTabs(cwd).map { session in
       let isCurrent = current == .session(session.id)
-      return ProjectTabModel(
+      var tab = ProjectTabModel(
         id: session.id, kind: .session, target: .session(session.id), label: UICopy.tabLabel(session),
         tone: session.statusTone, current: isCurrent, spoken: UICopy.tabSpoken(session, current: isCurrent))
+      tab.kept = !sessionCurrent && session.id == kept
+      return tab
     }
     let terminals = projectTerminals(cwd).map { entry in
       let isCurrent = current == .terminal(entry.id)

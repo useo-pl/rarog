@@ -2,12 +2,12 @@ import Foundation
 import RarogContract
 import RarogCore
 
-// The terminals row at the end of an expanded project card and the menu it opens: which terminals stand there, their
-// labels and the quiet line of a menu row. The view (`Views/List/TreeTerminalsRow`) only draws. Owner: list and
-// terminal.
+// The terminals row at the end of an expanded project card and the rows it unfolds under itself: which terminals
+// stand there, their labels, the quiet line of a terminal row, and which card's terminals stand unfolded. The view
+// (`Views/List/TreeTerminalsRow`) only draws. Owner: list and terminal.
 
 /// The last line of an expanded project card: the project's shell terminals, counted and named ("2 terminals" and
-/// "bench-logs, zsh"). A tap opens their menu.
+/// "bench-logs, zsh"). A tap unfolds their rows under it, inside the card (``unfolded``).
 public struct ProjectTerminalsRowModel: Sendable, Equatable {
   /// The project's directory, as the header above has it (`ProjectRowModel.cwd`).
   public let cwd: String
@@ -20,7 +20,16 @@ public struct ProjectTerminalsRowModel: Sendable, Equatable {
   /// The row for the reader: the count and the names in one element.
   public var spoken: String { UICopy.list([countText, namesText], .comma) }
 
-  /// The quiet line under a menu row's name: the process, only under a name the user gave (without one the name
+  /// The rows the terminals row unfolds under itself, each a list row of the card: a row per terminal, then "Terminal
+  /// in a window" and "New terminal".
+  public var unfolded: [ProjectTreeRow] {
+    let action = ProjectTerminalActionRowModel(cwd: cwd, project: project)
+    return entries.enumerated().map { index, entry in
+      .terminal(ProjectTerminalRowModel(cwd: cwd, project: project, entry: entry, leadsGroup: index == 0))
+    } + [.terminalWindow(action), .newTerminal(action)]
+  }
+
+  /// The quiet line under a terminal row's name: the process, only under a name the user gave (without one the name
   /// already is the process, and the line would say it twice); `nil` = no line.
   public static func detail(_ entry: TerminalListEntry) -> String? {
     guard entry.name?.isEmpty == false, !entry.proc.isEmpty else { return nil }
@@ -28,27 +37,64 @@ public struct ProjectTerminalsRowModel: Sendable, Equatable {
   }
 }
 
-/// The terminal whose menu row is the rename field, and the number of the edit it serves (`SessionRenameField.edit`).
+/// One terminal's row under its card's unfolded terminals row.
+public struct ProjectTerminalRowModel: Sendable, Equatable {
+  /// The card's project (`ProjectTerminalsRowModel.cwd`).
+  public let cwd: String
+  public let project: String
+  public let entry: TerminalListEntry
+  /// The first of the card's unfolded terminals: its row names the group for VoiceOver, the others do not repeat it.
+  public let leadsGroup: Bool
+}
+
+/// "Terminal in a window" or "New terminal" under a card's unfolded terminals: the card's project.
+public struct ProjectTerminalActionRowModel: Sendable, Equatable {
+  public let cwd: String
+  public let project: String
+}
+
+/// The terminal whose row is the rename field, and the number of the edit it serves (`SessionRenameField.edit`).
 public struct TerminalRenameEdit: Sendable, Equatable {
   public let id: String
   public let edit: Int
 }
 
-/// The terminals menu standing under the terminals row of a project card, and the terminal whose row is the rename
-/// field. One menu at a time; the navigation keeps it (`RarogNavigation.terminalMenu`) so the row, the menu and its
-/// popover read one value.
+/// The terminals unfolded under the terminals row of a project card, and the terminal whose row is the rename field.
+/// One card's at a time; the navigation keeps it (`RarogNavigation.terminalMenu`), and the list's rows follow it
+/// (`RarogNavigation.treeRows`).
 public struct TerminalMenuState: Sendable, Equatable {
-  /// The project of the card whose row opened the menu (`ProjectTerminalsRowModel.cwd`).
+  /// The project of the card whose row unfolded its terminals (`ProjectTerminalsRowModel.cwd`).
   public let cwd: String
   public private(set) var renaming: TerminalRenameEdit?
-  /// Edits begun in this menu: a new edit of the same terminal starts the field over.
+  /// Edits begun in this section: a new edit of the same terminal starts the field over.
   private var edits = 0
 
   public init(cwd: String) {
     self.cwd = cwd
   }
 
-  /// The pencil of a menu row: the row turns into the rename field.
+  /// A tap on the terminals row of the card `cwd`: its terminals unfold, a second tap folds them, and a tap on another
+  /// card's row unfolds that card's instead.
+  public static func toggled(_ state: TerminalMenuState?, cwd: String) -> TerminalMenuState? {
+    state?.cwd == cwd ? nil : TerminalMenuState(cwd: cwd)
+  }
+
+  /// The terminals a fold's second step leaves unfolded, read when that step runs: the card `target` names (`nil` =
+  /// none), with the state `current` kept when it already names that card, so a rename begun or a list kept between
+  /// the steps stays; otherwise a fresh state for the card.
+  public static func settled(_ current: TerminalMenuState?, target: String?) -> TerminalMenuState? {
+    guard let target else { return nil }
+    if let current, current.cwd == target { return current }
+    return TerminalMenuState(cwd: target)
+  }
+
+  /// Cards folded by hand: the terminals of one of them fold with it, so the card unfolds again without them.
+  public static func folding(_ state: TerminalMenuState?, cwds: [String]) -> TerminalMenuState? {
+    guard let state, cwds.contains(state.cwd) else { return state }
+    return nil
+  }
+
+  /// The pencil of a terminal row: the row turns into the rename field.
   public mutating func beginRename(_ id: String) {
     edits += 1
     renaming = TerminalRenameEdit(id: id, edit: edits)
@@ -56,6 +102,13 @@ public struct TerminalMenuState: Sendable, Equatable {
 
   /// Return, Esc or Cancel in the field: the row is a row again.
   public mutating func endRename() {
+    renaming = nil
+  }
+
+  /// The card's terminals as the list now has them: a field whose terminal is gone ends, so no field waits for a
+  /// terminal that a later list brings back.
+  public mutating func keep(_ entries: [TerminalListEntry]) {
+    guard let id = renaming?.id, !entries.contains(where: { $0.id == id }) else { return }
     renaming = nil
   }
 }
@@ -81,12 +134,24 @@ extension Array where Element == ProjectTreeRow {
       case .emptyFilter:
         close()
         open = nil
-      case .session, .terminals:
+      case .session, .terminals, .terminal, .terminalWindow, .newTerminal:
         break
       }
       out.append(row)
     }
     close()
+    return out
+  }
+
+  /// The same rows with the terminals of the card `menu` names under its terminals row
+  /// (``ProjectTerminalsRowModel/unfolded``). No menu, or no terminals row of that card (collapsed, a filter segment,
+  /// no terminals), adds nothing.
+  func unfoldingTerminals(_ menu: TerminalMenuState?) -> [ProjectTreeRow] {
+    guard let menu, let index = firstIndex(where: { $0.id == .terminals(menu.cwd) }),
+          case let .terminals(model) = self[index]
+    else { return self }
+    var out = self
+    out.insert(contentsOf: model.unfolded, at: index + 1)
     return out
   }
 }

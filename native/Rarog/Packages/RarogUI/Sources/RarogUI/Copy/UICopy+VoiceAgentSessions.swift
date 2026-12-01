@@ -15,6 +15,8 @@ extension UICopy {
   static func voiceAgentSessionsLead(language: CopyLanguage = .current) -> String {
     L("voiceAgent.sessions.lead", language: language)
   }
+  /// The lit circle's VoiceOver label and pointer tip while the conversation stands by: a tap ends the standby.
+  static var voiceAgentSessionsWake: String { L("voiceAgent.sessions.wake") }
 
   // MARK: Consent
 
@@ -24,7 +26,8 @@ extension UICopy {
   /// Paragraphs in order: what goes to OpenAI on top of the voice agent's consent, what goes to Soniox, and that a
   /// prompt goes to a session only on the user's word. `loop`: the text that also names the loop across sessions
   /// (`VoiceAgentSettings.loopConsentVersion`), with the voice reports and the open microphone while the agent waits
-  /// after what goes to OpenAI.
+  /// (and that Resume or a notification opens it again after a conversation ended by itself) after what goes to
+  /// OpenAI.
   static func voiceAgentSessionsConsentParagraphs(loop: Bool = false, language: CopyLanguage = .current) -> [String] {
     let sent = L("voiceAgent.sessions.consent.sent", language: language)
     let rest = [
@@ -66,4 +69,23 @@ extension UICopy {
   /// The question that opens the caption of the waiting prompt's card under the list header; the prompt's project
   /// and session name follow it.
   static var voiceAgentSessionsPromptQuestion: String { L("voiceAgent.sessions.header.promptQuestion") }
+
+  // MARK: Sentences of the voice loop
+
+  /// The sentence the app speaks itself about the change of one session the conversation is not about, with the
+  /// session's name; `nil` for a dialog, which the model tells (`VoiceAgentSessionsHost+Loop.swift`).
+  static func voiceAgentSessionsNews(_ kind: VoiceAgentSessionEvent.Kind, name: String) -> String? {
+    switch kind {
+    case .turnEnded: L("voiceAgent.sessions.news.finished", name)
+    case .asksOwner: L("voiceAgent.sessions.news.asks", name)
+    case .failed: L("voiceAgent.sessions.news.failed", name)
+    case .dialog: nil
+    }
+  }
+
+  /// The sentence the app speaks itself first in the answer after a shown prompt: the session and the project the
+  /// prompt is for, as its card names them (`VoiceAgentSessionsHost+Prompt.swift`).
+  static func voiceAgentSessionsPromptTarget(project: String, name: String) -> String {
+    L("voiceAgent.sessions.promptTarget", name, project)
+  }
 }

@@ -106,61 +106,71 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   utterance with it are `RealtimeConversation+InputMark.swift`), or the prompt pair `showPrompt`/`sendPrompt` whose
   effects and words the host gives; its send waits for the pure consent type `RealtimePromptConsent`
   (`RealtimePromptConsent.swift`)), and the end rules (`startRefusal`, `endReason`); a host may follow the answers
-  (`answer`: a spoken answer played out whole, a cut; `RealtimeConversation+Answer.swift`) and order a response
-  itself at the thread boundary (`RealtimeConversation+AppOrder.swift`), speak its own sentence through Soniox
-  (`RealtimeConversation+AppSpeech.swift`) and hear of the items it may delete
-  (`RealtimeConversation+Items.swift`). The session screen's host
-  is `VoiceAgentSessionHost` (`VoiceAgentSessionHost.swift`): the transcript projection (`VoiceAgentTranscriptSource`), `ask_session`,
+  (`answer`: a spoken answer played out whole, a cut; `RealtimeConversation+Answer.swift`) and order a response itself
+  at the thread boundary (`RealtimeConversation+AppOrder.swift`; a report on one session is held for its name check,
+  `RealtimeConversation+ReportCheck.swift`), speak its own sentence through Soniox, at the thread boundary or first in
+  the answer after a tool call's result (`RealtimeConversation+AppSpeech.swift`) and hear of the items it may delete
+  (`RealtimeConversation+Items.swift`). The session screen's host is `VoiceAgentSessionHost`
+  (`VoiceAgentSessionHost.swift`): the transcript projection (`VoiceAgentTranscriptSource`), `ask_session`,
   `show_prompt`, `send_prompt` (`RealtimeInstructions+SessionHost.swift`; its speaking rules, which the Inbox card's
   role shares, and the prompt rules of the message field and of the Inbox card's block are
   `RealtimeInstructions+Speaking.swift`), `VoiceAgentWatch`, and the field closures and app state input that
-  `SessionViewController+VoiceAgent` sets in `connectVoiceAgent`. The Inbox card's host
-  `VoiceAgentInboxHost` (`VoiceAgentInboxHost.swift`, owner `VoiceAgentInboxConversation.swift`) wraps it with the
-  card's own prompt pair and prompt tool descriptions (`RealtimeInstructions+InboxHost.swift`); the
-  prompt block's states and its voice lock are the pure type `InboxPromptBlock` (`InboxPromptBlock.swift`), and the
-  owner's part of it (the show, the block's actions, the send with its recovery, the hand-back of the
-  text) is `VoiceAgentInboxConversation+Prompt.swift`. The host of the
-  conversation across sessions is `VoiceAgentSessionsHost` (`VoiceAgentSessionsHost.swift`): its route to Rarog
-  `VoiceAgentSessionsBackend` (the store), the session list with handles and states (`VoiceAgentSessionList.swift`),
-  `read_sessions` with its read records (the records `VoiceAgentSessionReads.swift`, the host's read
-  `VoiceAgentSessionsHost+Reads.swift`), the pure board of session events with its queue
-  (`VoiceAgentSessionsBoard.swift`, which no host calls), the discussed session and the pick-up of
-  its result (the rule `VoiceAgentDiscussion.swift`, the host's part `VoiceAgentSessionsHost+Discussion.swift`),
-  `check_open_requests` with its rule of the user's word (`VoiceAgentSessionsHost+Check.swift`), the prompt pair:
-  `show_prompt` with the prompt lock (`VoiceAgentSessionsHost+Prompt.swift`), `send_prompt` with its outcomes
+  `SessionViewController+VoiceAgent` sets in `connectVoiceAgent`. The Inbox card's host `VoiceAgentInboxHost`
+  (`VoiceAgentInboxHost.swift`, owner `VoiceAgentInboxConversation.swift`) wraps it with the card's own prompt pair
+  and prompt tool descriptions (`RealtimeInstructions+InboxHost.swift`); the prompt block's states and its voice lock
+  are the pure type `InboxPromptBlock` (`InboxPromptBlock.swift`), and the owner's part of it (the show, the block's
+  actions, the send with its recovery, the hand-back of the text) is `VoiceAgentInboxConversation+Prompt.swift`. The
+  host of the conversation across sessions is `VoiceAgentSessionsHost` (`VoiceAgentSessionsHost.swift`): its route to
+  Rarog `VoiceAgentSessionsBackend` (the store), the session list with handles and states
+  (`VoiceAgentSessionList.swift`), `read_sessions` with its read records (the records `VoiceAgentSessionReads.swift`,
+  the host's read `VoiceAgentSessionsHost+Reads.swift`), the pure board of session events with its queue
+  (`VoiceAgentSessionsBoard.swift`), the loop's notes (`VoiceAgentSessionsHost+Notes.swift`) and its deliveries at the
+  thread boundary (`VoiceAgentSessionsHost+Loop.swift`), the loop's standby with `stand_by`
+  (`VoiceAgentSessionsHost+Standby.swift`), the resumed conversation's part (`VoiceAgentSessionsHost+Resume.swift`;
+  the asleep conversation and its resume entries stand in `VoiceAgentSessionsConversation+Asleep.swift`), the loop's
+  context of items that hold sessions' turns (the rule `VoiceAgentContext` and the host's part in
+  `VoiceAgentSessionsHost+Context.swift`), the discussed session and the pick-up of its result (the rule
+  `VoiceAgentDiscussion.swift`, the host's part `VoiceAgentSessionsHost+Discussion.swift`), `check_open_requests` with
+  its rule of the user's word (`VoiceAgentSessionsHost+Check.swift`), the prompt pair: `show_prompt` with the prompt
+  lock (`VoiceAgentSessionsHost+Prompt.swift`), `send_prompt` with its outcomes
   (`VoiceAgentSessionsHost+PromptSend.swift`) and every sentence the pair gives the model
   (`VoiceAgentSessionsHost+PromptText.swift`), and the instructions and tool schemas
-  (`RealtimeInstructions+SessionsHost.swift`). Its owner above navigation is
-  `VoiceAgentSessionsConversation` (`VoiceAgentSessionsConversation.swift`, built once by the root view): the entry
-  rule (`VoiceAgentSessionsEntry`) with the mode's own consent, one host per start, the ends and the scene phase. Its
-  views (the list button, the consent sheet and its flow, the lit circle with its bars, its place in the session
-  header and the Inbox's header, the end sentence's line and the strip under the list header in
-  `VoiceAgentSessionsHeader.swift`, what stands above the screen with the waiting prompt's card in
-  `VoiceAgentSessionsBar.swift`, and the rule of where the state stands in `VoiceAgentSessionsBarPlacement.swift`)
-  stand in `Views/VoiceAgent/`; the session header's icon group (`HeaderSessionSlot`) only places the circle, and the
-  Inbox at the root of the stack (`InboxStackRoot`) only mounts `InboxHeaderVoiceSlot`. A
-  new host adds its own files and does not change the core. The app's one microphone, `DictationCenter` with the
-  `DictationHost` protocol, stands without UIKit in `Session/Voice/DictationCenter.swift`, so the macOS tests use
-  it: the message field's, a project note's and an Inbox card's dictation and the voice conversations take it over
-  from each other. The Inbox card's dictation is the third host of a recording, written out like the other two:
-  `Views/Inbox/InboxDictation.swift` (the recording, ↑ during it, the ends), with the card's field as dictation sees
-  it in `Model/InboxDictationTarget.swift`, without UIKit.
-  Next to the center, also without UIKit, the locked-phone monitor `LockedPhoneMonitor`
-  (`Session/Voice/LockedPhoneMonitor.swift`) reads what records there, holds the server connection and writes its
-  `client.log` lines; the app's instance (`LockedPhoneMonitor+Live.swift`) wires the center, the store and the app's
-  `TunnelCoordinator.holdForVoice`, and the store's question to the server for its heartbeat stands in
-  `RarogCore/RarogStore+LockedPhone.swift`, and the global event stream kept in the background for the
-  conversation across sessions in `RarogCore/RarogStore+BackgroundStream.swift`; the rule it holds by, `BackgroundRecording`, stands in
-  `RarogCore/VoiceAgent/BackgroundRecording.swift` (`docs/voice-agent-sessions.md`, "Locked phone"). The app target
-  reaches the
-  center only through `AppMicrophone` (`Session/Voice/AppMicrophone.swift`, public): what records, its phase and its
-  subject (`MicrophonePhase`, `MicrophoneSubject` in `Session/Voice/DictationCenter.swift`; the subject carries
-  only a session's project and name), its changes, and the end and the Send from outside the screens (the Send's
-  outcome `LockScreenSend` in `Session/Voice/LockScreenSend.swift`). Its one user is the voice Live Activity's
-  controller in the app, `VoiceActivityController` (`Rarog/VoiceActivityController.swift`: the rules, the send from
-  the tile, the ActivityKit adapter behind `VoiceActivitySystem`); the activity's state, copy, views and the intents
-  of its buttons stand in `RarogActivity` (`VoiceActivity*.swift`, `EndVoiceActivityIntent.swift`,
-  `SendDictationActivityIntent.swift`), and the `RarogWidgets` extension draws it (`RarogVoiceActivity.swift`).
+  (`RealtimeInstructions+SessionsHost.swift`). Its owner above navigation is `VoiceAgentSessionsConversation`
+  (`VoiceAgentSessionsConversation.swift`, built once by the root view): the entry rule (`VoiceAgentSessionsEntry`)
+  with the mode's own consent, one host per start, the ends and the scene phase. Its views (the list button, the
+  consent sheet and its flow, the lit circle with its bars, its place in the session header and the Inbox's header,
+  the end sentence's line and the strip under the list header in `VoiceAgentSessionsHeader.swift`, what stands above
+  the screen with the waiting prompt's card in `VoiceAgentSessionsBar.swift`, and the rule of where the state stands
+  in `VoiceAgentSessionsBarPlacement.swift`) stand in `Views/VoiceAgent/`; the session header's icon group
+  (`HeaderSessionSlot`) only places the circle, and the Inbox at the root of the stack (`InboxStackRoot`) only mounts
+  `InboxHeaderVoiceSlot`. A new host adds its own files and does not change the core. The app's one microphone,
+  `DictationCenter` with the `DictationHost` protocol, stands without UIKit in `Session/Voice/DictationCenter.swift`,
+  so the macOS tests use it: the message field's, a project note's and an Inbox card's dictation and the voice
+  conversations take it over from each other. The Inbox card's dictation is the third host of a recording, written out
+  like the other two: `Views/Inbox/InboxDictation.swift` (the recording, ↑ during it, the ends), with the card's field
+  as dictation sees it in `Model/InboxDictationTarget.swift`, without UIKit. Next to the center, also without UIKit,
+  the locked-phone monitor `LockedPhoneMonitor` (`Session/Voice/LockedPhoneMonitor.swift`) reads what records there,
+  holds the server connection and writes its `client.log` lines; the app's instance (`LockedPhoneMonitor+Live.swift`)
+  wires the center, the store and the app's `TunnelCoordinator.holdForVoice`, and the store's question to the server
+  for its heartbeat stands in `RarogCore/RarogStore+LockedPhone.swift`, and the global event stream kept in the
+  background for the conversation across sessions in `RarogCore/RarogStore+BackgroundStream.swift`; the rule it holds
+  by, `BackgroundRecording`, stands in `RarogCore/VoiceAgent/BackgroundRecording.swift`
+  (`docs/voice-agent-sessions.md`, "Locked phone"). The app target reaches the center only through `AppMicrophone`
+  (`Session/Voice/AppMicrophone.swift`, public): what records, its phase and its subject (`MicrophonePhase`,
+  `MicrophoneSubject` in `Session/Voice/DictationCenter.swift`; the subject carries only a session's project and
+  name), its changes, the conversation that fell asleep (`MicrophoneAsleep`, `MicrophoneResumeValue` in
+  `Session/Voice/DictationCenter.swift`), and the end and the Send from outside the screens (the Send's outcome
+  `LockScreenSend` in `Session/Voice/LockScreenSend.swift`). Its one user is the voice Live Activity's controller in
+  the app, `VoiceActivityController` (`Rarog/VoiceActivityController.swift`: the rules, the send from the tile, the
+  ActivityKit adapter behind `VoiceActivitySystem`; `Rarog/VoiceActivityController+Asleep.swift`: the asleep
+  conversation's tile; `Rarog/VoiceActivityController+DebugAsleep.swift`: debug builds only, the asleep tile posted
+  without a conversation for a screenshot); the activity's state, copy, views and the intents of its buttons stand in
+  `RarogActivity` (`VoiceActivity*.swift`, with the resume value of the asleep tile in `VoiceActivityResumeKey.swift`,
+  `EndVoiceActivityIntent.swift`, `SendDictationActivityIntent.swift`), and the `RarogWidgets` extension draws it
+  (`RarogVoiceActivity.swift`). The asleep conversation's resume from outside the screens stands in
+  `Session/Voice/Realtime/VoiceAgentResumeTrigger.swift` (the tile's Resume and notification taps held until the
+  active scene, for the owner's resume entries) and `Views/VoiceAgent/VoiceAgentResumeHost.swift` (the root's
+  reception of the Resume address and the taps).
 - **Row model:** `TranscriptRows.swift` holds the `TranscriptRow` enum (Swift cannot extend an enum: a new case goes
   at the end) and `build`; messages in `TranscriptRows+Messages`, outbox and cards in `+Tail`; reading rules in
   `ToolRows`, `PromptFolds`, `TranscriptMarkers` and `TranscriptReading`.
@@ -213,14 +223,15 @@ Behavior of the surfaces that the sections above do not describe:
   edge, and an agent's plate starts 9 pt into its cell (5 pt inside the card), so for the same swipe
   `Views/List/TreeSwipeActionsShift` moves the list's actions view by that inset while the leading actions show: their
   pill stands 10 pt from the plate like the trailing one. At the end of a header's first line stand
-  up to three buttons drawn over hidden placeholders (the header ignores its children for VoiceOver): the pop-up
-  terminal (`Views/List/TreeTerminalButton`, `tree.terminal.<name>`), the Recent Sessions clock
-  (`Views/List/TreeRecentButton`, `tree.recent.<name>`) and the note glyph (`tree.note-glyph.<name>`); their geometry is
-  in `Model/TreeHeaderButtonGeometry` with the sizes in `SessionListMetrics`. An expanded card's terminals row and its
-  menu: the texts, which cards get the row and the menu state `TerminalMenuState` (kept by
+  three buttons drawn over hidden placeholders (the header ignores its children for VoiceOver): New Session
+  (`Views/List/TreeNewSessionButton`, `tree.new.<name>`), the pop-up terminal (`Views/List/TreeTerminalButton`,
+  `tree.terminal.<name>`) and the "⋯" menu (`Views/List/TreeMoreMenu`, `tree.more.<name>`, items
+  `tree.recent.<name>` and `tree.note.<name>`); their geometry is in `Model/TreeHeaderButtonGeometry` with the
+  sizes in `SessionListMetrics`. An expanded card's terminals row and the
+  rows it unfolds: the texts, which cards get the row, the unfolded rows and the state `TerminalMenuState` (kept by
   `RarogNavigation.terminalMenu`) in `Model/ProjectTerminalsRow`, the rename rules in `Model/TerminalRename`, the
-  drawing in `Views/List/TreeTerminalsRow`, and the glue (popover, rename save, window, New Terminal) in
-  `ProjectTreeRows`.
+  drawing in `Views/List/TreeTerminalsRow`, and the rows in the tree, the toggle and the actions (rename save, window,
+  New Terminal) in `Views/List/ProjectTreeRows+Terminals`.
 - **List** (`Views/List/SessionListView`): close by swipe or context menu without a question; closes of different
   sessions run in parallel (`RarogNavigation.closing` is a set). The swipe pill has no destructive role, so the row
   leaves only with the server's list snapshot: with the role UIKit deleted it at the tap and the list could crash
@@ -229,7 +240,8 @@ Behavior of the surfaces that the sections above do not describe:
   the detail the open session's row on `surface2`; in the stack (iPhone, narrow window) the row of the last opened
   session the app still knows (`RarogNavigation.lastVisitedSession`, from the persisted session history, so it is
   there after a cold start too) on the selected plate inside its project card, with full ink like a selected row.
-  During the push the tapped session already holds it, and the pop clears the selection while the history holds the same session, so the plate does not blink on the
+  During the push the tapped session already holds it, and the pop clears the selection while the history holds the
+  same session, so the plate does not blink on the
   way back. Coming back from a session or terminal screen, the stacked list centers that row when no point of it is
   in the visible part (under the bar, above the footer card), once per return (`Model/ListReturnScroll`: the rule
   and `RarogNavigation.takeListReturn()`, recorded when the route is cleared). A row visible even partly, a row hidden
@@ -244,13 +256,15 @@ Behavior of the surfaces that the sections above do not describe:
   The status dot of a fresh unread result glows (a soft halo of its color breathes under the
   full-color dot, 1.8 s a cycle; plain under Reduce Motion): `SessionRowModel.freshResult` from `AppState.freshResult`,
   which leaves out a result marked unread by hand (the server's `markedUnseen`, and this device's
-  `TurnControlState.manualUnread` until that frame) and a frozen row; the session search's dot stays still. A received result the voice agent picked up
+  `TurnControlState.manualUnread` until that frame) and a frozen row; the session search's dot stays still. A received
+  result the voice agent picked up
   (`seenBy`) has the state word "discussed by voice" in place of "idle" (`RowStatus`), with the dot and dimming of a
   received result; "working in the background" wins over it. An agent's question waiting for the owner
   (`SessionSummary.ownerTurn`) opens the row's status line with an amber bar: `SessionRowModel.ownerTurn` (off on
   a frozen row), drawn by `SessionRow` 2 pt wide in `Palette.wait` (`Palette.waitQuiet` on a quiet row) before
   `statusLine(now:)`, which carries no words of the marker; `RowStatus.text`, which the tabs, the session search,
-  the Inbox and the detail read, stays without it, and `spoken` says "your turn" only when the list row passes `marksOwnerTurn`. The footer (`Views/List/Footer/`) is a
+  the Inbox and the detail read, stays without it, and `spoken` says "your turn" only when the list row passes
+  `marksOwnerTurn`. The footer (`Views/List/Footer/`) is a
   floating glass card over the list (`safeAreaBar`, the list scrolls under it; geometry in `Model/ListFooterMetrics`, content in
   `Model/ListFooterCardModel`): on the left the account, under it the machine line ("Mac · tailnet") and the 5H and
   7D fields (percent, bar, the reset "in 2h 44m" or "in 2d · 11/14"); on the right, the height of the whole left

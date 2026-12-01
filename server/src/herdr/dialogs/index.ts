@@ -29,6 +29,7 @@
  * - `policy/consent.ts`    — dialogi zgody poza blokadą herdr: nigdy nie zatwierdzane.
  * - `policy/pause.ts`      — pauza „Session paused”: bez `escape` z drivera.
  * - `policy/exit-tasks.ts` — task lines of the exit dialog `background-work-exit` for the restart note.
+ * - `policy/worktree-exit.ts` — the exit dialog of a worktree session: the digit that keeps the worktree on restart.
  * - `policy/option-policy.ts` — polityka opcji z kanałem: `terminalOnly` karty i blokada cyfry (`optionPolicy`).
  * - `policy/measured-consent.ts` — consent dialogs measured for the "Yes" digit under the consent channel.
  * - `cards/build.ts`    — typy kart (`ActiveReq`, `DecisionCard`) i ich budowniczowie; wpis „karta bloku
@@ -252,6 +253,7 @@ export { sameDialogIdentity } from './screen/identity.ts';
 export { SESSION_PAUSED_DIALOG, sessionPausedDialog } from './policy/pause.ts';
 export { TERMINAL_DIALOG_IDS } from './policy/terminal.ts';
 export { exitDialogTasks } from './policy/exit-tasks.ts';
+export { worktreeKeepDigit } from './policy/worktree-exit.ts';
 export { standingConsentDialog } from './policy/consent.ts';
 export { canonicalLabel } from './screen/options.ts';
 export { SHADOW_RESULTS, shadowCardEligible } from './shadow/channel.ts';

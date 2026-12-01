@@ -138,7 +138,7 @@ extension Array where Element == ProjectTreeRow {
           continue
         }
         out[index] = .session(model)
-      case .emptyFilter, .terminals:
+      case .emptyFilter, .terminals, .terminal, .terminalWindow, .newTerminal:
         continue
       }
     }

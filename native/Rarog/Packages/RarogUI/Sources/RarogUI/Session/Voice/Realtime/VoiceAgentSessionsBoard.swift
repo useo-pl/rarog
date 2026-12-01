@@ -26,6 +26,10 @@ import Foundation
 //   line comes with its pending change and its waiting event, so the window counts from the change's real start and
 //   the event stays one per session, valid under this board's rules. A line with nothing pending and nothing waiting
 //   is not taken: this board's next picture is its baseline.
+// - A resumed conversation gets from outside which sessions belonged to the asleep one
+//   (``VoiceAgentSessionsBoard/join(_:)``) and the events of what changed while it slept
+//   (``VoiceAgentSessionsBoard/seed(_:)``, ``VoiceAgentSessionsBoard/resumeEvent``), because its first picture is a
+//   baseline and gives none.
 // - Delivery: a session standing on a dialog goes first, then the oldest change. A dialog always gets its own
 //   delivery; any other event of a session of this conversation (a prompt sent to it, or pointed at as discussed)
 //   gets a report; events of sessions outside the conversation merge into one app sentence. Who gets what is decided
@@ -94,6 +98,8 @@ struct VoiceAgentSessionsBoard: Sendable, Equatable {
     var prompts = 0
     /// The conversation pointed at the session as the discussed one.
     var discussed = false
+    /// The session belonged to the asleep conversation this one resumes (``VoiceAgentSessionsBoard/join(_:)``).
+    var resumed = false
     /// The list state the model last heard; `nil` = nothing yet.
     var heard: VoiceAgentListState?
     /// The condition that last held for the window.
@@ -101,14 +107,15 @@ struct VoiceAgentSessionsBoard: Sendable, Equatable {
     /// A newer condition and the moment it began, until it holds for the window or flips back.
     fileprivate var pending: (condition: Condition, since: Date)?
 
-    /// A prompt went to it, or the conversation pointed at it.
-    var inConversation: Bool { prompts > 0 || discussed }
+    /// A prompt went to it, the conversation pointed at it, or it belonged to the asleep conversation this one
+    /// resumes.
+    var inConversation: Bool { prompts > 0 || discussed || resumed }
 
     static func == (lhs: Line, rhs: Line) -> Bool {
       lhs.state == rhs.state && lhs.asksOwner == rhs.asksOwner && lhs.dialog == rhs.dialog
         && lhs.conversation == rhs.conversation && lhs.prompts == rhs.prompts && lhs.discussed == rhs.discussed
-        && lhs.heard == rhs.heard && lhs.settled == rhs.settled && lhs.pending?.condition == rhs.pending?.condition
-        && lhs.pending?.since == rhs.pending?.since
+        && lhs.resumed == rhs.resumed && lhs.heard == rhs.heard && lhs.settled == rhs.settled
+        && lhs.pending?.condition == rhs.pending?.condition && lhs.pending?.since == rhs.pending?.since
     }
   }
 
@@ -212,10 +219,43 @@ struct VoiceAgentSessionsBoard: Sendable, Equatable {
     lines[sessionId]?.discussed = true
   }
 
+  /// The sessions of the asleep conversation this one resumes: each one with a line counts as a session of this
+  /// conversation from now on, so its events get a report.
+  mutating func join(_ sessionIds: Set<String>) {
+    for id in sessionIds where lines[id] != nil { lines[id]?.resumed = true }
+  }
+
+  /// Events that come from outside the pictures (a resume gives what changed while the conversation slept), in their
+  /// order: each one with a line waits in the queue under this board's rules, one per session, as if it had settled
+  /// here. An event of a session without a line is dropped.
+  mutating func seed(_ events: [VoiceAgentSessionEvent]) {
+    for event in events where lines[event.sessionId] != nil { enqueue(event) }
+  }
+
   /// The model heard the session's current list state.
   mutating func heard(_ sessionId: String) {
     guard let state = lines[sessionId]?.state else { return }
     lines[sessionId]?.heard = state
+  }
+
+  /// The event a session of an asleep conversation gives when the conversation resumes, as if a board had watched it
+  /// while it slept: it worked at the sleep (`workedAtSleep`, from a fresh picture), stands now in a condition without
+  /// work, and its conversation token is the one of the sleep. `nil` otherwise: it did not work then, works again, or
+  /// started a new conversation (or either token is unknown). `since`: the moment of the change.
+  static func resumeEvent(
+    workedAtSleep: Bool, conversationAtSleep: String?, now observation: Observation, since: Date
+  ) -> VoiceAgentSessionEvent? {
+    guard workedAtSleep, let before = conversationAtSleep, observation.conversation == before,
+      let kind = event(from: .working, to: observation.condition)
+    else { return nil }
+    return VoiceAgentSessionEvent(sessionId: observation.sessionId, kind: kind, since: since)
+  }
+
+  /// The event the condition of `observation` stands for on its own (a notification about the session asks for its
+  /// report): a dialog, an error, an ask, or the end of a turn; `nil` while it works.
+  static func standingEvent(_ observation: Observation, since: Date) -> VoiceAgentSessionEvent? {
+    guard let kind = observation.condition.kind else { return nil }
+    return VoiceAgentSessionEvent(sessionId: observation.sessionId, kind: kind, since: since)
   }
 
   // MARK: - Rules

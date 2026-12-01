@@ -1,4 +1,5 @@
 #if os(iOS)
+import SwiftUI
 import UIKit
 
 // The status row of a running voice conversation: the first line of the field card, in the activity row's place
@@ -7,13 +8,20 @@ import UIKit
 /// A dot and one sentence in the state's tone (`VoiceAgentIndicator`), on the activity row's geometry: the dot in the
 /// glyph's 16 pt column 14 pt from the card's edge, the sentence in medium footnote, one line. The dot breathes with
 /// the level of whoever speaks; with Reduce Motion it stands and the tone and the sentence carry the state. Hidden
-/// while no conversation runs; the end sentence stands under the field (`VoiceAgentLine`).
+/// while no conversation runs; the end sentence stands under the field (`VoiceAgentLine`). In the conversation's last
+/// minutes the time left stands at the trailing edge (`VoiceAgentRowTimeLeft`, drawn by the system timer); the
+/// sentence gives way to it on the same line, so the row keeps its height.
 @MainActor
 final class VoiceAgentStatusRow: UIView {
   /// Side of the dot; a circle, so its radius is half the side (outside the `Radius` scale, like capsules).
   private static let dotSide: CGFloat = 8
   private let dot = UIView()
   private let label = UILabel()
+  /// The time left, a SwiftUI view for the system timer; it reads the microphone's model itself, so the time appears at
+  /// the threshold's report without a call from the screen.
+  private let time = UIHostingController(rootView: VoiceAgentRowTimeLeft(model: nil, endsAt: { nil }))
+  /// The conversation whose end the time reads.
+  private weak var timeOwner: AnyObject?
   private(set) var indicator: VoiceAgentIndicator?
   /// Reduce Motion from the system; tests replace the reading.
   var reduceMotion: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
@@ -44,12 +52,18 @@ final class VoiceAgentStatusRow: UIView {
 
     let column = UIView()
     column.isAccessibilityElement = false
-    for view in [column, dot, label] {
+    time.sizingOptions = [.intrinsicContentSize]
+    time.view.backgroundColor = .clear
+    time.view.setContentHuggingPriority(.required, for: .horizontal)
+    time.view.setContentCompressionResistancePriority(.required, for: .horizontal)
+    time.view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+    for view in [column, dot, label, time.view!] {
       view.translatesAutoresizingMaskIntoConstraints = false
     }
     addSubview(column)
     column.addSubview(dot)
     addSubview(label)
+    addSubview(time.view)
     // The band's height comes from the activity row under this one (`installTopLine`): the content sits at the centre
     // of the activity row's line (6 pt over it, 2 pt under) and gives way rather than push the band.
     label.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
@@ -63,7 +77,11 @@ final class VoiceAgentStatusRow: UIView {
       dot.centerXAnchor.constraint(equalTo: column.centerXAnchor),
       dot.centerYAnchor.constraint(equalTo: label.centerYAnchor),
       label.leadingAnchor.constraint(equalTo: column.trailingAnchor, constant: 6),
-      label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
+      label.trailingAnchor.constraint(lessThanOrEqualTo: time.view.leadingAnchor, constant: -6),
+      time.view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+      time.view.centerYAnchor.constraint(equalTo: label.centerYAnchor),
+      time.view.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
+      time.view.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
       label.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 2),
       label.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
       label.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
@@ -94,6 +112,21 @@ final class VoiceAgentStatusRow: UIView {
     if indicator.motion == .none { rest() }
   }
 
+  /// The microphone's model of the time left and the conversation this row shows (`owner`) with the reading of its
+  /// end; the time stands while the model shows that end. The end is read when the time is drawn, not here: a
+  /// conversation has none before it is ready, and readiness need not call this again. `nil` = no conversation.
+  func timeLeft(_ model: VoiceAgentTimeLeft?, of owner: AnyObject?, endsAt: @escaping () -> Date?) {
+    guard time.rootView.model !== model || timeOwner !== owner else { return }
+    timeOwner = owner
+    time.rootView = VoiceAgentRowTimeLeft(model: model, endsAt: endsAt)
+  }
+
+  /// The shown time's end, for the tests (`nil` = no time).
+  var shownTimeLeft: Date? {
+    guard !isHidden, let shown = time.rootView.model?.endsAt, shown == time.rootView.endsAt() else { return nil }
+    return shown
+  }
+
   /// The conversation's level (already smoothed, 0…1) as the breath of the dot.
   func level(_ value: Double) {
     guard let indicator, indicator.motion != .none, !reduceMotion() else { return }
@@ -112,6 +145,23 @@ final class VoiceAgentStatusRow: UIView {
 
   @objc private func reduceMotionChanged() {
     if reduceMotion() { rest() }
+  }
+}
+
+/// The time left at the status row's trailing edge, in the row's tone of muted text, while the microphone's model
+/// shows the end of the row's conversation; nothing otherwise. It reads the model in its own body, so the time
+/// appears at the threshold's report and goes at the end without the screen.
+struct VoiceAgentRowTimeLeft: View {
+  let model: VoiceAgentTimeLeft?
+  /// The end of the row's conversation now; `nil` before it is ready and after its end.
+  let endsAt: () -> Date?
+
+  var body: some View {
+    if let shown = model?.endsAt, shown == endsAt() {
+      VoiceAgentTimeLeftText(endsAt: shown)
+        .foregroundStyle(Color(uiColor: Palette.muted))
+        .fixedSize()
+    }
   }
 }
 #endif

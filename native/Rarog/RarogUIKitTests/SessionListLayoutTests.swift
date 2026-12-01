@@ -29,17 +29,31 @@ final class SessionListLayoutTests: XCTestCase {
   /// 13" with iOS 27). A line centred in that slot overflowed it on both sides, so the title started 28 pt left of
   /// the slot, past the column's edge.
   func testListHeaderLineKeepsItsLeadingEdgeInASlotNarrowerThanItsMinimum() throws {
+    try assertTitleStart(boxInset: 0)
+  }
+
+  /// Catches "AGENTS (N)" standing in front of the list box beside a session: the bar keeps the column's width while
+  /// the box starts one screen inset in, so the title moves by that inset to stand as far inside the box as the
+  /// stacked list's title stands inside the column.
+  func testListHeaderLineMovesIntoTheListBox() throws {
+    try assertTitleStart(boxInset: ControlMetrics.Box.screenInset)
+  }
+
+  /// Renders the header line in the narrow slot and checks that the title's ink starts `boxInset` past the slot's
+  /// leading edge, within the letter's side bearing.
+  private func assertTitleStart(boxInset: CGFloat) throws {
     let slot = CGRect(x: 16, y: 40, width: 78, height: 15)
     let window = Self.window(width: 320)
     defer { window.isHidden = true }
-    let host = UIHostingController(rootView: ListHeaderLine(count: 15, columnWidth: 320))
+    let host = UIHostingController(rootView: ListHeaderLine(count: 15, columnWidth: 320, boxInset: boxInset))
     host.view.backgroundColor = .black
     host.view.frame = slot
     window.rootViewController?.view.addSubview(host.view)
     ProjectTreeListTests.spin()
     let title = ListHeaderTitle.width(count: 15, typeSize: .large, flat: TextStyleScaling.isFlat)
     XCTAssertGreaterThan(
-      SessionListMetrics.headerMinWidth(columnWidth: 320, voiceButton: false, titleWidth: title), slot.width,
+      SessionListMetrics.headerMinWidth(columnWidth: 320, voiceButton: false, titleWidth: title, boxInset: boxInset),
+      slot.width,
       "the slot is the narrower one")
 
     let band = CGRect(x: 0, y: slot.minY - 4, width: 320, height: slot.height + 8)
@@ -50,8 +64,9 @@ final class SessionListLayoutTests: XCTestCase {
     let crop = try XCTUnwrap(image.cgImage?.cropping(to: scaled.integral), "crop")
     let pixels = try XCTUnwrap(RenderedPixels(crop, scale: image.scale), "bitmap")
     let ink = try XCTUnwrap(pixels.ink(rows: 0..<pixels.height, threshold: 40), "the title's ink")
-    XCTAssertGreaterThanOrEqual(ink.minX, slot.minX, "AGENTS starts at the slot's leading edge, not past it: \(ink)")
-    XCTAssertLessThan(ink.minX, slot.minX + 4, "AGENTS stays at the leading edge: \(ink)")
+    let start = slot.minX + boxInset
+    XCTAssertGreaterThanOrEqual(ink.minX, start, "AGENTS starts at the slot's leading edge, not past it: \(ink)")
+    XCTAssertLessThan(ink.minX, start + 4, "AGENTS stays at the leading edge: \(ink)")
   }
 
   /// Catches the list bar sizing its circles by a title width other than the one drawn: the measuring function
@@ -69,14 +84,27 @@ final class SessionListLayoutTests: XCTestCase {
     }
   }
 
-  /// The overlap case on the measured title: a 340 pt column (a Mac), four buttons, 15 sessions, the largest standard
-  /// text size. With 44 pt circles the magnifier's target started at 141.5 pt and the title ended at 149.5 pt.
-  func testTitleEndsBeforeTheMagnifierAtTheLargestTextIn340Column() {
+  /// The measured title in a 340 pt column (a Mac), four buttons, 15 sessions, the largest standard text size. In
+  /// the stack it ends before the magnifier's target. Beside a session it stands one screen inset further in and
+  /// overlaps the target by a few points even with compact circles at the least margin: an accepted overlap, since it
+  /// occurs only at the largest standard text size in the narrowest column, where the circles keep their least size,
+  /// gap and margin and the column keeps its width.
+  func testTitleAgainstTheMagnifierAtTheLargestTextIn340Column() {
+    let compact = SessionListMetrics.headerCircleCompact
+    let leastMargin = SessionListMetrics.headerGearCentreMin - compact / 2
     for flat in [true, false] {
       let title = ListHeaderTitle.width(count: 15, typeSize: .xxxLarge, flat: flat)
-      let bar = SessionListMetrics.headerBar(columnWidth: 340, voiceButton: true, titleWidth: title)
-      let end = SessionListMetrics.headerTitleInset + title
-      XCTAssertLessThanOrEqual(end, bar.firstTarget(columnWidth: 340), "flat \(flat): \(bar)")
+      let stack = SessionListMetrics.headerBar(columnWidth: 340, voiceButton: true, titleWidth: title, boxInset: 0)
+      let stackEnd = SessionListMetrics.headerTitleInset + title
+      XCTAssertLessThanOrEqual(stackEnd, stack.firstTarget(columnWidth: 340), "flat \(flat): \(stack)")
+
+      let inset = ControlMetrics.Box.screenInset
+      let box = SessionListMetrics.headerBar(columnWidth: 340, voiceButton: true, titleWidth: title, boxInset: inset)
+      XCTAssertEqual(box.circle, compact, "flat \(flat): \(box)")
+      XCTAssertEqual(box.gearMargin, leastMargin, accuracy: 0.01, "flat \(flat): \(box)")
+      let overlap = inset + stackEnd - box.firstTarget(columnWidth: 340)
+      XCTAssertGreaterThan(overlap, 0, "flat \(flat): the known overlap beside a session")
+      XCTAssertLessThan(overlap, 6, "flat \(flat): a few points only")
     }
   }
 

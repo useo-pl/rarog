@@ -53,6 +53,7 @@ import { startServerIroh } from './bootstrap/iroh.ts';
 import { loadSdk, managerConfig } from './bootstrap/manager.ts';
 import { createPush, wireReadyToMerge } from './bootstrap/push.ts';
 import { createPrStatus } from './bootstrap/pr-status.ts';
+import { createOpenProjects, createProjectCloserFor } from './bootstrap/projects.ts';
 import { createSseHub } from './bootstrap/sse.ts';
 import { loadTerm } from './bootstrap/term.ts';
 import { createVersionSignal } from './bootstrap/versions.ts';
@@ -453,6 +454,8 @@ async function loadHerdr(
             }
             return jsonlPending.resumeSettingsFrom(lines);
           },
+          // The worktree a session restart keeps on exit; a read error makes the restart cancel with Esc.
+          worktreeOf: async (file) => jsonlPending.worktreeFrom(await readTranscriptTail(file)),
         },
         takeSendSlot: (key, opts) => supervisor.takeSendSlot(key, opts),
         writeUploads: (cwd: string, images: readonly string[]) => uploads.write(cwd, images),
@@ -731,8 +734,12 @@ async function main(): Promise<void> {
   const demoNotes = demoContent !== null && config.notesEnabled
     ? (await import('./demo/notes.ts')).createDemoNotes(demoContent)
     : undefined;
+  // Open projects: the store, and the observer that opens a project for every session (`bootstrap/projects.ts`).
+  const openProjects = createOpenProjects(config, {
+    sessions: manager, coordination, log: (line) => { log.info(line); },
+  });
   const hub = createSseHub({
-    config, manager, serverStartId, log, demoNotes,
+    config, manager, serverStartId, log, demoNotes, openProjects: openProjects.store,
     ...(inboxParts === null ? {} : { inbox: inboxParts.heads }),
     // The PR status reads GitHub only while a client is connected.
     ...(prStatus === null
@@ -750,6 +757,10 @@ async function main(): Promise<void> {
    * otwarcia terminala.
    */
   const term = await loadTerm(config, log, { devices, limiter: loginLimiter });
+  // Close Project over the open projects, the sessions, the supervisor and the terminals (`bootstrap/projects.ts`).
+  const projectCloser = createProjectCloserFor(config, openProjects, {
+    manager, supervisor: herdr?.supervisor ?? null, term, log: (line) => { log.info(line); },
+  });
 
   const companion = assembleCompanion({ config, manager, log: (line) => { log.info(line); } }); // off in demo
 
@@ -782,7 +793,7 @@ async function main(): Promise<void> {
   const router = buildRouter({
     config, manager, hub, serverStartId, startedAtMs, log, health, system, macStats, demoUsage, demoVoice, demoNotes,
     readUpload: herdr?.readUpload, term, companion, notifier, presence, apns, loginLimiter, irohPair, devices, pairing,
-    reviewConstants, demoHost, inbox, fileDownloads, closedThreads: closedThreads.closedThreads,
+    reviewConstants, demoHost, inbox, fileDownloads, closedThreads: closedThreads.closedThreads, projectCloser,
   });
   // Sterowanie testów UI tylko w zwykłym demo: w trybie recenzji słuchacz `request` to sam router.
   const demoControl = config.demo && config.demoReview === null && herdr?.scenarioPanels !== undefined
@@ -909,7 +920,7 @@ async function main(): Promise<void> {
     // (`shutdown.ts`; `claude -p` zabity, jego katalog usunięty; kanał najwyżej 3 s): proces kończy się ≤ 5 s.
     void exitAfter([
       managerClosed, irohClosed, companion?.closeAll() ?? Promise.resolve(), apnsClosed, inbox?.flush() ?? Promise.resolve(),
-      closedThreads.flush(),
+      closedThreads.flush(), openProjects.store.idle(),
     ]);
   };
 

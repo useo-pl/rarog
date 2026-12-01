@@ -59,6 +59,12 @@ final class VoiceAgentInboxConversation {
   private(set) var levels = RealtimeLevels.zero
   /// The conversation's microphone is muted.
   private(set) var muted = false
+  /// The running conversation's end while its time left shows (the microphone's `VoiceAgentTimeLeft`), for the
+  /// card's voice strip; `nil` otherwise. A view that reads it redraws when the time appears or goes.
+  var timeLeft: Date? {
+    guard isActive, let shown = microphone.timeLeft.endsAt, shown == session?.endsAt else { return nil }
+    return shown
+  }
   /// A mute chosen while the conversation connected, applied once it runs.
   @ObservationIgnored private var mutePending = false
 

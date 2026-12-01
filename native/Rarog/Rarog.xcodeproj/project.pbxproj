@@ -92,6 +92,7 @@
 				"TunnelCoordinator+VoiceHold.swift",
 				TunnelCoordinator.swift,
 				TunnelTrace.swift,
+				"VoiceActivityController+Asleep.swift",
 				VoiceActivityController.swift,
 			);
 			target = 2B0000000000000000000020 /* RarogUIKitTests */;

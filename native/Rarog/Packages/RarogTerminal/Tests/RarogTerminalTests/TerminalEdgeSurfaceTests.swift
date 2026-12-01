@@ -204,7 +204,7 @@ struct TerminalEdgeSurfaceTests {
     let screen = TerminalScreenViewController(session: session, surface: surface) { _ in .closed }
     screen.hardwareKeyboard = { true }
     screen.paintsEdges = paints
-    screen.windowInsets = UIEdgeInsets(top: 0, left: 8, bottom: 12, right: 8)
+    screen.windowInsets = UIEdgeInsets(top: 8, left: 8, bottom: 12, right: 8)
     let window = UIWindow(frame: CGRect(origin: .zero, size: size))
     window.rootViewController = screen
     window.makeKeyAndVisible()
@@ -212,7 +212,7 @@ struct TerminalEdgeSurfaceTests {
     return (screen, surface, window)
   }
 
-  @Test("okno: nakładka sięga pasa okna, maluje go kolorami krawędzi i leży pod linią stanu")
+  @Test("window: the fill reaches the window band on every side, paints it in the edge colours and lies under the status line")
   func screenPaintsWindowBand() async throws {
     let (screen, surface, window) = try screen(size: CGSize(width: 834, height: 600), paints: true)
     defer {
@@ -222,7 +222,7 @@ struct TerminalEdgeSurfaceTests {
     #expect(surface.onEdgesChanged != nil && surface.notifyUpdateChanges)
     let fill = screen.edgeFill
     #expect(!fill.isHidden && !fill.isUserInteractionEnabled && fill.accessibilityElementsHidden)
-    #expect(fill.frame == CGRect(x: -8, y: 0, width: 834 + 16, height: screen.view.bounds.height + 12))
+    #expect(fill.frame == CGRect(x: -8, y: -8, width: 834 + 16, height: screen.view.bounds.height + 8 + 12))
     let subviews = screen.view.subviews
     let fillIndex = try #require(subviews.firstIndex { $0 === fill })
     let statusIndex = try #require(subviews.firstIndex { $0 === screen.statusBar })
@@ -240,6 +240,9 @@ struct TerminalEdgeSurfaceTests {
     #expect(color(CGPoint(x: 2, y: grid.minY + cell.height * 0.5)) == edges.leading[0], "pas okna z lewej")
     #expect(color(CGPoint(x: bounds.maxX - 2, y: grid.minY + cell.height * 1.5)) == edges.trailing[1], "z prawej")
     #expect(color(CGPoint(x: grid.midX, y: bounds.maxY - 2)) != nil, "pas okna u dołu")
+    #expect(grid.minY >= 8, "the grid starts below the window's top gap: \(grid)")
+    #expect(color(CGPoint(x: grid.midX, y: 2)) == edges.top?[0], "the window's top gap takes the top row")
+    #expect(color(CGPoint(x: 2, y: 2)) == edges.top?[0], "top left corner")
     for band in fill.bands {
       #expect(band.rect.intersection(grid.insetBy(dx: 1, dy: 1)).isEmpty, "pas w siatce: \(band.rect)")
     }

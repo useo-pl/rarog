@@ -35,6 +35,7 @@ import {
   type ContextLimitState, type SessionUsage, contextLimitStateSchema, sessionUsageSchema,
 } from './protocol/context.ts';
 import { type FolderAccessEvent, folderAccessEventSchema } from './protocol/folders.ts';
+import { type OpenProjectsEvent, openProjectsEventSchema } from './protocol/projects.ts';
 import { type SessionCoordination, sessionCoordinationSchema } from './protocol/coordination.ts';
 
 export type { SentenceRef };
@@ -58,6 +59,7 @@ export * from './protocol/inbox.ts';
 export * from './protocol/model.ts';
 export * from './protocol/notes.ts';
 export * from './protocol/presence.ts';
+export * from './protocol/projects.ts';
 export * from './protocol/resume.ts';
 export * from './protocol/terminal.ts';
 
@@ -820,7 +822,7 @@ export type ServerEvent =
       fileDetails?: GitFileDetail[];
     }
   | { type: 'usage'; sessionId: string; contextTokens: number; contextLimit: number }
-  | HerdrStatusEvent | NotesEvent | FolderAccessEvent
+  | HerdrStatusEvent | NotesEvent | FolderAccessEvent | OpenProjectsEvent
   | InboxEventOf<SessionState>;
 
 export type ServerEventType = ServerEvent['type'];
@@ -1208,7 +1210,7 @@ export const serverEventSchema = z.discriminatedUnion('type', [
   stateEventSchema,
   gitStatusEventSchema,
   usageEventSchema,
-  herdrStatusEventSchema, notesEventSchema, folderAccessEventSchema,
+  herdrStatusEventSchema, notesEventSchema, folderAccessEventSchema, openProjectsEventSchema,
   ...inboxEventSchemas(sessionStateSchema),
 ]);
 

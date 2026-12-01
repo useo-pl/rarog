@@ -30,9 +30,12 @@ extension AppState {
     switch event {
     case let .restored(list):
       // Pamięć NIGDY nie przykrywa prawdy: wchodzi tylko przed pierwszym stanem listy ze strumienia
-      // i tylko po zalogowaniu. Pustej listy nie pokazujemy — „nie wiem" nie może wyglądać jak „pusto".
-      guard auth == .loggedIn, !sessionsLoaded, !list.sessions.isEmpty else { return }
+      // i tylko po zalogowaniu. Pustej listy nie pokazujemy — „nie wiem" nie może wyglądać jak „pusto". Open projects
+      // without a session are a picture of their own, so they restore without one.
+      let projects = list.openProjects ?? []
+      guard auth == .loggedIn, !sessionsLoaded, !list.sessions.isEmpty || !projects.isEmpty else { return }
       sessions = Dictionary(list.sessions.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+      if openProjects == nil { openProjects = list.openProjects }
       sessionsLoaded = true
       listCache.staleSince = list.savedAt
       listCache.awaitingTranscripts = Set(list.sessions.filter(\.showsTranscript).map(\.id))

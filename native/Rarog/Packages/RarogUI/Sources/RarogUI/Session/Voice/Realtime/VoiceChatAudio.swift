@@ -218,6 +218,13 @@ final class VoiceChatAudio: RealtimeAudio {
     if !cuePlayer.isPlaying { cuePlayer.play() }
   }
 
+  /// The buffer's length plus the output latency that still separates its last sample from the ear.
+  func cueSeconds(_ cue: RealtimeCue) -> TimeInterval {
+    guard running, let buffer = cueBuffer(cue), buffer.format.sampleRate > 0 else { return 0 }
+    let session = AVAudioSession.sharedInstance()
+    return Double(buffer.frameLength) / buffer.format.sampleRate + session.outputLatency + session.ioBufferDuration
+  }
+
   /// The file read whole into a buffer of the player's format. A format mismatch would raise an Objective-C exception
   /// in `scheduleBuffer`, so such a file plays nothing.
   private func cueBuffer(_ cue: RealtimeCue) -> AVAudioPCMBuffer? {

@@ -6,9 +6,10 @@ import Foundation
 extension PaletteTokens {
   /// The control fills the row stands in, per list ground: the box beside a session (iPad, Mac) and the column
   /// `background` while the list stands alone (iPhone). The views pick them through `ControlGround.box` and
-  /// `ControlGround.column`.
+  /// `ControlGround.phoneList`. The chosen segment's plate is drawn on the track (`segmentPlate`).
   public static let filterControls: [(rest: Pair, selected: Pair)] = [
-    (ctl(on: box), ctlOn(on: box)), (ctlColumn, ctlOnColumn),
+    (ctl(on: box), segmentPlate(rest: ctl(on: box), ground: box)),
+    (ctlPhoneList, segmentPlate(rest: ctlPhoneList, ground: listPhone)),
   ]
   /// The Needs You count: `wait` in the dark theme, a deeper amber in the light one. The count is a small digit, often
   /// at the app's smallest text size, and the audit judges it by the pixels it renders: an anti-aliased shade of a "7"

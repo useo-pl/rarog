@@ -210,9 +210,10 @@ final class VoiceAgentSessionsBarTests: XCTestCase {
       let tone = Self.rgb(VoiceStatusView.color(VoiceAgentIndicator.connecting.tone), in: rig.window)
       let circle = try XCTUnwrap(
         Self.circle(in: pixels, around: group, tone: tone), "\(place): the state's tone in the buttons' item")
-      let diameter = VoiceAgentSessionsLitCircle.diameter
-      XCTAssertEqual(circle.width, diameter, accuracy: 1.5, "\(place): the circle's width \(circle)")
-      XCTAssertEqual(circle.height, diameter, accuracy: 1.5, "\(place): the circle's height \(circle)")
+      // The lit circle takes the size of the bar's circles (full or compact), so lighting it never shrinks it.
+      let sizes = [ControlMetrics.Icon.large, SessionListMetrics.headerCircleCompact]
+      XCTAssertTrue(sizes.contains { abs(circle.width - $0) <= 1.5 }, "\(place): the circle's width \(circle)")
+      XCTAssertEqual(circle.height, circle.width, accuracy: 1.5, "\(place): a circle \(circle)")
       let background = Self.rgb(Palette.background, in: rig.window)
       let bar = Self.barColour(in: pixels, circle: circle, background: background)
       XCTAssertLessThanOrEqual(
@@ -244,7 +245,7 @@ final class VoiceAgentSessionsBarTests: XCTestCase {
     let circle = UIHostingController(rootView: VoiceAgentSessionsLitCircle(indicator: .listening, owner: nil) {})
     let size = circle.sizeThatFits(in: CGSize(width: 1000, height: 1000))
     XCTAssertGreaterThanOrEqual(min(size.width, size.height), 44, "the circle's target: \(size)")
-    XCTAssertLessThan(VoiceAgentSessionsLitCircle.diameter, min(size.width, size.height), "the circle inside it")
+    XCTAssertLessThanOrEqual(VoiceAgentSessionsLitCircle.diameter, min(size.width, size.height), "the circle inside it")
   }
 
   static let listening = VoiceAgentSessionsBarContent(indicator: .listening, running: true)

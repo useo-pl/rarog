@@ -16,13 +16,23 @@ import RarogCore
 //   model that a new `show_prompt` replaces it), a waiting announcement of `check_open_requests` goes too, and the
 //   call's response is stamped. Then it is refused, with nothing shown and nothing waiting, for an empty text, a
 //   longer one, the end rules (`blocked()`) and a handle not on the list, and after the catalog read for a session
-//   that left the list, one with the same project and name as another row (also one the list numbers with `#n`), one
-//   that waits on a dialog, a binding a newer show or the check replaced, and a call a cut overtook. Otherwise it
-//   captures from the target's row the server's session id, the catalog's `conversation` token, the project and the
-//   name, with the exact text and a new `clientMessageId`; the send uses only these values. The prompt goes to the
-//   owner for the bar (``onPrompt``), the target becomes the discussed session, the consent learns the show's
-//   response, and the result names the session and the project with the texts of its list row and tells the model to
-//   sum the prompt up in one sentence and ask; nothing is read aloud.
+//   that left the list, with the loop after a report a session other than the reported one
+//   (``VoiceAgentDiscussion/reported``), one with the same project and name as another row (also one the list numbers
+//   with `#n`), one that waits on a dialog, a binding a newer show or the check replaced, and a call a cut overtook.
+//   Otherwise it captures from the target's row the server's session id, the catalog's `conversation` token, the
+//   project and the name, with the exact text and a new `clientMessageId`; the send uses only these values. The prompt
+//   goes to the owner for the bar (``onPrompt``), the target becomes the discussed session, the consent learns the
+//   show's response, and the result names the session and the project with the texts of its list row and tells the
+//   model to sum the prompt up in one sentence and ask; the prompt is not read aloud. With the loop the app speaks a
+//   sentence with the target's session and project first in the answer after the result (the port's
+//   `sayBeforeAnswer`), and the result is then the measured `VoiceAgentLoopText.shownResult(name:project:)`, which
+//   tells the model not to name the session again; the loop's context moves to the target too. The sentence holds
+//   while this prompt waits: cut before its end, it opens the next answer that speaks, and a yes counts only after it
+//   played out whole (`VoiceAgentSessionsHost+PromptSend.swift`).
+// - The refusal after a report is the measured `VoiceAgentLoopText.promptRefused(name:project:)` with the masked
+//   project and name the reported session had in the list at its report: the model asks the user, and a prompt for
+//   another session goes only after a tool pointed elsewhere or read (`VoiceAgentDiscussion.swift`). Without the loop
+//   there is no report, and nothing is refused for it.
 // - One consent waits at a time: `show_prompt` drops the check's announcement, the check's announcement drops a
 //   waiting prompt, and while a send is in flight the check announces nothing (`VoiceAgentSessionsHost+Check.swift`).
 // - The last send's outcome stays with its session, token, text and id (``VoiceAgentPromptLock/sent``) until an answer
@@ -204,6 +214,10 @@ extension VoiceAgentSessionsHost {
     guard let row = rows.first(where: { $0.handle == handle }), let conversation = conversations[row.sessionId] else {
       return refusedShow(number, VoiceAgentPromptText.unknownHandle, "unknown-handle")
     }
+    if loop, let reported = discussion.reported, reported.sessionId != row.sessionId {
+      return refusedShow(
+        number, VoiceAgentLoopText.promptRefused(name: reported.name, project: reported.project), "after-report")
+    }
     guard !ambiguous(row) else { return refusedShow(number, VoiceAgentPromptText.ambiguous, "ambiguous") }
     guard !onDialog(row) else { return refusedShow(number, VoiceAgentPromptText.dialog, "dialog") }
     guard prompts.binding(number) else { return refusedShow(number, VoiceAgentPromptText.replaced, "newer") }
@@ -218,13 +232,26 @@ extension VoiceAgentSessionsHost {
         conversation: conversation, text: text, clientMessageId: same?.clientMessageId ?? UUID(),
         working: row.state == .working))
     point(at: row, since: start)
+    // The conversation moved to the prompt's session: the loop's context follows it like any other pointing.
+    if discussion.session?.sessionId == row.sessionId { focusContext(on: row.sessionId) }
     consent.shown(response: turn.response)
+    // With the loop the app names the target itself, first in the answer that follows this result.
+    var targetSaid = false
+    if loop, let port {
+      targetSaid = port.sayBeforeAnswer(
+        UICopy.voiceAgentSessionsPromptTarget(project: row.project, name: row.name), after: turn.response
+      ) { [weak self] in self?.prompts.prompt?.number == number }
+    }
     trace("voice-agent: prompt shown")
     let note = same.map { VoiceAgentPromptText.sameAsLastSend($0.end) }
       ?? last.map { VoiceAgentPromptText.lastSend($0.sentence) }
     // The note tells the model how the last send ended, so it counts as that outcome returned again.
     if note != nil { prompts.reported(since: start) }
-    let shown = VoiceAgentPromptText.shown(project: row.project, name: row.name)
+    // Only with the app's sentence armed is the model told to leave the session's name out.
+    let shown =
+      targetSaid
+      ? VoiceAgentLoopText.shownResult(name: row.name, project: row.project)
+      : VoiceAgentPromptText.shown(project: row.project, name: row.name)
     return RealtimeConversation.toolResult([shown, note].compactMap(\.self).joined(separator: " "))
   }
 

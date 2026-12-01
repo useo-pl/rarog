@@ -267,9 +267,11 @@ public final class RarogStore {
     let noticesBefore = state.notices.count
     let fileTreeBefore = fileTreeProbe()
     let closedThreadsBefore = closedThreadsProbe()
+    let projectsLeaving = projectsLeaving(event)
     let now = clock()
     let effects = state.apply(event, now: now, timing: timing)
     for effect in effects { perform(effect) }
+    noteOpenProjects(event, leaving: projectsLeaving)
     // Echo odroczone: okres bezczynności sesji z wpisem w kolejce CLI — po KAŻDYM zdarzeniu.
     for effect in state.syncQueuedIdle(now: now) { perform(effect) }
     if state.notices.count > noticesBefore { schedulePruneNotices() }

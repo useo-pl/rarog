@@ -45,6 +45,7 @@ import {
   messageAttachmentSchema,
   messageEventSchema,
   notesEventSchema,
+  openProjectsEventSchema,
   parseServerEvent,
   permissionPendingEventSchema,
   permissionRequestObjectSchema,
@@ -482,6 +483,7 @@ function buildSchemas(raw: boolean) {
     herdrStatusEventSchema,
     notesEventSchema,
     folderAccessEventSchema.extend({ blocked: folderBlocks }),
+    openProjectsEventSchema,
     inboxHeadsEvent.extend({ heads: inboxHeads }),
     // One head is one item: an unknown value ignores the frame, and the next head or `GET /api/inbox` mends it.
     inboxHeadEvent,

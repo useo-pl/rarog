@@ -267,3 +267,82 @@ describe('start while herdr is unreachable: retry every 30 s until herdr answers
     expect(h.listCalls()).toBe(calls);
   });
 });
+
+describe('Close Project: a terminal closes and the call waits until its pane is gone', () => {
+  /** A server started while herdr was down, then one terminal adopted by the start retry. */
+  async function adoptedOne(): Promise<{ h: Harness; id: string }> {
+    const h = await start({ connected: true, down: true });
+    const id = termIdFor(h.root);
+    h.herdr.addPane({
+      paneId: 'w1:p1', tabId: 'w1:t1', workspaceId: 'w1', cwd: h.root, tokens: {}, label: termPaneLabel(id),
+    });
+    expect(await h.term.adoptedWithin(10)).toBe(false);
+    h.setDown(false);
+    vi.advanceTimersByTime(TERM_START_RETRY_MS);
+    expect(await h.term.adoptedWithin(2_000)).toBe(true);
+    await waitUntil('adoption', () => h.term.list().length === 1);
+    return { h, id };
+  }
+
+  it('herdr answers at start: the survivors count as adopted at once', async () => {
+    const h = await start({ connected: true });
+    expect(await h.term.adoptedWithin(0)).toBe(true);
+  });
+
+  it('the pane is gone from herdr when the call resolves true, and the terminal is off the list', async () => {
+    const { h, id } = await adoptedOne();
+    expect(await h.term.closeAndWait(id)).toBe(true);
+    expect(h.herdr.pane('w1:p1')).toBeUndefined();
+    expect(h.term.list()).toEqual([]);
+  });
+
+  /** Holds the creation of every new terminal pane (`workspace.create`, `tab.create`) until the returned release. */
+  function holdCreation(h: Harness): () => void {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const workspace = h.herdr.createWorkspace.bind(h.herdr);
+    const tab = h.herdr.createTab.bind(h.herdr);
+    h.herdr.createWorkspace = async (params) => { await gate; return await workspace(params); };
+    h.herdr.createTab = async (params) => { await gate; return await tab(params); };
+    return release;
+  }
+
+  /** The pane the creation of terminal `id` stamped with its token, once it did. */
+  const createdPane = (h: Harness, id: string): string | undefined => (
+    h.herdr.stamps.find((stamp) => stamp.tokens?.[RAROG_TERM_TOKEN] === id)?.paneId
+  );
+
+  it('a terminal whose pane is still being created: the call waits for the pane and closes it', async () => {
+    const h = await start({ connected: true });
+    const release = holdCreation(h);
+    const opened = h.term.open(h.root);
+    if (!opened.ok) throw new Error(`open refused: ${opened.error}`);
+    const closing = h.term.closeAndWait(opened.id, 2_000);
+    await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+    release();
+    expect(await closing).toBe(true);
+    await waitUntil('the pane created', () => createdPane(h, opened.id) !== undefined);
+    expect(h.herdr.pane(createdPane(h, opened.id) ?? '')).toBeUndefined();
+    expect(h.term.list()).toEqual([]);
+  });
+
+  it('a creation that outlives the wait: false, and the pane it makes is closed when it is made', async () => {
+    const h = await start({ connected: true });
+    const release = holdCreation(h);
+    const opened = h.term.open(h.root);
+    if (!opened.ok) throw new Error(`open refused: ${opened.error}`);
+    expect(await h.term.closeAndWait(opened.id, 50)).toBe(false);
+    release();
+    await waitUntil('the pane created', () => createdPane(h, opened.id) !== undefined);
+    await waitUntil('the late pane closed', () => h.herdr.pane(createdPane(h, opened.id) ?? '') === undefined);
+  });
+
+  it('a pane that does not die: false within the wait, and the next recovery pass adopts it again', async () => {
+    const { h, id } = await adoptedOne();
+    h.herdr.closePane = (): Promise<void> => Promise.resolve();
+    expect(await h.term.closeAndWait(id, 50)).toBe(false);
+    expect(h.herdr.pane('w1:p1')).toBeDefined();
+    vi.advanceTimersByTime(TERM_TOKEN_REFRESH_MS);
+    await waitUntil('adoption after the failed close', () => h.term.list().length === 1);
+  });
+});

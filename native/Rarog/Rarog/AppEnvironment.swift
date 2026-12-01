@@ -126,6 +126,8 @@ enum AppEnvironment {
     UserDefaults.standard.removeObject(forKey: NavigationPreferences.inspectorOpen)
     // Zwinięte drzewo zmian: test, który je zwinął i padł, nie zostawia następnym panelu bez plików.
     UserDefaults.standard.removeObject(forKey: NavigationPreferences.inspectorChangesCollapsed)
+    // Closed threads unfolded by a previous run would not start folded.
+    UserDefaults.standard.removeObject(forKey: NavigationPreferences.inspectorClosedThreadsExpanded)
     // A panel widened by a previous run would not start at the default width.
     UserDefaults.standard.removeObject(forKey: NavigationPreferences.inspectorWidth)
     // The Files section starts on Files with `.*` off: a test that switched them and failed leaves the next one the tree.

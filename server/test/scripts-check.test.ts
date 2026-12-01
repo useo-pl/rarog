@@ -306,6 +306,7 @@ describe('Inwentarz pominięć testów (lista zamknięta)', () => {
     'server/test/layer1-top.test.ts': 4,
     'server/test/live-activity-plist-guard.test.ts': 1,
     'server/test/privacy-manifest-guard.test.ts': 2,
+    'server/test/projects-store.test.ts': 1,
     'server/test/rarog-doctor.test.ts': 2,
     'server/test/rarog-restart.test.ts': 11,
     'server/test/rarog-serve.test.ts': 5,

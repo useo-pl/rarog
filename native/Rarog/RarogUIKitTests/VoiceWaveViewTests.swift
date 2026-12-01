@@ -2,32 +2,30 @@
 import UIKit
 import XCTest
 
-// The dictation wave in the status row of the message field (`VoiceStatusView`, `VoiceWaveView`): it shows only
-// while dictation owns the row and records, and the level moves its bars. The level → heights rule has package
-// tests (`VoiceWaveTests`). Owner: dictation.
+// The dictation wave in the recording's row at the top of the field card (`DictationBandRow`, `VoiceWaveView`): it
+// shows only while the field records, and each frame's level enters on the right. The row under the field carries
+// notices without a wave. The history rule has package tests (`VoiceWaveTests`). Owner: dictation.
 
 @MainActor
 final class VoiceWaveViewTests: XCTestCase {
-  private func row() -> VoiceStatusView {
-    let view = VoiceStatusView(frame: CGRect(x: 0, y: 0, width: 600, height: 40))
+  private func row() -> DictationBandRow {
+    let view = DictationBandRow(frame: CGRect(x: 0, y: 0, width: 600, height: 40))
     view.layoutIfNeeded()
     return view
   }
 
-  private func wave(in view: VoiceStatusView) throws -> VoiceWaveView {
-    try XCTUnwrap(view.subviews.compactMap { $0 as? VoiceWaveView }.first, "the wave in the status row")
-  }
-
-  /// Recording shows the wave right after the sentence, and a louder frame raises its bars; the end of the
-  /// recording hides it again.
+  /// Recording shows the wave right after the sentence, starting as a line of dots; a voiced frame raises only the
+  /// rightmost bar; the end of the recording hides the wave again.
   func testRecordingShowsTheWaveAndTheLevelMovesIt() throws {
     let view = row()
-    let wave = try wave(in: view)
+    let wave = view.wave
+    XCTAssertTrue(view.isHidden, "no row before dictation")
     XCTAssertTrue(wave.isHidden, "no wave before dictation")
 
     view.render(VoiceView(phase: .recording))
     view.setNeedsLayout()
     view.layoutIfNeeded()
+    XCTAssertEqual(view.sentence, UICopy.voiceStatus(VoiceView(phase: .recording)))
     XCTAssertFalse(wave.isHidden, "the wave shows while it records")
     XCTAssertFalse(wave.isAccessibilityElement, "the sentence speaks, the wave only draws")
     let label = try XCTUnwrap(view.subviews.compactMap { $0 as? UILabel }.first)
@@ -41,32 +39,31 @@ final class VoiceWaveViewTests: XCTestCase {
 
     view.level(0.3)
     if UIAccessibility.isReduceMotionEnabled {
+      XCTAssertEqual(silence, VoiceWave.still, "under Reduce Motion the still picture")
       XCTAssertEqual(wave.barHeights, silence, "under Reduce Motion the bars stand still")
     } else {
-      XCTAssertTrue(zip(silence, wave.barHeights).allSatisfy { $0 < $1 }, "\(silence) → \(wave.barHeights)")
+      XCTAssertTrue(silence.allSatisfy { $0 == VoiceWave.dot }, "a new wave is a line of dots: \(silence)")
+      let voiced = wave.barHeights
+      XCTAssertGreaterThan(voiced.last ?? 0, VoiceWave.dot, "the frame enters on the right")
+      XCTAssertEqual(Array(voiced.dropLast()), Array(silence.dropLast()), "older bars keep their silence")
     }
 
     view.render(VoiceView(phase: .finalizing))
+    XCTAssertEqual(view.sentence, UICopy.voiceStatus(VoiceView(phase: .finalizing)), "finishing stays in the row")
     XCTAssertTrue(wave.isHidden, "no wave once the recording finishes")
+    let before = wave.barHeights
+    view.level(0.3)
+    XCTAssertEqual(wave.barHeights, before, "the level does not reach a hidden wave")
     view.render(VoiceView())
+    XCTAssertNil(view.sentence, "the end hides the row")
     XCTAssertTrue(wave.isHidden)
   }
 
-  /// A notice of dictation and the voice conversation's row have no wave, and a level then moves nothing.
-  func testNoticeAndConversationHaveNoWave() throws {
+  /// A notice of an idle field is not a running recording: the row stays hidden (the notice stands under the field).
+  func testNoticeLeavesTheRowHidden() {
     let view = row()
-    let wave = try wave(in: view)
-
     view.render(VoiceView(notice: .streamFailed))
-    XCTAssertFalse(view.isHidden, "the notice shows")
-    XCTAssertTrue(wave.isHidden, "a notice has no wave")
-
-    view.render(VoiceView(phase: .recording))
-    XCTAssertFalse(wave.isHidden)
-    view.renderAgent(.listening)
-    XCTAssertTrue(wave.isHidden, "a running conversation owns the row, without the wave")
-    let before = wave.barHeights
-    view.level(0.3)
-    XCTAssertEqual(wave.barHeights, before, "dictation's level does not reach a hidden wave")
+    XCTAssertNil(view.sentence)
+    XCTAssertTrue(view.wave.isHidden)
   }
 }

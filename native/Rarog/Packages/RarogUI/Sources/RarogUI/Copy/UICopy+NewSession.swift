@@ -217,7 +217,4 @@ extension UICopy {
   static var recentSessionsHint: String { L("newSession.recentSessionsHint") }
   static var recentSessionsEmpty: String { L("newSession.recentSessionsEmpty") }
   static var recentSessionsFailed: String { L("newSession.recentSessionsFailed") }
-
-  /// Zegar w nagłówku: dokąd prowadzi.
-  static func recentSessionsLabel(_ project: String) -> String { L("newSession.recentSessionsLabel", project) }
 }

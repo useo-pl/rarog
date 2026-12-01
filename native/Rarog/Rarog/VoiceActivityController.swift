@@ -40,8 +40,12 @@ import RarogUI
 //   runs anyway. A new recording takes the activity from the send, which goes on without it. The send's own result
 //   line comes from the microphone.
 // - The state is what the microphone reports: the kind, the phase and the subject, which carries only a session's
-//   project and name (`ContentState` cuts each to its ceiling). The timer counts from the moment the activity appears
-//   for the recording; a new phase or subject keeps it, a new kind restarts it.
+//   project and name (`ContentState` cuts each to its ceiling), and a conversation's end (`Recording.endsAt`). A
+//   conversation's tile counts down to that end; the request and every update give the end as the stale date too,
+//   so a tile that a stopped process left reads as stale from then on. The timer's start is the moment the activity
+//   appears for the recording; a new phase or subject keeps the start and the end, a new kind restarts the start.
+// - A conversation that falls asleep keeps its tile, ended, with Resume, up to an hour
+//   (`VoiceActivityController+Asleep.swift`).
 
 /// A refused request for the voice activity: one word for its `client.log` line.
 enum VoiceActivityRefusal: String, Error {
@@ -67,10 +71,11 @@ enum VoiceActivityDismissal: Sendable, Equatable {
 protocol VoiceActivitySystem: AnyObject {
   /// Ids of every voice activity the system may still show, also one a stopped process left.
   func shownIds() -> [String]
-  /// Starts the activity; its id. `gone` learns once that the system reports it ended or dismissed, also by someone
-  /// else than the app (the person removed it from the Lock Screen).
+  /// Starts the activity; its id. `staleDate`: from then on the system marks the content stale, also with no process
+  /// running; `nil` = never. `gone` learns once that the system reports it ended or dismissed, also by someone else
+  /// than the app (the person removed it from the Lock Screen).
   func request(
-    _ state: VoiceActivityAttributes.ContentState, gone: @escaping @MainActor (String) -> Void
+    _ state: VoiceActivityAttributes.ContentState, staleDate: Date?, gone: @escaping @MainActor (String) -> Void
   ) throws(VoiceActivityRefusal) -> String
   /// `staleDate`: from then on the system marks the content stale, also with no process running; `nil` = never.
   func update(_ id: String, to state: VoiceActivityAttributes.ContentState, staleDate: Date?) async
@@ -98,17 +103,17 @@ final class VoiceActivityController {
   /// A failed or unconfirmed send's activity stays on the Lock Screen this long after its outcome.
   static let failureShown: TimeInterval = 5 * 60
 
-  private let microphone: AppMicrophone
+  let microphone: AppMicrophone
   /// The background rule: told whether the tile of what records stands.
   private let background: BackgroundRecording
-  private let system: any VoiceActivitySystem
+  let system: any VoiceActivitySystem
   private let work: VoiceActivityWork
-  private let now: () -> Date
+  let now: () -> Date
   private let trace: @MainActor (String) -> Void
 
   /// The one activity this process shows for what records (or for the send that runs); the background rule follows
   /// whether it stands.
-  private var shown: (id: String, state: State)? {
+  var shown: (id: String, state: State)? {
     didSet { background.tile(shown: shown != nil) }
   }
   /// A request went out for the recording that runs (or its End was pressed): no other until nothing records.
@@ -133,6 +138,11 @@ final class VoiceActivityController {
   private var foreground = false
   /// The send whose background work is starting, and whether the system took the time back before `begin` returned.
   private var starting: (number: Int, expired: Bool)?
+  /// The asleep conversation's ended tile and the value its Resume carries, apart from ``shown``; only
+  /// `VoiceActivityController+Asleep.swift` writes it.
+  var asleepTile: (id: String, value: MicrophoneResumeValue)?
+  /// Ends of an asleep tile still on their way: a new recording's request waits for them.
+  var asleepLeaving = 0
 
   init(
     microphone: AppMicrophone, background: BackgroundRecording, system: any VoiceActivitySystem,
@@ -193,6 +203,7 @@ final class VoiceActivityController {
     retrying = false
     if shown?.id == own { endShown() }
     if leftovers.contains(where: { $0 == failure }) { failure = nil }
+    if leftovers.contains(where: { $0 == asleepTile?.id }) { asleepTile = nil }
     for id in leftovers { enqueue { system in await system.end(id, final: nil, dismissal: .immediate) } }
     await settled()
   }
@@ -243,6 +254,7 @@ final class VoiceActivityController {
   }
 
   private func evaluate() {
+    followAsleep()
     if let sending {
       // The recording the send ended finishes its text and stops: the activity keeps saying "Sending…".
       guard isNew(microphone.recording) else { return }
@@ -260,7 +272,7 @@ final class VoiceActivityController {
     guard let recording = microphone.recording else {
       attempted = false
       retrying = false
-      endShown()
+      if !endShownAsleep() { endShown() }
       return
     }
     if let shown {
@@ -269,7 +281,7 @@ final class VoiceActivityController {
       let next = Self.state(recording, startedAt: sameKind ? shown.state.startedAt : now())
       guard next != shown.state else { return }
       self.shown = (shown.id, next)
-      enqueue { system in await system.update(shown.id, to: next, staleDate: nil) }
+      enqueue { system in await system.update(shown.id, to: next, staleDate: next.endsAt) }
       return
     }
     guard !attempted else { return }
@@ -281,9 +293,14 @@ final class VoiceActivityController {
       retryAfterPending()
       return
     }
+    if endAsleepTile() || asleepLeaving > 0 {
+      // The asleep tile leaves first: on the Lock Screen an ended tile lies over a new one.
+      retryAfterPending()
+      return
+    }
     let state = Self.state(recording, startedAt: now())
     do {
-      shown = (try system.request(state) { [weak self] id in self?.gone(id) }, state)
+      shown = (try system.request(state, staleDate: state.endsAt) { [weak self] id in self?.gone(id) }, state)
     } catch {
       // The end of the activity before this one may still hold its place: once more after the calls on their way.
       // One retry at a time: the reports that come meanwhile find `attempted` set and ask for nothing.
@@ -387,7 +404,7 @@ final class VoiceActivityController {
   }
 
   /// `counts`: a system call, which may hold an activity's place until it finishes; a retry of the rule does not.
-  private func enqueue(counts: Bool = true, _ work: @escaping @MainActor (any VoiceActivitySystem) async -> Void) {
+  func enqueue(counts: Bool = true, _ work: @escaping @MainActor (any VoiceActivitySystem) async -> Void) {
     let previous = queue
     let system = system
     if counts { pending += 1 }
@@ -398,8 +415,9 @@ final class VoiceActivityController {
     }
   }
 
-  /// The activity's state for what records: its kind, phase and subject, nothing else.
+  /// The activity's state for what records: its kind, phase and subject, and a conversation's end, nothing else.
   static func state(_ recording: AppMicrophone.Recording, startedAt: Date) -> State {
+    let endsAt = recording.kind == .conversation ? recording.endsAt : nil
     let phase: State.Phase =
       switch recording.phase {
       case .working: .working
@@ -413,10 +431,12 @@ final class VoiceActivityController {
       }
     switch recording.subject {
     case .allSessions:
-      return State(kind: kind(recording.kind), phase: phase, scope: .allSessions, startedAt: startedAt)
+      return State(
+        kind: kind(recording.kind), phase: phase, scope: .allSessions, startedAt: startedAt, endsAt: endsAt)
     case let .session(project, name):
       return State(
-        kind: kind(recording.kind), phase: phase, scope: .session, project: project, name: name, startedAt: startedAt)
+        kind: kind(recording.kind), phase: phase, scope: .session, project: project, name: name, startedAt: startedAt,
+        endsAt: endsAt)
     }
   }
 
@@ -454,11 +474,11 @@ final class ActivityKitVoiceActivities: VoiceActivitySystem {
   }
 
   func request(
-    _ state: VoiceActivityAttributes.ContentState, gone: @escaping @MainActor (String) -> Void
+    _ state: VoiceActivityAttributes.ContentState, staleDate: Date?, gone: @escaping @MainActor (String) -> Void
   ) throws(VoiceActivityRefusal) -> String {
     let activity: Handle
     do {
-      let content = ActivityContent(state: state, staleDate: nil, relevanceScore: Self.relevance)
+      let content = ActivityContent(state: state, staleDate: staleDate, relevanceScore: Self.relevance)
       activity = try Handle.request(attributes: VoiceActivityAttributes(), content: content, pushType: nil)
     } catch let error as ActivityAuthorizationError {
       throw VoiceActivityRefusal(error)

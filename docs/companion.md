@@ -779,8 +779,10 @@ and both flags stop that too.
   line of a dialog), the recent turns of the sessions the conversation asks about and the answers Rarog gives the
   agent; to Soniox the text of the answers, session names and the text of prompts; and that the agent sends a prompt
   to a session only on the user's word. Where the server offers the loop when the switch turns on, the page shows the
-  mode's text that names the loop (two more paragraphs, `voiceAgent.sessions.consent.reports` and `.standby`), and its
-  accept stores `loopConsentVersion`. One stored number holds the version of the mode's text, so turning the switch
+  mode's text that names the loop (two more paragraphs, `voiceAgent.sessions.consent.reports` and `.standby`; the
+  second also says that for an hour after a conversation ends by itself, Resume on its Live Activity or a tap on a
+  notification from one of its sessions opens the microphone again), and its accept stores `loopConsentVersion`. One
+  stored number holds the version of the mode's text, so turning the switch
   off removes the loop's consent too (`loopAllowed`). The consents and the reading speed live in `UserDefaults`
   (`rarog.voiceAgent.consent`,
   `rarog.voiceAgent.sessionsConsent`, `rarog.voiceAgent.speechSpeed`) and survive Forget Server; a voice an older
@@ -872,15 +874,23 @@ and both flags stop that too.
   composer (a note), the
   message field goes away (a state card or the decision dock),
   the user leaves the screen, or the session starts a new engine conversation (`transcript.repoint-clear`, `-resume`)
-  (`VoiceAgentWatch`). It also ends by itself after 20 minutes of conversation from the tap, whatever happens
-  in it (a mute, an answer that plays), with the sentence "The conversation ended after 20 minutes."
-  (`VoiceAgentSession.sessionLimit`: one timer on the conversation's clock for every host, and a timer of an ended
-  conversation does not reach the next one). Time on standby does not count. Standby has its own limit of 60 minutes
-  from the user's last utterance (`VoiceAgentSession.standbyLimit`). The last utterance is the last speech start, or
-  the stop of speech that was heard, as the server's VAD reports them; a mute is not one. At that limit the
-  conversation ends asleep (`End.asleep(.standbyLimit)`, end line `ended asleep-standby-limit`) with the sentence "The
-  conversation went to sleep. Start it again when you need it.", which every asleep end shares. No host puts a
-  conversation on standby yet. `client.log` gets `voice-agent:` lines, never the conversation text: one ready line per
+  (`VoiceAgentWatch`). It also ends by itself 3570 s after its start (`VoiceAgentSession.sessionLimit`,
+  `VoiceAgentSession+Hour.swift`), 30 s before OpenAI closes its Realtime session, whatever happens in it (a mute, an
+  answer that plays, standby, speech on standby, a second start). There is one deadline per conversation, on the
+  conversation's clock; the timers of an ended conversation never reach the next one. At the deadline the end cue (the
+  standby cue) plays out whole, also while a prompt waits for the user's word, and then the conversation ends with
+  `End.sessionLimit`, asleep reason `sessionLimit`, end line `ended session-limit`, and the sentence "The conversation
+  ended after an hour." While the cue plays, the conversation takes no order, sentence, cue or standby from its host.
+  300 s before the end the app says its own sentence, "The conversation ends in a few minutes." Soniox speaks it
+  without the model, once, at the first thread boundary where no prompt waits for the user's word. It goes before
+  anything the host orders at that moment, and with less than 15 s left it is dropped. Standby stays through it, and
+  it never counts as an answer or a confirmation question. `VoiceAgentSession.endsAt` gives the deadline as a date
+  while the conversation is ready, and the app's microphone carries it with the phase (`MicrophoneUse.endsAt`,
+  `AppMicrophone.Recording.endsAt`). At 300 s before the end the microphone's observers hear once, with the phase
+  unchanged. The host of the
+  conversation across sessions puts the conversation on standby and takes it off when the voice loop is on
+  (`docs/voice-agent-sessions.md`, "Conversation across sessions"). `client.log` gets `voice-agent:` lines, never the
+  conversation text: one ready line per
   conversation that got ready, `ready after <total> ms (keys <a> ms, session <b> ms, audio <c> ms), buffered <d> ms`
   (keys and audio from the tap, session from both keys in hand to `session.updated`, buffered the start buffer's
   audio sent at readiness), the model
@@ -908,7 +918,9 @@ and both flags stop that too.
   `show_prompt` and `send_prompt`, far-field noise reduction of the input before the VAD (`noise_reduction`
   `far_field`), `server_vad` without its own responses, without cancelling a response on speech
   (`interrupt_response: false`, the app decides the cut) and without input transcription (the app shows no
-  captions), 24 kHz pcm16 input, and text output only, with no output audio and no OpenAI voice. The instruction's
+  captions), 24 kHz pcm16 input, and text output only, with no output audio and no OpenAI voice. A host may add a
+  history limit (`Content.historyLimit`): `truncation` with `retention_ratio` 0.8 and
+  `token_limits.post_instructions`; only the conversation across sessions with the loop sets it. The instruction's
   speaking rules (`RealtimeInstructions.speakingRules`, shared with the Inbox card's role and the role across
   sessions) ask for short answers:
   small talk in at most one short sentence with no question back, an answer about the session in at most two, details
@@ -935,7 +947,9 @@ and both flags stop that too.
   `conversation_already_has_active_response`. Without it, the host's new content goes only at the end of the turn
   grace. A tool can ask for no response after its result (`noResponseAfterResult`). When every call of a response is
   such a tool, its results go out and nothing is ordered. The same tool next to another tool in one response orders
-  the response as usual. No host sets either yet (`RealtimeOrderNoteTests`).
+  the response as usual, and so does a call of it whose output is a refusal (`{"error": …}`). The host of the
+  conversation across sessions sets both when the voice loop is on
+  (`RealtimeOrderNoteTests`, `VoiceAgentSessionsHostLoopTests`).
   Speech while a reply plays or waits to play (a Soniox item not over, or queued audio) does not
   cut it at once (`RealtimeConversation+Noise.swift`): the playback pauses with its queue and position kept, the
   conversation shows "listening", and a window of 1.2 s starts (0.4 s of speech plus the 0.8 s of silence after which
@@ -977,7 +991,11 @@ and both flags stop that too.
   `client.log` gets `send refused (<code>)` per refusal. A host tool that waits for the user's word
   in the same way gets the moment of its call
   (`RealtimeToolTurn`): the reply that made it, the count of the user's kept utterances in this conversation
-  (noise and muted speech do not count), and whether one of them began after the mark (below). An OpenAI limit ends
+  (noise and muted speech do not count), whether one of them began after the mark (below), whether an armed sentence
+  before an answer still waits
+  (`leadUnheard`), the call's id at
+  OpenAI, the item of the user's last kept utterance, and the count of the calls its reply made up to this one. An
+  OpenAI limit ends
   the conversation without a retry.
   `SonioxSpeech` (`SonioxSpeech.swift`, frames in `SonioxSpeechFrames.swift`) reads text aloud with Soniox
   text-to-speech. One socket per short-lived key (the key rides in the protocol
@@ -1039,8 +1057,10 @@ and both flags stop that too.
   (`RealtimeToolTurn.utteranceAfterMark`) says whether a kept utterance since the mark began after it. A new
   conversation starts at position zero with no mark. This compares the app's count with the time OpenAI's VAD gives;
   it is not a guarantee about OpenAI's clock. OpenAI's reference says `audio_start_ms` includes the 300 ms prefix
-  padding, so speech that starts within the padding after the show counts as not after.
-  `client.log` gets `show mark pending` per show and `show mark <ms> ms` when its mark is placed, and `utterance start
+  padding, so speech that starts within the padding after the show counts as not after. A sentence before an answer that
+  played out whole moves the mark to the moment its audio stopped (the engine's playback position, without the output
+  latency); the first appended buffer captured at or after that moment places it the same way.
+  `client.log` gets `show mark pending` per show and per such move, and `show mark <ms> ms` when the mark is placed, and `utterance start
   <ms> ms vs mark <ms> ms: after` (`none` for the start, `pending` for the mark, `not-after` for the verdict) per kept
   utterance while a mark stands.
   The conversation tells its host about the answers (`RealtimeConversation+Answer.swift`, `VoiceAgentHost.answer`):
@@ -1062,13 +1082,34 @@ and both flags stop that too.
   none`. Off the boundary it sends nothing. Every response has a kind: the answer to an utterance, the response after
   tool results, or the app's order. A tool call in an app response does not run: the host's action is not asked, no
   result goes out, no response follows, and `client.log` gets `tool call refused in an app response`. The retry of an
-  app order after `conversation_already_has_active_response` also goes out without tools. Next to `playedWhole` and
-  `cut`, a host can take each event with its response (`Handlers.answerDetail`): the kind of the response that played
+  app order after `conversation_already_has_active_response` also goes out without tools.
+  An app order can carry the name of the session it reports on (`orderByApp(_:id:reportOn:)`,
+  `RealtimeConversation+ReportCheck.swift`). Its response is then held: nothing of it is synthesized, played or named
+  in an answer event until it has 8 complete words (and the rest of a name that starts within them) or it is done.
+  The name must start within those first 8 words, compared word by word after compatibility decomposition, without
+  marks, in lower case, with the stroked l (U+0142) as a plain l. On a pass the held text goes to speech from its
+  first word and the rest
+  streams as any answer. On a miss nothing of it plays: a response still running is cancelled, its items are
+  deleted, and one more `response.create` with `tool_choice: none` goes out, with no new item and no update before
+  it. That response is held and checked the same way. When it misses too, there is no third order and the host gets
+  `reportDropped(itemId:)` once, with the order's system item id, right after that response is done and its items
+  are deleted, before the next `atBoundary()`. Nothing of the report was heard. The conversation is usually at the
+  boundary then but need not be (a muted microphone, or anything else that holds it), so a sentence or an order the
+  port refuses inside the call goes at that next `atBoundary()`. The system item stays in the conversation. Speech
+  of the user during the hold or between the two orders cuts the report as any app response before its audio:
+  nothing more is ordered and no drop is reported. A held response that fails or ends incomplete orders nothing
+  more: it is spoken only if it passed the check, otherwise its text is deleted unheard. Until the report is
+  released or dropped the conversation stays off the boundary. `client.log` gets
+  `report missed its name at order 1, <n> words held`, `report ordered again` and `report dropped at order 2, <n>
+  words held`, with no text, name or turn. An order without a name, such as the dialog's, is not held.
+  Next to `playedWhole` and `cut`, a host can take each event with its response (`Handlers.answerDetail`): the kind
+  of the response that played
   out whole, or for a cut, the kind of the last response in flight that the cut dropped (none when nothing was in
   flight) and whether any of its audio played. `deleteItems` removes conversation items at OpenAI by id.
   A host reaches its running conversation through a port (`VoiceAgentConversationPort` in `VoiceAgentHost.swift`). The
   session (`VoiceAgentSession`) is the port and hands itself to the host once, when it is built
-  (`VoiceAgentHost.attach(port:)`). The port's boundary check, app order, app sentence and item removal pass to the
+  (`VoiceAgentHost.attach(port:)`). The port's boundary check, app order, app note, app sentence, the sentence before
+  an answer and item removal pass to the
   conversation only while it is ready, meaning started, not ended, the audio running and the session taken by OpenAI.
   Otherwise each call refuses and nothing goes out. The app
   sentence (`sayByApp`, `RealtimeConversation+AppSpeech.swift`) goes only at the thread boundary. Soniox reads the
@@ -1078,8 +1119,27 @@ and both flags stop that too.
   is speaking, the boundary stays closed until it played out, and speech over it opens the same noise window and cuts
   it the same way, with nothing to fix at OpenAI. It never counts as `playedWhole`. When a speech key renewal that
   only app sentences waited for fails, they are dropped and the conversation goes on; the next text for Soniox asks
-  for a key again. The arrival at the boundary and the answer detail reach the
-  host as `atBoundary()` and `answerDetail(_:)`, each with a default that does nothing. Every tool
+  for a key again. The sentence before an answer (`sayBeforeAnswer(_:after:while:)`, same file) belongs to an answer
+  instead. A host arms it while a tool call of a response works. It opens the next response created after that one
+  that speaks, of any kind: at that response's first text, Soniox gets the sentence first, as an item of that
+  response, and the model's text plays after it. A response that ends with no text keeps it for the next one. It
+  stays armed until it played out whole, that is, until its synthesis ended and the playback passed its last sample,
+  which the conversation checks at each microphone buffer it appends, when the queue drains and right before a cut. A
+  cut before its end leaves it armed for the next response that speaks. Played out whole, it is over and, while it
+  still holds and a show's mark stands, the mark moves to the moment its audio stopped. A stream-only error or a
+  synthesis with no audio ends it the same way at the end of what played. Each tool call's moment says whether an
+  armed sentence still holds and has not played out whole (`RealtimeToolTurn.leadUnheard`). It goes unspoken when a
+  `holds` closure answers false at a first text, after a newer sentence, or at the end of the conversation. The call
+  refuses, with nothing waiting, when there is no Soniox client,
+  the text is empty, or the calling response was never created or is already cut. For the rules of the answer it
+  counts as the model's text: speech over it opens the noise window and cuts the whole answer, the answer is
+  `playedWhole` only once the sentence and the model's text both played, its Soniox characters and audio count in
+  that response's speech line, and a key renewal that fails while it waits ends the conversation. Nothing of it goes
+  to OpenAI: it is no item there, and neither a cut nor a stream-only error fixes it there. The app note
+  (`noteByApp(_:id:)`) sends one system item with the host's id, its text through the
+  secret mask, at once, at the thread boundary or off it, and orders no response; the model reads it with the next
+  response. The arrival at the boundary, the answer detail and a dropped report reach the host as
+  `atBoundary()`, `answerDetail(_:)` and `reportDropped(itemId:)`, each with a default that does nothing. Every tool
   result and every system item with the host's new content goes out with a client id, which OpenAI keeps on the item;
   an app order carries the id its host gives. The host hears of each item it may delete through
   `itemAdded(id:kind:callId:)` as OpenAI confirms it: a system item and a tool result on `conversation.item.added`
@@ -1090,13 +1150,15 @@ and both flags stop that too.
   keeps `RealtimeToolSpec.noResponseAfterResult` next to `marksShow`. The port can
   also play a cue on the conversation's audio engine (`cue(_:)`) and put the conversation on standby or take it off
   (`setStandby(_:)`). Like the other calls, both work only while the conversation is ready. On standby the indicator
-  shows "Standing by" (a muted conversation still shows muted) and the length limit stands still. The end of the
+  shows "Standing by" (a muted conversation still shows muted); the deadline stays as it was. The end of the
   conversation clears standby. After an end, `VoiceAgentSession.asleepReason` names why a conversation that had got
-  ready fell asleep. The reasons are the standby limit, the length limit, the system's audio interruption, a dropped
-  OpenAI socket, a Soniox speech key that could not be renewed (off, unavailable or throttled), the lost connection to
-  the Rarog server, and any end that carries its asleep reason itself. An end the user or the app ordered, and a start
-  that never got ready, give none. No host uses the port yet: the session screen's host and the Inbox host keep the
-  defaults (`RealtimeConversationTests`, the app order and app sentence cases; `VoiceAgentSessionTests`, the port and
+  ready fell asleep. The reasons are the length limit, the system's audio interruption, a dropped
+  OpenAI socket, a dropped or failed Soniox socket (`speech-dropped`), a Soniox speech key that could not be renewed
+  (off, unavailable or throttled) and the lost connection to
+  the Rarog server. An end the user or the app ordered, and a start
+  that never got ready, give none. The host of the conversation across sessions uses the port when the voice loop is
+  on (`docs/voice-agent-sessions.md`, "Conversation across sessions"); the session screen's host and the Inbox host
+  keep the defaults (`RealtimeConversationTests`, the app order and app sentence cases; `VoiceAgentSessionTests`, the port and
   standby cases).
   `client.log` gets `tts start` and `tts end` per item, `tts cancel` per cancelled item, `tts first pcm` (from the
   end of the user's speech to the first Soniox PCM, apart from the time to the first audio), `tts error <code>`

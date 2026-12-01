@@ -646,6 +646,18 @@ export interface SessionDriver {
    */
   readExitTasks?(): Promise<readonly string[] | null>;
   /**
+   * Whether the pane shows the exit dialog of a session in a Claude Code worktree: one screen read, no key. Optional:
+   * without it the restart treats that dialog like any other question on exit.
+   */
+  readWorktreeExit?(): Promise<boolean>;
+  /**
+   * The one key of a session restart that keeps the worktree on that dialog: in the send queue, a fresh screen read,
+   * then the digit of the "keep" option only if the read still shows the dialog and `valid()` still holds right before
+   * the send. `absent` = no key went (another screen, a failed read, `valid()` false), `kept` = the key went,
+   * `failed` = the send failed and the key may have gone.
+   */
+  keepWorktreeOnExit?(valid: () => boolean): Promise<WorktreeKeepResult>;
+  /**
    * Pole promptu trzyma NASZ prompt, który zablokował hook `UserPromptSubmit` (CLI włożył go z powrotem do
    * pola) — zgoda na jego wyczyszczenie przed restartem. Odczyt bez skutków. Nieobecne = brak zgody.
    */
@@ -742,6 +754,9 @@ export interface CliProcessStart {
  *   `RAROG_PROMPT_BLOCK=0`: zero klawiszy.
  */
 export type BlockedLeftoverClear = 'empty' | 'filled' | 'unknown' | 'busy' | 'changed' | 'stale';
+
+/** Result of {@link SessionDriver.keepWorktreeOnExit}: `absent` = no key went, `kept`, `failed` = it may have gone. */
+export type WorktreeKeepResult = 'kept' | 'absent' | 'failed';
 
 /** Wstrzymana wiadomość do odczytu pola ({@link SessionDriver.checkHeldLeftover}): token echa i tekst dla CLI. */
 export interface HeldLeftoverItem {
