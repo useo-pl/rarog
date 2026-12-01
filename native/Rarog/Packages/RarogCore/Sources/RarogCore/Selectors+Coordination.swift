@@ -168,6 +168,19 @@ extension AppState {
   public func branchDiffAvailable(_ sessionId: String) -> Bool {
     coordinationAvailable && sessions[sessionId]?.coordinationThread != nil
   }
+
+  /// Session `sessionId` is a coordinator and the server lists its project's closed threads (`closed-threads`): only
+  /// then does the inspector ask for them.
+  public func closedThreadsAvailable(_ sessionId: String) -> Bool {
+    capabilities?.closedThreads == true && sessions[sessionId]?.isCoordinator == true
+  }
+
+  /// The open threads of coordinator `coordinatorId`: the sessions on the list whose `coordinatorId` names it, from
+  /// the oldest, as the project tree nests them. Empty when the session is not a coordinator on the list.
+  public func openThreads(ofCoordinator coordinatorId: String) -> [SessionSummary] {
+    guard sessions[coordinatorId]?.isCoordinator == true else { return [] }
+    return Self.byAge(sessions.values.filter { $0.coordinationThread?.coordinatorId == coordinatorId })
+  }
 }
 
 // MARK: - Collapsed coordinator

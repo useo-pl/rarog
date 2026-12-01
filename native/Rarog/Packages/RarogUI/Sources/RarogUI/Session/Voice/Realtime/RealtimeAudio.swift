@@ -82,6 +82,35 @@ protocol RealtimeAudio: AnyObject {
   func resumePlayback()
   /// Zwalnia mikrofon, głośnik i sesję audio. Idempotentne.
   func stop()
+  /// Plays a short cue next to speech, outside the playback queue: it moves neither `playedSamples` nor the playing
+  /// state, so it never delays an answer and never counts as agent speech. A cue already sounding is replaced.
+  /// Without a running engine nothing.
+  func cue(_ cue: RealtimeCue)
+}
+
+extension RealtimeAudio {
+  /// Engines without cues (the scripted engine, test doubles) stay silent.
+  func cue(_ cue: RealtimeCue) {}
+}
+
+/// The short sounds of the conversation. System sounds do not play while the session records, so the conversation's
+/// own engine plays them; the files are resources of the app target.
+enum RealtimeCue: Sendable {
+  /// Something happened in a session of the conversation; it comes before the report.
+  case event
+  /// A session stands on a dialog and waits for the owner.
+  case sessionStands
+  /// The conversation goes on standby; quieter and lower than the other two.
+  case standby
+
+  /// Resource name in the app bundle, without the `caf` extension.
+  var resource: String {
+    switch self {
+    case .event: "cue-event"
+    case .sessionStands: "cue-session-stands"
+    case .standby: "cue-standby"
+    }
+  }
 }
 
 enum RealtimePCM {

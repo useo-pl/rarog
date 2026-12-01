@@ -16,8 +16,9 @@
 import { deflateSync } from 'node:zlib';
 import { dataUrlBytes } from '@rarog/shared';
 import type {
-  Block, DiffFileList, DiffFilePatch, EffortLevel, GitCommit, MessageAttachment, ResumableSession, SessionArtifact,
-  PullRequestState, SessionCoordination, SessionDiff, SessionScheduledTask, SessionState, TranscriptNotice,
+  Block, DiffFile, DiffFileList, DiffFilePatch, EffortLevel, GitCommit, MessageAttachment, ResumableSession,
+  SessionArtifact, PullRequestReview, PullRequestState, SessionCoordination, SessionDiff, SessionScheduledTask, SessionState,
+  TranscriptNotice,
 } from '@rarog/shared';
 import type { BranchDiffFileList } from '@rarog/shared/rest';
 import { foreign, say } from '@rarog/shared/sentences';
@@ -41,9 +42,9 @@ export const DEMO_PROJECTS_ROOT = '/Users/demo/Projects';
 /** Role projektów demo w kolejności pickera „Nowa sesja” (ta sama w każdym języku). */
 export const DEMO_PROJECT_KEYS: readonly DemoProjectKey[] = ['main', 'stream', 'cleanup', 'import', 'bridge', 'panel'];
 
-/** Katalog projektu demo tej roli: korzeń i nazwa z zestawu. */
+/** Katalog projektu demo tej roli: korzeń (zestawu albo {@link DEMO_PROJECTS_ROOT}) i nazwa z zestawu. */
 export function demoProjectCwd(content: DemoContent, key: DemoProjectKey): string {
-  return `${DEMO_PROJECTS_ROOT}/${content.projects[key]}`;
+  return `${content.projectsRoot ?? DEMO_PROJECTS_ROOT}/${content.projects[key]}`;
 }
 
 const MIN = 60_000;
@@ -186,18 +187,22 @@ export function demoResumable(content: DemoContent, cwd: string, now: number = D
  */
 export function demoDiff(content: DemoContent): SessionDiff {
   return {
-    files: DEMO_DIFF_FILES.map((file) => ({ ...file })),
+    files: diffFilesOf(content).map((file) => ({ ...file })),
     patch: content.diffPatch,
     truncated: false,
   };
 }
 
+/** The changed files of the demo diff: those of the set, or {@link DEMO_DIFF_FILES}. */
+const diffFilesOf = (content: DemoContent | undefined): readonly DiffFile[] => content?.diffFiles ?? DEMO_DIFF_FILES;
+
 /**
  * Lista zmian demo dla okna diffa per plik — te same trzy pliki i liczniki co `demoDiff`
  * i `git-status` mocka, więc panel, lista okna i patch pliku nie przeczą sobie.
+ * A set with its own changed files (`DemoContent.diffFiles`) gives its list.
  */
-export function demoDiffFiles(): DiffFileList {
-  return { files: DEMO_DIFF_FILES.map((file) => ({ ...file })), truncated: false };
+export function demoDiffFiles(content?: DemoContent): DiffFileList {
+  return { files: diffFilesOf(content).map((file) => ({ ...file })), truncated: false };
 }
 
 /**
@@ -205,7 +210,7 @@ export function demoDiffFiles(): DiffFileList {
  * Ścieżka spoza listy to `null` — manager oddaje wtedy 404 `diff-file-not-found`, jak na produkcji.
  */
 export function demoDiffFile(content: DemoContent, path: string): DiffFilePatch | null {
-  if (!DEMO_DIFF_FILES.some((file) => file.path === path)) return null;
+  if (!diffFilesOf(content).some((file) => file.path === path)) return null;
   const block = content.diffPatch.split(/^(?=diff --git )/m)
     .find((part) => part.startsWith(`diff --git a/${path} b/${path}\n`));
   // Bloki mocka dzieli pusta linia; w patchu jednego pliku nie ma po czym jej zostawiać.
@@ -222,12 +227,12 @@ const DEMO_BRANCH_COMMITS: readonly GitCommit[] = [
 ];
 
 /**
- * The branch diff of a demo session: the files of {@link demoDiffFiles}, whose patches {@link demoDiffFile} gives, with
- * the branch's commits, its base branch and its head.
+ * The branch diff of a demo session: the files of {@link demoDiffFiles} of the set (the default set without one), whose
+ * patches {@link demoDiffFile} gives, with the branch's commits, its base branch and its head.
  */
-export function demoBranchDiffFiles(): BranchDiffFileList {
+export function demoBranchDiffFiles(content?: DemoContent): BranchDiffFileList {
   return {
-    ...demoDiffFiles(), commits: DEMO_BRANCH_COMMITS.map((commit) => ({ ...commit })), base: { branch: 'main' },
+    ...demoDiffFiles(content), commits: DEMO_BRANCH_COMMITS.map((commit) => ({ ...commit })), base: { branch: 'main' },
     head: DEMO_BRANCH_HEAD,
   };
 }
@@ -466,11 +471,21 @@ interface DemoGitHubPullRequest {
   readonly createdAtMs: number;
   readonly state?: PullRequestState;
   readonly title?: string;
+  readonly review?: PullRequestReview;
 }
 
 /**
+ * GitHub reviews of the demo PRs: only the draft of the `pull-requests` scenario has one, so the app's review mark
+ * has a row to test and to screenshot. The content sets' own PRs have none.
+ */
+const DEMO_PULL_REQUEST_REVIEWS: ReadonlyMap<string, PullRequestReview> = new Map([
+  [DEMO_PULL_REQUESTS.draft, 'reviewed'],
+]);
+
+/**
  * The demo's fixed GitHub (`bootstrap/pr-status.ts`): every demo PR, authored by {@link DEMO_GITHUB_LOGIN}, with the
- * state of {@link demoPullRequestStates} and the title its card shows (the bare PR has neither).
+ * state of {@link demoPullRequestStates}, the title its card shows (the bare PR has neither) and the review of
+ * {@link DEMO_PULL_REQUEST_REVIEWS}.
  *
  * The demo has no GitHub clock: every PR counts as created at {@link DEMO_CONVERSATION_START_MS}, the time of the
  * first entry of every demo conversation ({@link pullRequestsOfLinks}). A conversation lists a PR only when it was
@@ -489,9 +504,11 @@ export function demoGitHub(
   const prs = new Map([...urls].map((url): [string, DemoGitHubPullRequest] => {
     const state = states.get(url);
     const title = titles.get(url);
+    const review = DEMO_PULL_REQUEST_REVIEWS.get(url);
     return [url, {
       author: DEMO_GITHUB_LOGIN, createdAtMs: DEMO_CONVERSATION_START_MS,
       ...(state === undefined ? {} : { state }), ...(title === undefined ? {} : { title }),
+      ...(review === undefined ? {} : { review }),
     }];
   }));
   return { viewer: DEMO_GITHUB_LOGIN, prs };

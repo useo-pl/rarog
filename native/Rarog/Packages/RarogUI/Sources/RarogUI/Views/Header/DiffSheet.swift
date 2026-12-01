@@ -49,6 +49,8 @@ struct DiffSheet: View {
     ) {
       EmptyView()
     } content: {
+      // The reading windows (diff, terminal history, transcript selection) keep the column's ground under the patch
+      // tints, so the controls on it take the column's fills (`ControlGround.column`).
       DiffWindowContent(model: model)
         .background(Color(uiColor: Palette.background))
     }
@@ -88,7 +90,7 @@ private struct DiffWindowContent: View {
           .multilineTextAlignment(.center)
           .accessibilityIdentifier("diff.failure")
         Button(UICopy.diffRetry) { model.retryList() }
-          .buttonStyle(NeutralButtonStyle())
+          .buttonStyle(NeutralButtonStyle(variant: .sec(.column)))
           .accessibilityIdentifier("diff.retry")
       }
       .padding(24)
@@ -108,7 +110,7 @@ private struct DiffWindowContent: View {
             .multilineTextAlignment(.center)
             .accessibilityIdentifier("diff.refresh")
           Button(UICopy.diffRetry) { model.retryList() }
-            .buttonStyle(NeutralButtonStyle())
+            .buttonStyle(NeutralButtonStyle(variant: .sec(.column)))
             .accessibilityIdentifier("diff.refresh.retry")
         }
         .padding(24)
@@ -344,7 +346,7 @@ private struct DiffSectionHeader: View {
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background {
           Color(uiColor: section.expanded ? Palette.surface2 : Palette.background)
-          if hovered { Color(uiColor: Palette.text).opacity(HoverTokens.wash) }
+          if hovered { Color(uiColor: Palette.hoverFill) }
         }
         .overlay(alignment: .bottom) { Rectangle().fill(Color(uiColor: Palette.border)).frame(height: 1) }
         .contentShape(Rectangle())
@@ -404,7 +406,7 @@ private struct FailureRow: View {
 
   private var button: some View {
     Button(UICopy.diffRetry, action: retry)
-      .buttonStyle(NeutralButtonStyle())
+      .buttonStyle(NeutralButtonStyle(variant: .sec(.column)))
       .accessibilityIdentifier("\(identifier).retry")
   }
 }

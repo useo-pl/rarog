@@ -27,6 +27,8 @@ import Foundation
 //   `tts cancel`, `tts error <code>` (on a stream with the time since its last text frame and whether its `text_end`
 //   went out, `SonioxSpeech.StreamText`), a speech line per response (characters, GENERATED audio, price) and the total
 //   in the end line.
+// - The app's own sentence (`RealtimeConversation+AppSpeech.swift`) speaks through the same client and playback as an
+//   answer item, with no response behind it: it keeps out of the per-response lines and the answer events.
 
 /// Why there is no Soniox speech key.
 enum SonioxSpeechKeyError: Error, Sendable, Equatable {
@@ -110,6 +112,13 @@ extension RealtimeConversation {
     var orderHeld = false
     /// Items an error that ends one stream cut: their later text never goes to Soniox, also after they played out.
     var limited: Set<String> = []
+    // The app's sentences (`RealtimeConversation+AppSpeech.swift`).
+    /// Sentences of the app in this run, for their item ids.
+    var appSentences = 0
+    /// The pending key renewal is for the app's sentences only: its failure drops them instead of ending.
+    var keyForApp = false
+    /// A renewal for the app's sentences failed: the client still waits for a key, and the next text asks for one.
+    var keyLost = false
   }
 
   /// An item that played audio has not ended: the conversation speaks.
@@ -162,6 +171,7 @@ extension RealtimeConversation {
     if tts.items[item] == nil {
       tts.items[item] = SpokenItem(response: response)
       handlers.diagnostic(.speechStart)
+      askSpeechKeyAgain(forApp: false)
     }
     guard let entry = tts.items[item], !entry.textEnded else { return }
     client.append(text, to: item)
@@ -171,8 +181,9 @@ extension RealtimeConversation {
   /// Characters of an item went out to Soniox: they count for the price.
   private func speechSent(_ characters: Int, item: String) {
     guard let response = tts.items[item]?.response else { return }
-    tts.counts[response, default: SpeechCount()].characters += characters
     tts.total.characters += characters
+    guard !Self.isAppSentence(item) else { return }
+    tts.counts[response, default: SpeechCount()].characters += characters
   }
 
   func speechTextDone(item: String) {
@@ -206,7 +217,11 @@ extension RealtimeConversation {
     case let .audio(item, pcm): speechAudio(pcm, item: item)
     case let .characters(item, characters): tts.items[item]?.spoken.append(characters)
     case let .finished(item): speechFinished(item)
-    case .keyNeeded: renewSpeechKey(generation: generation)
+    case .keyNeeded:
+      if tts.keyTask == nil {
+        tts.keyForApp = !tts.items.isEmpty && tts.items.keys.allSatisfy(Self.isAppSentence)
+      }
+      renewSpeechKey(generation: generation)
     case let .failed(failure):
       handlers.diagnostic(.speechError(code: failure.logCode))
       // The stream limit or a request timeout ends that item's synthesis only; its `finished` follows.
@@ -227,13 +242,14 @@ extension RealtimeConversation {
     guard var entry = tts.items[item] else { return }
     // Generated audio counts for the price whether it plays or not.
     let samples = RealtimeAudioFormat.samples(in: pcm)
-    tts.counts[entry.response, default: SpeechCount()].samples += samples
+    let app = Self.isAppSentence(item)
+    if !app { tts.counts[entry.response, default: SpeechCount()].samples += samples }
     tts.total.samples += samples
     logFirstPCM()
     guard !interrupted.contains(entry.response) else { return }
     entry.hadAudio = true
     tts.items[item] = entry
-    answers.audible.insert(entry.response)
+    if !app { answers.audible.insert(entry.response) }
     play(pcm, response: entry.response, item: item)
   }
 
@@ -258,6 +274,10 @@ extension RealtimeConversation {
   /// The item played out whole: the conversation keeps it, unless a stream-only error cut its synthesis short.
   private func completeSpeech(_ item: String) {
     guard let entry = tts.items.removeValue(forKey: item) else { return }
+    guard !Self.isAppSentence(item) else {
+      appSentenceOver(item)
+      return
+    }
     // Text the user never heard: the response does not count as played out whole.
     if !entry.hadAudio { answers.silent.insert(entry.response) }
     if !playbackPending, items[item] != nil {
@@ -282,8 +302,9 @@ extension RealtimeConversation {
     handlers.diagnostic(.speechResponse(number: number, count))
   }
 
-  /// `keyNeeded`: a new key through the same provider; no key ends the conversation (no retry).
-  private func renewSpeechKey(generation: Int) {
+  /// `keyNeeded`: a new key through the same provider; no key ends the conversation (no retry), unless only the app's
+  /// sentences waited for it (`dropAppSentencesWithoutKey`).
+  func renewSpeechKey(generation: Int) {
     guard tts.keyTask == nil else { return }
     let keys = dependencies.speech.keys
     tts.keyTask = Task { [weak self] in
@@ -297,7 +318,9 @@ extension RealtimeConversation {
       self.tts.keyTask = nil
       switch result {
       case let .success(config): self.tts.client?.renew(config)
-      case let .failure(error): self.end(error.end)
+      case let .failure(error):
+        if self.dropAppSentencesWithoutKey() { return }
+        self.end(error.end)
       }
     }
   }

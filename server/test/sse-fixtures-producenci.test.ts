@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { foreign, say } from '@rarog/shared/sentences';
 import {
-  PROTOCOL_VERSION, parseServerEvent, type ActivityPhase, type BackgroundTask, type HerdrStatus,
+  PROTOCOL_VERSION, parseServerEvent, type ActivityPhase, type BackgroundTask, type HerdrStatus, type PullRequestReview,
   type PullRequestState, type Question, type SessionArtifact, type SessionPullRequest, type SessionScheduledTask,
 } from '@rarog/shared';
 import { SseHub, type SseResponse } from '../src/sse.ts';
@@ -519,8 +519,9 @@ const ARTIFACTS: SessionArtifact[] = [
  * Pull requests of the `atlas` session as the card shows them: with a GitHub title and without one. The driver's
  * `pull-requests` event carries them without titles, like the linked set of a real conversation (the path from the
  * conversation file: `herdr-pull-requests.test.ts`); the manager's PR status port answers the facts (author =
- * the `gh` login, created after the conversation's first entry, the title) and the states of {@link PULL_REQUEST_STATES}.
- * Each GitHub state appears once (`open`, `closed`, `merged`, `draft`) and one PR has no state (not read yet).
+ * the `gh` login, created after the conversation's first entry, the title), the states of {@link PULL_REQUEST_STATES}
+ * and the reviews of {@link PULL_REQUEST_REVIEWS}. Each GitHub state and each review appears once, and one PR has
+ * neither (not read yet).
  */
 const PULL_REQUESTS: SessionPullRequest[] = [
   {
@@ -569,10 +570,17 @@ const PULL_REQUEST_STATES: ReadonlyMap<string, PullRequestState> = new Map<strin
   ['https://github.com/rarog-example/rarog/pull/128', 'merged'],
   ['https://github.com/rarog-example/rarog/pull/126', 'draft'],
 ]);
+const PULL_REQUEST_REVIEWS: ReadonlyMap<string, PullRequestReview> = new Map<string, PullRequestReview>([
+  ['https://github.com/rarog-example/rarog/pull/130', 'approved'],
+  ['https://github.com/rarog-example/rarog/pull/129', 'changes-requested'],
+  ['https://github.com/rarog-example/rarog/pull/128', 'reviewed'],
+  ['https://github.com/rarog-example/rarog/pull/126', 'required'],
+]);
 
-/** The manager's PR status port over fixed maps: states and facts known from the start, no tracker, no reads. */
+/** The manager's PR status port over fixed maps: states, reviews and facts known from the start, no tracker. */
 const FIXED_PR_STATUS: PrStatusPort = {
   stateOf: (url) => PULL_REQUEST_STATES.get(url),
+  reviewOf: (url) => PULL_REQUEST_REVIEWS.get(url),
   factsOf: (url) => {
     const pr = PULL_REQUESTS.find((one) => one.url === url);
     return pr && { author: 'octo-owner', createdAtMs: Date.parse(pr.createdAt), ...(pr.title && { title: pr.title }) };

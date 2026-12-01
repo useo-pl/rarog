@@ -187,6 +187,85 @@ struct ListCacheFileTests {
       #expect(!text.contains(absent), "na dysku nie ma prawa leżeć: \(absent)")
     }
   }
+
+  /// Every key path `sessions.json` may hold, each one reviewed for content that must not sit on the disk. An array
+  /// is written as `[]`; a container counts as a path of its own.
+  static let reviewedPaths: Set<String> = [
+    "version", "protocolVersion", "savedAt", "sessions",
+    "sessions[].ahead", "sessions[].behind", "sessions[].branch", "sessions[].createdAt", "sessions[].cwd",
+    "sessions[].dirtyCount", "sessions[].effort", "sessions[].engine", "sessions[].herdrMode", "sessions[].id",
+    "sessions[].label", "sessions[].lastActivityAt", "sessions[].launchedByRarog", "sessions[].markedUnseen",
+    "sessions[].model", "sessions[].outOfScope", "sessions[].ownerTurn", "sessions[].paneId",
+    "sessions[].projectRoot", "sessions[].seen", "sessions[].seenBy", "sessions[].stale", "sessions[].state",
+    "sessions[].stateSince", "sessions[].termId", "sessions[].title", "sessions[].turnSince", "sessions[].ultracode",
+    "sessions[].backgroundTasks", "sessions[].backgroundTasks[].agentType", "sessions[].backgroundTasks[].id",
+    "sessions[].backgroundTasks[].kind", "sessions[].backgroundTasks[].model",
+    "sessions[].backgroundTasks[].ownCommandWait", "sessions[].backgroundTasks[].ownTasks",
+    "sessions[].backgroundTasks[].runId", "sessions[].backgroundTasks[].startedAt",
+    "sessions[].backgroundTasks[].waitingSince", "sessions[].backgroundTasks[].ownTasks[].id",
+    "sessions[].backgroundTasks[].ownTasks[].startedAt",
+    "sessions[].cliUpdate", "sessions[].cliUpdate.installed", "sessions[].cliUpdate.running",
+    "sessions[].context", "sessions[].context.atLeast", "sessions[].context.kind", "sessions[].context.limit",
+    "sessions[].context.source", "sessions[].context.tokens",
+    "sessions[].coordination", "sessions[].coordination.coordinatorId", "sessions[].coordination.merge",
+    "sessions[].coordination.merge.commits", "sessions[].coordination.merge.files",
+    "sessions[].coordination.merge.outcome", "sessions[].coordination.merge.since",
+    "sessions[].coordination.merge.state", "sessions[].coordination.name", "sessions[].coordination.role",
+    "sessions[].coordination.threads",
+    "sessions[].fileKinds", "sessions[].fileKinds.added", "sessions[].fileKinds.deleted",
+    "sessions[].fileKinds.modified",
+    "sessions[].labelRef", "sessions[].labelRef.args", "sessions[].labelRef.code",
+    "sessions[].lastCommit", "sessions[].lastCommit.at", "sessions[].lastCommit.hash", "sessions[].lastCommit.subject",
+    "sessions[].promptBlocked", "sessions[].promptBlocked.id", "sessions[].promptBlocked.seq",
+    "sessions[].usage", "sessions[].usage.contextLimit", "sessions[].usage.contextTokens",
+  ]
+
+  /// Catches a new optional session field reaching `sessions.json` unreviewed (a `CodingKeys` entry is enough for
+  /// the encoder to write it) and a dropped `scrub` line for a field that must stay off the disk.
+  @Test("the cache file writes exactly the reviewed key paths of every golden session list frame")
+  func writesOnlyReviewedPaths() throws {
+    let frames = GoldenFrames.shared
+    let names = frames.names.filter {
+      ($0.hasPrefix("sessions-snapshot.") || $0.hasPrefix("session-changed."))
+        && frames.entries[$0]?.expect != .ignored && frames.entries[$0]?.raw != true
+    }
+    #expect(!names.isEmpty)
+    var written = Set<String>()
+    for name in names {
+      let sessions: [SessionSummary]
+      switch try EventDecoder.decode(frames.dataField(name)).get().event {
+      case let .sessionsSnapshot(event): sessions = event.sessions
+      case let .sessionChanged(event): sessions = [event.session]
+      default:
+        Issue.record("\(name): not a session list frame")
+        continue
+      }
+      let data = try #require(SnapshotCacheFile.encode(sessions, savedAt: now), "\(name)")
+      collectPaths(try JSONSerialization.jsonObject(with: data), prefix: "", into: &written)
+    }
+    let unreviewed = written.subtracting(Self.reviewedPaths).sorted()
+    let missing = Self.reviewedPaths.subtracting(written).sorted()
+    #expect(unreviewed.isEmpty, """
+      unreviewed paths in sessions.json: \(unreviewed). Review each field: add its path to `reviewedPaths` \
+      when it carries no content, or clear it in `SnapshotCacheFile.scrub`.
+      """)
+    #expect(missing.isEmpty, """
+      reviewed paths no golden frame writes any more: \(missing). Remove them from `reviewedPaths` when the field \
+      is gone from the contract, or restore the frame that carries it.
+      """)
+  }
+
+  private func collectPaths(_ value: Any, prefix: String, into paths: inout Set<String>) {
+    if let object = value as? [String: Any] {
+      for (key, child) in object {
+        let path = prefix.isEmpty ? key : "\(prefix).\(key)"
+        paths.insert(path)
+        collectPaths(child, prefix: path, into: &paths)
+      }
+    } else if let array = value as? [Any] {
+      for element in array { collectPaths(element, prefix: "\(prefix)[]", into: &paths) }
+    }
+  }
 }
 
 @Suite("pamięć podręczna listy: reduktor i bramki")

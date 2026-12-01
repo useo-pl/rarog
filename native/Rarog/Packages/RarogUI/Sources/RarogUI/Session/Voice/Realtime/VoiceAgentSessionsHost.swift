@@ -10,8 +10,11 @@ import RarogCore
 // - One host per conversation. Its owner awaits ``VoiceAgentSessionsHost/prepare()`` (the opening session list from
 //   the voice agent's catalog, `GET /api/companion/sessions`), then builds `VoiceAgentSession` with the host, sets
 //   ``VoiceAgentSessionsHost/requestEndCheck`` to the session's `observe()` and starts it.
-// - Content: the instructions with the opening session list (`RealtimeInstructions+SessionsHost.swift`); nothing
-//   arrives on its own during the conversation: the model calls `list_sessions` when the list may have changed.
+// - Content: the instructions with the opening session list (`RealtimeInstructions+SessionsHost.swift`). Without the
+//   loop (``VoiceAgentSessionsHost/loop``) nothing arrives on its own during the conversation: the model calls
+//   `list_sessions` when the list may have changed. With it, the session changes the owner reports
+//   (``VoiceAgentSessionsHost/sessionsChanged(_:)``) reach the model as `<session-update>` lines before every
+//   response the conversation orders (`VoiceAgentSessionsHost+Notes.swift`).
 // - Tools: `list_sessions` (the list), `read_sessions` (the turns route, `GET /api/sessions/<id>/companion/turns`),
 //   `discuss_session` (the discussed session) and `ask_session` (the question route,
 //   `POST /api/sessions/<id>/companion/ask`, at most ``questionCeiling`` per conversation) and `check_open_requests`
@@ -25,6 +28,7 @@ import RarogCore
 // - Handles (`s1`, `s2`…) stand for sessions in this conversation; the server's session id never goes to the model
 //   or to `client.log`. Each read leaves a ``VoiceAgentSessionRead`` with the turns answer's `conversation` and
 //   `readMark` as the server sent them.
+// - `read_sessions` and the read of sessions with their read records: `VoiceAgentSessionsHost+Reads.swift`.
 // - The discussed session and the pick-up of its result: `VoiceAgentSessionsHost+Discussion.swift`.
 // - End rules: logout, another login, the mode not offered, the owner's reasons (`ownerReason`), and a new engine
 //   conversation (`conversation`) of a session read in this conversation, seen in a catalog or a turns answer.
@@ -75,7 +79,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
   /// connection); `nil` = nothing. It counts after a logout, another login and the mode not offered.
   var ownerReason: (@MainActor () -> VoiceAgentWatch.Reason?)?
   /// The newest read of each session in this conversation, by the server's session id.
-  private(set) var reads: [String: VoiceAgentSessionRead] = [:]
+  var reads: [String: VoiceAgentSessionRead] = [:]
   /// The discussed session and its pick-up (`VoiceAgentSessionsHost+Discussion.swift`); a change of the discussed
   /// session reaches ``onDiscussed``.
   var discussion = VoiceAgentDiscussion() {
@@ -85,9 +89,13 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
   var onDiscussed: (@MainActor (VoiceAgentDiscussed?) -> Void)?
 
   let backend: any VoiceAgentSessionsBackend
+  /// The voice loop: the build turns it on and the user consented to its text. Without it the content is as without
+  /// the loop and ``sessionsChanged(_:)`` does nothing.
+  let loop: Bool
   private let sonioxAllowed: Bool
-  private let now: @MainActor () -> Date
-  private(set) var handles = VoiceAgentHandles()
+  let now: @MainActor () -> Date
+  /// Handles of this conversation; the catalog reads and the notes give the next ones.
+  var handles = VoiceAgentHandles()
   /// The list as the model last got it (the opening list, then each catalog read before a tool).
   private(set) var rows: [VoiceAgentSessionRow] = []
   /// The list of the instructions; `nil` until ``prepare()`` gave it.
@@ -117,15 +125,29 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
   var showCalls = 0
   /// The `conversation` token of each catalog session at the last catalog read, by the server's session id.
   private(set) var conversations: [String: String] = [:]
-  private var sessionReads = 0
+  /// Sessions read in this conversation, each read counted (`VoiceAgentSessionsHost+Reads.swift`).
+  var sessionReads = 0
   /// A tool saw a read session's new conversation.
   private var conversationChanged = false
   /// The owner said the conversation ended (``conversationEnded()``); a host serves one conversation, so it stays.
   private var ended = false
+  /// The rows of the last catalog read; `nil` until one succeeded (`VoiceAgentSessionsHost+Notes.swift`).
+  var catalog: [CompanionSessions.Row]?
+  /// The lines and events of the catalog sessions the app has, from the owner's state (`+Notes.swift`).
+  var board = VoiceAgentSessionsBoard()
+  /// The app's sessions outside the last catalog read: a read that lists one moves its line to ``board``
+  /// (`+Notes.swift`).
+  var outside = VoiceAgentSessionsBoard()
+  /// Events of ``board`` already given in a note, while they wait in its queue (`+Notes.swift`).
+  var noted: [VoiceAgentSessionEvent] = []
 
-  init(backend: any VoiceAgentSessionsBackend, sonioxAllowed: Bool, now: @escaping @MainActor () -> Date = Date.init) {
+  init(
+    backend: any VoiceAgentSessionsBackend, sonioxAllowed: Bool, loop: Bool = false,
+    now: @escaping @MainActor () -> Date = Date.init
+  ) {
     self.backend = backend
     self.sonioxAllowed = sonioxAllowed
+    self.loop = loop
     self.now = now
   }
 
@@ -149,6 +171,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     prompts = VoiceAgentPromptLock()
     consent = RealtimePromptConsent()
     conversations = [:]
+    resetNotes()
     guard backend.state.auth == .loggedIn else { return .loggedOut }
     guard backend.state.companionSessionsOffered(sonioxAllowed: sonioxAllowed) else { return .off }
     login = backend.loginEpoch
@@ -183,6 +206,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     checkRun?.cancel()
     prompts.end()
     consent = RealtimePromptConsent()
+    resetNotes()
   }
 
   func content() -> RealtimeConversation.Content {
@@ -190,7 +214,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
       budget: RealtimeProjector.budget,
       // The list is small next to the budget: the retry with half the budget sends the same list.
       instructions: { [weak self] _ in RealtimeInstructions.sessionsFull(list: self?.opening ?? "[]") },
-      update: { nil },
+      update: { [weak self] in self?.notes() },
       tools: [
         RealtimeToolSpec(
           name: VoiceAgentSessionsTool.listSessions.rawValue, schema: Self.schema(.listSessions), tally: nil,
@@ -244,7 +268,8 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
               await self?.sendPrompt(at: turn, shows: shows) ?? Refusal.unreachable.output
             }
           }),
-      ])
+      ],
+      updateBeforeEveryOrder: loop)
   }
 
   /// Not logged in, another login since ``prepare()``, the mode not offered, the owner's reason, or no opening list.
@@ -271,65 +296,6 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     }
     trace("voice-agent: list \(count(rows.count, "session"))")
     return #"{"sessions":\#(VoiceAgentSessionList.text(rows))}"#
-  }
-
-  private func readSessions(_ request: VoiceAgentReadRequest) async -> String {
-    let start = discussion.cuts
-    if case let .refused(output, code) = await refresh() { return refusedRead(output, code) }
-    let picked: [VoiceAgentSessionRow]
-    switch request.target {
-    case let .handles(given)?:
-      let unknown = given.filter { handle in !rows.contains { $0.handle == handle } }
-      guard unknown.isEmpty else { return refusedRead(Self.unknownHandles(unknown), "unknown-handle") }
-      picked = given.compactMap { handle in rows.first { $0.handle == handle } }
-    case let .filter(filter)?:
-      picked = VoiceAgentSessionReads.pick(filter, from: rows)
-      guard !picked.isEmpty else {
-        let output = RealtimeConversation.toolError("No session matches the filter \(filter.rawValue).")
-        return refusedRead(output, "no-match")
-      }
-    case nil:
-      let output = RealtimeConversation.toolError("Give handles or a filter (finished, asks_owner).")
-      return refusedRead(output, "arguments")
-    }
-    var answers: [(row: VoiceAgentSessionRow, turns: CompanionTurns)] = []
-    for row in picked {
-      if let refusal = blocked() { return refusedRead(refusal.output, refusal.code) }
-      switch await backend.loadCompanionTurns(sessionId: row.sessionId, count: request.turns) {
-      case let .turns(turns):
-        // Checked at each answer: a failed read of a later session must not keep a conversation that holds the
-        // left conversation's turns.
-        if let refusal = blocked() { return refusedRead(refusal.output, refusal.code) }
-        if let earlier = reads[row.sessionId], earlier.conversation != turns.conversation {
-          return endForNewConversation()
-        }
-        answers.append((row, turns))
-      case .outsideCatalog: return refusedRead(Self.unknownHandles([row.handle]), "unknown-handle")
-      case .disabled: return refusedRead(Refusal.off.output, Refusal.off.code)
-      case .loggedOut, .cancelled: return refusedRead(Refusal.unreachable.output, Refusal.unreachable.code)
-      case .failed: return refusedRead(Refusal.turnsFailed.output, Refusal.turnsFailed.code)
-      }
-    }
-    // Speech cut in while the turns were read: the conversation drops this result, so the model never gets these
-    // turns. No read record (its mark would let the agent pick up a result it did not see) and no pointing.
-    guard !discussion.overtaken(since: start) else {
-      trace("voice-agent: read dropped (cut)")
-      return VoiceAgentSessionReads.text(answers, count: request.turns)
-    }
-    for (row, turns) in answers {
-      reads[row.sessionId] = VoiceAgentSessionRead(
-        sessionId: row.sessionId, handle: row.handle, conversation: turns.conversation, readMark: turns.readMark,
-        hadMessages: !turns.messages.isEmpty)
-    }
-    sessionReads += answers.count
-    discussion.read(answers.map(\.row.sessionId))
-    if case let .handles(given)? = request.target, given.count == 1, let only = answers.first, answers.count == 1 {
-      point(at: only.row, since: start)
-    } else {
-      point(at: nil, since: start)
-    }
-    trace("voice-agent: read \(count(answers.count, "session")), \(sessionReads) reads in this conversation")
-    return VoiceAgentSessionReads.text(answers, count: request.turns)
   }
 
   /// `discuss_session`: a session read in this conversation becomes the discussed one
@@ -408,7 +374,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
   }
 
   /// Fixed sentences of a refused tool, catalog or turns read, with their `client.log` code.
-  private enum Refusal {
+  enum Refusal {
     case off, unreachable, catalogFailed, turnsFailed, newConversation
 
     var code: String {
@@ -468,6 +434,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
       if changed { return .refused(output: endForNewConversation(), code: Refusal.newConversation.code) }
       rows = VoiceAgentSessionList.rows(catalog: catalog, state: backend.state, handles: &handles, now: now())
       conversations = Dictionary(catalog.map { ($0.id, $0.conversation) }, uniquingKeysWith: { first, _ in first })
+      catalogRead(catalog)
       return .listed
     case .disabled: return .refused(output: Refusal.off.output, code: Refusal.off.code)
     case .loggedOut, .cancelled: return .refused(output: Refusal.unreachable.output, code: Refusal.unreachable.code)
@@ -486,22 +453,12 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     return Refusal.newConversation.output
   }
 
-  private func refusedRead(_ output: String, _ code: String) -> String {
-    if code != Refusal.newConversation.code { trace("voice-agent: read refused (\(code))") }
-    return output
-  }
-
   private func appReason() -> VoiceAgentWatch.Reason? {
     let state = backend.state
     if state.auth != .loggedIn { return .loggedOut }
     if let login, backend.loginEpoch != login { return .serverChanged }
     if !state.companionSessionsOffered(sonioxAllowed: sonioxAllowed) { return .disabled }
     return ownerReason?()
-  }
-
-  private static func unknownHandles(_ handles: [String]) -> String {
-    RealtimeConversation.toolError(
-      "Unknown handle: \(handles.joined(separator: ", ")). Use handles from the session list.")
   }
 
   /// The schema of `tool` from `RealtimeInstructions.sessionsTools()`.
@@ -511,5 +468,5 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
 
   func trace(_ line: String) { backend.trace(line, budget: .voiceAgent) }
 
-  private func count(_ number: Int, _ noun: String) -> String { number == 1 ? "1 \(noun)" : "\(number) \(noun)s" }
+  func count(_ number: Int, _ noun: String) -> String { number == 1 ? "1 \(noun)" : "\(number) \(noun)s" }
 }

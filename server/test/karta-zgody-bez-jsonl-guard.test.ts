@@ -35,6 +35,10 @@ const TRANSCRIPT = [
   'server/src/herdr/consent-evidence.ts',
   // Plik subagenta w przeglądzie dowodów kanału zgód.
   'server/src/herdr/consent-subagent.ts',
+  // The subagent file scanner of the consent evidence review and of the observation.
+  'server/src/herdr/consent-subagent-file.ts',
+  // The transcript reader of the CLI store: the history import and the line parser of the follower.
+  'server/src/transcript-import.ts',
 ] as const;
 
 interface Wyjatek {

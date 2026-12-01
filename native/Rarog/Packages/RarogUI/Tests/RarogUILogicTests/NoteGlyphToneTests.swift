@@ -81,16 +81,26 @@ struct BackgroundTaskMarkTests {
   @Test("postój subagenta → klepsydra `runSmoked`; bez kontaktu ze źródłem → `done`")
   func hourglass() {
     let standing = BackgroundTaskMark.make(working: false, frozen: false)
-    #expect(standing.hourglass && PaletteTokens.tone(standing.tone) == PaletteTokens.runSmoked)
+    #expect(standing.shape == .hourglass && PaletteTokens.tone(standing.tone) == PaletteTokens.runSmoked)
     let frozen = BackgroundTaskMark.make(working: false, frozen: true)
-    #expect(frozen.hourglass && PaletteTokens.tone(frozen.tone) == PaletteTokens.done)
+    #expect(frozen.shape == .hourglass && PaletteTokens.tone(frozen.tone) == PaletteTokens.done)
   }
 
   @Test("praca → kropka `run`; bez kontaktu ze źródłem → kropka `done`")
   func dot() {
     let working = BackgroundTaskMark.make(working: true, frozen: false)
-    #expect(!working.hourglass && PaletteTokens.tone(working.tone) == PaletteTokens.run)
+    #expect(working.shape == .dot && PaletteTokens.tone(working.tone) == PaletteTokens.run)
     let frozen = BackgroundTaskMark.make(working: true, frozen: true)
-    #expect(!frozen.hourglass && PaletteTokens.tone(frozen.tone) == PaletteTokens.done)
+    #expect(frozen.shape == .dot && PaletteTokens.tone(frozen.tone) == PaletteTokens.done)
+  }
+
+  @Test("on the steps axis a wait is a hatched node in the same tones; work stays a dot")
+  func hatchedOnAxis() {
+    let standing = BackgroundTaskMark.make(working: false, frozen: false, onAxis: true)
+    #expect(standing.shape == .hatched && PaletteTokens.tone(standing.tone) == PaletteTokens.runSmoked)
+    let frozen = BackgroundTaskMark.make(working: false, frozen: true, onAxis: true)
+    #expect(frozen.shape == .hatched && PaletteTokens.tone(frozen.tone) == PaletteTokens.done)
+    let working = BackgroundTaskMark.make(working: true, frozen: false, onAxis: true)
+    #expect(working.shape == .dot && PaletteTokens.tone(working.tone) == PaletteTokens.run)
   }
 }

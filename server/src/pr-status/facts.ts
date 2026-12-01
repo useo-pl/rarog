@@ -40,6 +40,8 @@ export interface PrFactsQueue {
   setSessionLinks(sessionId: string, urls: Iterable<string>, dueAt: number): void;
   /** Forgets the linked set of a session; `false` when it had none. */
   dropSession(sessionId: string): boolean;
+  /** Whether a linked URL waits for its verification and no answer about it has come yet. */
+  awaitsFirstAnswer(url: string): boolean;
   /** When the earliest verification is due (epoch ms), `Infinity` when none waits. */
   nextDueAt(): number;
   /** Verifications due by `now`, the oldest first, at most `max`, without the URLs of `skip`. */
@@ -54,6 +56,8 @@ export interface PrFactsQueue {
 interface Waiting {
   readonly ref: PrRef;
   dueAt: number;
+  /** An answer came without facts; the next ask is the retry. */
+  answered: boolean;
 }
 
 export function createPrFactsQueue(): PrFactsQueue {
@@ -69,7 +73,7 @@ export function createPrFactsQueue(): PrFactsQueue {
     for (const url of wanted) {
       if (known.has(url) || waiting.has(url)) continue;
       const ref = parsePrUrl(url);
-      if (ref !== null) waiting.set(url, { ref, dueAt });
+      if (ref !== null) waiting.set(url, { ref, dueAt, answered: false });
     }
   };
 
@@ -85,6 +89,7 @@ export function createPrFactsQueue(): PrFactsQueue {
       sync(Infinity);
       return true;
     },
+    awaitsFirstAnswer: (url) => waiting.get(url)?.answered === false,
     nextDueAt: () => {
       let next = Infinity;
       for (const entry of waiting.values()) if (entry.dueAt < next) next = entry.dueAt;
@@ -113,7 +118,10 @@ export function createPrFactsQueue(): PrFactsQueue {
           changed.add(url);
         } else {
           const entry = waiting.get(url);
-          if (entry !== undefined) entry.dueAt = retryAt;
+          if (entry !== undefined) {
+            entry.dueAt = retryAt;
+            entry.answered = true;
+          }
         }
       }
       const viewerChanged = answer.viewer !== null && answer.viewer !== viewer;

@@ -5,35 +5,64 @@ import UIKit
 // Renaming a session in place on the list row: the field that replaces the row and the pointer double click that
 // opens it. The rules and the pending name live in `Model/SessionRename`. Owner: list.
 
+/// What a rename field takes and how it counts: a session's name (`SessionRename`, UTF-16 units) or a terminal's
+/// (`TerminalRename`, Unicode scalars like the server).
+struct RenameFieldRules {
+  let limit: Int
+  let count: (String) -> Int
+  /// What the field keeps of the name it starts with.
+  let fieldText: (String) -> String
+  /// A keystroke or paste over a range (`SessionRename.edit`).
+  let edit: (String, NSRange, String) -> (text: String, caret: Int)
+  /// VoiceOver label of the field.
+  let label: String
+
+  static var session: RenameFieldRules {
+    RenameFieldRules(
+      limit: SessionRename.maxLength, count: { $0.utf16.count }, fieldText: SessionRename.fieldText,
+      edit: SessionRename.edit, label: UICopy.renameFieldLabel)
+  }
+
+  static var terminal: RenameFieldRules {
+    RenameFieldRules(
+      limit: TerminalRename.limit, count: TerminalRename.count, fieldText: TerminalRename.fieldText,
+      edit: TerminalRename.edit, label: UICopy.terminalRenameFieldLabel)
+  }
+}
+
 /// The agent row as a field: the name in an accent outline, all of it selected, and under it the counter `n / 28`
 /// and the keys. Return saves; Esc, losing focus and a tap elsewhere cancel. Without a hardware keyboard Cancel stands
-/// at the end of the field's line, because touch has no Esc.
+/// at the end of the field's line, because touch has no Esc. The terminals menu of a project card uses the same field
+/// with the terminal's rules (`RenameFieldRules.terminal`).
 struct SessionRenameField: View {
   let initial: String
   /// The edit this field serves (`SessionRenamer.edit`).
   let edit: Int
   let hardwareKeyboard: Bool
+  let rules: RenameFieldRules
   let save: (String) -> Void
   let cancel: () -> Void
   @State private var count: Int
 
   init(
-    initial: String, edit: Int, hardwareKeyboard: Bool,
+    initial: String, edit: Int, hardwareKeyboard: Bool, rules: RenameFieldRules = .session,
     save: @escaping (String) -> Void, cancel: @escaping () -> Void
   ) {
-    let text = SessionRename.fieldText(initial)
+    let text = rules.fieldText(initial)
     self.initial = text
     self.edit = edit
     self.hardwareKeyboard = hardwareKeyboard
+    self.rules = rules
     self.save = save
     self.cancel = cancel
-    _count = State(initialValue: text.utf16.count)
+    _count = State(initialValue: rules.count(text))
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
-        RenameTextField(initial: initial, edit: edit, changed: { count = $0.utf16.count }, save: save, cancel: cancel)
+        RenameTextField(
+          initial: initial, edit: edit, rules: rules, changed: { count = rules.count($0) }, save: save, cancel: cancel)
           .fixedSize(horizontal: false, vertical: true)
           .padding(.horizontal, 8)
           .padding(.vertical, 5)
@@ -53,7 +82,7 @@ struct SessionRenameField: View {
         }
       }
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(UICopy.renameCounter(count, limit: SessionRename.maxLength))
+        Text(UICopy.renameCounter(count, limit: rules.limit))
           .monospacedDigit()
           .accessibilityIdentifier("list.renameCounter")
         Spacer(minLength: 4)
@@ -66,7 +95,7 @@ struct SessionRenameField: View {
     }
     .padding(.vertical, SessionListMetrics.agentRowPadding)
     // A view the list hands the next edit keeps its state: the counter starts from the new edit's name.
-    .onChange(of: edit) { count = initial.utf16.count }
+    .onChange(of: edit) { count = rules.count(initial) }
   }
 }
 
@@ -77,6 +106,7 @@ private struct RenameTextField: UIViewRepresentable {
   let initial: String
   /// The edit this field serves (`SessionRenamer.edit`).
   let edit: Int
+  let rules: RenameFieldRules
   let changed: (String) -> Void
   let save: (String) -> Void
   let cancel: () -> Void
@@ -86,6 +116,8 @@ private struct RenameTextField: UIViewRepresentable {
   }
 
   func updateUIView(_ field: RenameTextFieldView, context: Context) {
+    field.rules = rules
+    field.accessibilityLabel = rules.label
     field.onChange = changed
     field.onSave = save
     field.onCancel = cancel
@@ -94,6 +126,8 @@ private struct RenameTextField: UIViewRepresentable {
 }
 
 final class RenameTextFieldView: UITextField, UITextFieldDelegate {
+  /// The limit and the keystroke rule; a session's name until the field's view sets its own.
+  var rules = RenameFieldRules.session
   var onChange: ((String) -> Void)?
   var onSave: ((String) -> Void)?
   var onCancel: (() -> Void)?
@@ -232,7 +266,7 @@ final class RenameTextFieldView: UITextField, UITextFieldDelegate {
   ) -> Bool {
     let current = text ?? ""
     let proposed = (current as NSString).replacingCharacters(in: range, with: string)
-    let kept = SessionRename.edit(current, replacing: range, with: string)
+    let kept = rules.edit(current, range, string)
     guard kept.text != proposed else { return true }
     // Past the limit or with a line break: only what fits goes in, a line break becomes a space, the rest of the
     // name stays. The caret moves after the kept part even when the text stays the same, so a selection the paste

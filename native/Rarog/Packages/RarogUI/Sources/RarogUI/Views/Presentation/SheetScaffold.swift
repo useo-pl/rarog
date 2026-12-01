@@ -46,6 +46,8 @@ struct WindowSheet<Content: View, Actions: View>: View {
             Button(role: .close, action: close.action) {
               Label(close.label, systemImage: "xmark")
             }
+            // The close glyph is quiet in every window and form: muted ink, not the bar's text tint.
+            .tint(Color(uiColor: Palette.muted))
             .shortcutTip(close.label, .dismissSheet, .closeSheet)
             .accessibilityLabel(close.label)
             .accessibilityIdentifier(close.identifier)
@@ -67,17 +69,20 @@ struct WindowSheet<Content: View, Actions: View>: View {
   }
 }
 
-/// Formularz: pisanie albo zakładanie czegoś („Nowa sesja", „Ostatnie sesje"). Rozmiar `.form` i tło systemu,
-/// pasek systemowy z tytułem i zamknięciem z LEWEJ; Esc i Cmd+W zamykają jak przycisk. Formularz bierze klawiaturę
-/// na czas pokazania (jak okno), więc te klawisze trafiają do niego, a nie do ekranu pod spodem. W trakcie
-/// żądania (`locked`: „Uruchom", „Wznów", „Rozwidl" w drodze) nie daje się zamknąć: wynik należy do tej
-/// prezentacji, a zamknięty formularz zostawiłby go bez adresata.
+/// A form: writing or creating something (New Session, Recent Sessions, Settings). The system background and bar
+/// with the title and close on the LEFT; Esc and Cmd+W close it like the button. Size: the system `.form`, or the
+/// form window's own size (``WindowLayout/FormWindow``, Settings and New Session on the iPad). The form takes the
+/// keyboard while it shows (like a window), so those keys reach it and not the screen under it. While a request runs
+/// (`locked`: Launch, Resume, Fork on their way) it cannot be closed: the result belongs to this presentation, and a
+/// closed form would leave it without a recipient.
 struct FormSheet<Content: View>: View {
   let title: String
   let close: SheetClose
   /// Zamknięcie traci wpisane dane (rola `.cancel`); bez tego tylko zamyka listę (rola `.close`).
   var discards = false
   var locked = false
+  /// Settings and New Session are form windows of their own size; the sheet host names them.
+  @Environment(\.formWindow) private var window
   @ViewBuilder let content: () -> Content
 
   var body: some View {
@@ -90,6 +95,8 @@ struct FormSheet<Content: View>: View {
             Button(role: discards ? .cancel : .close, action: close.action) {
               Label(close.label, systemImage: "xmark")
             }
+            // The close glyph is quiet in every window and form: muted ink, not the bar's text tint.
+            .tint(Color(uiColor: Palette.muted))
             .disabled(locked)
             .shortcutTip(close.label, .dismissSheet, .closeSheet)
             .accessibilityLabel(close.label)
@@ -103,7 +110,21 @@ struct FormSheet<Content: View>: View {
     .toggleStyle(.appSwitch)
     .closesOnEscapeAndCommandW { if !locked { close.action() } }
     .interactiveDismissDisabled(locked)
-    .presentationSizing(.form)
+    .modifier(FormSize(window: window))
+  }
+}
+
+/// The size of a form: a form window has its own size on the iPad; any other form, and every form on the phone, the
+/// system `.form` (the phone shows it as the system sheet).
+private struct FormSize: ViewModifier {
+  let window: WindowLayout.FormWindow?
+
+  func body(content: Content) -> some View {
+    if let window, UIDevice.current.userInterfaceIdiom != .phone {
+      content.presentationSizing(FormWindowSizing(window: window))
+    } else {
+      content.presentationSizing(.form)
+    }
   }
 }
 

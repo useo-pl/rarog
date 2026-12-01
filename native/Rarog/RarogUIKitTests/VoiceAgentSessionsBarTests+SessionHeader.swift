@@ -39,8 +39,8 @@ extension VoiceAgentSessionsBarTests {
     XCTAssertEqual(
       circle.minX, group.minX + (HeaderMetrics.iconTarget - diameter) / 2, accuracy: 1.5,
       "\(place): the circle is the group's first icon \(circle) in \(group)", file: file, line: line)
-    let bar = pixels.color(at: CGPoint(x: circle.midX, y: circle.midY))
     let background = Self.rgb(Palette.background, in: rig.window)
+    let bar = Self.barColour(in: pixels, circle: circle, background: background)
     XCTAssertLessThanOrEqual(
       RenderedPixels.distance(bar, background), 12,
       "\(place): the middle bar in the background colour, "

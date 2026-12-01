@@ -47,15 +47,17 @@ export function tsFiles(dir: string): string[] {
 }
 
 /**
- * Ścieżki względne, które plik importuje, w trzech kształtach: `from '…'` (także `import type` i reeksporty),
- * import dla efektu (`import '…'`) i dynamiczny (`import('…')`, także w grawisach bez `${…}`). Na tej liście stoją
- * zakazy strażników granic, więc kształt, którego wzorzec nie widzi, jest cichą dziurą w zakazie.
+ * Relative paths a file imports, in four shapes: `from '…'` (also `import type` and re-exports), an import for
+ * its effect (`import '…'`), a dynamic one (`import('…')`, also in backticks without `${…}`) and `require('…')`
+ * (also the declaration `import type X = require('…')`). The bans of the boundary guards stand on this list, so
+ * a shape the pattern does not see is a silent hole in the ban.
  */
 export function relativeImports(source: string): string[] {
   return [
     ...[...source.matchAll(/\bfrom\s+['"](\.[^'"]+)['"]/g)].map((hit) => hit[1]),
     ...[...source.matchAll(/\bimport\s+['"](\.[^'"]+)['"]/g)].map((hit) => hit[1]),
     ...[...source.matchAll(/\bimport\s*\(\s*(['"`])(\.[^'"`$]+)\1\s*\)/g)].map((hit) => hit[2]),
+    ...[...source.matchAll(/\brequire\s*\(\s*(['"`])(\.[^'"`$]+)\1\s*\)/g)].map((hit) => hit[2]),
   ].map((spec) => spec ?? '');
 }
 

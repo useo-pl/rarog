@@ -3,7 +3,7 @@ import RarogContract
 
 // Lista terminali: stan z `GET /api/term` i jego gałęzie reduktora. Odświeża ją `RarogStore+Terminal`
 // (co ≤ 5 s na ekranie projektu, od razu po założeniu i zamknięciu terminala). Treści terminala tu nie ma:
-// id, katalog, slot, rola, nazwa procesu i to, czy strumień żyje.
+// id, katalog, slot, rola, nazwa procesu, the name the user gave and whether the stream is live.
 
 /// Terminale serwera — ostatnia znana lista.
 public struct TerminalListState: Sendable, Equatable {
@@ -38,6 +38,9 @@ public enum TerminalListEvent: Sendable, Equatable {
   /// Terminal zamknięty z tej apki (`DELETE` przeszedł albo serwer już go nie znał) — znika od razu,
   /// zanim przyjdzie następna lista.
   case closed(id: String)
+  /// The server stored a terminal's new name (`PATCH /api/term/<id>`); `nil` = cleared. The entry shows it at once,
+  /// before the next list.
+  case renamed(id: String, name: String?)
 }
 
 extension AppState {
@@ -51,6 +54,9 @@ extension AppState {
       terminals.refreshFailed = true
     case let .closed(id):
       terminals.entries.removeAll { $0.id == id }
+    case let .renamed(id, name):
+      guard let index = terminals.entries.firstIndex(where: { $0.id == id }) else { return }
+      terminals.entries[index].name = name
     }
   }
 }

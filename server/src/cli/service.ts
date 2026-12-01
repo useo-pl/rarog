@@ -60,7 +60,7 @@ import {
 import { userInfo } from 'node:os';
 import path from 'node:path';
 import { resolveDataDir } from '@rarog/shared/data-dir';
-import { ADMIN_SOCKET_PATH_MAX, adminSocketPath } from '../auth/admin.ts';
+import { ADMIN_SOCKET_PATH_MAX, adminSocketPath } from '../auth/index.ts';
 import {
   contextHookCommand, denyReadPaths, hookCommand, hookCopyDirState, hookInstallDir, removeHookCopy,
   renderPasteHookBlock, renderStatuslineBlock, statuslineCommand, userSettingsPath, visibleLine, writeBlockRules,

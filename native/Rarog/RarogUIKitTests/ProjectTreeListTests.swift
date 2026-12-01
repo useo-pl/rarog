@@ -117,7 +117,7 @@ final class ProjectTreeListTests: XCTestCase {
     let layout = ProjectTreeRowLayout.layout(rows)
     XCTAssertTrue(rows[0].isHeader && rows[5].isHeader && !rows[1].isHeader && !rows[2].isHeader, "układ danych")
     let gap = SessionListMetrics.projectGap
-    XCTAssertEqual(layout[5], ProjectTreeRowLayout(guide: .start, gapAbove: gap))
+    XCTAssertEqual(layout[5], ProjectTreeRowLayout(card: .top, gapAbove: gap))
     XCTAssertEqual(try content(0).minY, 0, accuracy: 0.5, "pierwszy nagłówek bez oddechu")
     XCTAssertEqual(try content(5).minY, gap, accuracy: 0.5, "oddech nad nagłówkiem po agencie")
     XCTAssertEqual(try cellFrame(5).height - cellFrame(0).height, gap, accuracy: 0.5,
@@ -129,75 +129,15 @@ final class ProjectTreeListTests: XCTestCase {
     print("drzewo: wysokości komórek 0–5 \(heights)")
     for item in 0..<5 {
       XCTAssertEqual(try cellFrame(item).maxY, try cellFrame(item + 1).minY, accuracy: 0.01,
-                     "komórki \(item) i \(item + 1) stykają się (prowadnica bez przerwy)")
+                     "cells \(item) and \(item + 1) touch (the card without a gap)")
     }
   }
 
-  /// Prowadnica nagłówka pojawia się razem z rozwinięciem projektu, a nie po animacji (rysowana
-  /// w tle komórki dochodzi 0,47 s później w tym teście i 0,7–4 s na nagraniu — kreska rwie się na kawałki).
-  /// Rozwinięcie pod tą samą animacją co w apce, po 0,12 s zrzut okna: w kolumnie osi strzałki pod glifem są już
-  /// piksele kreski (w trakcie zanikania — ciemniejsze od tła kolumny).
-  func testHeaderGuideAppearsWithExpandAnimation() throws {
-    let store = try Self.store()
-    let navigation = RarogNavigation(prefs: MemoryPreferences())
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
-    window.overrideUserInterfaceStyle = .light
-    window.rootViewController = UIHostingController(rootView: NavigationSplitView {
-      SessionListView(store: store, navigation: navigation, memory: ConnectionMemory(), besideDetail: true)
-    } detail: {
-      Text("szczegół")
-    })
-    window.makeKeyAndVisible()
-    defer { window.isHidden = true }
-    let cwd = "/Users/demo/p1"
-    navigation.setProjectsCollapsed([cwd], collapsed: true)
-    store.projectsToggled([cwd])
-    Self.spin()
-    let list = try XCTUnwrap(Self.views(UICollectionView.self, in: window).first { $0.numberOfSections > 0 })
-    func guidePixels() throws -> Int {
-      let cell = try XCTUnwrap(list.cellForItem(at: IndexPath(item: 0, section: 0)), "komórka nagłówka p1")
-      // The list alone, on the column's white: the window's layer render leaves the list transparent under the
-      // footer's `safeAreaBar`, and a transparent pixel would count as the guide.
-      let origin = list.bounds.origin
-      let frame = cell.frame.offsetBy(dx: -origin.x, dy: -origin.y)
-      let image = UIGraphicsImageRenderer(size: list.bounds.size).image { context in
-        UIColor.white.setFill()
-        context.fill(CGRect(origin: .zero, size: list.bounds.size))
-        context.cgContext.translateBy(x: -origin.x, y: -origin.y)
-        list.layer.render(in: context.cgContext)
-      }
-      let cg = try XCTUnwrap(image.cgImage)
-      let data = try XCTUnwrap(cg.dataProvider?.data)
-      let bytes = try XCTUnwrap(CFDataGetBytePtr(data))
-      let scale = image.scale
-      // Oś strzałki: 22 pt od krawędzi komórki (kreska 1 px tuż na lewo od osi); pas od 34 pt komórki do jej dołu.
-      let x = Int(((frame.minX + ProjectTreeHeaderRow.chevronTarget / 2) * scale).rounded()) - 1
-      var count = 0
-      for y in Int((frame.minY + 34) * scale)..<Int(frame.maxY * scale) {
-        let offset = y * cg.bytesPerRow + x * 4
-        if bytes[offset + 1] < 238 { count += 1 }
-      }
-      return count
-    }
-    XCTAssertEqual(try guidePixels(), 0, "zwinięty projekt bez kreski")
-    withAnimation(.snappy(duration: 0.22)) {
-      navigation.setProjectsCollapsed([cwd], collapsed: false)
-      store.projectsToggled([cwd])
-    }
-    RunLoop.main.run(until: Date().addingTimeInterval(0.12))
-    let during = try guidePixels()
-    Self.spin()
-    let after = try guidePixels()
-    print("prowadnica nagłówka: w trakcie animacji \(during) px, po \(after) px")
-    XCTAssertGreaterThan(during, 10, "kreska nagłówka już w trakcie animacji rozwinięcia")
-    XCTAssertGreaterThan(after, 10, "i po niej")
-  }
-
-  /// A swipe moves the whole cell: the list sets the cell's `layer.position` (measured on iOS 27). The
-  /// guide stays in its column: right after the move the rendered list has the guide at the cell's resting place (the
-  /// line in the cell hides, a stand-in in the collection view takes over), and once the cell is back and its
-  /// presentation settled, the stand-in is gone and the line in the cell shows again.
-  func testGuideStaysWhenCellIsSwipedAside() throws {
+  /// A swipe moves the whole cell: the list sets the cell's `layer.position` (measured on iOS 27). The project card
+  /// stays in place: right after the move the rendered list has the card at the cell's resting place (the slice in the
+  /// cell hides, a copy in the collection view below every cell takes over), and once the cell is back and its
+  /// presentation settled, the copy is gone and the slice in the cell shows again.
+  func testCardStaysWhenCellIsSwipedAside() throws {
     let store = try Self.store()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
@@ -211,11 +151,15 @@ final class ProjectTreeListTests: XCTestCase {
     defer { window.isHidden = true }
     Self.spin()
     let list = try XCTUnwrap(Self.views(UICollectionView.self, in: window).first { $0.numberOfSections > 0 })
-    // Item 1: the first agent of the first project, a guide over the whole cell height.
+    // Item 1: the first agent of the first project, a middle slice of its card.
     let cell = try XCTUnwrap(list.cellForItem(at: IndexPath(item: 1, section: 0)), "agent cell")
-    let guide = try XCTUnwrap(Self.views(TreeGuideLineView.self, in: cell).first, "guide in the agent cell")
+    let guide = try XCTUnwrap(Self.views(TreeGuideLineView.self, in: cell).first, "swipe watch in the agent cell")
+    let slice = try XCTUnwrap(Self.views(TreeCardSliceView.self, in: cell).first, "card slice in the agent cell")
+    XCTAssertEqual(slice.slice.role, .middle)
     let place = cell.frame
-    func guidePixels() throws -> Int {
+    // Pixels of the card in one column 6 pt into it, down the row's resting place (the card is darker than the white
+    // the list is rendered on).
+    func cardPixels() throws -> Int {
       let origin = list.bounds.origin
       let frame = place.offsetBy(dx: -origin.x, dy: -origin.y)
       let image = UIGraphicsImageRenderer(size: list.bounds.size).image { context in
@@ -228,22 +172,22 @@ final class ProjectTreeListTests: XCTestCase {
       let data = try XCTUnwrap(cg.dataProvider?.data)
       let bytes = try XCTUnwrap(CFDataGetBytePtr(data))
       let scale = image.scale
-      let x = Int(((frame.minX + ProjectTreeHeaderRow.chevronTarget / 2) * scale).rounded()) - 1
+      let x = Int(((frame.minX + TreeCardMetrics.leading + 6) * scale).rounded(.down))
       var count = 0
-      for y in Int((frame.minY + 2) * scale)..<Int((frame.maxY - 2) * scale) {
-        if bytes[y * cg.bytesPerRow + x * 4 + 1] < 238 { count += 1 }
+      for y in Int(frame.minY * scale)..<Int(frame.maxY * scale) where bytes[y * cg.bytesPerRow + x * 4 + 1] < 253 {
+        count += 1
       }
       return count
     }
-    let atRest = try guidePixels()
-    XCTAssertGreaterThan(atRest, 20, "guide in the agent cell at rest")
-    XCTAssertNil(guide.standIn, "no stand-in at rest")
+    let atRest = try cardPixels()
+    XCTAssertGreaterThan(atRest, 20, "card in the agent cell at rest")
+    XCTAssertNil(guide.cardStandIn, "no stand-in at rest")
     // A cell moved along the list (layout) is not swiped: no stand-in.
     cell.layer.position.y += 1
     cell.layer.position.y -= 1
-    XCTAssertNil(guide.standIn, "no stand-in for a move along the list")
+    XCTAssertNil(guide.cardStandIn, "no stand-in for a move along the list")
     cell.layer.position.x += 10
-    XCTAssertNil(guide.standIn, "no stand-in for a sideways move of a cell the list has not swiped")
+    XCTAssertNil(guide.cardStandIn, "no stand-in for a sideways move of a cell the list has not swiped")
     cell.layer.position.x -= 10
     // The list marks the cell swiped from the first move (`configurationState.isSwiped`); a test has no touch.
     guide.readSwiped = { _ in true }
@@ -256,21 +200,21 @@ final class ProjectTreeListTests: XCTestCase {
 
     for shift in [-150, 80] as [CGFloat] {
       cell.layer.position.x += shift
-      // Leading actions (the cell moved toward its trailing edge) stand next to the card, not at the column edge.
+      // Leading actions (the cell moved toward its trailing edge) stand next to the plate, not at the column edge.
       let expected = shift > 0 ? ProjectTreeRows.agentPlateInset : 0
       XCTAssertEqual(actions.transform, CGAffineTransform(translationX: expected, y: 0), "actions view, \(shift) pt")
       XCTAssertEqual(actions.center, CGPoint(x: place.midX, y: place.midY), "actions view's place untouched")
-      XCTAssertEqual(try guidePixels(), atRest, "guide in its column with the cell moved \(shift) pt")
-      XCTAssertTrue(guide.line.isHidden, "line in the cell hidden while it is moved")
-      let standIn = try XCTUnwrap(guide.standIn, "stand-in while the cell is moved")
+      XCTAssertTrue(slice.box.isHidden, "slice in the cell hidden while it is moved \(shift)")
+      let standIn = try XCTUnwrap(guide.cardStandIn, "card stand-in while the cell is moved")
       XCTAssertEqual(standIn.superview, list)
-      XCTAssertEqual(standIn.frame, guide.convert(guide.line.frame, to: cell).offsetBy(dx: place.minX, dy: place.minY))
+      XCTAssertEqual(list.subviews.first, standIn, "below every cell and the actions")
+      XCTAssertEqual(try cardPixels(), atRest, "card whole with the cell moved \(shift) pt")
       cell.layer.position.x -= shift
       Self.spin()
-      XCTAssertNil(guide.standIn, "stand-in gone once the cell is back (\(shift) pt)")
+      XCTAssertNil(guide.cardStandIn, "stand-in gone once the cell is back (\(shift) pt)")
       XCTAssertEqual(actions.transform, .identity, "actions view back in place after the swipe (\(shift) pt)")
-      XCTAssertFalse(guide.line.isHidden, "line in the cell back")
-      XCTAssertEqual(try guidePixels(), atRest, "guide in its column after the move")
+      XCTAssertFalse(slice.box.isHidden, "slice in the cell back")
+      XCTAssertEqual(try cardPixels(), atRest, "card whole after the move")
     }
 
     // One drag from the leading actions across the resting place to the trailing ones: the shift follows the side.
@@ -280,32 +224,32 @@ final class ProjectTreeListTests: XCTestCase {
     XCTAssertEqual(actions.transform, .identity, "trailing actions in the same drag")
     cell.layer.position.x += 150
     Self.spin()
-    XCTAssertNil(guide.standIn, "stand-in gone after the crossing drag")
+    XCTAssertNil(guide.cardStandIn, "stand-in gone after the crossing drag")
 
     // A new width while the row is swiped (rotation, resized window): the list resizes the row from its leading edge,
     // so the stand-in stays in the column and goes once the cell is back at its new place.
     cell.layer.position.x -= 150
-    XCTAssertNotNil(guide.standIn, "stand-in before the width change")
+    XCTAssertNotNil(guide.cardStandIn, "stand-in before the width change")
     cell.frame.size.width -= 40
-    XCTAssertEqual(try guidePixels(), atRest, "guide in its column after the width change")
     cell.layer.position.x += 150
     Self.spin()
-    XCTAssertNil(guide.standIn, "stand-in gone once the narrower cell is back")
-    XCTAssertFalse(guide.line.isHidden, "line in the cell back after the width change")
+    XCTAssertNil(guide.cardStandIn, "stand-in gone once the narrower cell is back")
+    XCTAssertFalse(slice.box.isHidden, "slice in the cell back after the width change")
     guide.readSwiped = { _ in false }
     cell.frame.size.width += 40
-    XCTAssertNil(guide.standIn, "no stand-in for a resize at rest")
+    XCTAssertNil(guide.cardStandIn, "no stand-in for a resize at rest")
     guide.readSwiped = { _ in true }
 
     // The cell leaves the window with a stand-in and its settle watch on: no view and no display link stay behind.
     cell.layer.position.x -= 150
-    let leftBehind = try XCTUnwrap(guide.standIn, "stand-in while the cell is moved")
+    let leftBehind = try XCTUnwrap(guide.cardStandIn, "stand-in while the cell is moved")
     cell.layer.position.x += 150
     XCTAssertTrue(guide.isWatchingSettle, "settle watch while the presentation catches up")
     cell.removeFromSuperview()
-    XCTAssertNil(guide.standIn, "stand-in dropped when the cell leaves the window")
+    XCTAssertNil(guide.cardStandIn, "stand-in dropped when the cell leaves the window")
     XCTAssertNil(leftBehind.superview, "stand-in view removed from the list")
     XCTAssertFalse(guide.isWatchingSettle, "display link stopped")
+    XCTAssertFalse(slice.box.isHidden, "slice shown again")
   }
 
   /// Pinning on a live list, with no frame from the server: the collection follows the navigation's pins alone. Pinning

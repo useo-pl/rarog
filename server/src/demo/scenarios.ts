@@ -380,4 +380,10 @@ export interface ScenarioPanels {
   create(
     scenario: ScenarioName, label: string, cwd?: string, wait?: StandbyWait,
   ): { sessionId: string; driver: ScenarioDriver };
+  /**
+   * The next scripted turn of a seed session (`MockScript` of its scenario, `MockDriver.advance`): `null` when no
+   * seed driver has this session id, `false` when the driver refuses (no script, a card waits, a turn still runs,
+   * past the last turn).
+   */
+  advance(sessionId: string): boolean | null;
 }

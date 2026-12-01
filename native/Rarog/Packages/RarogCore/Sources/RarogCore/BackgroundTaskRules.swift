@@ -10,9 +10,9 @@ import RarogContract
 // ma zostać: tu różnica ma nazwę, a zmiana którejkolwiek jest zmianą w tym pliku. Wywołujący tylko pytają.
 //
 // O LIŚCIE:
-// - ranga, ton i znak pracy   → `tasksKeepRowWorking`: każde zadanie poza czekającym subagentem
-//                                     i monitorem;
-// - licznik „pracuje" kafla         → `hasBackgroundWork`:   zadanie „żywe" (`liveTask`);
+// - ranga, ton i znak pracy   → `tasksKeepRowWorking`: każde zadanie poza monitorem i subagentem w postoju
+//                                     bez etapu czekania (in the session state);
+// - licznik „pracuje" kafla         → `hasBackgroundWork`:   zadanie „żywe" (`liveTask`, in the session state);
 // - zegar ciszy kafla (`isBusy`)    → `hasOpenWorkflow`:     tylko otwarty przebieg workflow;
 // - linia workflow wiersza listy    → `openWorkflows`:       te same otwarte przebiegi, wypisane;
 // - pigułka i sekcja „w tle"        → `hasTasks`:            cokolwiek na liście, także czekające i monitor;
@@ -34,11 +34,12 @@ import RarogContract
 // `BackgroundTask.ownCommandWait`; the app has no thresholds and never reads `ownTasks` to decide anything. A session
 // that ended (`done`) or waits for a resume (`resumable`) has a phantom agent: no rule sees its wait.
 //
-// CZEKAJĄCY SUBAGENT NIE JEST PRACĄ. Subagent z `waitingSince` skończył turę
-// i stoi, bo czeka na własną komendę w tle; bywa tak godzinami. Jedna definicja „czeka" stoi
-// w `waitingAgent` i korzystają z niej reguły wiersza i licznika. Zegara ciszy nie dotyczy: ten
-// liczy wyłącznie przebiegi workflow. Na liście zostaje i widać go w sekcji „w tle" (`hasTasks`), ale
-// bez znaku pracy.
+// A SUBAGENT IN STANDBY ON ITS OWN COMMAND IS WORK. A subagent with `waitingSince` finished its turn and stands while
+// a background command it started itself runs; it has not finished. With a stage from the server the row keeps the
+// work sign and the tile counts it as working, until the subagent really finishes; a wait at `stuck` has its own tone,
+// rank and counter (`stuckWait`). A subagent in standby without a stage (it waits on a monitor, a nested subagent or a
+// command of unknown fate) is not work: it stays in the Background section (`hasTasks`) without the work sign. One
+// definition of standby stands in `waitingAgent`. The silence timer counts only workflow runs.
 //
 // MONITOR NIE JEST PRACĄ. Monitor nie wykonuje pracy, tylko patrzy, a trwały nie ma terminu.
 // Nie trzyma wiersza przy pracy i nie liczy się do „pracuje" kafla; pigułka i sekcja
@@ -70,17 +71,20 @@ public enum BackgroundTaskRules {
   /// wiersza (`SessionRowModel.stageLine`) i plakietka „N w tle" (`BackgroundBadge`). Jedna reguła dla
   /// tonu, rangi i kropki, więc wiersz nie pokaże kropki pracy przy spokojnym tonie.
   ///
-  /// Liczy każde zadanie z listy POZA czekającym subagentem (``waitingAgent(_:)``) i monitorem (`watcher`),
-  /// bez pytania o rozkład: wiersz „pracuje w tle", dopóki na liście stoi coś, co nie jest subagentem
-  /// w postoju ani monitorem. Sesja, której całe tło czeka albo patrzy, dostaje ton i rangę jak sesja bez
-  /// tła. Od ``hasBackgroundWork(_:)``
-  /// różni się jednym: przebieg workflow, w którym wszyscy agenci skończyli, lista dalej liczy jako
-  /// pracę, a kafel już nie.
+  /// Counts every listed task EXCEPT a monitor (`watcher`) and a subagent in standby (``waitingAgent(_:)``) that has
+  /// no wait stage in the session `state` (``ownCommandWait(of:in:)``), without asking about the layout: a subagent in
+  /// standby on a known own command has not finished, so the row stays working (green, with the hourglass of the stage
+  /// line) until it really finishes, instead of turning unread. A phantom agent of a `done` or `resumable` session does
+  /// not count. A session whose whole background waits without a stage or watches gets the tone and rank of a session
+  /// without background. A stuck wait after a turn (``stuckWait(_:_:)``) has its own tone and rank, asked first. From
+  /// ``hasBackgroundWork(_:_:)`` it differs in one thing: a workflow run whose agents all finished is still work for the
+  /// list, not for the tile.
   ///
-  /// Odpowiednik w `work.ts`: brak. Serwer nie liczy rangi ani tonu wiersza. Ten sam kształt reguły
-  /// („każde zadanie poza czekającym subagentem i monitorem") ma tam `tasksHoldingDonePush`.
-  public static func tasksKeepRowWorking(_ tasks: [BackgroundTask]?) -> Bool {
-    (tasks ?? []).contains { !waitingAgent($0) && !watcher($0) }
+  /// Odpowiednik w `work.ts`: brak. Serwer nie liczy rangi ani tonu wiersza. Ten sam kształt reguły („każde zadanie
+  /// poza monitorem i subagentem w postoju bez własnej komendy") ma tam `tasksHoldingDonePush`, with the same phantom
+  /// rule for a `done` or `resumable` session.
+  public static func tasksKeepRowWorking(_ state: SessionState, _ tasks: [BackgroundTask]?) -> Bool {
+    (tasks ?? []).contains { !watcher($0) && (!waitingAgent($0) || ownCommandWait(of: $0, in: state) != nil) }
   }
 
   /// Kafel Live Activity, licznik „pracuje": na liście jest zadanie, które jeszcze mieli.
@@ -88,15 +92,16 @@ public enum BackgroundTaskRules {
   /// Kto pyta: `LiveActivityInput.aggregate` (sesja po turze doliczana do „pracuje")
   /// i `LiveActivityInput.matches` (taka sesja nie liczy się do „skończyły"; cel tapnięcia liczby).
   ///
-  /// Ostrzej niż ``tasksKeepRowWorking(_:)``: zamknięty przebieg workflow nie jest pracą. Łagodniej
-  /// niż ``hasOpenWorkflow(_:)``: komenda i pracujący subagent są pracą, dopóki stoją na liście. Sesja
-  /// po turze, której wszystkie zadania to czekający subagenci i monitory, do „pracuje" się nie liczy;
-  /// z nieodebranym wynikiem liczy się do „skończyły". Exception: a session after a turn with a wait at `stuck`
-  /// (``stuckWait(_:_:)``) counts as waiting, neither as working nor as finished.
+  /// Ostrzej niż ``tasksKeepRowWorking(_:_:)``: zamknięty przebieg workflow nie jest pracą. Łagodniej
+  /// niż ``hasOpenWorkflow(_:)``: komenda, pracujący subagent i subagent w postoju na własnej komendzie są pracą,
+  /// dopóki stoją na liście. A session after a turn whose tasks are all subagents in standby without a stage and
+  /// monitors does not count as working; with an unread result it counts as finished. A phantom agent (`done`,
+  /// `resumable`) is no work. Exception: a session after a turn with a wait at `stuck` (``stuckWait(_:_:)``) counts as
+  /// waiting, neither as working nor as finished; the callers ask that first.
   ///
   /// Odpowiednik w `work.ts`: `hasBackgroundWork`.
-  public static func hasBackgroundWork(_ tasks: [BackgroundTask]?) -> Bool {
-    (tasks ?? []).contains(where: liveTask)
+  public static func hasBackgroundWork(_ state: SessionState, _ tasks: [BackgroundTask]?) -> Bool {
+    (tasks ?? []).contains { liveTask($0, in: state) }
   }
 
   /// Kafel Live Activity, zegar ciszy: na liście jest OTWARTY przebieg workflow.
@@ -242,13 +247,15 @@ public enum BackgroundTaskRules {
   }
 
   /// Zadanie, które jeszcze MIELI. Zadanie spoza workflow (komenda, subagent, rodzaj nieznany tej wersji
-  /// apki) mieli, dopóki stoi na liście, z dwoma wyjątkami: subagent w postoju (``waitingAgent(_:)``) nie
-  /// mieli, tylko czeka, a monitor (`watcher`) tylko patrzy. Przebieg workflow tylko, gdy jest otwarty
+  /// apki) mieli, dopóki stoi na liście, with two exceptions: a subagent in standby (``waitingAgent(_:)``) works only
+  /// while it waits on a known own command in this session state (``ownCommandWait(of:in:)``), and a monitor
+  /// (`watcher`) only watches. Przebieg workflow tylko, gdy jest otwarty
   /// (``openWorkflow(_:)``): zadanie bez wpisu zamknięcia (zabite CLI) wisiałoby inaczej jako praca.
   ///
   /// Odpowiednik w `work.ts`: `liveTask`.
-  private static func liveTask(_ task: BackgroundTask) -> Bool {
-    if waitingAgent(task) || watcher(task) { return false }
+  private static func liveTask(_ task: BackgroundTask, in state: SessionState) -> Bool {
+    if watcher(task) { return false }
+    if waitingAgent(task) { return ownCommandWait(of: task, in: state) != nil }
     return task.kind != .workflow || openWorkflow(task)
   }
 

@@ -118,6 +118,19 @@ public struct ModelPillModel: Sendable, Equatable {
     #endif
   }
 
+  /// The text in a narrow row (the phone): ``compact(_:)`` of ``text``. The spoken label stays full.
+  public var compactText: String { Self.compact(text) }
+
+  /// The pill's text without the model's version and context window: `Opus 5.5 · high` → `Opus · high`,
+  /// `Opus 5 (1M) · xhigh · ultracode` → `Opus · xhigh · ultracode`. Only the model name (before the first ` · `)
+  /// shortens, to its first word; a name of one word (an unknown shape, `model?`) stays whole.
+  public static func compact(_ text: String) -> String {
+    let separator = " · "
+    let name = text.components(separatedBy: separator).first ?? text
+    guard let family = name.split(separator: " ").first, family.count < name.count else { return text }
+    return String(family) + text.dropFirst(name.count)
+  }
+
   /// `target`: the sent body of the model change in flight (`AppState.modelChangeTarget`). Its values stand over the
   /// session's until the list shows them all, so model and effort change on the pill together.
   public static func make(_ session: SessionSummary?, choices: [ModelChoice], target: SessionModelBody? = nil)

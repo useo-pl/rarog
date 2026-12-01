@@ -24,7 +24,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINE_SESSION_ID_PATTERN } from '../../../transcript-import.ts';
+import { ENGINE_SESSION_ID_PATTERN } from '../../../cli-store.ts';
 import { HOOK_ANSWERS_DIRNAME } from './contract.ts';
 
 /**

@@ -5,7 +5,9 @@ import RarogCore
 // `swift test` checks it on macOS (`VoiceAgentSessionsConversationTests`); the button: `NewSessionListButton.swift`.
 // The owner's entry rule (`VoiceAgentSessionsEntry`) decides between no button, the consent and a start; while a
 // conversation runs (or its opening list is read) the button is the lit circle that ends it, also where the mode
-// stopped being offered and the conversation has not ended yet (`VoiceAgentSessionsListHeader`).
+// stopped being offered and the conversation has not ended yet (`VoiceAgentSessionsListHeader`). A start that the
+// consent flow would first ask about the loop across sessions opens the consent sheet instead
+// (`VoiceAgentSessionsConsentFlow.asksLoop`); the button looks the same.
 
 /// The list button now.
 enum VoiceAgentSessionsListAction: Sendable, Equatable {
@@ -33,16 +35,21 @@ enum VoiceAgentSessionsListAction: Sendable, Equatable {
     make(entry: owner.entry, isActive: owner.isActive)
   }
 
-  /// A tap on the button: the consent sheet, a start, or the end of the running conversation.
+  /// A tap on the button: the consent sheet, a start, or the end of the running conversation. `asksLoop`: a start
+  /// asks for the loop's consent first (`VoiceAgentSessionsConsentFlow.asksLoop`), so it opens the consent sheet.
   @MainActor
-  static func tap(_ owner: VoiceAgentSessionsConversation, navigation: RarogNavigation) {
+  static func tap(_ owner: VoiceAgentSessionsConversation, navigation: RarogNavigation, asksLoop: Bool = false) {
     switch of(owner) {
     case .hidden:
       return
     case .consent:
       navigation.openVoiceAgentSessionsConsent()
     case .start:
-      Task { await owner.start() }
+      if asksLoop {
+        navigation.openVoiceAgentSessionsConsent()
+      } else {
+        Task { await owner.start() }
+      }
     case .running:
       owner.end()
     }

@@ -4,9 +4,9 @@
  * The session: a turn with a stage report ends by starting the next stage's subagent (silence,
  * because the subagent works; the result is owed). The subagent stops at its own background
  * command (final tests), the CLI (2.1.301) reports the standby, the main agent writes "the stage is still
- * running" and ends the turn. Without waiting for the subagent's own command, the turn after
- * a standby alone releases the owed "done", because a subagent in standby is not work: three
- * banners with the chime, and a fourth (#21) armed and cleared within the 15 s window.
+ * running" and ends the turn. Under the old rule, where a subagent in standby was no work, the turn after a standby
+ * alone released the owed "done": three banners with the chime, and a fourth (#21) armed and cleared within the 15 s
+ * window. Today the subagent on its own command is background work and holds every "done" until it finishes.
  *
  * Fixture `fixtures/herdr/tasks/incydent-gotowe-po-postoju-2.1.301/` to okrojony wyciąg z CAŁEJ
  * sesji: plik główny i pliki szesnastu subagentów, same pola struktury, z prawdziwymi czasami
@@ -31,7 +31,7 @@ import type { OpenedFile } from '../src/herdr/background/agent-file.ts';
 import { createTasksState, noteTasks } from '../src/herdr/background/merge.ts';
 import type { TasksDeps } from '../src/herdr/background/merge.ts';
 import { createBackgroundTasksTracker } from '../src/herdr/background/reducer.ts';
-import { holdsOwedDone, tasksHoldingDonePush, waitingOnOwnCommand } from '../src/herdr/background/work.ts';
+import { tasksHoldingDonePush } from '../src/herdr/background/work.ts';
 import { Notifier, PUSH_QUIET_LOG, sessionLook } from '../src/notify/index.ts';
 import type { TurnInput } from '../src/notify/policy.ts';
 import { Presence } from '../src/notify/presence.ts';
@@ -95,12 +95,21 @@ interface Replay {
 }
 
 /**
- * Cała sesja przez łańcuch serwera. `rule: 'stara'` to harmonogram bez faktu
- * `waitingOnOwnCommand` (ani przy końcu tury, ani przy sprawdzeniu) i bez ciszy w tle (`quiet`).
- * `rule: 'nowa'` to dzisiejsza produkcja: oba fakty, a manager woła `quiet`, gdy lista przestaje
- * wstrzymywać zaległe „gotowe" (`holdsOwedDone`).
+ * The `done` push count of the old rule, where no subagent in standby was work (neither at the turn end nor at the
+ * check). The test copies it on purpose: production has only today's rule.
+ */
+const oldHolds = (list: readonly BackgroundTask[]): number => list.filter((task) =>
+  !(task.kind === 'agent' && task.waitingSince !== undefined) && task.kind !== 'monitor').length;
+
+/**
+ * The whole session through the server chain. `rule: 'stara'` is the scheduler where a subagent in standby is no
+ * work ({@link oldHolds}) and without background quiet (`quiet`). `rule: 'nowa'` is today's production: a subagent in
+ * standby on its own command holds the `done` push (`tasksHoldingDonePush`), and the manager calls `quiet` when the
+ * list stops holding it.
  */
 async function replay(rule: 'nowa' | 'stara'): Promise<Replay> {
+  const holds = (list: readonly BackgroundTask[]): number =>
+    (rule === 'nowa' ? tasksHoldingDonePush(sessionState, list) : oldHolds(list));
   let now = MAIN[0]?.at ?? 0;
   const timers: { at: number; id: number; fn: () => void }[] = [];
   let nextTimer = 1;
@@ -148,10 +157,10 @@ async function replay(rule: 'nowa' | 'stara'): Promise<Replay> {
     pollMs: 5_000, disposed: () => false,
     emit: (list) => {
       // Manager przy `background-tasks`: warunek przed i po podmianie listy, `quiet` przy spadku.
-      const held = holdsOwedDone(tasks);
+      const held = tasksHoldingDonePush(sessionState, tasks) > 0;
       tasks = [...list];
       out.lists.push({ at: iso(now), tasks });
-      if (rule === 'nowa' && held && !holdsOwedDone(tasks)) notifier.quiet('s');
+      if (rule === 'nowa' && held && tasksHoldingDonePush(sessionState, tasks) === 0) notifier.quiet('s');
     },
   };
   /** Odczyt plików subagentów jest asynchroniczny: czekamy na jego koniec przed następnym zdarzeniem. */
@@ -176,7 +185,8 @@ async function replay(rule: 'nowa' | 'stara'): Promise<Replay> {
     },
     look: () => {
       const facts = sessionLook(look());
-      return facts === undefined || rule === 'nowa' ? facts : { ...facts, waitingOnOwnCommand: false };
+      return facts === undefined || rule === 'nowa'
+        ? facts : { ...facts, backgroundTasks: oldHolds(tasks) };
     },
     log: (line) => { out.verdicts.push({ at: iso(now), line, tasks }); },
     setTimeout: schedule,
@@ -209,7 +219,7 @@ async function replay(rule: 'nowa' | 'stara'): Promise<Replay> {
     sessionState = 'running';
     out.starts.push(iso(now));
     notifier.note({
-      sessionId: 's', event: { type: 'agent-working' }, backgroundTasks: tasksHoldingDonePush(tasks), project: 'p',
+      sessionId: 's', event: { type: 'agent-working' }, backgroundTasks: holds(tasks), project: 'p',
     });
   };
 
@@ -250,9 +260,8 @@ async function replay(rule: 'nowa' | 'stara'): Promise<Replay> {
       sessionState = 'waiting-input';
       out.turns.push({ at: iso(now), turnInput: turn, tasks });
       notifier.note({
-        sessionId: 's', event: { type: 'agent-idle' }, backgroundTasks: tasksHoldingDonePush(tasks), project: 'p',
+        sessionId: 's', event: { type: 'agent-idle' }, backgroundTasks: holds(tasks), project: 'p',
         ...(turn === undefined ? {} : { turnInput: turn }),
-        ...(rule === 'nowa' && waitingOnOwnCommand(tasks) ? { waitingOnOwnCommand: true } : {}),
       });
       const empty = turn !== undefined && turn.standbyNotices === 0 && turn.artifactWatch === 0 && turn.other === 0;
       turn = empty ? undefined : { standbyNotices: 0, artifactWatch: 0, other: 0, toolCalls: 0, compactions: 0 };
@@ -274,7 +283,6 @@ const STANDBY_ONLY = [2, 9, 12, 14, 21];
 const FALSE_DONE = ['2026-10-16T13:56:00.225Z done', '2026-10-16T14:51:43.473Z done', '2026-10-16T15:48:59.553Z done'];
 /** Jedyne prawdziwe „gotowe" sesji: po bramce testów, gdy w tle nic już nie ma (#27). */
 const TRUE_DONE = '2026-10-17T14:35:58.155Z done';
-const HELD = `${PUSH_QUIET_LOG} p (done, turn after a subagent standby alone, owed waits: the subagent waits for its own command)`;
 /** Cisza w tle bez tury: uzbrojenie z zapamiętanej treści i jego zgaszenie przez wybudzonego agenta. */
 const QUIET_ARMED = 'push: armed done for p (check in 15 s, owed after the background went quiet)';
 const WOKE = `${PUSH_QUIET_LOG} p (done, state=waiting-input, working in the background: 1)`;
@@ -307,7 +315,7 @@ describe('„gotowe" po turze z samym postojem przy subagencie z własną komend
     expect(old.turns.map((turn) => turn.tasks)).toEqual(fresh.turns.map((turn) => turn.tasks));
   });
 
-  it('na czterech z tych końców subagent stoi przy własnej komendzie, a w tle nic nie pracuje', () => {
+  it('na czterech z tych końców subagent stoi przy własnej komendzie i tylko on pracuje w tle', () => {
     const at = (index: number): TurnEnd => fresh.turns[index] as TurnEnd;
     expect([9, 12, 14, 21].map((index) => standing(at(index).tasks))).toEqual([
       ['a5f45d11579ce36ef: b2hygygqc'],
@@ -316,11 +324,11 @@ describe('„gotowe" po turze z samym postojem przy subagencie z własną komend
       ['aa4d4afc57a1178d3: bojcq0sgz,bigmtbo0w'],
     ]);
     for (const index of [9, 12, 14, 21]) {
-      expect(tasksHoldingDonePush(at(index).tasks), `#${String(index)}`).toBe(0);
-      expect(waitingOnOwnCommand(at(index).tasks), `#${String(index)}`).toBe(true);
+      expect(tasksHoldingDonePush('waiting-input', at(index).tasks), `#${String(index)}`).toBe(1);
+      expect(oldHolds(at(index).tasks), `#${String(index)}: the old rule saw nothing working`).toBe(0);
     }
-    // #02: postój obok PRACUJĄCEGO subagenta — cisza z dawnego powodu (praca w tle), bez tej reguły.
-    expect(tasksHoldingDonePush(at(2).tasks)).toBe(1);
+    // #02: a standby next to a WORKING subagent: silent under both rules.
+    expect(oldHolds(at(2).tasks)).toBe(1);
   });
 
   it('stara reguła: trzy fałszywe „gotowe" (#09, #12, #14), #21 uzbrojone i zdjęte w oknie 15 s', () => {
@@ -336,13 +344,10 @@ describe('„gotowe" po turze z samym postojem przy subagencie z własną komend
 
   it('nowa reguła: zero „gotowe" do raportu etapu, jedno po #27', () => {
     expect(fresh.sent).toEqual([TRUE_DONE]);
-    // Werdykty końców tur; linie ciszy w tle sprawdza test niżej.
+    // Turn end verdicts; the background quiet lines are checked below. The four standby-only turns are silent because
+    // the subagent on its own command is background work, which logs no line.
     expect(fresh.verdicts.filter(({ line }) => line !== QUIET_ARMED && line !== WOKE)
       .map((verdict) => `${verdict.at} ${verdict.line}`)).toEqual([
-      `2026-10-16T13:55:45.225Z ${HELD}`,
-      `2026-10-16T14:51:28.473Z ${HELD}`,
-      `2026-10-16T15:48:44.553Z ${HELD}`,
-      `2026-10-17T10:19:30.929Z ${HELD}`,
       '2026-10-17T14:35:43.155Z push: armed done for p (check in 15 s)',
       '2026-10-17T14:35:58.155Z push: done for p — APNs: SENT',
     ]);

@@ -12916,43 +12916,43 @@
       }
     },
     "inspector.filesModeAll" : {
-      "comment" : "Segment of the toggle under the Files header in the right panel: the whole tree of the session directory. Two segments share a panel 280 pt wide.",
+      "comment" : "Segment beside the Files label in the right panel: the whole tree of the session directory. A small two-segment control that shares the header row with the label.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Files"
+            "value" : "All"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pliki"
+            "value" : "Wszystkie"
           }
         }
       }
     },
     "inspector.filesModeChanged" : {
-      "comment" : "Segment of the toggle under the Files header in the right panel: only the changed files. Two segments share a panel 280 pt wide.",
+      "comment" : "Segment beside the Files label in the right panel: only the changed files. A small two-segment control that shares the header row with the label.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changed Only"
+            "value" : "Changed"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tylko zmienione"
+            "value" : "Zmienione"
           }
         }
       }
     },
     "inspector.filesModeLabel" : {
-      "comment" : "VoiceOver label of the toggle under the Files header in the right panel (its segments are Files and Changed Only).",
+      "comment" : "VoiceOver label of the segmented control beside the Files label in the right panel (its segments are All and Changed).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -13491,6 +13491,78 @@
         }
       }
     },
+    "inspector.pullRequestReview.approved" : {
+      "comment" : "Session inspector (iPad) › Pull requests. GitHub review word of an open or draft pull request, lowercase: the help text of the review mark at the end of the row's secondary line, a tooltip only where the system shows one (the word itself is not on screen) and a part of the VoiceOver sentence after the state word (\"Pull request acme/widget#42, Add export, open, approved, created 2 hours ago\"). Short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "approved"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zatwierdzony"
+          }
+        }
+      }
+    },
+    "inspector.pullRequestReview.changesRequested" : {
+      "comment" : "Session inspector (iPad) › Pull requests. GitHub review word of an open or draft pull request, lowercase: the help text of the review mark at the end of the row's secondary line, a tooltip only where the system shows one (the word itself is not on screen) and a part of the VoiceOver sentence after the state word (\"Pull request acme/widget#42, Add export, open, changes requested, created 2 hours ago\"). Short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "changes requested"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "poprawki"
+          }
+        }
+      }
+    },
+    "inspector.pullRequestReview.required" : {
+      "comment" : "Session inspector (iPad) › Pull requests. GitHub review word of an open or draft pull request whose repository still requires a review, lowercase: the help text of the review mark at the end of the row's secondary line, a tooltip only where the system shows one (the word itself is not on screen) and a part of the VoiceOver sentence after the state word (\"Pull request acme/widget#42, Add export, open, review required, created 2 hours ago\"). Short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "review required"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "czeka na review"
+          }
+        }
+      }
+    },
+    "inspector.pullRequestReview.reviewed" : {
+      "comment" : "Session inspector (iPad) › Pull requests. GitHub review word of an open or draft pull request that someone reviewed with nothing decided yet, lowercase: the help text of the review mark at the end of the row's secondary line, a tooltip only where the system shows one (the word itself is not on screen) and a part of the VoiceOver sentence after the state word (\"Pull request acme/widget#42, Add export, draft, reviewed, created 2 hours ago\"). Short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reviewed"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "po review"
+          }
+        }
+      }
+    },
     "inspector.pullRequestSpoken.at" : {
       "comment" : "Prawy panel sesji (iPad) › Pull requesty. Wiersz na głos: „Pull request acme/widget#42, Dodaj eksport, utworzony 2 godziny temu, o 14:05. Otwiera przeglądarkę.” — bez tytułu sam odnośnik; czas, który nie jest czasem, nie daje „utworzony”. Człon godziny utworzenia. Parametry: 1. godzina („14:05”).",
       "extractionState" : "manual",
@@ -13991,6 +14063,132 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pokaż panel z prawej"
+          }
+        }
+      }
+    },
+    "inspector.threadNoHistory" : {
+      "comment" : "Session inspector › Threads: last part of the line under a closed thread's name when the server has neither its conversation nor an archived list of its artifacts. Lowercase, short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no history"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "brak historii"
+          }
+        }
+      }
+    },
+    "inspector.threadSpoken.closed" : {
+      "comment" : "VoiceOver, session inspector › Threads: part of the spoken thread row; the parameter is how long ago the thread closed, e.g. '2 hours ago'. Lowercase fragment joined by commas.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "closed %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zamknięty %@"
+          }
+        }
+      }
+    },
+    "inspector.threadSpoken.name" : {
+      "comment" : "VoiceOver, session inspector › Threads: start of the spoken thread row; the parameter is the thread name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thread %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wątek %@"
+          }
+        }
+      }
+    },
+    "inspector.threadState.abandoned" : {
+      "comment" : "Session inspector › Threads: state word of a closed thread that was given up without a merge, first part of the line under the thread name. Lowercase, short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "abandoned"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "porzucony"
+          }
+        }
+      }
+    },
+    "inspector.threadState.merged" : {
+      "comment" : "Session inspector › Threads: state word of a closed thread whose branch was merged, first part of the line under the thread name. Lowercase, short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "merged"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scalony"
+          }
+        }
+      }
+    },
+    "inspector.threadState.open" : {
+      "comment" : "Session inspector › Threads: state word of a thread that is still open, first part of the line under the thread name. Lowercase, short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "open"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "otwarty"
+          }
+        }
+      }
+    },
+    "inspector.threadsTitle" : {
+      "comment" : "Session inspector of a coordinator: header of the section with its threads (the app writes it in capitals), shown only when a thread has an artifact or a pull request.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threads"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wątki"
           }
         }
       }
@@ -14500,25 +14698,25 @@
       }
     },
     "list.jump.hint" : {
-      "comment" : "VoiceOver hint of the jump pill of the session list: a tap scrolls the list to the nearest session the pill counts. Spoken, not shown.",
+      "comment" : "VoiceOver hint of the jump pill of the session list: a tap scrolls the list to the nearest waiting or failed session the pill counts, and only when there is none, to the nearest session it counts. Spoken, not shown.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scrolls to the nearest one."
+            "value" : "Scrolls to the nearest waiting or failed one, otherwise to the nearest one."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przewija do najbliższej."
+            "value" : "Przewija do najbliższej czekającej albo z błędem, a bez nich do najbliższej."
           }
         }
       }
     },
     "list.jump.many.above" : {
-      "comment" : "Session list, the jump pill at the top of the list: how many sessions that need you stand over the scroll (\"2 above ↑\"); the states follow after a dot. Short, one line. Parameters: 1. the number of sessions, 2 or more; keep the arrow.",
+      "comment" : "Session list, the jump pill at the top of the list: how many agents stand over the scroll, whatever their state (\"2 above ↑\"); waiting and failed agents follow after a dot. Short, one line. Parameters: 1. the number of agents, 1 or more; keep the arrow.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14536,7 +14734,7 @@
       }
     },
     "list.jump.many.below" : {
-      "comment" : "Session list, the jump pill at the bottom of the list: how many sessions that need you stand under the scroll (\"3 below ↓\"); the states follow after a dot. Short, one line. Parameters: 1. the number of sessions, 2 or more; keep the arrow.",
+      "comment" : "Session list, the jump pill at the bottom of the list: how many agents stand under the scroll, whatever their state (\"3 below ↓\"); waiting and failed agents follow after a dot. Short, one line. Parameters: 1. the number of agents, 1 or more; keep the arrow.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14554,7 +14752,7 @@
       }
     },
     "list.jump.one.above" : {
-      "comment" : "Session list, the jump pill at the top of the list when one session that needs you stands over the scroll (\"1 unread above ↑\"); the name follows after a dot. Short, one line. Parameters: 1. the state phrase from list.jump.state.* (\"1 unread\"), shown in the state's color; keep the arrow.",
+      "comment" : "Session list, the jump pill at the top of the list when one agent that waits for you or failed stands over the scroll (\"1 waiting above ↑\"); the name follows after a dot. Short, one line. Parameters: 1. the state phrase from list.jump.state.* (\"1 waiting\"), shown in the state's color; keep the arrow.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14572,7 +14770,7 @@
       }
     },
     "list.jump.one.below" : {
-      "comment" : "Session list, the jump pill at the bottom of the list when one session that needs you stands under the scroll (\"1 waiting below ↓\"); the name follows after a dot. Short, one line. Parameters: 1. the state phrase from list.jump.state.* (\"1 waiting\"), shown in the state's color; keep the arrow.",
+      "comment" : "Session list, the jump pill at the bottom of the list when one agent that waits for you or failed stands under the scroll (\"1 waiting below ↓\"); the name follows after a dot. Short, one line. Parameters: 1. the state phrase from list.jump.state.* (\"1 waiting\"), shown in the state's color; keep the arrow.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14590,7 +14788,7 @@
       }
     },
     "list.jump.spoken.above" : {
-      "comment" : "VoiceOver label of the jump pill of the session list, a full sentence without arrows (\"2 sessions above: 2 waiting\"). Parameters: 1. the number of sessions over the scroll (plural), 2. the state parts from list.jump.state.* joined with commas, and the session's name when there is one session.",
+      "comment" : "VoiceOver label of the jump pill of the session list, a full sentence without arrows (\"2 sessions above: 1 waiting\"). Parameters: 1. the number of agents over the scroll (plural), 2. the waiting and failed parts from list.jump.state.* joined with commas, and the agent's name when there is one agent.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14664,7 +14862,7 @@
       }
     },
     "list.jump.spoken.below" : {
-      "comment" : "VoiceOver label of the jump pill of the session list, a full sentence without arrows (\"3 sessions below: 1 waiting, 1 failed, 1 unread\"). Parameters: 1. the number of sessions under the scroll (plural), 2. the state parts from list.jump.state.* joined with commas, and the session's name when there is one session.",
+      "comment" : "VoiceOver label of the jump pill of the session list, a full sentence without arrows (\"3 sessions below: 1 failed\"). Parameters: 1. the number of agents under the scroll (plural), 2. the waiting and failed parts from list.jump.state.* joined with commas, and the agent's name when there is one agent.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14730,6 +14928,114 @@
                       "value" : "%arg sesji"
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "list.jump.spoken.count.above" : {
+      "comment" : "VoiceOver label of the jump pill of the session list when none of the agents over the scroll waits for you or failed: a full sentence with the count alone (\"12 sessions above\"). Plural by parameter 1 (the number of agents over the scroll).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld session above"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sessions above"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sesje powyżej"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sesji powyżej"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sesja powyżej"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sesji powyżej"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "list.jump.spoken.count.below" : {
+      "comment" : "VoiceOver label of the jump pill of the session list when none of the agents under the scroll waits for you or failed: a full sentence with the count alone (\"12 sessions below\"). Plural by parameter 1 (the number of agents under the scroll).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld session below"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sessions below"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sesje poniżej"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sesji poniżej"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sesja poniżej"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sesji poniżej"
                 }
               }
             }
@@ -23725,6 +24031,24 @@
         }
       }
     },
+    "projects.siblingsChip" : {
+      "comment" : "Projects › Tab bar. The chip after the current tab with the project's other sessions; tapping opens the window of the project's tabs. Parameters: 1. count (number).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other sessions: %lld"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pozostałe sesje: %lld"
+          }
+        }
+      }
+    },
     "projects.tabSpoken" : {
       "comment" : "Projekty i zakładki › Pasek zakładek. Zdanie czytnika zakładki: bieżąca mówi samą nazwę i stan, siostra — dokąd prowadzi. Parametry: 1. base (tekst).",
       "extractionState" : "manual",
@@ -23757,6 +24081,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zakładki projektu"
+          }
+        }
+      }
+    },
+    "projects.terminalsChip" : {
+      "comment" : "Projects › Tab bar. The phone's chip with the project's other terminals; tapping opens a menu of them. Parameters: 1. count (number).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminals: %lld"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminale: %lld"
           }
         }
       }
@@ -26193,6 +26535,24 @@
         }
       }
     },
+    "terminal.menuSpoken" : {
+      "comment" : "List › Project card › Terminals menu. VoiceOver label of the menu that lists the project's terminals. Parameters: 1. project name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ terminals"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminale projektu %@"
+          }
+        }
+      }
+    },
     "terminal.missing" : {
       "comment" : "Terminal › Stany połączenia.",
       "extractionState" : "manual",
@@ -26481,6 +26841,78 @@
         }
       }
     },
+    "terminal.renameFieldLabel" : {
+      "comment" : "List › Project card › Terminals menu. VoiceOver label of the field that replaces a terminal's menu row while it is renamed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal name"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nazwa terminala"
+          }
+        }
+      }
+    },
+    "terminal.renameNotSent" : {
+      "comment" : "Reason in the sentence after a refused terminal rename when the server gave none (network, timeout).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog could not reach the server."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog nie połączył się z serwerem."
+          }
+        }
+      }
+    },
+    "terminal.renameRefused" : {
+      "comment" : "Sentence card after a refused terminal rename. Parameters: 1. the server's reason, or the sentence that the terminal could not be reached.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal name did not change. %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nazwa terminala się nie zmieniła. %@"
+          }
+        }
+      }
+    },
+    "terminal.renameSpoken" : {
+      "comment" : "List › Project card › Terminals menu. VoiceOver label of the pencil button in a terminal's menu row. Parameters: 1. the terminal's name or default label.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zmień nazwę: %@"
+          }
+        }
+      }
+    },
     "terminal.restart" : {
       "comment" : "Terminal › Stany połączenia.",
       "extractionState" : "manual",
@@ -26513,6 +26945,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spróbuj od nowa"
+          }
+        }
+      }
+    },
+    "terminal.rowCount" : {
+      "comment" : "List › Project card. The last line of an expanded project card: how many shell terminals the project has, before their names; tapping opens their menu. Plural by parameter 1 (number).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld terminal"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld terminals"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld terminale"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld terminali"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld terminal"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld terminala"
+                }
+              }
+            }
           }
         }
       }
@@ -29379,6 +29865,330 @@
         }
       }
     },
+    "tree.cardDots.failed" : {
+      "comment" : "Session list › Folded project card › Line of state dots. One group of the project's agents beside its dot; no-break space; also part of the header's value for the screen reader. Plural by parameter 1 (number of agents in the group). Group: agents stopped on an error or a plan limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld failed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld failed"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nieudane"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nieudanych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nieudany"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nieudanych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tree.cardDots.merged" : {
+      "comment" : "Session list › Folded project card › Line of state dots. One group of the project's agents beside its empty circle; no-break space; also part of the header's value for the screen reader. Plural by parameter 1 (number of threads in the group). Group: threads their coordinator merged.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld merged"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld merged"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld scalone"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld scalonych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld scalony"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld scalonych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tree.cardDots.quiet" : {
+      "comment" : "Session list › Folded project card › Line of state dots. One group of the project's agents beside its dot; no-break space; also part of the header's value for the screen reader. Plural by parameter 1 (number of agents in the group). Group: agents read and idle.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld idle"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld idle"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynne"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynnych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynny"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynnych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tree.cardDots.unread" : {
+      "comment" : "Session list › Folded project card › Line of state dots. One group of the project's agents beside its dot; no-break space; also part of the header's value for the screen reader. Plural by parameter 1 (number of agents in the group). Group: agents with an unread result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld done"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld done"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gotowe"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gotowych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gotowy"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gotowych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tree.cardDots.waiting" : {
+      "comment" : "Session list › Folded project card › Line of state dots. One group of the project's agents beside its dot; no-break space; also part of the header's value for the screen reader. Plural by parameter 1 (number of agents in the group). Group: agents waiting for the owner (permission, question, interrupted, ready to merge).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld waiting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld waiting"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czekają"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tree.cardDots.working" : {
+      "comment" : "Session list › Folded project card › Line of state dots. One group of the project's agents beside its dot; no-break space; also part of the header's value for the screen reader. Plural by parameter 1 (number of agents in the group). Group: agents at work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld working"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld working"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracują"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "tree.collapse" : {
       "comment" : "Drzewo projektów na liście › Nagłówek projektu.",
       "extractionState" : "manual",
@@ -29865,6 +30675,24 @@
         }
       }
     },
+    "voiceAgent.call.end.asleep" : {
+      "comment" : "Voice conversation ended by itself and went to sleep: it stood by for an hour without a word from the user, or its connection could not be kept. Status row under the message field, the Inbox card and the session list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The conversation went to sleep. Start it again when you need it."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozmowa zasnęła. Uruchom ją ponownie, gdy będzie potrzebna."
+          }
+        }
+      }
+    },
     "voiceAgent.call.end.audioInterrupted" : {
       "comment" : "Voice conversation ended: iOS took the audio.",
       "extractionState" : "manual",
@@ -30297,6 +31125,24 @@
         }
       }
     },
+    "voiceAgent.call.status.standby" : {
+      "comment" : "VoiceOver value of the voice agent's lit circle (and the status row of the message field): the conversation stays open and waits for a session event or the user's word. Not shown on screen in the conversation across sessions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standing by"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czuwanie"
+          }
+        }
+      }
+    },
     "voiceAgent.call.unmute" : {
       "comment" : "VoiceOver label and large content title of the microphone button of the message field while the voice agent conversation is muted: activating it turns the microphone back on.",
       "extractionState" : "manual",
@@ -30550,7 +31396,7 @@
       }
     },
     "voiceAgent.sessions.consent.prompts" : {
-      "comment" : "Consent page of the voice conversation across sessions, paragraph 3: the agent sends prompts to sessions only on the user's word. Full sentence.",
+      "comment" : "Consent page of the voice conversation across sessions, the last paragraph: the agent sends prompts to sessions only on the user's word. Full sentence.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -30563,6 +31409,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agent wysyła prompt do sesji tylko na Twoje słowo."
+          }
+        }
+      }
+    },
+    "voiceAgent.sessions.consent.reports" : {
+      "comment" : "Consent page of the voice conversation across sessions, the paragraph after what goes to OpenAI, shown only where the server offers voice reports: the app speaks up by itself when a session finishes its turn or waits for the user, and sends that session's last turn to OpenAI for it. Full sentences.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a session finishes its turn or waits for you, the app tells you by voice without being asked. For that, this device sends OpenAI that session's last turn, also when the conversation didn't ask about it."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gdy sesja skończy turę albo czeka na Ciebie, apka sama powie Ci o tym głosem. W tym celu to urządzenie wysyła do OpenAI ostatnią turę tej sesji, także gdy rozmowa o nią nie pytała."
           }
         }
       }
@@ -30586,7 +31450,7 @@
       }
     },
     "voiceAgent.sessions.consent.speech" : {
-      "comment" : "Consent page of the voice conversation across sessions, paragraph 2: what goes from this device to Soniox in the EU to be read aloud. Full sentence.",
+      "comment" : "Consent page of the voice conversation across sessions, the paragraph after what goes to OpenAI (after the voice reports and the open microphone where the server offers them): what goes from this device to Soniox in the EU to be read aloud. Full sentence.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -30599,6 +31463,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Soniox w UE dostaje tekst odpowiedzi agenta, nazwy sesji i treść promptów, żeby przeczytać je na głos."
+          }
+        }
+      }
+    },
+    "voiceAgent.sessions.consent.standby" : {
+      "comment" : "Consent page of the voice conversation across sessions, the paragraph after the voice reports, shown only where the server offers them: while the agent is silent and waits for the next event or question, the microphone keeps sending audio to OpenAI. Full sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the agent goes quiet and waits, the microphone stays open and its sound keeps going to OpenAI until the conversation ends."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gdy agent milknie i czeka, mikrofon zostaje otwarty, a jego dźwięk dalej płynie do OpenAI, aż rozmowa się skończy."
           }
         }
       }
@@ -30617,6 +31499,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zgadzam się i zaczynam"
+          }
+        }
+      }
+    },
+    "voiceAgent.sessions.consent.startWithoutReports" : {
+      "comment" : "Consent of the voice conversation across sessions opened from the session list when the user agreed to the text without voice reports and the server offers them: the second button, which starts the conversation without the reports and the open microphone while the agent waits, and stores nothing. Title case, verb first.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Without Reports"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zacznij bez raportów"
           }
         }
       }

@@ -281,7 +281,7 @@ describe('strażnik wiedzy o Claude Code: mechanizm (dane syntetyczne)', () => {
     expect([...takzeGdzieIndziej.uzyteKonteksty]).toEqual(['herdr']);
   });
 
-  it('`native/`, `relay/`, `bin/` i dokumenty `.md` korzenia są w zakresie; reszta (`.github/`, `promo/`, inny plik '
+  it('`native/`, `relay/`, `bin/` i dokumenty `.md` korzenia są w zakresie; reszta (`.github/`, `examples/`, inny plik '
     + 'korzenia) jest pomijana', () => {
     const raport = sprawdz(new Map([
       ['native/Rarog/Info.plist', 'z binarki CLI'],
@@ -289,7 +289,7 @@ describe('strażnik wiedzy o Claude Code: mechanizm (dane syntetyczne)', () => {
       ['bin/rarog.mjs', '// ekstraktor binarki'],
       ['CHANGELOG.md', 'z binarki CLI'],
       ['.github/workflows/check.yml', '# z binarki CLI'],
-      ['promo/README.md', 'ekstraktor binarki'],
+      ['examples/README.md', 'ekstraktor binarki'],
       ['LICENSE', 'z binarki CLI'],
       ['vitest.config.ts', '// bundle'],
     ]), reguly());

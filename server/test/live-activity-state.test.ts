@@ -1,8 +1,8 @@
 /*
  * Live Activity counters with a subagent stuck on its own command (`ownCommandWait: 'stuck'`). A session after a turn
  * whose subagent has waited over an hour counts as waiting, never as finished or working, and is never the tap target:
- * its turn is over, and `top` describes the session state. Every other wait stage and every other state count as
- * before. The tile lifetime (`isBusy`) does not change: a stuck wait neither holds nor wakes the tile.
+ * its turn is over, and `top` describes the session state. A wait at `short` or `long` is background work and counts
+ * as working. The tile lifetime (`isBusy`) does not change: a stuck wait neither holds nor wakes the tile.
  *
  * The rule itself (`stuckWait`) has its table in `herdr-background-work.test.ts`; the parity with the app is the golden
  * frame `live-activity.update.waiting-agent.json`. Here: how the counters compose it with the session state.
@@ -33,13 +33,20 @@ const counts = (sessions: SessionSummary[]) => {
 
 describe('Live Activity: a session with a stuck wait counts as waiting', () => {
   it.each([
-    { name: '`short`, unacknowledged', stage: 'short', seen: undefined, expected: { waiting: 0, finished: 1 } },
-    { name: '`long`, unacknowledged', stage: 'long', seen: undefined, expected: { waiting: 0, finished: 1 } },
-    { name: '`stuck`, unacknowledged', stage: 'stuck', seen: undefined, expected: { waiting: 1, finished: 0 } },
-    { name: '`stuck`, acknowledged', stage: 'stuck', seen: true, expected: { waiting: 1, finished: 0 } },
-  ] as const)('after a turn, $name → waiting $expected.waiting, finished $expected.finished', ({ stage, seen, expected }) => {
+    { name: '`short`, unacknowledged', stage: 'short', seen: undefined, expected: { waiting: 0, working: 1 } },
+    { name: '`long`, unacknowledged', stage: 'long', seen: undefined, expected: { waiting: 0, working: 1 } },
+    { name: '`short`, acknowledged', stage: 'short', seen: true, expected: { waiting: 0, working: 1 } },
+    { name: '`stuck`, unacknowledged', stage: 'stuck', seen: undefined, expected: { waiting: 1, working: 0 } },
+    { name: '`stuck`, acknowledged', stage: 'stuck', seen: true, expected: { waiting: 1, working: 0 } },
+  ] as const)('after a turn, $name → waiting $expected.waiting, working $expected.working', ({ stage, seen, expected }) => {
     const list = [session('s', 'waiting-input', [standby(stage)], seen === undefined ? {} : { seen })];
-    expect(counts(list)).toEqual({ ...expected, working: 0, top: undefined });
+    expect(counts(list)).toEqual({ ...expected, finished: 0, top: undefined });
+  });
+
+  it('a standby without a known own command is no work: an unread result counts as finished', () => {
+    const { ownTasks: _own, ...bare } = standby();
+    void _own;
+    expect(counts([session('s', 'waiting-input', [bare])])).toEqual({ waiting: 0, working: 0, finished: 1, top: undefined });
   });
 
   it('a stuck session is never the tap target, also as the only waiting one', () => {
@@ -67,9 +74,9 @@ describe('Live Activity: a session with a stuck wait counts as waiting', () => {
     { state: 'running', expected: { waiting: 0, working: 1, finished: 0, top: 's' } },
     { state: 'done', expected: { waiting: 0, working: 0, finished: 0, top: undefined } },
     { state: 'resumable', expected: { waiting: 0, working: 0, finished: 0, top: undefined } },
-  ] as const)('state $state with a stuck wait counts as without it', ({ state, expected }) => {
+  ] as const)('state $state: the wait counts as no wait at any stage', ({ state, expected }) => {
     expect(counts([session('s', state, [standby('stuck')])])).toEqual(expected);
-    expect(counts([session('s', state, [standby()])])).toEqual(expected);
+    expect(counts([session('s', state, [standby('short')])])).toEqual(expected);
   });
 
   it('a phantom agent next to live work: the session keeps working', () => {

@@ -5,14 +5,17 @@ import SwiftUI
 
 // Wiersz listy sesji. Właściciel: lista.
 
-/// Wiersz sesji: kropka stanu, „projekt · nazwa #n", słowo stanu i czas, linia „na co czeka"
-/// albo cicha linia etapu, pasek workflow pod pracującą kartą. A coordinator's row carries its role glyph after the
-/// name, the number of its threads and, while they are folded, the line of state dots; it stands taller. A thread's
-/// row is its name and its state word (`SessionRowModel.coordination`).
+/// An agent row: the status dot (`StatusDot`), the title with the scheduled-task clock after it, the second line in
+/// the state's colour (the state word and the clock, or what a decision waits for; `SessionRowModel.detailLine`,
+/// `lineInk`), the quiet stage line with its green dot, and the workflow bar under a working row. A coordinator's
+/// row carries its role glyph after the name, the number of its threads or, while they are folded, their state dots
+/// at the end of the second line; it stands taller. A thread's row is its name and its state word
+/// (`SessionRowModel.coordination`).
 struct SessionRow: View {
   let row: SessionRowModel
   let selected: Bool
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
   /// Kropka w osi małych liter tytułu przy każdym rozmiarze pisma (stałe 4 pt kładło ją w AX5 na linii bazowej).
   @AppScaledMetric(relativeTo: .subheadline) private var dotLift: CGFloat = 4
   /// The owner-turn bar spans the status line's letters: from the descender up to the top of the capitals.
@@ -28,17 +31,25 @@ struct SessionRow: View {
     let secondary = Color(uiColor: quiet ? Palette.idleInk : Palette.muted)
     TimelineView(.periodic(from: .now, by: 1)) { timeline in
       let now = row.clockNow(timeline.date, frozenAt: frozenAt)
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        StatusDot(tone: row.dotTone, pulses: row.dotPulses)
+      HStack(alignment: .firstTextBaseline, spacing: Self.dotGap) {
+        StatusDot(tone: row.dotTone, pulses: row.dotPulses, live: !row.frozen)
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
           // A thread's branch connector hangs on the dot's centre (`ProjectTreeRows`).
           .anchorPreference(key: TreeDotAnchor.self, value: .center) { $0 }
         VStack(alignment: .leading, spacing: 2) {
-          title(secondary: secondary, quiet: quiet)
-            // Gęstość kart PWA (projekt 15 px, meta 11–12 px): `subheadline` i `caption`, z Dynamic Type.
-            .appFont(.subheadline)
-            .foregroundStyle(ink)
-            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+          // The scheduled-task clock follows the title, so it stands at the same place in every row and the trailing
+          // edge stays free for the coordinator's chevron. The wall clock, not the row clock: a frozen row stops its
+          // status time, but a cron still expires.
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            title(secondary: secondary, quiet: quiet)
+              // Gęstość kart PWA (projekt 15 px, meta 11–12 px): `subheadline` i `caption`, z Dynamic Type.
+              .appFont(.subheadline)
+              .foregroundStyle(ink)
+              .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            if let scheduled = row.scheduledText(now: timeline.date, separator: .dot) {
+              ScheduledClock(tip: scheduled)
+            }
+          }
           // Jeden tekst, nie trzy obok siebie: przy dużym piśmie zawija się jak zdanie, zamiast
           // łamać każde słowo w osobnej, wąskiej kolumnie.
           HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -46,44 +57,30 @@ struct SessionRow: View {
               // An agent's question waits for the owner: the amber of the transcript's question bar. On a quiet row
               // it dims with the row to the opaque `waitQuiet`, which still keeps 3:1 on the list's grounds.
               // VoiceOver hears it in the row's sentence.
-              RoundedRectangle(cornerRadius: 1)
+              Capsule(style: .continuous)
                 .fill(Color(uiColor: quiet ? Palette.waitQuiet : Palette.wait))
                 .frame(width: 2, height: ownerTurnBarHeight)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - ownerTurnBarDrop }
             }
-            Text(row.statusLine(now: now))
+            detail(now: now, quiet: quiet)
               .monospacedDigit()
             if let engine = row.engineLabel {
               Text(engine.tag)
+                .foregroundStyle(secondary)
                 .padding(.horizontal, 5)
                 .overlay(Capsule().strokeBorder(Color(uiColor: Palette.border)))
             }
           }
           .appFont(.caption.monospaced())
-          .foregroundStyle(secondary)
-          .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-          if let groups = row.coordinator?.groups, !groups.isEmpty {
-            CoordinatorDotsLine(groups: groups, quiet: quiet)
-          }
-          if row.isThread {
-            // A thread's row is its name and its state word: no waiting line and no stage line.
-            EmptyView()
-          } else if let waiting = row.waiting {
-            // Wysokość zarezerwowana: pusta linia zamiast migającego napisu.
-            // Proporcjonalnie jak `.session-card__activity` w PWA: więcej komendy mieści się w linii.
-            Text(waiting.isEmpty ? " " : waiting)
-              .appFont(.caption)
-              .foregroundStyle(secondary)
-              .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-              .truncationMode(.tail)
-          } else if let stage = row.stage {
+          .foregroundStyle(Self.color(row.lineInk(quiet: quiet)))
+          .lineLimit(
+            row.secondLineWraps(accessibilitySize: typeSize.isAccessibilitySize, words: differentiateWithoutColor)
+              ? nil : 1)
+          .truncationMode(.tail)
+          // A thread's row is its name and its state word: no stage line.
+          if !row.isThread, let stage = row.stage {
             StageLine(text: stage, dot: row.backgroundDot, hourglass: row.hourglass, quiet: quiet)
           }
-        }
-        // The wall clock, not the row clock: a frozen row stops its status time, but a cron still expires.
-        if let scheduled = row.scheduledText(now: timeline.date, separator: .dot) {
-          Spacer(minLength: 0)
-          ScheduledClock(tip: scheduled)
         }
       }
       .padding(
@@ -91,9 +88,11 @@ struct SessionRow: View {
         SessionListMetrics.agentRowPadding + (row.coordinator == nil ? 0 : CoordinatorRowMetrics.coordinatorExtraPadding))
       // Pasek w dolnym marginesie wiersza: pojawienie się nie zmienia wysokości karty. Zsunięty o 3 pt
       // w dolne wcięcie wiersza (5,5 pt): bez tego leżał w 2 pt paddingu i dotykał tekstu
-      // nad sobą; od linii dzieli go 3 pt, jak `margin-top` w PWA.
+      // nad sobą; od linii dzieli go 3 pt, jak `margin-top` w PWA. It starts under the text, past the dot and its gap.
       .overlay(alignment: .bottom) {
-        if let progress = row.progress { WorkflowBar(segments: progress).padding(.leading, 17).offset(y: 3) }
+        if let progress = row.progress {
+          WorkflowBar(segments: progress).padding(.leading, StatusDot.size + Self.dotGap).offset(y: 3)
+        }
       }
       // Nieświeże wygrywa z wyciszeniem: pełny atrament pod przygaszeniem.
       .opacity(row.frozen ? 0.55 : 1)
@@ -111,6 +110,25 @@ struct SessionRow: View {
 }
 
 extension SessionRow {
+  /// Air between the status dot and the row's text.
+  static let dotGap: CGFloat = 10
+
+  static func color(_ ink: SessionRowModel.LineInk) -> Color {
+    switch ink {
+    case let .state(tone): Color(uiColor: Palette.dynamic(PaletteTokens.rowLineState(tone)))
+    case .muted: Color(uiColor: Palette.muted)
+    case .idle: Color(uiColor: Palette.idleInk)
+    }
+  }
+
+  /// The second line: the waiting detail or the status line, and a folded coordinator's state dots after it.
+  fileprivate func detail(now: Date, quiet: Bool) -> Text {
+    let text = row.detailLine(now: now)
+    guard let groups = row.coordinator?.groups, !groups.isEmpty else { return Text(text) }
+    let dots = CoordinatorDotsLine.text(groups, quiet: quiet, words: differentiateWithoutColor)
+    return Text("\(Text(UICopy.list([text, ""], .dot)))\(dots)")
+  }
+
   /// Lista klasyczna: projekt półgruby w pełnym atramencie, „· nazwa #n" zwykłą wagą i o stopień ciszej — projekt
   /// łowi się kątem oka; wiersz wyciszony różni się samą wagą, kolor zostaje jeden. Drzewo:
   /// projekt niesie nagłówek, wiersz to sama nazwa sesji — średnia waga, a wyciszony zwykła.
@@ -128,40 +146,10 @@ extension SessionRow {
   }
 }
 
-/// The status dot. A fresh unread result glows: the dot keeps its full color and a soft halo of the same color
-/// breathes under it, 1.8 s a cycle; Reduce Motion keeps the plain dot. The halo is a background, so the row keeps its
-/// size, and it is stronger in light mode, where a pale glow on a pale row would not show.
-struct StatusDot: View {
-  let tone: StatusTone
-  let pulses: Bool
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.colorScheme) private var scheme
-
-  var body: some View {
-    let color = Color(uiColor: Palette.tone(tone))
-    let dot = Circle().fill(color).frame(width: 9, height: 9)
-    if pulses && !reduceMotion {
-      let peak = scheme == .dark ? 0.6 : 0.75
-      dot.background {
-        Circle()
-          .fill(color)
-          .frame(width: 9, height: 9)
-          .phaseAnimator([false, true]) { halo, lit in
-            halo.scaleEffect(lit ? 1.7 : 1).blur(radius: lit ? 3 : 1).opacity(lit ? peak : 0)
-          } animation: { _ in
-            .easeInOut(duration: 0.9)
-          }
-          .allowsHitTesting(false)
-      }
-    } else {
-      dot
-    }
-  }
-}
-
-/// Cicha linia etapu: co agent robi albo co żyje w tle; zielona kropka „w tle", gdy pod kartą
-/// nie ma paska. Bez treści linii nie ma wcale (model daje `nil`, jak `:empty` w PWA). Subagents on standby get the
-/// hourglass instead of the word "waiting:", in its own colour also on a quiet row, like the status dot.
+/// The stage line, the row's third: what the agent delegates or what lives in the background, with the green dot of
+/// work when no bar stands under the row (`SessionRowModel.backgroundDot`). Without content there is no line (the
+/// model gives `nil`). Subagents on standby get the hourglass instead of the word "waiting:", in its own colour also on
+/// a quiet row, like the status dot.
 private struct StageLine: View {
   let text: String
   let dot: Bool
@@ -170,13 +158,13 @@ private struct StageLine: View {
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 5) {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
       if let hourglass {
         StageHourglass(hourglass: hourglass)
       } else if dot {
         Circle()
           .fill(Color(uiColor: Palette.run))
-          .frame(width: 5, height: 5)
+          .frame(width: 6, height: 6)
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3 }
       }
       Text(text)
@@ -184,7 +172,7 @@ private struct StageLine: View {
         .truncationMode(.tail)
     }
     .appFont(.caption)
-    .foregroundStyle(Color(uiColor: quiet ? Palette.idleInk : Palette.muted2))
+    .foregroundStyle(Color(uiColor: quiet ? Palette.idleInk : Palette.muted))
   }
 }
 
@@ -226,7 +214,7 @@ private struct WorkflowBar: View {
   }
 }
 
-/// The scheduled-task clock at the end of a session row: the session has armed crons. In `noteInk`, the muted amber
+/// The scheduled-task clock right after a session row's title: the session has armed crons. In `noteInk`, the muted amber
 /// of a project note with content, not `wait` (the amber that calls the human): a cron is information that stands
 /// out from the row's grey. The pointer shows the count and the next run; VoiceOver hears the same in the row
 /// sentence (`SessionRowModel.spoken`), so the glyph itself is hidden.

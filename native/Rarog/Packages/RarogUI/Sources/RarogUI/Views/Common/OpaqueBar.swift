@@ -25,7 +25,49 @@ struct OpaqueBar: ViewModifier {
 extension View {
   func opaqueBar() -> some View { modifier(OpaqueBar()) }
 
-  /// Stopka formularza systemowego: kryjące tło arkusza (szarość systemu) z kreską.
-  func formFooterBar() -> some View { modifier(OpaqueBar(fill: Color(uiColor: .systemGroupedBackground))) }
+  /// The footer of a form window: opaque on the window fill. The top edge and a soft upward shadow show only while
+  /// content scrolls under it (`FormFooterEdge`); at rest the footer is flush with the content. The look is
+  /// `PaletteTokens.FooterEdge`.
+  func formFooterBar(edge: Bool) -> some View { modifier(FormFooterBar(edge: edge)) }
+}
+
+private struct FormFooterBar: ViewModifier {
+  typealias Edge = PaletteTokens.FooterEdge
+  let edge: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .background {
+        ZStack {
+          // SwiftUI shadows have no spread: the shadow is its own shape, drawn smaller than the footer, moved up
+          // and blurred, so only its soft tail shows above the opaque fill.
+          Rectangle()
+            .fill(Color(uiColor: color(PaletteTokens.Pair(dark: 0x000000, light: 0x000000)) { $0.shadow }))
+            .padding(Edge.shadowInset)
+            .offset(y: Edge.shadowOffsetY)
+            .blur(radius: Edge.shadowBlur / 2)
+          Rectangle().fill(Color(uiColor: Palette.windowFill))
+        }
+        .accessibilityHidden(true)
+      }
+      .overlay(alignment: .top) {
+        // The hairline stands right above the footer (`0 -1px 0`), over the content beneath it.
+        Rectangle()
+          .fill(Color(uiColor: color(PaletteTokens.controlInk) { $0.line }))
+          .frame(height: 1)
+          .offset(y: -1)
+          .accessibilityHidden(true)
+      }
+  }
+
+  /// `ink` at the opacity `part` takes from the edge's look, per theme and Increase Contrast.
+  private func color(_ ink: PaletteTokens.Pair, _ part: @escaping (Edge.Look) -> Double) -> UIColor {
+    let edge = edge
+    return UIColor { traits in
+      let look = Edge.look(edge: edge, increaseContrast: traits.accessibilityContrast == .high)
+      let light = traits.userInterfaceStyle == .light
+      return UIColor(hex: light ? ink.light : ink.dark, alpha: CGFloat(part(light ? look.light : look.dark)))
+    }
+  }
 }
 #endif

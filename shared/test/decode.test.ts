@@ -24,7 +24,8 @@ import {
   type ClientSessionState,
 } from '../src/decode.ts';
 import {
-  CLI_DIALOG_CLASSES, backgroundTaskSchema, helloEventSchema, parseServerEvent, sessionPullRequestSchema,
+  CLI_DIALOG_CLASSES, PULL_REQUEST_REVIEWS, PULL_REQUEST_STATES, backgroundTaskSchema, helloEventSchema,
+  parseServerEvent, sessionPullRequestSchema,
   sessionSummarySchema, transcriptMessageSchema, transcriptNoticeSchema,
 } from '../src/protocol.ts';
 
@@ -48,7 +49,7 @@ const summary = {
   pullRequests: [
     {
       url: 'https://github.com/demo/projekt/pull/2', repo: 'demo/projekt', number: 2, createdAt: AT,
-      title: 'Popraw testy', state: 'merged',
+      title: 'Popraw testy', state: 'merged', review: 'approved',
     },
     { url: 'https://github.com/demo/projekt/pull/1', repo: 'demo/projekt', number: 1, createdAt: AT },
   ],
@@ -318,27 +319,34 @@ describe('ścieżka szybka — ramka zgodna ze ścisłym kontraktem', () => {
   });
 
   /*
-   * PR status: an additive enum field with a `DEGRADATIONS` entry. A known state passes strictly, a missing field is
-   * "state unknown", an unknown string drops only that field (the strict producer schema rejects it), and `null` or a
-   * number rejects the frame in the rejection table below.
+   * PR state and review: additive enum fields with a `DEGRADATIONS` entry each. A known value passes strictly, a
+   * missing field is "unknown" or "none", an unknown string drops only that field (the strict producer schema rejects
+   * it), and `null` or a number rejects the frame in the rejection table below.
    */
-  it('pullRequests.state: open, draft, merged, closed pass strictly; no field too; "queued" drops the field only', () => {
-    for (const state of ['open', 'draft', 'merged', 'closed']) {
-      const frame = setAt(FRAMES.changed, '/session/pullRequests/0/state', state);
-      expect(decodeServerEvent(frame)).toStrictEqual({ event: frame, degradations: [] });
-    }
-    const merged = decodeServerEvent(FRAMES.changed)?.event;
-    expect(merged?.type === 'session-changed' ? merged.session.pullRequests?.[0]?.state : null).toBe('merged');
-    const without = removeAt(FRAMES.changed, '/session/pullRequests/0/state');
-    expect(decodeServerEvent(without)).toStrictEqual({ event: without, degradations: [] });
+  it.each([
+    ['state', PULL_REQUEST_STATES, 'merged'],
+    ['review', PULL_REQUEST_REVIEWS, 'approved'],
+  ] as const)('pullRequests.%s: each known value passes strictly; no field too; "queued" drops the field only',
+    (field, values, sent) => {
+      const pointer = `/session/pullRequests/0/${field}`;
+      for (const value of values) {
+        const frame = setAt(FRAMES.changed, pointer, value);
+        expect(decodeServerEvent(frame)).toStrictEqual({ event: frame, degradations: [] });
+      }
+      const decoded = decodeServerEvent(FRAMES.changed)?.event;
+      expect(decoded?.type === 'session-changed' ? decoded.session.pullRequests?.[0]?.[field] : null).toBe(sent);
+      const without = removeAt(FRAMES.changed, pointer);
+      expect(decodeServerEvent(without)).toStrictEqual({ event: without, degradations: [] });
 
-    const queued = setAt(FRAMES.changed, '/session/pullRequests/0/state', 'queued');
-    expect(parseServerEvent(queued)).toBeNull();
-    expect(decodeServerEvent(queued)).toStrictEqual({
-      event: without, degradations: [{ path: '/session/pullRequests/0/state', value: 'queued' }],
+      const queued = setAt(FRAMES.changed, pointer, 'queued');
+      expect(parseServerEvent(queued)).toBeNull();
+      expect(decodeServerEvent(queued)).toStrictEqual({
+        event: without, degradations: [{ path: pointer, value: 'queued' }],
+      });
+      const shape = field === 'state' ? sessionPullRequestSchema.omit({ state: true })
+        : sessionPullRequestSchema.omit({ review: true });
+      expect(shape.parse(summary.pullRequests[0])).not.toHaveProperty(field);
     });
-    expect(sessionPullRequestSchema.omit({ state: true }).parse(summary.pullRequests[0])).not.toHaveProperty('state');
-  });
 
   it('hello.minClientBuild: dekoder przepuszcza, schemat sprzed pola (stary klient) odcina', () => {
     const hello = { ...FRAMES.hello, minClientBuild: 12 };
@@ -532,6 +540,12 @@ const CASES: Record<keyof typeof DEGRADATIONS, DegradationCase[]> = {
       result: { path: '/session/pullRequests/0/state', remove: true } },
     { frame: FRAMES.snapshot, path: '/sessions/1/pullRequests/0/state',
       result: { path: '/sessions/1/pullRequests/0/state', remove: true } },
+  ],
+  'pullRequests.review': [
+    { frame: FRAMES.changed, path: '/session/pullRequests/0/review',
+      result: { path: '/session/pullRequests/0/review', remove: true } },
+    { frame: FRAMES.snapshot, path: '/sessions/1/pullRequests/0/review',
+      result: { path: '/sessions/1/pullRequests/0/review', remove: true } },
   ],
   seenBy: [
     { frame: FRAMES.changed, path: '/session/seenBy', result: { path: '/session/seenBy', remove: true } },
@@ -789,9 +803,11 @@ describe('odrzucenia — uszkodzony kształt dalej daje null', () => {
     ['artefakt z gone: false', setAt(FRAMES.changed, '/session/artifacts', [
       { url: 'https://claude.ai/artifact/ArtefaktTestowyH000001', title: 'x', publishedAt: AT, gone: false },
     ])],
-    // PR status: only an unknown string degrades; `null` and a number reject the frame.
+    // PR state and review: only an unknown string degrades; `null` and a number reject the frame.
     ['pullRequests.state: null', setAt(FRAMES.changed, '/session/pullRequests/0/state', null)],
     ['pullRequests.state: a number', setAt(FRAMES.changed, '/session/pullRequests/0/state', 7)],
+    ['pullRequests.review: null', setAt(FRAMES.changed, '/session/pullRequests/0/review', null)],
+    ['pullRequests.review: a number', setAt(FRAMES.changed, '/session/pullRequests/0/review', 7)],
     // Wait stage: only an unknown string degrades; `null` and a number reject the frame.
     ['backgroundTasks.ownCommandWait: null', setAt(FRAMES.changed, '/session/backgroundTasks/0/ownCommandWait', null)],
     ['backgroundTasks.ownCommandWait: a number', setAt(FRAMES.changed, '/session/backgroundTasks/0/ownCommandWait', 2)],

@@ -180,9 +180,18 @@ extension ForwardingProbe {
     try await base.branchDiffFile(sessionId: sessionId, path: path)
   }
 
+  func closedThreads(sessionId: String) async throws(TransportError) -> ClosedThreadsResponse {
+    try await base.closedThreads(sessionId: sessionId)
+  }
+
   // MARK: Live dialog card
   func pressDialogKey(sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse {
     try await base.pressDialogKey(sessionId: sessionId, body)
+  }
+
+  // MARK: Terminal name
+  func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse {
+    try await base.renameTerminal(id: id, name: name)
   }
 }
 

@@ -8,8 +8,8 @@ import UIKit
 /// uruchomiony w terminalu Raroga), ekran samego stanu bez terminala, ekran projektu bez sesji albo
 /// zdanie, gdy nic nie wybrano. Nagłówek składają sloty (`Views/Header/`) — terminal ma ten sam nagłówek i pasek
 /// zakładek co sesja, a nad terminalem z agentem stoi linia statusu jego sesji.
-/// Obok ekranu sesji Claude na iPadzie stoi prawy panel (`InspectorPanel`), gdy
-/// człowiek go otworzył, a kolumna go mieści — szerokość kolumny mierzy ten widok (`RarogInspector.noteLayout`).
+/// The iPad panel beside a Claude session is not part of this column: it stands next to the split view
+/// (`MainSplitView`), which narrows the whole column by the panel's width.
 struct DetailView: View {
   let store: RarogStore
   let navigation: RarogNavigation
@@ -22,8 +22,6 @@ struct DetailView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   /// „⋯" i „×" ekranu terminala w grupie ikon paska nawigacji.
   @State private var terminalChrome = TerminalChrome()
-  /// Szerokość kolumny szczegółu — miejsce na prawy panel (histereza w `InspectorModel`).
-  @State private var columnWidth: CGFloat = 0
 
   /// Kolumnę listy widać obok: nie zwinięta (Cmd+B) i okno nie jest wąskie (wtedy podział zwija się do stosu).
   private var listVisible: Bool {
@@ -60,22 +58,9 @@ struct DetailView: View {
     // w nim stoi — linia statusu wygląda tak samo po wejściu z wiersza listy i z zakładki terminala.
     .modifier(SessionHeader(store: store, selection: navigation.listSelection(state), terminal: terminalChrome))
     // Telefon: ten sam panel jako arkusz, otwierany z linii statusu i pigułki „w tle”.
-    .inspectorSheet(store: store, navigation: navigation) { id in gitStale(store.state, id) }
-    // Miejsce na prawy panel: szerokość kolumny razem z panelem (pomiar nie zależy od tego, czy panel stoi).
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
-    .onChange(of: InspectorLayout(width: columnWidth, eligible: inspectorEligible), initial: true) { _, layout in
-      navigation.inspector.noteLayout(columnWidth: Double(layout.width), eligible: layout.eligible)
+    .inspectorSheet(store: store, navigation: navigation) { [transcriptLink] id in
+      inspectorGitStale(store.state, id, transcriptLink: transcriptLink)
     }
-  }
-
-  /// Panel wchodzi w grę tylko na iPadzie w zwykłej szerokości (nie telefon, nie wąskie okno Split View).
-  private var inspectorEligible: Bool {
-    UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular
-  }
-
-  /// Zmiany w katalogu bez kontaktu ze źródłem: strumień sesji padł, sesja `stale` albo lista z pamięci.
-  private func gitStale(_ state: AppState, _ id: String) -> Bool {
-    transcriptLink.connection(for: id).showsServerUnreachable || state.sessions[id]?.stale == true || state.listStale
   }
 
   @ViewBuilder
@@ -88,26 +73,12 @@ struct DetailView: View {
             // The result is received on the state-only screen.
             .modifier(ResultViewedReporter(store: store, sessionId: id))
         } else {
-          HStack(spacing: 0) {
-            // Ta sama instancja kontrolera przy otwieraniu i zamykaniu panelu: tożsamość z sesji, nie z panelu —
-            // przypięcie, kotwica, fokus, szkic i dyktowanie przeżywają.
-            SessionScreen(store: store, sessionId: id, drafts: drafts)
-              .id(id)
-            if navigation.inspectorVisible(state) {
-              // Tożsamość sesji: zmiana sesji zamyka arkusz diffa i nie zostawia danych poprzedniej.
-              InspectorPanel(store: store, sessionId: id, gitStale: gitStale(state, id))
-                // The width handle straddles the panel's left hairline. It sits outside the panel's accessibility
-                // container, so the panel's frame stays its own width.
-                .overlay(alignment: .leading) {
-                  InspectorResizeHandle(inspector: navigation.inspector)
-                    .offset(x: -InspectorResizeHandle.hitWidth / 2)
-                }
-                .id(id)
-            }
-          }
-          // Klawiaturę obsługuje `keyboardLayoutGuide` w UIKit — SwiftUI ma nie ściskać ekranu drugi raz. Na CAŁYM
-          // rzędzie z panelem: rząd skurczony nad klawiaturą ścisnąłby ekran sesji drugi raz; panel odmierza ją sam.
-          .ignoresSafeArea(.keyboard)
+          // Ta sama instancja kontrolera przy otwieraniu i zamykaniu panelu: tożsamość z sesji, nie z panelu —
+          // przypięcie, kotwica, fokus, szkic i dyktowanie przeżywają.
+          SessionScreen(store: store, sessionId: id, drafts: drafts)
+            .id(id)
+            // Klawiaturę obsługuje `keyboardLayoutGuide` w UIKit — SwiftUI ma nie ściskać ekranu drugi raz.
+            .ignoresSafeArea(.keyboard)
           // Zamiana ekranu sesji nigdy się nie animuje: przejście krycia dwóch ekranów idzie na wątku zajętym
           // budową nowego kontrolera i rwie, niezależnie od tego, czyja animacja je niesie.
           .transaction { $0.animation = nil }
@@ -131,12 +102,6 @@ struct DetailView: View {
       Placeholder(text: UICopy.detailPlaceholder, store: store)
     }
   }
-}
-
-/// Szerokość kolumny szczegółu i to, czy panel w ogóle wchodzi w grę — jedna wartość do `onChange`.
-private struct InspectorLayout: Equatable {
-  let width: CGFloat
-  let eligible: Bool
 }
 
 /// The terminal screen on the route: the `TerminalScreen` bridge with the screen identity from the navigation, so

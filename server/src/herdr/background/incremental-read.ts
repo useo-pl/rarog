@@ -3,8 +3,9 @@
  * handing the complete lines of each chunk to the caller (`jsonl-lines.ts` cuts them; a line over the ceiling is
  * skipped whole). A file shorter than the offset or with another inode or device is read again from byte zero, and
  * the caller learns that before the first line, so it can drop what it built from the old content. Never throws: a
- * missing file is a normal state, and any other error (also midway, which leaves the offset after the last handled
- * chunk) comes back as `failed`, so a caller that has no other wake-up can read again.
+ * missing file is a normal state that comes back as `missing`, so a caller can tell it from a whole read of a file, and
+ * any other error (also midway, which leaves the offset after the last handled chunk) comes back as `failed`, so a
+ * caller that has no other wake-up can read again.
  *
  * Recognition is not here: the caller filters and parses the lines. Which files to read, the budget across files and
  * the cost log stay with the caller too (`pull-request-files.ts`, `scheduled-task-file.ts`).
@@ -61,6 +62,8 @@ export interface IncrementResult {
   readonly more: boolean;
   /** The read hit an error other than a missing file; absent otherwise. */
   readonly failed?: true;
+  /** Nothing to open at the path (no file, or a path component that is no directory); absent otherwise. */
+  readonly missing?: true;
 }
 
 /** A missing file or directory on the path: a normal state, not a read error. */
@@ -80,7 +83,7 @@ export async function readIncrement<C extends FileCursor>(
   try {
     handle = await open(path, 'r');
   } catch (error) {
-    return missing(error) ? { bytes: 0, more: false } : { bytes: 0, more: false, failed: true };
+    return missing(error) ? { bytes: 0, more: false, missing: true } : { bytes: 0, more: false, failed: true };
   }
   let bytes = 0;
   try {

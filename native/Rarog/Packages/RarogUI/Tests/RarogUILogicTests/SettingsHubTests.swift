@@ -201,6 +201,14 @@ struct SettingsHubTests {
     ])
   }
 
+  @Test("row sizes: the server row is the large one, a row with a subtitle is taller than a row with a value only")
+  func sizes() {
+    #expect(Self.rows().map(\.size) == [.server, .subtitled, .subtitled, .subtitled, .plain, .plain, .subtitled])
+    #expect(Self.rows(binding: .none).first?.size == .server, "the server row stays large without a server")
+    let heights = [SettingsHubRow.Size.plain, .subtitled, .server].map(\.minHeight)
+    #expect(heights == heights.sorted() && Set(heights).count == 3, "plain < subtitled < server: \(heights)")
+  }
+
   @Test("VoiceOver value: the relay attention first, else the trailing value, else the subtitle")
   func spokenValue() throws {
     let attention = Self.rows(relay: .problem(.clock, appId: Self.appId, retryAt: nil))

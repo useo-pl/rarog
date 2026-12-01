@@ -290,9 +290,9 @@ final class ConsentCardViewTests: XCTestCase {
     XCTAssertEqual(fixture.store.state.transcripts["s1"]?.releases.isEmpty, true, "bez zwolnienia z apki")
   }
 
-  /// Karta kanału, póki hook czeka, nie ma neutralnego przycisku (wypełnienie `surface2`): ze zgodą „Zatwierdź”
-  /// i „Odrzuć”, bez zgody samo „Odrzuć”. Po własnej decyzji wiersz stanu zastępuje stopkę bez żadnego przycisku,
-  /// a karta ma wysokość z chwili przed tapnięciem.
+  /// A consent channel card, while the hook waits, has no quiet button (`sec`): with consent Allow and Deny,
+  /// without it only Deny. After its own decision the status row replaces the footer without any button,
+  /// and the card keeps the height it had before the tap.
   func testAwaitingCardHasNoNeutralButton() async throws {
     let idle = try await PermissionCardTileTests.render(
       Self.card(canAllow: true, awaitingDecision: true), name: "karta-kanalu-czeka-ciemny")
@@ -316,22 +316,58 @@ final class ConsentCardViewTests: XCTestCase {
     }
   }
 
-  /// Wypełnienie neutralnego przycisku (`surface2`, tuż nad tłem karty `surface`): prostokąt rzędów, w których ten
-  /// kolor ciągnie się co najmniej 60 pt bez przerwy. Wygładzone krawędzie liter i kreski karty przechodzą przez ten
-  /// odcień tylko pojedynczymi pikselami, więc pole koloru ich nie łapie.
+  /// A pending channel card with nothing under its command (no fields, warning, plan note or status) keeps the
+  /// one card gap between the command block and the buttons: the same gap and height as the screen card with the
+  /// same command and buttons. An empty details stack used to add its own top padding on top of the footer's.
+  func testCommandToButtonsGapWithoutDetails() async throws {
+    let hook = Self.card(canAllow: true, awaitingDecision: true)
+    let screen = Self.card(canAllow: true, awaitingDecision: true, hookChannel: false)
+    XCTAssertTrue(hook.consentFields.isEmpty && hook.sandboxWarning == nil && hook.planNote == nil)
+    XCTAssertNil(hook.consentStatus)
+    XCTAssertNil(screen.approvalUnavailable, "the screen card differs only by the channel details")
+    let hookBitmap = try await PermissionCardTileTests.render(hook, name: "karta-kanalu-bez-pol-ciemny")
+    let screenBitmap = try await PermissionCardTileTests.render(screen, name: "karta-ekranu-odstep-ciemny")
+    let hookGap = try Self.commandToAllowGap(hookBitmap, name: "channel")
+    let screenGap = try Self.commandToAllowGap(screenBitmap, name: "screen")
+    XCTAssertEqual(hookGap, screenGap, accuracy: 0.5, "the gap between the command block and Allow")
+    XCTAssertEqual(hookBitmap.size.height, screenBitmap.size.height, accuracy: 0.5, "the card height")
+  }
+
+  /// The distance from the bottom of the command block's fill to the top of Allow's fill (`run`). The block's fill is
+  /// a few levels over the card's color, so it is matched at tolerance 1, above Allow only.
+  private static func commandToAllowGap(_ bitmap: PendingMediaRowTests.Bitmap, name: String) throws -> CGFloat {
+    let allow = try XCTUnwrap(bitmap.box(of: PaletteTokens.run.dark), "\(name): Allow")
+    let above = CGRect(x: 0, y: 0, width: bitmap.size.width, height: allow.minY)
+    let block = try XCTUnwrap(
+      bitmap.box(of: PaletteTokens.commandBlockFill.dark, in: above, tolerance: 1), "\(name): the command block")
+    return allow.minY - block.maxY
+  }
+
+  /// The fill of a quiet button (`sec`: the field control fill, a step over the card): `fillBox` of that color over
+  /// at least 60 pt.
   static func neutralBox(_ bitmap: PendingMediaRowTests.Bitmap) -> CGRect? {
-    let target = PaletteTokens.surface2.dark
-    let rgb = [Int((target >> 16) & 0xFF), Int((target >> 8) & 0xFF), Int(target & 0xFF)]
+    fillBox(bitmap, PaletteTokens.ctlField.dark, width: 60)
+  }
+
+  /// The rows where `hex` runs unbroken for at least `width` pt and still holds 3 pt below the run: a filled shape.
+  /// Anti-aliased letters pass through the shade only in single pixels; a 1 px `border` line (the card's edge, the rim
+  /// of a disabled button or key) is the same ink over the same card as the control fill, but it is one row high, so
+  /// the check below the run keeps it out.
+  static func fillBox(_ bitmap: PendingMediaRowTests.Bitmap, _ hex: UInt32, width: Double) -> CGRect? {
+    let rgb = [Int((hex >> 16) & 0xFF), Int((hex >> 8) & 0xFF), Int(hex & 0xFF)]
     let scale = Double(bitmap.width) / bitmap.size.width
-    let minimum = Int(60 * scale)
+    let minimum = Int(width * scale)
+    let below = Int(3 * scale)
+    func matches(_ x: Int, _ y: Int) -> Bool {
+      let index = (y * bitmap.width + x) * 4
+      return (0..<3).allSatisfy { abs(Int(bitmap.bytes[index + $0]) - rgb[$0]) <= 1 }
+    }
     var box: CGRect?
-    for y in 0..<bitmap.height {
+    for y in 0..<max(0, bitmap.height - below) {
       var run = 0
       for x in 0..<bitmap.width {
-        let index = (y * bitmap.width + x) * 4
-        let match = (0..<3).allSatisfy { abs(Int(bitmap.bytes[index + $0]) - rgb[$0]) <= 2 }
-        run = match ? run + 1 : 0
-        if run == minimum {
+        run = matches(x, y) ? run + 1 : 0
+        if run == minimum, matches(x - run / 2, y + below) {
           let row = CGRect(x: Double(x - run + 1) / scale, y: Double(y) / scale, width: Double(run) / scale, height: 1 / scale)
           box = box.map { $0.union(row) } ?? row
         }

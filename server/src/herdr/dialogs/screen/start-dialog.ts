@@ -9,7 +9,7 @@
  * first paths above the pane edge, so neither the rule nor the title is required; when the rule is on the screen,
  * the line under it must be the measured title.
  */
-import { composerRegionState } from '../../../drivers/herdr/commands.ts';
+import { composerRegionState } from './composer.ts';
 import { blockTopOf } from './region.ts';
 import { SCREEN_SIGNATURES } from './signatures.ts';
 import { MEANINGFUL_PATTERN, trimmedLines } from './text.ts';

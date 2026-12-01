@@ -114,7 +114,7 @@ struct InboxCardModelTests {
     let side = pill.side(arrived)
     #expect(side?.waiting == 1)
     #expect(side?.count == 1)
-    #expect(side?.target == "b")
+    #expect(side?.target == .session("b"))
 
     let heldChange = [model("b", kind: "decision", state: "waiting-permission"), model("a", version: "v2", held: true)]
     pill.update(heldChange, atTop: false)

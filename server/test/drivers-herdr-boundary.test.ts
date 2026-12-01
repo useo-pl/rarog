@@ -4,7 +4,8 @@
  * W katalogu zostały moduły samej wysyłki i transkryptu panelu: `commands.ts` (komendy sterujące,
  * stall-guard, przerwanie) i `transcript.ts` (follower jsonl i puls katalogu). Reguły dialogów mieszkają
  * w `server/src/herdr/dialogs/` i mają własnego strażnika granic (`herdr-dialogs-boundary.test.ts`:
- * bez importu fasady drivera, managera i nadzorcy, mapa modułów w `index.ts` i `docs/dialogs.md`).
+ * bez importu fasady drivera, managera i nadzorcy, mapa modułów w `index.ts` i `docs/dialogs.md`). It also keeps
+ * the dialog rules from importing any module of this directory: the driver modules call the rules, never the reverse.
  *
  * Podział fasady ma sens tylko wtedy, gdy strzałka idzie W JEDNĄ STRONĘ: fasada woła moduły,
  * moduły nie wiedzą o fasadzie. Import w drugą stronę zamieniłby podział w cykl — moduł znowu

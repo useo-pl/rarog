@@ -37,6 +37,8 @@ const actionSchema = z.discriminatedUnion('action', [
     wait: z.enum(['long', 'stuck']).optional() }).strict(),
   // Notatka projektu zapisana „na innym urządzeniu": nowa wersja w magazynie demo i event `notes`.
   z.object({ action: z.literal('note-remote'), text: z.string().max(4096) }).strict(),
+  // The next scripted turn of a seed session (a question that comes while it works), addressed by the seed id.
+  z.object({ action: z.literal('advance'), sessionId: z.string().trim().min(1).max(200) }).strict(),
   z.object({ action: z.literal('emit'), sessionId: z.uuid(),
     event: z.enum(['delta', 'message', 'system', 'clear-question', 'detach', 'git-status',
       'workflow-agent', 'workflow-done', 'workflow-phase', 'workflow-end', 'agent-wake', 'title']),
@@ -312,6 +314,11 @@ export function createDemoControl(
       if (notes === undefined) { json(res, 409, { error: 'demo-notes-off' }); return; }
       const saved = notes.store.writeRemote(DEMO_NOTE_CWD, action.text);
       notes.announce(DEMO_NOTE_CWD, notesEmpty(saved.text));
+    }
+    if (action.action === 'advance') {
+      const advanced = panels.advance(action.sessionId);
+      if (advanced === null) { json(res, 404, { error: 'demo-session-not-found' }); return; }
+      if (!advanced) { json(res, 409, { error: 'demo-scenario-mismatch' }); return; }
     }
     if (action.action === 'emit') {
       if (action.sessionId !== sessionId || driver === null) { json(res, 404, { error: 'demo-session-not-found' }); return; }

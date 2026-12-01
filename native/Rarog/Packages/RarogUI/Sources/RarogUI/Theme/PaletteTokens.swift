@@ -48,8 +48,9 @@ public enum PaletteTokens {
   /// Nagłówek listy (nazwa tailnetu) stoi na tle kolumny `background`: `muted` daje 7,04:1 (jasny) i 7,85:1
   /// (ciemny).
   public static let listHeaderInk = muted
-  /// Atrament wiersza bezczynnego — świadomie poniżej AA: bezczynny wiersz ma być mocno wygaszony.
-  public static let idleInk = Pair(dark: 0x58585F, light: 0x92929A)
+  /// The idle row's ink, deliberately below AA: an idle row is strongly dimmed. It stays within 2.5–4.5:1 on the list
+  /// box, the phone's list, the side column and the background (`PaletteContrastTests`, `ControlsContrastTests`).
+  public static let idleInk = Pair(dark: 0x606067, light: 0x92929A)
   /// Pole do wpisania (token, blok komendy na karcie) — jak `--input` w PWA.
   public static let input = Pair(dark: 0x141414, light: 0xFFFFFF)
   /// Pole wiadomości w spoczynku — jak `--composer-rest` w PWA.
@@ -116,6 +117,41 @@ public enum PaletteTokens {
   /// `surface`, under the `text` ink in bold. Opaque, so it looks the same on the selected row.
   public static let searchMatch = Pair(
     dark: over(wait.dark, alpha: 0.20, on: surface.dark), light: over(wait.light, alpha: 0.16, on: surface.light))
+
+  /// A state word (and a waiting line) in the project's window, which stands on the popover glass (`popoverGlass`):
+  /// on the glass, on the hover fill and on the "where you are" plate (`rowSelected`) over it. Over the glass's worst
+  /// backdrop the light `wait` and `run` fall to 4.2:1 on the plate, so the light theme takes `projectWindowWait`
+  /// and `projectWindowRun`; a calm session's word goes `muted`, as `done` and the smoked green are too weak as text.
+  /// Every ink ≥ 4.5:1 on all three grounds in both themes (`PaletteContrastTests`).
+  public static func projectWindowState(_ tone: StatusTone) -> Pair {
+    switch tone {
+    case .working: projectWindowRun
+    case .waiting: projectWindowWait
+    case .failed: err
+    case .unread: new
+    case .quiet, .backgroundWait: muted
+    }
+  }
+
+  /// The second line of an agent row in the state's colour (`SessionRowModel.LineInk.state`): waiting, failed and an
+  /// unread result. On the selection plate over the phone's light list the light `wait` falls to 4.4:1, so waiting
+  /// takes the deeper light amber of the project's window; the dot keeps `wait`. Any other tone writes `muted`. Each
+  /// ink ≥ 4.5:1 on the box, the phone's list and the selection plate over either (`PaletteContrastTests`).
+  public static func rowLineState(_ tone: StatusTone) -> Pair {
+    switch tone {
+    case .waiting: projectWindowWait
+    case .failed: err
+    case .unread: new
+    case .working, .quiet, .backgroundWait: muted
+    }
+  }
+
+  /// The waiting state word in the project's window: `wait` in the dark theme, in the light one the dark amber of the
+  /// Needs You count on the filter track (`filterCountWait`, #683A00), ≥ 4.5:1 on the plate over the glass.
+  public static let projectWindowWait = Pair(dark: wait.dark, light: filterCountWait.light)
+  /// The working state word in the project's window: `run` in the dark theme, a deeper green in the light one,
+  /// 5.3:1 on the plate over the glass.
+  public static let projectWindowRun = Pair(dark: run.dark, light: 0x166534)
 
   public static let wait = Pair(dark: 0xFFB454, light: 0x9B5700)
   /// The owner-turn bar on a dimmed idle row of the session list: `wait` at 47 % (dark) and 75 % (light) over

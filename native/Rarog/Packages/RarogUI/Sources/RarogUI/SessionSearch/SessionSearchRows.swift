@@ -131,6 +131,12 @@ public struct SessionSearchRow: Sendable, Equatable, Identifiable {
 }
 
 public enum SessionSearchRows {
+  /// The secondary text and the Cmd key of a row go `muted` where `muted2` falls under 4.5:1: on the selection, and in
+  /// the project's window also on the hover fill over the glass (`PaletteContrastTests`). Elsewhere `muted2`.
+  static func mutedSecondary(selected: Bool, hovered: Bool, project: Bool) -> Bool {
+    selected || (project && hovered)
+  }
+
   /// The window's name for VoiceOver: "Session Search", and the scope chip of a scoped window.
   public static func label(scope: String?) -> String {
     UICopy.list([UICopy.searchLabel] + (scope.map { [chip(scope: $0)] } ?? []), .comma)
@@ -150,6 +156,30 @@ public enum SessionSearchRows {
   /// What VoiceOver hears after the number of rows changed: the count, or the note of an empty window.
   public static func countSpoken(_ machine: SessionSearchMachine, count: Int) -> String {
     empty(machine, count: count) ?? UICopy.searchResults(count)
+  }
+
+  /// The Cmd digit of every tab of the bar on screen, keyed by tab: the numbering of the command menu
+  /// (`ShortcutMenu.tabDigits` over `RarogNavigation.stripTabs`), so a row keeps its own key when a query re-ranks
+  /// the rows, and a row of another project has none. Empty without a hardware keyboard.
+  @MainActor
+  public static func keys(
+    _ navigation: RarogNavigation, state: AppState, hardwareKeyboard: Bool
+  ) -> [ProjectTabRef: Int] {
+    ShortcutMenu.tabDigits(navigation.stripTabs(state).compactMap(\.target), hardwareKeyboard: hardwareKeyboard)
+  }
+
+  /// A row's key: "⌘3", the glyphs of the command menu.
+  public static func keyLabel(_ digit: Int) -> String {
+    AppShortcut.glyphs(key: .character(Character(String(digit))), modifiers: .command)
+  }
+
+  /// The row the line between the project's sessions and its terminals stands before: the first terminal after at
+  /// least one session, only while the rows keep the bar's order (scoped, empty field); `nil` otherwise.
+  public static func divider(_ machine: SessionSearchMachine) -> ProjectTabRef? {
+    guard machine.scope != nil, machine.query.isEmpty else { return nil }
+    guard let index = machine.rows.firstIndex(where: { if case .terminal = $0 { true } else { false } }), index > 0
+    else { return nil }
+    return machine.rows[index]
   }
 
   /// Rows of the window in the machine's order, live: the words and dots of the sessions from the state.

@@ -7,8 +7,9 @@ import SwiftUI
 
 /// Karta zgody i planu: nagłówek ze słownika, pełna komenda (albo plan)
 /// pismem stałej szerokości z przewijaniem zamiast ucinania (komenda powłoki w kolorach składni), jedna
-/// stopka od lewej: para „Zatwierdź” i „Odrzuć” w jednym wierszu, a pod nią, w osobnym wierszu, kafel opcji
-/// eskalującej z dosłowną etykietą (gdy serwer ją poda). Zgoda i eskalacja tylko
+/// stopka od lewej: Allow, Deny and the escalating option with its literal label (when the server gives one), in
+/// one row when they fit; the escalating option wraps whole to the next row. The card stands in the message field's
+/// frame (`cardSurface()`). Zgoda i eskalacja tylko
 /// gestem — żaden klawisz ich nie daje; Esc z fokusem na karcie = „Odrzuć" (kontroler transkryptu).
 /// Karta kanału zgód dokłada pola wejścia i ostrzeżenie o sandboksie pod komendą i zdanie stanu od serwera.
 /// Karta bez zgody ma samo „Odrzuć” i zdanie; przycisku, który pokazuje coś w herdr, nie ma.
@@ -29,6 +30,12 @@ struct PermissionCardView: View {
   var showOperation: () -> Void = {}
   @State private var commandHeight: CGFloat = 0
 
+  /// The card's padding: `edge` above the header and below the buttons, `side` on both sides (a step narrower on the
+  /// phone), and `gap` between the header, the block and the buttons, with no rule above the buttons.
+  private static let edge: CGFloat = 14
+  private static let gap: CGFloat = 10
+  private var side: CGFloat { sizeClass == .regular ? 16 : 14 }
+
   var body: some View {
     if let live = card.live {
       LiveDialogCardView(card: live, press: press, showOperation: showOperation)
@@ -48,19 +55,19 @@ struct PermissionCardView: View {
       if dockCeiling != nil, card.hookChannel, let warning = card.sandboxWarning {
         sandboxWarning(warning)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
+          .padding(.horizontal, side)
+          .padding(.bottom, Self.gap)
       }
       command
-      if card.hookChannel { consentDetails }
+      if hasConsentDetails { consentDetails }
       if card.approvalUnavailable != nil { denyOnly }
     } footer: {
       if let locked = card.lockedReason {
         Text(locked)
           .appFont(.footnote)
           .foregroundStyle(Color(uiColor: Palette.muted))
-          .padding(.horizontal, 12)
-          .padding(.top, 8)
+          .padding(.horizontal, side)
+          .padding(.top, Self.gap)
           .fixedSize(horizontal: false, vertical: true)
       }
       if let hint = card.fullInputHint {
@@ -68,14 +75,14 @@ struct PermissionCardView: View {
         Text(hint)
           .appFont(.footnote)
           .foregroundStyle(Color(uiColor: Palette.muted))
-          .padding(.horizontal, 12)
-          .padding(.top, 8)
+          .padding(.horizontal, side)
+          .padding(.top, Self.gap)
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("card.fullInputHint")
       }
       footer
-      CardResultLine(text: card.error, isError: true, identifier: "card.error")
-      CardResultLine(text: card.error == nil ? card.note : nil, isError: false, identifier: "card.note")
+      CardResultLine(text: card.error, isError: true, identifier: "card.error", side: side)
+      CardResultLine(text: card.error == nil ? card.note : nil, isError: false, identifier: "card.note", side: side)
     }
     .cardSurface()
     .padding(.vertical, 8)
@@ -117,9 +124,9 @@ struct PermissionCardView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, 12)
-    .padding(.top, 10)
-    .padding(.bottom, 8)
+    .padding(.horizontal, side)
+    .padding(.top, Self.edge)
+    .padding(.bottom, Self.gap)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(card.spokenHeader)
     .accessibilityAddTraits(.isHeader)
@@ -143,18 +150,18 @@ struct PermissionCardView: View {
     let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
     let size = Fonts.text(.footnote, traits: traits, category: TextSizeCategory(typeSize)).pointSize
     let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
-    let ceiling = font.lineHeight * CGFloat(maxLines) + 16
-    let visual = max(1, Int(((commandHeight - 16) / font.lineHeight).rounded()))
+    let ceiling = font.lineHeight * CGFloat(maxLines) + CommandBlockSurface.verticalInsets
+    let visual = max(1, Int(((commandHeight - CommandBlockSurface.verticalInsets) / font.lineHeight).rounded()))
     return VStack(alignment: .leading, spacing: 4) {
       ScrollView(.vertical) {
-        // Komenda powłoki w kolorach składni — wyłącznie tu, w bloku komendy na tle `input`; tekst zostaje
-        // znak w znak, więc zaznaczanie i schowek widzą to samo co bez koloru. Bez tokenów: sam atrament tekstu.
+        // The shell command in syntax colors, only here, in the command block (`commandBlockFill`); the text stays
+        // character for character, so selection and the clipboard see the same as without color. No tokens: text ink.
         Text(SyntaxPaint.painted(card.command, syntax: card.commandSyntax))
           .appFont(.footnote.monospaced())
           .foregroundStyle(Color(uiColor: Palette.text))
           .textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(8)
+          .padding(CommandBlockSurface.inset)
           .fixedSize(horizontal: false, vertical: true)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { commandHeight = $0 }
       }
@@ -176,7 +183,16 @@ struct PermissionCardView: View {
           .foregroundStyle(Color(uiColor: Palette.muted))
       }
     }
-    .padding(.horizontal, 12)
+    .padding(.horizontal, side)
+  }
+
+  /// A channel card shows its details only when one of them is visible: an empty stack would still add its top gap
+  /// to the footer's own, doubling the space between the command block and the buttons. The sandbox warning counts
+  /// here only outside the dock, where the details carry it.
+  private var hasConsentDetails: Bool {
+    guard card.hookChannel else { return false }
+    return !card.consentFields.isEmpty || (dockCeiling == nil && card.sandboxWarning != nil)
+      || card.planNote != nil || card.consentStatus != nil
   }
 
   /// Karta kanału: pola wejścia poza komendą, ostrzeżenie o wyłączonym sandboksie, zdanie stanu od serwera
@@ -208,8 +224,8 @@ struct PermissionCardView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, 12)
-    .padding(.top, 8)
+    .padding(.horizontal, side)
+    .padding(.top, Self.gap)
   }
 
   private func sandboxWarning(_ warning: String) -> some View {
@@ -230,17 +246,17 @@ struct PermissionCardView: View {
         ScreenBlockView(screen: screen)
       }
     }
-    .padding(.horizontal, 12)
-    .padding(.top, 8)
+    .padding(.horizontal, side)
+    .padding(.top, Self.gap)
   }
 
   @ViewBuilder private var footer: some View {
     if card.lockedReason == nil, card.hasFooter {
-      CardFooter(status: card.footerStatus, spacing: card.risky ? 24 : 8) {
+      CardFooter(status: card.footerStatus, spacing: card.risky ? 24 : 8, style: .open(side: side)) {
         buttons
       }
     } else {
-      Spacer().frame(height: 10)
+      Spacer().frame(height: Self.edge)
     }
   }
 
@@ -259,6 +275,7 @@ struct PermissionCardView: View {
         fill: locked ? .clear : Color(uiColor: Palette.run),
         text: Color(uiColor: locked ? Palette.muted2 : Palette.onState),
         stroke: locked ? Color(uiColor: Palette.border) : .clear,
+        shape: .button,
         spoken: autoPlan ? "\(card.allowTitle): \(card.alwaysLabel ?? "")" : nil
       ) {
         decide(.allow)
@@ -273,25 +290,25 @@ struct PermissionCardView: View {
       Button(UICopy.deny) {
         decide(.deny)
       }
-      .buttonStyle(OutlineButtonStyle(color: Color(uiColor: Palette.err)))
+      .buttonStyle(OutlineButtonStyle.danger)
       .sensoryFeedback(.impact, trigger: card.phase == .sending(.deny))
       .accessibilityIdentifier("card.deny")
     }
-    // „Yes, and don't ask again…": WŁASNY przycisk z dosłowną etykietą — człowiek czyta dokładnie to, co
-    // zatwierdzi; etykieta łamie się, nigdy nie jest ucinana. Też tylko gestem. Kafel:
-    // prostokąt `inner` ZAWSZE w osobnym wierszu pod parą, od lewej, szeroki na treść — długa etykieta nie
-    // rozbija pary na iPhonie. Dwa wiersze: pogrubiony znany początek, pod nim drobno
-    // zakres reguły ze ścieżkami skróconymi (`~`, `$TMPDIR`) pismem stałej szerokości; nieznany początek albo brak
-    // zakresu — cała etykieta jednym wierszem. Czytnik słyszy etykietę dosłownie.
+    // "Yes, and don't ask again…": its OWN button with the literal label — the person reads exactly what they
+    // approve; the label wraps, never truncates. Gesture only as well. The quiet `sec` button after Deny, in the
+    // pair's row when it fits, otherwise whole on the next row from the left (the footer wraps). It never stands
+    // right beside Allow: without Deny it starts its own row. Two lines: the known head in bold, under it the rule's
+    // scope in small type with shortened paths (`~`, `$TMPDIR`) in monospace; an unknown head or no scope — the
+    // whole label on one line. VoiceOver reads the label literally.
     if card.primaryDecision != nil, !card.plan, let always = card.alwaysLabel {
       // Karta kanału: nagłówek apki, pod nim dosłowne zmiany z celem zapisu (etykieta z `UICopy.consentAlways`).
       let parts = card.hookChannel
         ? AlwaysLabelParts.Parts(head: UICopy.consentAlwaysHead, scope: always) : AlwaysLabelParts.split(always)
       let locked = card.consentAwaitsFullInput
-      GestureOnlyButton(
-        title: parts?.head ?? always, fill: locked ? .clear : Color(uiColor: Palette.surface2),
+      let button = GestureOnlyButton(
+        title: parts?.head ?? always, fill: locked ? .clear : Color(uiColor: ControlGround.field.rest),
         text: Color(uiColor: locked ? Palette.muted2 : Palette.text),
-        stroke: Color(uiColor: Palette.border), shape: .tile, detail: parts?.scope,
+        stroke: Color(uiColor: Palette.border), shape: .button, detail: parts?.scope,
         spoken: UICopy.alwaysSpoken(always)
       ) {
         decide(.allowAlways)
@@ -299,7 +316,11 @@ struct PermissionCardView: View {
       .disabled(locked)
       .sensoryFeedback(.success, trigger: card.phase == .sending(.allowAlways))
       .accessibilityIdentifier("card.allowAlways")
-      .cardFooterNewLine()
+      if card.canDeny {
+        button
+      } else {
+        button.cardFooterNewLine()
+      }
     }
   }
 }

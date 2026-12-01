@@ -64,7 +64,7 @@ public final class SwitchingTransport: RarogTransporting, TerminalTransporting, 
   private let source: GenerationSource
   private let rejections: CredentialRejectionLatch
   private let requestTimeout: Duration
-  private let timing: TunnelRuntime.Timing
+  private let timing: TransportClock
   private let afterPair: (@Sendable () -> Void)?
   private let state = Mutex(State())
 
@@ -77,14 +77,14 @@ public final class SwitchingTransport: RarogTransporting, TerminalTransporting, 
   public convenience init(runtime: TunnelRuntime,
                           rejections: CredentialRejectionLatch,
                           requestTimeout: Duration = .seconds(10),
-                          timing: TunnelRuntime.Timing = .system,
+                          timing: TransportClock = .system,
                           afterPair: (@Sendable () -> Void)? = nil) {
     self.init(source: GenerationSource(runtime), rejections: rejections, requestTimeout: requestTimeout, timing: timing,
               afterPair: afterPair)
   }
 
   init(source: GenerationSource, rejections: CredentialRejectionLatch, requestTimeout: Duration,
-       timing: TunnelRuntime.Timing, afterPair: (@Sendable () -> Void)? = nil) {
+       timing: TransportClock, afterPair: (@Sendable () -> Void)? = nil) {
     self.source = source
     self.rejections = rejections
     self.requestTimeout = requestTimeout
@@ -374,8 +374,16 @@ public final class SwitchingTransport: RarogTransporting, TerminalTransporting, 
     }
   }
 
+  public func closedThreads(sessionId: String) async throws(TransportError) -> ClosedThreadsResponse {
+    try await call { client throws(TransportError) in try await client.closedThreads(sessionId: sessionId) }
+  }
+
   public func pressDialogKey(sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse {
     try await call { client throws(TransportError) in try await client.pressDialogKey(sessionId: sessionId, body) }
+  }
+
+  public func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse {
+    try await call { client throws(TransportError) in try await client.renameTerminal(id: id, name: name) }
   }
 
   public func registerApns(

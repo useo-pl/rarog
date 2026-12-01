@@ -37,9 +37,16 @@ const SELF = 'server/test/third-party-notices-guard.test.ts';
 
 /**
  * USEO's own files, though graphic: the Rarog icon layers in the Icon Composer document and the same icon
- * flattened into one vector for the pairing screen logo.
+ * flattened into one vector for the pairing screen logo, and the three synthesized tones the voice conversation plays
+ * as cues.
  */
-const OWN: readonly string[] = ['native/Rarog/Rarog/AppIcon.icon/', 'native/Rarog/Rarog/Assets.xcassets/RarogLogo.imageset/'];
+const OWN: readonly string[] = [
+  'native/Rarog/Rarog/AppIcon.icon/',
+  'native/Rarog/Rarog/Assets.xcassets/RarogLogo.imageset/',
+  'native/Rarog/Rarog/cue-event.caf',
+  'native/Rarog/Rarog/cue-session-stands.caf',
+  'native/Rarog/Rarog/cue-standby.caf',
+];
 
 /** Rozszerzenia fontów, dźwięków, obrazów i dokumentów: cudze z natury, nawet gdy plik jest tekstem (SVG). */
 const MEDIA = /\.(?:ttf|otf|ttc|woff2?|eot|caf|wav|mp3|aiff?|m4a|aac|ogg|oga|flac|png|jpe?g|gif|webp|heic|svg|pdf|ico|icns|mov|mp4)$/i;

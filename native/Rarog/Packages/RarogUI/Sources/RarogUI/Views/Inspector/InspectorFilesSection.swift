@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 // The Files section of the right panel: the tree of the session directory with the change markers (`FileTree`), the
-// header that folds the whole tree, the Files / Changed only toggle and the search field under it, the tree or the
+// header with the label that folds the whole tree and All | Changed beside it, the search field under it, the tree or the
 // search result with their notes, and the gestures of its rows (`InspectorFiles`). The store wiring is
 // `InspectorFilesContainer.swift`. Owner: panel.
 
@@ -54,10 +54,10 @@ struct InspectorFilesActions {
   }
 }
 
-/// FILES: the header with the number of changes, "last known state" without contact, the Files / Changed only toggle
-/// and the search field, then the tree (or the search result) and under it its notes; without rows, one of the empty
-/// sentences. With rows the header is a toggle with a chevron on the right that folds the whole section (a device
-/// preference, `RarogInspector.changesCollapsed`). The rows stand flat, without a container: the section header is a
+/// FILES: the header with All | Changed beside the label, "last known state" without contact and the search field,
+/// then the tree (or the search result) and under it its notes; without rows, one of the empty sentences. With rows
+/// the label is a toggle with a chevron after it that folds the whole section (a device preference,
+/// `RarogInspector.changesCollapsed`). The rows stand flat, without a container: the section header is a
 /// target of the panel's anchor (a tap on the git line in the session header).
 struct InspectorFilesSection: View {
   /// The tree of the chosen mode.
@@ -126,15 +126,9 @@ struct InspectorFilesSection: View {
         .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("inspector.git.stale")
     }
-    if !folded {
-      if let mode = controls.mode {
-        InspectorFilesModePicker(mode: mode, setMode: controls.setMode)
-          .padding(.bottom, 8)
-      }
-      if controls.searchShown {
-        InspectorFilesSearchField(controls: controls)
-          .padding(.bottom, 6)
-      }
+    if !folded && controls.searchShown {
+      InspectorFilesSearchField(controls: controls)
+        .padding(.bottom, 8)
     }
     if folded {
       EmptyView()
@@ -224,36 +218,74 @@ struct InspectorFilesSection: View {
     }
   }
 
-  /// The section label; with a tree the whole row is a button (chevron on the right, as at workflow phases), without
-  /// one only the label. The same identifier and height in both states.
-  @ViewBuilder
+  /// The header row: the section label and, while the tree stands unfolded, All | Changed at the right edge. When the
+  /// two do not fit side by side (a narrow sheet, large text) the segment goes under the label at its own width, and
+  /// when even that is wider than the panel (the narrowest panel at an accessibility size) it takes the panel's
+  /// width, its titles cut at the end, so no segment runs past the edge. One view, so the panel's anchor stays one
+  /// child of its stack.
   private var header: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(alignment: .center, spacing: 8) {
+        titleLabel
+        Spacer(minLength: 8)
+        modeSegment(fitted: false)
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        titleLabel
+        modeSegment(fitted: false)
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        titleLabel
+        modeSegment(fitted: true)
+      }
+    }
+    .padding(.top, 18)
+    .padding(.bottom, 8)
+  }
+
+  /// All | Changed: the small capsule segments; only for the `files` source and with the tree unfolded. At its own
+  /// width (the widest title in every column), or `fitted` to the width the header offers.
+  @ViewBuilder
+  private func modeSegment(fitted: Bool) -> some View {
+    if !folded, let mode = controls.mode {
+      CapsuleSegmented(
+        UICopy.inspectorFilesModeLabel,
+        selection: Binding(get: { mode }, set: { controls.setMode($0) }),
+        options: FileTreeMode.allCases, size: .small, ground: .box, title: UICopy.inspectorFilesMode
+      )
+      .fixedSize(horizontal: !fitted, vertical: true)
+      .accessibilityIdentifier("inspector.files.mode")
+    }
+  }
+
+  /// The section label. With a tree only the label is a button that folds the whole section (the chevron after it
+  /// turns like the directory chevrons), so a folded section saved on the device always unfolds; without a tree only
+  /// the label. The same identifier in both states.
+  @ViewBuilder
+  private var titleLabel: some View {
     if sectionBody == .tree {
       Button(action: toggleSection) {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
           BackgroundSectionTitle(text: title)
-          Spacer(minLength: 8)
           Image(systemName: "chevron.right")
             .appFont(.caption.weight(.semibold))
             .imageScale(.small)
             .foregroundStyle(Color(uiColor: Palette.muted2))
             .rotationEffect(.degrees(sectionCollapsed ? 0 : 90))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: sectionCollapsed)
-            .frame(width: FileTreeMetrics.guideInset * 2)
         }
-        .padding(.top, 18)
-        .padding(.bottom, 8)
+        .frame(minHeight: ControlMetrics.Segment.small.height)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+      .fixedSize()
       .accessibilityLabel(title)
       .accessibilityValue(sectionCollapsed ? UICopy.disclosureCollapsed : UICopy.disclosureExpanded)
       .accessibilityAddTraits(.isHeader)
       .accessibilityIdentifier("inspector.git.title")
     } else {
       BackgroundSectionTitle(text: title)
-        .padding(.top, 18)
-        .padding(.bottom, 8)
+        .frame(minHeight: ControlMetrics.Segment.small.height)
         .accessibilityIdentifier("inspector.git.title")
     }
   }
@@ -412,7 +444,7 @@ struct FileTreeRowView: View {
   }
 }
 
-/// The frame of a tree row: the indent of its level, the row height (30 pt at the default text size, growing with
+/// The frame of a tree row: the indent of its level, the row height (26 pt at the default text size, growing with
 /// the text) and the vertical level lines on the axis of the directory chevrons. The lines show only under the pointer
 /// over the tree; under a finger the tree carries the indent alone, and nothing lights up.
 private struct TreeRowFrame: ViewModifier {

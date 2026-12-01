@@ -2,8 +2,8 @@ import Foundation
 @testable import RarogUI
 import Testing
 
-// The "States" table of the voice conversation without a view: sentence, color and motion of each state, the
-// owner of the status row and the bars of the button. The prompt in the field: `VoiceAgentDraftTests`. Owner: voice
+// The "States" table of the voice conversation without a view: sentence, color and motion of each state, where
+// its line stands, the owner of the row under the field and the bars of the button. The prompt in the field: `VoiceAgentDraftTests`. Owner: voice
 // agent.
 
 @Suite("voice conversation: states of the status row and the button")
@@ -113,7 +113,27 @@ struct VoiceAgentIndicatorTests {
     #expect(!Indicator.listening.opensSettings)
   }
 
-  // MARK: Owner of the status row
+  // MARK: Where the line stands
+
+  @Test("a running state stands at the card's top; an end sentence stands under the field")
+  func line() {
+    let running: [Indicator] = [
+      .connecting, .listening, .hearing, .thinking, .checkingSession(seconds: 2), .answering, .promptInField, .sent,
+      .muted,
+    ]
+    for indicator in running {
+      #expect(VoiceAgentLine.top(indicator) == indicator, "\(indicator)")
+      #expect(VoiceAgentLine.underField(indicator) == nil, "\(indicator)")
+    }
+    for indicator in [Indicator.ended(.dropped), .closed(.fieldHidden)] {
+      #expect(VoiceAgentLine.top(indicator) == nil, "\(indicator)")
+      #expect(VoiceAgentLine.underField(indicator) == indicator, "\(indicator)")
+    }
+    #expect(VoiceAgentLine.top(nil) == nil)
+    #expect(VoiceAgentLine.underField(nil) == nil)
+  }
+
+  // MARK: Owner of the row under the field
 
   @Test("a running conversation owns the row; its end sentence gives way to dictation's text")
   func owner() {
@@ -142,8 +162,10 @@ struct VoiceAgentIndicatorTests {
     #expect(VoiceAgentBars.heights(level: 1, motion: .microphone, reduceMotion: true) == VoiceAgentBars.still)
     #expect(VoiceAgentBars.heights(level: 0, motion: .output, reduceMotion: false).allSatisfy { $0 == 3 })
     let full = VoiceAgentBars.heights(level: 1, motion: .microphone, reduceMotion: false)
+    #expect(full.count == 4, "four bars on the button")
+    #expect(VoiceAgentBars.rest.count == 4 && VoiceAgentBars.still.count == 4)
     #expect(full[2] == VoiceAgentBars.maxHeight)
-    #expect(full[0] < full[1] && full[1] < full[2] && full[3] == full[1] && full[4] == full[0])
+    #expect(full.allSatisfy { $0 <= VoiceAgentBars.maxHeight && $0 >= VoiceAgentBars.minHeight })
   }
 
   @Test("bars: fast up, slowly down to rest; the side that speaks drives them, with the gain")

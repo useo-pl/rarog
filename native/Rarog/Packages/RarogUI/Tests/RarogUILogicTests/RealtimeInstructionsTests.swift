@@ -107,6 +107,18 @@ struct RealtimeInstructionsTests {
     }
   }
 
+  // Catches the word that makes the model put the conversation on standby on a question starting with "Poczekaj"
+  // ("wait, what about …"): stand_by only ends an exchange.
+  @Test("the stand_by description and the role lines about stand_by never say wait")
+  func standByWithoutWait() {
+    let lines = VoiceAgentLoopText.sessionUpdates.split(separator: "\n")
+      .filter { $0.contains(VoiceAgentLoopText.standByName) }.map(String.init)
+    #expect(lines.count == 2)
+    for text in lines + [VoiceAgentLoopText.standByDescription] {
+      #expect(text.range(of: "wait", options: .caseInsensitive) == nil, "\(text)")
+    }
+  }
+
   @Test("prompts and answers after English tool results stay in the language the user speaks")
   func languageHolds() throws {
     let role = RealtimeInstructions.role()

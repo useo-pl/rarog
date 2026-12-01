@@ -7,21 +7,41 @@ import SwiftUI
 // the name with the parts the query matched marked, the "you're here" pill, and on the right the state word and the
 // time; under it "project · branch" (a terminal: "project · slot"); a session that waits gets a third line with
 // what it waits for, in its state color. The matched parts come as runs (`SessionSearchRow.titleRuns`,
-// `detailRuns`), so the view only colors them. Owner: shortcuts.
+// `detailRuns`), so the view only colors them. In the project's window under the tab bar (`Style.project`) the row
+// takes the look of the list's rows: the title in `text` at medium weight, the Cmd key of the tab at the end of the
+// first line, and the selection as the "where you are" plate (`rowSelected` with the flat `selectedRowRim`, block
+// radius), on which, as on the hover fill, the key and the secondary text go `muted`; the state words take the inks
+// that keep 4.5:1 on the glass (`PaletteTokens.projectWindowState`); the "you're here" pill shows only while the
+// selection stands on another row, since the plate marks the current row at the opening. Owner: shortcuts.
 
 struct SessionSearchRowView: View {
+  /// The window the row stands in.
+  enum Style {
+    /// The search window, centred.
+    case search
+    /// The project's window under the tab bar.
+    case project
+  }
+
   let item: SessionSearchRow
   let selected: Bool
   /// The pointer over the row: the selection plate at half opacity (`HoverTokens.agentRowAlpha`), like a tab and an
-  /// agent row under the cursor. The selection wins. `muted2` holds 4.5:1 on that plate, so the text stays.
+  /// agent row under the cursor; in the project's window the hover fill. The selection wins. `muted2` holds 4.5:1 on
+  /// the half plate, so the text stays; on the hover fill over the glass it does not, so there it goes `muted`.
   var hovered = false
+  var style = Style.search
+  /// The Cmd digit of the row's tab (the bar on screen, with a hardware keyboard); `nil` = no key.
+  var key: Int?
   @Environment(\.dynamicTypeSize) private var typeSize
   @AppScaledMetric(relativeTo: .subheadline) private var dotLift: CGFloat = 4
   /// The column of the dot or the glyph, so the names line up.
   @AppScaledMetric(relativeTo: .subheadline) private var lead: CGFloat = 14
 
-  /// On the selection `muted2` does not hold 4.5:1, so the secondary text goes `muted` (`PaletteContrastTests`).
-  private var secondary: Color { Color(uiColor: selected ? Palette.muted : Palette.muted2) }
+  /// Where `muted2` does not hold 4.5:1 the secondary text goes `muted` (`SessionSearchRows.mutedSecondary`).
+  private var secondary: Color {
+    let muted = SessionSearchRows.mutedSecondary(selected: selected, hovered: hovered, project: style == .project)
+    return Color(uiColor: muted ? Palette.muted : Palette.muted2)
+  }
 
   var body: some View {
     TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -30,14 +50,21 @@ struct SessionSearchRowView: View {
         VStack(alignment: .leading, spacing: 2) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Self.text(item.titleRuns)
-              .fontWeight(.semibold)
+              .fontWeight(titleWeight)
               .appFont(.subheadline)
               .foregroundStyle(Color(uiColor: item.session?.quiet == true ? Palette.muted : Palette.text))
               .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
               .truncationMode(.tail)
-            if item.isCurrent { here }
+            if item.isCurrent, style == .search || !selected { here }
             Spacer(minLength: 8)
             if let row = item.session { meta(row, now: timeline.date) }
+            if let key {
+              Text(SessionSearchRows.keyLabel(key))
+                .appFont(.caption.monospaced())
+                .foregroundStyle(secondary)
+                .lineLimit(1)
+                .fixedSize()
+            }
           }
           Self.text(item.detailRuns)
             .appFont(.caption.monospaced())
@@ -56,11 +83,12 @@ struct SessionSearchRowView: View {
       .padding(.horizontal, 10)
       .padding(.vertical, 7)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(plate, in: .inner)
+      .background { rowPlate }
       .contentShape(Rectangle())
       .opacity(item.session?.frozen == true ? 0.55 : 1)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(item.spoken(now: timeline.date))
+      .accessibilityValue(key.map(SessionSearchRows.keyLabel) ?? "")
       .accessibilityAddTraits(.isButton)
     }
   }
@@ -110,9 +138,34 @@ struct SessionSearchRowView: View {
   }
 
   /// The state color of a word; a quiet session in `muted`, because `done` is too weak as text
-  /// (`PaletteContrastTests`).
+  /// (`PaletteContrastTests`). In the project's window the inks that keep 4.5:1 on its glass and plates
+  /// (`PaletteTokens.projectWindowState`).
   private func tone(_ row: SessionRowModel) -> Color {
-    Color(uiColor: row.status.tone == .quiet ? Palette.muted : Palette.tone(row.status.tone))
+    if style == .project { return Color(uiColor: Palette.dynamic(PaletteTokens.projectWindowState(row.status.tone))) }
+    return Color(uiColor: row.status.tone == .quiet ? Palette.muted : Palette.tone(row.status.tone))
+  }
+
+  /// Semibold in the search window; in the project's window medium like the list's rows, regular for a quiet session.
+  private var titleWeight: Font.Weight {
+    guard style == .project else { return .semibold }
+    return item.session?.quiet == true ? .regular : .medium
+  }
+
+  /// The search window: the `searchSelection` plate (half of it under the pointer) in the inner radius. The
+  /// project's window: the "where you are" plate with its flat rim in the block radius, the hover fill under the
+  /// pointer.
+  @ViewBuilder private var rowPlate: some View {
+    switch style {
+    case .search:
+      RoundedRectangle.inner.fill(plate)
+    case .project:
+      if selected {
+        RoundedRectangle.block.fill(Color(uiColor: Palette.rowSelected))
+          .overlay(RoundedRectangle.block.strokeBorder(Color(uiColor: Palette.selectedRowRim)))
+      } else if hovered {
+        RoundedRectangle.block.fill(Color(uiColor: Palette.hoverFill))
+      }
+    }
   }
 
   private var plate: Color {

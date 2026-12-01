@@ -122,6 +122,7 @@ extension RealtimeConversation {
     }
     let held = closeBargeInWindow()
     droppingUtterance = true
+    noiseCommitAwaited = true
     resultsAfterNoise = resultsAfterNoise ?? []
     handlers.diagnostic(.noiseIgnored)
     runHeld(held)

@@ -44,7 +44,9 @@ import { prepareHookFiles } from './bootstrap/hook-files.ts';
 import type { HerdrRuntime } from './bootstrap/herdr.ts';
 import { loadDemoHerdr } from './bootstrap/herdr.ts';
 import { buildRouter, configureHttpServer } from './bootstrap/http.ts';
-import { coordinationFollower, createCoordination, wireCoordination } from './bootstrap/coordination.ts';
+import {
+  coordinationFollower, createClosedThreads, createCoordination, wireClosedThreadsArchive, wireCoordination,
+} from './bootstrap/coordination.ts';
 import { createCoordinatorStart, openCoordinators, pluginFact } from './bootstrap/coordinator-start.ts';
 import { assembleInbox } from './bootstrap/inbox.ts';
 import { startServerIroh } from './bootstrap/iroh.ts';
@@ -669,6 +671,14 @@ async function main(): Promise<void> {
 
   // PR status (`bootstrap/pr-status.ts`): `gh` in real mode, a fixed map in the demo, nothing at `RAROG_PR_STATUS=0`.
   const prStatus = await createPrStatus(config, log, demoContent);
+  // Closed threads of a project with their pull requests through the PR status tracker and, outside the demo, their
+  // archive in the data directory (`bootstrap/coordination.ts`). The archive hears the overlay's reads of project
+  // thread files from the first summary on, so it is wired before the manager.
+  const closedThreads = createClosedThreads(prStatus, config.demo ? {} : {
+    archive: { dataDir: config.dataDir, log: (line) => { log.info(line); } },
+  });
+  const archiveAtStart = coordination === null
+    ? null : wireClosedThreadsArchive(coordination, closedThreads, { config });
 
   const manager = await createManager({
     // Wszystko poza portami kanału zgód (`bootstrap/manager.ts`).
@@ -714,6 +724,8 @@ async function main(): Promise<void> {
   // Nadzorca podpięty, seedy demo założone — dopiero wtedy wpuszczamy ruch HTTP.
   await manager.ready;
   apns?.liveActivity.poke();
+  // Projects with a stored coordinator and those the archive holds are read once for the archive.
+  archiveAtStart?.(coordinators?.projects() ?? []);
 
   // Notatki demo żyją w pamięci procesu (`demo/notes.ts`): ten sam magazyn liczy `notesCwds` i obsługuje trasę.
   const demoNotes = demoContent !== null && config.notesEnabled
@@ -770,7 +782,7 @@ async function main(): Promise<void> {
   const router = buildRouter({
     config, manager, hub, serverStartId, startedAtMs, log, health, system, macStats, demoUsage, demoVoice, demoNotes,
     readUpload: herdr?.readUpload, term, companion, notifier, presence, apns, loginLimiter, irohPair, devices, pairing,
-    reviewConstants, demoHost, inbox, fileDownloads,
+    reviewConstants, demoHost, inbox, fileDownloads, closedThreads: closedThreads.closedThreads,
   });
   // Sterowanie testów UI tylko w zwykłym demo: w trybie recenzji słuchacz `request` to sam router.
   const demoControl = config.demo && config.demoReview === null && herdr?.scenarioPanels !== undefined
@@ -863,6 +875,7 @@ async function main(): Promise<void> {
     const irohClosed = iroh?.close() ?? Promise.resolve();
     demoControl?.dispose();
     hub.closeAll();
+    closedThreads.close();
     prStatus?.tracker.close();
     coordination?.close();
     // `server.close()` NIE dotyka gniazd po upgrade — bez tego proces wisiałby na żywym
@@ -896,6 +909,7 @@ async function main(): Promise<void> {
     // (`shutdown.ts`; `claude -p` zabity, jego katalog usunięty; kanał najwyżej 3 s): proces kończy się ≤ 5 s.
     void exitAfter([
       managerClosed, irohClosed, companion?.closeAll() ?? Promise.resolve(), apnsClosed, inbox?.flush() ?? Promise.resolve(),
+      closedThreads.flush(),
     ]);
   };
 

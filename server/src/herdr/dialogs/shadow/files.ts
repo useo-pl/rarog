@@ -14,7 +14,7 @@ import { lstatSync, readdirSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { readRegularFileSync } from '../../../safe-read.ts';
-import { ENGINE_SESSION_ID_PATTERN } from '../../../transcript-import.ts';
+import { ENGINE_SESSION_ID_PATTERN } from '../../../cli-store.ts';
 import {
   HOOK_CALL_KEY_PATTERN, HOOK_MARKERS_DIRNAME, HOOK_MARKER_ANON_PATTERN, HOOK_PENDING_DIRNAME,
   HOOK_SHADOW_CLAIMED_SUFFIX, HOOK_SHADOW_DIRNAME, HOOK_SHADOW_REVOKED_SUFFIX, HOOK_TOOL_INPUT_MAX_BYTES,

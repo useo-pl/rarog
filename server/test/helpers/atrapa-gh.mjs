@@ -16,7 +16,7 @@
  * answer), `stderr`, `exit`, `sleepMs`, `stdoutBytes` (that many bytes of `x` on stdout).
  *
  * The default `pullRequest` object answers every field the query asks: `state`, `isDraft: false`, `title`
- * (`Change <n>`), `createdAt` and `author.login` (`octo-owner`). Like the measured `gh`, a `null` PR or repository adds
+ * (`Change <n>`), `createdAt`, `author.login` (`octo-owner`), `reviewDecision: null` and `latestReviews` without nodes. Like the measured `gh`, a `null` PR or repository adds
  * a `NOT_FOUND` error and exit 1, and stdout still carries the whole answer.
  */
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -86,7 +86,7 @@ if (typeof scenario.stdoutBytes === 'number') {
     } else {
       const base = {
         state: 'OPEN', isDraft: false, title: `Change ${number}`, createdAt: '2026-11-12T17:00:00Z',
-        author: { login: 'octo-owner' },
+        author: { login: 'octo-owner' }, reviewDecision: null, latestReviews: { totalCount: 0, nodes: [] },
       };
       data[`p${i}`] = { pullRequest: typeof state === 'string' ? { ...base, state } : { ...base, ...state } };
     }

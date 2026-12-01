@@ -110,15 +110,14 @@
  * rekord wątku głównego nigdy, a sygnał `gone` przy żywej rejestracji subagenta rekordu nie odwołuje (hook nie czyta
  * `.revoked`).
  *
- * Linia logu dowodu (diagnostyka): karta wątku głównego w `pending` bez przycisku zgody z powodem `no-proof`
- * dostaje w logu człony dowodu, które odpadły (wierzch, rejestr, dowód własny, fakt utraty), raz na zestaw, a po
- * odzyskaniu dowodu jedną linię „ok” (`noteProof`); karta z regułą `channel` bez członu wierzchu. Decyzji to nie
- * zmienia. Karta subagenta (dowód z wierzchu z pliku subagenta albo dowód ukryty przy trybie `all`) tej linii nie
- * loguje. Linia z nieznanym elementem wierzchu
- * (`top=bash-zone(…)`, `top=edit-zone`, `top=bottom`; `unknownTopOf` w `proof.ts`) zapisuje raz na kartę ekran odczytu
- * dowodu do `<dataDir>/refusals/` (`dumpUnknownTop`): linię spoza listy może napisać agent, więc jej treść idzie tylko
- * do zrzutu, nigdy do logu. Zrzut idzie wyłącznie za linią, więc karta subagenta go nie dostaje. Zapis jest
- * best-effort i karty nie zmienia.
+ * Linia logu dowodu (diagnostyka, `proof-log.ts`): karta wątku głównego w `pending` bez przycisku zgody z powodem
+ * `no-proof` dostaje w logu człony dowodu, które odpadły (wierzch, rejestr, dowód własny, fakt utraty), raz na
+ * zestaw, a po odzyskaniu dowodu jedną linię „ok” (`noteProof`); karta z regułą `channel` bez członu wierzchu.
+ * Decyzji to nie zmienia. Karta subagenta (dowód z wierzchu z pliku subagenta albo dowód ukryty przy trybie `all`)
+ * tej linii nie loguje. Linia z nieznanym elementem wierzchu (`top=bash-zone(…)`, `top=edit-zone`, `top=bottom`;
+ * `unknownTopOf` w `proof.ts`) zapisuje raz na kartę ekran odczytu dowodu do `<dataDir>/refusals/`
+ * (`dumpUnknownTop`): linię spoza listy może napisać agent, więc jej treść idzie tylko do zrzutu, nigdy do logu.
+ * Zrzut idzie wyłącznie za linią, więc karta subagenta go nie dostaje. Zapis jest best-effort i karty nie zmienia.
  *
  * Pamięć karty końcowej: publikacja stanu końcowego (`applied`, `settled-at-desk`, `revoked`, `released`) idzie
  * do `onCard` pełnym widokiem, a zaraz po niej zrzut, werdykt, odczyt ekranu dowodu i chwile klucza wychodzą z pamięci,
@@ -155,15 +154,15 @@ import {
   CONSENT_SUBAGENT_GRACE_MS, CONSENT_TRANSITIONS,
 } from './contract.ts';
 import type {
-  ConsentCause, ConsentCheckpoint, ConsentCycleState, ConsentDecision, ConsentProofRule, ConsentReasonId,
-  ConsentRevokeCause,
+  ConsentCause, ConsentCheckpoint, ConsentCycleState, ConsentDecision, ConsentReasonId, ConsentRevokeCause,
 } from './contract.ts';
-import {
-  claimedDialogSignal, consentKeyRule, consentTopMissText, consentTopVerdict, unknownTopOf,
-} from './proof.ts';
+import { claimedDialogSignal, consentKeyRule, consentTopVerdict } from './proof.ts';
 import type {
   ConsentAfterClaim, ConsentDialogSignal, ConsentPool, ConsentPoolDump, ConsentProofFinding, ConsentTopCheck,
 } from './proof.ts';
+import { createConsentProofLog } from './proof-log.ts';
+import { createConsentProofMemory } from './proof-memory.ts';
+import type { ConsentChannelRead, ConsentHiddenRead, ConsentObserved, ConsentProofRead } from './proof-memory.ts';
 import { consentReceiptConfirmable } from './receipt.ts';
 import { consentFilesDir, consentSignedOf, readConsentRecords, writeConsentRecord } from './records.ts';
 import type { ConsentCycleRecord, ConsentProofKind, ConsentRecord, ConsentRecordTimes } from './records.ts';
@@ -174,12 +173,11 @@ import { createConsentScreenKeys, lateHook, screenKeyCallOf } from './screen-key
 import type { ConsentScreenKey } from './screen-key.ts';
 import { signConsentFile } from './sign.ts';
 import { topFieldsOf } from './top.ts';
-import type { ConsentScreenRead, MatchTop, TopScreen } from './top.ts';
 import { createConsentTurns } from './turns.ts';
 import type { ConsentEvidenceTarget } from './turns.ts';
 import type { ConsentProofRules } from './version-gate.ts';
 
-export type { ConsentEvidenceTarget };
+export type { ConsentChannelRead, ConsentEvidenceTarget, ConsentHiddenRead, ConsentObserved };
 
 /** Operacje na dysku cyklu; testy podmieniają je, żeby sprawdzić pełny dysk i awarię między krokami protokołu. */
 export interface ConsentCycleIo {
@@ -287,65 +285,6 @@ export type ConsentOutcome =
 export interface ConsentRecoverSummary {
   readonly records: number;
   readonly changed: number;
-}
-
-/**
- * Odczyt ekranu, z którego obserwacja wzięła sygnał (`observe.ts`): chwila, termin i wejście dowodu „dialog stoi”.
- * Jeden obiekt na obserwację: cykl pamięta przy nim zwycięzcę wierzchu dla wersji puli.
- */
-export interface ConsentObserved {
-  /** Chwila rozpoczęcia odczytu ekranu albo, bez odczytu, chwila obserwacji (ms epoki). */
-  readonly at: number;
-  /**
-   * Termin dowodu: rozpoczęcie odczytu + `CONSENT_PROOF_TTL_MS`; `null` = obserwacja bez dowodu (bez ekranu albo
-   * z niekompletnym odczytem zrzutów).
-   */
-  readonly until: number | null;
-  /** Odczyt ekranu dowodu; `null` = obserwacja bez dowodu. */
-  readonly screen: ConsentScreenRead | null;
-  /** Dopasowanie zrzutu do wierzchu (`matchTop` z `top.ts` albo szew obserwacji). */
-  readonly matchTop: MatchTop;
-  /**
-   * Odczyt faktów dowodu ukrytego tej obserwacji (5.6): wejście sygnału `hidden`. Brak albo `null` =
-   * obserwacja bez dowodu ukrytego (kanał zamknięty dla subagentów, niekompletny odczyt zrzutów albo znaczników).
-   */
-  readonly hidden?: ConsentHiddenRead | null;
-  /**
-   * Odczyt rejestru CLI tej obserwacji przy regule `channel`: wejście sygnału `channel`, z terminem od chwili
-   * odczytu rejestru. Brak albo `null` = obserwacja bez dowodu z kanału (reguła `screen`, rejestr nieznany).
-   */
-  readonly channel?: ConsentChannelRead | null;
-  /**
-   * Linia logu dowodu: dlaczego obserwacja jest bez ekranu dowodu (`no-screen` bez odczytu ekranu, `scan-incomplete`
-   * przy niekompletnym odczycie zrzutów albo znaczników); brak pola = `no-screen`.
-   */
-  readonly unread?: 'no-screen' | 'scan-incomplete';
-  /** Linia logu dowodu: wierzch ekranu (`topScreen` z `top.ts`); brak przy szwie dopasowania. */
-  readonly screenTop?: (screenText: string) => TopScreen;
-}
-
-/** Odczyt faktów dowodu ukrytego jednej obserwacji (`observe.ts`): chwila i termin. */
-export interface ConsentHiddenRead {
-  /** Chwila rozpoczęcia najstarszego odczytu faktów, z których reguła wzięła sygnał (ms epoki). */
-  readonly at: number;
-  /** Termin dowodu: `at` + `CONSENT_PROOF_TTL_MS`. */
-  readonly until: number;
-  /**
-   * The rule each request's proof was taken under, per dump key (`consentHiddenKeyRule` of the observation's
-   * subagents' rule: an MCP tool takes `screen` also under `channel`). A proof taken under `channel` holds only while
-   * the session's subagents' rule stays `channel` (`proofRules`); a key without an entry holds as observed.
-   */
-  readonly keyRules?: ReadonlyMap<string, ConsentProofRule>;
-}
-
-/**
- * Odczyt rejestru CLI, z którego obserwacja wzięła dowód z kanału (`observe.ts`, reguła `channel`): chwila i termin.
- */
-export interface ConsentChannelRead {
-  /** Chwila odczytu rejestru CLI (ms epoki). */
-  readonly at: number;
-  /** Termin dowodu: `at` + `REGISTRY_MAX_AGE_MS` (rejestr świeży). */
-  readonly until: number;
 }
 
 /**
@@ -682,9 +621,6 @@ function poolDumpOfMarker(marker: ReadMarker): ConsentPoolDump {
   };
 }
 
-/** Ostatnia linia logu dowodu klucza to „ok” (dowód odzyskany po linii „missing”). */
-const PROOF_OK = 'ok';
-
 /** Pusty zbiór nazw znaczników: obserwacja bez odczytu znaczników. */
 const NO_NAMES: ReadonlySet<string> = new Set();
 
@@ -733,44 +669,15 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
   const pools = new Map<string, PoolState>();
   /** Licznik wersji pul całego cyklu: każda zmiana dowolnej puli dostaje nową wartość ({@link PoolState.version}). */
   let poolVersions = 0;
-  /**
-   * Chwila odczytu, z którego wziął się bieżący werdykt klucza: ekranu (`ConsentObserved.at`) albo, przy dowodzie
-   * ukrytym, faktów ({@link ConsentHiddenRead.at}).
-   */
-  const seenAt = new Map<string, number>();
-  /**
-   * Odczyt ekranu, z którego wziął się bieżący werdykt karty `pending` (termin i wejście dowodu z wierzchu); brak wpisu
-   * tu, w {@link hiddenProofs} i w {@link channelProofs} = dowód nie obowiązuje (W-d; obserwacja bez `observed`). Karta
-   * po wyjściu z `pending` wpisu nie trzyma.
-   */
-  const proofs = new Map<string, ConsentObserved>();
-  /**
-   * Odczyt faktów dowodu ukrytego, z którego wziął się bieżący werdykt karty `pending` (sygnał `hidden`, 5.6).
-   * Klucz ma wpis najwyżej w jednej z map dowodu. Karta po wyjściu z `pending` wpisu nie trzyma.
-   */
-  const hiddenProofs = new Map<string, ConsentHiddenRead>();
-  /**
-   * Odczyt rejestru CLI, z którego wziął się bieżący werdykt karty `pending` z dowodem z kanału (sygnał `channel`).
-   * Klucz ma wpis najwyżej w jednej z map dowodu. Karta po wyjściu z `pending` wpisu nie trzyma.
-   */
-  const channelProofs = new Map<string, ConsentChannelRead>();
-  /**
-   * Chwila odczytu najnowszego statusu rejestru CLI sesji bez `waiting: permission` przyjętego przez driver
-   * ({@link noteRegistryNotWaiting}); dowód z kanału z odczytu nie późniejszego nie obowiązuje. The per-session
-   * entry (a number, no content) stays until the process ends or the session is forgotten ({@link forgetSession}).
-   */
-  const registryNotWaitingAt = new Map<string, number>();
+  /** Reads, read times and proof log state per key slot, and the registry status clock per session. */
+  const proofMemory = createConsentProofMemory();
   /** Sprawdzenie wierzchu per odczyt ekranu obserwacji przy wersji puli sesji ({@link topWinner}). */
   const winners = new WeakMap<ConsentObserved, { readonly version: number; readonly check: ConsentTopCheck }>();
-  /**
-   * Człony dowodu, które odpadły w obserwacji bieżącego werdyktu karty `pending` bez dowodu (wierzch z kroku kolejki,
-   * rejestr i dowód własny z obserwacji), jako części linii logu ({@link noteProof}).
-   */
-  const misses = new Map<string, readonly string[]>();
-  /** Ostatnia linia logu dowodu karty `pending`: zestaw powodów braku albo {@link PROOF_OK}. */
-  const proofNotes = new Map<string, string>();
-  /** Karty, których ekran z nieznanym elementem wierzchu poszedł już do zrzutu ({@link dumpUnknownTop}). */
-  const topDumped = new Set<string>();
+  /** Proof log lines and unknown top dumps of published cards (`proof-log.ts`); they decide nothing about a card. */
+  const proofLog = createConsentProofLog({
+    proofMemory, verdicts, dumps, slotOf, topCheck, cardLostWhy, rulesNow, superseded, now, log,
+    ...(options.dumpUnknownTop === undefined ? {} : { dumpUnknownTop: options.dumpUnknownTop }),
+  });
   /** Reason code (and the hook list's `why`) of the last observation of a subagent `pending` key without proof. */
   const deskReasons = new Map<string, { readonly reason: ConsentDeskReason; readonly hooks: string | null }>();
   const deskReleases = createConsentDeskReleases();
@@ -939,58 +846,6 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
     return check;
   }
 
-  /** Człon wierzchu linii logu dowodu klucza dla odczytu ekranu `observed`; `null` = klucz jest zwycięzcą. */
-  function topMiss(sessionId: string, key: string, observed: ConsentObserved): string | null {
-    const check = topCheck(sessionId, observed);
-    if (check.winner === key) return null;
-    const screen: TopScreen | null = observed.screen === null || observed.screenTop === undefined
-      ? null
-      : observed.screenTop(observed.screen.text);
-    return consentTopMissText(check, key, screen);
-  }
-
-  /**
-   * Człony, które odpadły w obserwacji werdyktu karty `pending` (część linii logu dowodu): wierzch z kroku kolejki
-   * klucza, potem rejestr i dowód własny z obserwacji (`finding`). Wierzch obserwacji inny niż klucz, a w kroku kolejki
-   * klucz zwycięzcą = `top=changed` (pula zmieniła się między nimi). Bez `finding` i bez innego członu = sam sygnał.
-   */
-  function missesOf(
-    sessionId: string, key: string, signal: ConsentDialogSignal, observed: ConsentObserved | undefined,
-    finding: ConsentProofFinding | undefined,
-  ): readonly string[] {
-    if (signal === 'standing') return [];
-    if (finding?.rule === 'channel') return channelMisses(sessionId, observed, finding);
-    const parts: string[] = [];
-    const top = observed === undefined ? null : topMiss(sessionId, key, observed);
-    if (top !== null) parts.push(`top=${top}`);
-    else if (finding !== undefined && !finding.top) parts.push('top=changed');
-    if (finding === undefined) {
-      if (parts.length === 0) parts.push(`signal=${signal}`);
-      return parts;
-    }
-    if (finding.registry !== null) parts.push(`registry=${finding.registry}`);
-    if (finding.own !== null) parts.push(`own=${finding.own}`);
-    return parts;
-  }
-
-  /**
-   * Człony linii logu dowodu karty z regułą `channel`: bez członu wierzchu. Rejestr z obserwacji, a gdy ten był
-   * świeży: `registry=newer-not-waiting` przy odczycie nie późniejszym niż status sesji bez `waiting: permission`
-   * ({@link noteRegistryNotWaiting}), `registry=stale`, gdy termin odczytu minął przed krokiem kolejki klucza; potem
-   * dowód własny. Bez członu (np. sam fakt utraty) linia ma tylko `lost=` albo `unexplained` ({@link proofMissOf}).
-   */
-  function channelMisses(
-    sessionId: string, observed: ConsentObserved | undefined, finding: ConsentProofFinding,
-  ): readonly string[] {
-    const parts: string[] = [];
-    const read = observed?.channel ?? null;
-    if (finding.registry !== null) parts.push(`registry=${finding.registry}`);
-    else if (read !== null && superseded(sessionId, read)) parts.push('registry=newer-not-waiting');
-    else if (finding.own === null && (read === null || now() >= read.until)) parts.push('registry=stale');
-    if (finding.own !== null) parts.push(`own=${finding.own}`);
-    return parts;
-  }
-
   /**
    * Dowód „dialog stoi” bieżącego werdyktu klucza obowiązuje teraz, według rodzaju: dowód ukryty
    * ({@link hiddenHolds}), dowód z kanału ({@link channelHolds}), a dowód z wierzchu przed terminem odczytu ekranu,
@@ -999,11 +854,11 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
    */
   function proofHolds(record: ConsentRecord): boolean {
     const slot = slotOf(record.sessionId, record.key);
-    const hidden = hiddenProofs.get(slot);
+    const hidden = proofMemory.hiddenProof(slot);
     if (hidden !== undefined) return hiddenHolds(record.sessionId, record.key, record.agentId, hidden);
-    const channel = channelProofs.get(slot);
+    const channel = proofMemory.channelProof(slot);
     if (channel !== undefined) return channelHolds(record.sessionId, record, channel);
-    const proof = proofs.get(slot);
+    const proof = proofMemory.topProof(slot);
     return proof !== undefined && topWinner(record.sessionId, proof) === record.key;
   }
 
@@ -1030,10 +885,11 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
 
   /**
    * Odczyt rejestru `read` nie jest późniejszy niż ostatni status sesji bez `waiting: permission`
-   * ({@link registryNotWaitingAt}): ta sama chwila też, bo kolejności dwóch odczytów z jednej milisekundy nie znamy.
+   * ({@link proofMemory}, `registryNotWaitingAtOf`): ta sama chwila też, bo kolejności dwóch odczytów z jednej
+   * milisekundy nie znamy.
    */
   function superseded(sessionId: string, read: ConsentChannelRead): boolean {
-    return read.at <= (registryNotWaitingAt.get(sessionId) ?? Number.NEGATIVE_INFINITY);
+    return read.at <= (proofMemory.registryNotWaitingAtOf(sessionId) ?? Number.NEGATIVE_INFINITY);
   }
 
   /**
@@ -1051,7 +907,8 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
   /** Rodzaj dowodu bieżącego werdyktu klucza (pole `proofKind` zgody). */
   function proofKindOf(record: ConsentRecord): ConsentProofKind {
     const slot = slotOf(record.sessionId, record.key);
-    return hiddenProofs.has(slot) ? 'hidden' : channelProofs.has(slot) ? 'channel' : 'top';
+    return proofMemory.hiddenProof(slot) !== undefined ? 'hidden'
+      : proofMemory.channelProof(slot) !== undefined ? 'channel' : 'top';
   }
 
   /**
@@ -1107,7 +964,7 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
   function publish(record: ConsentRecord): void {
     const view = viewOf(record);
     markButtonless(record, view);
-    noteProof(record, view);
+    proofLog.noteProof(record, view);
     const changed = store.set(view) !== 'same';
     if (changed && !isRetired(record)) options.onCard?.(view);
     if (isFinal(record.state)) dropContent(record, view);
@@ -1123,110 +980,10 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
     const slot = slotOf(record.sessionId, record.key);
     dumps.delete(slot);
     verdicts.delete(slot);
-    proofs.delete(slot);
-    hiddenProofs.delete(slot);
-    channelProofs.delete(slot);
-    misses.delete(slot);
+    proofMemory.dropContent(slot);
     deskReasons.delete(slot);
-    proofNotes.delete(slot);
-    topDumped.delete(slot);
-    seenAt.delete(slot);
     createdAt.delete(slot);
     if (view.presentation !== null) store.set({ ...view, presentation: null });
-  }
-
-  /**
-   * Linia logu dowodu karty wątku głównego w `pending` (diagnostyka): widok bez przycisku zgody z powodem
-   * `no-proof` loguje `consent: proof of key <key> missing: <człony>` przy pierwszej publikacji bez dowodu i przy
-   * każdej zmianie zestawu członów ({@link proofMissOf}), a widok z przyciskiem po takiej linii raz
-   * `consent: proof of key <key> ok`. Ten sam zestaw drugi raz linii nie daje, więc takt obserwacji i przegląd plików
-   * nie powtarzają jej. Karta poza `pending` zapomina ostatnią linię. Linia niesie klucz i nazwy członów z powodami
-   * (wartości wyliczeniowe i liczby), nigdy treści ekranu, komendy ani ścieżki.
-   */
-  function noteProof(record: ConsentRecord, view: ConsentCardView): void {
-    const slot = slotOf(record.sessionId, record.key);
-    if (record.state !== 'pending' || record.agentId !== null) {
-      proofNotes.delete(slot);
-      return;
-    }
-    const noted = proofNotes.get(slot);
-    if (view.unavailable !== 'no-proof') {
-      if (view.canAllow && noted !== undefined && noted !== PROOF_OK) {
-        proofNotes.set(slot, PROOF_OK);
-        log(`consent: proof of key ${record.key} ok`);
-      }
-      return;
-    }
-    const why = proofMissOf(record);
-    if (why === noted) return;
-    proofNotes.set(slot, why);
-    log(`consent: proof of key ${record.key} missing: ${why}`);
-    dumpUnknownTop(record, why);
-  }
-
-  /**
-   * Zrzut ekranu dowodu do `refusals/`, gdy człony linii logu dowodu mówią o nieznanym elemencie wierzchu
-   * (`unknownTopOf`), raz na kartę. Człon wierzchu w obu drogach {@link proofMissOf} pochodzi z odczytu ekranu
-   * w `proofs` (obserwacja zapisuje go razem z członami), więc zrzut niesie ekran, z którego wziął się człon. Błąd
-   * zapisywacza nie wychodzi poza diagnostykę.
-   */
-  function dumpUnknownTop(record: ConsentRecord, why: string): void {
-    const write = options.dumpUnknownTop;
-    const slot = slotOf(record.sessionId, record.key);
-    const kind = unknownTopOf(why);
-    if (write === undefined || kind === null || topDumped.has(slot)) return;
-    const proof = proofs.get(slot);
-    if (proof?.screen === undefined || proof.screen === null) return;
-    topDumped.add(slot);
-    const dump = dumps.get(slot);
-    try {
-      write({
-        reason: `top-${kind}`,
-        toolName: record.toolName,
-        key: record.key,
-        proof: why,
-        screen: proof.screen.text,
-        hook: dump === undefined ? null : { toolName: dump.toolName, at: dump.at },
-        jsonl: null,
-        shape: { promptId: record.promptId },
-        at: proof.at,
-      });
-    } catch {
-      // Diagnostyka nie zmienia karty ani cyklu.
-    }
-  }
-
-  /**
-   * Człony dowodu, które odpadły dla karty `pending` bez dowodu, w kolejności `top=`, `registry=`, `own=`, `lost=`.
-   * Werdykt bez dowodu: człony z jego obserwacji ({@link missesOf}). Werdykt z dowodem, który widok zabrał później:
-   * reguła wątku głównego sesji zmieniona na `screen`, nowszy status rejestru bez `waiting: permission` albo termin
-   * odczytu rejestru (dowód z kanału, `rule=screen`, `registry=newer-not-waiting`, `registry=stale`) albo wierzch
-   * odczytu ekranu tego werdyktu teraz (termin, pula); werdykt bez wpisu dowodu (W-d) = `proof=unread`. Fakt utraty
-   * ({@link cardLostWhy}) zawsze teraz.
-   */
-  function proofMissOf(record: ConsentRecord): string {
-    const slot = slotOf(record.sessionId, record.key);
-    const parts: string[] = [];
-    if (verdicts.get(slot)?.canAllow === true) {
-      const channel = channelProofs.get(slot);
-      const proof = proofs.get(slot);
-      if (channel !== undefined) {
-        if (rulesNow(record.sessionId).main !== 'channel') parts.push('rule=screen');
-        else if (superseded(record.sessionId, channel)) parts.push('registry=newer-not-waiting');
-        else if (now() >= channel.until) parts.push('registry=stale');
-      } else if (proof === undefined) {
-        if (!hiddenProofs.has(slot)) parts.push('proof=unread');
-      } else {
-        const top = topMiss(record.sessionId, record.key, proof);
-        if (top !== null) parts.push(`top=${top}`);
-      }
-    } else {
-      parts.push(...(misses.get(slot) ?? []));
-    }
-    const lost = cardLostWhy(record);
-    if (lost !== null && lost !== 'unregistered') parts.push(`lost=${lost}`);
-    if (dumps.get(slot)?.mcpEmptySuggestions === true) parts.push('mcp=empty-suggestions');
-    return parts.length === 0 ? 'unexplained' : parts.join(' ');
   }
 
   function isRetired(record: ConsentRecord): boolean {
@@ -1291,10 +1048,7 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
     // Odczyt dowodu (ekranu albo faktów dowodu ukrytego), powody jego braku i zegar powrotu do biurka liczą się tylko
     // dla karty `pending`.
     if (record.state !== 'pending') {
-      proofs.delete(slotOf(record.sessionId, record.key));
-      hiddenProofs.delete(slotOf(record.sessionId, record.key));
-      channelProofs.delete(slotOf(record.sessionId, record.key));
-      misses.delete(slotOf(record.sessionId, record.key));
+      proofMemory.leavePending(slotOf(record.sessionId, record.key));
       deskReasons.delete(slotOf(record.sessionId, record.key));
       desk.forgetClock(slotOf(record.sessionId, record.key));
     }
@@ -1573,7 +1327,7 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
        * w tym czasie przez inną obserwację (drugi panel) zabiera dowód z wierzchu. Odczyt starszy niż werdykt nic nie
        * daje; odczyt rejestru sygnału `channel` nie późniejszy niż status sesji bez `waiting: permission` też nie.
        */
-      const stale = readAt !== undefined && (readAt < (seenAt.get(slot) ?? Number.NEGATIVE_INFINITY)
+      const stale = readAt !== undefined && (readAt < (proofMemory.seenAtOf(slot) ?? Number.NEGATIVE_INFINITY)
         || (channelRead !== null && superseded(sessionId, channelRead)));
       const request = records.get(slot) ?? (dump === undefined ? undefined
         : { toolName: dump.toolName, agentId: dump.agentId ?? null });
@@ -1593,14 +1347,9 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
         : signal === 'channel' && afterClaim?.otherLive === true ? 'unknown' : effective;
       const mark = (pending: boolean): void => {
         if (stale || observed === undefined || readAt === undefined) return;
-        seenAt.set(slot, readAt);
-        proofs.delete(slot);
-        hiddenProofs.delete(slot);
-        channelProofs.delete(slot);
-        if (!pending) return;
-        if (hidden && hiddenRead !== null) hiddenProofs.set(slot, hiddenRead);
-        else if (channel && channelRead !== null) channelProofs.set(slot, channelRead);
-        else proofs.set(slot, observed);
+        const proof: ConsentProofRead = hidden && hiddenRead !== null ? { kind: 'hidden', read: hiddenRead }
+          : channel && channelRead !== null ? { kind: 'channel', read: channelRead } : { kind: 'top', read: observed };
+        proofMemory.noteRead(slot, readAt, pending ? proof : null);
       };
       const noteDesk = (): void => {
         if (agentId === null) return;
@@ -1620,7 +1369,7 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
         if (signal === 'gone' && !late) return null;
         dumps.set(slot, dump);
         verdicts.set(slot, evaluate(dump, effective));
-        misses.set(slot, missesOf(sessionId, key, effective, observed, finding));
+        proofMemory.noteProofMisses(slot, proofLog.missesOf(sessionId, key, effective, observed, finding));
         noteDesk();
         mark(true);
         createdAt.set(slot, now());
@@ -1637,7 +1386,7 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
       const known = dumps.get(slot);
       if (known !== undefined && record.state === 'pending' && !stale) {
         verdicts.set(slot, evaluate(known, effective));
-        misses.set(slot, missesOf(sessionId, key, effective, observed, finding));
+        proofMemory.noteProofMisses(slot, proofLog.missesOf(sessionId, key, effective, observed, finding));
         noteDesk();
       }
       mark(record.state === 'pending');
@@ -1651,11 +1400,11 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
   }
 
   async function noteRegistryNotWaiting(sessionId: string, at: number): Promise<void> {
-    if (at <= (registryNotWaitingAt.get(sessionId) ?? Number.NEGATIVE_INFINITY)) return;
+    if (at <= (proofMemory.registryNotWaitingAtOf(sessionId) ?? Number.NEGATIVE_INFINITY)) return;
     // Synchronicznie, przed pierwszym `await`: krok kolejki obserwacji w toku widzi już nowszy status.
-    registryNotWaitingAt.set(sessionId, at);
+    proofMemory.setRegistryNotWaitingAt(sessionId, at);
     const hit = slotsOf(sessionId).filter((slot) => {
-      const read = channelProofs.get(slot);
+      const read = proofMemory.channelProof(slot);
       return read !== undefined && read.at <= at;
     });
     await Promise.all(hit.map((slot) => enqueue(slot, () => {
@@ -2125,7 +1874,7 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
     if ([...records.keys()].some((slot) => slot.startsWith(prefix))) return;
     reattachAt.delete(sessionId);
     reattachOpen.delete(sessionId);
-    registryNotWaitingAt.delete(sessionId);
+    proofMemory.forgetSession(sessionId);
   }
 
   const turns = createConsentTurns({
@@ -2185,22 +1934,26 @@ export function createConsentCycle(options: ConsentCycleOptions): ConsentCycle {
       const prefix = slotOf(sessionId, '');
       const keysOf = (slots: Iterable<string>): string[] =>
         [...slots].filter((slot) => slot.startsWith(prefix)).map((slot) => slot.slice(prefix.length));
+      const memory = proofMemory.diagnosticSlots();
       return {
         dumps: keysOf(dumps.keys()),
         verdicts: keysOf(verdicts.keys()),
-        proofs: [...keysOf(proofs.keys()), ...keysOf(hiddenProofs.keys()), ...keysOf(channelProofs.keys())],
-        seenAt: keysOf(seenAt.keys()),
+        proofs: keysOf(memory.proofs),
+        seenAt: keysOf(memory.seenAt),
         createdAt: keysOf(createdAt.keys()),
         cards: store.list(sessionId).map((card) => card.permId),
         records: keysOf(records.keys()),
-        proofMisses: keysOf(misses.keys()),
-        proofNotes: keysOf(proofNotes.keys()),
+        proofMisses: keysOf(memory.misses),
+        proofNotes: keysOf(memory.proofNotes),
       };
     },
     diagnosticSession: (sessionId) => {
       const prefix = slotOf(sessionId, '');
       const passed = [...passedSlots].filter((slot) => slot.startsWith(prefix)).map((s) => s.slice(prefix.length));
-      const clocks = { reattachAt: reattachAt.has(sessionId), registryNotWaitingAt: registryNotWaitingAt.has(sessionId) };
+      const clocks = {
+        reattachAt: reattachAt.has(sessionId),
+        registryNotWaitingAt: proofMemory.registryNotWaitingAtOf(sessionId) !== undefined,
+      };
       return { passed, ...clocks };
     },
   };

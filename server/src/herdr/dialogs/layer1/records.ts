@@ -23,7 +23,7 @@
 import { join } from 'node:path';
 import { z } from 'zod';
 import { readRegularFileSync } from '../../../safe-read.ts';
-import { ENGINE_SESSION_ID_PATTERN } from '../../../transcript-import.ts';
+import { ENGINE_SESSION_ID_PATTERN } from '../../../cli-store.ts';
 import { HOOK_ANSWER_TIMEOUT_S } from '../../hook-config.ts';
 import { HOOK_CALL_KEY_PATTERN } from '../hook/contract.ts';
 import { HOOK_SUGGESTIONS_MAX_ENTRIES, parseHookSuggestions } from '../hook/suggestions.ts';

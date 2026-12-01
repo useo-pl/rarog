@@ -1,8 +1,9 @@
 /**
- * PR status tracker: the URL → state map of the PRs that current sessions list, kept fresh by a source on a fixed
- * rhythm, and the reads of the facts memory (`facts.ts`: author, creation time, title, `gh` login) that verify each
- * linked URL once. Reads run only while at least one client is connected. It does not touch sessions or send frames:
- * the caller reads `stateOf` and `factsOf` when it builds a session summary and learns what changed through `onChange`.
+ * PR status tracker: the URL → state and review map of the PRs that current sessions list, kept fresh by a source on
+ * a fixed rhythm, and the reads of the facts memory (`facts.ts`: author, creation time, title, `gh` login) that verify
+ * each linked URL once. Reads run only while at least one client is connected. It does not touch sessions or send
+ * frames: the caller reads `stateOf`, `reviewOf` and `factsOf` when it builds a session summary and learns what
+ * changed through `onChange`.
  *
  * Rhythm: a new URL is asked {@link NEW_URL_DELAY_MS} after it first appears (configurable); then `open`, `draft`
  * and `closed` every {@link OPEN_REFRESH_MS}, no state every {@link UNKNOWN_REFRESH_MS}; `merged` is final. A linked
@@ -13,10 +14,11 @@
  *
  * Failures: `missing-gh` turns the tracker off until restart; a rate limit pauses every read until `resetAt`, at most
  * {@link RATE_LIMIT_PAUSE_MAX_MS}; any other failure pauses every read (new URLs and verifications too) for
- * {@link FAILURE_PAUSE_MS}. A known state stays through a failure, and a failure stores no facts. Log lines name the
- * failure category and the PR count, nothing else: no login, author or title. Nothing here throws; timers are `unref`.
+ * {@link FAILURE_PAUSE_MS}. A known state and review stay through a failure, and a failure stores no facts; a
+ * successful answer replaces both, also with none. Log lines name the failure category and the PR count, nothing else:
+ * no login, author or title. Nothing here throws; timers are `unref`.
  */
-import type { PullRequestState } from '@rarog/shared';
+import type { PullRequestReview, PullRequestState } from '@rarog/shared';
 import type { Scheduler, TimerHandle } from '../drivers/runtime.ts';
 import { createPrFactsQueue } from './facts.ts';
 import type { PrFacts } from './facts.ts';
@@ -32,8 +34,8 @@ export const RATE_LIMIT_PAUSE_MAX_MS = 60 * 60_000;
 const RATE_LIMIT_PAUSE_MIN_MS = 60_000;
 
 /**
- * What one read changed: URLs whose state (also from or to no state), facts or title changed, and whether the `gh`
- * login changed (the first login learned counts). The login itself is never part of a change.
+ * What one read changed: URLs whose state or review (also from or to none), facts or title changed, and whether the
+ * `gh` login changed (the first login learned counts). The login itself is never part of a change.
  */
 export interface PrStatusChange {
   readonly urls: ReadonlySet<string>;
@@ -57,10 +59,18 @@ export interface PrStatusTrackerOptions {
 export interface PrStatusTracker {
   /** Last read state of a tracked URL; `undefined` = unknown or not tracked. */
   stateOf(url: string): PullRequestState | undefined;
+  /** Review of a tracked URL from the last successful read; `undefined` = none, unknown or not tracked. */
+  reviewOf(url: string): PullRequestReview | undefined;
   /** Author, creation time and latest title of a URL from the memory; `undefined` = not known (yet). */
   factsOf(url: string): PrFacts | undefined;
   /** The `gh` login of the last answer that had one; `null` before the first. Never log or send it. */
   viewerLogin(): string | null;
+  /**
+   * Whether GitHub may still give a first answer about `url` soon: the tracker is on and not paused, and the URL waits
+   * for its first verification or, when a session lists it, for its first state read. A URL already answered, with
+   * or without facts or a state, waits for the slow rhythm and does not count.
+   */
+  awaitsFirstAnswer(url: string): boolean;
   /** The whole current PR list of a session (replaces the previous one); addresses outside the grammar are ignored. */
   setSessionUrls(sessionId: string, urls: Iterable<string>): void;
   /**
@@ -79,8 +89,11 @@ export interface PrStatusTracker {
 interface Entry {
   readonly ref: PrRef;
   state: PullRequestState | undefined;
+  review: PullRequestReview | undefined;
   /** When the next read is due (epoch ms); `Infinity` for `merged`. */
   dueAt: number;
+  /** A successful read has answered about it. */
+  answered: boolean;
 }
 
 const unrefScheduler: Scheduler = {
@@ -159,8 +172,11 @@ export function createPrStatusTracker(opts: PrStatusTrackerOptions): PrStatusTra
     for (const entry of batch) {
       if (entries.get(entry.ref.url) !== entry) continue;
       const state = result.states.get(entry.ref.url) ?? undefined;
-      if (state !== entry.state) changed.add(entry.ref.url);
+      const review = result.reviews.get(entry.ref.url);
+      if (state !== entry.state || review !== entry.review) changed.add(entry.ref.url);
       entry.state = state;
+      entry.review = review;
+      entry.answered = true;
       if (state === 'merged') entry.dueAt = Infinity;
       else entry.dueAt = now + (state === undefined ? UNKNOWN_REFRESH_MS : OPEN_REFRESH_MS);
     }
@@ -233,15 +249,19 @@ export function createPrStatusTracker(opts: PrStatusTrackerOptions): PrStatusTra
     for (const url of wanted) {
       if (entries.has(url)) continue;
       const ref = parsePrUrl(url);
-      if (ref !== null) entries.set(url, { ref, state: undefined, dueAt: now + newUrlDelayMs });
+      if (ref === null) continue;
+      entries.set(url, { ref, state: undefined, review: undefined, dueAt: now + newUrlDelayMs, answered: false });
     }
     schedule();
   };
 
   return {
     stateOf: (url) => entries.get(url)?.state,
+    reviewOf: (url) => entries.get(url)?.review,
     factsOf: (url) => facts.factsOf(url),
     viewerLogin: () => facts.viewerLogin(),
+    awaitsFirstAnswer: (url) => !closed && !disabled && scheduler.now() >= pausedUntil
+      && (facts.awaitsFirstAnswer(url) || entries.get(url)?.answered === false),
     setSessionUrls: (sessionId, urls) => {
       if (closed) return;
       try {

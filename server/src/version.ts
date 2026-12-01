@@ -59,13 +59,19 @@ export const RAROG_VERSION: string = readPackageVersion();
  *   `GET /api/sessions/:id/companion/turns` and the field `companionSessions` in `GET /api/version`. A capability of
  *   the code, not of the configuration: whether the mode works (`RAROG_COMPANION_SESSIONS` next to a working voice
  *   agent) says `companionSessions`.
+ * - `companion-loop` — the server knows the field `companionLoop` in `GET /api/version`, the build-time switch of the
+ *   voice agent's loop across sessions. A capability of the code, not of the configuration: whether the switch is on
+ *   (`RAROG_COMPANION_LOOP` next to a working mode across sessions) says `companionLoop`.
  * - `coordination` — the server knows the project coordinator (`docs/coordinator.md`): a Launch body with
  *   `coordinator: true` starts one, the summaries carry `projectRoot` and `coordination`, and
  *   `GET /api/sessions/:id/branch-diff/files` and `…/branch-diff/file?path=` answer. A capability of the code.
+ * - `closed-threads` — `GET /api/sessions/:id/closed-threads` answers with the closed threads of the session's project
+ *   and their artifacts (`docs/coordinator.md`, "Closed threads"). A capability of the code; the demo answers with
+ *   no threads.
  */
 export const SERVER_CAPABILITIES: readonly string[] = [
   'device-auth', 'pair', 'pair-from-device', 'push-relay', 'push-e2e-v2', 'companion', 'companion-sessions',
-  'coordination',
+  'companion-loop', 'coordination', 'closed-threads',
 ];
 
 /**

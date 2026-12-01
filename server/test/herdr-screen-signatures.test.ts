@@ -158,7 +158,7 @@ describe('rejestr sygnatur: wartości przeniesione z kodu modułów', () => {
     ['uncheckedGlyph', '☐'],
     ['operationMargin', /^ /u],
     ['multiSelectSpaceFooter', 'space to'],
-    // `drivers/herdr/commands.ts`: `/^❯/` zastąpił tam też `startsWith('❯')` — to samo dla jednego znaku BMP.
+    // `herdr/dialogs/screen/composer.ts`: `/^❯/` zastąpił tam też `startsWith('❯')` — to samo dla jednego znaku BMP.
     ['composerRule', /^─{4,}/],
     ['composerPrompt', /^❯/],
   ];

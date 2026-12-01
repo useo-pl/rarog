@@ -3787,7 +3787,7 @@ function allEvText(ev: AllEv): string {
 
 // ---------------------------------------------------------------- tryb `all` na kodzie produkcyjnym
 
-/** Plik subagenta prośby (`agentId`, tura `promptId`) w chwili `at` jako fakty czytnika (`consent-subagent.ts`). */
+/** Plik subagenta prośby (`agentId`, tura `promptId`) w chwili `at` jako fakty czytnika (`consent-subagent-file.ts`). */
 function subagentFileOf(world: AllWorld, agentId: string, promptId: string, at: number, obs: AllObs): ConsentSubagentFile {
   const toolUses: TurnToolUse[] = [];
   const results: TurnToolResult[] = [];

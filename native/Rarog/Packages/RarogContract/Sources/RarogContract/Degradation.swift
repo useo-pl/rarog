@@ -15,7 +15,7 @@ public struct Degradation: Sendable, Hashable, Codable {
 }
 
 /// Fields the decoder MAY degrade: a mirror of the `DEGRADATIONS` keys in `shared/src/decode.ts` and nothing else
-/// (39 entries; among the last, a closed folder whose state the app cannot read drops out of `folder-access`, a
+/// (40 entries; among the last, a closed folder whose state the app cannot read drops out of `folder-access`, a
 /// coordination role or merge state it cannot read drops the session's `coordination`, and a live dialog card with
 /// a key or a refusal reason the app does not know drops whole).
 ///
@@ -58,6 +58,7 @@ public enum DegradationKey: String, CaseIterable, Sendable {
   case noticeOutcome = "notice.outcome"
   case fileDetailsKind = "fileDetails.kind"
   case pullRequestsState = "pullRequests.state"
+  case pullRequestsReview = "pullRequests.review"
   case seenBy
   case inboxHead = "inbox.head"
   case folderAccessBlock = "folder-access.block"
@@ -76,7 +77,7 @@ public enum DegradationKey: String, CaseIterable, Sendable {
     case .herdrMode, .noticeKind: "unknown"
     case .herdrDialog, .herdrDialogReason, .cliDialog, .contextKind, .activityKind, .waitingForKind,
       .backgroundTasksOwnCommandWait, .blockDetailKind, .channel, .blockInputKind, .permissionInputKind, .noticeOutcome,
-      .pullRequestsState, .seenBy, .inboxHead, .folderAccessBlock, .coordination, .herdrDialogLive:
+      .pullRequestsState, .pullRequestsReview, .seenBy, .inboxHead, .folderAccessBlock, .coordination, .herdrDialogLive:
       nil
     case .messageRole: "system"
     case .attachmentsKind: "file"

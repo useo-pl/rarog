@@ -53,6 +53,29 @@ describe('wstrzyknięcie zestawu treści demo', () => {
     expect(demoDiff(INNY).patch).not.toBe(demoDiff(demoContentPl).patch);
   });
 
+  it('a set with its own changed files and file tree: the diff list, a file patch, a listing and a file from it',
+    async () => {
+      const patch = 'diff --git a/src/parse.ts b/src/parse.ts\n--- a/src/parse.ts\n+++ b/src/parse.ts\n@@ -1 +1,2 @@\n'
+        + '-a\n+b\n+c\n';
+      const own: DemoContent = {
+        ...INNY,
+        diffPatch: patch,
+        diffFiles: [{ path: 'src/parse.ts', status: 'M', linesAdded: 2, linesDeleted: 1 }],
+        projectFiles: { 'README.md': '# csv\n', 'src/parse.ts': 'b\nc\n' },
+      };
+      const manager = await createManager({ demo: true, demoContent: own, dataDir });
+      managers.push(manager);
+      await manager.ready;
+      expect(await manager.diffFiles('demo-willow')).toEqual({ files: own.diffFiles, truncated: false });
+      expect((await manager.diffFile('demo-willow', 'src/parse.ts')).patch).toBe(patch);
+      const listing = await manager.listFiles('demo-willow', '', 1024);
+      expect(listing.ok && listing.value.entries.map((entry) => entry.name)).toEqual(['src', 'README.md']);
+      const file = await manager.openFile('demo-willow', 'src/parse.ts', 1024);
+      expect(file.ok).toBe(true);
+      // The shared file of the demo project is not in this set.
+      expect((await manager.openFile('demo-willow', 'src/notes.ts', 1024)).ok).toBe(false);
+    });
+
   it('atrapa nadzorcy: driver seeda kończy turę tekstem zestawu i jego tematem commitu', async () => {
     const mock = createMockHerdr(INNY);
     const driver = mock.supervisor.attach('demo-rarog-stop');

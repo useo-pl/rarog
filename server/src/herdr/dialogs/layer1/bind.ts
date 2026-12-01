@@ -34,7 +34,7 @@
  *    `ambiguous-tool-use`.
  *
  * Czysta funkcja nad jawnymi wejściami: bez dysku, zegara i transkryptu (fakty czyta `herdr/consent-evidence.ts`,
- * plik subagenta `herdr/consent-subagent.ts`).
+ * plik subagenta `herdr/consent-subagent-file.ts`).
  */
 import {
   CONSENT_COMPARABLE_TOOLS, CONSENT_COMPARABLE_TOOL_PREFIX, CONSENT_NAME_ONLY_TOOLS,

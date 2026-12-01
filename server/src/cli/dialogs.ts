@@ -19,7 +19,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import { dataDirConflictMessage, resolveDataDir } from '@rarog/shared/data-dir';
-import { ADMIN_SOCKET_PATH_MAX, adminSocketPath } from '../auth/admin.ts';
+import { ADMIN_SOCKET_PATH_MAX, adminSocketPath } from '../auth/index.ts';
 import { CONSENT_CHANNEL_ENV } from '../config-env.ts';
 import { CONSENT_ADMIN_OFF_ROUTE, CONSENT_ADMIN_RELEASE_ROUTE } from '../herdr/dialogs/layer1/contract.ts';
 import { latestDeviceApprovalAt } from '../herdr/dialogs/layer1/records.ts';

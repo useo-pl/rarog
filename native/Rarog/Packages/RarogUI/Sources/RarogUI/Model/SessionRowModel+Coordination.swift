@@ -52,6 +52,11 @@ public struct CoordinatorRowModel: Sendable, Equatable {
     groups.isEmpty ? nil : UICopy.list(groups.map(Self.text), .comma)
   }
 
+  /// A group whose count takes its state colour and a heavier weight on the row: what needs the owner.
+  public static func isHot(_ group: CoordinationDotGroup) -> Bool {
+    group == .failed || group == .waiting
+  }
+
   /// The text beside one dot of the line: "3 waiting".
   public static func text(_ group: CoordinationDotCount) -> String {
     switch group.group {
@@ -133,7 +138,7 @@ extension Array where Element == ProjectTreeRow {
           continue
         }
         out[index] = .session(model)
-      case .emptyFilter:
+      case .emptyFilter, .terminals:
         continue
       }
     }

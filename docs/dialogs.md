@@ -1078,10 +1078,12 @@ the screen tail has a fingerprint without a title.
 
 `server/src/herdr/dialogs/` holds dialog handling; its `server/src/herdr/dialogs/index.ts` has the per-file module
 map, the public API for the driver facade, the import rules and the dependency direction (guard
-`server/test/herdr-dialogs-boundary.test.ts`). Subdirectories:
+`server/test/herdr-dialogs-boundary.test.ts`). No module of the directory imports the driver facade, the session
+manager, the supervisor or a herdr driver module under `server/src/drivers/herdr/`; the shared helpers
+`server/src/drivers/tool-text.ts`, `tool-summary.ts` and `types.ts` stay allowed. Subdirectories:
 
-- `screen/`: the screen parser (`parse.ts`, `block.ts`, `options.ts`, `region.ts`, …) and the signature registry
-  (`signatures.ts`), the only place that knows the CLI look;
+- `screen/`: the screen parser (`parse.ts`, `block.ts`, `options.ts`, `region.ts`, …), the prompt field readers
+  (`composer.ts`) and the signature registry (`signatures.ts`), the only place that knows the CLI look;
 - `decide/`: `decideCard` and its input, competition of sources, refusal reasons;
 - `cards/`: card types, builders, card identifiers, the `block-card` log record;
 - `policy/`: option policy, escalation, terminal-only dialogs, the pause, consent dialogs herdr does not see;
@@ -1144,16 +1146,17 @@ Outside the directory:
   transcript entry;
 - `server/src/herdr/consent-evidence.ts`: the consent channel's transcript check from the checkpoint, outside the
   follower window ("Channel cycle");
-- `server/src/herdr/consent-subagent.ts`: the subagent file of a subagent target in that check
+- `server/src/herdr/consent-subagent-file.ts`: the subagent file of a subagent target in that check
   (`<session>/subagents/agent-<agentId>.jsonl`, or a workflow agent's file under one run,
-  `subagents/workflows/wf_<id>/`), and the same facts for the observation at effective `all` ("Dialog signals" in
+  `subagents/workflows/wf_<id>/`);
+- `server/src/herdr/consent-subagent.ts`: the same facts for the observation at effective `all` ("Dialog signals" in
   "Channel cycle");
 - `scripts/hooks/rarog-pending.mjs` (the hook), `tall-dialog.mjs` (dialog height estimate for the guard),
   `canon.mjs` (canonical `tool_input` and sha256 of the per-call dump), `consent.mjs` (the consent channel in the
   hook: registration, claim and signature check of the answer file), `work-area.mjs` (the `cwd` filter of both hooks:
   the work area, resolved one segment at a time);
 - `server/src/herdr/supervisor.ts`, `trust.ts`: folder trust, CLI permission dialog;
-- `server/src/drivers/herdr/commands.ts`: `/model` and `/effort` command dialogs, the prompt field;
+- `server/src/drivers/herdr/commands.ts`: `/model` and `/effort` command dialogs;
 - `server/src/drivers/herdr/command-dialog-settle.ts`: the block the driver's digit in a command dialog answers, and the
   wait of the next queued step for that dialog to leave before it chooses its path and runs the send gates ("Model,
   effort and permission mode" in `docs/implementation-spec.md`);
@@ -1182,7 +1185,7 @@ version), and parser, policy and card constants take their value from the regist
 `server/test/fixtures/herdr/`. Exceptions to the registry: ANSI sequences, control characters, whitespace, `mcp__…`
 names from the payload. The registry also holds the prompt field look (`composerRule`, `composerPrompt`, and the
 top rules of a field cut at the top and of a history entry, `composerRuleCut` and `composerRuleHistory`), which
-`server/src/drivers/herdr/commands.ts` reads (`composerRegionText`; `composerFieldView` also reads the two other
+`server/src/herdr/dialogs/screen/composer.ts` reads (`composerRegionText`; `composerFieldView` also reads the two other
 top rules). `server/test/herdr-screen-signatures-guard.test.ts` keeps any
 `server/src/**` file outside the registry from repeating a registry literal in code: a string equal to a marker, a
 pattern with the same source, or a string equal to a pattern source. Comments do not count. Only `blockTopOf`
@@ -1817,7 +1820,7 @@ request from its file ("Dialog signals") and the desk fallback below.
   processes of the dumps and of the marked subagent candidates ("Top of the screen" below), the dialog signals (the
   shadow proof rules without the screen queue counter, the memory of closed `tool_use` and the top of the screen) and
   one cycle step per key; an `AskUserQuestion` dump gets no card. At effective `all` the observation also reads, for
-  every subagent dump, the agent's run in the subagent file (`consent-subagent.ts`): one pass per agent file and
+  every subagent dump, the agent's run in the subagent file (`consent-subagent-file.ts`): one pass per agent file and
   observation, the reads of one session one after another, with nothing read at `main`. The `ps` read comes after
   these reads and takes the hook's age at its own time, so a slow file read does not make a live hook dead. A card
   whose dump vanished gets `dead`. After an incomplete dump read (below) a card whose dump file is still on disk is
@@ -2736,7 +2739,7 @@ Below is what the module code does.
   store cards of the dropped records, except a record whose turn the transcript review still reads. `endPool`
   removes the session's final cards from the store; a non-final card stays, a subagent card whose hook waits for its
   file included.
-- **Proof log** (`layer1/cycle.ts`). A main thread card in `pending` that goes out without the approve button for
+- **Proof log** (`layer1/proof-log.ts`). A main thread card in `pending` that goes out without the approve button for
   `no-proof` logs `consent: proof of key <key> missing: <members>` once, and again only when the set of members
   changes; when the button comes back, `consent: proof of key <key> ok` once. The members, separated by spaces, name
   each part of the proof that failed:
@@ -3923,11 +3926,12 @@ The same step for other areas: `docs/background-tasks.md`, `docs/artifacts.md` a
   `allow-always` or another digit); `consent: screen fallback late hook — session <id>, key <key>, thread
   <main|subagent>, release <cause>` when a hook registers after the key ("Hook after the emergency key" in "Channel
   cycle"). In the first two lines a value that is not a plain name prints `?`.
-- The consent channel cycle (`layer1/cycle.ts`) writes `<time>-top-<member>-<key tail>.txt` for a main-thread card
-  without proof whose proof log line names an unknown top element: `top-bash-zone`, `top-edit-zone`, `top-bottom`
-  ("Proof log"; a subagent card has no proof log line, so no dump). One dump per card, not per read; the key tail
-  is the last 12 characters of the card key, because two cards under one screen read share the time and the reason.
-  The header adds `key:` (card key) and `proof:` (the proof log members); the time is the start of the screen read.
+- The proof log of the consent channel cycle (`layer1/proof-log.ts`) writes `<time>-top-<member>-<key tail>.txt`
+  for a main-thread card without proof whose proof log line names an unknown top element: `top-bash-zone`,
+  `top-edit-zone`, `top-bottom` ("Proof log"; a subagent card has no proof log line, so no dump). One dump per card,
+  not per read; the key tail is the last 12 characters of the card key, because two cards under one screen read share
+  the time and the reason. The header adds `key:` (card key) and `proof:` (the proof log members); the time is the
+  start of the screen read.
 - **View scrolled up** (`tui: fullscreen`). Scrolling in the terminal (wheel, trackpad, a finger in Blink) hides the
   dialog below the screen edge, and `agent.read` returns the transcript alone, without the prompt field and the
   dialog. The refusal dump sometimes has the pill `N new messages (click) ↓` or the rule `── N new messages ──`, not

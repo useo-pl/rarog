@@ -6,17 +6,15 @@
  * się między sobą i tak ma zostać: tu różnica ma nazwę, a zmiana którejkolwiek jest zmianą w tym
  * pliku. Wywołujący tylko pytają.
  *
- * - push „gotowe" po końcu tury → `tasksHoldingDonePush`: każde zadanie poza czekającym subagentem
- *   i monitorem (liczba; pyta o nią uzbrojenie pusha i ponowna kontrola tuż przed wysyłką);
- * - zaległe „gotowe" po turze bez wyniku → `waitingOnOwnCommand`: subagent w postoju z żywą
- *   własną komendą (pyta o nią uzbrojenie i ponowna kontrola);
- * - zaległe „gotowe" przy ciszy bez tury  → `holdsOwedDone`: jedno z dwóch wyżej (manager porównuje
- *   listę przed i po zmianie i przy spadku woła `NotifierLike.quiet`);
+ * - `done` push after a turn end → `tasksHoldingDonePush`: every task but a monitor and a subagent in standby that
+ *   does not work in the session state (a number; the arming of the push and the check right before send ask it);
+ * - owed `done` on silence without a turn → the same number above zero (the manager compares the list before and
+ *   after a swap, and the state before and after a transition, and calls `NotifierLike.quiet` on the drop);
  * - turn of subagent work alone → `agentsWoken`: subagents in standby on the previous list and working on the new one
  *   (the manager adds them to the turn tally at every list swap);
  * - restart sesji na nowym CLI   → `tasksBlockRestart`:    każde zadanie poza monitorem, także czekające;
  * - zdanie odmowy restartu       → `onlyWaitingAgents`:    na liście stoją sami czekający subagenci;
- * - licznik „pracuje" kafla      → `hasBackgroundWork`:    zadanie „żywe" (`liveTask`);
+ * - Live Activity "working" counter → `hasBackgroundWork`: a live task (`liveTask`) in the session state;
  * - zegar ciszy kafla (`isBusy`) → `hasOpenWorkflow`:      tylko otwarty przebieg workflow;
  * - lista przebiegów na kaflu    → `workflowsWithRun`:     workflow z odczytanym rozkładem.
  * - wait stage of a subagent on its own command → `ownCommandWaitOf` (the only reader of the clock; `merge.ts` sets
@@ -25,10 +23,15 @@
  * - edge of the stalled wait alarm → `stuckWaits`: a wait that reached `stuck` between two lists of the session
  *   (`conversation-lists.ts` asks at every list swap, `notify/stalled-wait.ts` delivers).
  *
- * CZEKAJĄCY SUBAGENT NIE JEST PRACĄ. Subagent z `waitingSince` skończył turę
- * i stoi, bo czeka na własną komendę w tle; bywa tak godzinami. Jedna definicja „czeka" stoi
- * w {@link waitingAgent} i z niej korzystają wszystkie reguły niżej. Restart jest wyjątkiem
- * świadomym: zabija proces CLI, więc także agenta w postoju i jego komendy.
+ * A SUBAGENT IN STANDBY ON A KNOWN OWN COMMAND IS WORK. A subagent with `waitingSince` finished its turn and stands
+ * because it waits on a background command it started itself ({@link waitsOnOwnCommand}); it has not finished, and
+ * it moves on when the command ends. So it holds the `done` push and counts as tile work, at every wait stage: a wait
+ * that never ends gets the stalled alarm at `stuck` (`stuckWaits`) instead of a `done`. In a session that ended
+ * (`done`) or waits for a resume (`resumable`) it is a phantom ({@link phantomState}): the process that ran it is
+ * gone and the list is never refreshed, so it is no work there. A subagent in standby without a known own command (it
+ * waits on a monitor, a nested subagent or a command of unknown fate) is not work. One definition of standby stands in
+ * {@link waitingAgent}, one of a standby that does not work in {@link restingStandby}. The restart blocks on either:
+ * it kills the process with the agent and its commands.
  *
  * MONITOR NIE JEST PRACĄ. Monitor nie wykonuje pracy, tylko patrzy, a trwały nie ma terminu.
  * Nie wstrzymuje pusha „gotowe", nie liczy się do „pracuje" kafla
@@ -71,44 +74,35 @@ function watcher(task: BackgroundTask): boolean {
 /**
  * Push „gotowe": ile zadań wstrzymuje powiadomienie o końcu tury.
  *
- * Liczy każde zadanie z listy POZA czekającym subagentem ({@link waitingAgent}) i monitorem
- * ({@link watcher}), bez pytania o rozkład. Liczba większa od zera ucisza klasę „gotowe": `Stop` znaczy „główny agent skończył
- * odpowiadać", a nie „sesja skończyła pracę". Pytają o nią dwa miejsca i oba dostają to samo:
- * uzbrojenie (`doneOrSilence` w `notify/policy.ts`, przy końcu tury) i ponowna kontrola przed
- * wysyłką (`decide` tamże) — subagent, który ruszył między jednym a drugim, kasuje uzbrojony push.
+ * Counts every listed task EXCEPT a monitor ({@link watcher}) and a subagent in standby that does not work in the
+ * session `state` ({@link restingStandby}), without asking about the layout. A number above zero silences the `done`
+ * class: `Stop` means "the main agent finished answering", not "the session finished its work". Two places ask it and
+ * both get the same: the arming (`doneOrSilence` in `notify/policy.ts`, at the turn end) and the check before send
+ * (`decide` there); a subagent that moved, or whose own command reached the list, in between cancels the armed push.
  *
- * Subagent w postoju nie wstrzymuje: czeka na komendę, która potrafi nie skończyć się nigdy,
- * a wtedy sesja nie odezwałaby się wcale. Monitor tym bardziej: trwały stoi do końca procesu CLI.
+ * A subagent in standby on its own command holds, at every wait stage: a command that never ends gets the stalled
+ * alarm at `stuck`, not a `done`. It stops holding when the session ends or waits for a resume: its list is never
+ * refreshed then, and a result it held goes out (the state change calls `quiet`, `sessions/conversation-lists.ts`).
+ * Other tasks keep holding in those states. A monitor never holds: a durable one stands until the CLI process ends.
+ *
+ * The same number holds the owed `done`. The manager asks it before and after every list swap and every state change:
+ * a drop from above zero to zero is background silence without a turn end, and the scheduler arms the owed result
+ * then (`Notifier.quiet` in `notify/index.ts`); without it the result waited for a next turn end that may never come.
  */
-export function tasksHoldingDonePush(tasks: Tasks): number {
-  return (tasks ?? []).reduce((count, task) => (waitingAgent(task) || watcher(task) ? count : count + 1), 0);
+export function tasksHoldingDonePush(state: SessionState, tasks: Tasks): number {
+  return (tasks ?? []).reduce((count, task) => (restingStandby(state, task) || watcher(task) ? count : count + 1), 0);
 }
 
 /**
- * Zaległe „gotowe" po turze bez wyniku (sam postój albo sam meldunek o artefakcie, `noResultTurn`
- * w `notify/policy.ts`): czy na liście stoi subagent w postoju
- * ({@link waitingAgent}), który ma żywą WŁASNĄ komendę (`ownTasks` niepuste).
- *
- * Taki agent nie skończył: czeka na swoją komendę (review, testy) i wstaje, gdy ta się skończy.
- * Meldunek o jego postoju budzi głównego agenta, a tura, która z tego wychodzi, wypuściłaby
- * zaległe „gotowe" o etapie, który dalej trwa. Pytają
- * dwa miejsca: uzbrojenie (`doneOrSilence` w `notify/policy.ts`, przy końcu tury) i ponowna
- * kontrola przed wysyłką (`decide` tamże), bo komenda trafia do `ownTasks` dopiero po odczycie
- * pliku subagenta (co 5 s).
- *
- * Dla pozostałych reguł subagent w postoju dalej nie jest pracą ({@link tasksHoldingDonePush}):
- * ta funkcja wstrzymuje tylko zaległe „gotowe" po turze bez wyniku. Monitor, zagnieżdżony
- * subagent i komenda o losie nieznanym (start sprzed okna pliku głównego albo bez czasu) do
- * `ownTasks` nie trafiają (`ownTasksOf` w `merge.ts`), więc agent, który czeka tylko na nie,
- * niczego tu nie wstrzymuje.
+ * A subagent in standby ({@link waitingAgent}) that does not work in the session `state`: it has no known own
+ * command, or the session ended or waits for a resume ({@link phantomState}) and the agent is a phantom.
  */
-export function waitingOnOwnCommand(tasks: Tasks): boolean {
-  return (tasks ?? []).some((task) => waitingAgent(task) && (task.ownTasks?.length ?? 0) > 0);
+function restingStandby(state: SessionState, task: BackgroundTask): boolean {
+  return waitingAgent(task) && (!waitsOnOwnCommand(task) || phantomState(state));
 }
 
 /**
- * One task: a subagent in standby ({@link waitingAgent}) with a known open own command (`ownTasks` not empty), the
- * same condition as {@link waitingOnOwnCommand} for a single task.
+ * One task: a subagent in standby ({@link waitingAgent}) with a known open own command (`ownTasks` not empty).
  */
 function waitsOnOwnCommand(task: BackgroundTask): boolean {
   return waitingAgent(task) && (task.ownTasks?.length ?? 0) > 0;
@@ -202,20 +196,6 @@ export function stuckWaits(state: SessionState, before: Tasks, after: Tasks): St
 }
 
 /**
- * Zaległe „gotowe": czy lista je WSTRZYMUJE — coś pracuje ({@link tasksHoldingDonePush}) albo
- * subagent w postoju czeka na własną komendę ({@link waitingOnOwnCommand}).
- *
- * Pyta manager przy każdej nowej liście zadań, przed jej podmianą i po niej: przejście z „wstrzymuje"
- * do „nie wstrzymuje" to cisza w tle bez końca tury, a harmonogram uzbraja wtedy zaległe „gotowe"
- * (`Notifier.quiet` w `notify/index.ts`). Bez tego wynik czekał do następnego końca tury, którego
- * po uśpieniu subagenta potrafiło nie być wcale. Kontrola przed wysyłką pyta o te same
- * dwie rzeczy osobno (`sessionLook`).
- */
-export function holdsOwedDone(tasks: Tasks): boolean {
-  return tasksHoldingDonePush(tasks) > 0 || waitingOnOwnCommand(tasks);
-}
-
-/**
  * Subagents that woke between two lists of a session: in standby ({@link waitingAgent}) on the list `before`, on the
  * list `after` under the same id without `waitingSince` (the wake overlay of `merge.ts`). A subagent works in the
  * main pane, so herdr reports that pane as working although the main agent got no input; the manager counts these
@@ -256,15 +236,14 @@ export function onlyWaitingAgents(tasks: Tasks): boolean {
 /**
  * Zadanie w tle, które jeszcze MIELI — dla licznika „pracuje" (lustro „pracuje w tle" listy).
  *
- * Zadanie spoza workflow (komenda, subagent) mieli, dopóki stoi na liście — z dwoma wyjątkami:
- * subagent w postoju ({@link waitingAgent}) nie mieli, tylko czeka, a monitor ({@link watcher})
- * tylko patrzy. Przebieg workflow
- * z rozkładem, w którym wszyscy agenci skończyli, też już nie (ta sama reguła co
- * w {@link hasOpenWorkflow}): zadanie bez wpisu zamknięcia w jsonl (zabite CLI) wisiałoby jako
- * „pracuje".
+ * A task outside a workflow (a command, a subagent) works while it is listed, with two exceptions: a subagent in
+ * standby that does not work in the session `state` ({@link restingStandby}: no known own command, or a phantom of a
+ * session in `done` or `resumable`) and a monitor ({@link watcher}), which only watches. A workflow run with a layout
+ * whose agents all finished does not work either (the same rule as {@link hasOpenWorkflow}): a task without a closing
+ * entry in the jsonl (a killed CLI) would hang as working.
  */
-function liveTask(task: BackgroundTask): boolean {
-  if (waitingAgent(task) || watcher(task)) return false;
+function liveTask(state: SessionState, task: BackgroundTask): boolean {
+  if (restingStandby(state, task) || watcher(task)) return false;
   return task.kind !== 'workflow' || openWorkflow(task);
 }
 
@@ -276,14 +255,14 @@ function openWorkflow(task: BackgroundTask): boolean {
 }
 
 /**
- * Kafel Live Activity, licznik „pracuje": na liście jest zadanie, które jeszcze mieli
- * ({@link liveTask}). Sesja po turze, której wszystkie zadania to czekający subagenci, do
- * „pracuje" się nie liczy; z nieodebranym wynikiem liczy się do „skończyły".
- * Exception: a session after a turn with a wait at `stuck` ({@link stuckWait}) counts as waiting, neither as working
- * nor as finished.
+ * Live Activity "working" counter: a task on the list still works in the session `state` ({@link liveTask}). A session
+ * after a turn whose tasks are all subagents in standby without a known own command or monitors does not count as
+ * working; with an unread result it counts as finished. A subagent in standby on its own command counts as work,
+ * except for the phantom agent of a session in `done` or `resumable`. Exception: a session after a turn with a wait
+ * at `stuck` ({@link stuckWait}) counts as waiting, neither as working nor as finished; the caller asks that first.
  */
-export function hasBackgroundWork(tasks: Tasks): boolean {
-  return (tasks ?? []).some(liveTask);
+export function hasBackgroundWork(state: SessionState, tasks: Tasks): boolean {
+  return (tasks ?? []).some((task) => liveTask(state, task));
 }
 
 /**

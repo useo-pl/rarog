@@ -26,7 +26,11 @@ struct VoiceServices {
     #if DEBUG
     if let mode = ScriptedVoice.mode {
       return VoiceServices(
-        microphone: { ScriptedMicrophone(scheduler: scheduler, denied: mode == "denied") },
+        microphone: {
+          ScriptedMicrophone(
+            scheduler: scheduler, denied: mode == "denied",
+            levels: ScriptedVoice.levels(environment: ProcessInfo.processInfo.environment))
+        },
         connect: { _, _, events in ScriptedSocket(scheduler: scheduler, events: events) },
         speech: { ScriptedSpeech(scheduler: scheduler) },
         scheduler: scheduler, timing: .production, microphoneGranted: { mode != "denied" })

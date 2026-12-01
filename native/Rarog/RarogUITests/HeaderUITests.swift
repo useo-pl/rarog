@@ -95,10 +95,7 @@ final class HeaderUITests: XCTestCase {
 
     // Własna sesja (karta stanu sesji `done` zastępuje pole razem z pigułkami).
     DemoServer.reveal(app, "demo-pipe-link").tap()
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-    let before = tabs.count
-    DemoServer.addFromPlus(app)
-    XCTAssertTrue(wait(NSPredicate(format: "count == \(before + 1)"), tabs, timeout: 15), "nowa zakładka")
+    XCTAssertNotNil(DemoServer.addSessionFromPlus(app), "nowa zakładka")
     let pill = element(app, "composer.model")
     XCTAssertTrue(pill.waitForAppearance(timeout: 15), "pigułka modelu")
     assertInComposerRow(app, pill)

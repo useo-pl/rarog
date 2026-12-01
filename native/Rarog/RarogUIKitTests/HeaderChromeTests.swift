@@ -66,10 +66,10 @@ final class HeaderChromeTests: XCTestCase {
     }
   }
 
-  /// Wskaźnik nad zakładką-siostrą: etykieta w pełnym tekście na płytce
-  /// w połowie krycia, jak wiersz agenta pod kursorem. Stan wskaźnika przychodzi środowiskiem
-  /// (`RarogHoverReader` w stylu).
-  func testHoveredSiblingTabLightsLabelOnHalfPlate() throws {
+  /// The pointer over a sibling tab: the label in the full text on the hover plate (`hoverFill`, white at 4 % without
+  /// a rim), so hover never reads as the current tab. Stan wskaźnika przychodzi środowiskiem (`RarogHoverReader`
+  /// w stylu).
+  func testHoveredSiblingTabLightsLabelOnHoverPlate() throws {
     let tab = ProjectTabModel(
       id: "t2", kind: .session, target: .session("t2"), label: "siostra", tone: .working, current: false,
       spoken: "siostra")
@@ -83,12 +83,16 @@ final class HeaderChromeTests: XCTestCase {
     XCTAssertGreaterThan(
       hovered.brightestGray, rest.brightestGray + 40, "etykieta jaśnieje (\(rest.brightestGray) → \(hovered.brightestGray))")
     XCTAssertGreaterThanOrEqual(hovered.brightestGray, Int(text * 255) - 12, "pełny tekst")
-    // Nad płytką samo tło; w osi etykiety przy brzegu (poza treścią) płytka w kolorze wiersza agenta pod kursorem.
+    // Over the plate only the ground; on the label's axis by the edge (outside the content) the hover plate.
     let above = CGPoint(x: hovered.widthPoints / 2, y: 4)
     XCTAssertLessThanOrEqual(RenderedPixels.distance(hovered.color(at: above), hovered.background), 2, "nad płytką tło")
     let edge = CGPoint(x: 2, y: hovered.heightPoints / 2 + HeaderMetrics.tabLabelDrop)
-    let half = HoverTokens.agentRow(selected: false, hovered: true, dark: true)
-    XCTAssertLessThanOrEqual(RenderedPixels.distance(hovered.color(at: edge), half), 2, "płytka w połowie krycia")
+    let plate = PaletteTokens.over(
+      PaletteTokens.controlInk.dark, alpha: PaletteTokens.hoverFillAlpha.dark, on: PaletteTokens.background.dark)
+    XCTAssertLessThanOrEqual(RenderedPixels.distance(hovered.color(at: edge), plate), 2, "the hover plate")
+    // No rim: right at the plate's top edge the plate's own color, not a lighter line.
+    let top = CGPoint(x: hovered.widthPoints / 2, y: TabTokens.plateTopInset + 0.4)
+    XCTAssertLessThanOrEqual(RenderedPixels.distance(hovered.color(at: top), plate), 3, "hover without a rim")
     XCTAssertLessThanOrEqual(RenderedPixels.distance(rest.color(at: edge), rest.background), 2, "bez wskaźnika bez płytki")
   }
 
@@ -143,36 +147,9 @@ final class HeaderChromeTests: XCTestCase {
     }
   }
 
-  /// Kafelek skrótu Cmd przed etykietą: płytka bez obrysu zaczyna się tam, gdzie
-  /// bez cyfry stoi kwadracik (8 pt od brzegu celu), i jest od niego szersza o cyfrę.
-  func testShortcutKeyIsBorderlessPlateBeforeLabel() throws {
-    let tab = ProjectTabModel(
-      id: "t2", kind: .session, target: .session("t2"), label: "siostra", tone: .quiet, current: false,
-      spoken: "siostra")
-    let plain = try XCTUnwrap(Self.render(ProjectTabLabel(tab: tab, showsMark: false)))
-    let keyed = try XCTUnwrap(Self.render(ProjectTabLabel(tab: tab, showsMark: false, digit: 3)))
-    attach(keyed, "zakladka-z-klawiszem")
-    // Kafelek ~17 pt (cyfra i po 5 pt z boków) zamiast kwadracika 10 pt.
-    XCTAssertGreaterThan(keyed.widthPoints, plain.widthPoints + 4, "kafelek szerszy niż kwadracik")
-    XCTAssertLessThan(keyed.widthPoints, plain.widthPoints + 12, "kafelek szerszy niż kwadracik tylko o cyfrę")
-    XCTAssertEqual(keyed.heightPoints, plain.heightPoints, accuracy: 0.5, "wysokość celu bez zmian")
-
-    // Próg 12 łapie też płytkę kafelka (biel 13 % na tle kolumny).
-    let rows = 0..<keyed.height
-    let ink = try XCTUnwrap(keyed.ink(rows: rows, threshold: 12), "kafelek i etykieta")
-    XCTAssertEqual(ink.minX, HeaderMetrics.tabLabelInset, accuracy: 1, "kafelek od brzegu celu")
-    let text = try XCTUnwrap(plain.ink(rows: rows, threshold: 48), "tekst etykiety bez kafelka")
-    XCTAssertGreaterThan(ink.height, text.height + 2, "kafelek wyższy niż pismo etykiety")
-
-    // Bez obrysu: tuż przy lewej i górnej krawędzi kafelek ma kolor swojego wnętrza, różny od tła.
-    let edge = keyed.color(at: CGPoint(x: ink.minX + 1.5, y: ink.midY))
-    let top = keyed.color(at: CGPoint(x: ink.minX + 8.5, y: ink.minY + 1.2))
-    XCTAssertLessThanOrEqual(RenderedPixels.distance(edge, top), 3, "krawędź kafelka bez jaśniejszej kreski")
-    XCTAssertGreaterThan(RenderedPixels.distance(edge, keyed.background), 12, "kafelek odcina się od tła")
-  }
-
-  /// The current tab stands on the plate: the tab's full width (with its "×"), from 10 pt under its top to 6 pt over
-  /// its bottom, 8 pt corner; a sibling has no background, and no tab has a state underline.
+  /// The current tab stands on the plate: a capsule over the tab's full width (with its "×"), from 8 pt under its top
+  /// to 4 pt over its bottom, with a flat rim lighter than the plate along its whole edge; a sibling has no
+  /// background, and no tab has a state underline.
   func testCurrentTabStandsOnPlateWithoutUnderline() async throws {
     let plate = Self.hex(Palette.tabPlate)
     for tone in [StatusTone.quiet, .working, .waiting] {
@@ -180,30 +157,40 @@ final class HeaderChromeTests: XCTestCase {
         id: "t1", kind: .session, target: .session("t1"), label: "Claude Code", tone: tone, current: true,
         spoken: "Claude Code")
       let close = TabCloseModel(tab: .session("t1"), glyph: .idle, label: "Zamknij panel w herdr")
-      let pixels = try await Self.renderHosted(ProjectTabButton(tab: current, digit: 2, select: {}, close: close))
+      let pixels = try await Self.renderHosted(ProjectTabButton(tab: current, select: {}, close: close))
       attach(pixels, "zakladka-biezaca-\(tone)")
       XCTAssertEqual(pixels.heightPoints, 44, accuracy: 0.5, "cel dotyku 44 pt")
-      // Pion płytki w osi środka zakładki (poza zaokrąglonymi rogami; etykieta stoi tylko w środkowym pasie).
+      // The plate's extent on the tab's middle column, rim included: the label stands only in the middle band.
       let x = Int(pixels.widthPoints / 2 * pixels.scale)
-      let column = (0..<pixels.height).filter { RenderedPixels.distance(pixels.pixel(x, $0), plate) <= 2 }
+      let column = (0..<pixels.height).filter { RenderedPixels.distance(pixels.pixel(x, $0), pixels.background) > 2 }
       let top = CGFloat(try XCTUnwrap(column.first)) / pixels.scale
       let bottom = CGFloat(try XCTUnwrap(column.last) + 1) / pixels.scale
-      XCTAssertEqual(top, TabTokens.plateTopInset, accuracy: 0.7, "\(tone): płytka 10 pt pod górą celu")
-      XCTAssertEqual(pixels.heightPoints - bottom, TabTokens.plateBottomInset, accuracy: 0.7, "\(tone): 6 pt nad dołem")
-      // Pełna szerokość celu: płytka dochodzi do obu brzegów w osi etykiety, róg jest zaokrąglony.
+      XCTAssertEqual(top, TabTokens.plateTopInset, accuracy: 0.7, "\(tone): the plate 8 pt under the target's top")
+      XCTAssertEqual(
+        pixels.heightPoints - bottom, TabTokens.plateBottomInset, accuracy: 0.7, "\(tone): 4 pt over the bottom")
+      // Inside the rim the plate's color; on the edge the flat rim, lighter than the plate and than the ground.
+      let inside = CGPoint(x: pixels.widthPoints / 2, y: TabTokens.plateTopInset + 2.5)
+      XCTAssertLessThanOrEqual(RenderedPixels.distance(pixels.color(at: inside), plate), 2, "\(tone): the plate inside")
       let mid = pixels.heightPoints / 2 + HeaderMetrics.tabLabelDrop
-      for x in [CGFloat(0.4), pixels.widthPoints - 0.4] {
+      for edge in [CGPoint(x: pixels.widthPoints / 2, y: TabTokens.plateTopInset + 0.4), CGPoint(x: 0.4, y: mid),
+                   CGPoint(x: pixels.widthPoints - 0.4, y: mid)] {
+        let rim = pixels.color(at: edge)
+        XCTAssertGreaterThan(RenderedPixels.distance(rim, plate), 8, "\(tone): the rim at \(edge)")
+        XCTAssertGreaterThan((rim >> 8) & 0xFF, (plate >> 8) & 0xFF, "\(tone): a light rim")
+      }
+      // The full width: inside the rim the plate reaches both sides on the label's axis; the corners are round.
+      for x in [CGFloat(1.7), pixels.widthPoints - 1.7] {
         XCTAssertLessThanOrEqual(RenderedPixels.distance(pixels.color(at: CGPoint(x: x, y: mid)), plate), 2,
                                  "\(tone): płytka przy brzegu \(x)")
       }
       XCTAssertLessThanOrEqual(
         RenderedPixels.distance(pixels.color(at: CGPoint(x: 0.4, y: TabTokens.plateTopInset + 0.4)), pixels.background),
-        8, "\(tone): róg płytki zaokrąglony")
+        2, "\(tone): a capsule, the corner is round")
 
       let sibling = ProjectTabModel(
         id: "t2", kind: .session, target: .session("t2"), label: "Claude Code", tone: tone, current: false,
         spoken: "Claude Code")
-      let siblingPixels = try await Self.renderHosted(ProjectTabButton(tab: sibling, digit: 2, select: {}))
+      let siblingPixels = try await Self.renderHosted(ProjectTabButton(tab: sibling, select: {}))
       XCTAssertLessThanOrEqual(
         RenderedPixels.distance(siblingPixels.color(at: CGPoint(x: 2, y: mid)), siblingPixels.background), 2,
         "\(tone): siostra bez płytki")
@@ -214,27 +201,15 @@ final class HeaderChromeTests: XCTestCase {
     }
   }
 
-  /// Drabina pilności: kafelek ma kolor `TabTokens.key` i jest kryjący — u siostry
-  /// i na płytce bieżącej to ten sam kolor; bez cyfry stoi kwadracik `TabTokens.square`.
-  func testTileAndSquareCarryStateColor() throws {
+  /// The square before a session tab's label has the color of the list's dot (`TabTokens.square`), the quiet one
+  /// neutral.
+  func testSquareCarriesStateColor() throws {
     for tone in [StatusTone.quiet, .working, .unread, .waiting, .failed, .backgroundWait] {
-      let fill = TabTokens.key(tone).fill.dark
-      for current in [false, true] {
-        let tab = ProjectTabModel(
-          id: "t", kind: .session, target: .session("t"), label: "Claude Code", tone: tone, current: current, spoken: "x")
-        let keyed = try XCTUnwrap(Self.render(ProjectTabLabel(tab: tab, showsMark: false, digit: 4)))
-        attach(keyed, "kafelek-\(tone)-\(current ? "biezaca" : "siostra")")
-        // Wnętrze kafelka tuż za jego lewą krawędzią (8 pt od brzegu celu), w osi treści, przed cyfrą.
-        let probe = CGPoint(x: HeaderMetrics.tabLabelInset + 1.5, y: keyed.heightPoints / 2 + HeaderMetrics.tabLabelDrop)
-        XCTAssertLessThanOrEqual(RenderedPixels.distance(keyed.color(at: probe), fill), 3,
-                                 "\(tone) \(current): kafelek #\(String(fill, radix: 16)) ma " +
-                                 "#\(String(keyed.color(at: probe), radix: 16))")
-      }
       let look = TabTokens.square(tone)
       let expected = PaletteTokens.over(look.color.dark, alpha: look.alpha.dark, on: PaletteTokens.background.dark)
       let tab = ProjectTabModel(
         id: "t", kind: .session, target: .session("t"), label: "Claude Code", tone: tone, current: false, spoken: "x")
-      // Etykieta dłuższa niż cel 44 pt: przy krótszej treść stoi wyśrodkowana w celu, nie 8 pt od brzegu.
+      // Etykieta dłuższa niż cel 44 pt: przy krótszej treść stoi wyśrodkowana w celu, nie `tabLabelInset` od brzegu.
       let square = try XCTUnwrap(Self.render(ProjectTabLabel(tab: tab, showsMark: false)))
       attach(square, "kwadracik-\(tone)")
       let center = CGPoint(
@@ -247,63 +222,76 @@ final class HeaderChromeTests: XCTestCase {
     }
   }
 
-  /// Zmiana stanu nie przesuwa paska: szerokość zakładki z kafelkiem i z kwadracikiem jest ta sama w każdym tonie
-  /// (cyfra półgruba i medium w mono ma tę samą szerokość; kwadracik stoi też w ciszy).
+  /// Zmiana stanu nie przesuwa paska: szerokość zakładki z kwadracikiem jest ta sama w każdym tonie (kwadracik stoi
+  /// też w ciszy).
   func testTabWidthDoesNotDependOnTone() throws {
-    for digit in [Int?.none, 1, 8] {
-      var widths: [CGFloat] = []
-      for tone in [StatusTone.quiet, .working, .unread, .waiting, .failed, .backgroundWait] {
-        let tab = ProjectTabModel(
-          id: "t", kind: .session, target: .session("t"), label: "Claude Code", tone: tone, current: false,
-          spoken: "Claude Code")
-        widths.append(try XCTUnwrap(Self.render(ProjectTabLabel(tab: tab, showsMark: false, digit: digit))).widthPoints)
-      }
-      XCTAssertEqual(widths.max()! - widths.min()!, 0, accuracy: 0.01, "cyfra \(String(describing: digit)): \(widths)")
+    var widths: [CGFloat] = []
+    for tone in [StatusTone.quiet, .working, .unread, .waiting, .failed, .backgroundWait] {
+      let tab = ProjectTabModel(
+        id: "t", kind: .session, target: .session("t"), label: "Claude Code", tone: tone, current: false,
+        spoken: "Claude Code")
+      widths.append(try XCTUnwrap(Self.render(ProjectTabLabel(tab: tab, showsMark: false))).widthPoints)
     }
+    XCTAssertEqual(widths.max()! - widths.min()!, 0, accuracy: 0.01, "\(widths)")
   }
 
-  /// The current session tab is the same tab as a sibling plus the divider and the "×" (`TabTokens.closeSpace`), and
-  /// no passing state of the close (armed, on its way, dimmed) changes the width, so the bar never shifts under it.
-  /// The divider is half the plate's height; the armed "×" stands on the `err` wash, the resting one on the plate.
+  /// Where to look at the "×" of a current tab: inside its circle beside the glyph, and on the plate between the
+  /// circle and the plate's rim; both on the label's axis.
+  private static func closeProbes(_ pixels: RenderedPixels) -> (circle: CGPoint, beside: CGPoint) {
+    let centre = CGPoint(
+      x: pixels.widthPoints - TabTokens.closeTarget / 2, y: pixels.heightPoints / 2 + HeaderMetrics.tabLabelDrop)
+    return (
+      CGPoint(x: centre.x - TabTokens.closeCircle / 2 + 2.5, y: centre.y), CGPoint(x: pixels.widthPoints - 5, y: centre.y)
+    )
+  }
+
+  /// The current session tab is the same tab as a sibling plus the "×" (`TabTokens.closeSpace`), and no passing state
+  /// of the close (armed, on its way, dimmed) changes the width, so the bar never shifts under it. No divider stands
+  /// between the label and the "×": the plate runs on; the armed "×" fills its circle with the `err` wash, and the
+  /// plate around the circle stays the plate.
   func testCurrentTabAddsCloseSpaceInEveryState() async throws {
     let plate = Self.hex(Palette.tabPlate)
     let wash = PaletteTokens.over(
       PaletteTokens.err.dark, alpha: TabTokens.closeArmedWashAlpha.dark, on: TabTokens.plate.dark)
-    for digit in [Int?.none, 3] {
+    do {
       let sibling = ProjectTabModel(
         id: "t", kind: .session, target: .session("t"), label: "Claude Code", tone: .working, current: false,
         spoken: "Claude Code")
       let current = ProjectTabModel(
         id: "t", kind: .session, target: .session("t"), label: "Claude Code", tone: .working, current: true,
         spoken: "Claude Code")
-      let siblingWidth = try await Self.renderHosted(ProjectTabButton(tab: sibling, digit: digit, select: {})).widthPoints
+      let siblingWidth = try await Self.renderHosted(ProjectTabButton(tab: sibling, select: {})).widthPoints
       for glyph in [TabCloseGlyph.idle, .armed, .closing, .dimmed] {
         let close = TabCloseModel(tab: .session("t"), glyph: glyph, label: "Zamknij panel w herdr")
-        let pixels = try await Self.renderHosted(ProjectTabButton(tab: current, digit: digit, select: {}, close: close))
-        attach(pixels, "zakladka-biezaca-\(glyph)-\(digit.map(String.init) ?? "bez-cyfry")")
-        let name = "\(glyph), digit \(String(describing: digit))"
+        let pixels = try await Self.renderHosted(ProjectTabButton(tab: current, select: {}, close: close))
+        attach(pixels, "zakladka-biezaca-\(glyph)")
+        let name = "\(glyph)"
         XCTAssertEqual(pixels.widthPoints, siblingWidth + TabTokens.closeSpace, accuracy: 0.5, "\(name): width")
         XCTAssertEqual(pixels.heightPoints, 44, accuracy: 0.5, "\(name): the tab's height")
-        // The divider: `closeDividerGap` after the label's content, which ends `tabLabelInset` before the sibling's edge.
-        let dividerX = siblingWidth - HeaderMetrics.tabLabelInset + TabTokens.closeDividerGap + 0.5
-        let plateMid = (TabTokens.plateTopInset + pixels.heightPoints - TabTokens.plateBottomInset) / 2
-        let plateHeight = pixels.heightPoints - TabTokens.plateTopInset - TabTokens.plateBottomInset
-        XCTAssertGreaterThan(
-          RenderedPixels.distance(pixels.color(at: CGPoint(x: dividerX, y: plateMid)), plate), 8, "\(name): divider")
+        // Where a divider stood: from the label's content end (`tabLabelInset` before the sibling's edge) to the
+        // circle, only the plate.
+        let probes = Self.closeProbes(pixels)
+        let contentEnd = siblingWidth - HeaderMetrics.tabLabelInset
+        for x in [contentEnd + 0.5, contentEnd + 3, contentEnd + 5.5] {
+          let point = CGPoint(x: x, y: probes.circle.y)
+          XCTAssertLessThanOrEqual(
+            RenderedPixels.distance(pixels.color(at: point), plate), 2, "\(name): no divider at \(x)")
+        }
+        // The circle beside its glyph: the wash while armed, the plate at rest and dimmed (a spinner fills it on the
+        // way); around the circle always the plate.
+        if glyph != .closing {
+          let expected = glyph == .armed ? wash : plate
+          XCTAssertLessThanOrEqual(
+            RenderedPixels.distance(pixels.color(at: probes.circle), expected), 3,
+            "\(name): #\(String(pixels.color(at: probes.circle), radix: 16)), expected #\(String(expected, radix: 16))")
+        }
         XCTAssertLessThanOrEqual(
-          RenderedPixels.distance(pixels.color(at: CGPoint(x: dividerX, y: plateMid - plateHeight * 0.4)), plate), 2,
-          "\(name): the divider is half the plate's height")
-        // The "×" cell beside its glyph: the wash while armed, the plate otherwise.
-        let cell = CGPoint(x: pixels.widthPoints - 4, y: TabTokens.plateTopInset + 4)
-        let expected = glyph == .armed ? wash : plate
-        XCTAssertLessThanOrEqual(
-          RenderedPixels.distance(pixels.color(at: cell), expected), 3,
-          "\(name): #\(String(pixels.color(at: cell), radix: 16)), expected #\(String(expected, radix: 16))")
+          RenderedPixels.distance(pixels.color(at: probes.beside), plate), 2, "\(name): the plate around the circle")
       }
     }
   }
 
-  /// The current terminal tab carries the same "×": wider than its sibling by the divider and the "×", and the same
+  /// The current terminal tab carries the same "×": wider than its sibling by the "×", and the same
   /// width in every state of the terminal's close (the screen not attached yet, armed, on its way). The terminal
   /// glyph before the label is drawn in the current tab's weight, so the sibling's width is compared with a margin.
   func testCurrentTerminalTabAddsCloseSpaceInEveryState() async throws {
@@ -314,19 +302,25 @@ final class HeaderChromeTests: XCTestCase {
       id: "term.a1", kind: .terminal, target: target, label: "zsh", tone: .quiet, current: false, spoken: "zsh")
     let current = ProjectTabModel(
       id: "term.a1", kind: .terminal, target: target, label: "zsh", tone: .quiet, current: true, spoken: "zsh")
-    let siblingWidth = try await Self.renderHosted(ProjectTabButton(tab: sibling, digit: 2, select: {})).widthPoints
+    let siblingWidth = try await Self.renderHosted(ProjectTabButton(tab: sibling, select: {})).widthPoints
     var widths: [CGFloat] = []
     for glyph in [TabCloseGlyph.dimmed, .idle, .armed, .closing] {
       let close = TabCloseModel(tab: target, glyph: glyph, label: "Zamknij terminal")
       XCTAssertTrue(close.stands(in: current), "\(glyph)")
-      let pixels = try await Self.renderHosted(ProjectTabButton(tab: current, digit: 2, select: {}, close: close))
+      let pixels = try await Self.renderHosted(ProjectTabButton(tab: current, select: {}, close: close))
       attach(pixels, "zakladka-terminala-\(glyph)")
       widths.append(pixels.widthPoints)
       XCTAssertEqual(pixels.widthPoints - siblingWidth, TabTokens.closeSpace, accuracy: 1.5, "\(glyph): width")
       XCTAssertEqual(pixels.heightPoints, 44, accuracy: 0.5, "\(glyph): the tab's height")
-      let cell = CGPoint(x: pixels.widthPoints - 4, y: TabTokens.plateTopInset + 4)
-      let expected = glyph == .armed ? wash : Self.hex(Palette.tabPlate)
-      XCTAssertLessThanOrEqual(RenderedPixels.distance(pixels.color(at: cell), expected), 3, "\(glyph): the “×” cell")
+      let probes = Self.closeProbes(pixels)
+      if glyph != .closing {
+        let expected = glyph == .armed ? wash : Self.hex(Palette.tabPlate)
+        XCTAssertLessThanOrEqual(
+          RenderedPixels.distance(pixels.color(at: probes.circle), expected), 3, "\(glyph): the “×” circle")
+      }
+      XCTAssertLessThanOrEqual(
+        RenderedPixels.distance(pixels.color(at: probes.beside), Self.hex(Palette.tabPlate)), 2,
+        "\(glyph): the plate around the circle")
     }
     XCTAssertEqual(widths.max()! - widths.min()!, 0, accuracy: 0.01, "no state changes the width: \(widths)")
   }
@@ -351,14 +345,9 @@ final class HeaderChromeTests: XCTestCase {
     defer { window.isHidden = true }
     ProjectTreeListTests.spin()
     let notice = try InboxScreenTests.frame("tabs.notice", in: window)
-    // The tabs' elements sit in the bar's scroll view, which a hosted view does not expose to accessibility; the
-    // scroll view's frame is the bar's row, and the "×" of the current tab stands in it.
-    let bars = ProjectTreeListTests.views(UIScrollView.self, in: window)
-    XCTAssertEqual(bars.count, 1, "one scroll view: the tab bar")
-    let bar = try XCTUnwrap(bars.first).convert(try XCTUnwrap(bars.first).bounds, to: window)
+    let close = try Self.closeRow("header.close", in: window)
     try InboxScreenTests.snapshot(window, "naglowek-zdanie-pod-paskiem")
-    XCTAssertGreaterThanOrEqual(bar.height, 43.5, "the bar's row: \(bar)")
-    XCTAssertGreaterThanOrEqual(notice.minY, bar.maxY - 0.5, "the notice under the bar: \(notice), bar \(bar)")
+    XCTAssertGreaterThanOrEqual(notice.minY, close.maxY - 0.5, "the notice under the bar: \(notice), “×” \(close)")
   }
 
   /// On a terminal route the terminal screen's arming brings the card under the bar, as the session's does: the
@@ -395,10 +384,8 @@ final class HeaderChromeTests: XCTestCase {
     ProjectTreeListTests.spin()
     let card = try XCTUnwrap(InboxScreenTests.element("tabs.closeArmed", in: window), "the arming card")
     XCTAssertEqual(card.accessibilityLabel, UICopy.terminalCloseConfirmSpoken(.mac))
-    let bars = ProjectTreeListTests.views(UIScrollView.self, in: window)
-    XCTAssertEqual(bars.count, 1, "one scroll view: the tab bar")
-    let bar = try XCTUnwrap(bars.first).convert(try XCTUnwrap(bars.first).bounds, to: window)
-    XCTAssertGreaterThanOrEqual(card.accessibilityFrame.minY, bar.maxY - 0.5, "the card under the bar: \(bar)")
+    let close = try Self.closeRow("terminal.close", in: window)
+    XCTAssertGreaterThanOrEqual(card.accessibilityFrame.minY, close.maxY - 0.5, "the card under the bar: “×” \(close)")
     try InboxScreenTests.snapshot(window, "terminal-tab-close-armed-\(device)")
 
     screen.shutdown()
@@ -407,6 +394,14 @@ final class HeaderChromeTests: XCTestCase {
   }
 
   // MARK: - Pomocnicze
+
+  /// The frame of the current tab's "×" (`identifier`): as tall as the tab, so it spans the bar's row, and the card
+  /// under the bar must leave it clear.
+  private static func closeRow(_ identifier: String, in window: UIWindow) throws -> CGRect {
+    let close = try InboxScreenTests.frame(identifier, in: window)
+    XCTAssertGreaterThanOrEqual(close.height, 43.5, "the “×” spans the bar's row: \(close)")
+    return close
+  }
 
   /// Kolor palety w ciemnym motywie jako 0xRRGGBB.
   static func hex(_ color: UIColor) -> UInt32 {

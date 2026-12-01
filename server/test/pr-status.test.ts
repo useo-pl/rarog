@@ -40,6 +40,7 @@ function statesOnly(prs: readonly PrRef[], state: (pr: PrRef) => PullRequestStat
     ok: true,
     states: new Map(prs.map((pr) => [pr.url, state(pr)])),
     titles: new Map(),
+    reviews: new Map(),
     facts: new Map(prs.map((pr) => [pr.url, { kind: 'error' } as const])),
     viewer: null,
   };
@@ -272,7 +273,8 @@ describe('gh source: program, environment and query', () => {
     const prs = [parsePrUrl(url(7)), parsePrUrl(url(9, 'gadget'))] as PrRef[];
     const body = JSON.parse(buildQueryBody(prs)) as Body;
     expect(body.variables).toEqual({ o0: 'acme', r0: 'widget', n0: 7, o1: 'acme', r1: 'gadget', n1: 9 });
-    const fields = 'state isDraft title createdAt author{login}';
+    const fields = 'state isDraft title createdAt author{login} reviewDecision'
+      + ' latestReviews(first:30){totalCount nodes{state author{__typename login}}}';
     expect(body.query).toBe('query($o0:String!,$r0:String!,$n0:Int!,$o1:String!,$r1:String!,$n1:Int!)'
       + `{p0:repository(owner:$o0,name:$r0){pullRequest(number:$n0){${fields}}} `
       + `p1:repository(owner:$o1,name:$r1){pullRequest(number:$n1){${fields}}} `
@@ -425,6 +427,107 @@ describe('readGhOutput: facts per address', () => {
     expect(result.ok && result.viewer).toBeNull();
     expect(factsOf(result)).toEqual([{ kind: 'error' }, { kind: 'error' }, { kind: 'error' }]);
     expect(result.ok && [...result.states.values()]).toEqual(['open', 'merged', null]);
+  });
+});
+
+describe('readGhOutput: review per address', () => {
+  const prs = [parsePrUrl(url(1))] as PrRef[];
+  const createdAtMs = Date.parse(CREATED);
+  const node = (state: string, login: string | null = 'reviewer', typename = 'User'): unknown =>
+    ({ state, author: login === null ? null : { __typename: typename, login } });
+  /** One open PR by `octo-owner` with the given review fields; an array of nodes gets a matching `totalCount`. */
+  const answer = (decision: unknown, latest: unknown, errors?: unknown[]): Record<string, unknown> => ({
+    data: {
+      p0: { pullRequest: {
+        state: 'OPEN', isDraft: false, title: 'Add CSV export', createdAt: CREATED, author: { login: 'octo-owner' },
+        reviewDecision: decision,
+        latestReviews: Array.isArray(latest) ? { totalCount: latest.length, nodes: latest } : latest,
+      } },
+      viewer: { login: 'octo-owner' },
+    },
+    ...(errors === undefined ? {} : { errors }),
+  });
+  const read = (body: Record<string, unknown>): PrReadResult =>
+    readGhOutput({ code: 0, stdout: JSON.stringify(body), stderr: '', failure: null }, prs);
+  const reviewOf = (body: Record<string, unknown>): unknown => {
+    const result = read(body);
+    return result.ok ? result.reviews.get(url(1)) : 'not ok';
+  };
+  const fieldError = (...path: (string | number)[]): unknown =>
+    ({ type: 'FORBIDDEN', path: ['p0', 'pullRequest', ...path], message: 'Resource not accessible' });
+
+  it.each([
+    ['APPROVED', 'anyone', 'approved', [node('CHANGES_REQUESTED')]],
+    ['APPROVED', 'nobody', 'approved', []],
+    ['CHANGES_REQUESTED', 'anyone', 'changes-requested', [node('APPROVED')]],
+    ['CHANGES_REQUESTED', 'nobody', 'changes-requested', []],
+    ['REVIEW_REQUIRED', 'someone approved', 'reviewed', [node('APPROVED')]],
+    ['REVIEW_REQUIRED', 'someone commented', 'reviewed', [node('COMMENTED')]],
+    ['REVIEW_REQUIRED', 'nobody', 'required', []],
+    [null, 'someone requested changes', 'changes-requested', [node('APPROVED', 'a'), node('CHANGES_REQUESTED', 'b')]],
+    ['SOMETHING_NEW', 'someone requested changes', 'changes-requested', [node('CHANGES_REQUESTED')]],
+    [null, 'someone approved', 'approved', [node('COMMENTED', 'a'), node('APPROVED', 'b')]],
+    [undefined, 'someone approved', 'approved', [node('APPROVED')]],
+    [null, 'only comments', 'reviewed', [node('COMMENTED'), node('COMMENTED', 'b')]],
+    [null, 'nobody', undefined, []],
+  ])('decision %s, others: %s → %s', (decision, _others, expected, nodes) => {
+    expect(reviewOf(answer(decision, nodes))).toBe(expected);
+  });
+
+  it('who counts: not the PR author, not a dismissed or pending review; an unknown author and a bot do', () => {
+    expect(reviewOf(answer(null, [node('APPROVED', 'octo-owner'), node('COMMENTED', 'octo-owner')]))).toBeUndefined();
+    expect(reviewOf(answer('REVIEW_REQUIRED', [node('APPROVED', 'octo-owner')]))).toBe('required');
+    expect(reviewOf(answer(null, [node('DISMISSED'), node('PENDING'), node('SOMETHING_NEW'), null]))).toBeUndefined();
+    expect(reviewOf(answer(null, [node('APPROVED', null)]))).toBe('approved');
+    expect(reviewOf(answer(null, [{ state: 'APPROVED', author: {} }]))).toBe('approved');
+    expect(reviewOf(answer(null, [node('COMMENTED', 'copilot-pull-request-reviewer', 'Bot')]))).toBe('reviewed');
+  });
+
+  it('`latestReviews` missing or malformed: the decision alone, nobody else', () => {
+    expect(reviewOf(answer('APPROVED', undefined))).toBe('approved');
+    expect(reviewOf(answer('REVIEW_REQUIRED', 'garbage'))).toBe('required');
+    expect(reviewOf(answer(null, { totalCount: 3, nodes: 'x' }))).toBeUndefined();
+    expect(reviewOf(answer(null, null))).toBeUndefined();
+  });
+
+  it('more reviewers than nodes and no deciding decision: reviewed, whatever the nodes say', () => {
+    const truncated = (decision: unknown, nodes: unknown[]): Record<string, unknown> =>
+      answer(decision, { totalCount: nodes.length + 1, nodes });
+    const approvals = Array.from({ length: 30 }, (_v, i) => node('APPROVED', `r${String(i)}`));
+    expect(reviewOf(truncated(null, approvals))).toBe('reviewed');
+    expect(reviewOf(truncated(null, Array.from({ length: 30 }, () => node('DISMISSED'))))).toBe('reviewed');
+    expect(reviewOf(truncated('REVIEW_REQUIRED', []))).toBe('reviewed');
+    expect(reviewOf(truncated('CHANGES_REQUESTED', approvals))).toBe('changes-requested');
+    expect(reviewOf(answer(null, { totalCount: 30, nodes: approvals }))).toBe('approved');
+  });
+
+  it('an error on `latestReviews` is not a PR error: facts, state and title stay, the review comes from the decision', () => {
+    const others = [node('COMMENTED'), node('APPROVED', 'b')];
+    const result = read(answer('REVIEW_REQUIRED', others, [fieldError('latestReviews')]));
+    expect(result.ok && result.facts.get(url(1))).toEqual({ kind: 'found', author: 'octo-owner', createdAtMs });
+    expect(result.ok && result.states.get(url(1))).toBe('open');
+    expect(result.ok && result.titles.get(url(1))).toBe('Add CSV export');
+    expect(result.ok && result.reviews.get(url(1))).toBe('required');
+    expect(reviewOf(answer('CHANGES_REQUESTED', others, [fieldError('latestReviews')]))).toBe('changes-requested');
+    // Whatever data an errored field still carries is not read.
+    expect(reviewOf(answer(null, others, [fieldError('latestReviews')]))).toBeUndefined();
+    expect(reviewOf(answer(null, [node('APPROVED', null)], [fieldError('latestReviews', 'nodes', 0, 'author')]))).toBeUndefined();
+  });
+
+  it('an error on `reviewDecision` is not a PR error: the review comes from the other reviewers', () => {
+    const result = read(answer('APPROVED', [node('COMMENTED')], [fieldError('reviewDecision')]));
+    expect(result.ok && result.facts.get(url(1))).toEqual({ kind: 'found', author: 'octo-owner', createdAtMs });
+    expect(result.ok && result.reviews.get(url(1))).toBe('reviewed');
+    expect(reviewOf(answer('APPROVED', [node('COMMENTED')], [fieldError('reviewDecision'), fieldError('latestReviews')])))
+      .toBeUndefined();
+  });
+
+  it('a review error next to an error on another field of the alias: a PR error as before, the state still read', () => {
+    const result = read(answer('APPROVED', [], [fieldError('latestReviews'), fieldError('author')]));
+    expect(result.ok && result.facts.get(url(1))).toEqual({ kind: 'error' });
+    expect(result.ok && result.states.get(url(1))).toBe('open');
+    const reversed = read(answer('APPROVED', [], [fieldError('author'), fieldError('reviewDecision')]));
+    expect(reversed.ok && reversed.facts.get(url(1))).toEqual({ kind: 'error' });
   });
 });
 
@@ -728,6 +831,59 @@ describe('tracker against the fake gh', () => {
   });
 });
 
+describe('tracker: review of a shown PR', () => {
+  const approved = { [key(1)]: { reviewDecision: 'APPROVED' } };
+
+  it('a changed review alone is a change; the same review again is none', async () => {
+    const s = stand([{ states: approved }, { states: approved }, { states: { [key(1)]: { reviewDecision: 'CHANGES_REQUESTED' } } }]);
+    s.tracker.setClientConnected(true);
+    s.tracker.setSessionUrls('s1', [url(1)]);
+    await s.tick(NEW_URL_DELAY_MS);
+    expect(s.tracker.reviewOf(url(1))).toBe('approved');
+    await s.tick(OPEN_REFRESH_MS);
+    expect(s.calls()).toHaveLength(2);
+    expect(s.changes).toEqual([[url(1)]]);
+    await s.tick(OPEN_REFRESH_MS);
+    expect(s.tracker.reviewOf(url(1))).toBe('changes-requested');
+    expect(s.tracker.stateOf(url(1))).toBe('open');
+    expect(s.changes).toEqual([[url(1)], [url(1)]]);
+  });
+
+  it('a successful answer without a review clears a known one, also when a review field failed', async () => {
+    const decisionError = {
+      states: approved,
+      extraErrors: [{ type: 'FORBIDDEN', path: ['p0', 'pullRequest', 'reviewDecision'], message: 'Resource not accessible' }],
+    };
+    const s = stand([{ states: approved }, {}, { states: approved }, decisionError]);
+    s.tracker.setClientConnected(true);
+    s.tracker.setSessionUrls('s1', [url(1)]);
+    await s.tick(NEW_URL_DELAY_MS);
+    expect(s.tracker.reviewOf(url(1))).toBe('approved');
+    await s.tick(OPEN_REFRESH_MS);
+    expect(s.tracker.reviewOf(url(1))).toBeUndefined();
+    await s.tick(OPEN_REFRESH_MS);
+    expect(s.tracker.reviewOf(url(1))).toBe('approved');
+    await s.tick(OPEN_REFRESH_MS);
+    expect(s.calls()).toHaveLength(4);
+    expect(s.tracker.reviewOf(url(1))).toBeUndefined();
+    expect(s.tracker.stateOf(url(1))).toBe('open');
+    expect(s.changes).toEqual([[url(1)], [url(1)], [url(1)], [url(1)]]);
+    expect(s.lines).toEqual([]);
+  });
+
+  it('a failure of the whole call keeps the known review, like the state', async () => {
+    const s = stand([{ states: approved }, { stdout: '', stderr: 'boom', exit: 1 }]);
+    s.tracker.setClientConnected(true);
+    s.tracker.setSessionUrls('s1', [url(1)]);
+    await s.tick(NEW_URL_DELAY_MS);
+    await s.tick(OPEN_REFRESH_MS);
+    expect(s.calls()).toHaveLength(2);
+    expect(s.tracker.reviewOf(url(1))).toBe('approved');
+    expect(s.tracker.stateOf(url(1))).toBe('open');
+    expect(s.changes).toEqual([[url(1)]]);
+  });
+});
+
 describe('facts: one-time verification of linked URLs against the fake gh', () => {
   const createdAtMs = Date.parse(CREATED);
 
@@ -740,7 +896,7 @@ describe('facts: one-time verification of linked URLs against the fake gh', () =
     await s.tick(1);
     expect(s.calls()).toHaveLength(1);
     const { query } = bodyOf(s.calls()[0] as Call);
-    expect(query).toContain('pullRequest(number:$n0){state isDraft title createdAt author{login}}');
+    expect(query).toContain('pullRequest(number:$n0){state isDraft title createdAt author{login} ');
     expect(query).toContain(' viewer{login} ');
     expect(s.tracker.factsOf(url(1))).toEqual({ author: 'octo-owner', createdAtMs, title: 'Change 1' });
     expect(s.tracker.viewerLogin()).toBe('octo-owner');
@@ -997,17 +1153,18 @@ describe('tracker: never throws', () => {
 describe('fixed source (demo, review mode, frame producer)', () => {
   const createdAtMs = Date.parse(CREATED);
   const prs = new Map([
-    [url(1), { author: 'octo-owner', createdAtMs, state: 'merged' as const, title: 'Add CSV export' }],
+    [url(1), { author: 'octo-owner', createdAtMs, state: 'merged' as const, title: 'Add CSV export', review: 'approved' as const }],
     [url(3), { author: 'someone-else', createdAtMs }],
   ]);
 
-  it('answers from its map: state, title, author and creation time; other URLs are missing', async () => {
+  it('answers from its map: state, title, review, author and creation time; other URLs are missing', async () => {
     const source = createFixedPrStateSource({ viewer: 'octo-owner', prs });
     const result = await source.read([parsePrUrl(url(1)), parsePrUrl(url(2)), parsePrUrl(url(3))] as PrRef[]);
     expect(result).toEqual({
       ok: true,
       states: new Map([[url(1), 'merged'], [url(2), null], [url(3), null]]),
       titles: new Map([[url(1), 'Add CSV export']]),
+      reviews: new Map([[url(1), 'approved']]),
       facts: new Map([
         [url(1), { kind: 'found', author: 'octo-owner', createdAtMs }],
         [url(2), { kind: 'missing' }],
@@ -1031,6 +1188,7 @@ describe('fixed source (demo, review mode, frame producer)', () => {
     s.tracker.setSessionUrls('demo', [url(1), url(2)]);
     await s.tick(NEW_URL_DELAY_MS);
     expect(s.tracker.stateOf(url(1))).toBe('merged');
+    expect(s.tracker.reviewOf(url(1))).toBe('approved');
     expect(s.tracker.stateOf(url(2))).toBeUndefined();
     expect(s.tracker.factsOf(url(1))).toEqual({ author: 'octo-owner', createdAtMs, title: 'Add CSV export' });
     expect(s.tracker.viewerLogin()).toBe('octo-owner');
@@ -1109,6 +1267,41 @@ describe('tracker: a read in flight', () => {
     expect(sched.pending).toBe(0);
     expect(sched.fireNext(sched.t + UNKNOWN_REFRESH_MS * 4)).toBe(false);
     expect(held.reads).toHaveLength(1);
+    tracker.close();
+  });
+
+  it('awaitsFirstAnswer: a new URL waits until its first answer, with or without facts or state', async () => {
+    const held = heldSource((prs) => statesOnly(prs, () => null));
+    const sched = new ManualScheduler();
+    const tracker = createPrStatusTracker({ source: held.source, scheduler: sched, log: () => {}, onChange: () => {} });
+    tracker.setClientConnected(true);
+    tracker.setSessionLinks('s1', [url(1)]);
+    tracker.setSessionUrls('s1', [url(2)]);
+    expect([tracker.awaitsFirstAnswer(url(1)), tracker.awaitsFirstAnswer(url(2))]).toEqual([true, true]);
+    expect(tracker.awaitsFirstAnswer(url(3))).toBe(false);
+    expect(sched.fireNext(sched.t + NEW_URL_DELAY_MS)).toBe(true);
+    await held.answer();
+    // GitHub answered without facts and without a state: the next ask is 30 min away, so nothing is awaited now.
+    expect([tracker.awaitsFirstAnswer(url(1)), tracker.awaitsFirstAnswer(url(2))]).toEqual([false, false]);
+    tracker.setSessionUrls('s1', [url(2), url(4)]);
+    expect(tracker.awaitsFirstAnswer(url(4))).toBe(true);
+    tracker.close();
+    expect(tracker.awaitsFirstAnswer(url(4))).toBe(false);
+  });
+
+  it.each([
+    ['a failure pause', { ok: false, failure: 'error' } as const],
+    ['no gh', { ok: false, failure: 'missing-gh' } as const],
+  ])('awaitsFirstAnswer after %s: nothing is awaited, GitHub will not answer soon', async (_name, failure) => {
+    const held = heldSource(() => failure);
+    const sched = new ManualScheduler();
+    const tracker = createPrStatusTracker({ source: held.source, scheduler: sched, log: () => {}, onChange: () => {} });
+    tracker.setClientConnected(true);
+    tracker.setSessionLinks('s1', [url(1)]);
+    expect(sched.fireNext(sched.t + NEW_URL_DELAY_MS)).toBe(true);
+    await held.answer();
+    tracker.setSessionLinks('s1', [url(1), url(2)]);
+    expect([tracker.awaitsFirstAnswer(url(1)), tracker.awaitsFirstAnswer(url(2))]).toEqual([false, false]);
     tracker.close();
   });
 

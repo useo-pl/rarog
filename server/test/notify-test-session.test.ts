@@ -40,7 +40,7 @@ function rig(): Rig {
   const timers = new Map<number, () => void>();
   let next = 1;
   let chimes = 0;
-  let look: SessionLook = { state: 'waiting-input', seen: false, backgroundTasks: 0, waitingOnOwnCommand: false };
+  let look: SessionLook = { state: 'waiting-input', seen: false, backgroundTasks: 0 };
   const notifier = new Notifier({
     presence: new Presence(),
     sink: createFanoutSink({

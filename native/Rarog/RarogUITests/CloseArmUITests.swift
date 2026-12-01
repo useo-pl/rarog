@@ -22,13 +22,7 @@ final class CloseArmUITests: XCTestCase {
     row.tap()
     XCTAssertTrue(waitSelected(element(app, "tab.demo-data-loader")), "projekt data-loader otwarty")
 
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-    let before = tabs.count
-    DemoServer.addFromPlus(app)
-    XCTAssertTrue(wait("count == \(before + 1)", tabs, timeout: 15), "nowa zakładka na pasku")
-    let created = tabs.matching(NSPredicate(format: "selected == true")).firstMatch
-    XCTAssertTrue(created.waitForAppearance(timeout: 10))
-    let createdId = created.identifier
+    let createdId = try XCTUnwrap(DemoServer.addSessionFromPlus(app), "nowa sesja jako bieżąca zakładka")
     XCTAssertNotEqual(createdId, "tab.demo-data-loader", "bieżąca jest nowa sesja")
 
     let close = element(app, "header.close")
@@ -57,11 +51,14 @@ final class CloseArmUITests: XCTestCase {
     // Dwa naciśnięcia bez przerwy zamykają.
     close.tap()
     XCTAssertTrue(element(app, createdId).waitForDisappearance(timeout: 10), "drugie naciśnięcie zamyka")
+    XCTAssertTrue(waitSelected(element(app, "tab.demo-data-loader")), "back to the project's other session")
+    DemoServer.expectGoneFromProject(
+      app, closed: String(createdId.dropFirst("tab.".count)), current: "demo-data-loader")
   }
 
-  /// The "×" is a target of its own: about 28 × 44 pt right after the current tab's label. A tap on the label opens
-  /// the window of the project's tabs and arms nothing; a tap on the "×" arms and shows the card; a second tap closes
-  /// the tab.
+  /// The "×" is a target of its own: about 36 × 44 pt right after the current tab's label. A tap on the label opens
+  /// the window of the project's tabs and arms nothing, so does a tap on the siblings chip; a tap on the "×" arms and
+  /// shows the card; a second tap closes the tab.
   @MainActor
   func testTabCloseTargetArmsAndCloses() throws {
     let port = try DemoServer.requirePort()
@@ -74,13 +71,7 @@ final class CloseArmUITests: XCTestCase {
     row.tap()
     XCTAssertTrue(waitSelected(element(app, "tab.demo-data-loader")), "the data-loader project open")
 
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-    let before = tabs.count
-    DemoServer.addFromPlus(app)
-    XCTAssertTrue(wait("count == \(before + 1)", tabs, timeout: 15), "a new tab on the bar")
-    let created = tabs.matching(NSPredicate(format: "selected == true")).firstMatch
-    XCTAssertTrue(created.waitForAppearance(timeout: 10))
-    let createdId = created.identifier
+    let createdId = try XCTUnwrap(DemoServer.addSessionFromPlus(app), "the new session as the current tab")
     XCTAssertNotEqual(createdId, "tab.demo-data-loader", "the new session is the current tab")
     let current = element(app, createdId)
     let close = element(app, "header.close")
@@ -95,16 +86,24 @@ final class CloseArmUITests: XCTestCase {
     let target = close.frame
     let label = current.frame
     print("close-arm: “×” \(target), label \(label)")
-    XCTAssertEqual(target.width, 28, accuracy: 1, "“×” target width")
+    XCTAssertEqual(target.width, 36, accuracy: 1, "“×” target width")
     XCTAssertGreaterThanOrEqual(target.height, 43.5, "“×” target height")
     XCTAssertGreaterThanOrEqual(target.minX, label.maxX, "the “×” is an element of its own after the label")
-    XCTAssertLessThanOrEqual(target.minX - label.maxX, 2, "the “×” right after the divider")
+    XCTAssertLessThanOrEqual(target.minX - label.maxX, 1, "the “×” right after the label")
 
     current.tap()
     let window = element(app, "search.window")
     XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the label opens the window of the project's tabs")
     XCTAssertFalse(close.label.hasPrefix("Na pewno?"), "the label's tap arms nothing (\(close.label))")
     XCTAssertFalse(element(app, "tabs.closeArmed").exists, "no arming card")
+    element(app, "search.row.\(createdId.dropFirst("tab.".count))").tap()
+    XCTAssertTrue(window.waitForDisappearance(timeout: 5), "picking the current row closes the window")
+    // The old session went behind the chip; the chip opens the same window and arms nothing either.
+    let chip = element(app, "tabs.siblings")
+    XCTAssertTrue(chip.exists, "the project's other session behind the chip")
+    chip.tap()
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the chip opens the window of the project's tabs")
+    XCTAssertFalse(close.label.hasPrefix("Na pewno?"), "the chip's tap arms nothing (\(close.label))")
     element(app, "search.row.\(createdId.dropFirst("tab.".count))").tap()
     XCTAssertTrue(window.waitForDisappearance(timeout: 5), "picking the current row closes the window")
 
@@ -114,6 +113,10 @@ final class CloseArmUITests: XCTestCase {
     XCTAssertTrue(current.exists, "nothing closed yet")
     close.tap()
     XCTAssertTrue(current.waitForDisappearance(timeout: 10), "the second press closes the tab")
+    // Gone from the bar also passes for a session that only went behind the chip: the project's rows tell.
+    XCTAssertTrue(waitSelected(element(app, "tab.demo-data-loader")), "back to the project's other session")
+    DemoServer.expectGoneFromProject(
+      app, closed: String(createdId.dropFirst("tab.".count)), current: "demo-data-loader")
   }
 
   // MARK: - Pomocnicze

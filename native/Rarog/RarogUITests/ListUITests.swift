@@ -80,15 +80,52 @@ final class ListUITests: XCTestCase {
     // `list.usage` is one static VoiceOver element, and its frame is the card's content: it sits inside the card's
     // padding (`ListFooterMetrics.cardPaddingSide` 6 pt, `cardPaddingBottom` 4 pt). Card edge = content edge + padding;
     // the content sits `contentDrop` (3 pt) lower in the bar.
-    let side: CGFloat = 10 + 6
+    // On iPad the list stands beside the session in a box one screen inset (`ControlMetrics.Box.screenInset`, 8 pt)
+    // from the window's edge; the inset is the column's safe area, so `session.list` still starts at the window edge.
+    let box: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 8 : 0
+    let side: CGFloat = box + 10 + 6
     let bottom: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad ? 14 : 18) + 4 - 3
     XCTAssertEqual(screen.maxY - card.frame.maxY, bottom, accuracy: 1, "card above the screen edge: \(card.frame)")
     XCTAssertEqual(card.frame.minX - column.minX, side, accuracy: 1, "left edge: \(card.frame), column \(column)")
     // The content is as wide as its widest line, so on the right it may stop short of the padding, never past it.
-    XCTAssertGreaterThanOrEqual(column.maxX - card.frame.maxX, side - 1, "right edge: \(card.frame), column \(column)")
+    XCTAssertGreaterThanOrEqual(column.maxX - card.frame.maxX, side - box - 1, "right edge: \(card.frame), column \(column)")
     XCTAssertGreaterThanOrEqual(card.frame.height, 44, "card height")
     XCTAssertEqual(column.maxY, screen.maxY, accuracy: 1, "the list reaches the screen edge under the card")
     XCTAssertFalse(element(app, "list.usage.panel").exists, "no expanded panel")
+  }
+
+  /// On a phone the list bar's gear circle stands 12 pt from the screen's right edge, as on iPad from the list box's
+  /// edge (`SessionListMetrics.headerGearMargin`): its target reaches half the 6 pt gap past the circle. The phone's
+  /// bar ends its trailing item further from the edge than the iPad's column, so the group's shift differs; iPad is
+  /// guarded by `SplitChromeUITests`. The Inbox circle in the filter row under it ends near the same line.
+  @MainActor
+  func testListBarGearTwelveFromTheEdgeOnPhone() throws {
+    guard UIDevice.current.userInterfaceIdiom == .phone else {
+      throw XCTSkip("phone list bar: iPad is covered by SplitChromeUITests")
+    }
+    let port = try DemoServer.requirePort()
+    let app = DemoServer.launch(port: port)
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    DemoServer.hideKeyboard(app)
+    let settings = element(app, "list.settings")
+    XCTAssertTrue(settings.waitForAppearance(timeout: 5), "Settings in the list bar")
+    let window = app.windows.firstMatch.frame
+    let list = element(app, "session.list").frame
+    let inbox = element(app, "list.inbox")
+    let title = element(app, "list.title")
+    print("list bar (phone): window \(window), list \(list), gear target \(settings.frame), title \(title.frame)")
+    // The gear's circle ends half the 6 pt gap inside its target.
+    let gearEnd = settings.frame.maxX - 3
+    XCTAssertEqual(
+      window.maxX - settings.frame.maxX, 12 - 3, accuracy: 1, "gear 12 pt from the edge: \(settings.frame)")
+    if inbox.exists {
+      print("list bar (phone): gear circle ends \(window.maxX - gearEnd) pt from the edge, "
+        + "Inbox \(inbox.frame) ends \(window.maxX - inbox.frame.maxX) pt from it")
+      XCTAssertEqual(gearEnd, inbox.frame.maxX, accuracy: 3, "gear over the Inbox circle: \(inbox.frame)")
+    }
+    XCTAssertEqual(title.frame.minX - list.minX, 16, accuracy: 1, "title at the bar's leading inset: \(title.frame)")
+    app.terminate()
   }
 
   /// Zamknięcie przesunięciem bez pytania i bez popovera: krótkie przesunięcie w lewo pokazuje czerwony przycisk, który

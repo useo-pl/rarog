@@ -7,7 +7,8 @@ import Foundation
 ///
 /// Sesja `.playAndRecord` w trybie `.voiceChat`, wyjście domyślnie na głośnik, przetwarzanie głosu na węzłach wejścia
 /// i wyjścia (usuwanie echa: agent nie słyszy sam siebie z głośnika). Wejście: podsłuch → `AVAudioConverter` do 24 kHz
-/// mono → PCM s16le. Wyjście: `AVAudioPlayerNode` z buforami 24 kHz. Dyktowanie (`MicrophoneCapture`, 16 kHz,
+/// mono → PCM s16le. Wyjście: `AVAudioPlayerNode` z buforami 24 kHz. A second player node on the same mixer plays
+/// the cues (`cue(_:)`), outside the speech playback clock. Dyktowanie (`MicrophoneCapture`, 16 kHz,
 /// `.record`) zostaje osobno; obie drogi się wykluczają (pilnuje ekran).
 ///
 /// Domknięcia wołane z wątków audio (podsłuch, koniec bufora) powstają w funkcjach `nonisolated`: domknięcie
@@ -17,6 +18,11 @@ import Foundation
 final class VoiceChatAudio: RealtimeAudio {
   private let engine = AVAudioEngine()
   private let player = AVAudioPlayerNode()
+  /// Second player on the same mixer for cues (`cue(_:)`): it stays outside `clock`, `epoch` and the playback
+  /// handlers, so a cue neither delays speech nor counts as speech.
+  private let cuePlayer = AVAudioPlayerNode()
+  /// Cue buffers read from the app bundle on first use; a cue whose file is missing or in another format stays out.
+  private var cueBuffers: [RealtimeCue: AVAudioPCMBuffer] = [:]
   private let playbackFormat = AVAudioFormat(
     commonFormat: .pcmFormatFloat32, sampleRate: Double(RealtimeAudioFormat.sampleRate), channels: 1, interleaved: false)!
   private var handlers: RealtimeAudioHandlers?
@@ -80,8 +86,10 @@ final class VoiceChatAudio: RealtimeAudio {
     self.handlers = handlers
     restarts = []
     engine.attach(player)
+    engine.attach(cuePlayer)
     attached = true
     engine.connect(player, to: engine.mainMixerNode, format: playbackFormat)
+    engine.connect(cuePlayer, to: engine.mainMixerNode, format: playbackFormat)
     matchOutputRate(to: format)
     Self.installTap(on: input, format: format, pipeline: pipeline, deliver: inputDelivery())
     tapInstalled = true
@@ -94,6 +102,7 @@ final class VoiceChatAudio: RealtimeAudio {
       throw Self.error(error)
     }
     player.play()
+    cuePlayer.play()
     running = true
     observe()
     handlers.started(Self.format(input: format))
@@ -201,6 +210,29 @@ final class VoiceChatAudio: RealtimeAudio {
     player.play()
   }
 
+  /// No completion handler: nothing waits for the end of a cue, and a handler would run on an audio thread.
+  /// `.interrupts` cuts a cue still sounding, so cues never queue up behind each other.
+  func cue(_ cue: RealtimeCue) {
+    guard running, let buffer = cueBuffer(cue) else { return }
+    cuePlayer.scheduleBuffer(buffer, at: nil, options: .interrupts)
+    if !cuePlayer.isPlaying { cuePlayer.play() }
+  }
+
+  /// The file read whole into a buffer of the player's format. A format mismatch would raise an Objective-C exception
+  /// in `scheduleBuffer`, so such a file plays nothing.
+  private func cueBuffer(_ cue: RealtimeCue) -> AVAudioPCMBuffer? {
+    if let buffer = cueBuffers[cue] { return buffer }
+    guard
+      let url = Bundle.main.url(forResource: cue.resource, withExtension: "caf"),
+      let file = try? AVAudioFile(forReading: url),
+      file.processingFormat.isEqual(playbackFormat),
+      let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+      (try? file.read(into: buffer)) != nil
+    else { return nil }
+    cueBuffers[cue] = buffer
+    return buffer
+  }
+
   func stop() {
     startEpoch += 1
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
@@ -210,11 +242,15 @@ final class VoiceChatAudio: RealtimeAudio {
       tapInstalled = false
       engine.inputNode.removeTap(onBus: 0)
     }
-    if attached { player.stop() }
+    if attached {
+      player.stop()
+      cuePlayer.stop()
+    }
     if engine.isRunning { engine.stop() }
     if attached {
       attached = false
       engine.detach(player)
+      engine.detach(cuePlayer)
     }
     clock.drop()
     epoch += 1
@@ -245,6 +281,7 @@ final class VoiceChatAudio: RealtimeAudio {
     _ = clock.clear(at: Self.now)
     epoch += 1
     player.stop()
+    cuePlayer.stop()
     if engine.isRunning { engine.stop() }
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
@@ -254,6 +291,7 @@ final class VoiceChatAudio: RealtimeAudio {
     }
     self.pipeline = pipeline
     engine.connect(player, to: engine.mainMixerNode, format: playbackFormat)
+    engine.connect(cuePlayer, to: engine.mainMixerNode, format: playbackFormat)
     matchOutputRate(to: format)
     Self.installTap(on: input, format: format, pipeline: pipeline, deliver: inputDelivery())
     tapInstalled = true
@@ -265,6 +303,7 @@ final class VoiceChatAudio: RealtimeAudio {
       return
     }
     player.play()
+    cuePlayer.play()
     handlers?.restarted("\(cause), input \(Int(format.sampleRate)) Hz \(format.channelCount) ch", hadPlayback)
   }
 

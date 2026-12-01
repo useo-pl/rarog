@@ -11,6 +11,9 @@ import Observation
 // - The voice conversation across sessions has its own consent with its own version (`sessionsConsentVersion`),
 //   given and withdrawn apart from the consent above. Its text adds to the voice agent's, so the mode runs only
 //   with both (`sessionsAllowed`); the conversation at a session needs only the consent above.
+// - The loop across sessions (the app reports finished sessions by voice, the microphone stays open in standby) runs
+//   only on the mode's text that names it (`loopConsentVersion`, `loopAllowed`). The mode itself runs on either text,
+//   and withdrawing the mode's consent removes both, because one stored number holds the version of the mode's text.
 // - Soniox reading speed from `speechSpeeds`; it applies from the next conversation.
 // - Whether a running conversation or dictation survives the background (`BackgroundRecording`) rides along: device
 //   state, not a choice, and nothing of it is stored.
@@ -30,18 +33,29 @@ public final class VoiceAgentSettings {
   /// Version of the consent text of the voice conversation across sessions (its own text, apart from
   /// ``consentVersion``).
   public static let sessionsConsentVersion = 1
+  /// Version of the mode's consent text that also names the loop across sessions: the app tells by voice when a
+  /// session finishes and sends that session's last turn to OpenAI without being asked, and while the conversation
+  /// stands by the microphone stays open and its sound keeps going to OpenAI. The mode runs on this text or on
+  /// ``sessionsConsentVersion``; only this one allows the loop (``loopAllowed``).
+  public static let loopConsentVersion = 2
 
   @ObservationIgnored private let preferences: VoiceAgentPreferences
 
   /// Włączone na tym urządzeniu (zgoda na bieżący tekst). Czy serwer daje rozmowę, mówi on sam.
   public private(set) var enabled: Bool
-  /// The voice conversation across sessions has the consent to its current text on this device. Stored apart from
+  /// The version of the mode's consent text given on this device (``sessionsConsentVersion`` or
+  /// ``loopConsentVersion``); `nil` = none, also for any other stored number.
+  private var sessionsConsent: Int?
+  /// The voice conversation across sessions has the consent to one of its texts on this device. Stored apart from
   /// ``enabled``: the conversation at a session needs only its own consent, and turning the voice agent off
   /// (``disable()``) leaves this one stored.
-  public private(set) var sessionsEnabled: Bool
+  public var sessionsEnabled: Bool { sessionsConsent != nil }
   /// The voice conversation across sessions may run on this device: the voice agent is on and the mode has its
   /// consent. The mode's text names only what it adds to the voice agent's.
   public var sessionsAllowed: Bool { enabled && sessionsEnabled }
+  /// The loop across sessions may run on this device: the mode may run and its consent is to the text that names the
+  /// loop (``loopConsentVersion``). Whether the server offers the loop: `AppState.loopOn(sonioxAllowed:loopAllowed:)`.
+  public var loopAllowed: Bool { sessionsAllowed && sessionsConsent == Self.loopConsentVersion }
   /// Soniox reading speed (`speed` of the start frame), one of ``speechSpeeds``.
   public private(set) var speechSpeed: Double
   /// Whether a running conversation or dictation survives the background on this device (``BackgroundRecording``):
@@ -56,7 +70,7 @@ public final class VoiceAgentSettings {
     self.preferences = preferences
     self.background = background
     enabled = preferences.consent == Self.consentVersion
-    sessionsEnabled = preferences.sessionsConsent == Self.sessionsConsentVersion
+    sessionsConsent = preferences.sessionsConsent.flatMap { Self.sessionsConsentVersions.contains($0) ? $0 : nil }
     speechSpeed =
       preferences.speechSpeed.flatMap { Self.speechSpeeds.contains($0) ? $0 : nil } ?? Self.defaultSpeechSpeed
   }
@@ -84,16 +98,31 @@ public final class VoiceAgentSettings {
     enabled = false
   }
 
-  /// The consent of the mode across sessions: stores the version of its text.
+  /// The consent of the mode across sessions to the text without the loop: stores the version of that text, so the
+  /// loop stays off (``loopAllowed``).
   public func acceptSessionsConsent() {
-    preferences.sessionsConsent = Self.sessionsConsentVersion
-    sessionsEnabled = true
+    storeSessionsConsent(Self.sessionsConsentVersion)
   }
 
-  /// Withdrawing the consent of the mode across sessions: a running conversation across sessions ends.
+  /// The consent of the mode across sessions to the text that names the loop: only the accept button of a page that
+  /// showed that text calls it. The mode may run and so may the loop.
+  public func acceptLoopConsent() {
+    storeSessionsConsent(Self.loopConsentVersion)
+  }
+
+  /// Withdrawing the consent of the mode across sessions, whichever text it was to: the mode and the loop both lose
+  /// it, and a running conversation across sessions ends.
   public func withdrawSessionsConsent() {
     preferences.sessionsConsent = nil
-    sessionsEnabled = false
+    sessionsConsent = nil
+  }
+
+  /// The texts of the mode's consent that let the mode run.
+  private static let sessionsConsentVersions: Set<Int> = [sessionsConsentVersion, loopConsentVersion]
+
+  private func storeSessionsConsent(_ version: Int) {
+    preferences.sessionsConsent = version
+    sessionsConsent = version
   }
 
   /// Reading speed from ``speechSpeeds``; any other value — no change.

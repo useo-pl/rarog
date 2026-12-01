@@ -4,7 +4,7 @@
  * and the error text, and the caller goes on as before: the next tick runs, the session ends anyway. The module
  * decides nothing and retries nothing; what the step does on failure stays with the step.
  */
-import { redact } from '../auth/redact.ts';
+import { redact } from '../auth/index.ts';
 
 /** Ceiling of the error text in the line: a message is a diagnosis, not a dump. */
 const ERROR_TEXT_MAX = 300;

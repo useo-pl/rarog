@@ -39,7 +39,7 @@ states what it really protects against, so it gives no false sense of safety.
    keys"); incrementing `RAROG_AUTH_EPOCH` in `env` in `~/.config/rarog/config.json` and restarting works from the
    config file alone, without the admin socket or the network (every key record carries the epoch it was issued
    in). In the plain demo `POST /api/demo/pairing` also revokes every device, but only those of `devices.demo.json`.
-   Mutations (POST, PUT, DELETE) also check `Origin` against `RAROG_ORIGINS`. The key travels only in the
+   Mutations (POST, PUT, PATCH, DELETE) also check `Origin` against `RAROG_ORIGINS`. The key travels only in the
    header, never in a URL.
 4. **Backend.** The TCP bind is hard-coded to 127.0.0.1 (a test rejects 0.0.0.0); the UDP port of the iroh listener
    is layer 1b. `rarog serve` builds the server environment only from names in the registry
@@ -281,8 +281,9 @@ Code: `server/src/iroh/` (listener) and `server/src/auth/` (rules of the iroh so
   locally; the server ends it 10 min before the system's 8 h limit and deletes the `liveActivity` block after `410`,
   and in any case 8 h after the start. Without updates the Live Activity marks its data as stale after 15 minutes.
 - **Voice Live Activity of the native app.** The second Live Activity stands only while a voice conversation or a
-  message-field dictation records, and while a dictation sent from it goes to its session (`docs/companion.md`,
-  "Locked phone"). On a phone it is also the condition of the microphone in the background: a recording the user
+  message-field dictation records, and while a dictation sent from it goes to its session
+  (`docs/voice-agent-sessions.md`, "Locked phone"). On a phone it is also the condition of the microphone in the
+  background: a recording the user
   started with a tap in the app goes on after the app leaves the foreground only while its tile stands; refused
   (Live Activities off, a limit, an error) or removed, the recording ends at the background, or at once when the
   app is already there. A device without tiles (an iPad, the app on a Mac) keeps it until the screen locks, which
@@ -1426,7 +1427,8 @@ short; the full list stands in `docs/companion.md`, "Security":
   1. the two flags on the server;
   2. the mode's own consent in the app, on top of the voice agent's;
   3. the user's confirmation in an utterance that began after the prompt was shown, sent from a response after the one
-     that showed it, by the app's count of the input audio (`docs/companion.md`, "Conversation across sessions"); a
+     that showed it, by the app's count of the input audio (`docs/voice-agent-sessions.md`, "Conversation across
+     sessions"); a
      word that began before the show sends nothing, and speech after the model asked for the send stops it until the
      app's outbox takes the prompt, and so does any sound over the agent's answer after the confirming utterance, also
      one the app takes for noise;
@@ -1470,7 +1472,7 @@ short; the full list stands in `docs/companion.md`, "Security":
 
 The server asks GitHub about the PRs that Claude Code linked to the sessions' conversations, also PRs a session did
 not create (one it only edited, commented on or pushed to): the author, creation time and title of each, the login of
-the `gh` account, and the state (`open`, `draft`, `merged`, `closed`) of the PRs a session shows
+the `gh` account, and the state (`open`, `draft`, `merged`, `closed`) and review of the PRs a session shows
 (`docs/pull-requests.md`, "State on GitHub"). `RAROG_PR_STATUS` is on by default; `0` turns the channel off, and with
 it the session PR lists. It is not a killswitch: the channel approves nothing, sends nothing to a pane and gives a
 device no new power. It is an outbound channel, so this section says where it goes and what it carries.
@@ -1480,11 +1482,14 @@ device no new power. It is an outbound channel, so this section says where it go
   the one `gh` keeps; `GH_TOKEN` and Rarog's secrets do not pass into the process.
 - **What it sends.** Owner, repository name and PR number of each PR a conversation linked (once, until GitHub
   answers its author) and of each PR a session shows (on the rhythm), as GraphQL variables on stdin (never in argv),
-  at most 50 per call. **What it gets:** the state, draft flag, title, author login and creation time of each PR, the
+  at most 50 per call. **What it gets:** the state, draft flag, title, author login, creation time and review
+  decision of each PR, the state, account type and login of the latest review of up to 30 reviewers per PR, the
   login of the `gh` account (`viewer.login`) and the rate limit counters. Author, creation time and title stay in
   process memory until restart; the login stays in memory only, and the server compares it with the authors and
-  never writes it to the log or sends it to the app. The app gets only the shown PRs with their title and state.
-  Nothing else from the answer is kept, and none of it reaches the log.
+  never writes it to the log or sends it to the app. Reviewer logins are only compared with the PR author while the
+  answer is read: nothing of them is kept, logged or sent; what stays is one review word per shown PR. The app gets
+  only the shown PRs with their title, state and review word. Nothing else from the answer is kept, and none
+  of it reaches the log.
 - **When.** Only while at least one app has the SSE stream open, and rarely: one call per 50 PRs; a linked PR once
   for its author (again every 30 min only while no answer had it), then for a shown PR every 5 min when open, draft or
   closed, every 30 min without a state, never again when merged. Failures pause every
@@ -1497,7 +1502,7 @@ device no new power. It is an outbound channel, so this section says where it go
   of stderr. `rarog doctor` runs `gh auth status --active --no-refresh --hostname github.com` through the same
   module: read-only (`--no-refresh` keeps `gh` from refreshing and storing a token), and not in the demo.
 - **The log** gets one line per failure or pause: the kind of failure, the number of PRs and the pause, never
-  a repository name, a URL, an author, a title, the login or anything `gh` printed.
+  a repository name, a URL, an author, a reviewer, a title, the login or anything `gh` printed.
 - **Demo and review mode** never start `gh`: the states, titles, authors and the demo login come from a fixed map
   (`server/test/demo-review-proces.test.ts`).
 
@@ -1531,6 +1536,49 @@ the routes away (503). It is not a killswitch: it approves nothing and sends not
   A restore takes the receipt back only when the removal gave it.
 - **Demo and review mode.** The cards come from the demo sessions in memory, and removals go to `inbox.json` of the
   demo data directory; a demo restart does not bring them back into force.
+
+## Closed threads: artifacts and pull requests of a project on request
+
+`GET /api/sessions/:id/closed-threads` (`docs/coordinator.md`, "Closed threads") lists the closed coordinator threads
+of the session's project with the titles and addresses of the artifacts their conversations published and the pull
+requests they linked.
+
+- **What a device gets.** Any paired device gets, for any session it names, the thread names, how and when each
+  thread closed, and per thread the artifact titles, `claude.ai` addresses, publication times and removal marks, and
+  the pull requests whose author GitHub confirms as the user's `gh` login: URL (owner, repository, number), link
+  time, GitHub title and state. No conversation text, no path, no command, no PR of another author and not the login
+  leaves the server. A device reads the same rows today on the live session card of each thread; the route keeps
+  them after the card is gone.
+- **Reach.** Only a project whose main checkout lies inside the work area (`RAROG_HERDR_ROOTS`) and outside its
+  excluded folders is read; any other answers with no threads. Thread files are read through the work-area disk port
+  with the parser of the summary overlay, which refuses a symbolic link and a worktree path outside the main
+  checkout. A conversation file is read only at the exact store address derived from the thread's worktree and
+  session id. That address is lossy (two project paths can share a store directory name), so a thread file could
+  name the session id of another project's conversation, also one outside the work area; its artifacts count only
+  when the first entry with a `cwd` names the thread's worktree or a directory under it, and otherwise the thread
+  shows no history and neither the artifact lines nor the pull request links are read. Git runs one read-only
+  command (`log -1 --format=%cI`) on the `merged` SHA, through the server's git runner.
+- **GitHub.** The linked PRs of a proven file, or of an archive entry written from one, go to the PR status channel
+  ("PR status: the state of session PRs from GitHub") under the key `closed:<session>`, with the limits of that
+  channel: verified once for their author, and
+  only the user's own PRs refreshed for their state, only while an app is connected. A request adds the links of up
+  to 20 threads; the key leaves the channel 10 min after the last request. `RAROG_PR_STATUS=0` keeps the route off
+  GitHub.
+- **Gates.** The route goes through the same three gates as every route, and the device is checked again after the
+  read, so a device revoked during it gets 401 and no threads.
+- **What lies on disk.** `<dataDir>/closed-threads.json` (`0600` in the `0700` data directory, written atomically)
+  keeps per project (its main checkout path) and closed thread (its conversation id) what the last whole read of its
+  proven conversation file gave: the thread name, how and when it closed, the artifact titles, `claude.ai`
+  addresses, publication times and removal marks, and the linked pull requests (URL, owner and repository, number,
+  link time) with the time of the conversation's first entry. No conversation text, no command, no PR title, no
+  author and not the login are stored; a kept PR is shown only when the PR status channel holds GitHub's answer about
+  its author. An entry is written only from a reading that passed the proof above,
+  and a missing or foreign file never changes one. Entries outlive Claude Code's deletion of the conversation files
+  (`cleanupPeriodDays`), so titles and addresses stay longer than the conversations they came from; at most 200
+  threads per project and 32 MiB. Deleting the file wipes the archive, also while the server runs; threads
+  whose conversation files still exist get their entries back at their project's next read. The results of whole
+  reads, the merge times and the pull request readers stay in memory only.
+- **Demo and review mode.** The demo answers with no threads and reads no disk for it.
 
 ## Tailnet name in the header
 

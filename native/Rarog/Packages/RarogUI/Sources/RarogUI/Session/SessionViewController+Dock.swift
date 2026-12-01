@@ -52,6 +52,7 @@ extension SessionViewController {
   func renderDock() {
     decisionSlot.setPosition(dockModel?.position)
     decisionSlot.hasCard = dockModel.map { CardKeys.focusable($0.row) } ?? false
+    decisionSlot.setRingRadius(dockModel.map { CardFocusRing.radius(for: $0.row) } ?? Radius.focusRing)
     let key = DockRenderKey(model: dockModel, ceiling: dockCeiling)
     guard key != renderedDock else { return }
     renderedDock = key
@@ -159,6 +160,10 @@ struct DockRenderKey: Equatable {
 final class DecisionDockSlot: UIView {
   /// Karta w doku przyjmuje fokus klawiatury (karta z decyzją; zamknięta nie).
   var hasCard = false
+  /// The ring's corner for the card now in the dock (`CardFocusRing.radius(for:)`).
+  func setRingRadius(_ radius: CGFloat) {
+    ring.layer.roundCorners(radius)
+  }
   /// Fokus klawiatury wszedł na dok (`true`) albo z niego zszedł.
   var onFocusChange: ((Bool) -> Void)?
   private let position = UILabel()

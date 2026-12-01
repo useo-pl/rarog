@@ -50,18 +50,20 @@ struct ProjectTreeRowsTests {
     #expect(titles == ["resync", "zapis", "parser dat", "#abcd"])
   }
 
-  @Test("zwinięty projekt: cisza schowana, wartość czytnika „zwinięty, widać N z M”, strzałka mówi skutek")
+  @Test("collapsed project: rows hidden, header carries the aggregate, „zwinięty, widać N z M”, chevron says its effect")
   func collapsedHeader() throws {
     var memory = CollapsedProjects()
     memory.set([willow], collapsed: true)
     let rows = state().projectTreeRows(collapsed: memory, openCwd: nil, jumpCwd: nil)
-    #expect(rows.map(\.id).contains(.session("v-ask")))
-    #expect(!rows.map(\.id).contains(.session("v-done")) && !rows.map(\.id).contains(.session("abcdef12")))
+    #expect(!rows.contains { [.session("v-ask"), .session("v-done"), .session("abcdef12")].contains($0.id) })
     guard case let .header(notes)? = rows.first(where: { $0.id == .project(willow) }) else {
       Issue.record("nagłówek willow")
       return
     }
-    #expect(notes.spokenValue == "zwinięty, widać 1 z 3")
+    #expect(notes.aggregate.groups == [
+      ProjectCardDotCount(group: .waiting, count: 1), ProjectCardDotCount(group: .quiet, count: 2),
+    ])
+    #expect(notes.spokenValue == "zwinięty, widać 0 z 3, 1\u{00A0}czeka, 2\u{00A0}bezczynne", "the groups after the fold")
     #expect(notes.toggleLabel == "Rozwiń projekt willow")
     let open = state().projectTreeRows(
       collapsed: CollapsedProjects(), openCwd: nil, jumpCwd: nil)
@@ -79,7 +81,7 @@ struct ProjectTreeRowsTests {
     let pinned = try #require(rows.header(willow))
     #expect(pinned.pinned)
     #expect(pinned.spokenValue.contains(UICopy.treePinnedValue))
-    #expect(pinned.spokenValue.contains(UICopy.treeCollapsedValue(shown: 1, total: 3)), "still says the collapse")
+    #expect(pinned.spokenValue.contains(UICopy.treeCollapsedValue(shown: 0, total: 3)), "still says the collapse")
     let other = try #require(rows.header("/Users/demo/Projects/rarog"))
     #expect(!other.pinned && !other.spokenValue.contains(UICopy.treePinnedValue))
   }
@@ -148,28 +150,9 @@ struct ProjectTreeRowsTests {
     #expect(search?.session?.freshResult == false)
   }
 
-  /// The note glyph under the pointer stands on the wash plate over the lit header (both on the column): amber and the
-  /// lit grey (text) stay ≥ 3:1 as graphics, and the plate is a visible step on the header's own pointer plate.
-  @Test("note glyph plate: amber and text glyphs ≥ 3:1 on it, the plate differs from the lit header")
-  func notePlateContrast() {
-    func ratio(_ ink: UInt32, _ background: UInt32) -> Double {
-      TranscriptDim.contrast(TranscriptDim.RGB(hex: ink), TranscriptDim.RGB(hex: background))
-    }
-    for dark in [true, false] {
-      func ink(_ pair: PaletteTokens.Pair) -> UInt32 { dark ? pair.dark : pair.light }
-      for ground in [PaletteTokens.background, PaletteTokens.sidebar] {
-        let header = PaletteTokens.over(ink(PaletteTokens.surface2), alpha: HoverTokens.agentRowAlpha, on: ink(ground))
-        let plate = PaletteTokens.over(ink(PaletteTokens.text), alpha: HoverTokens.wash, on: header)
-        #expect(ratio(plate, header) >= 1.08, "dark \(dark): the plate shows on the lit header")
-        #expect(ratio(ink(PaletteTokens.noteInk), plate) >= 3, "dark \(dark): amber glyph")
-        #expect(ratio(ink(PaletteTokens.text), plate) >= 3, "dark \(dark): lit grey glyph")
-      }
-    }
-  }
-
-  /// "(10)" after the name is text: ≥ 4.5:1 on the column, on the sidebar, on the pointer plate, on `surface2` and in
-  /// the filter glass's shadow, and quieter than the name.
-  @Test("agent count bracket: ≥ 4.5:1 on every header background, dimmer than the name; only with agents")
+  /// "10" after the name is text: ≥ 4.5:1 on the column, on the sidebar, on the pointer plate, on `surface2` and in
+  /// the filter glass's shadow, and quieter than the name. Its text without a bracket: `ProjectCardHeaderTests`.
+  @Test("agent count: ≥ 4.5:1 on every header background, dimmer than the name")
   func agentsBadge() {
     func ratio(_ ink: UInt32, _ background: UInt32) -> Double {
       TranscriptDim.contrast(TranscriptDim.RGB(hex: ink), TranscriptDim.RGB(hex: background))
@@ -191,40 +174,29 @@ struct ProjectTreeRowsTests {
     // the ground, so the dark count gains contrast there.
     let shaded = ratio(PaletteTokens.treeHeaderCount.light, 0xE7E7EC)
     #expect(shaded >= 4.5, "light: bracket in the filter glass's shadow \(shaded)")
-    func row(agents: Int) -> ProjectRowModel {
-      ProjectRowModel(
-        cwd: willow, name: "willow", agents: agents, tone: agents > 0 ? .quiet : nil, branch: nil, ahead: nil,
-        behind: nil, path: nil, open: false, jumpTarget: false)
-    }
-    #expect(row(agents: 10).agentsBadge == "(10)")
-    #expect(row(agents: 1).agentsBadge == "(1)")
-    #expect(row(agents: 0).agentsBadge == nil, "no agents, no bracket")
   }
 
-  /// Project header source: no robot, digits or terminal count; the agent count in brackets
-  /// after the name, the Recent Sessions clock and the note button the only controls; the note button lights up both
-  /// with and without a note.
-  @Test("header: no robot, terminal glyph or counters; the note button has a plate under the pointer in both tones")
+  /// Project header source: no robot, digits or terminal count; the agent count after the name, the header circles
+  /// the only controls; the note circle keeps the note's own glyph inks and lights up under the pointer.
+  @Test("header: no robot, terminal glyph or counters; the note is a header circle with the note's own glyph")
   func headerSource() throws {
     let list = try SessionListSourceTests.code("Views/List/ProjectTreeList.swift")
     let code = try SessionListSourceTests.code("Views/List/ProjectTreeHeaderRow.swift")
     for gone in ["robot", "apple.terminal", "TreeHeaderCount", "row.terminals", "StateGlyph", "row.tone"] {
       #expect(!code.contains(gone) && !list.contains(gone), "\(gone)")
     }
-    // The bracket: the model's badge, dimmed, never squeezed out, silent for the screen reader.
+    // The count: the model's badge, dimmed, never squeezed out, silent for the screen reader.
     let label = try #require(code.range(of: "private struct ProjectTreeHeaderLabel").map { String(code[$0.lowerBound...]) })
     #expect(label.contains("if let badge = row.agentsBadge {") && label.contains("PaletteTokens.treeHeaderCount"))
-    #expect(label.contains(".layoutPriority(1)\n            .accessibilityHidden(true)"))
+    let squeezed = label.replacingOccurrences(of: " ", with: "")
+    #expect(squeezed.contains(".layoutPriority(1)\n.accessibilityHidden(true)"))
     #expect(!label.contains("row.agents "), "the view draws the badge only, not its own count")
     let start = try #require(code.range(of: "private struct TreeNoteButton"))
     let rest = code[start.lowerBound...]
     let end = try #require(rest.range(of: "\n}\n"))
     let button = String(rest[..<end.lowerBound])
-    #expect(button.contains("if hovered { TreeNotePlate() }"), "the plate follows the pointer alone")
-    #expect(!button.contains("tone"), "the plate does not depend on the note's tone")
-    #expect(button.contains(".buttonStyle(.borderless)") && button.contains("NoteGlyph(model: model, lit: hovered)"))
-    let plate = try #require(code.range(of: "struct TreeNotePlate").map { String(code[$0.lowerBound...]) })
-    #expect(plate.contains("HoverTokens.wash") && plate.contains("RoundedRectangle.inner"))
+    #expect(button.contains(".buttonStyle(TreeHeaderCircleStyle("), "a header circle like the clock's")
+    #expect(code.contains("NoteGlyph(model: model, lit: hovered)"), "the glyph lights up under the pointer")
   }
 
   /// The Recent Sessions clock stands in the project header, before the note glyph.
@@ -235,16 +207,15 @@ struct ProjectTreeRowsTests {
     let file = try SessionListSourceTests.code("Views/List/TreeRecentButton.swift")
     let start = try #require(file.range(of: "struct TreeRecentButton"))
     let button = String(file[start.lowerBound...])
-    #expect(button.contains("if hovered { TreeNotePlate() }") && button.contains("hovered ? Palette.text : Palette.muted2"))
-    #expect(button.contains(".buttonStyle(.borderless)") && button.contains(".hoverEffectDisabled()"))
+    #expect(button.contains(".buttonStyle(TreeHeaderCircleStyle("))
     #expect(button.contains(".pointerTip(UICopy.recentSessionsTitle)") && button.contains("UICopy.recentSessionsLabel(name)"))
     #expect(button.contains(#".accessibilityIdentifier("tree.recent.\(name)")"#))
     // Stands whenever the presenter is there, independent of notes; the tap opens the header's project.
     #expect(list.contains("presenter.openRecent(cwd: header.row.cwd)"))
-    // Order on the first line: clock placeholder, then the note's.
+    // Order of the circles: clock placeholder, then the note's.
     let label = try #require(code.range(of: "private struct ProjectTreeHeaderLabel").map { String(code[$0.lowerBound...]) })
-    let clock = try #require(label.range(of: "[.recent: $0]"))
-    let note = try #require(label.range(of: "[.note: $0]"))
+    let clock = try #require(label.range(of: "placeholder(.recent)"))
+    let note = try #require(label.range(of: "placeholder(.note)"))
     #expect(clock.lowerBound < note.lowerBound)
     // The session header no longer has the clock.
     let slot = try SessionListSourceTests.code("Views/SessionControl/HeaderSessionSlot.swift")
@@ -265,7 +236,7 @@ struct ProjectTreeRowsTests {
     for glyphs in cases {
       let geometry = TreeHeaderButtonGeometry(glyphWidths: glyphs)
       let label = "glyphs \(glyphs)"
-      #expect(geometry.gap >= SessionListMetrics.treeButtonGap, "\(label)")
+      #expect(geometry.gap >= ProjectCardHeaderMetrics.buttonGap, "\(label)")
       #expect(geometry.glyphTrailing.last == 0, "\(label)")
       #expect(geometry.targets.last?.maxX == SessionListMetrics.treeButtonReach, "\(label)")
       #expect(geometry.width == -(geometry.targets.first?.minX ?? 0), "\(label)")
@@ -284,7 +255,7 @@ struct ProjectTreeRowsTests {
     // A gap above the minimum only where the minimum width needs it: one less point would overlap two targets.
     for glyphs in cases where glyphs.count > 1 {
       let geometry = TreeHeaderButtonGeometry(glyphWidths: glyphs)
-      guard geometry.gap > SessionListMetrics.treeButtonGap + 0.001 else { continue }
+      guard geometry.gap > ProjectCardHeaderMetrics.buttonGap + 0.001 else { continue }
       let tighter = TreeHeaderButtonGeometry(
         glyphWidths: glyphs, minWidth: SessionListMetrics.treeButtonWidth, minGap: geometry.gap - 1)
       #expect(tighter.gap > geometry.gap - 1 + 0.001, "glyphs \(glyphs)")
@@ -360,18 +331,18 @@ struct TreeAnchorSkipTests {
   }
 }
 
-/// Role wierszy drzewa: odcinek prowadnicy i oddech nad nagłówkiem. Funkcja patrzy na
-/// kolejność nagłówków i agentów oraz na linię gałęzi nagłówka, więc wiersze można składać z tych samych wartości.
+/// Row roles on the tree: the row's slice of its project's card and the breath above a header. The function looks at
+/// the order of headers and agents and at a header's branch line, so rows can be built from the same values.
 @MainActor
-@Suite("drzewo projektów: prowadnica i równe odstępy między blokami")
+@Suite("project tree: card slices and equal gaps between cards")
 struct ProjectTreeLayoutTests {
   private typealias Layout = ProjectTreeRowLayout
-  /// Po agencie albo nagłówku z gałęzią: sam oddech.
+  /// After an agent or a header with a branch: the breath alone.
   private let full: CGFloat = 10
-  /// Po nagłówku bez gałęzi: o 6 pt mniej — tyle luzu ma pod nazwą (cel strzałki 44 pt).
-  private let plainGap: CGFloat = 4
+  /// After a header without a branch: 6.5 pt less, the slack it has under its name (the 44 pt chevron target).
+  private let plainGap: CGFloat = 3.5
 
-  /// Wiersze z prawdziwego drzewa: Rarog (gałąź `main`, 1 agent) nad willow (bez gałęzi, 3 agentów).
+  /// Rows from the real tree: Rarog (branch `main`, 1 agent) above willow (no branch, 3 agents).
   private func parts() throws -> (meta: ProjectTreeRow, plain: ProjectTreeRow, agent: ProjectTreeRow) {
     let rows = state().projectTreeRows(
       collapsed: CollapsedProjects(), openCwd: nil, jumpCwd: nil)
@@ -388,13 +359,13 @@ struct ProjectTreeLayoutTests {
     return (.header(meta), .header(plain), agent)
   }
 
-  @Test("stałe: oddech 10 pt po agencie i po nagłówku z gałęzią, 4 po nagłówku bez gałęzi")
+  @Test("constants: a 10 pt breath after an agent and after a header with a branch, 3.5 after one without")
   func constants() {
     #expect(SessionListMetrics.projectGap == full)
     #expect(SessionListMetrics.projectGap - SessionListMetrics.emptyHeaderBottomExtra == plainGap)
   }
 
-  @Test("prawdziwe drzewo: projekt z 1 agentem nad projektem z 3 — kreska od strzałki do ostatniego agenta")
+  @Test("real tree: a project with 1 agent above a project with 3, each one card from its header to its last row")
   func realTree() {
     let rows = state().projectTreeRows(
       collapsed: CollapsedProjects(), openCwd: nil, jumpCwd: nil)
@@ -403,16 +374,16 @@ struct ProjectTreeLayoutTests {
       .project(willow), .session("v-ask"), .session("v-done"), .session("abcdef12"),
     ])
     #expect(Layout.layout(rows) == [
-      Layout(guide: .start),
-      Layout(guide: .end),
-      Layout(guide: .start, gapAbove: full),
-      Layout(guide: .middle),
-      Layout(guide: .middle),
-      Layout(guide: .end),
+      Layout(card: .top),
+      Layout(card: .bottom),
+      Layout(card: .top, gapAbove: full),
+      Layout(card: .middle),
+      Layout(card: .middle),
+      Layout(card: .bottom),
     ])
   }
 
-  /// "for the active project (the one whose agent I'm in) make the line on the left brighter".
+  /// "for the active project (the one whose agent I'm in)": its card is the active one.
   @Test("active project: its header and agents are marked, the other project not; no project on screen — none")
   func activeProject() {
     let rows = state().projectTreeRows(
@@ -423,80 +394,95 @@ struct ProjectTreeLayoutTests {
     #expect(Layout.layout(rows).allSatisfy { !$0.active })
   }
 
-  /// „Dla zwiniętych projektów możesz ukrywać tę pionową linię”: zwinięty projekt nie ma kreski w żadnym
-  /// wierszu, także gdy pod nagłówkiem stoi agent, który czeka. Oddech bez zmian.
-  @Test("zwinięty projekt z widocznym agentem: bez kreski w nagłówku i u agenta; rozwinięty obok — z kreską")
+  /// A collapsed project that keeps its selected row on screen is still one card: the header on top, the kept row at
+  /// its bottom.
+  @Test("collapsed project with a kept row: header on top, the row at the card's bottom; breath unchanged")
   func collapsedWithVisibleAgent() {
     var memory = CollapsedProjects()
     memory.set([willow], collapsed: true)
-    let rows = state().projectTreeRows(collapsed: memory, openCwd: nil, jumpCwd: nil)
+    var state = state()
+    state.apply(.list(.selected("v-ask")), now: Sample.now)
+    let rows = state.projectTreeRows(collapsed: memory, openCwd: nil, jumpCwd: nil)
     #expect(rows.map(\.id) == [
       .project("/Users/demo/Projects/rarog"), .session("p1"), .project(willow), .session("v-ask"),
     ])
     #expect(Layout.layout(rows) == [
-      Layout(guide: .start),
-      Layout(guide: .end),
-      Layout(guide: .none, gapAbove: full),
-      Layout(guide: .none),
+      Layout(card: .top),
+      Layout(card: .bottom),
+      Layout(card: .top, gapAbove: full),
+      Layout(card: .bottom),
     ])
   }
 
-  @Test("zwinięty z kilkoma widocznymi agentami: wszystkie wiersze bez kreski, następny projekt z kreską")
+  /// A collapsed card can keep two rows: a selected thread keeps its coordinator above it as context.
+  @Test("collapsed card with two kept rows (coordinator and thread): top, middle, bottom; next card on its own")
   func collapsedWithSeveralAgents() throws {
     let (meta, _, agent) = try parts()
     guard case let .header(open) = meta else { return }
     let closed = ProjectTreeRow.header(ProjectTreeHeaderModel(row: open.row, collapsed: true, shown: 2))
     #expect(Layout.layout([closed, agent, agent, meta, agent]) == [
-      Layout(guide: .none),
-      Layout(guide: .none),
-      Layout(guide: .none),
-      Layout(guide: .start, gapAbove: full),
-      Layout(guide: .end),
+      Layout(card: .top),
+      Layout(card: .middle),
+      Layout(card: .bottom),
+      Layout(card: .top, gapAbove: full),
+      Layout(card: .bottom),
     ])
   }
 
-  @Test("zwinięty → rozwinięty ten sam projekt: kreska wraca, oddech nad nagłówkiem ten sam")
+  @Test("collapsed card without kept rows is a single slice; expanded again it is a top with rows under it")
   func collapseThenExpand() {
     var memory = CollapsedProjects()
     memory.set([willow], collapsed: true)
+    let state = state()
     let collapsed = Layout.layout(
-      state().projectTreeRows(collapsed: memory, openCwd: nil, jumpCwd: nil))
+      state.projectTreeRows(collapsed: memory, openCwd: nil, jumpCwd: nil))
     memory.set([willow], collapsed: false)
     let expanded = Layout.layout(
-      state().projectTreeRows(collapsed: memory, openCwd: nil, jumpCwd: nil))
-    #expect(collapsed.map(\.guide) == [.start, .end, .none, .none])
-    #expect(expanded.map(\.guide) == [.start, .end, .start, .middle, .middle, .end])
+      state.projectTreeRows(collapsed: memory, openCwd: nil, jumpCwd: nil))
+    #expect(collapsed.map(\.card) == [.top, .bottom, .single])
+    #expect(expanded.map(\.card) == [.top, .bottom, .top, .middle, .middle, .bottom])
     #expect(collapsed[2].gapAbove == expanded[2].gapAbove)
   }
 
-  @Test("nagłówki bez agentów: bez kreski; oddech zależy od wiersza wyżej — dwa nagłówki pod rząd i koniec listy")
+  @Test("headers without agents: single cards; the breath depends on the row above — two headers in a row, list end")
   func headersWithoutAgents() throws {
     let (meta, plain, agent) = try parts()
     #expect(Layout.layout([plain, plain, agent]) == [
-      Layout(guide: .none),
-      Layout(guide: .start, gapAbove: plainGap),
-      Layout(guide: .end),
+      Layout(card: .single),
+      Layout(card: .top, gapAbove: plainGap),
+      Layout(card: .bottom),
     ])
     #expect(Layout.layout([meta, agent, agent, agent, plain, plain]) == [
-      Layout(guide: .start),
-      Layout(guide: .middle),
-      Layout(guide: .middle),
-      Layout(guide: .end),
-      Layout(guide: .none, gapAbove: full),
-      Layout(guide: .none, gapAbove: plainGap),
+      Layout(card: .top),
+      Layout(card: .middle),
+      Layout(card: .middle),
+      Layout(card: .bottom),
+      Layout(card: .single, gapAbove: full),
+      Layout(card: .single, gapAbove: plainGap),
     ])
     #expect(Layout.layout([meta, meta, plain]) == [
-      Layout(guide: .none),
-      Layout(guide: .none, gapAbove: full),
-      Layout(guide: .none, gapAbove: full),
-    ], "nagłówek z gałęzią bez widocznych agentów (projekt zwinięty) kończy się jak agent")
-    #expect(Layout.layout([plain]) == [Layout(guide: .none)], "jedyny wiersz: bez oddechu nad sobą")
+      Layout(card: .single),
+      Layout(card: .single, gapAbove: full),
+      Layout(card: .single, gapAbove: full),
+    ], "a header with a branch and no rows on screen (collapsed project) ends like an agent")
+    #expect(Layout.layout([plain]) == [Layout(card: .single)], "the only row: no breath above it")
     #expect(Layout.layout([]).isEmpty)
   }
 
-  /// Kotwica przewinięcia trzyma zaznaczony wiersz tylko wtedy, gdy wiersze, które nad nim zostają, nie zmieniają
-  /// wysokości: zwinięcie zamienia agenta nad nagłówkiem na nagłówek z gałęzią, a oddech ma zostać ten sam.
-  @Test("zwinięcie nie zmienia oddechu nagłówków, które zostają (projekty z gałęzią)")
+  /// The filter's sentence belongs to no card, and the card under it starts with its header.
+  @Test("the empty filter's sentence has no card slice and no breath; the card under it starts a card")
+  func emptyFilterHasNoCard() throws {
+    let (meta, _, agent) = try parts()
+    #expect(Layout.layout([.emptyFilter(.needsYou), meta, agent]) == [
+      Layout(card: nil),
+      Layout(card: .top, gapAbove: full),
+      Layout(card: .bottom),
+    ])
+  }
+
+  /// The scroll anchor holds the selected row only while the rows above it keep their height: collapsing turns an
+  /// agent above a header into a header with a branch, and the breath must stay the same.
+  @Test("collapsing does not change the breath of the headers that stay (projects with a branch)")
   func collapseKeepsGaps() throws {
     let (meta, _, agent) = try parts()
     let expanded = Layout.layout([meta, agent, agent, meta, agent, meta])
@@ -505,7 +491,7 @@ struct ProjectTreeLayoutTests {
   }
 }
 
-@Suite("drzewo projektów: tokeny nagłówka na tle kolumny")
+@Suite("project tree: header and row tokens on the project cards")
 struct ProjectTreeTokensTests {
   private typealias RGB = TranscriptDim.RGB
 
@@ -513,44 +499,110 @@ struct ProjectTreeTokensTests {
     TranscriptDim.contrast(RGB(hex: ink), RGB(hex: background))
   }
 
-  /// Tło kolumny, pod wskaźnikiem (połowa zaznaczenia) i pod fokusem albo palcem (`surface2`) — w obu motywach.
-  private func backgrounds(dark: Bool) -> [UInt32] {
-    [false, true].map { hovered in HoverTokens.agentRow(selected: false, hovered: hovered, dark: dark) }
-      + [dark ? PaletteTokens.surface2.dark : PaletteTokens.surface2.light]
+  private struct Grounds {
+    let card: UInt32
+    let hover: UInt32
+    let headerHover: UInt32
+    let plate: UInt32
   }
 
-  @Test("nazwa ≥ 7:1, metadane ≥ 4,5:1, strzałki gita AA, strzałka zwijania ≥ 3:1")
+  /// What a header or a row stands on: the card and the active card over the box (iPad) and over the column (stack),
+  /// with the pointer's plate and the selection's plate on each, in one theme.
+  private func grounds(dark: Bool) -> [Grounds] {
+    func ink(_ pair: PaletteTokens.Pair) -> UInt32 { dark ? pair.dark : pair.light }
+    return [PaletteTokens.box, PaletteTokens.listPhone].flatMap { column in
+      [false, true].map { active in
+        Grounds(
+          card: ink(PaletteTokens.treeCard(active: active, on: column)),
+          hover: ink(PaletteTokens.treeCardHover(active: active, on: column)),
+          headerHover: ink(PaletteTokens.treeCardHeaderHover(active: active, on: column)),
+          plate: ink(PaletteTokens.treeCardPlate(active: active, on: column)))
+      }
+    }
+  }
+
+  @Test("header: name ≥ 7:1, meta ≥ 4.5:1, arrows AA, chevron ≥ 3:1 on the card and its pointer plate; rows AA")
   func contrast() {
     for dark in [true, false] {
       func ink(_ pair: PaletteTokens.Pair) -> UInt32 { dark ? pair.dark : pair.light }
-      for background in backgrounds(dark: dark) {
-        #expect(ratio(ink(PaletteTokens.treeHeaderName), background) >= 7, "dark \(dark): nazwa")
-        #expect(ratio(ink(PaletteTokens.treeHeaderMeta), background) >= 4.5, "dark \(dark): metadane")
-        for arrow in [PaletteTokens.ahead, PaletteTokens.behind] {
-          #expect(ratio(ink(arrow), background) >= 4.5, "dark \(dark): \(arrow)")
+      for ground in grounds(dark: dark) {
+        for background in [ground.card, ground.headerHover] {
+          #expect(ratio(ink(PaletteTokens.treeHeaderName), background) >= 7, "dark \(dark): name")
+          #expect(ratio(ink(PaletteTokens.treeHeaderMeta), background) >= 4.5, "dark \(dark): meta")
+          for arrow in [PaletteTokens.ahead, PaletteTokens.behind] {
+            #expect(ratio(ink(arrow), background) >= 4.5, "dark \(dark): \(arrow)")
+          }
+          #expect(ratio(ink(PaletteTokens.treeChevron), background) >= 3, "dark \(dark): chevron")
         }
-        #expect(ratio(ink(PaletteTokens.treeChevron), background) >= 3, "dark \(dark): strzałka")
+        // A row: its title in `text`, its secondary line in `muted` (not `muted2`), at rest, under the pointer and
+        // selected.
+        for background in [ground.card, ground.hover, ground.plate] {
+          #expect(ratio(ink(PaletteTokens.text), background) >= 7, "dark \(dark): row title")
+          #expect(ratio(ink(PaletteTokens.muted), background) >= 4.5, "dark \(dark): row secondary line")
+        }
       }
     }
   }
 
-  /// Prowadnica jest dekoracją jak `border` (grupę niosą wcięcie i oddech), więc bez progu 3:1 grafiki. Pasmo pilnuje
-  /// obu stron: podbita tnie listę jak kreska tabeli, zgaszona znika na plamie wskaźnika nagłówka, nad którą leży.
-  @Test("prowadnica: na tle kolumny 1,15–1,40:1 w obu motywach, na plamie `surface2` ≥ 1,10:1")
+  /// A row's status dot is a state graphic: every tone keeps 3:1 on the card, under the pointer and on the selection's
+  /// plate, over both columns, active and not. The one named exception is the quiet dot in the dark theme on the two
+  /// plates: it is the quiet row's ink, held to the idle ink's band (above 2.5:1, `PaletteContrastTests`), not to 3:1.
+  @Test("status dots ≥ 3:1 on the card and both plates; exception: the dark quiet dot on the plates stays above 2.5:1")
+  func statusDots() {
+    let tones: [StatusTone] = [.working, .waiting, .failed, .unread, .quiet, .backgroundWait]
+    for dark in [true, false] {
+      func ink(_ pair: PaletteTokens.Pair) -> UInt32 { dark ? pair.dark : pair.light }
+      for (index, ground) in grounds(dark: dark).enumerated() {
+        for tone in tones {
+          let dot = ink(PaletteTokens.tone(tone))
+          let card = ratio(dot, ground.card)
+          #expect(card >= 3, "dark \(dark) ground \(index): \(tone) on the card \(card)")
+          for (name, plate) in [("pointer", ground.hover), ("selection", ground.plate)] {
+            let value = ratio(dot, plate)
+            if dark && tone == .quiet {
+              #expect(value > 2.5, "dark ground \(index): quiet dot on the \(name) plate \(value), idle band")
+            } else {
+              #expect(value >= 3, "dark \(dark) ground \(index): \(tone) on the \(name) plate \(value)")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// The card reads as a card on its column, the pointer's plate never reads as the selection.
+  @Test("card stands off its column; the pointer's plate is lighter than the card and weaker than the selection")
+  func cardAndPlates() {
+    for dark in [true, false] {
+      func ink(_ pair: PaletteTokens.Pair) -> UInt32 { dark ? pair.dark : pair.light }
+      for (column, ground) in zip([PaletteTokens.box, PaletteTokens.box, PaletteTokens.listPhone,
+                                   PaletteTokens.listPhone], grounds(dark: dark)) {
+        #expect(ratio(ground.card, ink(column)) >= 1.05, "dark \(dark): card on \(column)")
+        let hover = ratio(ground.hover, ground.card)
+        let plate = ratio(ground.plate, ground.card)
+        #expect(hover > 1.01, "dark \(dark): pointer plate visible \(hover)")
+        #expect(hover < plate, "dark \(dark): pointer \(hover) weaker than selection \(plate)")
+      }
+    }
+  }
+
+  /// The threads' dotted connectors take the guide's colour: decoration like `border`, so no 3:1 graphic threshold.
+  /// The band guards both sides: brighter it would cut the list like a table rule, dimmer it would vanish.
+  @Test("guide ink: 1.15–1.40:1 on the column in both themes, ≥ 1.10:1 on the `surface2` plate")
   func guideContrast() {
     for dark in [true, false] {
       func ink(_ pair: PaletteTokens.Pair) -> UInt32 { dark ? pair.dark : pair.light }
-      // Lista w stosie stoi na `background`, obok sesji na `sidebar` (iPad).
+      // The stacked list stands on `background`, beside the session on `sidebar` (iPad).
       for ground in [PaletteTokens.background, PaletteTokens.sidebar] {
         let column = ratio(ink(PaletteTokens.treeGuide), ink(ground))
-        #expect(column >= 1.15 && column <= 1.40, "dark \(dark): tło kolumny \(ground) \(column)")
+        #expect(column >= 1.15 && column <= 1.40, "dark \(dark): column \(ground) \(column)")
       }
       let plate = ratio(ink(PaletteTokens.treeGuide), ink(PaletteTokens.surface2))
-      #expect(plate >= 1.10, "dark \(dark): plama \(plate)")
+      #expect(plate >= 1.10, "dark \(dark): plate \(plate)")
     }
   }
 
-  /// The active project's guide stands out from the others and stays decoration.
+  /// The active project's connectors stand out from the others and stay decoration.
   @Test("active guide brighter than the guide, below 3:1")
   func activeGuideContrast() {
     for dark in [true, false] {

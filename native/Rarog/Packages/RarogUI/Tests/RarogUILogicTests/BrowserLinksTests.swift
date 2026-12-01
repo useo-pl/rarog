@@ -56,8 +56,8 @@ struct BrowserLinksTests {
   @Test("strażnik źródeł iOS: wiersz artefaktu i renderer markdownu oddają adres przez BrowserLinks")
   func iosSources() throws {
     // Kod bez komentarzy (`SessionListSourceTests.code`): zdanie w komentarzu nie jest wywołaniem.
-    let panel = try SessionListSourceTests.code("Views/Inspector/InspectorPanel.swift")
-    #expect(panel.contains("openURL(BrowserLinks.outside(link))"), "wiersz artefaktu (prawy panel)")
+    let panel = try SessionListSourceTests.code("Views/Inspector/InspectorLinkRows.swift")
+    #expect(panel.contains("openURL(BrowserLinks.outside(link))"), "artifact and PR rows of the right panel")
     #expect(!panel.contains("openURL(link)"), "adres prosto do systemu")
     let renderer = try SessionListSourceTests.code("Markdown/MarkdownRenderer.swift")
     #expect(renderer.contains("attributes[.link] = BrowserLinks.outside(link)"), "transkrypt, tabela, notatka")

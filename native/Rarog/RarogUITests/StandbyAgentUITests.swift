@@ -13,7 +13,8 @@ final class StandbyAgentUITests: XCTestCase {
 
   override func setUp() { continueAfterFailure = false }
 
-  /// Postój: wiersz listy mówi „czeka: subagent · …" i nie udaje pracy, pigułka liczy zadanie, wiersz agenta
+  /// Postój: wiersz listy mówi „czeka: subagent · …" i „pracuje w tle" (czeka na własne komendy), pigułka liczy
+  /// zadanie, wiersz agenta
   /// ma stan „czeka na własne zadanie" z licznikiem od postoju, a pod nim „czeka na:" i komendy → `agent-wake`
   /// (agent rusza sam): wiersz wraca do pracującego, skończona komenda schodzi, druga stoi bez „czeka na".
   @MainActor
@@ -26,10 +27,10 @@ final class StandbyAgentUITests: XCTestCase {
     DemoServer.pair(app)
     XCTAssertTrue(element(app, "session.list").waitForAppearance(timeout: 15))
 
-    // Lista: linia etapu mówi, że subagent czeka; słowo „pracuje w tle" nie pada.
+    // List: the stage line says the subagent waits; it waits on its own commands, so the row works in the background.
     let row = DemoServer.reveal(app, id)
     XCTAssertTrue(wait("label CONTAINS %@", row, arguments: ["czeka: subagent · \(agentName)"]), "linia etapu: \(row.label)")
-    XCTAssertFalse(row.label.contains("pracuje w tle"), "czekający subagent nie robi z sesji pracującej: \(row.label)")
+    XCTAssertTrue(row.label.contains("pracuje w tle"), "a subagent waiting on its own command keeps the row working: \(row.label)")
     XCTAssertFalse(row.label.contains("w tle: "), row.label)
     snapshot(app, "lista")
 

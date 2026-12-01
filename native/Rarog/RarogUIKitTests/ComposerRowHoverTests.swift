@@ -3,97 +3,127 @@ import RarogCore
 import UIKit
 import XCTest
 
-/// Wskaźnik nad rzędem pod polem wiadomości: kółka (spinacz, mikrofon)
-/// reagują jak pigułki — ikona w `text`, kreska `hoverStroke`, ciemniejsza od napisu; „Wyślij” i Stop rozjaśniają
-/// wypełnienie domieszką tekstu. Systemowy efekt wskaźnika jest zdjęty. Symulator nie daje wskaźnika: stan podawany
-/// wprost (`RarogHoverTracker.set`). Właściciel: wysyłka.
+/// The row under the message field: the circles (paperclip, keyboard, voice agent, mic) are filled with the field's
+/// control colour, with no outline; the pointer lights the icon to `text` and keeps the fill, so hover never reads as a
+/// selection. A filled Send is white (`text`) and Stop red; the pointer changes their fill. The system pointer effect is
+/// off. The simulator gives no pointer: the state is set directly (`RarogHoverTracker.set`). Both themes. Owner: send.
 @MainActor
 final class ComposerRowHoverTests: XCTestCase {
-  private let traits = UITraitCollection(userInterfaceStyle: .dark)
+  private static let themes: [UIUserInterfaceStyle] = [.dark, .light]
 
-  private func resolved(_ color: UIColor?) -> UIColor? { color?.resolvedColor(with: traits) }
+  private func resolved(_ color: UIColor?, _ style: UIUserInterfaceStyle) -> UIColor? {
+    color?.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+  }
 
-  func testRingLightsInkAndSoftStrokeUnderPointer() throws {
+  func testRingIsFilledCircleThatLightsInkUnderPointer() throws {
     let composer = ComposerView(frame: CGRect(x: 0, y: 0, width: 390, height: 200))
-    let attach = try XCTUnwrap(Self.views(of: RingButton.self, in: composer).first { $0.accessibilityIdentifier == "composer.attach" })
-    XCTAssertFalse(attach.isPointerInteractionEnabled, "bez systemowego efektu wskaźnika")
+    let attach = try XCTUnwrap(
+      Self.views(of: RingButton.self, in: composer).first { $0.accessibilityIdentifier == "composer.attach" })
+    XCTAssertFalse(attach.isPointerInteractionEnabled, "no system pointer effect")
     let hover = try XCTUnwrap(attach.hover)
-
-    XCTAssertEqual(resolved(attach.configuration?.baseForegroundColor), resolved(Palette.muted), "spoczynek: ikona")
-    XCTAssertEqual(resolved(attach.configuration?.background.strokeColor), resolved(Palette.border), "spoczynek: kreska")
-    // Przezroczyste wprost: tło `nil` bierze kolor odcienia i kółko robi się białe.
-    XCTAssertEqual(attach.configuration?.background.backgroundColor, .clear, "spoczynek: bez wypełnienia")
+    for style in Self.themes {
+      XCTAssertEqual(
+        resolved(attach.configuration?.background.backgroundColor, style), resolved(Palette.ctlField, style),
+        "\(style.rawValue) rest: the field's control fill")
+      XCTAssertEqual(resolved(attach.configuration?.baseForegroundColor, style), resolved(Palette.muted, style), "rest: icon")
+      XCTAssertEqual(attach.configuration?.background.strokeWidth, 0, "rest: no outline")
+    }
     hover.set(true)
-    XCTAssertEqual(resolved(attach.configuration?.baseForegroundColor), resolved(Palette.text), "pod wskaźnikiem: ikona")
-    XCTAssertEqual(resolved(attach.configuration?.background.strokeColor), resolved(Palette.hoverStroke), "kreska przygaszona")
-    XCTAssertNotEqual(resolved(Palette.hoverStroke), resolved(Palette.text), "kreska nie w pełnym tekście")
+    for style in Self.themes {
+      XCTAssertEqual(resolved(attach.configuration?.baseForegroundColor, style), resolved(Palette.text, style), "pointer: icon")
+      XCTAssertEqual(
+        resolved(attach.configuration?.background.backgroundColor, style), resolved(Palette.ctlField, style),
+        "\(style.rawValue) pointer: the fill stays")
+      XCTAssertEqual(attach.configuration?.background.strokeWidth, 0, "pointer: no outline")
+    }
     hover.set(false)
-    XCTAssertEqual(resolved(attach.configuration?.background.strokeColor), resolved(Palette.border), "po zejściu wraca")
+    XCTAssertEqual(resolved(attach.configuration?.baseForegroundColor, .dark), resolved(Palette.muted, .dark), "back at rest")
 
-    // Wygaszone pole: spinacz nie reaguje.
+    // A disabled field: the paperclip keeps its fill with the quietest icon and does not react.
     composer.isEditable = false
     hover.set(true)
-    XCTAssertEqual(resolved(attach.configuration?.background.strokeColor), resolved(Palette.border), "wyłączony bez reakcji")
+    XCTAssertEqual(resolved(attach.configuration?.baseForegroundColor, .dark), resolved(Palette.muted2, .dark), "disabled icon")
+    XCTAssertEqual(
+      resolved(attach.configuration?.background.backgroundColor, .dark), resolved(Palette.ctlField, .dark), "disabled fill")
   }
 
-  /// The mic is a plate: `text` icon on `micPlate`, lightened under the pointer like a filled button. Recording
-  /// lights it in the state color (outline, icon, `micPlateLive`), which the pointer lightens but does not drop.
-  func testMicPlateLightensAndKeepsRecordingColor() throws {
+  /// The mic stands on the same control fill with a brighter icon (`text2`), lit to `text` under the pointer.
+  /// Recording lights it in the state color (outline, icon, `micPlateLive`), which the pointer lightens but does not drop.
+  func testMicStandsOnControlFillAndKeepsRecordingColor() throws {
     let buttons = VoiceButtons()
     let mic = buttons.mic
-    XCTAssertFalse(mic.isPointerInteractionEnabled, "mikrofon bez systemowego efektu")
+    XCTAssertFalse(mic.isPointerInteractionEnabled, "no system pointer effect")
     buttons.render(available: true, recording: false, enabled: true)
-    XCTAssertEqual(resolved(mic.configuration?.baseForegroundColor), resolved(Palette.text), "rest: icon in text")
-    XCTAssertEqual(resolved(mic.configuration?.background.backgroundColor), resolved(Palette.micPlate), "rest: plate")
-    XCTAssertEqual(mic.configuration?.background.strokeWidth, 0, "rest: no outline")
+    for style in Self.themes {
+      XCTAssertEqual(resolved(mic.configuration?.baseForegroundColor, style), resolved(Palette.text2, style), "rest: icon")
+      XCTAssertEqual(
+        resolved(mic.configuration?.background.backgroundColor, style), resolved(Palette.ctlField, style),
+        "\(style.rawValue) rest: control fill")
+      XCTAssertEqual(mic.configuration?.background.strokeWidth, 0, "rest: no outline")
+    }
     let hover = try XCTUnwrap(mic.hover)
     hover.set(true)
+    XCTAssertEqual(resolved(mic.configuration?.baseForegroundColor, .dark), resolved(Palette.text, .dark), "pointer: icon")
     XCTAssertEqual(
-      resolved(mic.configuration?.background.backgroundColor), resolved(Palette.filledHover(PaletteTokens.micPlate)),
-      "pointer: lighter plate")
+      resolved(mic.configuration?.background.backgroundColor, .dark), resolved(Palette.ctlField, .dark), "pointer: fill stays")
 
     buttons.render(available: true, recording: true, enabled: true)
-    XCTAssertEqual(resolved(mic.configuration?.baseForegroundColor), resolved(Palette.err), "nagranie: ikona w kolorze stanu")
-    XCTAssertEqual(resolved(mic.configuration?.background.strokeColor), resolved(Palette.err), "nagranie: kreska w kolorze stanu")
+    XCTAssertEqual(resolved(mic.configuration?.baseForegroundColor, .dark), resolved(Palette.err, .dark), "recording: icon")
+    XCTAssertEqual(resolved(mic.configuration?.background.strokeColor, .dark), resolved(Palette.err, .dark), "recording: line")
     XCTAssertEqual(
-      resolved(mic.configuration?.background.backgroundColor), resolved(Palette.filledHover(PaletteTokens.micPlateLive)),
-      "recording under the pointer: lighter live plate")
+      resolved(mic.configuration?.background.backgroundColor, .dark),
+      resolved(Palette.filledHover(PaletteTokens.micPlateLive), .dark), "recording under the pointer: lighter live plate")
     hover.set(false)
     XCTAssertEqual(
-      resolved(mic.configuration?.background.backgroundColor), resolved(Palette.micPlateLive), "recording: live plate")
+      resolved(mic.configuration?.background.backgroundColor, .dark), resolved(Palette.micPlateLive, .dark),
+      "recording: live plate")
   }
 
-  /// Pusty „Wyślij” (obrys) reaguje jak kółka obok: ikona w `text`, kreska `hoverStroke`.
-  func testEmptySendReactsLikeRing() throws {
+  /// An empty Send (outline) reacts like an outlined control: icon in `text`, line `hoverStroke`.
+  func testEmptySendReactsLikeOutline() throws {
     let send = SendButton(type: .system)
     let hover = try XCTUnwrap(send.hover)
-    XCTAssertFalse(send.filled, "nowy przycisk: nic do wysłania")
-    XCTAssertEqual(resolved(send.configuration?.background.strokeColor), resolved(Palette.border), "spoczynek: kreska")
-    XCTAssertEqual(resolved(send.configuration?.baseForegroundColor), resolved(Palette.muted), "spoczynek: ikona")
+    XCTAssertFalse(send.filled, "a new button: nothing to send")
+    for style in Self.themes {
+      XCTAssertEqual(resolved(send.configuration?.background.strokeColor, style), resolved(Palette.border, style), "rest: line")
+      XCTAssertEqual(resolved(send.configuration?.baseForegroundColor, style), resolved(Palette.muted, style), "rest: icon")
+    }
     hover.set(true)
-    XCTAssertEqual(resolved(send.configuration?.baseForegroundColor), resolved(Palette.text), "pod wskaźnikiem: ikona")
-    XCTAssertEqual(resolved(send.configuration?.background.strokeColor), resolved(Palette.hoverStroke), "kreska")
-    XCTAssertEqual(send.configuration?.background.backgroundColor, .clear, "bez wypełnienia także pod wskaźnikiem")
+    XCTAssertEqual(resolved(send.configuration?.baseForegroundColor, .dark), resolved(Palette.text, .dark), "pointer: icon")
+    XCTAssertEqual(resolved(send.configuration?.background.strokeColor, .dark), resolved(Palette.hoverStroke, .dark), "line")
+    XCTAssertEqual(send.configuration?.background.backgroundColor, .clear, "no fill under the pointer either")
     hover.set(false)
-    XCTAssertEqual(resolved(send.configuration?.background.strokeColor), resolved(Palette.border), "po zejściu wraca")
+    XCTAssertEqual(resolved(send.configuration?.background.strokeColor, .dark), resolved(Palette.border, .dark), "back")
   }
 
-  func testSendAndStopLightenFillUnderPointer() throws {
+  /// A filled Send is white (`text`) with the icon in the background colour; the pointer mixes the background into
+  /// it. Stop stays red and lightens with the text ink.
+  func testWhiteSendAndRedStopChangeFillUnderPointer() throws {
     let send = SendButton(type: .system)
-    XCTAssertFalse(send.isPointerInteractionEnabled, "bez systemowego efektu wskaźnika")
+    XCTAssertFalse(send.isPointerInteractionEnabled, "no system pointer effect")
     let hover = try XCTUnwrap(send.hover)
-    // Wypełnienie ma tylko „Wyślij” z treścią; pusty rysuje obrys (test wyżej).
+    // Only Send with content is filled; an empty one draws the outline (the test above).
     send.filled = true
-    XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor), resolved(Palette.accent))
+    for style in Self.themes {
+      XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor, style), resolved(Palette.text, style), "white Send")
+      XCTAssertEqual(
+        resolved(send.configuration?.baseForegroundColor, style), resolved(Palette.background, style),
+        "icon in the background colour")
+    }
     hover.set(true)
-    XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor), resolved(Palette.filledHover(PaletteTokens.wait)))
+    for style in Self.themes {
+      XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor, style), resolved(SendButton.hoverFill, style))
+      XCTAssertNotEqual(
+        resolved(SendButton.hoverFill, style), resolved(Palette.text, style), "\(style.rawValue): the pointer shows")
+    }
     send.setMode(.stop(enabled: true))
-    XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor), resolved(Palette.filledHover(PaletteTokens.err)))
+    XCTAssertEqual(
+      resolved(send.configuration?.baseBackgroundColor, .dark), resolved(Palette.filledHover(PaletteTokens.err), .dark))
     send.isEnabled = false
-    XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor), resolved(Palette.err), "wyłączony bez reakcji")
+    XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor, .dark), resolved(Palette.err, .dark), "disabled")
     send.isEnabled = true
     hover.set(false)
-    XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor), resolved(Palette.err), "po zejściu wraca")
+    XCTAssertEqual(resolved(send.configuration?.baseBackgroundColor, .dark), resolved(Palette.err, .dark), "back")
   }
 
   private static func views<T: UIView>(of type: T.Type, in root: UIView) -> [T] {

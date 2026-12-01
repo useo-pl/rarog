@@ -22,6 +22,9 @@
   "branch-diff.files.json": {
     "route": "GET /api/sessions/:id/branch-diff/files", "status": 200, "schema": "branchDiffFileList"
   },
+  "closed-threads.json": {
+    "route": "GET /api/sessions/:id/closed-threads", "status": 200, "schema": "closedThreadsResponse"
+  },
   "files.list.json": { "route": "GET /api/sessions/:id/files?dir=", "status": 200, "schema": "fileListing" },
   "files.list.truncated.json": {
     "route": "GET /api/sessions/:id/files?dir=", "status": 200, "schema": "fileListing"
@@ -159,6 +162,7 @@
   },
   "term.list.json": { "route": "GET /api/term", "status": 200, "schema": "termListResponse" },
   "term.open.json": { "route": "POST /api/term", "status": 200, "schema": "termOpenResponse" },
+  "term.rename.json": { "route": "PATCH /api/term/:id", "status": 200, "schema": "termRenameResponse" },
   "usage.cli.json": { "route": "GET /api/usage", "status": 200, "schema": "planUsage" },
   "usage.json": { "route": "GET /api/usage", "status": 200, "schema": "planUsage" },
   "usage.stale.json": { "route": "GET /api/usage", "status": 200, "schema": "planUsage" },
@@ -167,6 +171,7 @@
   "version.json": { "route": "GET /api/version", "status": 200, "schema": "versionResponse" },
   "version.iroh.json": { "route": "GET /api/version", "status": 200, "schema": "versionResponse" },
   "version.companion-sessions.json": { "route": "GET /api/version", "status": 200, "schema": "versionResponse" },
+  "version.companion-loop.json": { "route": "GET /api/version", "status": 200, "schema": "versionResponse" },
   "companion.ask.json": { "route": "POST /api/sessions/:id/companion/ask", "status": 200, "schema": "companionAsk" },
   "companion.ask.prompt.json": {
     "route": "POST /api/sessions/:id/companion/ask", "status": 200, "schema": "companionAsk"

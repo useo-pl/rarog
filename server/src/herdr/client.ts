@@ -23,7 +23,7 @@ import {
   HERDR_PROMPT_WAIT_MS, HERDR_START_REQUEST_TIMEOUT_MS, HERDR_START_WAIT_MS,
   termPaneTokenOf,
 } from '../config.ts';
-import { ENGINE_SESSION_ID_PATTERN } from '../transcript-import.ts';
+import { ENGINE_SESSION_ID_PATTERN } from '../cli-store.ts';
 import { assertAllowedKeys } from './dialogs/send/keys.ts';
 import { RAROG_AGENT_NAME_RE } from './provenance.ts';
 import { engineOfAgent, isStateOnlyEngine, normalizeEngineTitle } from './engines.ts';

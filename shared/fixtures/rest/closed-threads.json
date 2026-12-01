@@ -1,0 +1,39 @@
+{
+  "threads": [
+    {
+      "name": "Atlas mockups",
+      "state": "merged",
+      "closedAt": "2026-11-20T11:00:00.000Z",
+      "history": "full",
+      "artifacts": [
+        {
+          "url": "https://claude.ai/artifact/AtlasDraft02",
+          "title": "First draft",
+          "publishedAt": "2026-11-20T10:03:00.000Z",
+          "gone": true
+        },
+        {
+          "url": "https://claude.ai/artifact/AtlasMockups01",
+          "title": "Atlas mockups",
+          "publishedAt": "2026-11-20T10:02:00.000Z"
+        }
+      ],
+      "pullRequests": []
+    },
+    {
+      "name": "Demo spike",
+      "state": "abandoned",
+      "closedAt": "2026-11-19T16:00:00.000Z",
+      "history": "full",
+      "artifacts": [],
+      "pullRequests": []
+    },
+    {
+      "name": "Old cleanup",
+      "state": "merged",
+      "history": "none",
+      "artifacts": [],
+      "pullRequests": []
+    }
+  ]
+}

@@ -4,7 +4,8 @@ import SwiftUI
 import UIKit
 #endif
 
-/// Skala promieni rogów: jeden promień bloków, jeden dla elementów w środku.
+/// Corner radius scale: the block radius, the inner radius, and closed steps for the box, card, text button, field
+/// and popover.
 /// Użytkownik widział obok siebie 6, 8, 10, 12, 14 i 17 pt jako niespójność („zaokrąglenia rogów zupełnie nie są
 /// takie jak innych elementów w aplikacji”). PWA ma dwa promienie bloków (`--radius` 12 i `--radius-lg` 14),
 /// apka świadomie jeden. Kapsuły (pigułki, przyciski, pasek „Przewiń na dół”) i kropki zostają kapsułami.
@@ -17,10 +18,25 @@ enum Radius {
   static let block: CGFloat = 12
   /// Element wewnątrz bloku albo w ciągłym tekście: blok kodu, pola formularzy (także linku parowania), blok komendy
   /// na karcie, kafel „zawsze” w stopce karty zgody, miniatury i chipy załączników w polu wiadomości, zaznaczenie
-  /// projektu w karcie PROJEKTY, płytka bieżącej zakładki w pasku nagłówka.
+  /// projektu w karcie PROJEKTY.
   static let inner: CGFloat = 8
+  /// The list box and the panel.
+  static let box: CGFloat = 24
+  /// A project card and a group in a window.
+  static let card: CGFloat = 16
+  /// A row's plate inside a project card: 5 pt from the card's edge, so concentric with its corner.
+  static let cardRow: CGFloat = card - 5
+  /// A text button.
+  static let button: CGFloat = 10
+  /// The message field card and the consent card, which stands in the same frame: an exception to the block radius
+  /// for cards floating near the screen's corners.
+  static let field: CGFloat = 26
+  /// The "+2" popover and bubbles.
+  static let popover: CGFloat = 22
   /// Pierścień fokusu karty: stoi 3 pt na zewnątrz jej krawędzi, więc promień o 3 pt większy (współśrodkowy).
   static let focusRing: CGFloat = block + 3
+  /// The focus ring around a card in the message field.s frame (`CardSurface`, corner `field`), concentric with it.
+  static let fieldFocusRing: CGFloat = field + 3
   /// Szkielety ładowania (paski tekstu, etykieta limitu przed liczbą) i kafelek z cyfrą skrótu Cmd na zakładce paska.
   static let ghost: CGFloat = 4
   /// Kwadracik stanu 10 pt na zakładce bez cyfry skrótu (`TabTokens`): ćwierć boku.

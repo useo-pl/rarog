@@ -5,6 +5,12 @@ import Foundation
 // Conversation rules: `RealtimeConversation.swift`. While speech over the answer waits for its verdict, calls wait
 // too (`RealtimeConversation+Noise.swift`).
 //
+// After the results: with `Content.updateBeforeEveryOrder` the host's new content goes right before that
+// `response.create` (`noteBeforeOrder`, also used by the held order and the retry). A response whose every call is a
+// tool with `RealtimeToolSpec.noResponseAfterResult` sends its results and orders nothing (no note either); one such
+// call next to any other tool orders the response as usual, also when the mute dropped that other call
+// (`orderingResponses` remembers the response as the model made it).
+//
 // The prompt pair of the session screen: `showPrompt`, shown or refused (an empty text too), places the show's mark
 // (`RealtimeConversation+InputMark.swift`), and so does the call of a tool with `RealtimeToolSpec.marksShow`.
 // `sendPrompt` goes only while the field holds the prompt of the last show and `RealtimePromptConsent` lets it. Right
@@ -21,6 +27,7 @@ extension RealtimeConversation {
     let tool = content.tools.first { $0.name == name }
     usage.toolCall(tool?.tally)
     if tool?.marksShow == true { markShow() }
+    if tool?.noResponseAfterResult != true { orderingResponses.insert(response) }
     // The host reads the arguments now; the effects wait in the action until the call is performed.
     let action = tool.map { $0.action(arguments) }
     // Speech over the answer may be the user stopping it: the call waits for the verdict, registered with its
@@ -160,9 +167,12 @@ extension RealtimeConversation {
     updatePhase()
   }
 
-  /// Wyniki wszystkich wywołań zamkniętej odpowiedzi, potem jedno `response.create`; `true`, gdy je wysłało.
+  /// The results of every call of a closed response, then one `response.create` unless every call it made wants none;
+  /// `true` when it ordered the response (a held order or a waiting retry goes otherwise).
   @discardableResult
   func flush(_ response: String) -> Bool {
+    // A closed response gets no more calls; with none left (the mute dropped them all) nothing orders after it.
+    if doneResponses.contains(response), callsByResponse[response] == nil { orderingResponses.remove(response) }
     guard doneResponses.contains(response), let calls = callsByResponse[response], !calls.isEmpty,
       calls.allSatisfy({ results[$0] != nil })
     else { return false }
@@ -173,12 +183,22 @@ extension RealtimeConversation {
       return false
     }
     for callId in calls {
-      send(RealtimeClientEvent.functionOutput(callId: callId, output: results[callId] ?? ""))
+      let id = itemIds.output(callId: callId)
+      send(RealtimeClientEvent.functionOutput(callId: callId, id: id, output: results[callId] ?? ""))
       results[callId] = nil
     }
     callsByResponse[response] = nil
+    guard orderingResponses.remove(response) != nil else { return false }
+    noteBeforeOrder()
     orderResponse()
     return true
+  }
+
+  /// The host's new content before an order other than the answer at the turn grace's end (which sends it in any
+  /// case): after tool results, the order held for fixes, the retry of a refused order. Only with
+  /// `Content.updateBeforeEveryOrder`; without it these orders go as before, with no note.
+  func noteBeforeOrder() {
+    if content.updateBeforeEveryOrder { syncContent() }
   }
 
   static func argument(_ arguments: String, _ field: String) -> String? {

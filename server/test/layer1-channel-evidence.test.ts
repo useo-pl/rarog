@@ -430,6 +430,21 @@ describe('dowód z kanału a nowszy status rejestru', () => {
     await h.step({ registry: waiting(clock) });
     expect(card(h, dump.key)).toEqual({ state: 'pending', canAllow: true, unavailable: null });
   });
+
+  it('the newer status without `waiting: permission` is taken before the call yields: the session clock is set and'
+    + ' the card has no consent button before the returned promise settles', async () => {
+    const h = await harness();
+    const dump = writeDump('status-before-await');
+    hookStarts(h, dump);
+    await h.step({ registry: waiting(clock) });
+    expect(card(h, dump.key)).toEqual({ state: 'pending', canAllow: true, unavailable: null });
+    expect(h.cycle.diagnosticSession(SESSION).registryNotWaitingAt).toBe(false);
+    // An observation step already queued for the key reads this clock, so the write must not wait for any `await`.
+    const noted = h.cycle.noteRegistryNotWaiting(SESSION, clock + 300);
+    expect(h.cycle.diagnosticSession(SESSION).registryNotWaitingAt).toBe(true);
+    expect(card(h, dump.key)).toEqual({ state: 'pending', canAllow: false, unavailable: 'no-proof' });
+    await noted;
+  });
 });
 
 describe('flaga `RAROG_CONSENT_PROOF`', () => {

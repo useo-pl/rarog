@@ -9,7 +9,8 @@ import RarogCore
 // widoku i zapis preferencji — `RarogInspector`. Widok: `Views/Inspector/`. Właściciel: panel.
 
 public enum InspectorModel {
-  /// Panel width without a saved preference (pt).
+  /// Panel width without a saved preference (pt). Every width here is the panel's place beside the transcript: the
+  /// box it draws (`boxWidth(of:)`) and the box's screen inset from the window's trailing edge.
   public static let defaultWidth: Double = 320
   /// Range of the width set by dragging the divider (pt).
   public static let minWidth: Double = 280
@@ -32,6 +33,8 @@ public enum InspectorModel {
   public static let scheduledAnchor = "inspector.section.scheduled"
   public static let artifactsAnchor = "inspector.section.artifacts"
   public static let pullRequestsAnchor = "inspector.section.pullRequests"
+  /// The threads of a coordinator (`InspectorThreadsSection`).
+  public static let threadsAnchor = "inspector.section.threads"
   /// Tap w linię gita przy widocznym panelu stawia kotwicę tutaj.
   public static let changesAnchor = "inspector.section.changes"
 
@@ -55,6 +58,12 @@ public enum InspectorModel {
   public static func handWidth(_ proposed: Double, columnWidth: Double) -> Double {
     let upper = max(minWidth, min(maxWidth, columnWidth - transcriptMinWidth))
     return min(max(proposed, minWidth), upper)
+  }
+
+  /// The box drawn in a panel `width` pt wide: one screen inset (`ControlMetrics.Box.screenInset`) off the window's
+  /// trailing edge and flush with the transcript, so the default 320 pt is a 312 pt box.
+  public static func boxWidth(of width: Double) -> Double {
+    width - Double(ControlMetrics.Box.screenInset)
   }
 
   /// The saved preference: no entry, a non-number or a non-finite number is the default; the rest is clamped to
@@ -182,6 +191,9 @@ public final class RarogInspector {
     InspectorModel.displayedWidth(preferred: dragWidth ?? preferredWidth, columnWidth: columnWidth)
   }
 
+  /// The box the panel draws in its displayed width (pt).
+  public var boxWidth: Double { InspectorModel.boxWidth(of: displayedWidth) }
+
   /// The divider moved by `translation` pt since the gesture began (negative = to the left = wider). The width
   /// follows live; nothing is saved until ``endDrag()``, and the panel stays open and standing.
   public func drag(translation: Double) {
@@ -214,7 +226,8 @@ public final class RarogInspector {
     InspectorModel.fits(columnWidth: columnWidth, eligible: eligible, standing: false)
   }
 
-  /// Pomiar kolumny szczegółu (`DetailView`): szerokość i to, czy panel w ogóle wchodzi w grę.
+  /// Pomiar kolumny szczegółu (`MainSplitView`: the split view's width less the list beside it, so the value does
+  /// not change when the panel stands): szerokość i to, czy panel w ogóle wchodzi w grę.
   public func noteLayout(columnWidth: Double, eligible: Bool) {
     if self.eligible != eligible { self.eligible = eligible }
     if self.columnWidth != columnWidth { self.columnWidth = columnWidth }

@@ -25,11 +25,13 @@ struct HeaderTabsSlot: ViewModifier {
   @Environment(RarogNavigation.self) private var navigation
   /// Notatki projektów; bez rejestru (testy widoków) pasek stoi bez notatki.
   @Environment(ProjectNotes.self) private var notes: ProjectNotes?
-  /// The session search: a tap on the current tab opens its window with the project's tabs.
+  /// The session search: a tap on the siblings chip or on the current tab opens its window with the project's tabs.
   @Environment(SessionSearch.self) private var search: SessionSearch?
   @Environment(\.scenePhase) private var scenePhase
-  /// Klawiatura sprzętowa: tylko z nią zakładki pokazują klawisze z cyfrą skrótu Cmd (`ShortcutMenu.tabDigits`).
+  /// Klawiatura sprzętowa: dymek notatki pokazuje przy niej „⌘J”.
   @State private var hardwareKeyboard = TerminalKeyboard.isConnected()
+  /// The tab bar's frame in window coordinates, the anchor of the project's window.
+  @State private var barFrame: CGRect?
 
   func body(content: Content) -> some View {
     let state = store.state
@@ -60,7 +62,6 @@ struct HeaderTabsSlot: ViewModifier {
           let tabs = state.projectTabModels(cwd: cwd, current: navigation.currentTab(state), opening: opening)
           ProjectTabBar(
             tabs: tabs,
-            digits: ShortcutMenu.tabDigits(tabs.compactMap(\.target), hardwareKeyboard: hardwareKeyboard),
             addBlocked: state.launchBlocked ? UICopy.launchBlocked(state.launchBlockedDetail) : nil,
             addBusy: navigation.creating,
             terminalAvailable: state.terminalFeature == .on,
@@ -72,10 +73,18 @@ struct HeaderTabsSlot: ViewModifier {
             close: navigation.tabClose(state, terminal: terminalClose),
             closePress: { pressClose($0) },
             closeBlur: { navigation.disarmClose() },
+            windowOpen: windowOpen(cwd),
             select: { select($0, cwd: cwd) },
+            openWindow: { openProjectWindow(cwd) },
             addSession: { Task { await navigation.createSession(in: cwd, store: store) } },
             addTerminal: { navigation.openTerminal(.next, in: cwd, state: store.state) }
           )
+          // The bar's place in the window: the project's window stands under it, and follows it when the bar moves
+          // while the window stands (the iPad window narrows and the list column hides).
+          .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bar in
+            barFrame = bar
+            search?.anchorMoved(Self.windowAnchor(bar))
+          }
         }
       }
       // The arming's clock: whichever way armed it (the tab's "×", Cmd+X, the state card), the arming goes after 5 s.
@@ -129,12 +138,36 @@ struct HeaderTabsSlot: ViewModifier {
     }
   }
 
+  /// The window of the project's tabs (the session search scoped to the project), opened by a tap on the siblings
+  /// chip and on the current tab: the one place that opens it from the bar. Scoped to the bar's project `cwd`, also
+  /// with no current tab (a terminal being opened), and standing under the bar: its leading edge on the first tab's
+  /// plate.
+  private func openProjectWindow(_ cwd: String) {
+    if let search {
+      SessionSearchHost.openScoped(
+        search: search, store: store, navigation: navigation, scope: cwd, anchor: barFrame.map(Self.windowAnchor))
+    }
+  }
+
+  /// The rectangle the project's window stands under: the bar `bar` (window coordinates) within its side insets.
+  private static func windowAnchor(_ bar: CGRect) -> CGRect {
+    CGRect(
+      x: bar.minX + HeaderMetrics.tabBarInset, y: bar.minY, width: bar.width - 2 * HeaderMetrics.tabBarInset,
+      height: bar.height)
+  }
+
+  /// The window of the project `cwd` stands: the siblings chip shows it is open.
+  private func windowOpen(_ cwd: String) -> Bool {
+    guard let machine = search?.machine, machine.isOpen, let scope = machine.scope else { return false }
+    return ProjectPath.normalized(scope) == ProjectPath.normalized(cwd)
+  }
+
   /// Tap w zakładkę (`ProjectTabModel.tap`): sesja i terminal nawigują, zaproszenie zakłada slot 1 (wygaszone mówi
   /// dlaczego). A tap on the current tab opens the session search scoped to its project.
   private func select(_ tab: ProjectTabModel, cwd: String) {
     switch tab.tap {
     case .search:
-      if let search { SessionSearchHost.openScoped(search: search, store: store, navigation: navigation) }
+      openProjectWindow(cwd)
     case let .open(target):
       navigation.openTab(target, state: store.state)
     case .invite:

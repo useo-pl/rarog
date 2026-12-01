@@ -117,7 +117,7 @@ struct NoteTabLabel: View {
       // W osi etykiet zakładek, które stoją `tabLabelDrop` niżej środka celu.
       .offset(y: HeaderMetrics.tabLabelDrop)
       .frame(minWidth: 44, minHeight: 44)
-      .background { if hovered { TabPlate(opacity: HoverTokens.agentRowAlpha) } }
+      .background { if hovered { TabHoverPlate() } }
       .contentShape(Rectangle())
       .accessibilityHidden(true)
   }

@@ -127,14 +127,16 @@
         "number": 130,
         "createdAt": "2026-10-03T07:50:00.000Z",
         "title": "Stan PR-ów w inspektorze",
-        "state": "open"
+        "state": "open",
+        "review": "approved"
       },
       {
         "url": "https://github.com/rarog-example/rarog/pull/129",
         "repo": "rarog-example/rarog",
         "number": 129,
         "createdAt": "2026-10-03T07:48:00.000Z",
-        "state": "closed"
+        "state": "closed",
+        "review": "changes-requested"
       },
       {
         "url": "https://github.com/rarog-example/rarog/pull/128",
@@ -142,7 +144,8 @@
         "number": 128,
         "createdAt": "2026-10-03T07:45:00.000Z",
         "title": "Złote ramki z PR-ami sesji",
-        "state": "merged"
+        "state": "merged",
+        "review": "reviewed"
       },
       {
         "url": "https://github.com/rarog-example/rarog/pull/127",
@@ -156,7 +159,8 @@
         "number": 126,
         "createdAt": "2026-10-03T07:20:00.000Z",
         "title": "Szkic opisu stanów PR",
-        "state": "draft"
+        "state": "draft",
+        "review": "required"
       }
     ],
     "scheduledTasks": [

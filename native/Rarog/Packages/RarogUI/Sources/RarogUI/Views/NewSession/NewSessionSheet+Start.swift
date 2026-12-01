@@ -3,64 +3,60 @@ import RarogContract
 import RarogCore
 import SwiftUI
 
-// Start section of the "New Session" sheet: mode switch, model and effort menus, the mode
-// sentence, the ultracode switch and the Coordinator switch (`Model/NewSessionCoordinator`), with the bindings that
-// keep effort in step with the model; folded to the
-// settings summary while the directory browser is open. Owner: session control.
+// Start section of the "New Session" sheet: the mode in capsule segments, the mode sentence, model and effort menus,
+// the ultracode switch and the Coordinator switch (`Model/NewSessionCoordinator`) in one group, with the bindings that
+// keep effort in step with the model; folded to the settings summary while the directory browser is open.
+// Owner: session control.
 
 extension NewSessionSheet {
   // MARK: - Start
 
-  /// Przełącznik i oba menu w jednej linii: szeroki arkusz (iPad) i pismo do xLarge. Wybór jawny, nie
-  /// `ViewThatFits`: przełączanie układu w trakcie audytu dostępności przesuwało wszystko pod nim.
+  /// Footer and conversation rows in one line from this sheet width (iPad); narrower sheets stack them.
   static let oneLineStartWidth: CGFloat = 520
 
-  private var oneLineStart: Bool {
-    sheetSize.width >= Self.oneLineStartWidth && typeSize <= .xLarge
-  }
-
   var startSection: some View {
-    Section {
+    VStack(alignment: .leading, spacing: Self.blockSpacing) {
+      sectionHeader(UICopy.startLabel)
       if browser.browsing {
-        foldedStart
+        ControlGroup { foldedStart }
       } else {
-        // One form row: the controls and the mode sentence with no separator between them.
-        VStack(alignment: .leading, spacing: 10) {
-          if typeSize.isAccessibilitySize {
-            // Segments do not fit at accessibility sizes: the mode is a menu. Short names, because the system menu
-            // cut long ones in the middle ("Auto: bez…omyślnie)", AX5 frame); the mode description stands below.
+        if typeSize.isAccessibilitySize {
+          // Segments do not fit at accessibility sizes: the mode is a menu. Short names, because the system menu
+          // cut long ones in the middle (AX5 frame); the mode description stands below.
+          Menu {
             Picker(UICopy.modeLabel, selection: $settings.mode) {
               ForEach(StartMode.segmentOrder) { mode in Text(UICopy.startModeShort(mode)).tag(mode) }
             }
-            .accessibilityIdentifier("newSession.mode")
-            menus
-          } else if oneLineStart {
-            HStack(spacing: 8) {
-              modePicker.fixedSize()
-              Spacer(minLength: 8)
-              modelMenu
-              effortMenu
-            }
-          } else {
-            modePicker
-            menus
+          } label: {
+            MenuPill(text: "\(UICopy.modeLabel): \(UICopy.startModeShort(settings.mode))")
           }
-          Text(UICopy.startModeHint(settings.mode))
-            .appFont(.footnote)
-            .foregroundStyle(Color(uiColor: settings.mode == .auto ? Palette.wait : Palette.muted))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("newSession.modeHint")
+          .accessibilityLabel("\(UICopy.modeLabel): \(UICopy.startModeShort(settings.mode))")
+          .accessibilityIdentifier("newSession.mode")
+        } else {
+          modePicker
         }
-        if StartModel.ultracodeAvailable(options, model: settings.model) { ultracodeRow }
-        if let cwd = browser.chosen, NewSessionCoordinator.offered(state: store.state, cwd: cwd) { coordinatorRow }
+        Text(UICopy.startModeHint(settings.mode))
+          .appFont(.footnote)
+          .foregroundStyle(Color(uiColor: settings.mode == .auto ? Palette.wait : Palette.muted))
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 6)
+          .accessibilityIdentifier("newSession.modeHint")
+        menus
+        let ultracode = StartModel.ultracodeAvailable(options, model: settings.model)
+        let coordinator = browser.chosen.map { NewSessionCoordinator.offered(state: store.state, cwd: $0) } ?? false
+        if ultracode || coordinator {
+          ControlGroup {
+            if ultracode { ultracodeRow }
+            if coordinator { coordinatorRow }
+          }
+        }
       }
-    } header: {
-      Text(UICopy.startLabel).foregroundStyle(Color(uiColor: Palette.muted))
     }
   }
 
-  /// While the browser is open, Start folds to the summary (mockup A): the directory list stays above the fold, and
-  /// the auto mode word stands in amber as in the footer.
+  /// While the browser is open, Start folds to the summary: the directory list stays above the fold, and the auto mode
+  /// word stands in amber as in the footer.
   private var foldedStart: some View {
     let mode = UICopy.startModeShort(settings.mode)
     let rest = settings.summary.dropFirst(mode.count)
@@ -74,27 +70,33 @@ extension NewSessionSheet {
         .appFont(.footnote)
         .foregroundStyle(Color(uiColor: Palette.muted))
     }
+    .frame(minHeight: ControlMetrics.WindowRow.plain)
+    .padding(.horizontal, Self.rowInset)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("newSession.startFolded")
   }
 
-  /// Ultracode w osobnym wierszu POD trybem, modelem i effortem: układ jednoliniowy rzędu zostaje, a zdanie
-  /// o koszcie stoi przy przełączniku. Wiersza nie ma przy modelu bez tej możliwości (model konta, Haiku, serwer,
-  /// który jej nie ogłasza). Zdanie tylko przy włączonym: trzy linie przy
-  /// wyłączonym spychały na iPadzie „Rozmowy” pod zgięcie arkusza. Bez animacji, jak reszta formularza.
+  /// Ultracode in its own row under mode, model and effort, with the cost sentence beside the switch. No row for a
+  /// model without it (the account model, Haiku, a server that does not announce it). The sentence only while on: three
+  /// lines with the switch off pushed Conversations below the sheet's fold on the iPad. It unfolds with the window's
+  /// fold motion.
   private var ultracodeRow: some View {
     VStack(alignment: .leading, spacing: 6) {
       Toggle(UICopy.ultracodeLabel, isOn: ultracodeBinding)
+        .appFont(.callout)
+        .frame(minHeight: ControlMetrics.WindowRow.plain)
         .accessibilityIdentifier("newSession.ultracode")
       if settings.ultracode {
         Text(UICopy.ultracodeStartNote)
           .appFont(.footnote)
-          .foregroundStyle(Color(uiColor: Palette.muted))
+          .foregroundStyle(Color(uiColor: Palette.muted2))
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.bottom, 10)
           .accessibilityIdentifier("newSession.ultracodeNote")
       }
     }
+    .padding(.horizontal, Self.rowInset)
   }
 
   /// The Coordinator switch under ultracode, for a project without a coordinator on a server that knows them; its
@@ -103,16 +105,20 @@ extension NewSessionSheet {
   private var coordinatorRow: some View {
     VStack(alignment: .leading, spacing: 6) {
       Toggle(UICopy.coordinationNewSessionToggle, isOn: $settings.coordinator)
+        .appFont(.callout)
+        .frame(minHeight: ControlMetrics.WindowRow.plain)
         .accessibilityIdentifier("newSession.coordinator")
       if settings.coordinator {
         Text(UICopy.coordinationNewSessionToggleNote)
           .appFont(.footnote)
-          .foregroundStyle(Color(uiColor: Palette.muted))
+          .foregroundStyle(Color(uiColor: Palette.muted2))
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.bottom, 10)
           .accessibilityIdentifier("newSession.coordinatorNote")
       }
     }
+    .padding(.horizontal, Self.rowInset)
   }
 
   private var menus: some View {
@@ -123,13 +129,11 @@ extension NewSessionSheet {
     }
   }
 
+  /// The mode in capsule segments, in the order of growing freedom; VoiceOver and XCUITest see a segmented control.
   private var modePicker: some View {
-    Picker(UICopy.modeLabel, selection: $settings.mode) {
-      ForEach(StartMode.segmentOrder) { mode in Text(UICopy.startModeShort(mode)).tag(mode) }
-    }
-    .pickerStyle(.segmented)
-    .labelsHidden()
-    .accessibilityLabel(UICopy.modeLabel)
+    CapsuleSegmented(
+      UICopy.modeLabel, selection: $settings.mode, options: StartMode.segmentOrder, ground: .window
+    ) { mode in UICopy.startModeShort(mode) }
     .accessibilityIdentifier("newSession.mode")
   }
 

@@ -6,7 +6,7 @@ import UIKit
 import XCTest
 
 /// The message field card is glass: the activity row is its first line, in a band
-/// open for a turn, the message line (`composer.hint`) its last line, radius 26 pt, sides 10 pt, the transcript runs
+/// open for a turn, the message line (`composer.hint`) its last line, radius 26 pt, sides 8 pt (phone) or 16 pt (iPad), the transcript runs
 /// under it and the foot carries the system soft scroll edge. With the field hidden (decision, state card, grace) an
 /// activity row with content stands alone as a narrow card of the same material; the "1 of N" dock header stands on a
 /// surface too. Real `SessionViewController` in a window; helpers from `DecisionDockTests`. Owner: send.
@@ -57,6 +57,14 @@ final class ComposerCardTests: XCTestCase {
       XCTAssertLessThan(working.minY, idle.minY - 10, "\(size): the card grows upwards by the band")
       XCTAssertGreaterThanOrEqual(row.minY, working.minY - 0.5, "\(size): the line starts inside the card")
       XCTAssertLessThanOrEqual(row.maxY, text.minY + 0.5, "\(size): the line stands above the text")
+      // A rule parts the activity row from the text, inside the band, 16 pt from the card's sides.
+      let rule = Self.frame(controller.composer.activityRule, in: controller)
+      XCTAssertTrue(Self.isOnScreen(controller.composer.activityRule), "\(size): the rule shows with the band")
+      XCTAssertGreaterThanOrEqual(rule.minY, row.maxY - 0.5, "\(size): the rule under the activity row")
+      XCTAssertLessThanOrEqual(rule.maxY, text.minY + 0.5, "\(size): the rule above the text")
+      XCTAssertEqual(rule.minX - working.minX, 16, accuracy: 0.5, "\(size): the rule 16 pt from the left side")
+      XCTAssertEqual(working.maxX - rule.maxX, 16, accuracy: 0.5, "\(size): the rule 16 pt from the right side")
+      XCTAssertGreaterThan(rule.height, 0, "\(size): the rule has a height")
 
       // A streaming answer has its own cursor: the row goes blank, the band stays (no pulse mid-turn).
       try D.frame(fixture.store, #"{"type":"delta","sessionId":"s1","text":"Płynie odpowiedź"}"#, source: .session("s1"))
@@ -103,14 +111,19 @@ final class ComposerCardTests: XCTestCase {
 
   // MARK: - Material and shape
 
-  /// The card is system Liquid Glass with the measured layer, radius 26 pt, 10 pt from the column's edges; the
-  /// transcript shows around it (no opaque backdrop) and the foot carries the soft scroll edge of the list.
+  /// The card is system Liquid Glass with the measured layer, radius 26 pt, 8 pt from the column's edges on the phone
+  /// and 16 pt on the iPad; the transcript shows around it (no opaque backdrop) and the foot carries the soft scroll
+  /// edge of the list.
   func testCardIsGlassWithRadiusSidesAndScrollEdge() throws {
     for size in Self.sizes {
       let fixture = try DecisionInTranscriptTests.make(size: size, messages: 20)
       defer { fixture.window.isHidden = true }
       let controller = fixture.controller
+      let phone = size == D.phone
+      // The UIKit tests run on the iPad simulator: the phone's idiom comes from the trait.
+      fixture.window.traitOverrides.userInterfaceIdiom = phone ? .phone : .pad
       U.layout(fixture)
+      let side: CGFloat = phone ? 8 : 16
       let card = try Self.card(controller)
       let glass = D.views(of: UIVisualEffectView.self, in: card).first { $0.effect is UIGlassEffect }
       XCTAssertNotNil(glass, "\(size): the card has a glass effect view")
@@ -119,8 +132,8 @@ final class ComposerCardTests: XCTestCase {
       XCTAssertEqual(glass?.effectiveRadius(corner: .topLeft) ?? 0, 26, accuracy: 0.01, "\(size): the glass is 26 pt too")
       let frame = Self.frame(card, in: controller)
       let safe = controller.view.safeAreaLayoutGuide.layoutFrame
-      XCTAssertEqual(frame.minX - safe.minX, 10, accuracy: 0.5, "\(size): 10 pt from the left edge")
-      XCTAssertEqual(safe.maxX - frame.maxX, 10, accuracy: 0.5, "\(size): 10 pt from the right edge")
+      XCTAssertEqual(frame.minX - safe.minX, side, accuracy: 0.5, "\(size): \(side) pt from the left edge")
+      XCTAssertEqual(safe.maxX - frame.maxX, side, accuracy: 0.5, "\(size): \(side) pt from the right edge")
       XCTAssertNil(D.find(controller.view, id: "session.footBackdrop"), "\(size): no opaque band under the foot")
       XCTAssertEqual(controller.composer.backgroundColor ?? .clear, .clear, "\(size): the field view is clear")
       let foot = try XCTUnwrap(controller.composer.superview, "foot stack")

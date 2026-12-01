@@ -1,4 +1,5 @@
 @testable import RarogUI
+import SwiftUI
 import UIKit
 import XCTest
 
@@ -87,7 +88,7 @@ final class ComposerLayoutTests: XCTestCase {
     return (composer, window)
   }
 
-  /// Mikrofon w rzędzie kontrolek, 16 pt przed „Wyślij”, a tekst idzie do krawędzi karty. „×” anulowania nie ma.
+  /// Mikrofon w rzędzie kontrolek, 6 pt przed „Wyślij” (jak przyciski po lewej), a tekst idzie do krawędzi karty. „×” anulowania nie ma.
   func testMicStandsInRowBeforeSend() throws {
     let (composer, window) = Self.host(.large)
     defer { window.isHidden = true }
@@ -101,7 +102,7 @@ final class ComposerLayoutTests: XCTestCase {
     let mic = buttons.mic.convert(buttons.mic.bounds, to: card)
     let sendFrame = send.convert(send.bounds, to: card)
     XCTAssertEqual(mic.midY, sendFrame.midY, accuracy: 0.5, "mikrofon w rzędzie „Wyślij”")
-    XCTAssertEqual(sendFrame.minX - mic.maxX, 16, accuracy: 0.5, "mikrofon 16 pt przed „Wyślij” (odstęp rzędu + 10)")
+    XCTAssertEqual(sendFrame.minX - mic.maxX, 6, accuracy: 0.5, "mikrofon 6 pt przed „Wyślij”, jak przyciski po lewej")
     XCTAssertGreaterThan(mic.minY, field.convert(field.bounds, to: card).maxY - 0.5, "mikrofon pod tekstem")
     XCTAssertEqual(card.bounds.maxX - field.convert(field.bounds, to: card).maxX, 10, accuracy: 0.5, "tekst do krawędzi karty")
     XCTAssertTrue(Self.views(of: UIButton.self, in: composer).allSatisfy { $0.accessibilityIdentifier != "composer.mic.cancel" }, "bez „×”")
@@ -142,6 +143,50 @@ final class ComposerLayoutTests: XCTestCase {
     composer.layoutIfNeeded()
     XCTAssertEqual(frame(agent).width, 0, accuracy: 0.5, "hidden, it takes no room")
     XCTAssertEqual(frame(buttons.mic).minX, micAlone.minX, accuracy: 0.5, "the mic stays when the agent button goes")
+  }
+
+  /// The narrowest row: a 393 pt phone at the largest text size with the hide-keyboard button, the voice agent
+  /// button, the mic and Send, and the model pill with a long label shortened for the phone. The pills give way and
+  /// nothing in the row leaves the card.
+  func testCrowdedPhoneRowStaysInsideTheCard() throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+    window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+    window.traitOverrides.userInterfaceIdiom = .phone
+    window.traitOverrides.horizontalSizeClass = .compact
+    let composer = ComposerView(frame: window.bounds)
+    window.addSubview(composer)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let label = ModelPillModel.compact("Opus 5 (1M) · xhigh · ultracode")
+    XCTAssertEqual(label, "Opus · xhigh · ultracode", "the phone's pill drops the version and the window")
+    let pills = UIHostingController(rootView: HStack(spacing: 6) {
+      PillLabel(text: label, variant: .ctl(.field)).dynamicTypeSize(...PillLabel.barCeiling)
+      PillLabel(text: "auto", tone: .wait, variant: .ctl(.field)).dynamicTypeSize(...PillLabel.barCeiling)
+        .layoutPriority(1)
+    })
+    pills.view.backgroundColor = .clear
+    composer.installControls(pills.view)
+    let buttons = VoiceButtons()
+    composer.installVoice(mic: buttons.mic, status: UIView())
+    buttons.render(available: true, recording: false, enabled: true)
+    composer.actionBar.hideKeyboardButton.isHidden = false
+    composer.voiceAgentButton.isHidden = false
+    for _ in 0..<3 {
+      composer.setNeedsLayout()
+      composer.layoutIfNeeded()
+    }
+    let card = try XCTUnwrap(composer.textView.superview, "field card")
+    XCTAssertEqual(card.convert(card.bounds, to: window).minX, 8, accuracy: 0.5, "the phone's card 8 pt from the edge")
+    let shown = composer.actionBar.arrangedSubviews.filter { !$0.isHidden && $0.bounds.width > 0 }
+    XCTAssertGreaterThanOrEqual(shown.count, 6, "paperclip, pills, keyboard, voice agent, mic and Send: \(shown)")
+    for view in shown {
+      let frame = view.convert(view.bounds, to: card)
+      XCTAssertGreaterThanOrEqual(frame.minX, -0.5, "\(view): inside the card on the left")
+      XCTAssertLessThanOrEqual(frame.maxX, card.bounds.maxX + 0.5, "\(view): inside the card on the right")
+      XCTAssertLessThanOrEqual(frame.maxY, card.bounds.maxY + 0.5, "\(view): inside the card at the bottom")
+    }
+    let send = composer.actionBar.sendButton.convert(composer.actionBar.sendButton.bounds, to: card)
+    XCTAssertEqual(send.width, SendButton.side, accuracy: 0.5, "Send keeps its size")
   }
 
   /// Serwer bez dyktowania: schowany mikrofon nie zajmuje miejsca w rzędzie, a po sondzie wraca w pełnym rozmiarze.

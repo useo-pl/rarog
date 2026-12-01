@@ -115,14 +115,31 @@ struct PopoverSurfaceSourceTests {
     #expect(popovers >= 1, "znalezione popovery UIKit: \(popovers)")
   }
 
-  @Test("modyfikator: tło prezentacji to pełne `Palette.surface`, a platforma popovera (strzałka, rogi) — to samo")
+  @Test("modifier: a full `Palette.surface` background, or the glass the content asks for; the platform matches")
   func surfaceModifier() throws {
     let code = try #require(Self.files().first { $0.name == "Views/Presentation/PopoverSurface.swift" }).code
     #expect(code.contains("func popoverSurface()"))
-    #expect(code.contains("presentationBackground(Color(uiColor: Palette.surface))"))
-    // Rogi: samo tło treści zostawia szkło przy strzałce i ciaśniejszym rogu obok niej.
-    #expect(code.contains(".background(PopoverChrome())"), "modyfikator bez mostka do platformy popovera")
-    #expect(code.contains("popover.backgroundColor = Palette.surface"), "mostek bez koloru platformy")
-    #expect(code.contains("UIColorEffect(color: Palette.surface)"), "mostek bez efektu tła (iOS 26.1+)")
+    #expect(code.contains(".presentationBackground {"))
+    #expect(code.contains("Color(uiColor: Palette.surface)"), "the solid background of every popover")
+    #expect(code.contains("PopoverGlassFill()"), "the glass background a popover content asks for")
+    // Corners: the content background alone leaves the system glass at the arrow and the tighter corner next to it.
+    #expect(code.contains(".background(PopoverChrome(glass: glass))"), "modifier without the bridge to the platform")
+    #expect(code.contains("popover.backgroundColor = Palette.surface"), "bridge without the platform color")
+    #expect(code.contains("UIColorEffect(color: Palette.surface)"), "bridge without the background effect (iOS 26.1+)")
+    // Glass: the platform drops the system glass, so only the content's glass shows (one layer, not two).
+    #expect(code.contains("UIColorEffect(color: .clear)"), "glass without clearing the platform's system glass")
+  }
+
+  /// The files whose popover asks for the glass, each with why it floats; every other popover stays solid.
+  static let glass: [String: String] = [
+    "Views/Header/BackgroundTasksPanel.swift": "the background-tasks bubble floats for a moment over the session",
+    "Views/List/ProjectTreeList.swift": "the terminals menu floats under its row like a menu, over the list",
+  ]
+
+  @Test("the background-tasks bubble and the terminals menu ask for the glass; the other popovers stay solid")
+  func backgroundBubbleIsGlass() throws {
+    let files = try Self.files()
+    let users = Set(files.filter { $0.code.contains(".popoverGlass()") }.map(\.name))
+    #expect(users == Set(Self.glass.keys), "glass outside the listed popovers: \(users.sorted())")
   }
 }

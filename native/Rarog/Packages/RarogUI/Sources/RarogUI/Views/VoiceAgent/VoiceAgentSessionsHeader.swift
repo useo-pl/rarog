@@ -83,7 +83,7 @@ struct VoiceAgentSessionsHeaderCircle: View {
   }
 }
 
-/// Five bars from the conversation's levels (`VoiceAgentBars`), the only view that reads them, so the 50 ms updates
+/// Four bars from the conversation's levels (`VoiceAgentBars`), the only view that reads them, so the 50 ms updates
 /// redraw the bars alone, not the header or the list. They stand still for a state without motion and with reduced
 /// motion.
 struct VoiceAgentSessionsCircleBars: View {

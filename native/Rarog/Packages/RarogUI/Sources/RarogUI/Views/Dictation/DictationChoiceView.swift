@@ -8,7 +8,7 @@ import SwiftUI
 /// (`DictationChoiceModel.screen`), więc sonda wersji przy otwartym ekranie zmienia opcję Soniox na żywo.
 /// The Settings page alone ends with the dictation keyboard shortcut section (`DictationPresentation.showsShortcut`).
 /// Soniox unavailable: the neutral state line, then the setup steps and the Soniox console link
-/// (`ServerSetupStepsView`).
+/// (`ServerSetupStepsView`). Each option is a group of the window, its choose row last with a check when chosen.
 struct DictationChoiceView: View {
   let model: DictationChoiceModel
   let presentation: DictationPresentation
@@ -18,48 +18,48 @@ struct DictationChoiceView: View {
 
   var body: some View {
     let screen = model.screen()
-    Form {
+    SettingsPageScroll {
       if presentation.showsLead {
-        Section {
-          Text(screen.lead)
-            .appFont(.callout)
-            .foregroundStyle(Color(uiColor: Palette.muted))
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("dictation.lead")
-        }
+        Text(screen.lead)
+          .appFont(.callout)
+          .foregroundStyle(Color(uiColor: Palette.muted))
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 14)
+          .padding(.top, 6)
+          .accessibilityIdentifier("dictation.lead")
       }
       ForEach(screen.options) { option in
-        optionSection(option)
+        optionGroup(option)
       }
-      Section {
+      ControlGroup {
         Link(destination: screen.privacyURL) {
-          HStack {
-            Text(screen.privacyLabel).foregroundStyle(Color(uiColor: Palette.text))
+          HStack(spacing: 12) {
+            Text(screen.privacyLabel)
+              .appFont(.body)
+              .foregroundStyle(Color(uiColor: Palette.text))
             Spacer(minLength: 8)
             Image(systemName: "arrow.up.right")
-              .appFont(.footnote)
-              .foregroundStyle(Color(uiColor: Palette.muted))
+              .appFont(.footnote.weight(.semibold))
+              .foregroundStyle(Color(uiColor: Palette.muted2))
               .accessibilityHidden(true)
           }
-          .contentShape(Rectangle())
         }
+        .buttonStyle(SettingsRowButtonStyle())
         .accessibilityIdentifier("dictation.privacy")
       }
       if presentation.showsShortcut {
         ShortcutPageSection(shortcut: .dictation)
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(Color(uiColor: Palette.background))
     .accessibilityIdentifier(presentation.identifier)
   }
 
-  private func optionSection(_ option: DictationOptionContent) -> some View {
+  private func optionGroup(_ option: DictationOptionContent) -> some View {
     let id = option.choice.rawValue
-    return Section {
-      VStack(alignment: .leading, spacing: 6) {
+    return ControlGroup {
+      VStack(alignment: .leading, spacing: 4) {
         Text(option.title)
-          .appFont(.headline)
+          .appFont(.body.weight(.semibold))
           .foregroundStyle(Color(uiColor: Palette.text))
           .accessibilityAddTraits(.isHeader)
         Text(option.summary)
@@ -67,34 +67,34 @@ struct DictationChoiceView: View {
           .foregroundStyle(Color(uiColor: Palette.muted))
       }
       .fixedSize(horizontal: false, vertical: true)
-      .padding(.vertical, 4)
+      .settingsRowPadding()
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("dictation.option.\(id)")
       if let state = option.state {
         HStack(spacing: 8) {
           if option.choice == .soniox, model.sonioxOption == .checking { ProgressView() }
-          Text(state).foregroundStyle(Color(uiColor: Palette.wait))
+          Text(state)
+            .appFont(.body)
+            .foregroundStyle(Color(uiColor: Palette.wait))
         }
         .fixedSize(horizontal: false, vertical: true)
+        .settingsRowPadding()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("dictation.\(id).state")
       }
       if let setup = option.setup {
         ServerSetupStepsView(setup: setup, identifier: "dictation.\(id).setup")
+          .settingsRowPadding()
       }
-      Button {
-        if model.choose(option.choice) { onChosen?(option.choice) }
-      } label: {
-        HStack(spacing: 8) {
-          if option.selected {
-            Image(systemName: "checkmark").accessibilityHidden(true)
-          }
-          Text(option.button)
-        }
+      SettingsCheckRow(
+        checked: option.selected, identifier: "dictation.choose.\(id)",
+        action: { if model.choose(option.choice) { onChosen?(option.choice) } }
+      ) {
+        Text(option.button)
+          .appFont(.body.weight(.medium))
+          .foregroundStyle(Color(uiColor: option.enabled ? Palette.text : Palette.muted))
       }
       .disabled(!option.enabled)
-      .accessibilityAddTraits(option.selected ? .isSelected : [])
-      .accessibilityIdentifier("dictation.choose.\(id)")
     }
   }
 }

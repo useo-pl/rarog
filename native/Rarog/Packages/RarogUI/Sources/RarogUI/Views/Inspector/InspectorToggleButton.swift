@@ -3,7 +3,8 @@ import RarogCore
 import SwiftUI
 
 /// Przycisk prawego panelu w grupie ikon nagłówka sesji: ten sam przełącznik co
-/// Cmd+I, cichy glif jak sąsiedzi, a przy otwartym panelu — wypełnienie i stan „zaznaczony" dla czytnika. Na iPadzie
+/// Cmd+I, a filled circle like its neighbours; with the panel open, the selected fill with its rim and the selected
+/// state for VoiceOver. Na iPadzie
 /// stoi tylko tam, gdzie panel się mieści (`inspectorAvailable`), więc tap zawsze przełącza; na telefonie otwiera
 /// i zamyka arkusz panelu (`toggleInspectorSheet`). Właściciel: panel.
 struct InspectorToggleButton: View {
@@ -18,7 +19,7 @@ struct InspectorToggleButton: View {
     } label: {
       Label(UICopy.inspectorButton, systemImage: "sidebar.right")
     }
-    .buttonStyle(HeaderIconButtonStyle(selected: open))
+    .buttonStyle(RoundIconButtonStyle(ground: .column, selected: open))
     .shortcutTip(UICopy.inspectorButton, .toggleInspector)
     .accessibilityLabel(UICopy.inspectorButton)
     .accessibilityAddTraits(open ? .isSelected : [])

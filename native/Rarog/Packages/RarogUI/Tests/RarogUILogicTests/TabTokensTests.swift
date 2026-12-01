@@ -1,43 +1,15 @@
+import CoreGraphics
 import RarogCore
 @testable import RarogUI
 import Testing
 
 // Pasek zakładek (bez drabiny pilności): ton zakładki →
-// wygląd kafelka z cyfrą i kwadracika, co stoi przed etykietą. Kontrast cyfry: `PaletteContrastTests`. Właściciel:
-// projekty i zakładki.
+// wygląd kwadracika, co stoi przed etykietą. Właściciel: projekty i zakładki.
 
-@Suite("pasek zakładek: kafelek i kwadracik w kolorze kropki listy sesji")
+@Suite("pasek zakładek: kwadracik w kolorze kropki listy sesji")
 struct TabTokensTests {
   private static func tab(_ kind: ProjectTabModel.Kind, target: ProjectTabRef? = .session("s1")) -> ProjectTabModel {
     ProjectTabModel(id: "t", kind: kind, target: target, label: "t", tone: .quiet, current: false, spoken: "t")
-  }
-
-  @Test("kafelek w ciszy jak klawisz: tło biel 13 % / czerń 8 % nad tłem paska, cyfra `muted`, medium")
-  func quietKey() {
-    let look = TabTokens.key(.quiet)
-    #expect(look.fill == PaletteTokens.Pair(dark: 0x2A2A2A, light: 0xDFDFE3))
-    #expect(look.ink == PaletteTokens.muted)
-    #expect(!look.semibold)
-  }
-
-  /// Kafelki zakładek mają te same kolory co kropki listy sesji.
-  /// Kropka wiersza listy sesji to `Palette.tone` (`SessionRow`), czyli `PaletteTokens.tone` w pełnym kryciu.
-  @Test("kafelek każdego stanu poza ciszą: kolor kropki z listy sesji, cyfra `onState`, półgruba")
-  func coloredKeys() {
-    for tone in [StatusTone.working, .unread, .waiting, .failed] {
-      let look = TabTokens.key(tone)
-      #expect(look.fill == PaletteTokens.tone(tone), "\(tone): kolor kropki listy")
-      #expect(look.ink == PaletteTokens.onState, "\(tone)")
-      #expect(look.semibold, "\(tone)")
-    }
-  }
-
-  @Test("kafelek czekania na zadanie w tle: przydymiona zieleń, cyfra ciemna w obu motywach, półgruba")
-  func backgroundWaitKey() {
-    let look = TabTokens.key(.backgroundWait)
-    #expect(look.fill == PaletteTokens.runSmoked)
-    #expect(look.ink == PaletteTokens.onRunSmoked && look.ink != PaletteTokens.onState)
-    #expect(look.semibold)
   }
 
   @Test("znak stanu przed etykietą: bieżąca kryjąco, siostra w 70 %, „czeka na zadanie w tle” kryjąco także u siostry")
@@ -58,64 +30,172 @@ struct TabTokensTests {
     }
   }
 
-  @Test("przed etykietą: kafelek przy cyfrze, kwadracik bez niej (także w ciszy), nic przy zaproszeniu terminala")
+  @Test("before the label: a session has the square, a terminal only its glyph, the invitation nothing; no digit")
   func marks() {
-    #expect(Self.tab(.session).mark(digit: 3) == .key(3))
-    #expect(Self.tab(.session).mark(digit: nil) == .square, "bez klawiatury sprzętowej albo dziewiąta i dalsze")
-    #expect(Self.tab(.terminal, target: .terminal("term1")).mark(digit: 2) == .key(2))
-    #expect(Self.tab(.terminal, target: .terminal("term1")).mark(digit: nil) == .square)
-    // Terminal, którego id jeszcze nie znamy (bieżąca zakładka bez celu), też ma kwadracik.
-    #expect(Self.tab(.terminal, target: nil).mark(digit: nil) == .square)
+    #expect(Self.tab(.session).mark == .square)
+    #expect(Self.tab(.terminal, target: .terminal("term1")).mark == .none, "the glyph and the name")
+    // A terminal whose id is not known yet (the current tab without a target) has no square either.
+    #expect(Self.tab(.terminal, target: nil).mark == .none)
     for enabled in [true, false] {
-      #expect(Self.tab(.invite(enabled: enabled), target: nil).mark(digit: nil) == .none, "zaproszenie \(enabled)")
+      #expect(Self.tab(.invite(enabled: enabled), target: nil).mark == .none, "zaproszenie \(enabled)")
     }
   }
 
-  @Test("znak przed etykietą nie zależy od stanu: szerokość zakładki nie skacze przy zmianie tonu")
-  func markIgnoresTone() {
-    for tone in [StatusTone.quiet, .working, .unread, .waiting, .failed, .backgroundWait] {
-      let tab = ProjectTabModel(
-        id: "t", kind: .session, target: .session("s1"), label: "t", tone: tone, current: false, spoken: "t")
-      #expect(tab.mark(digit: nil) == .square, "\(tone)")
-      #expect(tab.mark(digit: 1) == .key(1), "\(tone)")
+  private static func row(_ id: String, _ kind: ProjectTabModel.Kind, current: Bool = false) -> ProjectTabModel {
+    ProjectTabModel(id: id, kind: kind, target: nil, label: id, tone: .quiet, current: current, spoken: id)
+  }
+
+  @Test("only the current session is a tab: its siblings go behind the chip in the bar's order; one session, no chip")
+  func siblingsFold() {
+    let sessions = (1...5).map { Self.row("s\($0)", .session, current: $0 == 3) }
+    let five = TabBarTerminals(sessions, compact: false)
+    #expect(five.tabs.map(\.id) == ["s3"], "the current session alone on the bar")
+    #expect(five.siblings.map(\.id) == ["s1", "s2", "s4", "s5"], "four siblings behind the chip, oldest first")
+    #expect(TabSiblingsChip(five.siblings)?.count == 4, "the chip says +4")
+
+    let one = TabBarTerminals([Self.row("s1", .session, current: true)], compact: false)
+    #expect(one.siblings.isEmpty && TabSiblingsChip(one.siblings) == nil, "one session: no chip")
+    #expect(!one.separator, "no terminals: no separator")
+  }
+
+  @Test("a current terminal: no session tab, every session behind the chip; the terminals keep their tabs on iPad")
+  func terminalCurrent() {
+    let all = [
+      Self.row("s1", .session), Self.row("s2", .session),
+      Self.row("term.a", .terminal, current: true), Self.row("term.b", .terminal),
+    ]
+    let pad = TabBarTerminals(all, compact: false)
+    #expect(pad.tabs.map(\.id) == ["term.a", "term.b"])
+    #expect(pad.siblings.map(\.id) == ["s1", "s2"])
+    #expect(pad.folded.isEmpty && pad.separator, "the separator between the chip and the terminals")
+  }
+
+  @Test("phone: the terminals fold into their chip, the current terminal and the invitation stay tabs; iPad folds none")
+  func phoneFoldsTerminals() {
+    let session = Self.row("s1", .session, current: true)
+    let sibling = Self.row("s2", .session)
+    let first = Self.row("term.a", .terminal)
+    let second = Self.row("term.b", .terminal)
+    let all = [session, sibling, first, second]
+
+    let phone = TabBarTerminals(all, compact: true)
+    #expect(phone.tabs == [session], "the current session keeps the row")
+    #expect(phone.siblings == [sibling])
+    #expect(phone.folded == [first, second], "both terminals behind their chip, in the bar's order")
+    #expect(phone.separator, "the separator before the terminals' chip")
+
+    let pad = TabBarTerminals(all, compact: false)
+    #expect(pad.tabs == [session, first, second] && pad.folded.isEmpty, "no terminal folds on a regular width")
+    #expect(pad.separator)
+
+    // A terminal picked from the chip's menu becomes the current tab: it leaves the chip and stands in the row, where
+    // its "×" stands, while the other terminal stays folded.
+    let picked = [Self.row("s1", .session), sibling, Self.row("term.a", .terminal, current: true), second]
+    let folded = TabBarTerminals(picked, compact: true)
+    #expect(folded.tabs.map(\.id) == ["term.a"])
+    #expect(folded.tabs.allSatisfy(\.current) && folded.folded == [second])
+    #expect(folded.siblings.map(\.id) == ["s1", "s2"] && folded.separator)
+
+    // No terminal yet: the invitation is a tab, no terminals' chip.
+    let invite = TabBarTerminals([session, Self.row("terminal-invite", .invite(enabled: true))], compact: true)
+    #expect(invite.folded.isEmpty && invite.tabs.map(\.id) == ["s1", "terminal-invite"] && invite.separator)
+    // A project without a session (only "+" and the terminals): no separator before the first item.
+    let alone = TabBarTerminals([first, second], compact: true)
+    #expect(alone.tabs.isEmpty && alone.folded == [first, second] && !alone.separator)
+    #expect(!TabBarTerminals([first], compact: false).separator)
+  }
+
+  /// Every item at its 44 pt target: the current tab with its 36 pt "×" room, the note and "+", 8 pt gaps and a 4 pt
+  /// inset on each side.
+  private static let targets = TabBarMinimums(
+    tab: 44, currentTab: 80, siblingsChip: 44, trailing: 88, separator: 1, spacing: 8, insets: 8)
+
+  @Test("a regular width folds the terminals when the bar is narrower than the row's minimums; never the current one")
+  func narrowColumnFoldsTerminals() {
+    let session = Self.row("s1", .session, current: true)
+    let terminals = (1...4).map { Self.row("term.\($0)", .terminal) }
+    let all = [session, Self.row("s2", .session)] + terminals
+    // Inset, current tab, chip, line, four terminals, note and "+", and a gap before each item after the first and
+    // before the spacer.
+    let floor = Self.targets.width(of: TabBarTerminals(all, compact: false))
+    #expect(floor == 461, "the row's minimum: \(floor)")
+
+    let column = TabBarTerminals(all, compact: false, width: 440, minimums: Self.targets)
+    #expect(column.tabs == [session], "a 440 pt column: the session keeps the row")
+    #expect(column.folded == terminals && column.separator, "the four terminals behind their chip, in the bar's order")
+    #expect(TabBarTerminals(all, compact: false, width: 460, minimums: Self.targets).folded == terminals, "1 pt short")
+    let fits = TabBarTerminals(all, compact: false, width: 461, minimums: Self.targets)
+    #expect(fits.folded.isEmpty && fits.tabs == [session] + terminals, "the row fits exactly: nothing folds")
+    let wide = TabBarTerminals(all, compact: false, width: 1000, minimums: Self.targets)
+    #expect(wide.folded.isEmpty && wide.tabs == [session] + terminals, "a wide column folds nothing")
+    #expect(TabBarTerminals(all, compact: false, width: 0, minimums: Self.targets).folded.isEmpty, "not measured yet")
+    let phone = TabBarTerminals(all, compact: true, width: 1000, minimums: Self.targets)
+    #expect(phone.folded == terminals && phone.tabs == [session], "a compact width folds as before, whatever the width")
+
+    // A current terminal keeps its tab with its "×" however narrow the bar; the others fold behind the chip.
+    let onTerminal = [Self.row("s1", .session), Self.row("term.1", .terminal, current: true)] + terminals.dropFirst()
+    let narrow = TabBarTerminals(onTerminal, compact: false, width: 300, minimums: Self.targets)
+    #expect(narrow.tabs.map(\.id) == ["term.1"] && narrow.tabs.allSatisfy(\.current))
+    #expect(narrow.folded.map(\.id) == ["term.2", "term.3", "term.4"])
+    // The invitation is no terminal yet: it never folds.
+    let invite = [session, Self.row("terminal-invite", .invite(enabled: true))]
+    #expect(TabBarTerminals(invite, compact: false, width: 100, minimums: Self.targets).tabs.map(\.id)
+      == ["s1", "terminal-invite"])
+  }
+
+  /// The current tab's label shrinks to the parts that do not shrink: the state square and, under "Differentiate
+  /// Without Color", the state mark, both growing with the text size. Below the 44 pt target they change nothing; past
+  /// it the row's minimum grows by the overshoot, so a column that fitted the row folds the terminals.
+  @Test("the current tab's label floor past its target raises the row's minimum, so a column that fitted now folds")
+  func currentLabelFloorMovesTheFold() {
+    let target = Self.targets.tab
+    let close = Self.targets.currentTab - target
+    let plain = TabBarMinimums.currentTab(label: target - 10, target: target, close: close)
+    let marked = TabBarMinimums.currentTab(label: target + 18, target: target, close: close)
+    #expect(plain == Self.targets.currentTab, "a label under its target: the target and the room of the \"×\"")
+    #expect(marked == Self.targets.currentTab + 18, "a label past its target: the overshoot counts")
+
+    func minimums(currentTab: CGFloat) -> TabBarMinimums {
+      TabBarMinimums(
+        tab: target, currentTab: currentTab, siblingsChip: Self.targets.siblingsChip, trailing: Self.targets.trailing,
+        separator: Self.targets.separator, spacing: Self.targets.spacing, insets: Self.targets.insets)
     }
+    let terminals = (1...4).map { Self.row("term.\($0)", .terminal) }
+    let all = [Self.row("s1", .session, current: true), Self.row("s2", .session)] + terminals
+    let floor = minimums(currentTab: plain).width(of: TabBarTerminals(all, compact: false))
+    #expect(minimums(currentTab: marked).width(of: TabBarTerminals(all, compact: false)) == floor + 18)
+    #expect(TabBarTerminals(all, compact: false, width: floor, minimums: minimums(currentTab: plain)).folded.isEmpty)
+    let folds = TabBarTerminals(all, compact: false, width: floor, minimums: minimums(currentTab: marked))
+    #expect(folds.folded == terminals, "the column that fitted the row without the mark folds with it")
+    let wider = TabBarTerminals(all, compact: false, width: floor + 18, minimums: minimums(currentTab: marked))
+    #expect(wider.folded.isEmpty, "the overshoot wider: nothing folds")
   }
 
-  @Test("wygaszenie krawędzi: 16 pt, narasta liniowo z przewinięciem, odbicie bez wygaszenia")
-  func edgeOpacity() {
-    #expect(TabTokens.edgeOpacity(hidden: 0) == 1)
-    #expect(TabTokens.edgeOpacity(hidden: -5) == 1, "odbicie przy początku listy")
-    #expect(TabTokens.edgeOpacity(hidden: 4) == 0.75)
-    #expect(TabTokens.edgeOpacity(hidden: 8) == 0.5)
-    #expect(TabTokens.edgeOpacity(hidden: 16) == 0)
-    #expect(TabTokens.edgeOpacity(hidden: 300) == 0)
+  @Test("the chip's dots: the siblings' states, most urgent first, at most three; the bar's order breaks a tie")
+  func chipDots() {
+    func session(_ id: String, _ tone: StatusTone) -> ProjectTabModel {
+      ProjectTabModel(id: id, kind: .session, target: .session(id), label: id, tone: tone, current: false, spoken: id)
+    }
+    let chip = TabSiblingsChip([
+      session("a", .quiet), session("b", .working), session("c", .waiting), session("d", .quiet), session("e", .failed),
+    ])
+    #expect(chip?.count == 5)
+    #expect(chip?.dots == [.failed, .waiting, .working], "the three most urgent")
+    #expect(TabSiblingsChip([session("a", .quiet), session("b", .unread)])?.dots == [.unread, .quiet])
+    #expect(TabSiblingsChip([]) == nil)
   }
 
-  @Test("wygaszenie tylko po stronie, za którą chowa się treść; na iPadzie od wcięcia pod listą sesji, nie od ramki")
-  func edgeFadeSides() {
-    let start = TabTokens.edgeFade(offset: 0, contentWidth: 600, containerWidth: 400, leadingInset: 0, trailingInset: 0)
-    #expect(start == TabTokens.EdgeFade(leading: 1, trailing: 0, leadingInset: 0, trailingInset: 0), "początek listy")
-    let end = TabTokens.edgeFade(offset: 200, contentWidth: 600, containerWidth: 400, leadingInset: 0, trailingInset: 0)
-    #expect(end.leading == 0 && end.trailing == 1, "koniec listy")
-    let middle = TabTokens.edgeFade(offset: 100, contentWidth: 600, containerWidth: 400, leadingInset: 0, trailingInset: 0)
-    #expect(middle.leading == 0 && middle.trailing == 0, "środek listy")
-    let fits = TabTokens.edgeFade(offset: 0, contentWidth: 300, containerWidth: 400, leadingInset: 0, trailingInset: 0)
-    #expect(fits == .off, "treść mieści się w widoku")
-    // iPad: the bar's frame from x = 0 is 1000 pt, the content after the list (a 320 pt inset), at rest at offset -320;
-    // `ScrollGeometry` reports the container as the visible part, 680 pt.
-    let rest = TabTokens.edgeFade(offset: -320, contentWidth: 900, containerWidth: 680, leadingInset: 320, trailingInset: 0)
-    #expect(rest.leading == 1 && rest.leadingInset == 320, "iPad w spoczynku: lewa krawędź kolumny bez wygaszenia")
-    let nudged = TabTokens.edgeFade(offset: -316, contentWidth: 900, containerWidth: 680, leadingInset: 320, trailingInset: 0)
-    #expect(nudged.leading == 0.75 && nudged.trailing == 0, "4 pt przewinięcia")
-    // At the end the content's end stands at the visible part's end, at offset 900 - 680 - 320: nothing hidden there.
-    let padEnd = TabTokens.edgeFade(offset: -100, contentWidth: 900, containerWidth: 680, leadingInset: 320, trailingInset: 0)
-    #expect(padEnd.leading == 0 && padEnd.trailing == 1, "the iPad bar's end with the list beside it")
-    let padNearEnd = TabTokens.edgeFade(
-      offset: -104, contentWidth: 900, containerWidth: 680, leadingInset: 320, trailingInset: 0)
-    #expect(padNearEnd.trailing == 0.75, "4 pt before the end")
-    // iPhone in landscape: 62 pt of safe area on both sides of an 874 pt bar, a 750 pt container.
-    let phoneEnd = TabTokens.edgeFade(
-      offset: 1188, contentWidth: 2000, containerWidth: 750, leadingInset: 62, trailingInset: 62)
-    #expect(phoneEnd.trailing == 1 && phoneEnd.trailingInset == 62, "the end of the phone bar in landscape")
+  @Test("the chip: the control fill with `text2` at rest; open, the selected fill with `text` and the lit rim")
+  func chipLook() {
+    let rest = TabTokens.chip(open: false)
+    #expect(rest.fill == PaletteTokens.ctlColumn && rest.ink == PaletteTokens.text2 && !rest.rim)
+    let open = TabTokens.chip(open: true)
+    #expect(open.fill == PaletteTokens.ctlOnColumn && open.ink == PaletteTokens.text && open.rim)
+    // Both themes: the label on the chip keeps its contrast at rest and open.
+    for (look, floor) in [(rest, 4.5), (open, 7.0)] {
+      let rgb = TranscriptDim.RGB.init(hex:)
+      #expect(TranscriptDim.contrast(rgb(look.ink.dark), rgb(look.fill.dark)) >= floor, "dark \(look)")
+      #expect(TranscriptDim.contrast(rgb(look.ink.light), rgb(look.fill.light)) >= floor, "light \(look)")
+    }
   }
 }

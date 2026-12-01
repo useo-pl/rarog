@@ -120,16 +120,30 @@ The modules in `server/src/coordination/` read a coordinated project; none of th
   than the slug, or a worktree other than `<main checkout>/.claude/worktrees/<slug>` or one reached through a symbolic
   link. Unknown keys are skipped. When two files carry the same name or session, neither is a thread. A removed
   worktree keeps its thread, found by its session. A `.rarog` or `threads` that is a symbolic link is not read at all.
+  A thread file removed between the listing and its read is no thread either, nor one whose worktree names a main
+  checkout that is not there. A thread file that cannot be read for a reason that says nothing about the file (no free
+  descriptor, an I/O error, a refused folder) fails the read of the whole project instead, since the file may still
+  be a thread.
   A thread is closed once its file records `merged` (a SHA) or `abandoned` (a UTC timestamp); one predicate,
   `isClosed`, says so for every module.
 - **Git facts** (`thread-git.ts`): the head of `refs/heads/<slug>`, whether the worktree has no uncommitted or
   untracked change, and the commits and files of the branch against the branch of the main checkout (both 0 once the
   branch is on it). A worktree without its own `.git` file, or on another branch, is unknown, never clean. The facts
   are read again on request, so a session event of the thread catches a write that moved neither `HEAD` nor the index.
-- **Watcher** (`watch.ts`): watches `.rarog/` and reports the project once per burst when an entry of `threads/`
-  changes. It watches the main checkout too: when `.rarog` appears, is removed, moved away or swapped for another, the watcher of
-  `.rarog` opens again on what stands there now, because a watcher stays with the directory it opened. A project in
-  a guarded folder of home is watched only while the folder is open.
+- **Watcher** (`watch.ts`): watches `.rarog/` and reports the project once per burst when any entry of `threads/`
+  changes, the writer's temporary files included. It watches the main checkout too: when `.rarog` appears, is removed,
+  moved away or swapped for another, the watcher of `.rarog` opens again on what stands there now, because a watcher
+  stays with the directory it opened. Either watcher that fails reports the project at once and opens again after a
+  delay: 1 s, doubling with each reopen up to 60 s, and 1 s again once a watcher of the project reports an event. One
+  timer per project reopens its failed watchers, and it goes when the project is no longer watched or its folder closes.
+  A project in a guarded folder of home is watched only while the folder is open. Events of a watcher that stays open
+  can still be lost below `fs.watch`, so the overlay does not rely on the watcher alone (fallback reads below). On macOS
+  with Node 26.13.1, measured in two runs with two recursive watchers open in one process: a file written from 50 ms
+  before to 5 ms after the moment a third directory watcher of the same process opens or closes is sometimes not
+  reported (most of the losses within 20 ms before it; at worst 13 of 30 writes at one moment), while none of the same
+  writes is lost without the third watcher, and both watchers report again right after. The server opens and closes such
+  watchers as sessions come and go and start and stop work (`server/src/git-watch.ts`,
+  `server/src/herdr/session-pulse.ts`).
 - **Merge** (`merge-prompt.ts`): a Merge request is the owner's own prompt in the coordinator's transcript that is
   exactly `Merge: <name>` or `Merge: [A] <name>` (white space around it aside) for the name of a thread, typed or
   absorbed into a running turn. A message from another session, a quote inside a longer prompt, a meta or subagent
@@ -173,6 +187,12 @@ The modules in `server/src/coordination/` read a coordinated project; none of th
   - The thread files of every project seen are read once, and again on each watcher event. The watcher runs for a
     project while it has a live coordinator. A project outside the work area (`RAROG_HERDR_ROOTS`), or in an excluded
     folder, is never read nor watched, even with a coordinator.
+  - A watched project is also read without a watcher event (fallback reads): on a `state` event of a session whose
+    project it is, when a session's pane in it runs another conversation, and every 45 s. Fallback reads of one
+    project start at most once per 1.5 s, so a burst of state events gives one read; reads on watcher events are
+    never held back. A read that fails (a refusal, a `threads` that cannot be listed, a thread file that cannot be read
+    for a reason outside the file, item "Thread files" above) keeps the threads read before, so their sessions stay
+    threads and keep their Merge.
   - A session is a thread when its conversation is the `session` of a thread file of any project read, so a thread
     whose worktree is gone stays one.
   - The git facts of a thread are read when it is first seen, when its thread file changes, on each state change and
@@ -193,6 +213,73 @@ The modules in `server/src/coordination/` read a coordinated project; none of th
     merged thread is the exception: its branch has no commits over the main branch, so it is `merged` with 0 commits
     and 0 files even when the branch is deleted.
   - An abandoned thread counts in no coordinator's `threads` and its session has no `merge`.
+
+## Closed threads
+
+A closed thread keeps its file in `.rarog/threads/`, but its card leaves the session list, and with it the artifacts
+and pull requests of its conversation. `GET /api/sessions/:id/closed-threads` gives them back on request
+(`server/src/coordination/closed-threads.ts`, route in `server/src/routes/sessions.ts`); the server announces it with
+the capability `closed-threads`.
+
+- **Which project.** The project of the session: the main checkout of a worktree session, else the session directory
+  itself (where a coordinator works). Any session may ask. A main checkout outside the work area, or excluded from it,
+  answers `threads: []`, and so does the demo, which reads no disk for it. An unknown session is 404
+  `session-not-found`, as on the branch diff routes.
+- **Which threads.** Every thread file that names `merged` or `abandoned`, read by the same parser as the summary
+  overlay; open threads are not listed. A read of the thread files that fails (item "Thread files" in "Server reading
+  of a project") answers `threads: []`. Newest close first, at most 20 (`CLOSED_THREADS_MAX`). The close time
+  (`closedAt`) of an abandoned thread is its `abandoned` timestamp; of a merged one, the committer time of the
+  `merged` commit (`git log -1 --format=%cI <sha>` in the main checkout through the server's git runner), kept in
+  memory for good once read. A failed read leaves `closedAt` out, and such threads sort last, by name. The file time
+  of a thread file is never a close time, because a note rewrites the file after the close.
+- **Artifacts.** The thread's conversation file is read only at
+  `~/.claude/projects/<projectSlug(worktree)>/<session>.jsonl`, never searched for elsewhere in the store, and a
+  store directory name over 200 characters (which Claude Code shortens with a hash) is not read. The store name is
+  lossy (`atlas.public` and `atlas-public` share it), so the file must prove it is the thread's: the first entry with
+  a `cwd`, within the first 8 MiB, names the thread's worktree or a directory under it. No such entry, or another
+  directory, gives `history: 'none'` and no artifacts (or the thread's archive entry, item "Archive"), and the
+  artifact lines are then not read. The whole file goes
+  through the scanner of the session's artifact list (`scanMainFileBefore` with the artifact sink of
+  `herdr/background/artifacts.ts`), so the list has the rules, cap and order of the session's Artifacts section,
+  including `gone` for a page removed on claude.ai. `history` says what the list rests on: `full` (the file read to
+  its end, or the thread's archive entry once the file is gone), `partial` (larger than the scanner's ceiling, or the
+  read failed: empty lists, or the lists of the archive entry) or `none` (neither a file proven to be the thread's
+  nor an archive entry).
+- **Reads.** A whole read is kept per file while its size and modification time stay the same, with the `cwd` it
+  found, so asking again reads nothing and still checks the proof against the asking thread. One read of a file runs
+  at a time: a request that arrives during it waits, then looks at the file again and reads it only if it changed. The
+  device is checked again after the read, so a device revoked meanwhile gets 401 and no threads.
+- **Pull requests.** Read only from a file that passed the proof above and was read whole (`history: 'full'`), by
+  the session PR reader at the same exact address, with the rules of the session's Pull requests section: only PRs
+  whose author GitHub confirms as the user's `gh` login, with their GitHub title and, once known, their state and
+  review (`server/src/coordination/closed-thread-prs.ts`; `pull-requests.md`, "Closed coordinator threads"). The reader
+  goes to the end of the file in portions of 256 MiB, at most four per request; a file left unread past them, or a
+  read that fails, gives `history: 'partial'` and the next request reads on. A file gone between the whole read and
+  the PR read gives `history: 'partial'` too. `pullRequestsPending: true` means a linked PR still waits for
+  GitHub's first answer about its author or state while the PR status can ask (on, `gh` found, no failure pause),
+  so the next request may list more. With `RAROG_PR_STATUS=0` the lists are empty and the field is not sent.
+- **Archive.** Claude Code deletes conversation files after `cleanupPeriodDays` (30 days by default, "Settings" in
+  its documentation), so the server keeps what a whole read gave in `<dataDir>/closed-threads.json`
+  (`server/src/coordination/closed-threads-archive.ts`), per project and conversation: the thread's name, state and
+  close time, its artifacts, and its pull request links with the time of the conversation's first entry, which the
+  owner check needs. Only a `full` reading writes the entry: the file proven and read whole, its links read to the end
+  (or not read at all with `RAROG_PR_STATUS=0`, when the entry keeps the links it has). The next such reading replaces
+  it, so a page removed or a PR linked after the close reaches the entry. A `partial` reading leaves the entry as it
+  is and the thread gets the entry's lists as `partial`; a missing file, or one that now names another worktree,
+  never touches it, and the thread gets the entry's lists as `full`. The entry's links go through the PR status
+  tracker under `closed:<session>` like links read from the file, so the owner check, the state and
+  `pullRequestsPending` work the same.
+- **Feeding the archive.** Every successful read of a project's thread files by the summary overlay (a summary of a
+  session in a project it has not read, a project gaining its coordinator, a watcher event, a gone pane) feeds the
+  archive, with no request from an app. A fallback read (item "Summary overlay") feeds it only when it is the
+  project's first successful read or its threads changed. Once the session manager is ready at start, each project
+  with a stored coordinator and each project the archive holds is read once, so threads closed while the server was
+  down get their entries. The archive reads one project and one
+  file at a time, the newest 200 closes of each project, and reads pull request links without telling the tracker.
+  The file keeps at most 200 threads per project (the oldest close goes first) and 32 MiB (the oldest closes of all
+  projects go first); a broken file reads as empty and the next write replaces it. Deleting the file empties the
+  archive; threads whose conversation files still exist get their entries back at their project's next read. The
+  demo has no archive.
 
 ## Launch and resume
 
@@ -259,7 +346,9 @@ The protocol has room for the coordinator: the fields below are validated by `sh
   `{ role: 'coordinator', threads }` with the number of open threads, or `{ role: 'thread', name, coordinatorId?,
   merge? }`. `name` is the exact name from the thread file; `coordinatorId` is the summary id of the live coordinator,
   no field = no live coordinator. No `coordination` = an ordinary session.
-- **`merge`** (`ThreadMerge`): `state` is `ready` (checks passed on the branch head and the thread waits for input),
+- **`merge`** (`ThreadMerge`): `state` is `ready` (checks passed on the branch head and the thread waits for input
+  with nothing working in the background; a subagent waiting on its own command is such work, `background-tasks.md`,
+  "What counts as work"),
   `merging` (the coordinator works on a Merge) or `merged`; a thread that failed, was closed or whose process is gone
   shows only `merged`; `commits` and `files` count the branch against its base, `since` is when the thread entered
   the state, and `outcome: 'not-merged'` marks `ready` after a Merge that ended without a merge.
@@ -284,13 +373,18 @@ The protocol has room for the coordinator: the fields below are validated by `sh
   worktree of a project inside the work area gets 400 `bad-request` with `rest.branch-diff-no-project`, and a main
   checkout on no branch, or a branch without a common commit, `rest.branch-diff-no-base`. The demo answers with a
   fixed branch diff over its diff files (`demoBranchDiffFiles`).
+- **Closed threads** (`closedThreadsResponseSchema`, `shared/src/rest.ts`; `ClosedThreadsResponse` in the app):
+  `{ threads: [{ name, state: 'merged' | 'abandoned', closedAt?, history: 'full' | 'partial' | 'none', artifacts,
+  pullRequests }], pullRequestsPending?: true }`, the items in the shape of the summary's `SessionArtifact` and
+  `SessionPullRequest`; `pullRequestsPending: false` rejects the answer in the app ("Closed threads" above).
 
 Golden samples. SSE frames in `shared/fixtures/sse/`: `sessions-snapshot.coordination.json` has a coordinator,
 threads in every merge state and an ordinary worktree session; `session-changed.coordinator.json` and
 `session-changed.thread-ready.json` carry one role each; `session-changed.unknown-*.json` drop an unknown role, merge
 state and outcome, and `session-changed.unknown-merge-state-string-files.json` is rejected; `inbox-head.merge.json`
 and `inbox-heads.merge.json` carry the Merge of a card. REST answers in `shared/fixtures/rest/`:
-`inbox.list.merge.json` and `inbox.card.merge.json` carry a Merge, `branch-diff.files.json` is the branch diff. The
+`inbox.list.merge.json` and `inbox.card.merge.json` carry a Merge, `branch-diff.files.json` is the branch diff,
+`closed-threads.json` has a merged thread with a removed artifact, an abandoned one and one without history. The
 request `shared/fixtures/requests/sessions.create.coordinator.json` is the Launch body.
 
 ## In the app
@@ -321,6 +415,10 @@ below live in the app's core; the thread screen calls them.
 - **Capability `coordination`** in `/api/version`: without it the app shows no coordinator switch and no branch
   changes, and asks for no branch diff. With it a thread's branch changes come from `GET …/branch-diff/files` and
   `GET …/branch-diff/file?path=…`, the path encoded like the session diff's.
+- **Capability `closed-threads`:** the coordinator's inspector lists its threads in a THREADS section, the open
+  ones from the list and, with the capability, the closed ones from `GET /api/sessions/:id/closed-threads`, each
+  with its artifacts and pull requests (`ClosedThreadsStore.swift` in the app's core; look and rules:
+  `design.md`, "Session inspector (iPad)"). Without it the section shows the open threads only.
 - **Thread screen:** a `ready` thread with its coordinator on the list shows the ready card over the message field,
   with Show Changes (the branch window: files, commits and the base line) and Merge; `merging` keeps the card without
   Merge and hides the field; a merged thread shows the MERGED card in place of the field. Look and rules:

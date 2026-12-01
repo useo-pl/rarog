@@ -21,6 +21,9 @@ import Foundation
 // - A retry after `conversation_already_has_active_response` that comes due within the grace folds into the owed
 //   answer: one `response.create` at the grace's end. Tool results and their order (`flush`) do not wait for the
 //   grace.
+// - The host's new content goes at the grace's end in any case, also when the order is then held for fixes. Every
+//   other order gets it only with `Content.updateBeforeEveryOrder` (`noteBeforeOrder`): after tool results, also
+//   those released behind noise, the order held for fixes, and the retry.
 // - Within the grace the phase follows the usual rules: with nothing else in flight it is `listening`.
 
 enum RealtimeTurnGrace {

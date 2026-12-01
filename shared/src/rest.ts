@@ -40,6 +40,8 @@ import {
   inboxHeadSchemaOf,
   knownDialogIdSchema,
   refuseReasonSchema,
+  sessionArtifactSchema,
+  sessionPullRequestSchema,
   sessionStateSchema,
   sessionSummarySchema,
   termListResponseSchema,
@@ -56,8 +58,10 @@ export {
   termListResponseSchema,
   termOpenBodySchema,
   termOpenResponseSchema,
+  termRenameBodySchema,
+  termRenameResponseSchema,
 } from './protocol.ts';
-export type { TermHistoryResponse, TermOpenResponse } from './protocol.ts';
+export type { TermHistoryResponse, TermOpenResponse, TermRenameBody, TermRenameResponse } from './protocol.ts';
 export type TermListResponse = z.infer<typeof termListResponseSchema>;
 
 // ---------------------------------------------------------------------------
@@ -296,6 +300,11 @@ export const versionResponseSchema = z.object({
    * `RAROG_COMPANION_SESSIONS=1`. Present only as `true`; a missing field means off.
    */
   companionSessions: z.literal(true).optional(),
+  /**
+   * The build-time switch of the voice agent's loop across sessions is on: `companionSessions` and
+   * `RAROG_COMPANION_LOOP=1`. Present only as `true`; a missing field means off.
+   */
+  companionLoop: z.literal(true).optional(),
   /**
    * Kanał APNs apki natywnej istnieje. `false` = apka nie proponuje włączenia
    * powiadomień i nie pyta o status tokenu.
@@ -987,6 +996,38 @@ export const branchDiffFileListSchema = diffFileListSchema.extend({
   head: z.string().regex(/^[0-9a-f]{40}$/u),
 });
 export type BranchDiffFileList = z.infer<typeof branchDiffFileListSchema>;
+
+/** Closed threads `GET /api/sessions/:id/closed-threads` answers with at most. */
+export const CLOSED_THREADS_MAX = 20;
+
+/**
+ * One closed thread of the project (`docs/coordinator.md`, "Closed threads"): `name` from its thread file, `state`
+ * `merged` or `abandoned`, `closedAt` the moment it closed (the `abandoned` timestamp, or the committer time of the
+ * merged commit; missing = unknown). `history`: `full` when its conversation file was read whole, or the server's
+ * archive entry from such a read stands in for a file that is gone; `partial` when the read was cut short; `none` when
+ * there is neither a conversation file nor an archive entry. `artifacts` and `pullRequests` have the shape and order
+ * of the session summary's lists.
+ */
+export const closedThreadSchema = z.object({
+  name: z.string().min(1),
+  state: z.enum(['merged', 'abandoned']),
+  closedAt: z.string().optional(),
+  history: z.enum(['full', 'partial', 'none']),
+  artifacts: z.array(sessionArtifactSchema),
+  pullRequests: z.array(sessionPullRequestSchema),
+});
+export type ClosedThread = z.infer<typeof closedThreadSchema>;
+
+/**
+ * 200 of `GET /api/sessions/:id/closed-threads`: the closed threads of the session's project, newest close first and
+ * unknown times last, at most {@link CLOSED_THREADS_MAX}. `pullRequestsPending: true` = a pull request may still join
+ * a list once GitHub answers; never `false`.
+ */
+export const closedThreadsResponseSchema = z.object({
+  threads: z.array(closedThreadSchema),
+  pullRequestsPending: z.literal(true).optional(),
+});
+export type ClosedThreadsResponse = z.infer<typeof closedThreadsResponseSchema>;
 
 // ---------------------------------------------------------------------------
 // Inbox: the cards with their text (`docs/implementation-spec.md`, "Inbox")

@@ -5,13 +5,13 @@ import RarogCore
 // Modele prezentacji sekcji PROJEKTY i paska zakładek (także zakładek terminali).
 // Czyste — widoki tylko rysują. Właściciel: projekty i zakładki.
 
-/// Wiersz projektu: nazwa z liczbą agentów w nawiasie (`agentsBadge`), pod spodem gałąź z rozjazdem i — tylko przy
+/// Wiersz projektu: nazwa z liczbą agentów po niej (`agentsBadge`), pod spodem gałąź z rozjazdem i — tylko przy
 /// niejednoznacznej nazwie — ścieżka. No state color and no glyph counters; the screen
 /// reader hears the count and the state in `spoken`.
 public struct ProjectRowModel: Sendable, Equatable, Identifiable {
   public let cwd: String
   public let name: String
-  /// How many agents (sessions) live in the project; zero hides the bracket.
+  /// How many agents (sessions) live in the project; zero hides the count.
   public let agents: Int
   /// Najpilniejszy stan sesji projektu — dziś tylko w zdaniu czytnika; `nil` = projekt bez sesji.
   public let tone: StatusTone?
@@ -31,9 +31,9 @@ public struct ProjectRowModel: Sendable, Equatable, Identifiable {
 
   public var id: String { cwd }
 
-  /// The agent count after the project name, "willow (10)"; `nil` without agents.
+  /// The agent count after the project name, without a bracket: "willow 10"; `nil` without agents.
   /// Decoration for the screen reader: the header's sentence carries the count.
-  public var agentsBadge: String? { agents > 0 ? "(\(agents))" : nil }
+  public var agentsBadge: String? { agents > 0 ? "\(agents)" : nil }
 
   /// Druga linia ma treść (inaczej znika cała, zamiast zabierać wysokość).
   public var hasMeta: Bool { branch != nil || ahead != nil || behind != nil || path != nil }
@@ -114,6 +114,35 @@ public struct ProjectTabModel: Sendable, Equatable, Identifiable {
     if case .invite = kind { return .invite }
     return .none
   }
+}
+
+/// The chip after the current tab with the project's other sessions ("●● +N", `TabBarTerminals.siblings`): their
+/// count, a dot per state, most urgent first (`ProjectGroup.urgency`, a tie keeps the bar's order), at most
+/// `maxDots`. A tap opens the window of the project's tabs, as a tap on the current tab does (`HeaderTabsSlot`).
+public struct TabSiblingsChip: Sendable, Equatable {
+  /// More dots than this would make the chip as wide as a tab; the count says the rest.
+  public static let maxDots = 3
+
+  public let count: Int
+  public let dots: [StatusTone]
+  /// The count and the most urgent state that is not quiet, for the screen reader.
+  public let spoken: String
+
+  /// `nil` without siblings: one session has no chip.
+  public init?(_ siblings: [ProjectTabModel]) {
+    guard !siblings.isEmpty else { return nil }
+    let ranked = siblings.enumerated()
+      .sorted { (ProjectGroup.urgency($0.element.tone), $0.offset) < (ProjectGroup.urgency($1.element.tone), $1.offset) }
+      .map(\.element.tone)
+    count = siblings.count
+    dots = Array(ranked.prefix(Self.maxDots))
+    var parts = [UICopy.siblingsChip(siblings.count)]
+    if let top = ranked.first, top != .quiet { parts.append(UICopy.toneSpoken(top)) }
+    spoken = UICopy.list(parts, .comma)
+  }
+
+  /// The text after the dots.
+  public var label: String { "+\(count)" }
 }
 
 extension AppState {

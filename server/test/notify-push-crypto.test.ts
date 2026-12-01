@@ -436,7 +436,7 @@ describe('strażnik 13g: szpieg loggera od `Notifier.note` do wysyłki', () => {
       const timers: (() => void)[] = [];
       const notifier = new Notifier({
         presence: new Presence({ log }), sink, log, badge: () => 1,
-        look: () => ({ state: 'waiting-question', seen: false, backgroundTasks: 0, waitingOnOwnCommand: false }),
+        look: () => ({ state: 'waiting-question', seen: false, backgroundTasks: 0 }),
         setTimeout: (cb) => { timers.push(cb); return timers.length; },
         clearTimeout: () => {},
       });

@@ -48,19 +48,8 @@ public actor TunnelRuntime {
   /// Termin opróżnienia biletu przed `invalidate()` klienta pętli.
   public static let drainDeadline: Duration = .seconds(2)
 
-  /// Czas runtime: chwila dla maszyny i sen terminów. Testy podają zegar sztuczny.
-  public struct Timing: Sendable {
-    public var now: @Sendable () -> ContinuousClock.Instant
-    public var sleep: @Sendable (Duration) async throws -> Void
-
-    public init(now: @escaping @Sendable () -> ContinuousClock.Instant,
-                sleep: @escaping @Sendable (Duration) async throws -> Void) {
-      self.now = now
-      self.sleep = sleep
-    }
-
-    public static let system = Timing(now: { ContinuousClock.now }, sleep: { try await Task.sleep(for: $0) })
-  }
+  /// Runtime clock under its tunnel name; the type is ``TransportClock``.
+  public typealias Timing = TransportClock
 
   /// Liczniki do kryteriów stanu ustalonego. Endpointy i `bind` liczy dzierżawa (i atrapa transportu).
   public struct Counters: Sendable, Equatable {

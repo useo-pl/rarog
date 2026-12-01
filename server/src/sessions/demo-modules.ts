@@ -42,10 +42,10 @@ export async function loadDemoModules(content: DemoContent): Promise<DemoModules
     demoProjects: () => seeds.demoProjects(content),
     demoResumable: (cwd, now) => seeds.demoResumable(content, cwd, now),
     demoDiff: () => seeds.demoDiff(content),
-    demoDiffFiles: seeds.demoDiffFiles,
+    demoDiffFiles: () => seeds.demoDiffFiles(content),
     demoDiffFile: (path) => seeds.demoDiffFile(content, path),
-    demoBranchDiffFiles: seeds.demoBranchDiffFiles,
-    demoFileEntries: files.demoFileEntries,
-    demoFileBytes: files.demoFileBytes,
+    demoBranchDiffFiles: () => seeds.demoBranchDiffFiles(content),
+    demoFileEntries: (dir) => files.demoFileEntries(dir, content.projectFiles),
+    demoFileBytes: (file) => files.demoFileBytes(file, content.projectFiles),
   };
 }

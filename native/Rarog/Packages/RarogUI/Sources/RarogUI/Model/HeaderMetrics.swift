@@ -7,9 +7,9 @@ import CoreGraphics
 enum HeaderMetrics {
   /// Pierwszy tekst zakładek, pierścień kontekstu i prawa krawędź pigułek.
   static let contentInset: CGFloat = 16
-  /// Treść zakładki (kafelek albo kwadracik, etykieta) od brzegu jej celu dotyku; płytka bieżącej zakładki sięga
+  /// Treść zakładki (kwadracik albo glif, etykieta) od brzegu jej celu dotyku; płytka bieżącej zakładki sięga
   /// brzegu celu, więc wystaje poza treść o tyle z każdej strony.
-  static let tabLabelInset: CGFloat = 8
+  static let tabLabelInset: CGFloat = 12
   /// Pasek zakładek: cel dotyku pierwszej zakładki zaczyna się `tabLabelInset` przed treścią.
   static let tabBarInset: CGFloat = contentInset - tabLabelInset
   /// The smallest tab: its label's target, 44 pt wide and high, also for a one-character label.
@@ -23,18 +23,20 @@ enum HeaderMetrics {
   static let tabLabelDrop: CGFloat = 2
   /// Cel dotyku ikony nagłówka („Terminal w oknie", „×").
   static let iconTarget: CGFloat = 44
-  /// Odstęp między celami ikon w prawym górnym rogu. Trzy osobne elementy paska narzędzi stoją co 12 pt
-  /// (odstęp systemu), środki glifów co 56 pt; jedna grupa z 2 pt daje 46 pt.
-  static let iconSpacing: CGFloat = 2
+  /// The gap between the icons of the top right corner. Each icon is a filled circle as large as its target, so this
+  /// is the visible gap between the circles. One group keeps it; separate toolbar items would stand 12 pt apart
+  /// (the system spacing).
+  static let iconSpacing: CGFloat = 8
   /// Ikony prawego górnego rogu, pod które liczy się sufit tytułu („Terminal w oknie", „⋯" terminala, „×"),
   /// i najwięcej ikon na telefonie (``HeaderTrailingIcons``).
   static let trailingIconsMax = 3
 
   // MARK: - Lewy górny róg
 
-  /// Przycisk zwijania listy stoi w lewym górnym rogu nagłówka sesji, a nazwa projektu i ścieżka tuż za nim, wyrównane
-  /// do lewej. Między celem przycisku a tytułem ten sam odstęp, co między ikonami prawego rogu.
-  static let titleSpacing: CGFloat = iconSpacing
+  /// The list toggle stands in the top left corner of the session header, the project name and path right after it,
+  /// aligned to the leading edge. The toggle is a filled circle, so the title keeps a little more room from it than
+  /// the circles keep from each other.
+  static let titleSpacing: CGFloat = 10
   /// Margines paska nawigacji od krawędzi kolumny, z każdej strony, i najmniejszy luz między tytułem a ikonami
   /// (iPad; telefon: ``phoneTitleMaxWidth(columnWidth:closeArmed:)``).
   static let barSideInset: CGFloat = contentInset

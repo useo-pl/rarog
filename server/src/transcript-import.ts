@@ -25,7 +25,7 @@ import { EFFORT_LEVELS, MODEL_ID_PATTERN, UPLOAD_IMAGE_FILE_PATTERN } from '@rar
 import type { EffortLevel, MessageAttachment, TranscriptNotice } from '@rarog/shared';
 import { foreign, say } from '@rarog/shared/sentences';
 import type { InternalBlock } from './drivers/types.ts';
-import { defaultStoreRoot, projectSlug } from './cli-store.ts';
+import { ENGINE_SESSION_ID_PATTERN, defaultStoreRoot, projectSlug } from './cli-store.ts';
 import { isTaskNotificationOrigin, noticeFromText } from './herdr/background/notice.ts';
 import { CLI_PLUMBING_TAGS } from './herdr/commands/registry.ts';
 import { INTERRUPTION_TEXT, parseJsonlEntry } from './herdr/jsonl-pending.ts';
@@ -48,12 +48,6 @@ export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
 /** Rozszerzenie plików transkryptu w magazynie CLI. */
 const TRANSCRIPT_EXT = '.jsonl';
-
-/**
- * Dozwolony kształt `engineSessionId` — uuid CLI. To jest granica bezpieczeństwa, nie kosmetyka:
- * identyfikator trafia do `join()`, więc `../../…` czytałby dowolny plik konta użytkownika.
- */
-export const ENGINE_SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 /** Tekst, którym zastępujemy obrazek z magazynu CLI (nie wciągamy data URL-i z dysku). */
 export const IMAGE_PLACEHOLDER = say('transcript.image-placeholder');

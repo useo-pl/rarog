@@ -81,10 +81,7 @@ final class CardsUITests: XCTestCase {
   func testTabGoesToCardFirst() throws {
     let app = try launchLoggedIn()
     DemoServer.reveal(app, "demo-map-view").tap()
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-    let before = tabs.count
-    DemoServer.addFromPlus(app)
-    XCTAssertTrue(wait(NSPredicate(format: "count == \(before + 1)"), tabs, timeout: 15), "nowa zakładka")
+    XCTAssertNotNil(DemoServer.addSessionFromPlus(app), "nowa zakładka")
     let composer = app.textViews["composer.field"]
     XCTAssertTrue(composer.waitForAppearance(timeout: 15), "pole nowej sesji")
     composer.tap()
@@ -133,10 +130,7 @@ final class CardsUITests: XCTestCase {
   func testCardInTranscriptHidesComposerAndKeyboard() throws {
     let app = try launchLoggedIn()
     DemoServer.reveal(app, "demo-map-view").tap()
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-    let before = tabs.count
-    DemoServer.addFromPlus(app)
-    XCTAssertTrue(wait(NSPredicate(format: "count == \(before + 1)"), tabs, timeout: 15), "nowa zakładka")
+    XCTAssertNotNil(DemoServer.addSessionFromPlus(app), "nowa zakładka")
     let composer = app.textViews["composer.field"]
     XCTAssertTrue(composer.waitForAppearance(timeout: 15), "pole nowej sesji")
     composer.tap()

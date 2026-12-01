@@ -33,6 +33,8 @@ export interface HerdrLifecycleConfig {
   };
   readonly herdrSend?: boolean;
   readonly termEnabled?: boolean;
+  /** Server log; a card appearing or going away writes one `seen:` line. */
+  readonly logger?: (line: string) => void;
 }
 
 /** What the lifecycle reaches in the manager: shared maps, the git row and the calls listed below. */
@@ -146,7 +148,14 @@ export class HerdrLifecycle {
          */
         const sessionId = this.#port.herdrByKey.get(event.key);
         const session = sessionId === undefined ? undefined : this.#port.sessions.get(sessionId);
-        if (session !== undefined) session.scheduledTasks = undefined;
+        if (session !== undefined) {
+          session.scheduledTasks = undefined;
+          // The event carries no herdr status: the line gives the card's last one. A repeat finds no card.
+          this.#config.logger?.(
+            `seen: ${session.id} herdr card gone (pane left the agent list, state ${session.state}, `
+            + `seq ${String(session.herdrSeq ?? '?')}, seen ${String(session.seen)})`,
+          );
+        }
         this.#port.herdrGone(event.key);
         this.#syncLaunchability();
         return;
@@ -258,6 +267,11 @@ export class HerdrLifecycle {
     if (markedUnseen) session.unseenByHuman = true;
     // The voice agent's pick-up survives a restart too, at exactly the state number of its entry.
     if (seen === true) session.seenBy = seenMarks.seenByOf(agent, this.#config.herdrDeps?.seen);
+    // Once per card: a resync announcing a known pane returned above.
+    this.#config.logger?.(
+      `seen: ${session.id} herdr card appeared (herdr: ${agent.status}, seq ${String(agent.stateChangeSeq)}, `
+      + `seen ${String(seen)})`,
+    );
     /*
      * Etykieta z auto-tytułu konwersacji („s3-back"); pusty tytuł → nazwa katalogu. Tytuł
      * Codexa jest znormalizowany już w kliencie herdr (bez spinnera i bez sufiksu katalogu),

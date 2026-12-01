@@ -20,11 +20,7 @@ struct HeaderIconButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .labelStyle(.iconOnly)
-      // Jedno pismo i skala dla wszystkich: SF Symbols wyrównują wtedy optycznie wielkość glifów.
-      .appFont(.subheadline)
-      .imageScale(.medium)
-      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .headerGlyph()
       .frame(minWidth: HeaderMetrics.iconTarget, minHeight: HeaderMetrics.iconTarget)
       .background {
         if selected { RoundedRectangle.block.fill(Color(uiColor: Palette.surface2)) }
@@ -32,6 +28,18 @@ struct HeaderIconButtonStyle: ButtonStyle {
       .contentShape(Rectangle())
       .rarogHover(.ink(rest: configuration.isPressed || selected ? Palette.text : Palette.muted2), enabled: enabled)
       .accessibilityShowsLargeContentViewer()
+  }
+}
+
+extension View {
+  /// The glyph of an icon button in a header, bare (`HeaderIconButtonStyle`) or in a circle (`RoundIconButtonStyle`):
+  /// one font and scale for all, so SF Symbols even out the size of the glyphs optically, and a Dynamic Type ceiling
+  /// at xxxLarge like the system's bar buttons; beyond it the large content viewer shows the glyph.
+  func headerGlyph() -> some View {
+    labelStyle(.iconOnly)
+      .appFont(.subheadline)
+      .imageScale(.medium)
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }
 #endif

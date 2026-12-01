@@ -180,17 +180,17 @@ describe('złote ramki APNs: producenci → pliki', () => {
         ],
       }),
     ], NOW), 'update', 'low'));
-    // Subagent w postoju pracą nie jest. Cztery sesje po turze, każda z innym tłem: sam czekający
-    // subagent z wynikiem nieodebranym liczy się do „skończyły", z wynikiem odebranym do niczego,
-    // a czekający obok komendy i subagent pracujący (bez `waitingSince`) do „pracuje". Żadna nie jest
-    // celem tapnięcia: `top` to sesja czekająca na decyzję albo pracująca w turze.
+    // Four sessions after a turn, each with another background. A subagent in standby without a known own command is
+    // no work: with an unread result the session counts as finished. A subagent in standby on its own command works,
+    // also with a received result; so do a waiting agent next to a command and a working subagent (no
+    // `waitingSince`). None is the tap target: `top` is a session at a decision or working in a turn.
     // Two more sessions after a turn have a subagent stuck on its own command for over an hour, one unacknowledged and
     // one acknowledged next to a live command: each counts once, as waiting, and neither is the tap target.
-    const waitingAgent = (id: string, standbyMs = 1_080_000): BackgroundTask => {
+    const waitingAgent = (id: string, standbyMs = 1_080_000, own = true): BackgroundTask => {
       const task: BackgroundTask = {
         id, kind: 'agent', description: 'Shared views of panel sections', agentType: 'general-purpose',
         startedAt: startedAt(standbyMs + 2_520_000), waitingSince: startedAt(standbyMs),
-        ownTasks: [{ id: 'bjvzo6rnl', command: 'until grep -q TEST log.txt; do sleep 5; done' }],
+        ...(own ? { ownTasks: [{ id: 'bjvzo6rnl', command: 'until grep -q TEST log.txt; do sleep 5; done' }] } : {}),
       };
       const stage = ownCommandWaitOf(task, NOW);
       return stage === undefined ? task : { ...task, ownCommandWait: stage };
@@ -198,7 +198,7 @@ describe('złote ramki APNs: producenci → pliki', () => {
     produced.set('live-activity.update.waiting-agent.json', live(aggregateState([
       makeSummary({
         id: 'demo-rarog', title: 'rarog', state: 'waiting-input', stateSince: startedAt(1_080_000),
-        backgroundTasks: [waitingAgent('agent_w1')],
+        backgroundTasks: [waitingAgent('agent_w1', 1_080_000, false)],
       }),
       makeSummary({
         id: 'demo-map-view', title: 'map-view', state: 'waiting-input', stateSince: startedAt(900_000),

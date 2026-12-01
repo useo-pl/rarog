@@ -18,7 +18,7 @@
 import { posix } from 'node:path';
 import { EFFORT_LEVELS, MODEL_ID_PATTERN, PERMISSION_MODES } from '@rarog/shared';
 import { say } from '@rarog/shared/sentences';
-import { ENGINE_SESSION_ID_PATTERN } from '../transcript-import.ts';
+import { ENGINE_SESSION_ID_PATTERN } from '../cli-store.ts';
 import { HerdrError } from './types.ts';
 import type { HerdrLaunchRequest } from './types.ts';
 import { ULTRACODE_FLAG_VALUE } from './ultracode.ts';

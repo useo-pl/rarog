@@ -29,7 +29,7 @@
  * należą do tury, w której stoją. Wpisy subagentów (`isSidechain`) tura wątku głównego pomija.
  *
  * Tura subagenta (cel z `agentId`, 5.2 i 5.6): wywołania i wyniki z jego pliku (także pliku agenta
- * workflow, `agentFileOf`) czyta `consent-subagent.ts`, a ten moduł dokłada fakty pliku głównego o tym agencie ({@link ConsentAgentTurn}), od
+ * workflow, `agentFileOf`) czyta `consent-subagent-file.ts`, a ten moduł dokłada fakty pliku głównego o tym agencie ({@link ConsentAgentTurn}), od
  * checkpointu tury głównej `promptId` do końca pliku, bez zatrzymania na końcu tury głównej (subagent w tle kończy
  * po niej): start w tle (wynik `Agent` ze statusem `async_launched` albo `forked` z `background: true`), koniec
  * z pierwszego planu (wynik `Agent` z `agentId` i statusem końcowym albo `forked` bez `background: true`) i meldunek
@@ -45,7 +45,7 @@ import { CLI_SHAPES } from './background/cli-shapes.ts';
 import {
   isAgentStandby, isTaskNotification, notificationFingerprint, parseTaskNotification,
 } from './background/notification.ts';
-import { agentFileOf, createSubagentTurnScanner } from './consent-subagent.ts';
+import { agentFileOf, createSubagentTurnScanner } from './consent-subagent-file.ts';
 import { canonicalSha256 } from './dialogs/hook/canon.ts';
 import type {
   ConsentAgentEnd, ConsentAgentTurn, ConsentTurnFacts, TurnToolResult, TurnToolUse,

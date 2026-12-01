@@ -34,7 +34,7 @@
  * opróżnić kolejkę także wtedy, gdy zapis `off` się nie udał (linia `stop` idzie tylko po udanym).
  */
 import { join } from 'node:path';
-import { ENGINE_SESSION_ID_PATTERN } from '../../../transcript-import.ts';
+import { ENGINE_SESSION_ID_PATTERN } from '../../../cli-store.ts';
 import {
   HOOK_ALIVE_FILENAME, HOOK_ALIVE_PHASE_STARTING, HOOK_CHANNEL_MODE_OFF, consentChannelOpen,
 } from '../hook/contract.ts';

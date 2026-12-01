@@ -11,7 +11,8 @@ each PR and the login itself. The list shows a linked PR only when GitHub says i
 created at or after the conversation's first entry. The list belongs to the conversation: after `/clear` it is
 empty, and after a Rarog restart the links are read again and the PRs come back with GitHub's first answer. GitHub is
 asked only while an app is connected ("State on GitHub"), so without `gh`, a login or GitHub's answer the list is
-empty. The server sends it in the session summary (`SessionSummary.pullRequests`). Code:
+empty. The server sends it in the session summary (`SessionSummary.pullRequests`), and the PRs of closed coordinator
+threads on request ("Closed coordinator threads"). Code:
 `server/src/herdr/background/pull-requests.ts` (recognition, pure), `pull-request-files.ts` (reading),
 `server/src/pr-status/` (GitHub) and `server/src/sessions/pr-status-link.ts` (the list).
 
@@ -25,7 +26,8 @@ empty. The server sends it in the session summary (`SessionSummary.pullRequests`
   login (`viewer.login`) the verdict compares the author with ("State on GitHub").
 
 Only a Claude session in a pane under `RAROG_HERDR_ROOTS` has a reader (`security-model.md`, "herdr sessions",
-item 6); Codex has none.
+item 6), and so does the conversation of a closed coordinator thread of a project inside it, on request ("Closed
+coordinator threads"); Codex has none.
 
 ## Recognition
 
@@ -93,10 +95,10 @@ window is found again.
 ## State on GitHub
 
 The server asks GitHub about the PRs of the conversations with the user's `gh` login for `github.com`: once for the
-author, creation time and title of each linked PR, and on a rhythm for the state and title of each shown PR. Code:
-`server/src/pr-status/` (`gh.ts` the `gh` source, `facts.ts` the facts memory and the one-time verification,
-`tracker.ts` the URL → state map and the rhythm of every read), `server/src/sessions/pr-status-link.ts` (the
-manager's side) and `server/src/bootstrap/pr-status.ts` (start).
+author, creation time and title of each linked PR, and on a rhythm for the state, title and review of each shown PR.
+Code: `server/src/pr-status/` (`gh.ts` the `gh` source and the review rule, `facts.ts` the facts memory and the
+one-time verification, `tracker.ts` the URL → state and review map and the rhythm of every read),
+`server/src/sessions/pr-status-link.ts` (the manager's side) and `server/src/bootstrap/pr-status.ts` (start).
 
 - **Program.** The first executable `gh` in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`,
   `/home/linuxbrew/.linuxbrew/bin` and `~/.local/bin` (`~` is the server's `HOME`), looked up at the first read; no
@@ -105,20 +107,37 @@ manager's side) and `server/src/bootstrap/pr-status.ts` (start).
   keychain); Rarog never reads it.
 - **Query.** One `gh api graphql --hostname github.com --input -` call for up to 50 PRs. The query text names only
   alias indices; owner, repository and number travel as GraphQL variables on stdin, so no repository name stands in
-  argv. Each PR alias asks for `state`, `isDraft`, `title`, `createdAt` and `author{login}`; the query also asks for
-  `viewer{login}` (the `gh` login) and the rate limit. A call is killed after 20 s, and over 1 MiB of stdout or of
-  stderr. One call at a time: 60 PRs are two calls, one after the other. stdout decides whatever the exit code,
-  because `gh` exits 1 when one PR is not found and still prints the others.
+  argv. Each PR alias asks for `state`, `isDraft`, `title`, `createdAt`, `author{login}`, `reviewDecision` and
+  `latestReviews(first:30)` (`totalCount`, and the `state` and `author{__typename login}` of each review); the query
+  also asks for `viewer{login}` (the `gh` login) and the rate limit. A call is killed after 20 s, and over 1 MiB of
+  stdout or of stderr. One call at a time: 60 PRs are two calls, one after the other. stdout decides whatever the
+  exit code, because `gh` exits 1 when one PR is not found and still prints the others.
 - **State.** GitHub's `OPEN` with `isDraft: true` is `draft`; `OPEN` with `isDraft` false, missing or not a boolean
   is `open`. `MERGED` and `CLOSED` are `merged` and `closed` whatever `isDraft` says, because only an open PR can be
   a draft. Any other value means no state.
+- **Review.** GitHub's review decision and the latest review of each other person give one review per PR. Others are
+  latest reviews in the state `APPROVED`, `CHANGES_REQUESTED` or `COMMENTED` whose author is unknown or not the PR
+  author; a bot counts, `DISMISSED` and `PENDING` do not. The decision `APPROVED` or `CHANGES_REQUESTED` gives
+  `approved` or `changes-requested` whoever else reviewed. `REVIEW_REQUIRED` gives `reviewed` when others reviewed
+  (GitHub says their approvals are not enough yet) and `required` when nobody did. Without a decision (a repository
+  that does not require reviews) the others decide: `changes-requested` when one asked for changes, else `approved`
+  when one approved, else `reviewed` for comments only, and no review without others. More than 30 reviewers without
+  a deciding decision give `reviewed`, because the 30 reviews read may miss who had the last word. An error on a
+  review field reads that field as empty: an error on `latestReviews` leaves the decision alone, one on
+  `reviewDecision` leaves the others. Every successful answer replaces the known review, also with none, so a field
+  that keeps failing cannot keep an old approval; only a failure of the whole call keeps it. Reviewer logins are
+  compared with the PR author in `gh.ts` and dropped: never stored, logged or sent. Session summaries carry the review
+  of each shown PR in every state ("Contract and version compatibility"). A new review request may take that
+  reviewer's review out of `latestReviews` (not measured); the review then disappears until that person reviews
+  again.
 - **Facts.** An answer with an author, a creation time and the `gh` login stores the PR's author and creation time
   in process memory until restart, shared by every conversation, and never asks for them again. A PR that GitHub
   says does not exist (also a repository the `gh` account cannot see), any other error on the PR's alias, incomplete
-  facts or an answer without `viewer.login` store nothing: the PR is asked again after 30 min. The title follows
-  every answer: the state read of a shown PR every 5 min brings a changed title. The title is sanitised: no control
-  characters, trimmed, at most 120 UTF-16 units. The `gh` login is kept in memory only, from the last answer that
-  had one.
+  facts or an answer without `viewer.login` store nothing: the PR is asked again after 30 min. An error on a review
+  field (`reviewDecision`, `latestReviews`) is not an error of the PR: facts, state and title are read as without
+  it. The title follows every answer: the state read of a shown PR every 5 min brings a changed title. The title is
+  sanitised: no control characters, trimmed, at most 120 UTF-16 units. The `gh` login is kept in memory only, from
+  the last answer that had one.
 - **Rhythm.** Only while at least one app has the SSE stream open: with no client there is no call. A new linked
   URL without facts and a newly shown URL are asked 5 s after they appear, and a connecting app gets everything
   overdue at once. Then a shown `open`, `draft` or `closed` PR is asked every 5 min and a shown PR without a state
@@ -129,16 +148,17 @@ manager's side) and `server/src/bootstrap/pr-status.ts` (start).
 - **Failures.** No `gh` in the directories: nothing is asked until a restart, one line in `server.log`. Not logged
   in, an error or a timeout: every query, new URLs and verifications included, pauses for 30 min, so after
   `gh auth login` the PRs come when the pause ends, without a restart. GitHub's rate limit: a pause until its reset
-  time, at most 1 h. Known facts and a known state stay through a failure, and a failure stores no facts. A log
-  line names the failure kind and the number of PRs, never a repository, a URL, an author, a title, the login, the
-  output of `gh` or a token.
-- **Where the state lives.** In the URL → state map, not in the session: the manager lays the known state over the
-  shown list when it builds the summary. So a list that changes carries the known states in the same frame, and an
-  answer that comes after the conversation changed (`/clear` during a query) only fills the facts memory and cannot
-  bring the old list back.
+  time, at most 1 h. Known facts, a known state and a known review stay through a failure, and a failure stores no
+  facts. A log line names the failure kind and the number of PRs, never a repository, a URL, an author, a reviewer,
+  a title, the login, the output of `gh` or a token.
+- **Where the state lives.** With the review in the URL → state map, not in the session: the manager lays the known
+  state and review over the shown list when it builds the summary, and a `state` or `review` on a linked item never
+  reaches it. So a list that changes carries the known states and reviews in the same frame, and an answer that
+  comes after the conversation changed (`/clear` during a query) only fills the facts memory and cannot bring the
+  old list back.
 - **Frames.** A `session-changed` frame goes to a session when its shown list changed (a PR verified, a title, the
-  login) or a URL it shows changed state; the same answer again sends nothing. It touches neither the session state,
-  nor the `seen` marker, nor push notifications.
+  login) or a URL it shows changed state or review; the same answer again sends nothing. It touches neither the
+  session state, nor the `seen` marker, nor push notifications.
 - **No state** on a shown PR means one of: not read yet (the first seconds after it was shown), not found on GitHub
   any more, or a failure pause.
 - **Flag** `RAROG_PR_STATUS` (`server-config.md`, "Preferences and feature flags"): on by default; `0` means no
@@ -161,13 +181,18 @@ Reader → driver → manager (the server's sessions) → session summary → SS
   `pr-status-link.ts`): the event stores the set and the window on the session and recomputes the shown list
   ("The list"); a `session-changed` frame goes out only when the shown list changed. An empty shown list removes the
   field. A list change does not touch the session state, the `seen` marker or push notifications. The summary
-  carries each known state ("State on GitHub"). A driver swap keeps the fields only for the same conversation in
-  scope; when the pane writes another conversation or has left `RAROG_HERDR_ROOTS`, the manager removes them before
-  the broadcast, together with the artifacts (`artifacts.md`).
+  carries each known state and review ("State on GitHub"). A driver swap keeps the fields only for the same
+  conversation in scope; when the pane writes another conversation or has left `RAROG_HERDR_ROOTS`, the manager
+  removes them before the broadcast, together with the artifacts (`artifacts.md`).
 - **App** (iPad session inspector, `design.md`, "Session inspector"): a "Pull requests" section between Artifacts and
   Changes, only when the list is not empty. Rows in server order, deduplicated by URL (`PullRequestRows` in
   `RarogUI/Model/InspectorSections.swift`): the title or `owner/repo#n`, then `owner/repo#n`, how long ago and the
-  time, after a label with the state word on GitHub's state colour when the server sent one. Open, draft and
+  time, after a label with the state word on GitHub's state colour when the server sent one. An open or draft PR
+  with a review ends that line with a review mark at the row's trailing edge (`PullRequestRow.reviewMark`; the line
+  truncates before it): `checkmark` green for approved, `exclamationmark` red for changes requested, `text.bubble`
+  grey for reviewed, `clock` grey for review required. The word is not on screen: VoiceOver hears it after the state
+  word, and the mark carries it as its `help` text (a tooltip only where SwiftUI shows one: macOS, visionOS).
+  Merged, closed and unknown-state PRs show no mark. Open, draft and
   unknown-state PRs stay in view; merged and closed ones fold under one "Merged and Closed (N)" row at the end of
   the section (`PullRequestRows.split`), folded by default, and a tap unfolds them. Switching to another session
   or closing the panel folds them again. A row is a link only when its URL is in the server's grammar; the tap hands
@@ -175,29 +200,63 @@ Reader → driver → manager (the server's sessions) → session summary → SS
   a Claude session in a Rarog terminal and Codex have no inspector, so no section.
 - **Demo server** (`pnpm run demo:server`): the `pull-requests` scenario (`server/src/demo/scenarios.ts`) links three
   PRs through `pr-link` entries read by the production rule (`demoPullRequests`): a titled one that is `merged`, one
-  without a title and without a state, and one that is a `draft`; the titles and states come from the demo's fixed
-  GitHub.
+  without a title and without a state, and one that is a `draft` with the review `reviewed`; the titles, states and
+  the review come from the demo's fixed GitHub. The content sets' own PRs have no review.
+
+## Closed coordinator threads
+
+`GET /api/sessions/:id/closed-threads` (`coordinator.md`, "Closed threads") lists the PRs of each closed thread's
+conversation with the same verdict as a session card. Code: `server/src/coordination/closed-thread-prs.ts`.
+
+- **Which file.** Only the thread's conversation file at its exact store address, and only after the closed threads
+  reader proved it is the thread's and read it whole (`history: 'full'`); the PR reader gets that path and never
+  searches the store. Once the file is gone, the links come from the thread's archive entry, written from such a
+  read (`coordinator.md`, "Closed threads", item "Archive"), and go through the same list and tracker.
+- **Reading.** The reader of "Reading", one per file, kept in memory (at most 400), so the next request reads only
+  what was appended. One request reads to the end of the file in portions of 256 MiB, at most four
+  (`CLOSED_THREAD_PR_READS_MAX`); a file left unread past them, or a read that fails, gives `history: 'partial'`, and
+  the next request reads on. A file gone between the whole read and the PR read also gives `history: 'partial'`, so
+  the archive entry keeps its links. A request that comes during a read of the same file shares it.
+- **The list.** `visiblePullRequests()` of "The list": the linked set, the conversation's first entry as the window,
+  the `gh` login and the facts; each PR with its known state and review.
+- **GitHub.** The tracker of "State on GitHub" hears the thread under the key `closed:<session>`: the whole linked
+  set to verify, and only the shown URLs to keep fresh, so a PR of another author never enters the state map. A key
+  not asked about for 10 min (`CLOSED_THREAD_PRS_IDLE_MS`) leaves the tracker; its facts stay, so the next request
+  lists the PRs at once and their state comes with the next read. The tracker is told only when a request comes, not
+  when the archive reads links on its own: a newly verified PR joins the list, and its state read starts, at the
+  next request.
+- **`pullRequestsPending: true`** when a linked PR waits for GitHub's first answer about its author or, once shown,
+  its state, and the tracker can still ask: the PR status is on, `gh` was found and no failure pause runs. A PR that
+  GitHub answered without facts or state waits for the 30 min rhythm and does not count, so the field does not stay
+  for long. `RAROG_PR_STATUS=0` gives empty lists and no field.
 
 ## Contract and version compatibility
 
 - **Field** `SessionSummary.pullRequests?: SessionPullRequest[]` (`shared/src/protocol.ts`), item `url`, `repo`
-  (`owner/name`), `number`, `createdAt` (ISO), an optional `title` and an optional `state` (`open`, `draft`,
-  `merged`, `closed`); newest first, at most 20. A missing list means no shown PRs or nothing read; an empty list
-  does not travel. A missing `state` means the state is unknown ("State on GitHub", "No state"). Both fields are
-  additive: `PROTOCOL_VERSION` does not change.
+  (`owner/name`), `number`, `createdAt` (ISO), an optional `title`, an optional `state` (`open`, `draft`, `merged`,
+  `closed`) and an optional `review` (`approved`, `changes-requested`, `reviewed`, `required`; "State on GitHub",
+  item "Review"); newest first, at most 20. A missing list means no shown PRs or nothing read; an empty list does not
+  travel. A missing `state` means the state is unknown ("State on GitHub", "No state"); a missing `review` means no
+  review or not known yet. The server sends `review` whatever the state. The fields are additive:
+  `PROTOCOL_VERSION` does not change. `GET /api/sessions/:id/closed-threads` carries the same item shape.
 - **The frame schema** rejects the whole frame on a wrong type (`pullRequests: null`, an item without a required
-  field, `state: null` or a number). It does not check the URL grammar: the app opens only a URL in the grammar.
-  An unknown `state` string drops only that field on the client (`DEGRADATIONS['pullRequests.state']`).
+  field, `state` or `review` `null` or a number). It does not check the URL grammar: the app opens only a URL in the
+  grammar. An unknown `state` or `review` string drops only that field on the client
+  (`DEGRADATIONS['pullRequests.state']`, `DEGRADATIONS['pullRequests.review']`).
 - **Golden frames:** the list in `session-changed.max.json` and `sessions-snapshot.max.json` (items with a title and
-  without, one per state and one without a state); `session-changed.unknown-pull-request-state.json` (degraded),
-  `session-changed.null-pull-request-state.json` and `session-changed.numeric-pull-request-state.json` (rejected).
-- **Swift** (`RarogContract`): `SessionPullRequest` with `PullRequestState`, and the field in `SessionSummary`.
+  without, one per state and one without a state, one per review and one without a review);
+  `session-changed.unknown-pull-request-state.json` and `session-changed.unknown-pull-request-review.json`
+  (degraded), `session-changed.null-pull-request-state.json`, `session-changed.numeric-pull-request-state.json`,
+  `session-changed.null-pull-request-review.json` and `session-changed.numeric-pull-request-review.json` (rejected).
+- **Swift** (`RarogContract`): `SessionPullRequest` with `PullRequestState` and `PullRequestReview`, and the field in
+  `SessionSummary`.
 - **The on-disk list cache** of the app does not keep PRs (`SnapshotCacheFile.scrub`): the title is text from
   GitHub and the URL names the repository, also a private one. After a cold start without network the PRs come
   with the first frame.
 - **Compatibility.** A newer app with an older server gets no field. An older app with a newer server skips the
-  unknown field (decoder without `allKeys`). An app that does not know the `draft` state drops the field and shows
-  the row without a state.
+  unknown field (decoder without `allKeys`), so an app without `review` shows the row as before. An app that does not
+  know the `draft` state drops the field and shows the row without a state; a review value the app does not know
+  drops `review` the same way.
 
 ## Known gaps
 
@@ -220,6 +279,11 @@ Reader → driver → manager (the server's sessions) → session summary → SS
   first entry is on this conversation's list when GitHub's creation time is after that first entry, so it can show
   in two conversations. Two parallel conversations of the user can both list the same PR; Rarog does not tell which
   one created it.
-- **No checks or reviews:** the state is only `open`, `draft`, `merged` or `closed`.
+- **No checks, reviewers or comments:** the state is only `open`, `draft`, `merged` or `closed`, and the review only
+  one of four words; neither CI checks, nor who reviewed, nor how many comments reach the app.
+- **Closed thread rows are not refreshed on the rhythm.** A PR of a closed coordinator thread carries the state and
+  review of the answer to the last `GET /api/sessions/:id/closed-threads`. The app asks again only on a trigger (the
+  panel opening, the return to the foreground, the stream coming back, a change of the coordinator's threads) or
+  while `pullRequestsPending` is set, so a review given after that answer shows at the next trigger, not within 5 min.
 - **GitHub Enterprise** hosts other than `github.com` are not recognized, and GitHub is asked only about
   `github.com`.

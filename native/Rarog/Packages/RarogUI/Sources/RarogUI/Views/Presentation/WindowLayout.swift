@@ -7,6 +7,8 @@ import CoreGraphics
 // Promień rogów arkusza jest systemowy (iPad 32 pt), więc treść trzyma odstęp od łuku rogu.
 // Okno terminala (Cmd+F/Cmd+G) trzyma go bez zapasu (``terminalBottomInset(radius:)``): narożnik
 // siatki może dotknąć łuku, a pas pod nią ma kolor dolnego wiersza.
+// Two forms are windows of a fixed size on the iPad, Settings and New Session (`FormWindow`); the other forms keep the
+// system `.form` size, and on the phone every form is the system sheet.
 
 /// Geometria okna — czyste funkcje (testy na macOS).
 public enum WindowLayout {
@@ -64,6 +66,35 @@ public enum WindowLayout {
     let needed = radius - (reach * reach - across * across).squareRoot()
     return max(minimum, needed.rounded(.up))
   }
+
+  /// A form with a size of its own on the iPad (Settings, New Session); every other form keeps the system `.form`.
+  public enum FormWindow: Sendable, Equatable {
+    case settings
+    case newSession
+
+    /// The visible height of the window.
+    var height: CGFloat {
+      switch self {
+      case .settings: 740
+      case .newSession: 800
+      }
+    }
+  }
+
+  /// The width of a form window.
+  public static let formWindowWidth: CGFloat = 620
+  /// The 13-inch iPad shows a form sheet this much taller than the height its sizing proposes (iOS 27.2), so the
+  /// proposal leaves it out and the window comes out at its visible height there. The 11-inch iPad shows the
+  /// proposal itself (or the page height), so the windows are up to this much shorter there.
+  public static let formSheetHeightAllowance: CGFloat = 20
+
+  /// The size a form window proposes inside `page`, the size the system offers a page sheet: the window's width and
+  /// height, never beyond the page. A narrow window (Stage Manager) or a short screen gets the page there.
+  public static func formWindowProposal(_ window: FormWindow, page: CGSize) -> CGSize {
+    CGSize(
+      width: max(0, min(formWindowWidth, page.width)),
+      height: max(0, min(window.height - formSheetHeightAllowance, page.height)))
+  }
 }
 
 #if os(iOS)
@@ -100,6 +131,22 @@ struct WindowSizing: PresentationSizing {
     let page = PagePresentationSizing.page.proposedSize(for: root, context: context)
     guard let width else { return page }
     return ProposedViewSize(width: width, height: page.height)
+  }
+}
+
+extension EnvironmentValues {
+  /// The form window the sheet host opens (Settings, New Session); `nil` = a form with the system `.form` size.
+  @Entry var formWindow: WindowLayout.FormWindow? = nil
+}
+
+/// The size of a form window: ``WindowLayout/formWindowProposal(_:page:)`` inside the page proposal.
+struct FormWindowSizing: PresentationSizing {
+  let window: WindowLayout.FormWindow
+
+  func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+    let page = PagePresentationSizing.page.proposedSize(for: root, context: context)
+    guard let width = page.width, let height = page.height else { return page }
+    return ProposedViewSize(WindowLayout.formWindowProposal(window, page: CGSize(width: width, height: height)))
   }
 }
 #endif

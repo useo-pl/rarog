@@ -8,7 +8,7 @@
  * (`server/test/companion-mask.test.ts`) and the Swift test of the projection check their mask against every row, so
  * both masks behave the same. Patterns use only syntax that JavaScript and `NSRegularExpression` both accept.
  */
-import { DEVICE_AUTH_SCHEME } from '../auth/device.ts';
+import { DEVICE_AUTH_SCHEME } from '../auth/index.ts';
 
 /** What a masked secret becomes. */
 export const SECRET_MASK = '[secret]';

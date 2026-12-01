@@ -1399,6 +1399,24 @@
         }
       }
     },
+    "voiceActivity.phase.standby" : {
+      "comment" : "Voice Live Activity (Lock Screen and expanded Dynamic Island): what the recording does, the large word beside the glyph and part of the VoiceOver label after a comma. The voice conversation stays open and waits for a session event or the user's word. About 12 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standing by"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czuwanie"
+          }
+        }
+      }
+    },
     "voiceActivity.phase.unconfirmed" : {
       "comment" : "Voice Live Activity (Lock Screen and expanded Dynamic Island): the large word beside the glyph when the app does not know whether the message sent from the dictation's Send button reached the session. Also part of the VoiceOver label after a comma. About 16 characters.",
       "extractionState" : "manual",

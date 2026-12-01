@@ -12,6 +12,7 @@ import SwiftUI
 /// that mode on through its own consent page and off by removing its consent
 /// (`VoiceAgentSettingsModel.showsSessions`). A server that does not offer the agent gets the setup steps instead of
 /// all of that (`VoiceAgentSettingsModel.showsSetup`): no switch, no consent, and the stored consent stays as it is.
+/// Each part is a group of the window (`SettingsPageScroll`) with its note under it.
 struct VoiceAgentSettingsPage: View {
   @Bindable var model: VoiceAgentSettingsModel
   /// From `SettingsSheet`: read from the store inside this body, so the page follows the server live (a version
@@ -20,6 +21,9 @@ struct VoiceAgentSettingsPage: View {
   let sonioxOnServer: @MainActor () -> SonioxServerState
   /// The server offers the mode across sessions (`AppState.companionSessionsOffered`), read live like `availability`.
   let sessionsOffered: @MainActor () -> Bool
+  /// The server offers the loop across sessions (`AppState.companionLoopOffered`), read when the mode's switch turns
+  /// on: its consent page then shows the text that names the loop.
+  let loopOffered: @MainActor () -> Bool
 
   var body: some View {
     if VoiceAgentSettingsModel.showsSetup(availability()) {
@@ -30,61 +34,64 @@ struct VoiceAgentSettingsPage: View {
   }
 
   private func setupForm(_ setup: VoiceAgentSetupContent) -> some View {
-    Form {
-      Section {
+    SettingsPageScroll {
+      ControlGroup {
         Text(setup.lead)
           .appFont(.callout)
           .foregroundStyle(Color(uiColor: Palette.text))
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("voiceAgent.setup.lead")
+          .settingsRowPadding()
         ServerSetupStepsView(setup: setup.steps, identifier: "voiceAgent.setup")
+          .settingsRowPadding()
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(Color(uiColor: Palette.background))
   }
 
   private var offeredForm: some View {
     let settings = model.settings
-    return Form {
-      Section {
-        Toggle(UICopy.voiceAgentTitle(), isOn: Binding(get: { model.isOn }, set: { model.toggle($0) }))
-          .accessibilityIdentifier("voiceAgent.toggle")
-      } footer: {
-        Text(UICopy.voiceAgentLead())
+    return SettingsPageScroll {
+      ControlGroup {
+        switchRow(
+          UICopy.voiceAgentTitle(), isOn: Binding(get: { model.isOn }, set: { model.toggle($0) }),
+          identifier: "voiceAgent.toggle")
       }
+      SettingsPageNote(text: UICopy.voiceAgentLead())
       if model.showsSessions(offered: sessionsOffered()) {
-        Section {
-          Toggle(
+        ControlGroup {
+          switchRow(
             UICopy.voiceAgentSessionsTitle(),
-            isOn: Binding(get: { model.sessionsIsOn }, set: { model.toggleSessions($0) }))
-            .accessibilityIdentifier("voiceAgent.sessions.toggle")
-        } footer: {
-          Text(UICopy.voiceAgentSessionsLead())
+            isOn: Binding(
+              get: { model.sessionsIsOn }, set: { model.toggleSessions($0, loopOffered: loopOffered()) }),
+            identifier: "voiceAgent.sessions.toggle")
         }
+        SettingsPageNote(text: UICopy.voiceAgentSessionsLead())
       }
       if settings.enabled {
         let soniox = model.sonioxVoice()
-        Section {
-          LabeledContent(UICopy.voiceAgentVoice(), value: soniox.value)
+        ControlGroup {
+          SettingsValueRow(title: UICopy.voiceAgentVoice()) { Text(soniox.value) }
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("voiceAgent.voice")
           let speed = Binding(get: { model.speechSpeed }, set: { model.chooseSpeechSpeed($0) })
-          Picker(UICopy.voiceAgentSpeechSpeed(), selection: speed) {
-            ForEach(model.speechSpeeds(), id: \.value) { choice in
-              Text(choice.label).tag(choice.value)
+          SettingsValueRow(title: UICopy.voiceAgentSpeechSpeed()) {
+            Picker(UICopy.voiceAgentSpeechSpeed(), selection: speed) {
+              ForEach(model.speechSpeeds(), id: \.value) { choice in
+                Text(choice.label).tag(choice.value)
+              }
             }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(Color(uiColor: Palette.muted))
+            .accessibilityIdentifier("voiceAgent.speechSpeed")
           }
-          .accessibilityIdentifier("voiceAgent.speechSpeed")
-        } footer: {
-          Text(soniox.hint)
         }
+        SettingsPageNote(text: soniox.hint)
       }
       if model.showsShortcut {
         ShortcutPageSection(shortcut: .voiceAgent)
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(Color(uiColor: Palette.background))
     .navigationDestination(isPresented: $model.consentShown) {
       VoiceAgentConsentPage(
         content: model.consent(), identifier: "voiceAgent.consent", accept: { model.acceptConsent() },
@@ -100,6 +107,18 @@ struct VoiceAgentSettingsPage: View {
       )
       .background { SheetKeyboardAnchor() }
     }
+  }
+
+  /// A switch row of a group: the system switch in the app's switch colour, at least a plain row high.
+  private func switchRow(_ title: String, isOn: Binding<Bool>, identifier: String) -> some View {
+    Toggle(isOn: isOn) {
+      Text(title)
+        .appFont(.body)
+        .foregroundStyle(Color(uiColor: Palette.text))
+    }
+    .toggleStyle(.appSwitch)
+    .settingsRowPadding()
+    .accessibilityIdentifier(identifier)
   }
 }
 #endif

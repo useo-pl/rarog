@@ -553,7 +553,7 @@ describe('manager: cliUpdate i restart sesji', () => {
     });
 
     /*
-     * Subagent w postoju nie jest pracą, ale restart zabija proces CLI, a z nim agenta, który
+     * Whatever the push rules say of a subagent in standby, the restart kills the CLI process with the agent that
      * stoi, i komendę, na którą czeka. Blokada zostaje dla każdego zadania; zmienia się zdanie.
      * „W tle działa zadanie" przy samym czekającym byłoby nieprawdą.
      */

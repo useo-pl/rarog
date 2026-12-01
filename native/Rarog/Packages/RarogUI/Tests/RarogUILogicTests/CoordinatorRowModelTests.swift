@@ -98,9 +98,11 @@ struct CoordinatorRowModelTests {
     #expect(!row.statusLine(now: Sample.now).contains(UICopy.coordinationThreadCount(0)))
   }
 
-  @Test("a collapsed project: the coordinator row alone with the group's dot and the dots line, no chevron")
+  @Test("a collapsed project: the selected coordinator row alone with the group's dot and the dots line, no chevron")
   func collapsedProject() throws {
-    let rows = Self.rows(Self.state(), collapsed: true, expanded: true)
+    var state = Self.state()
+    state.apply(.list(.selected("C")), now: Sample.now)
+    let rows = Self.rows(state, collapsed: true, expanded: true)
     #expect(rows.compactMap(\.sessionId) == ["C"], "the threads fold also with the coordinator expanded")
     let coordinator = try #require(Self.row(rows, "C")?.coordinator)
     #expect(coordinator.chevron == nil, "the project's chevron unfolds them")

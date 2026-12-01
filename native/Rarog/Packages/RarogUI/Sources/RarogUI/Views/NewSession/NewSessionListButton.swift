@@ -2,73 +2,146 @@
 import RarogContract
 import RarogCore
 import SwiftUI
+import UIKit
 
 // „Nowa sesja" w pasku listy. Prośbę o arkusz niesie `NewSessionPresenter` ze środowiska
 // (`Model/AppSheet.swift`), pokazuje `SheetHost`. Właściciel: sterowanie sesją.
 
 /// „Nowa sesja" w pasku listy, przed nią the session search magnifier and the voice conversation across sessions
 /// (`VoiceAgentSessionsListButton`, only where that mode is offered), a za nią „Ustawienia” (`SettingsListButton`) —
-/// jednym elementem paska, cele co
-/// `HeaderMetrics.iconSpacing` jak ikony prawego rogu nagłówka sesji. Dwa osobne elementy paska stałyby co odstęp
-/// systemu, za daleko od siebie. Przy zakazie zakładania przycisk jest przygaszony,
-/// ale klikalny: formularz mówi powód zdaniem serwera pod „Uruchom". Wygląd jak przyciski nagłówka sesji:
-/// cichy glif `HeaderIconButtonStyle` z celem 44 pt, bez systemowej kapsuły szkła.
+/// one toolbar item; separate items would stand the system's spacing apart. Every button is a filled circle
+/// (`ListBarCircleStyle`) on the list's ground, without the bar's glass capsule; the circle of an open window (New
+/// Session, Settings) has the selected fill with the selection rim. Przy zakazie zakładania przycisk jest
+/// przygaszony, ale klikalny: formularz mówi powód zdaniem serwera pod „Uruchom".
 struct NewSessionListButton: ViewModifier {
   let store: RarogStore
   let navigation: RarogNavigation
+  /// The ground the circles stand on: the box beside a session, the column while the list stands alone.
+  var ground: ControlGround = .box
   @Environment(NewSessionPresenter.self) private var presenter: NewSessionPresenter?
   @Environment(SessionSearch.self) private var search: SessionSearch?
+  @Environment(\.voiceAgentSessionsFeed) private var feed
+  @Environment(VoiceAgentSessionsConversation.self) private var owner: VoiceAgentSessionsConversation?
+  /// The list column's width, measured on the content this modifier is applied to.
+  @State private var columnWidth: CGFloat = 0
 
-  /// The pencil glyph's lift from the centre of its target, level with the gear, and its shift along the bar. The
-  /// targets stand one target and one spacing apart, so the glyphs stand evenly when the ink gap before the pencil
-  /// equals the one after it. Measured on an iPad with iOS 27: centred, the pencil's ink stood 0.75 pt past its
-  /// target's centre and the gear's ink is 1 pt wider than the others, so the gap from the magnifier was 2 pt wider
-  /// than the gap to the gear; 1 pt towards the magnifier evens them. Moves only the drawing; the 44 pt target stays
-  /// in place.
+  /// The pencil glyph's lift from the centre of its circle, level with the gear, and its shift along the bar. Measured
+  /// on an iPad with iOS 27: centred, the pencil's ink stood 0.75 pt past its target's centre and the gear's ink is
+  /// 1 pt wider than the others, so the gap from the magnifier was 2 pt wider than the gap to the gear; 1 pt towards
+  /// the magnifier evens them. Moves only the drawing; the target stays in place.
   static let glyphLift: CGFloat = 0
   static let glyphShift: CGFloat = -1
-  /// The whole group's shift towards the trailing edge, targets included: the gear's ink stands in one column with
-  /// the note glyph of the project headers below (`ProjectTreeHeaderRow`). Measured on an iPad with iOS 27: without
-  /// it, the gear's ink centre stood 8.5 pt left of the note's.
-  static let groupShift: CGFloat = 8.5
 
   func body(content: Content) -> some View {
-    let blocked = store.state.launchBlocked ? UICopy.launchBlocked(store.state.launchBlockedDetail) : nil
+    let state = store.state
+    let blocked = state.launchBlocked ? UICopy.launchBlocked(state.launchBlockedDetail) : nil
+    let voiceButton = VoiceAgentSessionsListHeader.make(
+      content: feed?.content, action: owner.map(VoiceAgentSessionsListAction.of)
+    ).trailing != .none
     content
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
-          HStack(spacing: HeaderMetrics.iconSpacing) {
-            // The session search over every project, the window of Cmd+S. Before the others, so the gear keeps its
-            // place.
-            Button {
-              if let search { SessionSearchHost.openGlobal(search: search, store: store, navigation: navigation) }
-            } label: {
-              Label(UICopy.shortcutSearch, systemImage: "magnifyingglass")
+          ListBarGroup(
+            count: state.sessions.count, columnWidth: columnWidth, voiceButton: voiceButton, ground: ground
+          ) { circle in
+            // The targets touch; the circles stand `SessionListMetrics.headerCircleGap` apart.
+            HStack(spacing: 0) {
+              // The session search over every project, the window of Cmd+S. Before the others, so the gear keeps its
+              // place.
+              Button {
+                if let search { SessionSearchHost.openGlobal(search: search, store: store, navigation: navigation) }
+              } label: {
+                Label(UICopy.shortcutSearch, systemImage: "magnifyingglass")
+              }
+              .buttonStyle(ListBarCircleStyle(circle: circle))
+              .shortcutTip(UICopy.shortcutSearch, .search)
+              .accessibilityIdentifier("list.search")
+              // First of the rest, so the gear keeps its place at the group's trailing end.
+              VoiceAgentSessionsListButton(store: store, navigation: navigation, circle: circle)
+              Button {
+                presenter?.openNewSession()
+              } label: {
+                Label(UICopy.newSessionTitle, systemImage: "square.and.pencil")
+                  .offset(x: Self.glyphShift, y: -Self.glyphLift)
+              }
+              .buttonStyle(ListBarCircleStyle(circle: circle, selected: presenter?.request != nil))
+              .shortcutTip(UICopy.newSessionTitle, .newSession)
+              .opacity(blocked == nil ? 1 : 0.5)
+              .accessibilityHint(blocked ?? "")
+              .accessibilityIdentifier("list.newSession")
+              // Settings: the server, pairing and devices, dictation, the voice agent, text size, language, About.
+              SettingsListButton(navigation: navigation, circle: circle)
             }
-            .buttonStyle(HeaderIconButtonStyle())
-            .shortcutTip(UICopy.shortcutSearch, .search)
-            .accessibilityIdentifier("list.search")
-            // First of the rest, so the gear keeps its place in the column of the project headers' note glyph.
-            VoiceAgentSessionsListButton(navigation: navigation)
-            Button {
-              presenter?.openNewSession()
-            } label: {
-              Label(UICopy.newSessionTitle, systemImage: "square.and.pencil")
-                .offset(x: Self.glyphShift, y: -Self.glyphLift)
-            }
-            .buttonStyle(HeaderIconButtonStyle())
-            .shortcutTip(UICopy.newSessionTitle, .newSession)
-            .opacity(blocked == nil ? 1 : 0.5)
-            .accessibilityHint(blocked ?? "")
-            .accessibilityIdentifier("list.newSession")
-            // Settings: the server, pairing and devices, dictation, the voice agent, text size, language, About.
-            SettingsListButton(navigation: navigation)
           }
-          .offset(x: Self.groupShift)
         }
-        // Cichy glif bez szklanej kapsuły paska — jak ikony w prawym rogu nagłówka sesji (`HeaderSessionSlot`).
+        // Circles on the list's ground, without the bar's glass capsule, like the session header's circles.
         .sharedBackgroundVisibility(.hidden)
       }
+  }
+}
+
+/// The list bar's button group, sized beside "AGENTS (N)": it reads the text size in the bar, where the title line
+/// reads it (`ListHeaderLine`), measures the title (`ListHeaderTitle.width`) and gives every button one circle
+/// (`SessionListMetrics.headerBar`). The whole group, targets included, moves towards the trailing edge so the gear's
+/// circle stands the bar's gear margin from the edge of the list box.
+private struct ListBarGroup<Buttons: View>: View {
+  let count: Int
+  let columnWidth: CGFloat
+  let voiceButton: Bool
+  let ground: ControlGround
+  @ViewBuilder let group: (ListBarCircle) -> Buttons
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.textStyleFlat) private var flat
+
+  var body: some View {
+    let titleWidth = ListHeaderTitle.width(count: count, typeSize: typeSize, flat: flat)
+    let bar = SessionListMetrics.headerBar(columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth)
+    group(ListBarCircle(diameter: bar.circle, ground: ground))
+      .offset(x: bar.shift(barInset: Self.barInset))
+  }
+
+  /// Where the bar ends the group before its shift: a phone's bar keeps a wider margin than the iPad's list column.
+  @MainActor private static var barInset: CGFloat {
+    UIDevice.current.userInterfaceIdiom == .phone
+      ? SessionListMetrics.headerBarTrailingInsetPhone : SessionListMetrics.headerBarTrailingInset
+  }
+}
+
+/// The size and ground of the list bar's circles, one for the whole group.
+struct ListBarCircle: Equatable {
+  let diameter: CGFloat
+  let ground: ControlGround
+
+  /// The circle's drawing size.
+  var size: RoundIconButtonStyle.Size {
+    diameter < ControlMetrics.Icon.large ? .listBarCompact : .large
+  }
+
+  /// The target: the circle and half the gap to its neighbours on either side.
+  var targetWidth: CGFloat { SessionListMetrics.headerButtonWidth(circle: diameter) }
+}
+
+/// A circle of the list bar (`RoundIconFace`: `ctl` with `muted` ink, open `ctlOn` with the selection rim and `text`
+/// ink, the pointer lights the ink) in a target as wide as the circle and the gap, so neighbouring targets touch.
+struct ListBarCircleStyle: ButtonStyle {
+  let circle: ListBarCircle
+  /// The button's window is open.
+  var selected = false
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    RarogHoverReader(enabled: enabled) { hovered in
+      RoundIconFace(
+        label: configuration.label, size: circle.size,
+        look: .resolve(
+          ground: circle.ground, selected: selected, hovered: hovered, pressed: configuration.isPressed,
+          enabled: enabled))
+    }
+    .frame(width: circle.targetWidth)
+    .contentShape(Rectangle())
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityShowsLargeContentViewer()
   }
 }
 #endif

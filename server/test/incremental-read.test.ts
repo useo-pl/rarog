@@ -105,8 +105,8 @@ describe('incremental read of one file', () => {
     expect(order).toEqual(['start one', 'end one', 'start two', 'end two']);
   });
 
-  it('a missing file reads nothing and throws nothing', async () => {
-    expect(await reader().read()).toEqual({ bytes: 0, more: false });
+  it('a missing file reads nothing, throws nothing and is reported as `missing`', async () => {
+    expect(await reader().read()).toEqual({ bytes: 0, more: false, missing: true });
   });
 
   it('a file that cannot be opened (no read permission) reports `failed`, without lines', async () => {

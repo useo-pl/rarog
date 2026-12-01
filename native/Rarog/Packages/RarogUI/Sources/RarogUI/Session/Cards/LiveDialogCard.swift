@@ -181,7 +181,7 @@ struct LiveDialogCardView: View {
         text: Color(uiColor: enabled ? Palette.onState : Palette.muted2),
         stroke: enabled ? .clear : Color(uiColor: Palette.border),
         spoken: card.enterSpoken.map { "\(UICopy.liveDialogKeyEnter): \($0)" },
-        visibleHeight: 44
+        visibleHeight: ControlMetrics.target
       ) {
         press(.enter)
       }
@@ -202,19 +202,25 @@ struct LiveDialogCardView: View {
   }
 }
 
-/// A key capsule of the live card: 44 pt, outlined, the label in text ink; disabled = muted label and border.
+/// A key capsule of the live card, 44 pt: the quiet look of the decision cards' `sec` button kept in the key shape —
+/// the field card's control fill (pressed: the selected fill) with a `border` rim and `text` ink; the pointer draws the
+/// rim in text ink. Disabled = no fill, `border` rim and `muted2` label (`muted2` never stands on the control fill).
 private struct LiveKeyButtonStyle: ButtonStyle {
   let wide: Bool
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
+    let shape = FootButtonShape(.capsule)
+    let pressed = configuration.isPressed
+    let ground = ControlGround.field
     configuration.label
       .appFont(.subheadline.weight(.semibold))
       .foregroundStyle(Color(uiColor: isEnabled ? Palette.text : Palette.muted2))
-      .padding(.horizontal, wide ? 16 : 0)
-      .frame(minWidth: wide ? nil : 52, minHeight: 44)
-      .background(Capsule().fill(Color(uiColor: Palette.text).opacity(configuration.isPressed ? 0.14 : 0)))
-      .overlay(Capsule().strokeBorder(Color(uiColor: isEnabled ? Palette.muted2 : Palette.border)))
+      .padding(.horizontal, wide ? FootButtonMetrics.horizontalPadding : 0)
+      .frame(minWidth: wide ? nil : 52, minHeight: ControlMetrics.target)
+      .modifier(ButtonHover(kind: pressed ? nil : .neutral, enabled: isEnabled, shape: .capsule))
+      .background(shape.fill(isEnabled ? Color(uiColor: pressed ? ground.selected : ground.rest) : .clear))
+      .overlay(shape.strokeBorder(Color(uiColor: Palette.border)))
       .contentShape(Capsule())
   }
 }
@@ -234,13 +240,13 @@ private struct LiveRegionBlock: View {
     let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
     let size = Fonts.text(.caption1, traits: traits, category: TextSizeCategory(typeSize)).pointSize
     let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
-    let ceiling = font.lineHeight * CGFloat(maxLines) + 16
+    let ceiling = font.lineHeight * CGFloat(maxLines) + CommandBlockSurface.verticalInsets
     ScrollView([.vertical, .horizontal]) {
       Text(painted)
         .appFont(.caption.monospaced())
         .foregroundStyle(Color(uiColor: Palette.text2))
         .fixedSize()
-        .padding(8)
+        .padding(CommandBlockSurface.inset)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
     }
     .defaultScrollAnchor(.bottomLeading, for: .initialOffset)

@@ -18,6 +18,8 @@ import CoreGraphics
 public enum PopoverLayout {
   public static let minWidth: CGFloat = 320
   public static let idealWidth: CGFloat = 420
+  /// The background-tasks bubble: wider, so a task title and its command take fewer lines.
+  public static let backgroundWidth: CGFloat = 500
   /// Szerokość w piśmie dostępności i sufit szerokości.
   public static let maxWidth: CGFloat = 560
   /// Sufit wysokości dymka na iPadzie.
@@ -26,6 +28,12 @@ public enum PopoverLayout {
   public static let contentInset: CGFloat = 20
   /// Najniższy dymek: jeden cel dotyku.
   public static let minHeight: CGFloat = 44
+
+  /// The bubble's ideal width: its own (`preferred`, between the floor and the ceiling), the widest in an
+  /// accessibility text size (titles broke in the middle of a word).
+  public static func idealWidth(preferred: CGFloat = idealWidth, accessibility: Bool) -> CGFloat {
+    accessibility ? maxWidth : min(max(preferred, minWidth), maxWidth)
+  }
 
   /// Wysokość dymka ze zmierzonej treści i stopki, do sufitu. `nil` = arkusz telefonu (wysokość daje detent).
   /// Przed pierwszym pomiarem treść ma 0: dymek zaczyna od najniższego i rośnie, zamiast kurczyć się z domyślnego.
@@ -56,8 +64,11 @@ import UIKit
 extension View {
   /// Rozmiar dymka: szerokość 320/420/560 pt (560 w piśmie dostępności), wysokość ze ZMIERZONEJ treści do
   /// sufitu. `ceiling == nil` w arkuszu telefonu: wysokość daje detent.
-  func popoverLayout(contentHeight: CGFloat, footerHeight: CGFloat = 0, ceiling: CGFloat?) -> some View {
-    modifier(PopoverSizing(contentHeight: contentHeight, footerHeight: footerHeight, ceiling: ceiling))
+  /// `width`: the bubble's own ideal width (`PopoverLayout.backgroundWidth`).
+  func popoverLayout(
+    contentHeight: CGFloat, footerHeight: CGFloat = 0, ceiling: CGFloat?, width: CGFloat = PopoverLayout.idealWidth
+  ) -> some View {
+    modifier(PopoverSizing(contentHeight: contentHeight, footerHeight: footerHeight, ceiling: ceiling, width: width))
   }
 
   /// Dymek na telefonie jest arkuszem: pasek z tytułem, bez przycisku zamknięcia. Na
@@ -73,13 +84,13 @@ private struct PopoverSizing: ViewModifier {
   let contentHeight: CGFloat
   let footerHeight: CGFloat
   let ceiling: CGFloat?
+  let width: CGFloat
   @Environment(\.dynamicTypeSize) private var typeSize
 
   func body(content: Content) -> some View {
     content.frame(
       minWidth: PopoverLayout.minWidth,
-      // W piśmie dostępności dymek bierze pełną szerokość: tytuły łamały się w środku słowa.
-      idealWidth: typeSize.isAccessibilitySize ? PopoverLayout.maxWidth : PopoverLayout.idealWidth,
+      idealWidth: PopoverLayout.idealWidth(preferred: width, accessibility: typeSize.isAccessibilitySize),
       maxWidth: PopoverLayout.maxWidth,
       idealHeight: PopoverLayout.idealHeight(content: contentHeight, footer: footerHeight, ceiling: ceiling),
       maxHeight: ceiling ?? .infinity)
@@ -89,6 +100,7 @@ private struct PopoverSizing: ViewModifier {
 private struct PopoverSheetChrome: ViewModifier {
   let title: String
   let fitsContent: Bool
+  @Environment(\.popoverGlass) private var glass
 
   func body(content: Content) -> some View {
     let chrome = Group {
@@ -106,8 +118,9 @@ private struct PopoverSheetChrome: ViewModifier {
       content
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        // Pasek stoi na tym samym pełnym tle co treść (`popoverSurface()`).
-        .containerBackground(Color(uiColor: Palette.surface), for: .navigation)
+        // Pasek stoi na tym samym tle co treść (`popoverSurface()`): pełnym, a w szklanym dymku przezroczystym,
+        // żeby szkło tła prezentacji było jedną warstwą.
+        .containerBackground(glass ? Color.clear : Color(uiColor: Palette.surface), for: .navigation)
     }
     .tint(Color(uiColor: Palette.text))
   }
@@ -162,7 +175,17 @@ struct PopoverFooterRow: View {
       .accessibilityLabel(spoken ?? title)
       .accessibilityIdentifier(identifier)
     }
-    .background(Color(uiColor: Palette.surface))
+    .background { PopoverFooterBackground() }
+  }
+}
+
+/// The footer is pinned over the scrolling rows, so it covers them with the bubble's own fill: the full
+/// `surface`, or the glass in a glass bubble.
+private struct PopoverFooterBackground: View {
+  @Environment(\.popoverGlass) private var glass
+
+  var body: some View {
+    if glass { PopoverGlassFill() } else { Color(uiColor: Palette.surface) }
   }
 }
 #endif

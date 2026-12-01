@@ -12,7 +12,7 @@ import {
 } from '@rarog/shared/rest';
 import type { DeviceInfo, DeviceList, DeviceMe, PairResponse, PairingIssued } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
-import { devicesFileName } from '../auth/devices-store.ts';
+import { devicesFileName } from '../auth/index.ts';
 import { type DeviceRecord, loginPeer, pairingLink, publicUrlOf, redact } from '../auth/index.ts';
 import { isIrohSocket, markAuthenticated, noteIrohRefusal } from '../iroh/socket.ts';
 import {

@@ -39,7 +39,7 @@ import type { FileListingAnswer, SessionFilesPort } from '../files/session-files
 import type { BranchDiffPort } from './branch-diff.ts';
 import type { ConsentCardView } from '../herdr/dialogs/layer1/cards.ts';
 import type { ConsentDecision } from '../herdr/dialogs/layer1/contract.ts';
-import type { SeenPickUp } from './seen-marks.ts';
+import type { SeenPickUp, UnseenOrigin } from './seen-marks.ts';
 
 /**
  * Zlecenie założenia sesji = założenia PANELU w herdr.
@@ -327,9 +327,9 @@ export interface ManagerApi {
    * trwały pod bieżącym numerem stanu przeżywa restart Raroga. Tylko lokalnie — herdr nie ma metody, która
    * postawi `done` z powrotem, więc żadnej mutacji w herdr i żadnego powiadomienia. W innych stanach
    * i przy wyniku już nieodebranym nic nie robi. Idempotentne i synchroniczne; rzuca NotFound dla nieznanej
-   * sesji.
+   * sesji. `origin` (who took the receipt back) goes to the `seen:` log line; absent = no line.
    */
-  markUnseen(id: string): void;
+  markUnseen(id: string, origin?: UnseenOrigin): void;
   /** `git diff HEAD` + `--numstat` dla katalogu sesji. Rzuca NotFound dla nieznanej sesji. */
   diff(id: string): Promise<SessionDiff>;
   /**

@@ -185,6 +185,8 @@ export const DEGRADATIONS = {
   'fileDetails.kind': 'modified',
   /** `SessionPullRequest.state`: an unknown state (`draft`) drops the field, so the row reads as "state unknown". */
   'pullRequests.state': undefined,
+  /** `SessionPullRequest.review`: an unknown review drops the field, so the row reads as "no review". */
+  'pullRequests.review': undefined,
   /** `SessionSummary.seenBy`: an unknown picker drops the field, so the received result reads as a human's. */
   seenBy: undefined,
   /**
@@ -347,6 +349,7 @@ function buildSchemas(raw: boolean) {
     waitingFor: waitingFor.optional(),
     pullRequests: z.array(sessionPullRequestSchema.extend({
       state: lenientOpt(sessionPullRequestSchema.shape.state, undefined satisfies Fallback<'pullRequests.state'>),
+      review: lenientOpt(sessionPullRequestSchema.shape.review, undefined satisfies Fallback<'pullRequests.review'>),
     })).optional(),
     coordination: coordination.optional(),
   });

@@ -2,10 +2,11 @@
 import UIKit
 
 // The transcript's density on the session screen: the side margin of the content, of the quote bar above it and of
-// the foot's cards below it. Every cell keeps `TranscriptSpacing.cellSide` on its own; a wider margin of the density
-// is an inset of the list section around the cells, measured from the side safe areas and asked on every layout pass
-// and safe-area change, so it follows the column width without reconfiguring cells. The foot's cards keep their own
-// `ListFooterMetrics.cardSide`; where the density widens the margin, the rest is a margin of the foot stack.
+// the foot's cards below it. Every cell keeps `TranscriptSpacing.cellSide` on its own, a decision card the field
+// card's side in Standard (`cellSide(for:)`); a wider margin of the density is an inset of the list section around
+// the cells, measured from the side safe areas and asked on every layout pass and safe-area change, so it follows the
+// column width without reconfiguring cells. The foot's cards keep their own side; where the density widens the
+// margin, they stand at the content's margin and the rest is a margin of the foot stack.
 // The vertical gaps reach the cells through their configuration and the hosted rows' environment (`+Cells`, `+Send`).
 // Owner: transcript.
 extension SessionViewController {
@@ -16,6 +17,23 @@ extension SessionViewController {
   func transcriptSide() -> CGFloat {
     let width = collectionView?.bounds.width ?? 0
     return transcriptSpacing.side(column: Self.column(width, safeArea: collectionView?.safeAreaInsets ?? .zero))
+  }
+
+  /// Whether the density widens the transcript's margin beyond the cells' own.
+  private var transcriptSideWidened: Bool { transcriptSide() > TranscriptSpacing.cellSide }
+
+  /// The horizontal margin of a cell showing `row`. A decision card (consent, question, terminal dialog and the
+  /// placeholder it replaces) stands where the field card does: the field card's own side for the device
+  /// (`ComposerView.cardSide(idiom:)`) in Standard, the content's margin where the density widens it (the section
+  /// inset adds the rest). Every other row keeps `TranscriptSpacing.cellSide`.
+  func cellSide(for row: TranscriptRow) -> CGFloat {
+    switch row {
+    case .permission, .question, .herdrDialog, .decisionPending:
+      transcriptSideWidened
+        ? TranscriptSpacing.cellSide : ComposerView.cardSide(idiom: traitCollection.userInterfaceIdiom)
+    default:
+      TranscriptSpacing.cellSide
+    }
   }
 
   /// The list section of the session screen: the part of the side margin beyond the cells' own goes around them.
@@ -43,12 +61,16 @@ extension SessionViewController {
   }
 
   /// `viewDidLayoutSubviews` and a density change: where the density widens the transcript's margin, the foot's cards
-  /// (field, activity card, dock, state card) stand at the same margin, so their edges line up with the content.
-  /// Standard keeps the cards at their own side, narrower than the content's.
+  /// (field, activity card, dock, state card) stand at the same margin, so their edges line up with the content and
+  /// with a decision card in the transcript (`cellSide(for:)`). The foot's margin is that side less the cards' own
+  /// 10 pt; the field card, whose own side differs by device, takes the same 10 pt while the margin is widened.
+  /// Standard keeps every card at its own side, narrower than the content's.
   func placeFootSides() {
     guard let foot = footStack else { return }
     let side = transcriptSide()
-    let extra = side > TranscriptSpacing.cellSide ? side - ListFooterMetrics.cardSide : 0
+    let widened = transcriptSideWidened
+    composer.cardSideOverride = widened ? ListFooterMetrics.cardSide : nil
+    let extra = widened ? side - ListFooterMetrics.cardSide : 0
     let margins = foot.directionalLayoutMargins
     guard margins.leading != extra || margins.trailing != extra else { return }
     foot.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: extra, bottom: 0, trailing: extra)

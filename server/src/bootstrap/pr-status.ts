@@ -17,7 +17,7 @@ import type { PrStatusPort } from '../sessions/pr-status-link.ts';
 
 export interface PrStatusLink {
   readonly tracker: PrStatusTracker;
-  /** The manager's port: the tracker's reads and writes plus the one listener of state changes. */
+  /** The manager's port: the tracker's reads and writes plus the one listener of state and review changes. */
   readonly port: PrStatusPort;
 }
 
@@ -31,6 +31,7 @@ export function createPrStatusLink(
     tracker,
     port: {
       stateOf: (url) => tracker.stateOf(url),
+      reviewOf: (url) => tracker.reviewOf(url),
       factsOf: (url) => tracker.factsOf(url),
       viewerLogin: () => tracker.viewerLogin(),
       setSessionUrls: (sessionId, urls) => { tracker.setSessionUrls(sessionId, urls); },

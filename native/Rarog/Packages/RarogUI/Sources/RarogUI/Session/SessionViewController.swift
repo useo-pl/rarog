@@ -131,6 +131,9 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   /// The light tap felt when a queue take-back gesture starts or replays a take-back (`+QueueTakeBack`); tests count
   /// the calls instead.
   var queueTakeBackFeedback: @MainActor () -> Void = { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+  /// Who holds focus on this screen (`+KeysCards`, `+KeysAnswers`). A test process without a host app has no
+  /// responder chain reachable through `sendAction`, so tests replace this with a walk of their window.
+  var currentResponder: @MainActor () -> UIResponder? = { FirstResponder.current() }
   /// Stop, szkic, ekran bez wygaszania, „obejrzane", pasek promptu. Właściciel: `+Interrupt`.
   let turnChrome = TurnChrome()
   /// Stopa (pole albo karta stanu) nad klawiaturą i przy dolnej krawędzi ekranu. Właściciel: ten plik
@@ -197,8 +200,9 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    // Z klawiaturą sprzętową od razu się pisze; na dotyku klawiatura się nie wysuwa.
-    if GCKeyboard.coalesced != nil, composer.isEditable { composer.textView.becomeFirstResponder() }
+    // With a hardware keyboard typing starts at once; on touch the keyboard does not slide up. The Debug build's
+    // `RAROG_UI_TEST_NO_HW_KEYBOARD` stands for touch (`TerminalKeyboard`): the simulator always reports a keyboard.
+    if TerminalKeyboard.isConnected(), composer.isEditable { composer.textView.becomeFirstResponder() }
     // Przy stojącej decyzji pole jest wygaszone: klawisze (Tab na kartę, Esc) odbiera ekran (`+KeysCards`).
     claimKeyboardForCards()
     announceUnspokenDockCard()
@@ -346,9 +350,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     view.addSubview(foot)
     // The foot floats over the transcript: glass cards, the system's soft scroll edge under them (`+UnderFoot`).
     installScrollEdge()
-    // The field card 10 pt from the column's edges, like the list footer card, the dock and the state card.
-    let side = ListFooterMetrics.cardSide
-    composer.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: side, bottom: 0, trailing: side)
+    // The field card sets its own side from the column's edges (`ComposerView.cardSide(idiom:)`).
     let guide = view.keyboardLayoutGuide
     guide.followsUndockedKeyboard = true
     // Prowadnica bez safe area: przy schowanej klawiaturze jej góra to dolna krawędź ekranu, a odstęp pola

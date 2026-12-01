@@ -35,7 +35,7 @@ final class InspectorUITests: XCTestCase {
     button.tap()
     XCTAssertTrue(panel.waitForAppearance(timeout: 5), "przycisk otwiera panel")
     XCTAssertTrue(button.isSelected, "przycisk mówi, że panel stoi")
-    XCTAssertEqual(panel.frame.width, 320, accuracy: 1, "szerokość panelu")
+    XCTAssertEqual(panel.frame.width, 312, accuracy: 1, "szerokość pudełka panelu (320 pt miejsca bez wcięcia)")
     let transcript = app.collectionViews["transcript"]
     XCTAssertTrue(transcript.waitForAppearance(timeout: 10))
     XCTAssertLessThanOrEqual(transcript.frame.maxX, panel.frame.minX + 1, "transkrypt kończy się przy panelu")
@@ -136,9 +136,10 @@ final class InspectorUITests: XCTestCase {
     XCTAssertTrue(element(app, "header.git").waitForAppearance(timeout: 10), "ekran sesji")
     settle()
     let list = element(app, "session.list")
-    let column = app.windows.firstMatch.frame.width - list.frame.width
+    // The list stands in a box inset from the window's edge: the detail column starts at the box's trailing edge.
+    let column = app.windows.firstMatch.frame.width - list.frame.maxX
     let button = element(app, "header.inspector")
-    XCTAssertEqual(button.exists, column >= 920, "kolumna \(column) pt (lista \(list.frame.width) pt)")
+    XCTAssertEqual(button.exists, column >= 920, "kolumna \(column) pt (lista do \(list.frame.maxX) pt)")
     app.typeKey("b", modifierFlags: .command)
     XCTAssertTrue(button.waitForAppearance(timeout: 10), "lista zwinięta: panel się mieści")
     button.tap()
@@ -150,8 +151,9 @@ final class InspectorUITests: XCTestCase {
     app.terminate()
   }
 
-  /// A finger drag on the panel's left divider widens it: the UIKit view that carries the resize pointer under the
-  /// handle must not take the touch from the SwiftUI drag gesture.
+  /// A finger drag on the panel box's leading edge widens it: the UIKit view that carries the resize pointer under
+  /// the handle must not take the touch from the SwiftUI drag gesture. The box is the panel's width less its screen
+  /// inset.
   @MainActor
   func testDividerDragWidensPanel() throws {
     let port = try DemoServer.requirePort()
@@ -163,20 +165,20 @@ final class InspectorUITests: XCTestCase {
     button.tap()
     let panel = element(app, "inspector.panel")
     XCTAssertTrue(panel.waitForAppearance(timeout: 5))
-    XCTAssertEqual(panel.frame.width, 320, accuracy: 1, "default width")
+    XCTAssertEqual(panel.frame.width, 312, accuracy: 1, "default box width")
     let handle = element(app, "inspector.resize")
     XCTAssertTrue(handle.exists, "handle on the divider")
     let start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)),
                 withVelocity: .slow, thenHoldForDuration: 0.2)
     settle()
-    XCTAssertEqual(panel.frame.width, 420, accuracy: 12, "the drag widened the panel")
+    XCTAssertEqual(panel.frame.width, 412, accuracy: 12, "the drag widened the panel")
     // The other way, past the minimum.
     let edge = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     edge.press(forDuration: 0.2, thenDragTo: edge.withOffset(CGVector(dx: 200, dy: 0)),
                withVelocity: .slow, thenHoldForDuration: 0.2)
     settle()
-    XCTAssertEqual(panel.frame.width, 280, accuracy: 1, "a drag past the minimum stops at 280 pt")
+    XCTAssertEqual(panel.frame.width, 272, accuracy: 1, "a drag past the minimum stops at the 280 pt panel")
     element(app, "header.inspector").tap()
     setList(app, visible: true)
     app.terminate()
@@ -762,8 +764,10 @@ final class InspectorUITests: XCTestCase {
     XCTAssertTrue(bare.label.hasPrefix("Pull request acme/widget-docs#7, utworzony 1 dzień temu, "), bare.label)
     let draft = app.links[draftId]
     XCTAssertTrue(draft.exists, "draft PR stays in view")
+    // The draft has a review in the demo: VoiceOver hears its word after the state.
     XCTAssertTrue(
-      draft.label.hasPrefix("Pull request acme/widget#45, Import notes from Markdown, draft, utworzony 2 dni temu, "),
+      draft.label.hasPrefix(
+        "Pull request acme/widget#45, Import notes from Markdown, draft, po review, utworzony 2 dni temu, "),
       draft.label)
     // The merged PR folds under "Scalone i zamknięte (1)" at the end of the section, folded by default.
     XCTAssertFalse(app.links[titledId].exists, "merged PR folded")

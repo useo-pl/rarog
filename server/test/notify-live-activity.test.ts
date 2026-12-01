@@ -107,27 +107,27 @@ describe('aggregateState — liczniki i cel tapnięcia', () => {
   });
 
   /*
-   * Subagent w postoju (`waitingSince`) skończył turę i czeka na własną komendę. Do „pracuje" się
-   * nie liczy, więc sesja po turze z samym czekającym wraca do „skończyły" (wynik nieodebrany) albo
-   * do niczego (wynik odebrany). Obok czegokolwiek, co pracuje, sesja zostaje przy pracy.
+   * A subagent in standby (`waitingSince`) without a known own command does not count as working, so a session after a
+   * turn with only such an agent goes back to finished (unread result) or nowhere (received result). Next to anything
+   * that works the session stays working. A subagent in standby on its own command works (not as a phantom agent of a
+   * `done` session). Neither holds nor starts the tile: the silence timer counts only workflows.
    */
-  it('subagent w postoju nie jest pracą: sam → „skończyły"; obok komendy albo pracującego → „pracuje"', () => {
-    const waiting: BackgroundTask = {
-      id: 'a1', kind: 'agent', description: 'Shared views', waitingSince: '2026-10-07T09:42:00.000Z',
-      ownTasks: [{ id: 'b1', command: 'until grep -q TEST log.txt; do sleep 5; done' }],
-    };
+  it('subagent w postoju bez własnej komendy nie jest pracą; z własną komendą jest', () => {
+    const waiting: BackgroundTask = { id: 'a1', kind: 'agent', description: 'Shared views', waitingSince: '2026-10-07T09:42:00.000Z' };
+    const onOwn: BackgroundTask = { ...waiting, ownTasks: [{ id: 'b1', command: 'until grep -q TEST log.txt; do sleep 5; done' }] };
     const working: BackgroundTask = { id: 'a2', kind: 'agent', description: 'przegląd logu' };
     const shell: BackgroundTask = { id: 'c', kind: 'command', command: 'pnpm test' };
     const state = aggregateState([
       makeSummary({ id: 'a', state: 'waiting-input', backgroundTasks: [waiting] }),
       makeSummary({ id: 'b', state: 'waiting-input', seen: true, backgroundTasks: [waiting] }),
-      makeSummary({ id: 'c', state: 'done', backgroundTasks: [waiting] }),
+      makeSummary({ id: 'c', state: 'done', backgroundTasks: [onOwn] }),
       makeSummary({ id: 'd', state: 'waiting-input', backgroundTasks: [waiting, shell] }),
       makeSummary({ id: 'e', state: 'waiting-input', seen: true, backgroundTasks: [waiting, working] }),
+      makeSummary({ id: 'f', state: 'waiting-input', backgroundTasks: [onOwn] }),
     ], NOW);
-    expect(state).toEqual({ waiting: 0, working: 2, finished: 1, updatedEpoch: NOW_S });
-    // Sam czekający subagent kafla nie trzyma i go nie stawia (zegar ciszy liczy tylko workflow).
+    expect(state).toEqual({ waiting: 0, working: 3, finished: 1, updatedEpoch: NOW_S });
     expect(isBusy([makeSummary({ id: 'a', state: 'waiting-input', backgroundTasks: [waiting] })])).toBe(false);
+    expect(isBusy([makeSummary({ id: 'f', state: 'waiting-input', backgroundTasks: [onOwn] })])).toBe(false);
   });
 
   it('czekająca wygrywa z pracującą; pytanie też czeka; `starting` liczy się do pracy', () => {

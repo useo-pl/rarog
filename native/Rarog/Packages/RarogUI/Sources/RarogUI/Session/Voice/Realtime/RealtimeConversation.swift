@@ -22,7 +22,10 @@ import RarogContract
 // The app orders the answer (`create_response: false`): after `input_audio_buffer.committed` and a short grace in
 // which further speech joins the turn (`RealtimeConversation+TurnGrace.swift`), first the host's new content
 // (`conversation.item.create`), then `response.create`. The tool results of an answer go after its
-// `response.done`, together, with one `response.create`. The OpenAI limit ends the conversation without a retry.
+// `response.done`, together, with one `response.create`. The OpenAI limit ends the conversation without a retry. At
+// the thread boundary the host may order a response itself, one that calls no tool
+// (`RealtimeConversation+AppOrder.swift`). Tool results and system items go out with the client's ids, and the host
+// hears of each such item and of each tool call as OpenAI confirms it (`RealtimeConversation+Items.swift`).
 //
 // The conversation has no captions and no copy: its host's screen shows its state (`VoiceAgentIndicator`; the
 // session screen in the status row of the message field) and its levels (`RealtimeConversation+Levels.swift`).
@@ -77,6 +80,10 @@ final class RealtimeConversation {
   /// After a noise verdict, until its utterance's `committed` is handled: the responses whose tool results wait, so
   /// the noise item leaves the conversation first (`RealtimeConversation+Noise.swift`). `nil`: nothing waits.
   var resultsAfterNoise: Set<String>?
+  /// After a noise verdict, until its utterance's `committed` came or a counted `speech_started` showed it is not
+  /// coming. The mute does not end it, so the thread boundary stays closed after the unmute while the noise item still
+  /// stands (`RealtimeConversation+AppOrder.swift`).
+  var noiseCommitAwaited = false
   /// Generacja, która ostatnia wołała `audio.start` — tylko ona może zatrzymać silnik po spóźnionym starcie.
   private var audioOwner = 0
 
@@ -90,9 +97,20 @@ final class RealtimeConversation {
   var awaitingResponse = false
   /// Wysłane `response.create` bez `response.created`, każde z numerem wymiany (`turnToken`) z chwili wysłania.
   /// Serwer tworzy odpowiedzi w kolejności zamówień, więc `response.created` zdejmuje pierwszy wpis.
-  private var orderedResponses: [Int] = []
+  var orderedResponses: [Order] = []
+  /// The kind of every response created in this run and its number in creation order (`responseCreated`).
+  var created: [String: (kind: ResponseKind, number: Int)] = [:]
+  /// Responses a cut already reported (`RealtimeConversation+Answer.swift`).
+  var cutReported: Set<String> = []
+  /// Kept utterances when the last response was ordered: more now means an utterance still waits for its answer.
+  private var answeredUtterances = 0
   /// `response.create` odrzucone, bo serwer miał jeszcze odpowiedź w toku: ponowienie po jej `response.done`.
   var retryResponse = false
+  /// The kind of the refused order while its retry waits (`nil`: none), so the retry goes out the same way and a cut
+  /// that drops it names it (`RealtimeConversation+Answer.swift`).
+  var retryKind: ResponseKind?
+  /// The host heard of the current stay at the thread boundary (`RealtimeConversation+AppOrder.swift`).
+  var boundaryNoted = false
   /// Numer „kolejki” wyników narzędzi: przerwanie mową go podnosi, więc wyniki sprzed niego przepadają.
   var turnToken = 0
 
@@ -100,11 +118,17 @@ final class RealtimeConversation {
   private var functionNames: [String: String] = [:]
   /// Wywołania odpowiedzi w kolejności przyjścia.
   var callsByResponse: [String: [String]] = [:]
+  /// Responses that called any tool without `RealtimeToolSpec.noResponseAfterResult`: their results order a response
+  /// (`RealtimeConversation+Tools.swift`). Kept per response as the model made it, so a call the mute drops later does
+  /// not make the response quiet.
+  var orderingResponses: Set<String> = []
   var results: [String: String] = [:]
   var asking: Set<String> = []
   var sending: Set<String> = []
   /// Work of tool calls whose task has not started yet, in call order (`run`).
   var unstartedWork: [UnstartedWork] = []
+  /// Client ids of the items sent in this run and the call of each tool output (`RealtimeConversation+Items.swift`).
+  var itemIds = ItemIds()
 
   // The prompt in the message field: the last version `show_prompt` gave, and the consent its send waits for.
   var promptVersion = 0
@@ -171,6 +195,7 @@ final class RealtimeConversation {
     let spoken = speechTotal
     unstartedWork = []
     resultsAfterNoise = nil
+    noiseCommitAwaited = false
     dependencies.audio.stop()
     audioRunning = false
     muted = false
@@ -202,20 +227,28 @@ final class RealtimeConversation {
     droppingUtterance = false
     bargeInWindow = nil
     resultsAfterNoise = nil
+    noiseCommitAwaited = false
     dropTurnGrace()
     activeResponses = []
     doneResponses = []
     interrupted = []
     awaitingResponse = false
     orderedResponses = []
+    created = [:]
+    cutReported = []
+    answeredUtterances = 0
     retryResponse = false
+    retryKind = nil
+    boundaryNoted = false
     turnToken = 0
     functionNames = [:]
     callsByResponse = [:]
+    orderingResponses = []
     results = [:]
     asking = []
     sending = []
     unstartedWork = []
+    itemIds = ItemIds()
     promptVersion = 0
     consent = RealtimePromptConsent()
     utterances = 0
@@ -288,6 +321,11 @@ final class RealtimeConversation {
 
   private func receive(_ text: String, generation: Int) {
     guard let event = RealtimeServerEvent.parse(text) else { return }
+    apply(event)
+    noteBoundary()
+  }
+
+  private func apply(_ event: RealtimeServerEvent) {
     switch event {
     case let .sessionCreated(model):
       // Model wiąże klucz krótki; inny w sesji to wpis w `client.log`, nie koniec rozmowy.
@@ -306,6 +344,7 @@ final class RealtimeConversation {
       guard speechStartCounts() else { return }
       noteSpeechStart(item: itemId, ms: audioStartMs)
       // The server sends a noise's `committed` before any later `speech_started`: it is not coming now.
+      noiseCommitAwaited = false
       releaseResultsAfterNoise()
       usage.speechStarted()
       handlers.diagnostic(.speechStarted(ms: audioStartMs))
@@ -321,6 +360,8 @@ final class RealtimeConversation {
       if noiseOverAnswer(endMs: audioEndMs) { return }
       speechStoppedAt = dependencies.scheduler.now
     case let .committed(itemId):
+      // The first `committed` after a noise verdict is the noise's own.
+      noiseCommitAwaited = false
       let start = takeSpeechStart()
       guard commitCounts(itemId) else {
         // A noise item left the conversation: the tool results that waited for it go now.
@@ -337,9 +378,17 @@ final class RealtimeConversation {
       speechTextDone(item: itemId)
     case let .assistantItemAdded(itemId, previousId):
       speechItemAdded(itemId, previous: previousId)
-    case let .functionCallAdded(callId, name):
+    case let .itemAdded(id, kind, callId):
+      itemConfirmed(id: id, kind: kind, callId: callId)
+    case let .functionCallAdded(itemId, callId, name):
       functionNames[callId] = name
+      if let itemId { itemConfirmed(id: itemId, kind: .functionCall, callId: callId) }
     case let .functionCall(responseId, callId, name, arguments):
+      // A response the app ordered runs no tool (`RealtimeConversation+AppOrder.swift`).
+      if created[responseId]?.kind == .app {
+        if !interrupted.contains(responseId) { handlers.diagnostic(.toolRefused) }
+        return
+      }
       call(response: responseId, callId: callId, name: name.isEmpty ? functionNames[callId] ?? "" : name, arguments: arguments)
     case let .responseDone(id, status, error, usage):
       if let line = self.usage.done(id: id, status: status, usage: usage) { handlers.diagnostic(line) }
@@ -364,7 +413,7 @@ final class RealtimeConversation {
       // Zamówienie przegrało wyścig z odpowiedzią, której serwer jeszcze nie zamknął (zwykle przerwanej mową):
       // tego `response.create` serwer nie wykona, więc ponowienie idzie po jej `response.done`.
       handlers.diagnostic(.serverError(code: error.code ?? "unknown"))
-      if !orderedResponses.isEmpty { orderedResponses.removeLast() }
+      retryKind = orderedResponses.popLast()?.kind ?? .utterance
       awaitingResponse = !orderedResponses.isEmpty
       retryResponse = true
       updatePhase()
@@ -469,21 +518,37 @@ final class RealtimeConversation {
     updatePhase()
   }
 
-  /// The host's content that is new since the instructions, as a system item before the answer is ordered (at the
-  /// end of the turn grace).
+  /// The host's content that is new since the instructions or the last call, as a system item before a response is
+  /// ordered: at the end of the turn grace, and before the other orders where the host asks (`noteBeforeOrder`).
   func syncContent() {
     guard let update = content.update() else { return }
-    send(RealtimeClientEvent.sessionUpdateItem(update))
+    send(RealtimeClientEvent.systemItem(update, id: itemIds.next()))
   }
 
   /// A `response.create` sent before the last speech over the answer has neither its `response.created` nor its
   /// `activeResponse` error yet.
-  var ordersBeforeSpeechPending: Bool { orderedResponses.contains { $0 != turnToken } }
+  var ordersBeforeSpeechPending: Bool { orderedResponses.contains { $0.token != turnToken } }
 
-  /// Zamówienie odpowiedzi z numerem bieżącej wymiany.
+  /// A `response.create` without its `response.created`: the exchange number (`turnToken`) when it went out, its kind,
+  /// and whether a cut already reported it (`RealtimeConversation+Answer.swift`).
+  struct Order {
+    let token: Int
+    let kind: ResponseKind
+    var cutReported = false
+  }
+
+  /// Orders a response with the number of the current exchange. A kept utterance not answered yet makes it that
+  /// utterance's answer; otherwise it follows tool results (`flush`): every speech that counts cuts the tool work in
+  /// flight first, so tool results never go out after a new utterance.
   func orderResponse() {
-    send(RealtimeClientEvent.responseCreate())
-    orderedResponses.append(turnToken)
+    order(utterances > answeredUtterances ? .utterance : .tools)
+  }
+
+  /// `response.create` of this kind; the app's order runs no tool (`RealtimeConversation+AppOrder.swift`).
+  func order(_ kind: ResponseKind) {
+    send(kind == .app ? RealtimeClientEvent.responseCreateWithoutTools() : RealtimeClientEvent.responseCreate())
+    orderedResponses.append(Order(token: turnToken, kind: kind))
+    answeredUtterances = utterances
     awaitingResponse = true
   }
 
@@ -491,9 +556,12 @@ final class RealtimeConversation {
   /// przyjdzie jej audio albo narzędzie.
   private func responseCreated(_ id: String) {
     usage.created(id)
-    let token = orderedResponses.isEmpty ? turnToken : orderedResponses.removeFirst()
+    let placed = orderedResponses.isEmpty ? Order(token: turnToken, kind: .utterance) : orderedResponses.removeFirst()
+    created[id] = (placed.kind, created.count)
     awaitingResponse = !orderedResponses.isEmpty
-    if token != turnToken {
+    if placed.token != turnToken {
+      // The cut that made the order stale reported it while it waited (`RealtimeConversation+Answer.swift`).
+      cutReported.insert(id)
       interrupted.insert(id)
       send(RealtimeClientEvent.responseCancel(id))
       speechResponseCancelled(id)
@@ -516,7 +584,11 @@ final class RealtimeConversation {
     if retryResponse {
       retryResponse = false
       // Within the turn grace the retry folds into the owed answer, ordered at the grace's end.
-      if !ordered, turnGrace == nil { orderResponse() }
+      if !ordered, turnGrace == nil {
+        noteBeforeOrder()
+        order(retryKind ?? .utterance)
+      }
+      retryKind = nil
     }
     updatePhase()
   }
@@ -537,5 +609,6 @@ final class RealtimeConversation {
     } else {
       setPhase(.listening)
     }
+    noteBoundary()
   }
 }

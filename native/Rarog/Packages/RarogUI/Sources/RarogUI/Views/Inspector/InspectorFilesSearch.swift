@@ -3,8 +3,8 @@ import RarogCore
 import SwiftUI
 import UIKit
 
-// The controls under the Files header of the right panel: the Files / Changed only toggle and the file search field
-// with its `.*` and clear buttons. The search itself runs in `FileSearchRunner`; the rules are `Model/FileSearch.swift`.
+// The controls of the Files section of the right panel: what All | Changed and the file search field get, and the
+// field with its `.*` and clear buttons. The search itself runs in `FileSearchRunner`; the rules are `Model/FileSearch.swift`.
 // Owner: session files (native app).
 
 /// What the controls under the Files header show and do.
@@ -31,63 +31,23 @@ struct InspectorFilesControls {
     emptyEscapeGoesOn: false, retry: {})
 }
 
-/// Files / Changed Only in the look of the filter over the session list (`ListFilterBar`): one glass capsule, equal
-/// segments, the active one on a capsule plate, a segment under the pointer on the plate at half opacity. No shadow: it
-/// sits in the panel, not over a scrolling list.
-struct InspectorFilesModePicker: View {
-  let mode: FileTreeMode
-  let setMode: (FileTreeMode) -> Void
-
-  var body: some View {
-    HStack(spacing: 0) {
-      ForEach(FileTreeMode.allCases, id: \.self) { option in
-        RarogHoverReader { hovered in segment(option, hovered: hovered) }
-      }
-    }
-    .background { FilterGlass(shape: Capsule(), floating: false) }
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel(UICopy.inspectorFilesModeLabel)
-    .accessibilityIdentifier("inspector.files.mode")
-  }
-
-  private func segment(_ option: FileTreeMode, hovered: Bool) -> some View {
-    let active = option == mode
-    return Button {
-      setMode(option)
-    } label: {
-      Text(UICopy.inspectorFilesMode(option))
-        .appFont(.subheadline.weight(active ? .semibold : .regular))
-        .foregroundStyle(Color(uiColor: active || hovered ? Palette.text : Palette.text2))
-        .lineLimit(1)
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: ListFilterBar.plateHeight)
-        .background {
-          let plate = Color(uiColor: Palette.filterGlassPlate)
-          if active {
-            Capsule().fill(plate)
-          } else if hovered {
-            Capsule().fill(plate.opacity(HoverTokens.agentRowAlpha))
-          }
-        }
-        .padding(ListFilterBar.trackInset)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(active ? .isSelected : [])
-    .accessibilityIdentifier("inspector.files.mode.\(option.rawValue)")
-  }
-}
-
-/// The search field: a magnifier, the text, "×" while there is text, and `.*` (a regular expression, lit when on).
+/// The search field: a `ctl` capsule of the small control size with a magnifier, the text, "×" while there is text,
+/// and `.*` (a regular expression, lit when on). The two buttons are circles as tall as the capsule.
 struct InspectorFilesSearchField: View {
   let controls: InspectorFilesControls
+
+  /// The capsule's ground: a control at rest in the box.
+  static var fill: UIColor { ControlGround.box.rest }
+  /// The placeholder and the magnifier.
+  static var placeholderInk: UIColor { Palette.muted }
 
   var body: some View {
     HStack(spacing: 2) {
       Image(systemName: "magnifyingglass")
         .appFont(.footnote)
-        .foregroundStyle(Color(uiColor: Palette.muted))
-        .padding(.leading, 8)
+        .foregroundStyle(Color(uiColor: Self.placeholderInk))
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
         .accessibilityHidden(true)
       FileSearchTextField(
         text: controls.text, setText: controls.setText, emptyEscapeGoesOn: controls.emptyEscapeGoesOn)
@@ -102,19 +62,17 @@ struct InspectorFilesSearchField: View {
           .appFont(.footnote.monospaced().weight(.semibold))
           .foregroundStyle(Color(uiColor: controls.regex ? Palette.accent : Palette.muted))
           .frame(width: FileSearchFieldMetrics.button, height: FileSearchFieldMetrics.button)
-          .background(
-            controls.regex ? Color(uiColor: Palette.accent).opacity(0.14) : .clear, in: RoundedRectangle.inner)
-          .contentShape(Rectangle())
-          .rarogHover(.fill, in: RoundedRectangle.inner)
+          .background(controls.regex ? Color(uiColor: Palette.accent).opacity(0.14) : .clear, in: Circle())
+          .contentShape(Circle())
+          .rarogHover(.fill, in: Circle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel(UICopy.inspectorFilesSearchRegex)
       .accessibilityAddTraits(controls.regex ? .isSelected : [])
       .accessibilityIdentifier("inspector.files.searchRegex")
-      .padding(.trailing, 2)
     }
     .frame(minHeight: FileSearchFieldMetrics.height)
-    .background(RoundedRectangle.inner.fill(Color(uiColor: Palette.input)))
+    .background(Capsule().fill(Color(uiColor: Self.fill)))
   }
 
   private func button(symbol: String, ink: UIColor, action: @escaping () -> Void) -> some View {
@@ -123,18 +81,18 @@ struct InspectorFilesSearchField: View {
         .appFont(.footnote)
         .foregroundStyle(Color(uiColor: ink))
         .frame(width: FileSearchFieldMetrics.button, height: FileSearchFieldMetrics.button)
-        .contentShape(Rectangle())
-        .rarogHover(.fill, in: RoundedRectangle.inner)
+        .contentShape(Circle())
+        .rarogHover(.fill, in: Circle())
     }
     .buttonStyle(.plain)
   }
 }
 
 private enum FileSearchFieldMetrics {
-  /// The field's height at the default text size.
-  static let height: CGFloat = 36
-  /// The clear and `.*` buttons, square.
-  static let button: CGFloat = 32
+  /// The field's height at the default text size: the small control.
+  static let height: CGFloat = ControlMetrics.Icon.small
+  /// The clear and `.*` circles, as tall as the field.
+  static let button: CGFloat = ControlMetrics.Icon.small
 }
 
 /// `UITextField` behind the search field: SwiftUI's field cannot take Esc before the key commands above it (the phone
@@ -174,7 +132,8 @@ final class FileSearchTextFieldView: UITextField, UITextFieldDelegate {
     textColor = Palette.text
     tintColor = Palette.accent
     attributedPlaceholder = NSAttributedString(
-      string: UICopy.inspectorFilesSearchPlaceholder, attributes: [.foregroundColor: Palette.muted])
+      string: UICopy.inspectorFilesSearchPlaceholder,
+      attributes: [.foregroundColor: InspectorFilesSearchField.placeholderInk])
     returnKeyType = .search
     autocorrectionType = .no
     autocapitalizationType = .none

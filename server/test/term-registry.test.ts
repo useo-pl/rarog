@@ -126,6 +126,8 @@ class FakeBackend implements TermBackend {
     return this.procName;
   }
 
+  rememberName(): void { /* the name round trip has its own route test: `term-rename.test.ts` */ }
+
   killSession(handle: TermSessionHandle): Promise<void> {
     this.killed.push(handle.ref);
     return Promise.resolve();

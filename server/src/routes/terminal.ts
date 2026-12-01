@@ -1,10 +1,13 @@
 /**
- * Emergency console routes under `/api/term`: list and open a project terminal, read its history as text, close it.
+ * Emergency console routes under `/api/term`: list and open a project terminal, name it, read its history as text,
+ * close it.
  * The WebSocket upgrade of `GET /api/term/:id` does not pass through here (`term/ws.ts`). Without the terminal
  * feature (`deps.term` missing) every route is 404 `term.disabled`.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { TERM_HISTORY_DEFAULT_LINES, TERM_HISTORY_MAX_LINES, termOpenBodySchema } from '@rarog/shared';
+import {
+  TERM_HISTORY_DEFAULT_LINES, TERM_HISTORY_MAX_LINES, normalizeTermName, termOpenBodySchema, termRenameBodySchema,
+} from '@rarog/shared';
 import { say } from '@rarog/shared/sentences';
 import { validateProjectCwd } from '../config.ts';
 import { methodNotAllowed, readValidatedBody, sendError, sendJson } from '../router.ts';
@@ -139,12 +142,28 @@ export async function routeTerminal(
    * jest żniwiarz bezczynności przy starcie serwera (`RAROG_TERM_IDLE_DAYS`).
    */
   if (segments[0] === 'api' && segments[1] === 'term' && segments.length === 3) {
-    if (method !== 'DELETE') return methodNotAllowed(res, 'DELETE');
+    if (method !== 'DELETE' && method !== 'PATCH') return methodNotAllowed(res, 'DELETE, PATCH');
     if (deps.term === undefined) {
       sendError(res, 404, 'not-found', say('term.disabled'));
       return true;
     }
-    if (!deps.term.close(decodeSegment(segments[2] ?? ''))) {
+    const id = decodeSegment(segments[2] ?? '');
+    /*
+     * PATCH /api/term/:id {name} → {id, name?} — the name the user gives the terminal. Trimmed; blank or `null`
+     * clears it. Only Rarog's own label: the herdr pane and tab labels stay as they are.
+     */
+    if (method === 'PATCH') {
+      const body = await readValidatedBody(req, res, config, termRenameBodySchema);
+      if (body === null) return true;
+      const name = normalizeTermName(body.name);
+      if (!deps.term.rename(id, name)) {
+        sendError(res, 404, 'not-found', say('term.not-found'));
+        return true;
+      }
+      sendJson(res, 200, name === null ? { id } : { id, name });
+      return true;
+    }
+    if (!deps.term.close(id)) {
       sendError(res, 404, 'not-found', say('term.not-found'));
       return true;
     }

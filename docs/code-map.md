@@ -2,9 +2,10 @@
 
 One line for every directory of the server, the shared contract, the relays, the `rarog` command, the scripts and
 the app, and one line for every top-level file of `server/src` and `server/src/herdr`. Use it to find where
-a change goes before reading code; the module header of each file says the rest. Three directories keep their own
+a change goes before reading code; the module header of each file says the rest. These directories keep their own
 file map with a guard, in the header of their `index.ts`: `server/src/herdr/dialogs/`,
-`server/src/herdr/background/` and `server/src/herdr/commands/`.
+`server/src/herdr/background/`, `server/src/herdr/commands/`, `server/src/pr-status/`, `server/src/inbox/` and
+`server/src/auth/`.
 
 The guard `server/test/code-map-guard.test.ts` keeps this map complete in both directions: a new directory or file
 without a line fails it with the ready line to add, and a line for something that is gone fails it too. Tests
@@ -29,7 +30,8 @@ Top-level files:
 - `server/src/risk.ts` — classifier of "red" actions; a UX signal, not a security boundary.
 - `server/src/device-effects.ts` — what the rest of the server does when a device is unpaired or a new one paired.
 - `server/src/client-log.ts` — `POST /api/client-log`: diagnostics the app sends without a cable.
-- `server/src/cli-store.ts` — where the CLI store lives and how a project directory in it is named.
+- `server/src/cli-store.ts` — where the CLI store lives, how a project directory in it is named, and the session
+  identifier shape that may enter a file path (`ENGINE_SESSION_ID_PATTERN`).
 - `server/src/cli-version.ts` — the Claude Code release a session process runs versus the installed one.
 - `server/src/live-sessions.ts` — which engine sessions are open now, from `claude agents --json`.
 - `server/src/session-list.ts` — engine sessions from the official Claude Code API, as resumable sessions.
@@ -53,7 +55,9 @@ Top-level files:
 - `server/src/coordination/` — project coordinator and its threads: the coordinator registry (`registry.ts`), thread
   files in `<main checkout>/.rarog/threads/` and their git facts, the `.rarog/` watcher, Merge in the coordinator's
   transcript, the pure thread state rule (`state.ts`), the summary overlay that puts them into summaries
-  (`summary.ts`) and the rule that takes a closed thread's card off the list (`closed-cards.ts`).
+  (`summary.ts`), the rule that takes a closed thread's card off the list (`closed-cards.ts`), and the closed threads
+  of a project with their pull requests and their archive in the data directory (`closed-threads.ts`,
+  `closed-thread-prs.ts`, `closed-threads-archive.ts`).
 - `server/src/git-stats.ts` — git cost counter: one `server.log` line per window.
 - `server/src/safe-read.ts` — reading and appending regular files only, and listing a directory through its `dev` and
   `ino`, in directories an agent can write.
@@ -173,7 +177,8 @@ Files:
 - `server/src/herdr/hook-config.ts` — bridge to Claude Code hooks: roots, the hook copy, is the hook registered.
 - `server/src/herdr/line-diff.ts` — line diff of two texts as `diff -u` hunks, shown before the hook copy is written.
 - `server/src/herdr/consent-evidence.ts` — consent channel evidence in the transcript: facts of one turn.
-- `server/src/herdr/consent-subagent.ts` — consent channel evidence in a subagent file: facts of the agent's run.
+- `server/src/herdr/consent-subagent-file.ts` — consent channel evidence in a subagent file: facts of the agent's run.
+- `server/src/herdr/consent-subagent.ts` — subagent file facts for the consent channel observation at effective `all`.
 - `server/src/herdr/consent-step.ts` — a consent channel step nobody stops on: an exception leaves one log line.
 
 Directories (file maps in their `index.ts`):

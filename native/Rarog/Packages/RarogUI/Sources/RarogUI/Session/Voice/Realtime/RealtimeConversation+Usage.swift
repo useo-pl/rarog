@@ -179,6 +179,7 @@ extension RealtimeConversation.End {
     case .speechUnavailable: "speech-unavailable"
     case .speechFailed: "speech-failed"
     case .sessionLimit: "session-limit"
+    case let .asleep(reason): "asleep-\(reason.traceName)"
     }
   }
 }

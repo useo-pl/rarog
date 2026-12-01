@@ -168,6 +168,14 @@ final class VoiceAgentSessionsBarTests: XCTestCase {
     return byte(r) << 16 | byte(g) << 8 | byte(b)
   }
 
+  /// The colour along the circle's middle row, within 4 pt of its centre, closest to `background`: an even number of
+  /// bars leaves a gap at the centre, so a middle bar stands beside it, not on it.
+  static func barColour(in pixels: RenderedPixels, circle: CGRect, background: UInt32) -> UInt32 {
+    stride(from: CGFloat(-4), through: 4, by: 0.5)
+      .map { pixels.color(at: CGPoint(x: circle.midX + $0, y: circle.midY)) }
+      .min { RenderedPixels.distance($0, background) < RenderedPixels.distance($1, background) } ?? 0
+  }
+
   /// The lit circle around the buttons' item `group`: the run of `tone` pixels through the item's middle row gives
   /// its width and centre, the run through that centre's column its height (the middle bar inside is skipped, since
   /// only the outermost tone pixels count). `nil` = no pixel of the tone there.
@@ -205,8 +213,8 @@ final class VoiceAgentSessionsBarTests: XCTestCase {
       let diameter = VoiceAgentSessionsLitCircle.diameter
       XCTAssertEqual(circle.width, diameter, accuracy: 1.5, "\(place): the circle's width \(circle)")
       XCTAssertEqual(circle.height, diameter, accuracy: 1.5, "\(place): the circle's height \(circle)")
-      let bar = pixels.color(at: CGPoint(x: circle.midX, y: circle.midY))
       let background = Self.rgb(Palette.background, in: rig.window)
+      let bar = Self.barColour(in: pixels, circle: circle, background: background)
       XCTAssertLessThanOrEqual(
         RenderedPixels.distance(bar, background), 12,
         "\(place): the middle bar in the background colour, "

@@ -15,7 +15,7 @@ public enum LiveActivityPalette {
   public static let errPair: (dark: UInt32, light: UInt32) = (0xF87171, 0xB31B1B)
   public static let quietPair: (dark: UInt32, light: UInt32) = (0x8E8E93, 0x6B6B73)
   /// Licznik zerowy: atrament bezczynnego wiersza listy, świadomie poniżej AA — zero ma zejść w tło.
-  public static let zeroPair: (dark: UInt32, light: UInt32) = (0x58585F, 0x92929A)
+  public static let zeroPair: (dark: UInt32, light: UInt32) = (0x606067, 0x92929A)
   /// Tekst kafla (`PaletteTokens.text`): wartości procentów i pasek limitu poniżej progu.
   public static let textPair: (dark: UInt32, light: UInt32) = (0xF5F5F5, 0x1C1C1E)
 

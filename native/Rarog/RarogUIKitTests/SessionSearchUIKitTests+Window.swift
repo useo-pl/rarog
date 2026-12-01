@@ -369,6 +369,56 @@ extension SessionSearchUIKitTests {
     XCTAssertEqual(after, before, accuracy: 1, "the field's top edge stays in place")
   }
 
+  /// Opened from the tab bar the window stands under the bar's anchor, 340 pt wide, with the field at the top on
+  /// every device; Esc closes it and gives the caret back to the message field. Cmd+S after it opens the window
+  /// centred again (on the iPad; the phone keeps its field at the bottom).
+  func testWindowFromTheBarStandsUnderItAndEscGivesCaretBack() throws {
+    let h = try hosted()
+    let bar = CGRect(x: 10, y: 90, width: 300, height: 44)
+    h.search.openScoped(
+      keyboard: true, entries: h.navigation.searchEntries(h.screen.store.state), current: .session("s1"),
+      scope: "/Users/demo/project", anchor: bar)
+    waitFor("the search field holds the caret") { h.field?.isFirstResponder == true }
+    let field = try settledFieldFrame(h)
+    XCTAssertGreaterThan(field.minY, bar.maxY, "under the bar: \(field)")
+    XCTAssertLessThan(field.minY, bar.maxY + 40, "right under the bar: \(field)")
+    XCTAssertGreaterThan(field.minX, bar.minX, "after the anchor's leading edge: \(field)")
+    // The field ends at the window's trailing edge less the field row's 14 pt padding: the window starts on the
+    // anchor's leading edge and is 340 pt wide (clamped by the 8 pt margin in a narrow window).
+    let trailing = min(bar.minX + SessionSearchPlacement.anchoredWidth, h.window.bounds.width - 8)
+    XCTAssertEqual(field.maxX, trailing - 14, accuracy: 3, "the window's trailing edge: \(field)")
+
+    let text = try XCTUnwrap(h.field)
+    XCTAssertTrue(Self.press(UIKeyCommand.inputEscape, in: h.window) === text, "Esc to the search field")
+    XCTAssertFalse(h.search.windowShown, "Esc on the empty field closes")
+    waitFor("the caret back in the message field") { h.composer.isFirstResponder }
+    XCTAssertEqual(h.composer.text, "szkic", "the draft is untouched")
+    XCTAssertTrue(h.opened.tabs.isEmpty, "no jump")
+
+    guard !SessionSearchOverlay.fieldAtBottom else { return }
+    h.shortcuts.search()
+    waitFor("the search field holds the caret") { h.field?.isFirstResponder == true }
+    let centred = try settledFieldFrame(h)
+    // The field ends 14 pt before the trailing edge of the centred window, min(560, width − 32) wide.
+    let window = min(SessionSearchOverlay.maxWidth, h.window.bounds.width - 32)
+    XCTAssertEqual(centred.maxX, (h.window.bounds.width + window) / 2 - 14, accuracy: 3, "Cmd+S: centred again")
+  }
+
+  /// The search field's frame in window coordinates once two readings across main-loop passes agree.
+  private func settledFieldFrame(_ h: Hosted) throws -> CGRect {
+    var last = CGRect.null
+    for _ in 0..<50 {
+      ProjectTreeListTests.spin()
+      h.window.layoutIfNeeded()
+      let field = try XCTUnwrap(h.field)
+      let frame = field.convert(field.bounds, to: nil)
+      if abs(frame.minY - last.minY) < 0.5, abs(frame.minX - last.minX) < 0.5 { return frame }
+      last = frame
+    }
+    XCTFail("the field's position did not settle")
+    return last
+  }
+
   /// The search field's top edge in window coordinates once two readings across main-loop passes agree.
   private func settledFieldTop(_ h: Hosted) throws -> CGFloat {
     var last = CGFloat.nan
@@ -386,8 +436,9 @@ extension SessionSearchUIKitTests {
 
   // MARK: - Terminal list poll
 
-  /// One owner of the terminal list poll: a project screen or the open window. The window opened over the Inbox
-  /// starts the poll and its close stops it; closed over a project screen, it leaves the screen's poll running.
+  /// One owner of the terminal list poll: a project screen, the list or the open window. On the phone (compact width)
+  /// the window opened over the Inbox starts the poll and its close stops it; closed over a project screen, it leaves
+  /// the screen's poll running.
   func testClosingWindowOverProjectKeepsTerminalPoll() throws {
     let store = try ProjectTreeListTests.store()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -395,11 +446,12 @@ extension SessionSearchUIKitTests {
     let search = SessionSearch()
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
     window.rootViewController = UIHostingController(
-      rootView: Color.clear.modifier(TerminalListWatch(store: store, navigation: navigation, search: search)))
+      rootView: Color.clear.modifier(TerminalListWatch(store: store, navigation: navigation, search: search))
+        .environment(\.horizontalSizeClass, .compact))
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     ProjectTreeListTests.spin()
-    XCTAssertFalse(store.terminalArea.watching, "the Inbox alone: no poll")
+    XCTAssertFalse(store.terminalArea.watching, "the phone's Inbox hides the list: no poll")
 
     search.openGlobal(keyboard: false, entries: navigation.searchEntries(store.state), current: nil)
     ProjectTreeListTests.spin()
@@ -417,5 +469,31 @@ extension SessionSearchUIKitTests {
     search.cancel(.outside)
     ProjectTreeListTests.spin()
     XCTAssertTrue(store.terminalArea.watching, "closed over the project screen: the poll runs on")
+
+    // The list alone (the phone's list, no screen beside it) shows the terminals rows of its cards.
+    navigation.detail = nil
+    ProjectTreeListTests.spin()
+    XCTAssertTrue(store.terminalArea.watching, "the list alone polls")
+  }
+
+  /// In a regular-width window the list stands beside the Inbox with its terminals rows: the poll runs, and stops
+  /// when the list is collapsed.
+  func testInboxBesideListKeepsTerminalPoll() throws {
+    let store = try ProjectTreeListTests.store()
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .inbox
+    let search = SessionSearch()
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+    window.rootViewController = UIHostingController(
+      rootView: Color.clear.modifier(TerminalListWatch(store: store, navigation: navigation, search: search))
+        .environment(\.horizontalSizeClass, .regular))
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    ProjectTreeListTests.spin()
+    XCTAssertTrue(store.terminalArea.watching, "the list beside the Inbox polls")
+
+    navigation.setListCollapsed(true)
+    ProjectTreeListTests.spin()
+    XCTAssertFalse(store.terminalArea.watching, "the list collapsed beside the Inbox: no poll")
   }
 }

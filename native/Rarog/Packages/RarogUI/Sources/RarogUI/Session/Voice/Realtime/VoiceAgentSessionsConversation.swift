@@ -23,13 +23,20 @@ import RarogCore
 //   conversation at a session or dictation that starts later ends this one (`VoiceAgentSession.handOff`).
 // - Ends: the end action, the app in the background (`scene(_:)`; not a conversation past its readiness gate that
 //   the background rule keeps, `BackgroundRecording`), a logout, another login, the mode not offered, the mode's
-//   consent withdrawn, the lost server connection (`AppState.global` offline), an audio interruption, a Soniox
-//   failure, a read session's new conversation. The owner's own reasons reach the host as `ownerReason`, so they end
-//   through the core's end check with their reason and sentence. Every end reaches the host as `conversationEnded()`,
-//   from the session's indicator, whatever ended it.
+//   consent withdrawn, the lost server connection (`AppState.global` offline; in the background only when the stream
+//   has not come back online within ``VoiceAgentSessionsConversation/backgroundOutageGrace`` of the first offline),
+//   an audio interruption, a Soniox failure, a read session's new conversation. The owner's own reasons reach the
+//   host as `ownerReason`, so they end through the core's end check with their reason and sentence. Every end reaches
+//   the host as `conversationEnded()`, from the session's indicator, whatever ended it.
 // - While a conversation runs or its opening list is read, each change of the store's state, of the consent or of the
 //   background rule's inputs (the tile, the lock) checks the end rules (`observe()`), so a withdrawn consent, the
 //   tile removed or the lock ends the conversation without any call from a view.
+// - The global stream in the background: while the conversation is ready and the loop is on
+//   (`AppState.loopOn`), the owner asks the store to keep the global stream open in the background (`holdStream`,
+//   `RarogStore.keepGlobalStreamInBackground`), and clears it at every other value, the end included. Only this owner
+//   feeds it: dictation and the conversation at a session never hold the stream. Each session state change it sees
+//   in the background while it holds the stream writes one `client.log` line with the state and its delay against
+//   the session's `stateSince` in milliseconds, never the session's name.
 
 /// What the list button does now (``VoiceAgentSessionsConversation/entry``).
 enum VoiceAgentSessionsEntry: Sendable, Equatable {
@@ -99,13 +106,30 @@ final class VoiceAgentSessionsConversation {
   /// Number of the last start: a start that the end action and a newer start overtook builds nothing.
   @ObservationIgnored private var run = 0
   @ObservationIgnored private var watching = false
+  @ObservationIgnored private let scheduler: any VoiceScheduler
+  @ObservationIgnored private let holdStream: @MainActor (Bool) -> Void
+  /// The last value given to ``holdStream``.
+  @ObservationIgnored private var streamHeld = false
+  /// The stream outage seen in the background: its start on ``scheduler``'s clock and the check at the end of
+  /// ``backgroundOutageGrace``. Online, a stream stopped on purpose, the foreground and the end clear it.
+  @ObservationIgnored private var outage: (since: TimeInterval, check: VoiceTimer)?
+  /// Each session's state at the last observation: the background state lines compare against it.
+  @ObservationIgnored private var seenStates: [String: SessionState] = [:]
+
+  /// How long the stream may stay down in the background before the conversation ends with the lost connection: a
+  /// change of network on a locked phone drops the stream for a few seconds, and its own retries bring it back.
+  static let backgroundOutageGrace: TimeInterval = 30
 
   /// `backend`: the route to Rarog and the app state (the store); `settings`: the device's voice agent settings with
   /// the mode's consent and the reading speed; `sonioxAllowed`: the build's Soniox flag; `microphone`: the app's one
-  /// microphone; `dependencies`: socket, audio and clock around the key provider (app: production, tests: fakes).
+  /// microphone; `dependencies`: socket, audio and clock around the key provider (app: production, tests: fakes);
+  /// `scheduler`: the clock of the background outage's grace; `holdStream`: keep the global stream open in the
+  /// background (app: the store's input).
   init(
     backend: any VoiceAgentSessionsBackend, settings: VoiceAgentSettings, sonioxAllowed: Bool,
     microphone: DictationCenter = .shared, now: @escaping @MainActor () -> Date = Date.init,
+    scheduler: any VoiceScheduler = TaskVoiceScheduler(),
+    holdStream: @escaping @MainActor (Bool) -> Void = { _ in },
     dependencies: @escaping @MainActor (VoiceAgentKeys) -> RealtimeConversation.Dependencies
   ) {
     self.backend = backend
@@ -113,13 +137,18 @@ final class VoiceAgentSessionsConversation {
     self.sonioxAllowed = sonioxAllowed
     self.microphone = microphone
     self.now = now
+    self.scheduler = scheduler
+    self.holdStream = holdStream
     self.dependencies = dependencies
   }
 
   isolated deinit {
-    // A new root (another server) drops the owner: the microphone and the host's data must not outlive it.
+    // A new root (another server) drops the owner: the microphone, the host's data and the held stream must not
+    // outlive it.
     host?.conversationEnded()
     session?.end()
+    outage?.check.cancel()
+    if streamHeld { holdStream(false) }
   }
 
   /// What the list button does now.
@@ -226,6 +255,13 @@ final class VoiceAgentSessionsConversation {
   /// The app state or the consent changed: an end rule ends the running conversation with its reason. The owner
   /// calls it itself while a conversation runs; calling it more often changes nothing.
   func observe() {
+    noteBackgroundStates()
+    trackOutage()
+    checkEnds()
+    syncStreamHold()
+  }
+
+  private func checkEnds() {
     if preparing, let reason = host?.endReason() {
       // The reason may be gone when the list arrives; the start it met stays stopped.
       end()
@@ -259,12 +295,14 @@ final class VoiceAgentSessionsConversation {
   private func shown(_ next: VoiceAgentIndicator?, by session: VoiceAgentSession) {
     guard session === self.session else { return }
     indicator = next
+    defer { syncStreamHold() }
     guard isActive, !session.isActive else { return }
     isActive = false
     host?.conversationEnded()
     discussed = nil
     prompt = nil
     levels = .zero
+    clearOutage()
   }
 
   /// The owner's end reasons for the host (``VoiceAgentSessionsHost/ownerReason``). The background ends a start, the
@@ -272,8 +310,64 @@ final class VoiceAgentSessionsConversation {
   private func ownReason() -> VoiceAgentWatch.Reason? {
     if background, !settings.background.keeps(running: session?.isReady == true) { return .background }
     if !settings.sessionsAllowed { return .disabled }
-    if case .offline = backend.state.global { return .connectionLost }
+    if background {
+      if let outage, scheduler.now - outage.since >= Self.backgroundOutageGrace { return .connectionLost }
+    } else if case .offline = backend.state.global {
+      return .connectionLost
+    }
     return nil
+  }
+
+  // MARK: - The stream in the background
+
+  /// The store keeps the global stream open in the background while the conversation is ready and the loop is on;
+  /// only a change reaches it.
+  private func syncStreamHold() {
+    let hold =
+      isActive && session?.isReady == true
+      && backend.state.loopOn(sonioxAllowed: sonioxAllowed, loopAllowed: settings.loopAllowed)
+    guard hold != streamHeld else { return }
+    streamHeld = hold
+    holdStream(hold)
+  }
+
+  /// An offline stream in the background starts the outage's grace; the check at its end runs the end rules
+  /// (``ownReason()``). Retries between (connecting, offline again) keep the first start; online, a stream stopped on
+  /// purpose (idle), the foreground and the end clear it.
+  private func trackOutage() {
+    guard background, isActive else { return clearOutage() }
+    switch backend.state.global {
+    case .online, .idle:
+      clearOutage()
+    case .connecting:
+      break
+    case .offline:
+      guard outage == nil else { return }
+      let since = scheduler.now
+      let check = scheduler.schedule(after: Self.backgroundOutageGrace) { [weak self] in self?.observe() }
+      outage = (since, check)
+    }
+  }
+
+  private func clearOutage() {
+    outage?.check.cancel()
+    outage = nil
+  }
+
+  /// One `client.log` line per session state change seen in the background while the stream is held: the state and
+  /// its delay against the session's `stateSince`, in milliseconds.
+  private func noteBackgroundStates() {
+    let sessions = backend.state.sessions
+    let states = sessions.mapValues(\.state)
+    defer { seenStates = states }
+    guard background, streamHeld else { return }
+    for (id, state) in states.sorted(by: { $0.key < $1.key }) {
+      guard let seen = seenStates[id], seen != state,
+        let since = sessions[id].flatMap({ ServerTime.parse($0.stateSince) })
+      else { continue }
+      let delay = Int((now().timeIntervalSince(since) * 1000).rounded())
+      backend.trace("voice-agent: state in background \(state.rawValue) after \(delay)", budget: .voiceAgent)
+    }
   }
 
   /// While a conversation runs or its opening list is read, the next change of the store's state, of the consent or of
@@ -324,6 +418,7 @@ extension VoiceAgentSessionsConversation {
   static func live(store: RarogStore) -> VoiceAgentSessionsConversation {
     VoiceAgentSessionsConversation(
       backend: store, settings: store.voiceAgent, sonioxAllowed: store.dictation.sonioxAllowed,
+      holdStream: { [weak store] keep in store?.keepGlobalStreamInBackground(keep) },
       dependencies: { keys in
         .production(
           keys: keys, audio: VoiceChatAudio(), scheduler: TaskVoiceScheduler(),

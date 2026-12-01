@@ -66,7 +66,7 @@ struct InboxCardView: View {
       TimelineView(.periodic(from: .now, by: 1)) { timeline in
         let now = card.row.clockNow(timeline.date, frozenAt: frozenAt)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-          StatusDot(tone: card.row.status.tone, pulses: card.row.freshResult)
+          StatusDot(tone: card.row.status.tone, pulses: card.row.freshResult, live: !card.row.frozen)
           VStack(alignment: .leading, spacing: 1) {
             Text("\(Text(card.row.project).fontWeight(.semibold))\(Text(UICopy.inboxDot).foregroundStyle(Color(uiColor: Palette.muted2)))\(Text(card.row.treeTitle).fontWeight(.semibold))")
               .appFont(.subheadline)

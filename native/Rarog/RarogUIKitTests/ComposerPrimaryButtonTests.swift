@@ -174,14 +174,14 @@ final class ComposerPrimaryButtonTests: XCTestCase {
     XCTAssertEqual(resolved(background?.strokeColor), resolved(Palette.border), "\(what): kreska `border`", line: line)
     XCTAssertEqual(background?.backgroundColor, .clear, "\(what): bez wypełnienia", line: line)
     XCTAssertNotEqual(
-      resolved(button.configuration?.baseBackgroundColor), resolved(Palette.accent), "\(what): bez akcentu", line: line)
+      resolved(button.configuration?.baseBackgroundColor), resolved(Palette.text), "\(what): not white", line: line)
     XCTAssertEqual(resolved(button.configuration?.baseForegroundColor), resolved(Palette.muted), "\(what): ikona", line: line)
     XCTAssertEqual(button.layer.shadowOpacity, 0, "\(what): bez cienia", line: line)
   }
 
   private func assertFilled(_ button: SendButton, _ what: String, line: UInt = #line) {
     XCTAssertEqual(
-      resolved(button.configuration?.baseBackgroundColor), resolved(Palette.accent), "\(what): akcent", line: line)
+      resolved(button.configuration?.baseBackgroundColor), resolved(Palette.text), "\(what): white", line: line)
     XCTAssertEqual(button.configuration?.background.strokeWidth, 0, "\(what): bez obrysu", line: line)
     XCTAssertGreaterThan(button.layer.shadowOpacity, 0, "\(what): cień akcji domyślnej", line: line)
   }

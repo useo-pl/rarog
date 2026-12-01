@@ -11,43 +11,55 @@ extension NewSessionSheet {
   // MARK: - Rozmowy
 
   var resumeSection: some View {
-    Section {
+    VStack(alignment: .leading, spacing: Self.blockSpacing) {
+      sectionHeader(UICopy.resumeTitle)
+        .accessibilityIdentifier("newSession.resumeHeader")
       if browser.browsing {
         Text(UICopy.resumeAfterChoice).appFont(.footnote).foregroundStyle(Color(uiColor: Palette.muted))
+          .padding(.horizontal, Self.noteInset)
           .accessibilityIdentifier("newSession.resumeStatus")
-      } else {
-        if let status = resumes.status {
-          Text(status).appFont(.footnote).foregroundStyle(Color(uiColor: Palette.muted))
-            .accessibilityIdentifier("newSession.resumeStatus")
-        }
-        ForEach(ResumeGroups.split(resumes.entries)) { group in
-          // Group label in capitals, as in mockup variant C: "Open" above "Resumable".
-          Text(UICopy.resumeGroup(group.kind))
-            .appFont(.caption)
-            .textCase(.uppercase)
-            .foregroundStyle(Color(uiColor: Palette.muted))
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier(group.kind == .open ? "newSession.resumeOpen" : "newSession.resumeResumable")
-          ForEach(group.entries, id: \.engineSessionId) { entry in
-            ResumeRowView(
-              entry: entry, now: Date(), busy: resumes.busy == entry.engineSessionId, disabled: resumes.busy != nil,
-              stacked: stackedRows, error: resumes.errors[entry.engineSessionId],
-              resume: { Task { await resume(entry, fork: false) } },
-              open: { open(entry) },
-              fork: { Task { await resume(entry, fork: true) } })
-            // A one-line row has a 44 pt target by itself; the default cell insets added ~22 pt and an iPad showed
-            // a row and a half (screenshot). 4 pt, not 2: at 2 pt the card corner clipped the pointer highlight of
-            // the first and last row (simulator screenshot); highlights are now 8 pt apart.
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+      } else if resumes.status != nil || !resumes.entries.isEmpty {
+        ControlGroup {
+          if let status = resumes.status {
+            Text(status).appFont(.footnote).foregroundStyle(Color(uiColor: Palette.muted))
+              .frame(maxWidth: .infinity, minHeight: ControlMetrics.WindowRow.plain, alignment: .leading)
+              .padding(.horizontal, Self.rowInset)
+              .accessibilityIdentifier("newSession.resumeStatus")
+          }
+          ForEach(ResumeGroups.split(resumes.entries)) { group in
+            // Group label in capitals: "Open" above "Resumable".
+            Text(UICopy.resumeGroup(group.kind))
+              .appFont(.caption)
+              .textCase(.uppercase)
+              .foregroundStyle(Color(uiColor: Palette.muted))
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, Self.rowInset)
+              .padding(.top, 10)
+              .padding(.bottom, 2)
+              .accessibilityAddTraits(.isHeader)
+              .accessibilityIdentifier(group.kind == .open ? "newSession.resumeOpen" : "newSession.resumeResumable")
+            ForEach(group.entries, id: \.engineSessionId) { entry in
+              ResumeRowView(
+                entry: entry, now: Date(), busy: resumes.busy == entry.engineSessionId, disabled: resumes.busy != nil,
+                stacked: stackedRows, error: resumes.errors[entry.engineSessionId],
+                resume: { Task { await resume(entry, fork: false) } },
+                open: { open(entry) },
+                fork: { Task { await resume(entry, fork: true) } })
+              // A one-line row has a 44 pt target by itself; 4 pt above and below keep the pointer highlights of two
+              // rows apart and inside the card corner.
+              .padding(.horizontal, Self.rowInset)
+              .padding(.vertical, 4)
+            }
           }
         }
       }
-    } header: {
-      Text(UICopy.resumeTitle).foregroundStyle(Color(uiColor: Palette.muted))
-        .accessibilityIdentifier("newSession.resumeHeader")
-    } footer: {
       if !browser.browsing, !resumes.entries.isEmpty {
-        Text(UICopy.resumeSettingsNote).accessibilityIdentifier("newSession.resumeNote")
+        Text(UICopy.resumeSettingsNote)
+          .appFont(.footnote)
+          .foregroundStyle(Color(uiColor: Palette.muted2))
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, Self.noteInset)
+          .accessibilityIdentifier("newSession.resumeNote")
       }
     }
   }

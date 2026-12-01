@@ -126,7 +126,7 @@ public struct InboxNewCards: Sendable, Equatable {
   /// The pill's counts, or `nil` when no new card needs it. The target is the topmost new card.
   public func side(_ cards: [InboxCardModel]) -> ListJumpPill.Side? {
     guard !ids.isEmpty else { return nil }
-    var side = ListJumpPill.Side(target: "")
+    var side = ListJumpPill.Side(target: .session(""))
     var target: String?
     for card in cards where ids.contains(card.id) {
       guard let attention = ListJumpPill.Attention(card.row.status.tone) else { continue }
@@ -134,7 +134,7 @@ public struct InboxNewCards: Sendable, Equatable {
       target = target ?? card.id
     }
     guard let target, side.count > 0 else { return nil }
-    side.target = target
+    side.target = .session(target)
     return side
   }
 }

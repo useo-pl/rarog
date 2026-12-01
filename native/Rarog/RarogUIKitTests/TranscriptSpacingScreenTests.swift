@@ -164,6 +164,107 @@ final class TranscriptSpacingScreenTests: XCTestCase {
     XCTAssertEqual(back.cardMaxX, standard.cardMaxX, accuracy: 0.5)
   }
 
+  /// The field card and a decision card in the transcript, which takes the field's place, stand on one line on the
+  /// phone and on the iPad, in Standard (the field card's own side) and in Relaxed (the content's margin).
+  func testFieldCardAndTranscriptCardLineUp() throws {
+    let devices: [(CGSize, UIUserInterfaceIdiom)] = [(DecisionDockTests.phone, .phone), (DecisionDockTests.pad, .pad)]
+    for (size, idiom) in devices {
+      for mode in TranscriptDensityMode.allCases {
+        let label = "\(idiom == .phone ? "phone" : "iPad") \(mode)"
+        let suite = "rarog-test-transcript-density-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let density = TranscriptDensity(defaults: defaults)
+        density.choose(mode)
+        let store = try DecisionDockTests.makeStore(messages: 3, state: "waiting-input")
+        let controller = SessionViewController(store: store, sessionId: "s1", drafts: ComposerDrafts())
+        controller.decisionMode = .transcript
+        controller.transcriptDensity = density
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        // The UIKit tests run on the iPad simulator: the phone's idiom comes from the trait.
+        window.traitOverrides.userInterfaceIdiom = idiom
+        window.overrideUserInterfaceStyle = .dark
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(window)
+        XCTAssertFalse(controller.composer.isHidden, "\(label): the field before the card")
+        let fieldCard = try XCTUnwrap(controller.composer.textView.superview, "\(label): the field card")
+        let field = fieldCard.convert(fieldCard.bounds, to: nil)
+
+        let fixture = DecisionDockTests.Fixture(controller: controller, store: store, window: window)
+        try DecisionDockTests.permission(fixture, "p1")
+        DecisionDockTests.waitRender(fixture) { $0.rows["pp1"] != nil && $0.composer.isHidden }
+        settle(window)
+        // The card is SwiftUI in its cell's horizontal margins: its edge is the cell's plus the row's margin.
+        let path = try XCTUnwrap(controller.dataSource.indexPath(for: "pp1"))
+        let cell = try XCTUnwrap(controller.collectionView.cellForItem(at: path), "\(label): the card's cell")
+        let margin = controller.cellSide(for: try XCTUnwrap(controller.rows["pp1"]))
+        let card = cell.convert(cell.bounds.insetBy(dx: margin, dy: 0), to: nil)
+        XCTAssertEqual(card.minX, field.minX, accuracy: 0.5, "\(label): the left edges line up")
+        XCTAssertEqual(card.maxX, field.maxX, accuracy: 0.5, "\(label): the right edges line up")
+      }
+    }
+  }
+
+  /// The density switched while a decision card stands in the transcript on the phone: the card follows the field
+  /// card's side at once, to Relaxed's margin and back to the field card's own side, without opening the session
+  /// again. The card's edge is what its cell draws, not the margin the screen would give the row now, so a cell left
+  /// with the margin of the old density shows. The field card's edges for each density are taken before the card comes,
+  /// while the field still shows.
+  func testDecisionCardFollowsFieldCardThroughDensityChange() throws {
+    let suite = "rarog-test-transcript-density-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let density = TranscriptDensity(defaults: defaults)
+    let store = try DecisionDockTests.makeStore(messages: 3, state: "waiting-input")
+    let controller = SessionViewController(store: store, sessionId: "s1", drafts: ComposerDrafts())
+    controller.decisionMode = .transcript
+    controller.transcriptDensity = density
+    let window = UIWindow(frame: CGRect(origin: .zero, size: DecisionDockTests.phone))
+    // The UIKit tests may run on the iPad simulator: the phone's idiom comes from the trait.
+    window.traitOverrides.userInterfaceIdiom = .phone
+    window.overrideUserInterfaceStyle = .dark
+    window.rootViewController = controller
+    window.isHidden = false
+    defer { window.isHidden = true }
+    settle(window)
+
+    func fieldCard() throws -> CGRect {
+      XCTAssertFalse(controller.composer.isHidden, "the field before the card")
+      let card = try XCTUnwrap(controller.composer.textView.superview, "the field card")
+      return card.convert(card.bounds, to: nil)
+    }
+    let fieldStandard = try fieldCard()
+    density.choose(.relaxed)
+    settle(window)
+    let fieldRelaxed = try fieldCard()
+    XCTAssertGreaterThan(fieldRelaxed.minX, fieldStandard.minX + 0.5, "Relaxed moves the field card in")
+    density.choose(.standard)
+    settle(window)
+
+    let fixture = DecisionDockTests.Fixture(controller: controller, store: store, window: window)
+    try DecisionDockTests.permission(fixture, "p1")
+    DecisionDockTests.waitRender(fixture) { $0.rows["pp1"] != nil && $0.composer.isHidden }
+    settle(window)
+    let steps: [(String, TranscriptDensityMode, CGRect)] = [
+      ("Standard", .standard, fieldStandard), ("Relaxed", .relaxed, fieldRelaxed),
+      ("back to Standard", .standard, fieldStandard),
+    ]
+    for (step, mode, field) in steps {
+      if density.mode != mode {
+        density.choose(mode)
+        settle(window)
+      }
+      let path = try XCTUnwrap(controller.dataSource.indexPath(for: "pp1"), "\(step): the card still stands")
+      let cell = try XCTUnwrap(controller.collectionView.cellForItem(at: path), "\(step): the card's cell")
+      let drawn = try XCTUnwrap(DecisionInTranscriptTests.drawnCard(in: cell), "\(step): the card the cell draws")
+      let card = cell.convert(drawn, to: nil)
+      XCTAssertEqual(card.minX, field.minX, accuracy: 0.5, "\(step): the card's left edge follows the field card's")
+      XCTAssertEqual(card.maxX, field.maxX, accuracy: 0.5, "\(step): the card's right edge follows the field card's")
+    }
+  }
+
   // MARK: - Helpers
 
   private struct Measure {

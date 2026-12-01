@@ -254,17 +254,14 @@ final class QuestionUITests: XCTestCase {
   /// sesjami) — przy odmowie test czeka i próbuje jeszcze raz.
   @MainActor
   private func newSession(_ app: XCUIApplication) throws -> String {
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-    let before = tabs.count
+    var created: String?
     for attempt in 0..<3 {
-      DemoServer.addFromPlus(app)
-      if wait("count == \(before + 1)", tabs, timeout: 8) { break }
+      created = DemoServer.addSessionFromPlus(app, timeout: 8)
+      if created != nil { break }
       XCTAssertLessThan(attempt, 2, "nowa zakładka na pasku")
       sleep(5)
     }
-    let created = tabs.matching(NSPredicate(format: "selected == true")).firstMatch
-    XCTAssertTrue(created.waitForAppearance(timeout: 10))
-    let id = created.identifier
+    let id = try XCTUnwrap(created, "nowa zakładka na pasku")
     XCTAssertFalse(["tab.demo-willow", "tab.demo-willow-parser"].contains(id), "bieżąca jest nowa sesja")
     return id
   }

@@ -18,9 +18,16 @@
  * - a worktree session carries its main checkout as `projectRoot`, the coordinator none;
  * - an abandoned thread is not open for its coordinator and has no merge state;
  * - the pane of a merged thread is gone → its card leaves the list with one `sessions-snapshot`, also with no
- *   coordinator in the registry; a pane gone before the merge is written → the card leaves on the watcher event.
+ *   coordinator in the registry; a pane gone before the merge is written → the card leaves on the watcher event;
+ * - over a watcher that reports nothing, a thread file is still linked on a `state` event of a session in the project,
+ *   on the timer tick and on a new conversation in a pane of it; such reads of one project are spaced by 1.5 s;
+ * - a failed read keeps the threads, also one where a single thread file cannot be read for a reason outside the file
+ *   (EMFILE), while a thread file found gone (ENOENT) unlinks its thread; a fallback read with unchanged thread files
+ *   does not feed the archive.
  */
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import type { FSWatcher } from 'node:fs';
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -31,9 +38,11 @@ import { coordinationFollower, createCoordination, wireCoordination } from '../s
 import { projectSlug } from '../src/cli-store.ts';
 import { COORDINATOR_REGISTRY_FILENAME } from '../src/coordination/registry.ts';
 import { openCoordinatorRegistry } from '../src/coordination/registry.ts';
-import { SessionCoordination } from '../src/coordination/summary.ts';
-import { CoordinationWatcher } from '../src/coordination/watch.ts';
+import { type CoordinatedSession, SessionCoordination } from '../src/coordination/summary.ts';
+import type { ThreadFile } from '../src/coordination/thread-file.ts';
+import { CoordinationWatcher, type CoordinationWatchFn } from '../src/coordination/watch.ts';
 import { DIRECT_DISK, type WorkAreaDisk } from '../src/folder-gate/disk.ts';
+import type { FolderGate } from '../src/folder-gate/types.ts';
 import { gitReadEnv, spawnGitArgs } from '../src/git-status.ts';
 import { createManager } from '../src/sessions/manager.ts';
 import type { Manager } from '../src/sessions/manager.ts';
@@ -522,4 +531,198 @@ describe('coordination on the stream', () => {
       expect(manager.list().map((s) => s.id)).not.toContain(ids.thread);
     }, { timeout: 15_000, interval: 200 });
   }, 40_000);
+});
+
+describe('reads of the thread files besides the watcher', () => {
+  const OFF_GATE: FolderGate = {
+    enabled: false, stateOf: () => null, report: () => undefined, check: () => Promise.resolve('open'),
+    blocked: () => [], onChange: () => () => undefined, dispose: () => undefined,
+  };
+  /** An `fs.watch` that opens and never reports, as when the events of the `.rarog` watcher are lost. */
+  const deaf: CoordinationWatchFn = () => {
+    const emitter = new EventEmitter() as EventEmitter & { close(): void };
+    emitter.close = () => undefined;
+    return emitter as unknown as FSWatcher;
+  };
+
+  interface Stand {
+    coordination: SessionCoordination;
+    /** Reads of the project started so far: each begins with an `lstat` of `.rarog`. */
+    reads: () => number;
+    /** The threads every call of the `onProjectRead` listener carried. */
+    heard: (readonly ThreadFile[])[];
+    clock: { now: number };
+    /** A `state` event of the session on the manager's stream. */
+    state: (sessionId: string) => void;
+    watcherEvent: () => void;
+    /** An error code the next `readHead` calls of the thread file throw, or `null` for the real disk. */
+    fault: { readHead: string | null };
+  }
+
+  /** The coordinator in the main checkout and its thread, over a watcher that hears nothing; the first read done. */
+  async function stand(): Promise<Stand> {
+    let reads = 0;
+    const fault: Stand['fault'] = { readHead: null };
+    const threadFile = path.join(main, '.rarog', 'threads', 'fix-checkout.md');
+    const disk: WorkAreaDisk = {
+      sync: (op, args) => DIRECT_DISK.sync(op, args),
+      call: (op, args) => {
+        const target = (args as { path?: unknown }).path;
+        if (op === 'lstat' && target === path.join(main, '.rarog')) reads += 1;
+        if (op === 'readHead' && target === threadFile && fault.readHead !== null) {
+          return Promise.reject(Object.assign(new Error(fault.readHead), { code: fault.readHead }));
+        }
+        return DIRECT_DISK.call(op, args);
+      },
+    };
+    const clock = { now: Date.parse('2026-11-30T08:00:00.000Z') };
+    let onChange: (project: string) => void = () => undefined;
+    const coordination = new SessionCoordination({
+      registry: openCoordinatorRegistry({ dataDir, log: () => undefined }),
+      roots: [root], home: root, run: () => Promise.reject(new Error('no git in this case')), disk,
+      pluginOf: () => true, now: () => clock.now,
+      watcher: (change) => {
+        onChange = change;
+        return new CoordinationWatcher({ onChange: change, watchFn: deaf, gate: OFF_GATE, exists: () => true });
+      },
+    });
+    cleanups.push(() => { coordination.close(); });
+    const sessions: CoordinatedSession[] = [
+      { id: 's-coordinator', cwd: main, state: 'running', engineSessionId: COORDINATOR, backgroundTasks: undefined },
+      { id: 's-thread', cwd: worktree, state: 'running', engineSessionId: THREAD, backgroundTasks: undefined },
+    ];
+    coordination.bind({
+      session: (id) => sessions.find((s) => s.id === id), sessions: () => sessions, emit: () => undefined,
+      cliPids: () => null, cardReleased: () => false, forgetCards: () => undefined,
+    });
+    const heard: (readonly ThreadFile[])[] = [];
+    coordination.onProjectRead((project, threads) => { if (project === main) heard.push(threads); });
+    // The coordinator's first summary gives it the role: the project is watched and read.
+    const [coordinator] = sessions;
+    if (coordinator === undefined) throw new Error('no coordinator session');
+    coordination.overlay({ id: coordinator.id } as SessionSummary, coordinator);
+    await vi.waitFor(() => { expect(heard.length).toBeGreaterThan(0); }, { timeout: 5_000, interval: 10 });
+    await settle();
+    return {
+      coordination, reads: () => reads, heard, clock,
+      state: (sessionId) => {
+        const since = new Date(clock.now).toISOString();
+        coordination.noteEvent({ type: 'state', sessionId, state: 'waiting-input', since });
+      },
+      watcherEvent: () => { onChange(main); },
+      fault,
+    };
+  }
+
+  const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 150); });
+  /** Waits until the thread session is linked to its thread file, which records `checked`. */
+  const linked = (coordination: SessionCoordination): Promise<void> => vi.waitFor(() => {
+    expect(coordination.checkedOf('s-thread')).toBe(head);
+  }, { timeout: 5_000, interval: 10 });
+
+  it('a thread file the watcher never reports is linked on a state event of a session in the project', async () => {
+    const { coordination, state } = await stand();
+    writeThread({ checked: head });
+    await settle();
+    expect(coordination.checkedOf('s-thread')).toBeUndefined();
+    state('s-coordinator');
+    await linked(coordination);
+  });
+
+  it('a thread file the watcher never reports is linked on the timer tick', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    cleanups.push(() => { vi.useRealTimers(); });
+    const { coordination } = await stand();
+    writeThread({ checked: head });
+    await settle();
+    expect(coordination.checkedOf('s-thread')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(45_000);
+    await linked(coordination);
+  });
+
+  it('a new conversation in a pane of the project reads it once', async () => {
+    const { coordination, reads } = await stand();
+    writeThread({ checked: head });
+    const before = reads();
+    coordination.conversationChanged('s-coordinator');
+    await linked(coordination);
+    expect(reads()).toBe(before + 1);
+  });
+
+  it('state events of the project within 1.5 s give one read; the next one after it reads again', async () => {
+    const { reads, state, clock } = await stand();
+    const before = reads();
+    for (let i = 0; i < 5; i += 1) {
+      state(i % 2 === 0 ? 's-coordinator' : 's-thread');
+      clock.now += 250;
+    }
+    await settle();
+    expect(reads()).toBe(before + 1);
+    clock.now += 1_500;
+    state('s-coordinator');
+    await settle();
+    expect(reads()).toBe(before + 2);
+  });
+
+  it('a failed read after a good one keeps the threads', async () => {
+    writeThread({ checked: head });
+    const { coordination, reads, watcherEvent } = await stand();
+    expect(coordination.checkedOf('s-thread')).toBe(head);
+    const threads = path.join(main, '.rarog', 'threads');
+    renameSync(threads, `${threads}-away`);
+    writeFileSync(threads, 'not a directory\n');
+    const before = reads();
+    watcherEvent();
+    await vi.waitFor(() => { expect(reads()).toBe(before + 1); }, { timeout: 5_000, interval: 10 });
+    await settle();
+    expect(coordination.checkedOf('s-thread')).toBe(head);
+  });
+
+  it('a fallback read whose thread file read fails with EMFILE keeps the thread; a later good read keeps it', async () => {
+    writeThread({ checked: head });
+    const { coordination, reads, state, clock, fault } = await stand();
+    expect(coordination.checkedOf('s-thread')).toBe(head);
+    fault.readHead = 'EMFILE';
+    const before = reads();
+    clock.now += 1_500;
+    state('s-coordinator');
+    await vi.waitFor(() => { expect(reads()).toBe(before + 1); }, { timeout: 5_000, interval: 10 });
+    await settle();
+    expect(coordination.checkedOf('s-thread')).toBe(head);
+    fault.readHead = null;
+    clock.now += 1_500;
+    state('s-coordinator');
+    await vi.waitFor(() => { expect(reads()).toBe(before + 2); }, { timeout: 5_000, interval: 10 });
+    await settle();
+    expect(coordination.checkedOf('s-thread')).toBe(head);
+  });
+
+  it('a fallback read that finds the thread file gone (ENOENT) unlinks the thread', async () => {
+    writeThread({ checked: head });
+    const { coordination, reads, state, clock, fault } = await stand();
+    expect(coordination.checkedOf('s-thread')).toBe(head);
+    fault.readHead = 'ENOENT';
+    const before = reads();
+    clock.now += 1_500;
+    state('s-coordinator');
+    await vi.waitFor(() => { expect(reads()).toBe(before + 1); }, { timeout: 5_000, interval: 10 });
+    await settle();
+    expect(coordination.checkedOf('s-thread')).toBeUndefined();
+  });
+
+  it('a state-event read with unchanged thread files does not feed the archive; a changed one does', async () => {
+    writeThread();
+    const { reads, heard, state, clock } = await stand();
+    const fed = heard.length;
+    const before = reads();
+    state('s-coordinator');
+    await vi.waitFor(() => { expect(reads()).toBe(before + 1); }, { timeout: 5_000, interval: 10 });
+    await settle();
+    expect(heard).toHaveLength(fed);
+    writeThread({ checked: head });
+    clock.now += 1_500;
+    state('s-coordinator');
+    await vi.waitFor(() => { expect(heard).toHaveLength(fed + 1); }, { timeout: 5_000, interval: 10 });
+    expect(heard.at(-1)?.[0]?.checked).toBe(head);
+  });
 });

@@ -222,49 +222,6 @@ describe('classify — co zasługuje na powiadomienie', () => {
         expect(leavesResult({ event: { type: 'result', subtype: 'success' }, backgroundTasks: 1 })).toBe(true);
       });
 
-      /*
-       * A turn with a stage report ends by starting the next stage's subagent (result owed), the
-       * subagent stops at its own command, the notice wakes the main agent, which writes "the stage
-       * is still running"; the owed "done" must not go out about a stage that is still running.
-       */
-      describe('subagent w postoju czeka na własną komendę', () => {
-        const held = (turnInput: TurnInput, extra: Partial<ClassifyInput> = {}): NotifyClass | null =>
-          classify({
-            event: { type: 'agent-idle' }, backgroundTasks: 0, turnInput, doneOwed: true, waitingOnOwnCommand: true,
-            ...extra,
-          });
-
-        it('tura po samym postoju z zaległym „gotowe" → cisza, obiema drogami końca tury', () => {
-          expect(held(turn(1, 0))).toBeNull();
-          expect(held(turn(2, 0), { event: { type: 'result', subtype: 'success' } })).toBeNull();
-        });
-
-        it('bez komendy agenta zaległe wychodzi jak dotąd', () => {
-          expect(held(turn(1, 0), { waitingOnOwnCommand: false })).toBe('done');
-          expect(owed(turn(1, 0))).toBe('done');
-        });
-
-        it('prompt człowieka, raport subagenta albo koniec komendy w turze → „gotowe" jak dotąd', () => {
-          expect(held(turn(0, 1))).toBe('done');
-          expect(held(turn(1, 1))).toBe('done');
-          expect(held(turn(0, 0))).toBe('done');
-          expect(classify({ event: { type: 'agent-idle' }, backgroundTasks: 0, waitingOnOwnCommand: true })).toBe('done');
-        });
-
-        it('dialog i błąd w takiej turze stoją na człowieku jak zawsze', () => {
-          expect(held(turn(1, 0), { event: { type: 'permission-requested' } })).toBe('blocking');
-          expect(held(turn(1, 0), { event: { type: 'result', subtype: 'error' } })).toBe('failure');
-        });
-
-        it('zaległości nie zapala ani nie gasi: rachunek wyniku jest ten sam co bez komendy', () => {
-          const idle: SmEvent = { type: 'agent-idle' };
-          expect(leavesResult({ event: idle, backgroundTasks: 0, turnInput: turn(1, 0), waitingOnOwnCommand: true }))
-            .toBe(false);
-          expect(leavesResult({ event: idle, backgroundTasks: 0, turnInput: turn(0, 1), waitingOnOwnCommand: true }))
-            .toBe(true);
-        });
-      });
-
       it('`leavesResult`: nie zostawia go tura po samym postoju, powrót herdr ani nie-koniec tury', () => {
         const idle: SmEvent = { type: 'agent-idle' };
         expect(leavesResult({ event: idle, backgroundTasks: 0, turnInput: turn(1, 0) })).toBe(false);
@@ -324,14 +281,13 @@ describe('classify — co zasługuje na powiadomienie', () => {
       expect(ended(turn({ toolCalls: 4 }))).toBe('done');
     });
 
-    it('zaległość wcześniejszej zwykłej tury: wychodzi po takiej turze, chyba że subagent czeka na własną komendę', () => {
+    it('zaległość wcześniejszej zwykłej tury: wychodzi po takiej turze, chyba że coś pracuje w tle', () => {
       const artifact = turn({ artifactWatch: 1 });
       expect(ended(artifact, { doneOwed: true })).toBe('done');
-      expect(ended(artifact, { doneOwed: true, waitingOnOwnCommand: true })).toBeNull();
       expect(ended(artifact, { doneOwed: true, backgroundTasks: 1 })).toBeNull();
       // Ta sama odpowiedź co po turze z samym postojem: jedna reguła, `noResultTurn`.
       const standby = turn({ standbyNotices: 1 });
-      for (const extra of [{}, { doneOwed: true }, { doneOwed: true, waitingOnOwnCommand: true }]) {
+      for (const extra of [{}, { doneOwed: true }, { doneOwed: true, backgroundTasks: 1 }]) {
         expect(ended(artifact, extra)).toBe(ended(standby, extra));
       }
     });
@@ -500,7 +456,7 @@ describe('decide — czy wysłać po upływie okna', () => {
   });
 
   /*
-   * Subagent w postoju nie wstrzymuje „gotowe", więc push uzbraja się przy liście, na której
+   * A subagent in standby without a known own command does not hold `done`, so the push arms with a list where
    * coś stoi. Gdy ten subagent ruszy sam w oknie 15 s (skończyła się jego komenda), stan głównej
    * sesji się nie zmienia — dalej `waiting-input` — i jedynym śladem jest liczba pracujących zadań
    * z chwili sprawdzenia. Bez niej baner „Skończył" wychodziłby przy pracującym tle.
@@ -552,43 +508,6 @@ describe('doneStaysOwed — czy skasowane „gotowe" zostaje zaległe', () => {
   it('inne klasy nie mają zaległości', () => {
     expect(doneStaysOwed({ ...base, backgroundTasks: 1 })).toBe(false);
     expect(doneStaysOwed({ ...base, cls: 'failure', state: 'running' })).toBe(false);
-  });
-});
-
-/*
- * Kontrola przy wysyłce. Własna komenda subagenta trafia na listę
- * dopiero po odczycie jego pliku (co 5 s), więc w chwili końca tury mogło jej tam jeszcze nie być.
- * Gaśnie WYŁĄCZNIE zaległe „gotowe" wypuszczone bez zwykłego końca tury (turą z samym postojem albo
- * ciszą w tle — `owedRelease`); zwykłe „gotowe" bez zmian.
- */
-describe('decide — zaległe „gotowe" po turze z samym postojem a subagent z własną komendą', () => {
-  const owedDone: DecideInput = { ...base, cls: 'done', state: 'waiting-input', owedRelease: true };
-
-  it('komenda pojawiła się po końcu tury → cisza, a zaległość zostaje', () => {
-    expect(decide({ ...owedDone, waitingOnOwnCommand: true })).toBe('drop');
-    expect(doneStaysOwed({ ...owedDone, waitingOnOwnCommand: true })).toBe(true);
-    expect(decide({ ...owedDone, state: 'done', waitingOnOwnCommand: true })).toBe('drop');
-  });
-
-  it('bez komendy zaległe wychodzi', () => {
-    expect(decide(owedDone)).toBe('send');
-    expect(decide({ ...owedDone, waitingOnOwnCommand: false })).toBe('send');
-  });
-
-  it('zwykłe „gotowe" przy agencie z komendą wychodzi jak dotąd', () => {
-    expect(decide({ ...base, cls: 'done', state: 'waiting-input', waitingOnOwnCommand: true })).toBe('send');
-  });
-
-  it('człowiek, który wynik widział, gasi zaległość mimo komendy agenta', () => {
-    expect(doneStaysOwed({ ...owedDone, waitingOnOwnCommand: true, seen: true })).toBe(false);
-    expect(doneStaysOwed({ ...owedDone, waitingOnOwnCommand: true, resultSeen: true })).toBe(false);
-  });
-
-  it('dialog i błąd nie znają tej reguły', () => {
-    expect(decide({ ...base, owedRelease: true, waitingOnOwnCommand: true })).toBe('send');
-    expect(decide({
-      ...base, cls: 'failure', state: 'error', owedRelease: true, waitingOnOwnCommand: true,
-    })).toBe('send');
   });
 });
 

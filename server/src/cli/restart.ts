@@ -36,7 +36,7 @@ import type { SpawnSyncReturns } from 'node:child_process';
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { adminSocketPath } from '../auth/admin.ts';
+import { adminSocketPath } from '../auth/index.ts';
 import { IROH_ENV, IROH_KEY_ENV } from '../config-env.ts';
 import { installDataDir } from '../install/data-dir.ts';
 import { INSTALL_MODE, INSTALL_ROOT, installModeAt } from '../install/mode.ts';

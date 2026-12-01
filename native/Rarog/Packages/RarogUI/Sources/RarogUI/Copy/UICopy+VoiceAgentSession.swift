@@ -28,6 +28,7 @@ extension UICopy {
     case .promptInField: L("voiceAgent.call.status.prompt")
     case .sent: L("voiceAgent.call.status.sent")
     case .muted: L("voiceAgent.call.status.muted")
+    case .standby: L("voiceAgent.call.status.standby")
     case let .ended(end): voiceAgentEnd(end)
     case let .closed(reason): voiceAgentClosed(reason)
     }
@@ -51,6 +52,7 @@ extension UICopy {
     case .speechUnavailable: L("voiceAgent.call.end.speechUnavailable")
     case .speechFailed: L("voiceAgent.call.end.speechFailed")
     case .sessionLimit: L("voiceAgent.call.end.sessionLimit")
+    case .asleep: L("voiceAgent.call.end.asleep")
     }
   }
 

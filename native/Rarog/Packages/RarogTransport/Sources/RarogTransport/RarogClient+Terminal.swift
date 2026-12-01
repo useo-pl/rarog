@@ -1,7 +1,7 @@
 import Foundation
 import RarogContract
 
-// REST i gniazdo terminala. Mutacje (`POST /api/term`,
+// REST i gniazdo terminala. Mutacje (`POST /api/term`, `PATCH /api/term/:id`,
 // `DELETE /api/term/:id`) idą przez `perform`, czyli przez `MutationGate` (bramka zgodności); odczyty
 // (lista, historia) — bez bramki, jak każdy `GET`. Gniazdo nie idzie przez `perform`: to upgrade WS,
 // a nagłówki (klucz urządzenia, `Origin`, UA) składa ``TerminalRequestBuilder``.
@@ -42,6 +42,15 @@ extension RarogClient {
     _ = try await perform(APIRequest(method: "DELETE", path: Self.terminalPath(id)))
   }
 
+  /// `PATCH /api/term/<id> {name}` → `{id, name?}`: sets the name the user gives the terminal. The name goes out in
+  /// its wire form (``TerminalName/wire(_:)``), so an empty or blank one, like `nil`, sends `{"name":null}` and clears
+  /// it. 404 = the server no longer knows the terminal; 400 comes with the server's sentence.
+  public func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse {
+    let path = try Self.terminalPath(id)
+    let response = try await perform(.patch(path, json: TerminalRenameBody(name: TerminalName.wire(name))))
+    return try decodeCatalog(TerminalRenameResponse.self, from: response.body, path: "/api/term/:id")
+  }
+
   /// Bramka zgodności dla wejścia gniazda (`in`/`rs`/`sc`) — ``MutationGate/checkTerminalInput()``.
   public func checkTerminalInput() async throws(MutationRefusal) {
     try await gate.checkTerminalInput()
@@ -69,5 +78,52 @@ extension RarogClient {
   static func terminalPath(_ id: String) throws(TransportError) -> String {
     guard TerminalWire.isTerminalId(id) else { throw .invalidResponse("id terminala spoza kształtu TERM_ID_RE") }
     return "/api/term/\(id)"
+  }
+}
+
+/// The rules of a terminal name the user gives, mirrored from `shared/src/protocol/terminal.ts`
+/// (`TERM_NAME_MAX_CHARS`, `isAcceptableTermName`, `normalizeTermName`).
+public enum TerminalName {
+  /// `TERM_NAME_MAX_CHARS`: the longest name the server stores, in Unicode scalars, counted after trimming.
+  public static let maxChars = 40
+
+  /// What a field keeps of typed or pasted text: no control character or line or paragraph separator (the server
+  /// refuses a name with one rather than trimming it) and nothing past ``maxChars`` scalars (a character never splits
+  /// in half). `room`: the scalars left for it, for a piece inserted into a longer name.
+  public static func fitted(_ text: String, room: Int = maxChars) -> String {
+    var kept = ""
+    var scalars = 0
+    for character in text {
+      var clean = String.UnicodeScalarView()
+      clean.append(contentsOf: character.unicodeScalars.filter { !isForbidden($0) })
+      guard !clean.isEmpty else { continue }
+      guard scalars + clean.count <= room else { break }
+      scalars += clean.count
+      kept += String(clean)
+    }
+    return kept
+  }
+
+  /// The name as it goes in the body: fitted and trimmed; `nil` (clears the name) when nothing is left.
+  public static func wire(_ name: String?) -> String? {
+    let trimmed = fitted(name ?? "").trimmingCharacters(in: .whitespaces)
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  /// Unicode category Cc and the line and paragraph separators (U+2028, U+2029).
+  static func isForbidden(_ scalar: Unicode.Scalar) -> Bool {
+    scalar.properties.generalCategory == .control || scalar.value == 0x2028 || scalar.value == 0x2029
+  }
+}
+
+/// Body of `PATCH /api/term/:id`, a mirror of `termRenameBodySchema`: `name` is always present, `null` clears it.
+private struct TerminalRenameBody: Encodable {
+  var name: String?
+
+  enum CodingKeys: String, CodingKey { case name }
+
+  func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    if let name { try c.encode(name, forKey: .name) } else { try c.encodeNil(forKey: .name) }
   }
 }

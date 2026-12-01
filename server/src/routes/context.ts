@@ -11,6 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ServerSystem } from '@rarog/shared/rest';
 import type { LoginLimiter, Principal } from '../auth/index.ts';
 import type { RarogConfig } from '../config.ts';
+import type { ClosedThreads } from '../coordination/closed-threads.ts';
 import type { FileIndexer } from '../files/file-index.ts';
 import type { FileDownloads } from '../files/send-file.ts';
 import type { HealthProbes } from '../health.ts';
@@ -46,6 +47,11 @@ export interface RouteContext {
   readonly companionAvailable: boolean;
   /** The mode across sessions works: {@link companionAvailable} and `RAROG_COMPANION_SESSIONS` (`companionSessions`). */
   readonly companionSessionsAvailable: boolean;
+  /**
+   * The build-time switch of the loop across sessions is on: {@link companionSessionsAvailable} and
+   * `RAROG_COMPANION_LOOP` (`companionLoop`).
+   */
+  readonly companionLoopAvailable: boolean;
   /** Reader of a session's last turns behind `GET /api/sessions/:id/companion/turns`. */
   readonly companionTurns: CompanionTurnsReader;
   /** Temporary Soniox speech keys of the voice agent. */
@@ -62,6 +68,8 @@ export interface RouteContext {
   readonly fileDownloads: FileDownloads;
   /** Walks of the session file index, one per session directory at a time. */
   readonly fileIndex: FileIndexer;
+  /** Reads of a project's closed threads, with the results it keeps between requests. */
+  readonly closedThreads: ClosedThreads;
 }
 
 /** One request after the gate: path without the trailing slash, its segments and the caller. */

@@ -51,6 +51,8 @@ final class ModelSheetRequests {
   }
 }
 
+/// In a compact width (the phone) the pill shows the model's family without its version (``ModelPillModel/compactText``);
+/// the spoken label stays full.
 /// Pigułka modelu otwiera arkusz „Model i effort". W turze i przed świeżym stanem sesji nie gaśnie:
 /// wygląda na wyciszoną, a tap otwiera arkusz z jednym zdaniem dlaczego (jak `aria-disabled` w PWA);
 /// to samo zdanie czytnik słyszy w podpowiedzi. Ten sam arkusz otwiera komenda apki
@@ -77,7 +79,9 @@ struct ModelPill: View {
     } label: {
       HStack(spacing: 4) {
         if pill.switching { ProgressView().controlSize(.mini) }
-        PillLabel(text: pill.text, tone: pill.unknown || reason != nil ? .muted : .neutral, restFill: .clear)
+        let quiet = pill.unknown || reason != nil
+        PillLabel(
+          text: sizeClass == .compact ? pill.compactText : pill.text, tone: quiet ? .muted : .neutral, variant: .ctl(.field))
       }
       .dynamicTypeSize(...PillLabel.barCeiling)
     }
@@ -122,7 +126,7 @@ struct ModePill: View {
       } label: {
         HStack(spacing: 4) {
           if busy { ProgressView().controlSize(.mini) }
-          PillLabel(text: pill.text, tone: tone(pill.tone), restFill: .clear)
+          PillLabel(text: pill.text, tone: tone(pill.tone), variant: .ctl(.field))
         }
         .dynamicTypeSize(...PillLabel.barCeiling)
       }

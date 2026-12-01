@@ -99,7 +99,7 @@ extension SessionViewController {
   private func tabTarget() -> CardKeys.TabTarget? {
     // Pisanie to KAŻDE pole edycji (pole wiadomości, „Własna odpowiedź" karty pytania): Tab należy do niego.
     CardKeys.tabTarget(
-      typing: FirstResponder.current() is UITextInput,
+      typing: currentResponder() is UITextInput,
       cardFocused: focusedCard() != nil,
       hasCard: hasFocusableCard,
       composerUsable: !composer.isHidden && composer.isEditable)
@@ -148,9 +148,9 @@ extension SessionViewController {
   /// właśnie trzyma (arkusz, inne okno), ani elementowi z fokusem klawiatury. Gdy kart już nie ma,
   /// a pole znów przyjmuje tekst, klawiatura wraca do pola (karta pytania: z klawiaturą sprzętową od razu się pisze).
   func claimKeyboardForCards() {
-    guard view.window?.isKeyWindow == true, GCKeyboard.coalesced != nil else { return }
+    guard view.window?.isKeyWindow == true, TerminalKeyboard.isConnected() else { return }
     if hasFocusableCard {
-      guard !isFirstResponder, FirstResponder.current() == nil,
+      guard !isFirstResponder, currentResponder() == nil,
         UIFocusSystem.focusSystem(for: view)?.focusedItem == nil
       else { return }
       becomeFirstResponder()
@@ -161,10 +161,11 @@ extension SessionViewController {
 
   // MARK: - Widoczny fokus i ratunek
 
-  /// Obwódka fokusu karty: komórka listy ma tło wyczyszczone (`.clear()`), więc systemowy efekt
-  /// fokusu nie widać — Esc odrzucałby kartę, na której fokusu nikt nie widzi.
-  /// Woła ją fabryka komórek dla każdego wiersza SwiftUI (karta dostaje obwódkę, reszta ją traci).
-  func decorateCardCell(_ cell: UICollectionViewListCell, row: TranscriptRow) {
+  /// The card's focus ring: the list cell's background is cleared (`.clear()`), so the system focus effect
+  /// does not show, and Esc would dismiss a card whose focus nobody sees.
+  /// The cell factory calls it for every SwiftUI row (a card gets the ring, any other row loses it); `side` is the
+  /// cell's horizontal margin, the card's distance from the cell's edge (`cellSide(for:)`).
+  func decorateCardCell(_ cell: UICollectionViewListCell, row: TranscriptRow, side: CGFloat) {
     guard CardKeys.focusable(row) else {
       cell.configurationUpdateHandler = nil
       CardFocusRing.existing(in: cell)?.isHidden = true
@@ -174,7 +175,8 @@ extension SessionViewController {
     cell.focusGroupPriority = .prioritized
     cell.configurationUpdateHandler = { cell, state in
       let ring = CardFocusRing.ring(in: cell)
-      if state.isFocused { ring.frame = CardFocusRing.frame(in: cell) }
+      if state.isFocused { ring.frame = CardFocusRing.frame(in: cell, side: side) }
+      ring.layer.roundCorners(CardFocusRing.radius(for: row))
       ring.isHidden = !state.isFocused
     }
   }
@@ -271,17 +273,25 @@ enum CardFocusRing {
     cell.viewWithTag(tag)
   }
 
-  /// Karta stoi w marginesach komórki: 16 pt w poziomie (`UIHostingConfiguration`), 8 pt w pionie;
-  /// obwódka 3 pt na zewnątrz jej krawędzi.
-  static func frame(in cell: UICollectionViewCell) -> CGRect {
+  /// The card stands in the cell's margins: `side` across (the `UIHostingConfiguration` margin), 8 pt down; the ring
+  /// stands 3 pt outside its edge.
+  static func frame(in cell: UICollectionViewCell, side: CGFloat) -> CGRect {
     let bounds = cell.bounds
-    guard bounds.width > 26, bounds.height > 10 else { return bounds }
-    return bounds.insetBy(dx: 13, dy: 5)
+    let inset = max(0, side - 3)
+    guard bounds.width > 2 * inset, bounds.height > 10 else { return bounds }
+    return bounds.insetBy(dx: inset, dy: 5)
+  }
+
+  /// The ring follows the card's corner: a question card keeps the block corner, the others stand in the field's frame.
+  static func radius(for row: TranscriptRow) -> CGFloat {
+    if case .question = row { return Radius.focusRing }
+    return Radius.fieldFocusRing
   }
 
   static func ring(in cell: UICollectionViewCell) -> UIView {
     if let ring = existing(in: cell) { return ring }
-    let ring = RingView(frame: frame(in: cell))
+    // Hidden until a focused state places it.
+    let ring = RingView(frame: cell.bounds)
     ring.tag = tag
     ring.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     ring.isUserInteractionEnabled = false

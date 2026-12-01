@@ -49,9 +49,20 @@ export interface ThreadFile {
   readonly abandoned: string | null;
 }
 
-export type ThreadFileRead = { readonly thread: ThreadFile } | { readonly reason: string };
+/**
+ * One thread file read: a thread, a `reason` why the file is no thread (a fact about the file: its content, its kind,
+ * its size, its absence, where its worktree lies), or a `failure` that says nothing about the file (the system ran out
+ * of descriptors, an I/O error, a refused folder), after which the file may well be a thread.
+ */
+export type ThreadFileRead = ThreadFileParse | { readonly failure: string };
 
-/** The threads of a project, with the files that are no thread; `ok: false` when the directory cannot be read. */
+/** The format check of one thread file's text: a thread, or why the text is no thread. */
+export type ThreadFileParse = { readonly thread: ThreadFile } | { readonly reason: string };
+
+/**
+ * The threads of a project, with the files that are no thread; `ok: false` when the directory cannot be read, or one
+ * thread file read ends in a failure that says nothing about the file.
+ */
 export type ProjectThreads =
   | {
     readonly ok: true;
@@ -89,6 +100,9 @@ const errnoOf = (error: unknown): string =>
   (typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string'
     ? (error as { code: string }).code : 'error');
 
+/** Errors of a path the thread file names that say the path is not there as written: a fact about the file. */
+const PATH_FACTS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG']);
+
 /** The block between the two `---` lines: known keys only, the rest checked for shape and repetition. */
 function parseBlock(text: string): { fields: Partial<Record<ThreadKey, string>> } | { reason: string } {
   if (/[\r\0]/u.test(text)) return { reason: 'contains a carriage return or NUL' };
@@ -114,7 +128,7 @@ function parseBlock(text: string): { fields: Partial<Record<ThreadKey, string>> 
  * worktree must be `<main>/.claude/worktrees/<slug>` for the main checkout the file names; {@link readThreadFile}
  * checks that this main checkout is `main` and that the path has no symbolic link.
  */
-export function parseThreadText(text: string, slug: string): ThreadFileRead {
+export function parseThreadText(text: string, slug: string): ThreadFileParse {
   if (Buffer.byteLength(text, 'utf8') > THREAD_FILE_MAX_BYTES) return { reason: 'larger than 16 KiB' };
   if (!THREAD_SLUG_RE.test(slug)) return { reason: 'file name is not a thread slug' };
   const parsed = parseBlock(text);
@@ -156,7 +170,8 @@ export function parseThreadText(text: string, slug: string): ThreadFileRead {
 /**
  * Why `target` cannot be used as a path inside `root`, or `null` when it can: every existing component below `root`
  * must be a real file or directory (a symbolic link anywhere refuses), and the real path of the deepest existing one
- * must stay inside the real path of `root`. Components that do not exist (a removed worktree) are fine.
+ * must stay inside the real path of `root`. Components that do not exist (a removed worktree) are fine. Another
+ * error of {@link PATH_FACTS} (a component below a file) is the reason; any other error of the disk is thrown.
  */
 async function pathProblem(disk: ThreadDisk, root: string, target: string): Promise<string | null> {
   const rel = path.relative(root, target);
@@ -170,7 +185,8 @@ async function pathProblem(disk: ThreadDisk, root: string, target: string): Prom
       stat = await disk.call('lstat', { path: current });
     } catch (error) {
       if (errnoOf(error) === 'ENOENT') break;
-      return `cannot inspect ${current} (${errnoOf(error)})`;
+      if (PATH_FACTS.has(errnoOf(error))) return `cannot inspect ${current} (${errnoOf(error)})`;
+      throw error;
     }
     if (stat.isSymbolicLink()) return `${current} is a symbolic link`;
     existing = current;
@@ -187,7 +203,9 @@ async function pathProblem(disk: ThreadDisk, root: string, target: string): Prom
  * One thread file of the project in `main`: read without following a symbolic link, at most 16 KiB, then
  * {@link parseThreadText}. The main checkout the worktree path names must resolve to the same directory as `main`
  * (the plugin writes it as git gives it, the server may know it by its real path), and the worktree path below it
- * must pass {@link pathProblem}.
+ * must pass {@link pathProblem}. Besides the format, these are reasons: the file gone (`ENOENT`, removed after the
+ * listing), a symbolic link, another kind of entry, more than 16 KiB, and a named main checkout or worktree path that
+ * is not there as written ({@link PATH_FACTS}). Any other error of the disk is a `failure`.
  */
 export async function readThreadFile(
   main: string, slug: string, disk: ThreadDisk = DIRECT_DISK,
@@ -201,22 +219,28 @@ export async function readThreadFile(
     text = head.bytes.toString('utf8');
   } catch (error) {
     const code = errnoOf(error);
-    return { reason: code === 'ELOOP' ? 'a symbolic link' : `cannot read (${code})` };
+    if (code === 'ELOOP') return { reason: 'a symbolic link' };
+    return code === 'ENOENT' ? { reason: `cannot read (${code})` } : { failure: `cannot read (${code})` };
   }
   const parsed = parseThreadText(text, slug);
   if ('reason' in parsed) return parsed;
   const fileMain = parsed.thread.worktree.slice(0, -path.join('.claude', 'worktrees', slug).length - 1);
   try {
     if (fileMain !== main) {
-      const [realFileMain, realMain] = await Promise.all([
-        disk.call('realpath', { path: fileMain }), disk.call('realpath', { path: main }),
-      ]);
+      const realMain = await disk.call('realpath', { path: main });
+      let realFileMain: string;
+      try {
+        realFileMain = await disk.call('realpath', { path: fileMain });
+      } catch (error) {
+        if (!PATH_FACTS.has(errnoOf(error))) throw error;
+        return { reason: `worktree: cannot resolve ${fileMain} (${errnoOf(error)})` };
+      }
       if (realFileMain !== realMain) return { reason: `worktree is not inside the main checkout ${main}` };
     }
     const problem = await pathProblem(disk, fileMain, parsed.thread.worktree);
     if (problem !== null) return { reason: `worktree: ${problem}` };
   } catch (error) {
-    return { reason: `worktree: cannot resolve (${errnoOf(error)})` };
+    return { failure: `worktree: cannot resolve (${errnoOf(error)})` };
   }
   return parsed;
 }
@@ -233,9 +257,11 @@ async function plainDirectory(disk: ThreadDisk, dir: string): Promise<boolean | 
 
 /**
  * Every thread of the project in `main`. No `.rarog` or no `threads` directory: no threads. Either one as a symbolic
- * link or another kind of entry, or a directory that cannot be listed: `ok: false`. A `.md` file that is no thread
- * goes to `rejected`; so do both files when two of them carry the same name or session, since a Merge prompt and a
- * session must each find one thread. Other entries (the writer's temporary files, `checks`) are not read.
+ * link or another kind of entry, a directory that cannot be listed, or a thread file whose read ends in a `failure`:
+ * `ok: false`, so that the caller keeps what it read before instead of losing a thread to a passing error. A `.md`
+ * file that is no thread goes to `rejected`; so do both files when two of them carry the same name or session, since
+ * a Merge prompt and a session must each find one thread. Other entries (the writer's temporary files, `checks`) are
+ * not read.
  */
 export async function readProjectThreads(main: string, disk: ThreadDisk = DIRECT_DISK): Promise<ProjectThreads> {
   for (const dir of [path.join(main, COORDINATION_DIR), threadsDirOf(main)]) {
@@ -256,6 +282,7 @@ export async function readProjectThreads(main: string, disk: ThreadDisk = DIRECT
     const slug = file.slice(0, -'.md'.length);
     const read = THREAD_SLUG_RE.test(slug)
       ? await readThreadFile(main, slug, disk) : { reason: 'file name is not a thread slug' };
+    if ('failure' in read) return { ok: false, reason: `${file}: ${read.failure}` };
     if ('thread' in read) found.push(read.thread);
     else rejected.push({ file, reason: read.reason });
   }

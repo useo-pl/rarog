@@ -29,10 +29,11 @@ extension SessionViewController {
       let content = self.hostedView(row)
       let alpha = self.dimAlpha(row)
       let spacing = self.transcriptSpacing
+      let side = self.cellSide(for: row)
       let hosting = UIHostingConfiguration {
         content.opacity(alpha).textScaleHost().environment(\.transcriptSpacing, spacing)
       }
-      .margins(.horizontal, TranscriptSpacing.cellSide)
+      .margins(.horizontal, side)
       .margins(.vertical, 0)
       // Wysokość wiersza = treść, bez systemowej minimalnej wysokości wiersza listy (w symulatorze iOS 27: 52 pt).
       // Niższy wiersz stał w niej wyśrodkowany: między wierszami jednej karty narzędzi zostawała szczelina tła,
@@ -40,7 +41,7 @@ extension SessionViewController {
       // Cel dotyku ≥ 44 pt pilnuje każdy wiersz sam, nie minimum listy.
       cell.contentConfiguration = hosting.minSize(height: 0)
       // Widoczny fokus klawiatury na kartach decyzji (karty, `+KeysCards`).
-      self.decorateCardCell(cell, row: row)
+      self.decorateCardCell(cell, row: row, side: side)
     }
     return UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] view, index, id in
       if self?.rows[id]?.isTextual == true {

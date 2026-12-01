@@ -209,7 +209,8 @@ public struct RarogRootView: View {
       // screen on the iPad, Back to the list on the iPhone) ends every hold. A session opened from a card keeps it.
       if stands { store.inboxOpened() } else { store.inboxClosed() }
     }
-    // The terminal list poll: a project screen or the session search window.
+    // The terminal list poll: a project screen, the list on screen or the session search window. Here, at the root,
+    // the horizontal size class is the window's.
     .modifier(TerminalListWatch(store: store, navigation: navigation, search: search))
     .task(id: store.state.global == .online) {
       // Ostatnie projekty nie jadą strumieniem: odczyt po każdym połączeniu (z dławikiem rdzenia).
@@ -286,7 +287,11 @@ struct LaunchView: View {
 /// Cmd+B zwija listę tylko przy otwartym szczególe. Przycisk zwijania stoi w lewym górnym rogu
 /// nagłówka sesji (`HeaderListToggle`) przy liście rozwiniętej i zwiniętej, więc zwinięcie nie jest
 /// pułapką po odłączeniu klawiatury; systemowy uchwyt z paska listy zdjęty, żeby nie było dwóch przycisków.
-/// Listę od szczegółu oddziela pionowa kreska (`ColumnDivider`).
+/// Beside a session the list and the iPad panel stand in boxes (`ColumnBox`) on the column ground, with no line
+/// between the columns. The panel is a sibling of the split view, on the full height of the window: the split view
+/// leaves it its width as trailing padding (`panelReserve`), so the session header, the tabs and the status line end
+/// at the middle column. Opening and closing move the box and that padding together (`PanelMotion`); a session
+/// switch with the panel open, a drag of its edge and a new column width change them at once.
 struct MainSplitView: View {
   let store: RarogStore
   let navigation: RarogNavigation
@@ -296,8 +301,39 @@ struct MainSplitView: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   /// Rozmiar okna, nie kolumny: w `compact` podział zwija się do stosu (iPhone, wąskie okno iPada).
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The width of the whole split view with the panel's place, and of the list column: the detail column's room
+  /// for the panel is their difference, which does not depend on whether the panel stands.
+  @State private var windowWidth: CGFloat = 0
+  @State private var listWidth: CGFloat = 0
+  /// The panel as drawn: its session and the trailing padding of the split view. It follows `PanelPlacement.target`
+  /// one update later, so that only opening and closing carry an animation.
+  @State private var panel = PanelPlacement()
 
   var body: some View {
+    let state = store.state
+    ZStack(alignment: .trailing) {
+      split
+        // Jedyny arkusz apki: okna (terminal Cmd+F/Cmd+G, historia, diff) i formularze („Nowa sesja",
+        // „Ostatnie sesje") — jeden naraz, nad dowolnym ekranem.
+        .modifier(SheetHost(store: store, navigation: navigation))
+        .padding(.trailing, panel.reserve)
+      if let id = panel.sessionId {
+        panelBox(id, state: state)
+          .transition(PanelMotion.transition(width: panel.reserve, reduceMotion: reduceMotion))
+      }
+    }
+    .background { Color(uiColor: Palette.background).ignoresSafeArea() }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+    .onChange(of: InspectorLayout(width: detailWidth, eligible: inspectorEligible), initial: true) { _, layout in
+      navigation.inspector.noteLayout(columnWidth: Double(layout.width), eligible: layout.eligible)
+    }
+    .onChange(of: PanelPlacement.target(navigation: navigation, state: state), initial: true) { old, new in
+      PanelMotion.move($panel, from: old, to: new, reduceMotion: reduceMotion)
+    }
+  }
+
+  private var split: some View {
     NavigationSplitView(columnVisibility: columns, preferredCompactColumn: compactColumn) {
       // 320 pt jak `.pane--list` w PWA (20 rem); przy największym piśmie kolumna szersza, żeby tytuł
       // nie łamał się co słowo.
@@ -305,11 +341,10 @@ struct MainSplitView: View {
         store: store, navigation: navigation, memory: memory, transcriptLink: transcriptLink,
         besideDetail: sizeClass != .compact)
         .navigationSplitViewColumnWidth(min: 300, ideal: typeSize.isAccessibilitySize ? 460 : 320, max: 520)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
         // „Ustawienia” i „Nowa sesja" jedną grupą w pasku listy.
-        .modifier(NewSessionListButton(store: store, navigation: navigation))
-        .overlay(alignment: .trailing) {
-          if sizeClass != .compact { ColumnDivider() }
-        }
+        .modifier(NewSessionListButton(
+          store: store, navigation: navigation, ground: sizeClass != .compact ? .box : .phoneList))
         // iPhone: lista to osobny ekran stosu — dymek z akcją („Cofnij" po notatce) staje też nad nią. Na iPadzie
         // lista stoi obok szczegółu, który dymek już pokazuje.
         .modifier(ToastOverlay(
@@ -330,15 +365,38 @@ struct MainSplitView: View {
         }
         .navigationDestination(for: InboxSessionPush.self) { _ in detailView }
       }
-      // Achromatycznie: przyciski systemowe szczegółu i jego arkuszy bez błękitu
-      // akcentu — wyróżnia je kontrast, nie kolor (`docs/design.md` „Core principle").
-      .tint(Color(uiColor: Palette.text))
-      .toggleStyle(.appSwitch)
+      .modifier(DetailChrome())
     }
     .navigationSplitViewStyle(.balanced)
-    // Jedyny arkusz apki: okna (terminal Cmd+F/Cmd+G, historia, diff) i formularze („Nowa sesja",
-    // „Ostatnie sesje") — jeden naraz, nad dowolnym ekranem.
-    .modifier(SheetHost(store: store, navigation: navigation))
+  }
+
+  /// The panel box at the trailing edge, on the full height of the window, with its width handle on the box's
+  /// leading edge. The session's identity: another session closes the diff sheet and leaves none of the previous
+  /// one's data.
+  private func panelBox(_ id: String, state: AppState) -> some View {
+    InspectorPanel(store: store, sessionId: id, gitStale: inspectorGitStale(state, id, transcriptLink: transcriptLink))
+      // The handle sits outside the panel's accessibility container and outside the box's clip, so the panel's
+      // frame stays the box.
+      .overlay(alignment: .leading) {
+        InspectorResizeHandle(inspector: navigation.inspector)
+          .offset(x: -InspectorResizeHandle.hitWidth / 2)
+      }
+      .padding(.trailing, ControlMetrics.Box.screenInset)
+      .modifier(DetailChrome())
+      // The panel measures the keyboard itself (`KeyboardProbe`); SwiftUI does not shrink it a second time.
+      .ignoresSafeArea(.keyboard)
+      .id(id)
+  }
+
+  /// The detail column's width without the panel: the split view's whole width less the list beside it.
+  private var detailWidth: CGFloat {
+    let listBeside = !navigation.listHidden && sizeClass != .compact
+    return max(0, windowWidth - (listBeside ? listWidth : 0))
+  }
+
+  /// Panel wchodzi w grę tylko na iPadzie w zwykłej szerokości (nie telefon, nie wąskie okno Split View).
+  private var inspectorEligible: Bool {
+    UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular
   }
 
   private var detailView: some View {
@@ -404,19 +462,98 @@ struct ListNoticeOverlay: ViewModifier {
   }
 }
 
-/// Pionowa kreska między listą a szczegółem:
-/// 1 piksel fizyczny przez całą wysokość, w kolorze kresek nagłówka (`Palette.border`). Stoi przy
-/// prawej krawędzi kolumny listy, więc znika razem z nią po zwinięciu i nie zmienia szerokości kolumn.
-struct ColumnDivider: View {
-  @Environment(\.displayScale) private var displayScale
-
-  var body: some View {
-    Rectangle()
-      .fill(Color(uiColor: Palette.border))
-      .frame(width: 1 / max(1, displayScale))
-      .ignoresSafeArea()
-      .allowsHitTesting(false)
-      .accessibilityHidden(true)
+/// The look shared by the detail column and the panel beside it. Achromatycznie: przyciski systemowe i arkusze bez
+/// błękitu akcentu — wyróżnia je kontrast, nie kolor (`docs/design.md` „Core principle").
+struct DetailChrome: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .tint(Color(uiColor: Palette.text))
+      .toggleStyle(.appSwitch)
   }
+}
+
+/// The box the list and the panel stand in beside a session (iPad, Mac): the `box` fill with the `Radius.box` corner,
+/// one screen inset (`ControlMetrics.Box.screenInset`) from the top and bottom edges of the window, with no line
+/// around it. The content is clipped to the box, so rows scrolled under the bar do not show in the inset. The view
+/// sets its own width; the inset on its outer side is the caller's padding. Off (`enabled == false`, the list in the
+/// stack) the modifier draws and clips nothing, and the view keeps its identity.
+struct ColumnBox: ViewModifier {
+  var enabled = true
+
+  func body(content: Content) -> some View {
+    content
+      .background {
+        if enabled { shape.fill(Color(uiColor: Palette.box)).padding(.vertical, inset).ignoresSafeArea(edges: .vertical) }
+      }
+      .mask { shape.padding(.vertical, inset).ignoresSafeArea(edges: .vertical) }
+  }
+
+  private var inset: CGFloat { enabled ? ControlMetrics.Box.screenInset : 0 }
+  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: enabled ? Radius.box : 0, style: .continuous) }
+}
+
+/// The detail column's width and whether the panel can stand at all: one value for `onChange`.
+struct InspectorLayout: Equatable {
+  let width: CGFloat
+  let eligible: Bool
+}
+
+/// The panel beside the session as `MainSplitView` draws it: the session it belongs to and the width it takes from
+/// the split view (the box and its screen inset, `RarogInspector.displayedWidth`); no session — no panel, no width.
+struct PanelPlacement: Equatable {
+  var sessionId: String?
+  var reserve: CGFloat = 0
+
+  /// Where the panel should be now: beside the Claude session on screen while the panel stands.
+  @MainActor
+  static func target(navigation: RarogNavigation, state: AppState) -> PanelPlacement {
+    guard navigation.inspectorVisible(state), let id = navigation.inspectorSession(state) else { return PanelPlacement() }
+    return PanelPlacement(sessionId: id, reserve: CGFloat(navigation.inspector.displayedWidth))
+  }
+
+  /// The panel comes or goes, rather than changing its session or width.
+  static func opens(from old: PanelPlacement, to new: PanelPlacement) -> Bool {
+    (old.sessionId == nil) != (new.sessionId == nil)
+  }
+}
+
+/// How the panel moves in and out (`Motion.Move.surface`): the box slides in from the trailing edge while the split
+/// view's trailing padding grows by the same width, so the session column narrows in the same move. Under Reduce
+/// Motion the padding changes at once and the box cross-fades. A session switch with the panel open, a drag of its
+/// edge and a new column width are not a move: they change the placement without animation.
+enum PanelMotion {
+  /// The placement goes through its binding, so each write lands inside its own transaction; an `inout` state would
+  /// be written back after `withAnimation` returned, and the panel would jump in one frame.
+  @MainActor
+  static func move(
+    _ panel: Binding<PanelPlacement>, from old: PanelPlacement, to new: PanelPlacement, reduceMotion: Bool
+  ) {
+    guard new != panel.wrappedValue else { return }
+    guard PanelPlacement.opens(from: old, to: new),
+      let animation = Motion.animation(for: .surface, reduceMotion: reduceMotion)
+    else {
+      withTransaction(Transaction(animation: nil)) { panel.wrappedValue = new }
+      return
+    }
+    if reduceMotion {
+      // The width jumps; only the box's presence fades.
+      withTransaction(Transaction(animation: nil)) { panel.wrappedValue.reserve = new.reserve }
+      withAnimation(animation) { panel.wrappedValue.sessionId = new.sessionId }
+    } else {
+      withAnimation(animation) { panel.wrappedValue = new }
+    }
+  }
+
+  /// The box enters from beyond the trailing edge, fading in; under Reduce Motion it only fades.
+  static func transition(width: CGFloat, reduceMotion: Bool) -> AnyTransition {
+    reduceMotion ? .opacity : .offset(x: width + 24).combined(with: .opacity)
+  }
+}
+
+/// The panel's changes in the directory are the last known state: the session stream lost contact, the session is
+/// stale or the list comes from memory.
+@MainActor
+func inspectorGitStale(_ state: AppState, _ id: String, transcriptLink: TranscriptConnectionMemory) -> Bool {
+  transcriptLink.connection(for: id).showsServerUnreachable || state.sessions[id]?.stale == true || state.listStale
 }
 #endif

@@ -8,7 +8,8 @@
 import type { HerdrClient } from '../../herdr/types.ts';
 import type { Scheduler, TimerHandle } from '../runtime.ts';
 import type { FollowMessage } from '../../herdr/jsonl-follow.ts';
-import { composerFieldView, squashWhitespace } from './commands.ts';
+import { squashWhitespace } from './commands.ts';
+import { composerFieldView } from '../../herdr/dialogs/screen/composer.ts';
 import { PROMPT_FIELD_POLL_MS } from './prompt-paste.ts';
 import { screenHolds, showsTaken } from './take-back-field.ts';
 import type { FieldText, Screen } from './take-back-field.ts';

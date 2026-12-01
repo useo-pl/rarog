@@ -81,6 +81,10 @@ struct RarogApp: App {
     #if DEBUG
     // Testy UI przeciw demo: serwer demo nie ma kanału APNs, a baner „Włącz" i push próbny trzeba przeklikać.
     if ProcessInfo.processInfo.environment[AppEnvironment.testPushKey] == "1" { store.simulateApnsChannelForUITests() }
+    // A refused state leaves the tile with the counters only; the test that set it checks the tile's label.
+    if let state = ProcessInfo.processInfo.environment[AppEnvironment.testLiveActivityKey] {
+      try? store.scriptLiveActivityServerFields(Data(state.utf8))
+    }
     // Sonda testów UI: pierwszy respondent, Esc łańcuchem respondentów, promień rogu prezentacji (`UITestProbe`).
     UITestProbe.installIfAsked()
     #endif

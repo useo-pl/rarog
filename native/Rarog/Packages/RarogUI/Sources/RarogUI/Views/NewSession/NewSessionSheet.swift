@@ -4,8 +4,8 @@ import RarogCore
 import SwiftUI
 
 /// The "New Session" sheet: Project (name, path, context
-/// line and Change; one row of recent project pills with More…; the browser on the project's parent with an explicit
-/// Choose) → Start (mode switch, model and effort menus, the sentence about the chosen mode — for auto a warning from
+/// line and Change; recent project chips flowing into lines with More… last; the browser on the project's parent with
+/// an explicit Choose) → Start (mode switch, model and effort menus, the sentence about the chosen mode — for auto a warning from
 /// the first frame; below them the ultracode switch, when on with the cost sentence, and for a project without a
 /// coordinator the Coordinator switch, when on with its sentence; folded to the summary
 /// while the browser is open) → Conversations of the chosen directory ("Open" above "Resumable") → a one-line
@@ -47,7 +47,9 @@ struct NewSessionSheet: View {
   /// The New Directory name field: focused when it opens.
   @FocusState var dirNameFocused: Bool
   @Environment(\.dynamicTypeSize) var typeSize
-  @Environment(\.defaultMinListRowHeight) private var formRowHeight
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// Content scrolls under the footer: the footer shows its edge (``FormFooterEdge``).
+  @State private var footerEdge = false
   /// Rozmiar arkusza: wysokość to sufit zdań stopki, szerokość decyduje o układzie linii Startu
   /// i stopki. Klasa szerokości nie wystarcza: arkusz `.form` na iPadzie raportuje `compact`.
   @State var sheetSize = CGSize(width: 0, height: 800)
@@ -82,18 +84,34 @@ struct NewSessionSheet: View {
       close: SheetClose(label: UICopy.cancel, identifier: "newSession.cancel") { presenter.close(request) },
       discards: true, locked: requesting
     ) {
-      Form {
-        projectSection
-        startSection
-        if browser.browsing || resumes.cwd != nil { resumeSection }
+      ScrollView {
+        VStack(alignment: .leading, spacing: Self.sectionSpacing) {
+          projectSection
+          startSection
+          if browser.browsing || resumes.cwd != nil { resumeSection }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 20)
+        // Opening and closing the browser folds Start and swaps the project blocks; the switch notes unfold. The move
+        // and its Reduce Motion rule come from `Motion`.
+        .animation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion), value: browser.browsing)
+        .animation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion), value: settings.ultracode)
+        .animation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion), value: settings.coordinator)
       }
-      // Gęsto: na iPadzie lista rozmów ma zacząć się nad zgięciem arkusza.
-      .listSectionSpacing(.compact)
-      // Compact directory rows while browsing: the form's own minimum row height (52 pt on iOS 26)
-      // is read by the form itself, so a row-level value does not apply. Closed browser: the system value.
-      .environment(\.defaultMinListRowHeight, browser.browsing ? Self.dirRowHeight : formRowHeight)
-      // Achromatycznie: menu i „Zmień” bez systemowego błękitu — przyciski wyróżnia kontrast, nie
-      // kolor akcentu (`docs/design.md` „Core principle”).
+      .scrollBounceBehavior(.basedOnSize)
+      // The footer draws its own edge only over content beneath it; the system's bottom edge effect would draw one
+      // at rest too.
+      .scrollEdgeEffectHidden(true, for: .bottom)
+      .onScrollGeometryChange(for: Bool.self) { geometry in
+        FormFooterEdge.shows(
+          contentHeight: geometry.contentSize.height, offsetY: geometry.contentOffset.y,
+          containerHeight: geometry.containerSize.height, bottomInset: geometry.contentInsets.bottom)
+      } action: { _, edge in
+        footerEdge = edge
+      }
+      .background(Color(uiColor: Palette.windowFill).ignoresSafeArea())
+      // Achromatic: menus without the system blue, buttons stand out by contrast, not by an accent colour
+      // (`docs/design.md` "Core principle").
       .tint(Color(uiColor: Palette.text))
       .toggleStyle(.appSwitch)
       .disabled(requesting)
@@ -123,6 +141,30 @@ struct NewSessionSheet: View {
     }
   }
 
+  // MARK: - Section layout
+
+  /// Between two sections of the window (Project, Start, Conversations).
+  static let sectionSpacing: CGFloat = 10
+  /// Between the blocks of one section: its header, a group, the chips, the segments.
+  static let blockSpacing: CGFloat = 10
+  /// Leading and trailing room of a row inside a group.
+  static let rowInset: CGFloat = 14
+  /// Leading room of a note under a group, in line with the group's rows.
+  static let noteInset: CGFloat = 14
+
+  /// A section header of the window: the monospaced uppercase caption of the window groups. It stands on its own,
+  /// because chips, segments and menus stand between a header and its group.
+  func sectionHeader(_ title: String) -> some View {
+    Text(title)
+      .appFont(.caption.monospaced())
+      .textCase(.uppercase)
+      .tracking(0.72)
+      .foregroundStyle(Color(uiColor: Palette.muted))
+      .padding(.horizontal, 4)
+      .padding(.top, 8)
+      .accessibilityAddTraits(.isHeader)
+  }
+
   // MARK: - Stopka i „Uruchom"
 
   /// iPad: jedna linia — podsumowanie z lewej, „Uruchom” w linii z prawej. Telefon i pismo dostępności:
@@ -145,7 +187,7 @@ struct NewSessionSheet: View {
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
-    .formFooterBar()
+    .formFooterBar(edge: footerEdge)
   }
 
   private var launchFooter: some View {

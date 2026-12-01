@@ -2,7 +2,7 @@
  * Ręczny router HTTP (node:http, bez frameworka — endpointów jest ~14).
  *
  * Warstwy obrony wykonywane w tej kolejności:
- * 1. POST, PUT i DELETE → nagłówek `Origin` musi przejść regułę `originAllowed` (CSRF; `auth/origin.ts`: TCP
+ * 1. POST, PUT, PATCH i DELETE → nagłówek `Origin` musi przejść regułę `originAllowed` (CSRF; `auth/origin.ts`: TCP
  *    lista `RAROG_ORIGINS`, gniazdo iroh wyłącznie `IROH_ORIGIN`),
  * 2. wszystko poza `/health`, `/api/login` i `/api/pair` → ważny klucz urządzenia z nagłówka
  *    `Authorization: Rarog-Device …` (401, `authenticate`); `/api/login` odpowiada stałym 410
@@ -35,7 +35,7 @@ import type {
   DirListing,
   FileIndex, FileListing, FileTooLargeBody, ModelList,
   NotesConflictBody, NotesDoc, SessionModeResponse, SessionModelResponse, SessionSummary, TermOpenResponse,
-  VoiceToken, interruptResponseSchema, notesPutResponseSchema, resumableListSchema, termHistoryResponseSchema,
+  TermRenameResponse, VoiceToken, interruptResponseSchema, notesPutResponseSchema, resumableListSchema, termHistoryResponseSchema,
 } from '@rarog/shared';
 import {
   type AnyText, type OwnText, isAnyText, isServerSentence, say, textOf,
@@ -44,8 +44,8 @@ import {
   CLIENT_ID_CONFLICT_ERROR, DEMO_REVIEW_ERROR, DEVICE_REVOKED_ERROR, DEVICE_UNKNOWN_ERROR, ULTRACODE_REFUSED_ERROR,
 } from '@rarog/shared/rest';
 import type {
-  ApnsStatusResponse, CompanionAsk, CompanionSessions, CompanionSpeechToken, CompanionToken, CompanionTurns, DeviceList,
-  DeviceMe, DeviceRevokedBody, ErrorBody, InboxActionResponse, InboxCardResponse, InboxList,
+  ApnsStatusResponse, ClosedThreadsResponse, CompanionAsk, CompanionSessions, CompanionSpeechToken, CompanionToken,
+  CompanionTurns, DeviceList, DeviceMe, DeviceRevokedBody, ErrorBody, InboxActionResponse, InboxCardResponse, InboxList,
   MessageAccepted, OkAck, PairResponse, PairingIssued, PlanUsageResponse, QueueTakeBackResponse, RestartResponse,
   ResumeResponse, ServerIroh, ServerSystem, TermListResponse, VersionResponse,
 } from '@rarog/shared/rest';
@@ -78,6 +78,7 @@ import type { MacStats } from './mac-stats.ts';
 import { COMPANION_SPEECH_KEY, type SpeechKeyMinter, type VoiceMinter, createVoiceMinter } from './voice/soniox.ts';
 import { type CompanionTokenMinter, createCompanionTokenMinter } from './companion/openai-token.ts';
 import { type FileIndexer, SessionFileIndex } from './files/file-index.ts';
+import { ClosedThreads } from './coordination/closed-threads.ts';
 import { FileDownloads } from './files/send-file.ts';
 import type { RouteContext, RouteGroup, RouteRequest } from './routes/context.ts';
 import { handleDemoPairing, routeDevices } from './routes/devices.ts';
@@ -193,6 +194,8 @@ export interface RouterDeps {
   readonly fileDownloads?: FileDownloads;
   /** Walks of the session file index (`files/file-index.ts`). Default: an indexer of the router's own. */
   readonly fileIndex?: FileIndexer;
+  /** Reader of a project's closed threads (`coordination/closed-threads.ts`). Default: a reader of the router's own. */
+  readonly closedThreads?: ClosedThreads;
   /**
    * Rejestr obecności klientów albo `undefined`, gdy Rarog nie pushuje (nie ma kanału APNs).
    *
@@ -295,6 +298,7 @@ type ErrorExtra =
 type ResponseBody =
   | OkAck
   | InboxList
+  | ClosedThreadsResponse
   | InboxCardResponse
   | InboxActionResponse
   | MessageAccepted
@@ -310,6 +314,7 @@ type ResponseBody =
   | DeviceMe
   | TermListResponse
   | TermOpenResponse
+  | TermRenameResponse
   | z.infer<typeof termHistoryResponseSchema>
   | z.infer<typeof interruptResponseSchema>
   | z.infer<typeof resumableListSchema>
@@ -742,6 +747,7 @@ export function createRouter(deps: RouterDeps): RequestHandler {
   const interruptWaitMs = deps.interruptWaitMs ?? INTERRUPT_WAIT_MS;
   const fileDownloads = deps.fileDownloads ?? new FileDownloads();
   const fileIndex = deps.fileIndex ?? new SessionFileIndex();
+  const closedThreads = deps.closedThreads ?? new ClosedThreads();
   const { config, manager, hub, serverStartId, startedAtMs, presence, apns } = deps;
   const notes = deps.notes ?? fileNotes(config.dataDir);
   const system = deps.system ?? serverSystem();
@@ -803,11 +809,13 @@ export function createRouter(deps: RouterDeps): RequestHandler {
   }, COMPANION_SPEECH_KEY);
   const companionAvailable = companionBase && companionSpeechToken.available;
   const companionSessionsAvailable = companionAvailable && config.companionSessionsEnabled;
+  const companionLoopAvailable = companionSessionsAvailable && config.companionLoopEnabled;
   const companionTurns = deps.companionTurns ?? assembleCompanionTurns(config);
   const ctx: RouteContext = {
     deps, config, manager, hub, serverStartId, startedAtMs, presence, apns, notes, system, voice, companionToken,
-    companionAvailable, companionSessionsAvailable, companionTurns, companionSpeechToken, usageProvider,
+    companionAvailable, companionSessionsAvailable, companionLoopAvailable, companionTurns, companionSpeechToken, usageProvider,
     healthProbes, secrets, log, interruptWaitMs, apnsTestCooldown, loginLimiter, fileDownloads, fileIndex,
+    closedThreads,
   };
   const ROUTE_GROUPS: readonly RouteGroup[] = [
     routeSystem, routeTerminal, routeNotes, routeDevices, routeProjects, routeLimits, routePush, routeSessions,
@@ -864,6 +872,7 @@ export function createRouter(deps: RouterDeps): RequestHandler {
      * `DELETE` jest tu, bo `DELETE /api/term/:id` zabija
      * powłokę, więc jest równie mutujący co POST i nie ma powodu, żeby stał poza bramką.
      * `PUT` z tej samej racji: `PUT /api/notes` nadpisuje cały dokument notatek.
+     * `PATCH` as well: `PATCH /api/term/:id` changes the terminal's name.
      * Reguła i lista metod: `auth/origin.ts`. Odmowa na gnieździe iroh idzie do budżetu logów nasłuchu.
      */
     if (ORIGIN_CHECKED_METHODS.has(method) && !originAllowed(req, config)) {

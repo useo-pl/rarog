@@ -46,7 +46,8 @@ public struct VoiceActivityPresentation: Sendable, Equatable {
   /// Colour of the phase in the dark theme the activity is pinned to, the tones of the app's voice agent status:
   /// green while it listens (`runPair`), blue while it answers and for a dictation (`newPair`), amber while it works,
   /// reads a session, a prompt waits for the user's word or a dictation is being sent (`waitPair`), red while muted
-  /// and when a send failed or was not confirmed (`errPair`).
+  /// and when a send failed or was not confirmed (`errPair`), grey while the conversation stands by (`quietPair`, the
+  /// app's `muted2`).
   public let tint: UInt32
 
   /// `isStale` is the system's flag of the shown content (`context.isStale` in the widget extension).
@@ -93,6 +94,10 @@ public struct VoiceActivityPresentation: Sendable, Equatable {
       phaseWord = L("voiceActivity.phase.muted")
       symbol = "mic.slash.fill"
       tint = LiveActivityPalette.errPair.dark
+    case .standby:
+      phaseWord = L("voiceActivity.phase.standby")
+      symbol = "ear"
+      tint = LiveActivityPalette.quietPair.dark
     case .dictating:
       phaseWord = L("voiceActivity.phase.dictating")
       symbol = "mic.fill"

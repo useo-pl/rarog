@@ -19,6 +19,11 @@ enum AppEnvironment {
   static let testResetKey = "RAROG_UI_TEST_RESET"
   /// Tryb testów UI: kanał APNs udawany po stronie apki (demo go nie ma) — baner „Włącz" i push próbny.
   static let testPushKey = "RAROG_UI_TEST_PUSH"
+  #if DEBUG
+  /// UI test mode: the `aps.content-state` JSON of the server's Live Activity push, whose workflows, limits and Mac
+  /// load go onto the tile (`RarogStore.scriptLiveActivityServerFields`); the demo has no APNs to send it.
+  static let testLiveActivityKey = "RAROG_UI_TEST_LIVE_ACTIVITY"
+  #endif
   /// UI test mode, with the reset: the app's text size step stored at launch.
   static let testTextSizeKey = "RAROG_UI_TEST_TEXT_SIZE"
   /// Flaga builda `RAROG_VOICE_SONIOX` w Info.plist (`$(RAROG_VOICE_SONIOX)`): `YES` = trasa Soniox przez serwer

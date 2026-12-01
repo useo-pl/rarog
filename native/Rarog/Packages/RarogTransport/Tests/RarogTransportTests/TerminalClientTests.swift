@@ -103,6 +103,48 @@ struct TerminalClientTests {
     #expect(harness.requests.count == 1)
   }
 
+  @Test("PATCH /api/term/<id>: a mutation with Origin, the name in the body, the golden answer")
+  func rename() async throws {
+    let reply = try golden("term.rename.json")
+    let harness = MockHarness { _ in .json(200, reply) }
+    let renamed = try await harness.client.renameTerminal(id: Self.id, name: "bench-logs")
+    #expect(renamed.id == "2a98b9ca79eff7f9" && renamed.name == "server")
+    let request = try #require(harness.requests.first)
+    #expect(request.method == "PATCH" && request.path == "/api/term/\(Self.id)")
+    #expect(request.header("Origin") != nil)
+    #expect(try Self.body(request) == #"{"name":"bench-logs"}"#)
+    await #expect(throws: TransportError.self) { _ = try await harness.client.renameTerminal(id: "../x", name: "a") }
+    #expect(harness.requests.count == 1)
+  }
+
+  @Test("PATCH /api/term/<id>: an empty, blank or absent name sends null; the name goes trimmed")
+  func renameClears() async throws {
+    let harness = MockHarness { _ in .json(200, #"{"id":"\#(Self.id)"}"#) }
+    for name in ["", "   ", nil] as [String?] {
+      let cleared = try await harness.client.renameTerminal(id: Self.id, name: name)
+      #expect(cleared.name == nil)
+    }
+    _ = try await harness.client.renameTerminal(id: Self.id, name: "  logs  ")
+    #expect(try harness.requests.map(Self.body) == Array(repeating: #"{"name":null}"#, count: 3) + [#"{"name":"logs"}"#])
+  }
+
+  @Test("terminal name: the cap is TERM_NAME_MAX_CHARS in scalars; control characters never go out")
+  func nameRules() throws {
+    let file = try GoldenFrames.repoRoot().appending(path: "shared/src/protocol/terminal.ts")
+    let source = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+    let match = try #require(source.firstMatch(of: /export const TERM_NAME_MAX_CHARS = ([0-9]+);/))
+    let cap = try #require(Int(match.output.1))
+    #expect(TerminalName.maxChars == cap)
+    let long = String(repeating: "é", count: cap + 5)
+    #expect(TerminalName.fitted(long).unicodeScalars.count == cap)
+    #expect(TerminalName.fitted("build\nlogs\u{1b}\u{2028}") == "buildlogs")
+    #expect(TerminalName.wire(" \t ") == nil)
+  }
+
+  private static func body(_ request: MockURLProtocol.Recorded) throws -> String {
+    String(decoding: try #require(request.body), as: UTF8.self)
+  }
+
   @Test("bramka wejścia: odmowa trwała z polityki terminala; polityka bez niej pyta o zgodność")
   func inputGate() async throws {
     let open = MockHarness(policy: TerminalPolicy(compat: "Brak połączenia.", terminal: nil)) { _ in .json(200, "{}") }

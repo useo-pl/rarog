@@ -1,12 +1,11 @@
 import CoreGraphics
 import RarogCore
 
-/// Pasek zakładek w nagłówku sesji: płytka bieżącej zakładki, kafelek z cyfrą skrótu Cmd i kwadracik bez cyfry —
-/// wszystkie liczby wyglądu w jednym miejscu, żeby strojenie było zmianą jednej stałej (promienie stoją w skali
-/// `Radius`, tu tylko odsyłacze). Bez drabiny pilności: znak stanu ma
-/// kolor kropki z listy sesji. Czyste wartości, testowane na macOS
-/// (`TabTokensTests`, kontrast cyfry: `PaletteContrastTests`); widok `Views/Projects/ProjectTabBar`. Właściciel:
-/// projekty i zakładki.
+/// The tab bar in the session header: the current tab's plate, the state square and the chips, every number of
+/// the look in one place, so tuning is a change of one constant (radii stand in the `Radius` scale; the plate, "+"
+/// and the terminals chip are capsules). No urgency ladder: the state mark has the color of the session list's dot.
+/// Pure values, tested on macOS (`TabTokensTests`, contrast: `PaletteContrastTests`); the view is
+/// `Views/Projects/ProjectTabBar`. Owner: projects and tabs.
 public enum TabTokens {
   /// Krycie w obu motywach.
   public struct Alpha: Sendable, Equatable {
@@ -24,110 +23,79 @@ public enum TabTokens {
   /// Atrament neutralnych wypełnień: biel w ciemnym motywie, czerń w jasnym (jak tło kodu w linii).
   public static let neutralInk = PaletteTokens.Pair(dark: 0xFFFFFF, light: 0x000000)
 
-  // MARK: Płytka bieżącej zakładki
+  // MARK: The current tab's plate
 
-  /// Płytka w kolorze zaznaczonego wiersza agenta na liście (`surface2`, #1C1C1C / #F7F7FA; `SessionListView`).
-  /// Pasek i lista stoją na tym samym tle (`background`), więc płytka wygląda jak zaznaczony wiersz.
-  public static let plate = PaletteTokens.surface2
-  /// Róg płytki (`Radius.inner`, 8 pt).
-  public static let plateRadius = Radius.inner
-  /// Płytka zostawia 6 pt nad dołem celu dotyku…
-  public static let plateBottomInset: CGFloat = 6
-  /// …i zaczyna się 10 pt pod jego górą: w celu 44 pt ma 28 pt i środek w osi etykiety, która stoi `tabLabelDrop`
-  /// niżej środka celu. Płytka 36 pt (wstawki 6 pt i 2 pt) stała za blisko górnej linii.
+  /// The plate of where you are, a capsule with the flat `selectedRowRim` like the selected row of the list, stored
+  /// opaque because the bar always stands on `background`. Dark: `PaletteTokens.rowSelected` (white at 6 %) over
+  /// it. Light: `surface2`, a step lighter than the column, because black at 6 % over the light column sinks the
+  /// smoked green state mark under 3:1 and the quiet digit tile into the plate (`PaletteContrastTests`); there the
+  /// rim draws the plate's edge.
+  public static let plate = PaletteTokens.Pair(
+    dark: PaletteTokens.rowSelected(on: PaletteTokens.background).dark, light: PaletteTokens.surface2.light)
+  /// The plate leaves 4 pt over the bottom of the touch target…
+  public static let plateBottomInset: CGFloat = 4
+  /// …and starts 8 pt under its top: 32 pt high in the 44 pt target, its middle on the label's axis, which stands
+  /// `tabLabelDrop` below the middle of the target.
   public static let plateTopInset: CGFloat = plateBottomInset + 2 * HeaderMetrics.tabLabelDrop
-
-  // MARK: Wygaszenie krawędzi przewiniętego paska
-
-  /// Szerokość wygaszenia przy krawędzi kolumny: tyle, ile margines tekstu nagłówka (16 pt). Bez niego
-  /// zakładka urwana w pół litery przy krawędzi czytała się jak błąd renderu, nie jak „dalej jest więcej”. Wygaszenie
-  /// stoi tylko po stronie, za którą chowa się treść.
-  public static let edgeFadeWidth: CGFloat = HeaderMetrics.contentInset
-
-  /// Krycie treści paska na obu krawędziach kolumny (1 = bez wygaszenia) i obszar bezpieczny za nimi: na iPadzie
-  /// pasek sięga pod listę sesji, a treść scrolla zaczyna się za nią.
-  public struct EdgeFade: Sendable, Equatable {
-    public var leading: Double
-    public var trailing: Double
-    public var leadingInset: CGFloat
-    public var trailingInset: CGFloat
-
-    public static let off = EdgeFade(leading: 1, trailing: 1, leadingInset: 0, trailingInset: 0)
-  }
-
-  /// Krycie na krawędzi, za którą chowa się `hidden` pt treści: 1 bez schowanej treści, 0 od `edgeFadeWidth`, liniowo
-  /// między nimi — wygaszenie narasta z przewinięciem, zamiast wskoczyć przy pierwszym punkcie.
-  public static func edgeOpacity(hidden: CGFloat) -> Double {
-    Double(1 - min(max(hidden, 0), edgeFadeWidth) / edgeFadeWidth)
-  }
-
-  /// The fade from the scroll geometry, in `ScrollGeometry`'s terms (`TabBarCentring.Viewport`): `offset` as
-  /// `contentOffset.x` (at the start `-leadingInset`), the content's width without the insets, the container's width
-  /// as the visible part (the frame less the insets) and the content insets (the safe area; on the iPad the session
-  /// list). The visible part shows the content from `offset + leadingInset` to that plus `containerWidth`.
-  public static func edgeFade(
-    offset: CGFloat, contentWidth: CGFloat, containerWidth: CGFloat, leadingInset: CGFloat, trailingInset: CGFloat
-  ) -> EdgeFade {
-    let hiddenLeading = offset + leadingInset
-    let hiddenTrailing = contentWidth - containerWidth - leadingInset - offset
-    return EdgeFade(
-      leading: edgeOpacity(hidden: hiddenLeading), trailing: edgeOpacity(hidden: hiddenTrailing),
-      leadingInset: max(leadingInset, 0), trailingInset: max(trailingInset, 0))
-  }
 
   // MARK: "×" of the current session tab
 
-  /// The divider before the "×" stands this far after the label, in place of the label's trailing inset, as the
-  /// divider in the "N new" chip does.
-  public static let closeDividerGap: CGFloat = 6
-  /// The divider: a line in `border`, half the plate's height.
-  public static let closeDividerWidth: CGFloat = 1
-  /// The "×" target: 28 pt wide and the tab's full height (at least 44 pt). A 44 pt width would push the glyph far
-  /// from the label it closes; the exception stands in `docs/design.md`, "Shape, surfaces and density".
-  public static let closeTarget: CGFloat = 28
-  /// What the current session tab adds to the same tab as a sibling: the divider and the "×", less the label's
-  /// trailing inset that the divider gap replaces. A label at the target's minimum width keeps its width and adds the
-  /// divider and the "×" whole (`TabBarCentring.room`).
-  public static let closeSpace: CGFloat =
-    closeDividerGap - HeaderMetrics.tabLabelInset + closeDividerWidth + closeTarget
-  /// How long the room for the divider and the "×" takes to open on the new current tab and close on the old one
-  /// (ease-out), in seconds (`TabCloseRoomMotion`).
+  /// The "×" target: 36 pt wide and the tab's full height (at least 44 pt), right after the label, which gives it its
+  /// trailing inset. A 44 pt width would push the glyph far from the label it closes; the exception stands in
+  /// `docs/design.md`, "Shape, surfaces and density".
+  public static let closeTarget: CGFloat = 36
+  /// The circle the "×" glyph stands in, centred in its target: no fill at rest, the `err` wash while armed.
+  public static let closeCircle: CGFloat = 18
+  /// What the current tab adds to the same tab without its "×": the "×" less the label's trailing inset it takes.
+  public static let closeSpace: CGFloat = closeTarget - HeaderMetrics.tabLabelInset
+  /// How long the room for the "×" takes to open on the new current tab and close on the old one (ease-out), in
+  /// seconds (`TabCloseRoomMotion`).
   public static let closeRoomSlide: Double = 0.18
-  /// The `err` wash under the armed "×", laid over the plate (`PaletteContrastTests`).
+  /// The `err` wash in the armed "×"'s circle, laid over the plate (`PaletteContrastTests`).
   public static let closeArmedWashAlpha = Alpha(dark: 0.14, light: 0.14)
 
-  // MARK: Kafelek z cyfrą (klawiatura sprzętowa)
+  // MARK: Separator, "+" and the phone's terminals chip
 
-  /// Kafelek w ciszy: neutralne wypełnienie jak klawisz (biel 13 %, czerń 8 %).
-  public static let keyNeutralAlpha = Alpha(dark: 0.13, light: 0.08)
+  /// The line between the project's sessions and its terminals: `controlInk` at this opacity, 1 pt wide and
+  /// `separatorHeight` high on the label's axis. A line, no threshold.
+  public static let separatorAlpha: PaletteTokens.Alpha = (0.10, 0.12)
+  public static let separatorHeight: CGFloat = 18
+  /// "+" at the end of the row: a circle of the control color in its 44 pt target.
+  public static let addDiameter: CGFloat = 22
+  /// The chips of the bar, the project's other sessions after the current tab and the folded terminals
+  /// (`TabBarTerminals`): a capsule of the control color in its 44 pt target.
+  public static let chipHeight: CGFloat = 28
+  public static let chipPadding: CGFloat = 10
+  /// The siblings chip's dots: their side and the gap between them; the dots stand 6 pt before the count.
+  public static let chipDot: CGFloat = 6
+  public static let chipDotSpacing: CGFloat = 3
 
-  /// Wygląd kafelka: wypełnienie, cyfra i jej waga.
-  public struct KeyLook: Sendable, Equatable {
-    /// Wypełnienie KRYJĄCE: kolor złożony na tle paska, więc na płytce bieżącej kafelek wygląda i kontrastuje tak
-    /// samo jak u sióstr. Półprzezroczysty składa się z płytką: na płytce
-    /// #2A2A2A / #DFDFE3 cyfra spada pod 4,5:1 (cisza w ciemnym 3,74:1, zieleń w jasnym 3,44:1).
+  /// A chip's fill, label ink and rim, on the session column.
+  public struct ChipLook: Sendable, Equatable {
     public let fill: PaletteTokens.Pair
     public let ink: PaletteTokens.Pair
-    public let semibold: Bool
+    /// The lit rim of a control in its open state (`selectedRim`).
+    public let rim: Bool
   }
 
-  /// Cisza neutralnie (cyfra `muted`); każdy inny stan w kolorze kropki z listy sesji (`PaletteTokens.tone`, jak
-  /// `SessionRow`) z cyfrą w kolorze tła (`onState`).
-  public static func key(_ tone: StatusTone) -> KeyLook {
-    guard tone != .quiet else {
-      return KeyLook(
-        fill: composite(neutralInk, keyNeutralAlpha, on: PaletteTokens.background), ink: PaletteTokens.muted,
-        semibold: false)
-    }
-    // Na przydymionej zieleni biel w jasnym nie trzyma 4,5:1, więc cyfra jest ciemna w obu motywach.
-    let ink = tone == .backgroundWait ? PaletteTokens.onRunSmoked : PaletteTokens.onState
-    return KeyLook(fill: PaletteTokens.tone(tone), ink: ink, semibold: true)
+  /// At rest the control fill with a `text2` label; open (the window of the project's tabs stands) the selected fill
+  /// with `text` and the lit rim, like a header button whose panel is open.
+  public static func chip(open: Bool) -> ChipLook {
+    open
+      ? ChipLook(fill: PaletteTokens.ctlOnColumn, ink: PaletteTokens.text, rim: true)
+      : ChipLook(fill: PaletteTokens.ctlColumn, ink: PaletteTokens.text2, rim: false)
   }
 
-  // MARK: Kwadracik (bez cyfry)
+  // MARK: Neutral fill
 
-  /// Bok kwadracika: stoi tam, gdzie kafelek, gdy cyfry nie ma (iPhone, iPad bez klawiatury, zakładka dziewiąta
-  /// i dalsze poza ostatnią) — także w ciszy, żeby szerokość zakładki nie skakała przy zmianie stanu.
+  /// The quiet state square's neutral fill, like a key cap (white 13 %, black 8 %). The Cmd digits stand as plain
+  /// text in the rows of the project's window, not on a tile on the bar.
+  public static let keyNeutralAlpha = Alpha(dark: 0.13, light: 0.08)
+
+  // MARK: Kwadracik stanu
+
+  /// Bok kwadracika przed etykietą każdej zakładki sesji
+  /// — także w ciszy, żeby szerokość zakładki nie skakała przy zmianie stanu.
   public static let squareSide: CGFloat = 10
   /// Róg kwadracika (`Radius.tabSquare`, 2,5 pt).
   public static let squareRadius = Radius.tabSquare
@@ -139,7 +107,7 @@ public enum TabTokens {
     public let alpha: Alpha
   }
 
-  /// Cisza neutralnie jak cichy kafelek, każdy inny stan w pełnym kolorze kropki z listy sesji (jak ``key(_:)``).
+  /// Quiet in the neutral fill (``keyNeutralAlpha``), every other state in the full color of the session list's dot.
   public static func square(_ tone: StatusTone) -> SquareLook {
     tone == .quiet
       ? SquareLook(color: neutralInk, alpha: keyNeutralAlpha)
@@ -170,18 +138,16 @@ public enum TabTokens {
 
 /// Co stoi przed etykietą zakładki.
 public enum TabMark: Sendable, Equatable {
-  /// Zaproszenie terminala: nic (zakładki jeszcze nie ma).
+  /// Nothing: the terminal invitation (no tab yet) and a terminal, which carries its glyph.
   case none
-  /// Kafelek z cyfrą skrótu Cmd.
-  case key(Int)
-  /// Kwadracik bez cyfry.
+  /// The state square, on a session tab.
   case square
 }
 
 extension ProjectTabModel {
-  /// Kafelek przy cyfrze skrótu, kwadracik bez niej, nic przy zaproszeniu terminala.
-  public func mark(digit: Int?) -> TabMark {
-    if case .invite = kind { return .none }
-    return digit.map(TabMark.key) ?? .square
+  /// A session has the state square, a terminal its glyph only, the terminal invitation nothing. The shortcut digits
+  /// stand in the rows of the project's window, not on the tabs.
+  public var mark: TabMark {
+    kind == .session ? .square : .none
   }
 }

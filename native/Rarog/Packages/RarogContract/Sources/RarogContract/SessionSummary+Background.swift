@@ -122,11 +122,14 @@ public struct SessionPullRequest: Sendable, Equatable, Codable {
   public var title: String?
   /// PR state on GitHub; `nil` = unknown (not read, switched off, or a state this app does not know).
   public var state: PullRequestState?
+  /// PR review on GitHub; `nil` = none, not known, or a review this app does not know. Sent for every state.
+  public var review: PullRequestReview?
 
-  enum CodingKeys: String, CodingKey { case url, repo, number, createdAt, title, state }
+  enum CodingKeys: String, CodingKey { case url, repo, number, createdAt, title, state, review }
 
   public init(
-    url: String, repo: String, number: Int, createdAt: String, title: String? = nil, state: PullRequestState? = nil
+    url: String, repo: String, number: Int, createdAt: String, title: String? = nil, state: PullRequestState? = nil,
+    review: PullRequestReview? = nil
   ) {
     self.url = url
     self.repo = repo
@@ -134,6 +137,7 @@ public struct SessionPullRequest: Sendable, Equatable, Codable {
     self.createdAt = createdAt
     self.title = title
     self.state = state
+    self.review = review
   }
 
   public init(from decoder: any Decoder) throws {
@@ -144,5 +148,6 @@ public struct SessionPullRequest: Sendable, Equatable, Codable {
     createdAt = try c.required(.createdAt)
     title = try c.optional(.title)
     state = try c.lenientOptional(.state, degrade: .pullRequestsState)
+    review = try c.lenientOptional(.review, degrade: .pullRequestsReview)
   }
 }

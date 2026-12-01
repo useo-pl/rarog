@@ -159,6 +159,58 @@ export const termOpenResponseSchema = z.object({
 export type TermOpenResponse = z.infer<typeof termOpenResponseSchema>;
 
 /**
+ * Cap of a terminal name given by the user, in Unicode scalars (JS `[...name].length`, Swift
+ * `unicodeScalars.count`), counted after trimming.
+ */
+export const TERM_NAME_MAX_CHARS = 40;
+
+/**
+ * Control characters, Unicode category Cc (newline, tab and escape included), and the Unicode line and paragraph
+ * separators.
+ */
+const TERM_NAME_FORBIDDEN_RE = /[\p{Cc}\u2028\u2029]/u;
+
+/**
+ * Whether a raw name from `PATCH /api/term/:id` is acceptable: no control character or line break anywhere (checked
+ * before trimming, so `"build\n"` is refused rather than silently trimmed) and at most {@link TERM_NAME_MAX_CHARS}
+ * scalars after trimming. An empty or blank name is acceptable: it clears the name.
+ */
+export function isAcceptableTermName(raw: string): boolean {
+  return !TERM_NAME_FORBIDDEN_RE.test(raw) && [...raw.trim()].length <= TERM_NAME_MAX_CHARS;
+}
+
+/** The stored form of an accepted name: trimmed, and `null` (no name) when nothing is left. */
+export function normalizeTermName(raw: string | null): string | null {
+  const trimmed = raw?.trim() ?? '';
+  return trimmed === '' ? null : trimmed;
+}
+
+/** A stored terminal name: non-empty, trimmed, within the cap, no control characters. */
+const termNameSchema = z.string().min(1)
+  .refine((name) => isAcceptableTermName(name) && name.trim() === name);
+
+/**
+ * Body of `PATCH /api/term/:id`: the name the user gives the terminal. `null`, `""` or a blank string clears it;
+ * the server trims the rest ({@link normalizeTermName}).
+ */
+export const termRenameBodySchema = z.object({
+  name: z.string()
+    .refine(
+      isAcceptableTermName,
+      `A terminal name has no control characters or line breaks and at most ${String(TERM_NAME_MAX_CHARS)} characters.`,
+    )
+    .nullable(),
+});
+export type TermRenameBody = z.infer<typeof termRenameBodySchema>;
+
+/** Response of `PATCH /api/term/:id`: the id and the stored name; no `name` = the terminal has no name now. */
+export const termRenameResponseSchema = z.object({
+  id: z.string().regex(TERM_ID_RE),
+  name: termNameSchema.optional(),
+});
+export type TermRenameResponse = z.infer<typeof termRenameResponseSchema>;
+
+/**
  * Odpowiedź `GET /api/term` — lista terminali dla sidebaru. Tu `cwd` JEST w odpowiedzi
  * (inaczej niż w POST): po restarcie Raroga rejestr odbudowuje adopcja z paneli herdr, więc to
  * serwer, nie klient, wie, do którego projektu należy powłoka. `live` = strumień chodzi teraz;
@@ -175,6 +227,9 @@ export type TermOpenResponse = z.infer<typeof termOpenResponseSchema>;
  * {@link TERM_SLOTS_MAX}, `'lazygit'` i `'popup'` to panele poza slotami, zawsze z `slot: 0`.
  * Bez tego pola front musiałby zgadywać rolę z zera, a pasek pigułek rysowałby wiersz, którego nie umie
  * otworzyć w swoim widoku.
+ *
+ * `name` is the name the user gave the terminal (`PATCH /api/term/:id`); absent, never `null`, when there is none,
+ * and the app then shows its default label.
  */
 export const termListResponseSchema = z.object({
   terminals: z.array(z.object({
@@ -184,6 +239,7 @@ export const termListResponseSchema = z.object({
     slot: z.number().int().min(0).max(TERM_SLOTS_MAX),
     proc: z.string().max(TERM_PROC_MAX_LENGTH),
     role: termRoleSchema,
+    name: termNameSchema.optional(),
   })),
 });
 

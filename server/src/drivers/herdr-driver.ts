@@ -65,9 +65,10 @@ import {
   GONE_INTERRUPT_MESSAGE, INTERRUPT_DONE_MESSAGE, INTERRUPT_PROBE_DELAYS_MS, IN_TURN_COMMAND_ECHO_MS,
   MODEL_CONFIRM_ATTEMPTS, MODEL_CONFIRM_POLL_MS, READ_ONLY_INTERRUPT_MESSAGE, READ_ONLY_MESSAGE,
   RESTART_EXIT_COMMAND, STALLED_PROMPT_MESSAGE, commandDialogMatches, commandOutcomeLogLine, commandRefusedInline,
-  commandResultInline, composerRegionState, composerRegionText, composerStateFrom, confirmModelSwitch,
-  modelOutcomeMessage, modelSetEvent, screenHoldsNeedle, squashWhitespace, ultracodeCommandValue,
+  commandResultInline, confirmModelSwitch, modelOutcomeMessage, modelSetEvent, screenHoldsNeedle, squashWhitespace,
+  ultracodeCommandValue,
 } from './herdr/commands.ts';
+import { composerRegionState, composerRegionText, composerStateFrom } from '../herdr/dialogs/screen/composer.ts';
 import type { ModelCommandOutcome } from './herdr/commands.ts';
 import { HerdrCommandRefusedError, registryCatalog, sameSlash, silentInTurn } from '../herdr/commands/index.ts';
 import type { CommandCatalog, SendableText, SlashCommand } from '../herdr/commands/index.ts';
@@ -1598,7 +1599,7 @@ export class HerdrDriver implements SessionDriver {
   }
 
   /**
-   * Stan composera z ekranu — parsowanie w `herdr/commands.ts`; błąd odczytu = `unknown`.
+   * Stan composera z ekranu — parsowanie w `herdr/dialogs/screen/composer.ts`; błąd odczytu = `unknown`.
    *
    * Odczyt Z ATRYBUTAMI (`visible` + `ansi`), nie z `detection`: parser odróżnia treść od
    * przyciemnionej podpowiedzi CLI po SGR, a `detection` jest zawsze odarte z sekwencji.

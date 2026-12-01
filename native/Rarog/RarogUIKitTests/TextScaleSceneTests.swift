@@ -177,13 +177,20 @@ final class TextScaleSceneTests: XCTestCase {
   }
 
   /// The height of the Text Size page's Use System Size row (a step is stored, so it shows) under the host of `scale`,
-  /// on a window of `category`, after `step`. Not a step row: each of those draws its name in its own fixed size. The
-  /// window is narrow so the row's text wraps: a form row's minimum height grows with the category alone and would
-  /// hide a body font that stays at Large; it is tall so the last row exists.
+  /// on a window of `category`, after `step`, read from the row's accessibility element (`textSize.useSystem`). The
+  /// page's rows stand in the page's column without its scroll view, whose content the in-process accessibility tree
+  /// does not reach. Not a step row: each of those draws its name in its own fixed size. The window is narrow so the
+  /// row's text wraps: the row's minimum height would hide a body font that stays at Large; it is tall so the whole
+  /// page is laid out.
   private func settingsRowHeight(
     _ scale: TextScale, window category: TextSizeCategory, step: () -> Void
   ) throws -> CGFloat {
-    let host = UIHostingController(rootView: TextSizeSettingsPage(scale: scale).textScaleHost(scale))
+    InboxScreenTests.enableAccessibility()
+    let rows = VStack(alignment: .leading, spacing: 8) {
+      TextSizeSettingsRows(scale: scale, width: .shared, density: .shared)
+    }
+    .padding(.horizontal, 16)
+    let host = UIHostingController(rootView: rows.textScaleHost(scale))
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 260, height: 2400))
     window.traitOverrides.preferredContentSizeCategory = category.contentSizeCategory
     window.rootViewController = host
@@ -192,12 +199,10 @@ final class TextScaleSceneTests: XCTestCase {
     TextScaleMacPathTests.settle(window)
     step()
     TextScaleMacPathTests.settle(window)
-    let cells = DecisionDockTests.views(of: UICollectionViewCell.self, in: host.view).filter { !$0.isHidden }
-    // Headers and footers are cells of the list too: from the top, the last one is the footer under Use System Size.
-    let ordered = cells.sorted { $0.frame.minY < $1.frame.minY }
-    XCTAssertGreaterThanOrEqual(ordered.count, 2, "the page's rows")
-    let row = try XCTUnwrap(ordered.dropLast().last, "Use System Size, above its footer")
-    return row.frame.height
+    let row = try XCTUnwrap(
+      InboxScreenTests.element("textSize.useSystem", in: window),
+      "the Use System Size row among \(InboxScreenTests.elements(in: window).compactMap(\.accessibilityLabel))")
+    return row.accessibilityFrame.height
   }
 
   /// A session screen on an iPad with a short question card in the dock, on a window of `category`.

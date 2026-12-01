@@ -26,6 +26,11 @@ public struct APIRequest: Sendable, Equatable {
     try encoded("POST", path, json: json, timeout: timeout)
   }
 
+  /// `PATCH` with a JSON body: a change of one field of a resource (a terminal's name).
+  public static func patch(_ path: String, json: some Encodable) throws(TransportError) -> APIRequest {
+    try encoded("PATCH", path, json: json, timeout: nil)
+  }
+
   /// `PUT` z ciałem JSON — zapis całego zasobu (notatki projektu).
   public static func put(_ path: String, json: some Encodable) throws(TransportError) -> APIRequest {
     try encoded("PUT", path, json: json, timeout: nil)

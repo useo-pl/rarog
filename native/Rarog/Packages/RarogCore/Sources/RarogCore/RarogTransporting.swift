@@ -165,11 +165,19 @@ public protocol RarogTransporting: Sendable {
   /// `GET /api/sessions/<id>/branch-diff/file?path=…` — the patch of one file of that list; refusals `.http` with
   /// the code.
   func branchDiffFile(sessionId: String, path: String) async throws(TransportError) -> DiffFilePatch
+  /// `GET /api/sessions/<id>/closed-threads` — the closed threads of the session's project with their artifacts and
+  /// pull requests.
+  func closedThreads(sessionId: String) async throws(TransportError) -> ClosedThreadsResponse
 
   // MARK: Live dialog card (`RarogClient+DialogLive`)
   /// `POST /api/sessions/<id>/dialog-key` — one key to the dialog of the live card, aimed at its `id` and `rev`; 200
   /// carries the card read after the key. Never retried: the key may reach the pane without an answer.
   func pressDialogKey(sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse
+
+  // MARK: Terminal name
+  /// `PATCH /api/term/<id> {name}` — the name the user gives a terminal; `nil` or empty clears it. 200 carries the
+  /// stored name.
+  func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse
 
   // MARK: Trasa transportu
   /// Numer drogi, którą idą żądania: przełącznik transportu podaje numer bieżącej generacji (rośnie monotonicznie),

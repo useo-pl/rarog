@@ -94,16 +94,16 @@ extension CoordinationTests {
       #expect(state.listFilterMembers(.unread) == ["T"])
     }
 
-    @Test("a collapsed project shows a ready thread on a read result under Needs You and hides a merged one")
+    @Test("a collapsed project hides a ready thread; under Needs You its header stands for it, not for a merged one")
     func collapsedProject() throws {
-      let state = try listed([
-        agent("R", state: "waiting-input", minute: 1, extra: thread(merge: "ready") + seen),
-        agent("D", state: "waiting-input", minute: 2, extra: thread("Add search", merge: "merged")),
-      ])
+      let ready = agent("R", state: "waiting-input", minute: 1, extra: thread(merge: "ready") + seen)
+      let merged = agent("D", state: "waiting-input", minute: 2, extra: thread("Add search", merge: "merged"))
       var collapsed = CollapsedProjects()
       collapsed.set(["/Users/demo/atlas"], collapsed: true)
-      #expect(sessionIds(state.projectTree(collapsed: collapsed, filter: .needsYou)) == ["R"])
-      #expect(sessionIds(state.projectTree(collapsed: collapsed)) == ["R"])
+      let state = try listed([ready, merged])
+      #expect(state.projectTree(collapsed: collapsed, filter: .needsYou).map(\.id) == [.project("/Users/demo/atlas")])
+      #expect(sessionIds(state.projectTree(collapsed: collapsed)).isEmpty)
+      #expect(try listed([merged]).projectTree(collapsed: collapsed, filter: .needsYou).map(\.id) == [.emptyFilter])
     }
 
     @Test("a merged thread read later stays hidden in a collapsed project: its unread result is not held")
@@ -226,31 +226,24 @@ extension CoordinationTests {
       #expect(sessionIds(state.projectTree(collapsed: CollapsedProjects())) == ["C", "Z", "O"], "held open")
     }
 
-    @Test("a collapsed project folds the threads under a coordinator row that stands for them, whatever the expansion")
+    @Test("a collapsed project hides the coordinator with its threads, whatever the expansion")
     func collapsedProjectFoldsThreads() throws {
-      var state = try project()
+      let state = try project()
       for coordinator in [expanded(), expanded(false)] {
-        #expect(sessionIds(state.projectTree(collapsed: collapsedProject(), expanded: coordinator)) == ["C"])
+        #expect(sessionIds(state.projectTree(collapsed: collapsedProject(), expanded: coordinator)).isEmpty)
       }
-      state.apply(.list(.selected("Z")), now: at)
-      #expect(sessionIds(state.projectTree(collapsed: collapsedProject(), expanded: expanded())) == ["C", "Z"])
     }
 
-    @Test("a collapsed project with an idle coordinator and only a merged thread: neither stands")
-    func collapsedProjectQuietCoordinator() throws {
-      let state = try listed([
-        agent("C", state: "waiting-input", minute: 1, extra: coordinatorRole + seen),
-        agent("Z", state: "waiting-input", minute: 2, extra: thread("Old work", merge: "merged") + seen),
-      ])
-      #expect(sessionIds(state.projectTree(collapsed: collapsedProject())).isEmpty)
-    }
-
-    @Test("in a collapsed project a standing thread keeps its idle coordinator row above it")
+    @Test("in a collapsed project a selected thread keeps its idle coordinator row above it, under any segment")
     func collapsedProjectKeepsContext() throws {
       var state = try project()
-      #expect(sessionIds(state.projectTree(collapsed: collapsedProject(), filter: .needsYou)) == ["C", "T"])
       state.apply(.list(.selected("Z")), now: at)
-      #expect(sessionIds(state.projectTree(collapsed: collapsedProject(), filter: .unread)) == ["C", "U", "Z"])
+      for filter in ListFilter.allCases {
+        for coordinator in [expanded(), expanded(false)] {
+          let nodes = state.projectTree(collapsed: collapsedProject(), filter: filter, expanded: coordinator)
+          #expect(sessionIds(nodes) == ["C", "Z"], "\(filter)")
+        }
+      }
     }
 
     @Test("a closed coordinator: its threads stand as ordinary rows in their own places")

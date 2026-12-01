@@ -334,7 +334,7 @@ function harness(): {
 } {
   const clock = new Clock();
   const sent: PushContent[] = [];
-  let look: SessionLook = { state: 'waiting-input', seen: false, backgroundTasks: 0, waitingOnOwnCommand: false };
+  let look: SessionLook = { state: 'waiting-input', seen: false, backgroundTasks: 0 };
   const notifier = new Notifier({
     presence: new Presence({ now: () => clock.now }),
     sink: { send: (content) => { sent.push(content); return Promise.resolve({ channels: { apns: 'delivered' } }); } },

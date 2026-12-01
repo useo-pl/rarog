@@ -101,7 +101,8 @@ struct NewSessionChooseBar: View {
 
   private func outline(_ title: String, id: String, stacked: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) { label(title, stacked: stacked) }
-      .buttonStyle(OutlineButtonStyle(color: Color(uiColor: Palette.muted)))
+      // The quiet action beside the main one: no fill and no rim, `muted` ink.
+      .buttonStyle(NeutralButtonStyle(variant: .ghost))
       .fixedSize(horizontal: !stacked, vertical: true)
       .accessibilityIdentifier(id)
   }

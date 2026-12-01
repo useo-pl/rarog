@@ -668,7 +668,8 @@ and both flags stop that too.
   server: the two flags (503 for a body marked as the agent's), the 409 for a session that moved to another
   conversation, every gate of the message route with its throttle (240 sends an hour for all sessions), and
   `RAROG_HERDR_SEND=0`, which refuses every send. The owner's spoken confirmation lives in the app
-  ("Conversation across sessions"); the server does not check it. The server cannot tell a body without the fields
+  (`docs/voice-agent-sessions.md`, "Conversation across sessions"); the server does not check it. The server cannot tell
+  a body without the fields
   from a typed message: a paired device can send prompts anyway, and the marking is the app's. The audit log names
   the agent's prompts with `sender` ("Sending from the conversation").
 - **A result marked as received.** With both flags the voice agent can mark the result it read as received
@@ -777,10 +778,14 @@ and both flags stop that too.
   OpenAI the list of sessions from all projects the server shares with the voice agent (names, states, the first
   line of a dialog), the recent turns of the sessions the conversation asks about and the answers Rarog gives the
   agent; to Soniox the text of the answers, session names and the text of prompts; and that the agent sends a prompt
-  to a session only on the user's word. The consents and the reading speed live in `UserDefaults` (`rarog.voiceAgent.consent`,
+  to a session only on the user's word. Where the server offers the loop when the switch turns on, the page shows the
+  mode's text that names the loop (two more paragraphs, `voiceAgent.sessions.consent.reports` and `.standby`), and its
+  accept stores `loopConsentVersion`. One stored number holds the version of the mode's text, so turning the switch
+  off removes the loop's consent too (`loopAllowed`). The consents and the reading speed live in `UserDefaults`
+  (`rarog.voiceAgent.consent`,
   `rarog.voiceAgent.sessionsConsent`, `rarog.voiceAgent.speechSpeed`) and survive Forget Server; a voice an older
   build stored under `rarog.voiceAgent.voice` stays unread. Whether a recording goes on in the background has no
-  setting ("Locked phone" below).
+  setting (`docs/voice-agent-sessions.md`, "Locked phone").
   Tests: `VoiceAgentSettingsTests`, `VoiceAgentSettingsModelTests`.
 
 ### Conversation
@@ -796,19 +801,22 @@ and both flags stop that too.
   or a conversation runs (`VoiceAgentKey`), so without the voice agent the iPadOS menu bar does not name it and the
   shortcut sheet under a held ⌘ drops its row, and while dictation records it does nothing;
   the button's pointer tip reads "Talk with the voice agent (⌥⌘V)". During the conversation the button is filled with
-  the color of the state, its label is "End voice conversation", and five bars on it follow the voice of whoever
-  speaks: the microphone while the app listens, the played output while it answers, still bars with Reduce Motion. The
-  status row above the control row, shared with dictation, says what happens (`VoiceAgentIndicator`): Connecting,
-  Listening, Hearing you, Thinking, Checking the session with a seconds counter, Answering, "Prompt in the field"
-  (after `show_prompt`, until the next speech, a send or a phase other than listening) and "Sent to the session" for 3
-  s after a send of the field, with ↑ or by voice (a send result shows it only in the conversation it came from and
-  before a newer prompt, `VoiceAgentSession.SendMark`). One owner of the row at a time (`VoiceStatusOwner`): a running
-  conversation owns it, a field edit does not hide it, and its end sentence gives way to dictation and goes on a tap
-  or an edit. The screen reader hears a change
-  of sentence, not each tick of the counter. During the conversation the composer microphone shows a crossed
-  microphone ("Mute Microphone") and a tap or the dictation shortcut (⌥⌘M) mutes the conversation: the mic lights up
-  like a dictation recording (ring and icon in the error color, selected, "Unmute Microphone"), and the status row
-  says "Muted" where it would say Listening or Hearing you; the other states show as usual. Muted, the audio engine
+  the color of the state, its label is "End voice conversation", and four bars on it follow the voice of whoever
+  speaks: the microphone while the app listens, the played output while it answers, still bars with Reduce Motion. A
+  status row at the top of the message field card, in the activity row's place, says what happens
+  (`VoiceAgentIndicator`, `VoiceAgentStatusRow`): a dot and a sentence in the state's color, Connecting, Listening,
+  Hearing you, Thinking, Checking the session with a seconds counter, Answering, "Prompt in the field" (after
+  `show_prompt`, until the next speech, a send or a phase other than listening) and "Sent to the session" for 3 s
+  after a send of the field, with ↑ or by voice (a send result shows it only in the conversation it came from and
+  before a newer prompt, `VoiceAgentSession.SendMark`). The conversation opens the card's top band also in an idle
+  session (`ActivityBand`), the activity row hides while it runs and comes back at its end, and a field edit does not
+  hide the status row. The end sentence of the conversation stands under the field, in the row it shares with
+  dictation's notices (`VoiceAgentLine`, `VoiceStatusOwner`): it gives way to dictation and goes on a tap or an edit.
+  The screen reader hears a change of sentence, not each tick of the counter. During the conversation the composer
+  microphone shows a crossed microphone ("Mute Microphone") and a tap or the dictation shortcut (⌥⌘M) mutes the
+  conversation: the mic lights up like a dictation recording (ring and icon in the error color, selected, "Unmute
+  Microphone"), and the status row says "Muted" where it would say Listening or Hearing you; the other states show
+  as usual. Muted, the audio engine
   keeps running (playback, echo cancellation, Soniox speech), but no microphone audio goes to OpenAI, no input counts
   in the usage, and the microphone level reads zero; the mute sends `input_audio_buffer.clear` once, so a half-spoken
   utterance is dropped, and the agent still finishes its answer. Late VAD events of that utterance order nothing: a
@@ -860,13 +868,19 @@ and both flags stop that too.
   or a 401 that returns after a new login or a server change neither starts the conversation nor logs out. The
   conversation ends when the user logs out or unpairs, logs in again, opens another session, turns the feature off,
   the app goes to the background (not a ready conversation while its Live Activity tile stands, or on a device
-  without tiles until the screen locks: "Locked phone"), dictation starts outside the composer (a note), the
+  without tiles until the screen locks: `docs/voice-agent-sessions.md`, "Locked phone"), dictation starts outside the
+  composer (a note), the
   message field goes away (a state card or the decision dock),
   the user leaves the screen, or the session starts a new engine conversation (`transcript.repoint-clear`, `-resume`)
-  (`VoiceAgentWatch`). It also ends by itself 20 minutes after the tap, whatever happens in between (a mute, an
-  answer that plays), with the sentence "The conversation ended after 20 minutes." (`VoiceAgentSession.sessionLimit`:
-  one timer on the conversation's clock for every host, and a timer of an ended conversation does not reach the next
-  one). `client.log` gets `voice-agent:` lines, never the conversation text: one ready line per
+  (`VoiceAgentWatch`). It also ends by itself after 20 minutes of conversation from the tap, whatever happens
+  in it (a mute, an answer that plays), with the sentence "The conversation ended after 20 minutes."
+  (`VoiceAgentSession.sessionLimit`: one timer on the conversation's clock for every host, and a timer of an ended
+  conversation does not reach the next one). Time on standby does not count. Standby has its own limit of 60 minutes
+  from the user's last utterance (`VoiceAgentSession.standbyLimit`). The last utterance is the last speech start, or
+  the stop of speech that was heard, as the server's VAD reports them; a mute is not one. At that limit the
+  conversation ends asleep (`End.asleep(.standbyLimit)`, end line `ended asleep-standby-limit`) with the sentence "The
+  conversation went to sleep. Start it again when you need it.", which every asleep end shares. No host puts a
+  conversation on standby yet. `client.log` gets `voice-agent:` lines, never the conversation text: one ready line per
   conversation that got ready, `ready after <total> ms (keys <a> ms, session <b> ms, audio <c> ms), buffered <d> ms`
   (keys and audio from the tap, session from both keys in hand to `session.updated`, buffered the start buffer's
   audio sent at readiness), the model
@@ -915,6 +929,13 @@ and both flags stop that too.
   speech's `committed` may never come; a late one adds nothing). A retry after
   `conversation_already_has_active_response` within the grace folds into the owed answer. The end drops it, and
   tool results do not wait for the grace.
+  A host can ask for its new content before every response the conversation orders (`updateBeforeEveryOrder`). The
+  system item then goes right before each `response.create`: after tool results (also those released after noise),
+  before the order held for the fixes of a cut answer, and before the retry after
+  `conversation_already_has_active_response`. Without it, the host's new content goes only at the end of the turn
+  grace. A tool can ask for no response after its result (`noResponseAfterResult`). When every call of a response is
+  such a tool, its results go out and nothing is ordered. The same tool next to another tool in one response orders
+  the response as usual. No host sets either yet (`RealtimeOrderNoteTests`).
   Speech while a reply plays or waits to play (a Soniox item not over, or queued audio) does not
   cut it at once (`RealtimeConversation+Noise.swift`): the playback pauses with its queue and position kept, the
   conversation shows "listening", and a window of 1.2 s starts (0.4 s of speech plus the 0.8 s of silence after which
@@ -1025,9 +1046,58 @@ and both flags stop that too.
   The conversation tells its host about the answers (`RealtimeConversation+Answer.swift`, `VoiceAgentHost.answer`):
   `playedWhole` once per reply that spoke, called no tool and played out whole (every item's synthesis ended and the
   queue drained after it, and the reply's `response.done` came), and `cut` at every barge-in and every lost playback.
+  A lost playback drops the tool calls of the responses it interrupts, together with their work and results, as speech
+  over the answer does, so the thread boundary comes back (`RealtimePlaybackTests`, the lost calls cases).
   A reply that calls a tool is a preamble and never counts; an item cut by an error that ends one stream or one with
   no audio keeps its reply from counting; noise over the answer is no cut. The session screen's host ignores both
   events.
+  At the thread boundary the conversation also takes a response the app orders itself
+  (`RealtimeConversation+AppOrder.swift`). The boundary holds when the conversation is ready and listening, the
+  microphone is not muted, and nothing is pending: nobody is speaking, no turn grace is running, no order or response
+  is open at OpenAI, nothing is waiting to play or be synthesized, no fix of a cut answer is still to go out, and no
+  noise item, tool call, tool work or tool result is in flight. The unmute brings it back at once when nothing else is
+  pending. Each arrival at the boundary tells the host once (`Handlers.atBoundary`). `orderByApp`
+  works only at the boundary: it sends the host's new content first when `updateBeforeEveryOrder` is set, then a
+  system item with the client's id (its text through the secret mask), then `response.create` with `tool_choice:
+  none`. Off the boundary it sends nothing. Every response has a kind: the answer to an utterance, the response after
+  tool results, or the app's order. A tool call in an app response does not run: the host's action is not asked, no
+  result goes out, no response follows, and `client.log` gets `tool call refused in an app response`. The retry of an
+  app order after `conversation_already_has_active_response` also goes out without tools. Next to `playedWhole` and
+  `cut`, a host can take each event with its response (`Handlers.answerDetail`): the kind of the response that played
+  out whole, or for a cut, the kind of the last response in flight that the cut dropped (none when nothing was in
+  flight) and whether any of its audio played. `deleteItems` removes conversation items at OpenAI by id.
+  A host reaches its running conversation through a port (`VoiceAgentConversationPort` in `VoiceAgentHost.swift`). The
+  session (`VoiceAgentSession`) is the port and hands itself to the host once, when it is built
+  (`VoiceAgentHost.attach(port:)`). The port's boundary check, app order, app sentence and item removal pass to the
+  conversation only while it is ready, meaning started, not ended, the audio running and the session taken by OpenAI.
+  Otherwise each call refuses and nothing goes out. The app
+  sentence (`sayByApp`, `RealtimeConversation+AppSpeech.swift`) goes only at the thread boundary. Soniox reads the
+  text, and nothing goes to OpenAI: no item, no `response.create`, so neither the response count nor the OpenAI cost
+  moves, while its Soniox characters and audio count in the speech total of the end line. Off the boundary, with an
+  empty text or with no Soniox client, the call refuses and nothing plays. The sentence plays as an answer: the phase
+  is speaking, the boundary stays closed until it played out, and speech over it opens the same noise window and cuts
+  it the same way, with nothing to fix at OpenAI. It never counts as `playedWhole`. When a speech key renewal that
+  only app sentences waited for fails, they are dropped and the conversation goes on; the next text for Soniox asks
+  for a key again. The arrival at the boundary and the answer detail reach the
+  host as `atBoundary()` and `answerDetail(_:)`, each with a default that does nothing. Every tool
+  result and every system item with the host's new content goes out with a client id, which OpenAI keeps on the item;
+  an app order carries the id its host gives. The host hears of each item it may delete through
+  `itemAdded(id:kind:callId:)` as OpenAI confirms it: a system item and a tool result on `conversation.item.added`
+  (never again on `conversation.item.done`), a tool call when its item starts, before its action is asked. A call and
+  its result carry the call id; the result's comes from the id it went out with, so each result pairs with its own
+  call whatever order the results and the confirmations come in (`RealtimeConversation+Items.swift`;
+  `RealtimeConversationItemsTests`). The session's tool wrapper
+  keeps `RealtimeToolSpec.noResponseAfterResult` next to `marksShow`. The port can
+  also play a cue on the conversation's audio engine (`cue(_:)`) and put the conversation on standby or take it off
+  (`setStandby(_:)`). Like the other calls, both work only while the conversation is ready. On standby the indicator
+  shows "Standing by" (a muted conversation still shows muted) and the length limit stands still. The end of the
+  conversation clears standby. After an end, `VoiceAgentSession.asleepReason` names why a conversation that had got
+  ready fell asleep. The reasons are the standby limit, the length limit, the system's audio interruption, a dropped
+  OpenAI socket, a Soniox speech key that could not be renewed (off, unavailable or throttled), the lost connection to
+  the Rarog server, and any end that carries its asleep reason itself. An end the user or the app ordered, and a start
+  that never got ready, give none. No host uses the port yet: the session screen's host and the Inbox host keep the
+  defaults (`RealtimeConversationTests`, the app order and app sentence cases; `VoiceAgentSessionTests`, the port and
+  standby cases).
   `client.log` gets `tts start` and `tts end` per item, `tts cancel` per cancelled item, `tts first pcm` (from the
   end of the user's speech to the first Soniox PCM, apart from the time to the first audio), `tts error <code>`
   (an error on a stream adds `(last text <s> s ago, text_end sent)` or `…, no text_end)`: the seconds since the last
@@ -1044,7 +1114,9 @@ and both flags stop that too.
   voice processing fails to start otherwise), the pause over speech as `AVAudioPlayerNode.pause()` with the position
   held by `RealtimePlaybackClock` (the position is a wall-clock estimate of the head buffer, which would run on through
   the pause; a clear, a restart and the stop end the pause); a start that returns after `stop()` or a newer start
-  backs out (`RealtimeConversationTests`, `RealtimePlaybackTests`, `RealtimePlaybackClockTests`,
+  backs out; `cue(_:)` plays one of three short sounds shipped in the app (`RealtimeCue`: an event, a session that
+  stands, standing by) through a second player node of the same engine, outside the playback clock, so a cue is
+  not counted as speech; no host plays one (`RealtimeConversationTests`, `RealtimePlaybackTests`, `RealtimePlaybackClockTests`,
   `RealtimeNoiseTests`, `RealtimeProjectionTests`, `VoiceAgentSessionTests`, `VoiceAgentDraftTests`; store
   side `VoiceAgentSessionStoreTests`; on a real session screen `VoiceAgentRowTests` and `VoiceAgentFieldTests`).
 - **Microphone and dictation.** During a voice agent conversation the composer microphone and the dictation shortcut
@@ -1053,338 +1125,7 @@ and both flags stop that too.
   240 per hour (`TraceBudget`), and the end line of a conversation always passes
   (`native/Rarog/docs/rarog-core.md`, the diagnostics paragraph).
 
-### Conversation across sessions
-
-The voice conversation across sessions runs on the same conversation core with its own host,
-`VoiceAgentSessionsHost`, and its own owner above navigation, `VoiceAgentSessionsConversation`
-(`Session/Voice/Realtime/`). It has a consent of its own (Settings above). The root view (`RarogRootView`) builds
-the owner once with `live(store:)`, puts it in the environment and passes it the scene phase; the session list
-button starts it, and a lit circle in the header on screen (the list header, the session header or the Inbox's
-header) shows and ends it (below). Its tools are `list_sessions`,
-`read_sessions`, `discuss_session`, `ask_session`, `check_open_requests`, `show_prompt` and `send_prompt`. It changes
-two things on the server: the pick-up of a discussed session's result and a prompt the user confirmed (below).
-Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `VoiceAgentSessionsHostPromptTests`,
-`VoiceAgentSessionsCheckTests`, `VoiceAgentDiscussionTests`.
-
-- **When it is offered.** `AppState.companionSessionsOffered(sonioxAllowed:)`: the voice agent is offered
-  (`AppState.voiceAgentOffered`, the rule behind `VoiceAgentAvailability`) and `/api/version` says
-  `companionSessions: true`.
-- **The owner.** One conversation across sessions at a time for the app. The owner does not depend on the viewed
-  session, so a change of the viewed session (list, session, list) keeps the conversation. A view reads `entry`,
-  `isActive`, `indicator` (Connecting while the opening list is read, then the conversation's states, after the end
-  its end sentence until `dismissNotice()`) and `prompt` (the prompt that waits for the user's word: the project, the
-  session name and the exact text; cleared when it is sent or dropped and when the conversation ends), and calls
-  `start()`, `end()`, `dismissNotice()` and `scene(_:)` with the scene phase.
-  `VoiceAgentSessionsConversation.live(store:)` builds it over the store, the device's voice agent settings, the
-  build's Soniox flag and the app's microphone. The owner going away (a new root for another server) ends its
-  conversation and tells the host.
-- **The list button.** A waveform glyph in the session list bar, before New Session and Settings
-  (`VoiceAgentSessionsListButton`, the quiet header glyph with a 44 pt target), labelled "Talk About All Sessions".
-  `VoiceAgentSessionsListAction` reads the owner: no button where the entry is `hidden`; at `consent` a tap opens the
-  consent sheet; at `start` a tap calls `start()`; while a conversation runs or its opening list is read, the lit
-  circle stands in its place (the list header, below) and a tap calls `end()`, also where the mode stopped being
-  offered and the conversation has not ended yet. The consent sheet (`VoiceAgentSessionsConsentSheet`, a form through
-  `SheetHost`, `AppSheet.voiceAgentSessionsConsent`) follows `VoiceAgentSessionsConsentFlow`: with the voice agent
-  turned off it shows the voice agent's consent page first ("Agree and Turn On" turns the voice agent on, as in
-  Settings), then the mode's; with the voice agent on, only the mode's. A mode's consent kept while the voice agent
-  was off is not asked again. "Agree and Start" stores the mode's consent, closes the sheet and starts the
-  conversation once; Cancel, the close button, Esc and the dismiss gesture close it with no start and store nothing
-  more. Tests: `VoiceAgentSessionsConsentFlowTests`, and the button and the flow over the owner in
-  `VoiceAgentSessionsConversationTests`. The list header ("AGENTS (N)") keeps room for the glyph or the lit circle
-  while either stands (`SessionListMetrics.headerMinWidth`, `voiceButton`).
-- **Where the state stands.** Three headers, decided by the root's slot with one rule
-  (`VoiceAgentSessionsPlacement` in `VoiceAgentSessionsBarPlacement.swift`), so a running conversation shows its lit
-  circle once, and an end sentence and a waiting prompt's card stay reachable once:
-  - where the session list's header is on screen, the list header carries the conversation (below); on iPad with
-    both columns the session header shows no circle;
-  - where it is not, the header of the screen on top of the detail column carries the lit circle: the session
-    header (below) on every route of `DetailView` (a session, a terminal, a project, the Inbox on iPad, a session
-    opened from an Inbox card; on iPhone and a narrow iPad window over the list, on iPad while the list column is
-    hidden), or the Inbox's own header at the root of the iPhone's stack (`InboxStackRoot`, below). Above the screen
-    stand only a waiting prompt's card and the end sentence's line, so the screen does not move while the
-    conversation only runs. The list column can be hidden only with a detail route standing. Sheets do not count:
-    the screen under them keeps its place.
-
-  The slot hands the conversation and its place to the views below as `voiceAgentSessionsFeed`. Tests:
-  `VoiceAgentSessionsBarPlacementTests` (the header of every layout and route, and that on each of them, with the
-  headers that stand on screen there, a running conversation shows one lit circle, an end one end sentence and a
-  waiting prompt one card).
-- **The session header.** Where the session header carries the conversation, the lit circle
-  (`VoiceAgentSessionsHeaderCircle` over `VoiceAgentSessionsLitCircle`) stands first in the header's icon group
-  (`HeaderSessionSlot`), with the list's look, tap (`VoiceAgentSessionsListAction`, which ends the conversation),
-  VoiceOver and pointer tip. The group holds at most three icons (`HeaderTrailingIcons`): with four the system hides
-  the whole group in the bar's overflow, which does not show it. So on a terminal screen without a tab bar (Pop-Up
-  Terminal, "⋯", "×") Pop-Up Terminal gives way while the conversation runs, and Cmd+F still opens the window; the
-  rule holds on iPad too. The title's ceiling already counts three icons, so a long title does not push the group
-  with the circle into the overflow. The icons beside the circle keep their places when it comes and goes. While a
-  prompt waits, its card stands above the screen alone, with the caption of the list header's strip ("Send the
-  prompt? · <project> · <name>"); after an end with a sentence, the end sentence's line of the list header's strip
-  (below) stands above the screen until a tap.
-- **The Inbox's header.** The Inbox at the root of the iPhone's stack (`InboxStackRoot`) has a header of its own,
-  the title "Inbox" with its count. While the conversation runs, the same lit circle (`VoiceAgentSessionsHeaderCircle`,
-  added by `InboxHeaderVoiceSlot`) stands after the title as the header's only trailing item, with the same tap,
-  VoiceOver and pointer tip. The title's ceiling on the phone's bar (`HeaderMetrics.phoneTitleMaxWidth`) keeps room
-  for it. The circle also stands in that header while a session opened from a card covers the Inbox (a stack shows
-  the top screen's bar alone), so it does not appear late when Back uncovers the Inbox. A waiting prompt's card and
-  the end sentence's line stand above the Inbox as above a session screen.
-- **The list header.** `VoiceAgentSessionsListHeader` decides what the list header shows
-  (`VoiceAgentSessionsHeader.swift`, `VoiceAgentSessionsListButton`). "AGENTS (N)" stands in every state. While a
-  conversation runs or its opening list is read, the waveform glyph's place holds the lit circle
-  (`VoiceAgentSessionsLitCircle`): a 32 pt circle filled with the state's tone (`VoiceStatusView.color`, connecting
-  until a state comes), centred in the glyph's 44 pt target, with five bars inside in the background colour, as the
-  message field's agent button and End on an Inbox card show a conversation. The bars follow the owner's `levels`
-  (the microphone while listening, the playing answer while answering) with the heights of `VoiceAgentBars` scaled to
-  the circle, and stand still for a state without motion and with reduced motion; only the bars' view reads the
-  levels, so their updates redraw nothing else. A tap on the circle ends the conversation
-  (`VoiceAgentSessionsListAction`). VoiceOver reads it as one button, "End voice conversation", with the state's
-  sentence as its value. New Session and Settings keep their places, and the list does not move. The circle and its
-  bars are colours clipped to a shape, not filled shapes: the list column's navigation bar on iPad draws a filled
-  SwiftUI shape white whatever its colour (iOS 27). While a prompt waits for the user's word, its card
-  (`VoiceAgentPromptCard`, on a block) stands in a strip under the header, above the banners and the list
-  filter (`VoiceAgentSessionsListStrip`); only then the list moves down. Its caption opens with the question in the
-  run tone, then, muted, the prompt's project and session name ("Send the prompt? · <project> · <name>"), and the
-  muted part truncates first. After an end with a sentence, the glyph comes back and the whole sentence stands in a
-  line of that strip (`VoiceAgentSessionsNoticeLine`), at least 44 pt high, with the dot in the state's tone; a tap
-  removes it (`dismissNotice()`). VoiceOver reads the line as "Voice conversation about all sessions" with the
-  sentence as its value, with a hint and an action that remove it.
-- **Above the screen.** Where the list header is not on screen, the root stacks above the split view
-  (`VoiceAgentSessionsBar.swift`: `VoiceAgentSessionsBarHost` over the owner, `VoiceAgentSessionsBarSlot`) what the
-  place puts there (`VoiceAgentSessionsPlacement.above`): nothing while the conversation only runs, the waiting
-  prompt's card while one waits (`VoiceAgentSessionsBar`, the card on a block), and after an end with a sentence the
-  same line as in the list header's strip, on the screen's background up to the top edge. The split view starts under
-  them, so they cover no navigation bar or control, and the screen under them keeps its identity when they come and
-  go. `VoiceAgentSessionsBarContent` decides what there is: nothing without a conversation and without an end
-  sentence; the state (`UICopy.voiceAgentStatus`, the source of the conversation at a session; Connecting while no
-  state has come) while a conversation runs or its opening list is read; after an end, its sentence, removed by a
-  tap. The prompt card (`VoiceAgentPromptCard`) shows the exact text the send sends, unchanged and without markdown,
-  on the strip's background; up to six lines show and the rest scrolls inside. A text past the six lines fades out
-  at the bottom edge, and its scroll indicator flashes when the card appears and when its text changes;
-  scrolled to the end, the fade lies over an empty margin, so the last line reads in full. The card has no buttons,
-  because the confirmation is spoken. VoiceOver reads it as one element, "Prompt to send:
-  project <project>, session <name>", with the whole text as its value. A sentence left by a logout
-  stays in the owner and shows after the next login, until a tap. No view names the discussed session. Tests:
-  `VoiceAgentSessionsBarContentTests`, the content over the owner in `VoiceAgentSessionsConversationTests`, and the
-  list header, its strip, the session header's and the Inbox header's circle, the prompt card and the end sentence's
-  line over the real split view in `VoiceAgentSessionsBarTests` (`RarogUIKitTests`).
-- **Entry.** `VoiceAgentSessionsEntry`: `hidden` where the mode is not offered, `consent` where the voice agent is
-  turned off or the mode's consent to its current text is missing (`VoiceAgentSettings.sessionsAllowed`), otherwise
-  `start`; `start()` returns `notOffered` or `consentNeeded` in the first two cases and builds nothing. The
-  conversation at a session does not read the mode's consent: without it the session button and ⌥⌘V work as
-  described above.
-- **Start.** Each start builds a new host. The host reads the catalog (`prepare()`, `RarogStore.loadCompanionSessions`)
-  and puts the opening list into the instructions in a `<sessions>` block; only then does the owner build the
-  `VoiceAgentSession` and start it, so no key is asked before the list. A start while a
-  conversation runs or its opening list is read builds nothing (`running`). In the background or without the server
-  connection no start begins: nothing is read, and the owner shows the end sentence of that reason. A refused
-  `prepare()` builds no conversation and asks for no key, and the owner shows an existing end sentence: not logged in
-  (also a catalog read the store answers as logged out or cancelled) as logged out, the mode not offered or
-  `companion-sessions-disabled` as turned off, a failed catalog read as unavailable. A second start after an end has a
-  new host: handles from `s1`, no reads, questions counted from 1. An end reason that the owner sees while the opening
-  list is read stops the start with its sentence, also when the reason is gone before the list arrives.
-- **One microphone.** A start takes the app's one microphone (`DictationCenter`,
-  `Session/Voice/DictationCenter.swift`) before it reads the opening list, also a start that is then refused: a
-  running conversation at a session ends, and so does dictation in the message field or in a project note. A
-  conversation at a session or dictation that starts while the opening list is read keeps the microphone, and the
-  start is given up with no sentence; one that starts while this conversation runs ends it
-  (`VoiceAgentSession.handOff`), with no end sentence.
-- **The list.** One row per catalog session the app has in its session list: a catalog row the app lacks and a
-  session outside the catalog give none, so such a session reaches the model in no form, not even as a count. A row
-  has a handle, the project, the name (the label, with `#n` for an identical project and name counted among the rows
-  only, so a namesake outside the catalog changes no number; `unnamed` without a label: the list's fallback is a
-  piece of the session id), the state from the selectors of the list dot (`finished`, `marked-unread`, `seen`,
-  `seen-by-voice`, `working`, `working-background`, `dialog`, `failed`, `other`), minutes since `stateSince`,
-  `asks_owner` from the catalog, and at a dialog its kind (`permission`, `plan`, `question`) and first line. Names,
-  the project and the dialog line pass `RealtimeSecretMask`, and a `<sessions`, `<transcript` or `<session-update`
-  tag written into them loses its `<`. `list_sessions` answers `{"sessions":[…]}`.
-- **Handles.** `s1`, `s2`… in the order sessions first appear in this conversation, never reused; a new session gets
-  the next one. The server's session id never goes to the model, to OpenAI or to `client.log`. A handle that is not on
-  the current list is a refusal, and nothing is read.
-- **The catalog before every tool.** Each tool call reads the catalog again (`RarogStore.loadCompanionSessions`) and
-  works on that list.
-- **Requests only while the mode holds.** Before every request (catalog, turns, question, prompt) and before its
-  answer goes to the model, a tool checks the end rules: after a logout, another login, the mode not offered, an end
-  reason its owner gives (`VoiceAgentSessionsHost.ownerReason`) or a read session's new conversation, and without an
-  opening list, it refuses and sends nothing.
-- **After the end.** The owner tells the host every end of its conversation, whatever ended it
-  (`VoiceAgentSessionsHost.conversationEnded()`): from the conversation's indicator once the conversation stops, at
-  the end action while the opening list is read, at a refused opening list and when the owner goes away. From then
-  on every tool refuses and sends nothing, a tool already in flight sends no further request and keeps no read (a
-  catalog answer that arrives after the end gives no handle), and the handles, the reads, the opening list and a
-  waiting prompt are dropped; a prompt send already in flight is not cancelled (below). A host serves one
-  conversation.
-- **`read_sessions`.** Takes `handles`, or a `filter`: `finished` (rows in that state) or `asks_owner`, at most three
-  sessions, newest `stateSince` first; `turns` (1–3, 3 by default) is the turns route's `count`
-  (`RarogStore.loadCompanionTurns`). Per session the result has a header (handle, project, name, state, minutes), a
-  note when the answer has no turns or starts inside a turn, and the turns in the form of the session projection. Each
-  line passes the mask before the budget counts it; one call has 15,000 characters, split evenly between its sessions,
-  and within a share the oldest turns give way to a note that names them, as in the session projection. A refused
-  turns read (404 as an unknown handle, `companion-sessions-disabled`, a failure) refuses the whole call and keeps
-  nothing. Each read leaves a record (`VoiceAgentSessionRead`): the answer's `conversation` and `readMark` as the
-  server sent them, and whether the answer had messages; a newer read of a session replaces it.
-- **The discussed session and the pick-up.** `discuss_session` with a handle, and a `read_sessions` call with
-  exactly one handle that read one session, make that session the discussed one; every other successful read clears
-  it (several handles, a filter, also a filter that picked one session). The instructions tell the model to call
-  `discuss_session` when it moves on to talk about one session, before it talks about it. `discuss_session` reads the
-  catalog like every tool; an unknown handle is refused with "Unknown handle. Use handles from the session list.", a
-  session not read in this conversation with "Read this session first; then call discuss_session again.", and either
-  changes nothing; success answers "The app shows this session as the one under discussion.". When the answer that
-  follows the pointing plays out whole (`playedWhole`, see "Conversation" above), the host picks up the session's
-  result: `RarogStore.pickUpCompanionResult` with the `conversation` and `readMark` of its newest read in this
-  conversation, as the server sent them (`POST /api/sessions/:id/seen` with `by: voice-agent`). A read or a
-  `discuss_session` that a cut overtook (speech between its start and its return) changes nothing: the conversation
-  drops its result, so it leaves no read record, makes no session the discussed one and keeps a pointing made after
-  the cut. That first whole answer uses the pointing, and so does a cut: the next whole answer picks up nothing
-  until the session is pointed at again; the session stays the discussed one. No pick-up for a read without
-  messages, after the end of the conversation or while an end rule holds, and none twice for one read: a newer read
-  of the session allows a new one. The outcome changes nothing in
-  the app, says nothing to the model and does not end the conversation; when the server accepts, its session frame
-  brings `seenBy`, and the list gives that session the state `seen-by-voice`. The rule: `VoiceAgentDiscussion`
-  (`VoiceAgentDiscussion.swift`); the host's part: `VoiceAgentSessionsHost+Discussion.swift`.
-- **`ask_session`.** A handle from the list and a question, through the question route as on the session screen, with
-  the same sentences for its outcomes; at most 30 questions per conversation, the 31st is refused.
-- **`check_open_requests`.** The thorough check whether sessions the user has looked at still wait for the user; the
-  instructions allow it only on the user's request. The first call only announces: it reads the catalog, picks the
-  rows in the state `seen` (not `seen-by-voice`), newest `stateSince` first, at most 10, and answers "The check
-  would ask <N> sessions the user has looked at, one by one, about 20 seconds each. Ask the user whether to start.".
-  No such row is a tool error and announces nothing; at the ceiling of 30 questions the call is refused with the
-  sentence of `ask_session`. The next call is the user's word only when the user heard the announcement and spoke
-  after it: an answer played out whole since the announcement (`playedWhole`, see "Conversation" above), the call
-  comes in another reply of the model, and the user has at least one kept utterance since the announcement (the
-  call's moment from the conversation, `RealtimeToolTurn`). Any other call is refused with a tool error that tells
-  the model the user has not agreed and to ask and wait. Either way the announcement is used up, so the next call
-  announces again. Speech before that whole answer drops the announcement, so the utterance that cut does not count
-  as the user's word: the conversation dropped the result before the model got it, or the user spoke over the
-  answer with it. The same holds for a cut during the call. The announcement also ends when the reply to the
-  user's answer plays out whole without the check, so a call that comes after it announces and reads the list
-  again. A call while a run is in flight is refused. The rule: `VoiceAgentCheck`
-  (`VoiceAgentSessionsHost+Check.swift`).
-  - **The run.** It reads the catalog, skips an announced session that left it or the state `seen`, and asks the
-    rest through the question route (`RarogStore.askCompanion`) one at a time, the next only after the answer to
-    the one before, with a fixed question: whether anything in the session still waits for the user (a question,
-    a decision or an approval never answered), in at most two sentences, or exactly "Nothing waits for the user.".
-    Each question counts toward the ceiling of 30, which the run shares with `ask_session` and checks before every
-    question, so a run asks at most what the ceiling leaves, and with none left it is refused with the ceiling
-    sentence. The result is plain text: per session a header with the handle,
-    project and name, then the answer's text through the secret mask with block tags neutralized, as in
-    `read_sessions`; a note on skipped sessions and a note with the cause of a stop close it.
-  - **Stops.** A refusal of the route ends the run with the answers it has and the cause: the subscription limit,
-    the timeout and a failure with the sentences of `ask_session`, `companion-busy` with a sentence of its own, the
-    mode off and a lost session too; the ceiling reached during the run gives the ceiling sentence. When the run
-    has no answer, the cause alone is the tool error. The end rules count before each question and after each answer.
-  - **Speech and the end.** The run is a task of the host's own. A cut (`answer(.cut)`) and the end of the
-    conversation cancel it: the question in flight is cancelled with its request (the store awaits the transport
-    inline, so the cancelled task cancels the URL task), and no further question goes out. A run that returns
-    answers clears the discussed session, like a read of several sessions, and leaves no read records.
-- **`show_prompt` and `send_prompt`.** The app shows the exact prompt on the bar with its project and session, the
-  model sums it up in one sentence and asks, and the app sends it to the named session only after the user confirmed
-  in an utterance that began after the show (`VoiceAgentSessionsHost+Prompt.swift`,
-  `VoiceAgentSessionsHost+PromptSend.swift`; every sentence for the model in `VoiceAgentSessionsHost+PromptText.swift`).
-  The consent is the session screen's rule, `RealtimePromptConsent` ("Conversation" above). The instructions'
-  prompt rules (`RealtimeInstructions.promptRules(.bar)`) ask for one sentence about what the prompt asks and in
-  which session, one question whether to send it, the prompt word for word only when the user asks to hear it, and a
-  send only after a clear yes in a new utterance. A sent prompt runs at once and cannot be taken back, so every doubt
-  ends in a refusal with nothing sent, and a prompt never goes out twice.
-  - **`show_prompt(handle, text)`.** Its call places the show's mark in the conversation
-    (`RealtimeToolSpec.marksShow`), accepted or refused, and the host counts the call at the same moment. The text is
-    the argument trimmed. A send in flight refuses the call and keeps its prompt. Any other call first, before its
-    first `await`, drops the waiting prompt (the instructions tell the model that a new `show_prompt` replaces it) and
-    a waiting announcement of `check_open_requests`, and stamps its response. It is then refused, with nothing shown
-    and nothing waiting, for an empty text, a text over 1,000 characters, an end rule and a handle not on the list,
-    and after the catalog read for a session with the same project and name as another row (also rows the list numbers
-    with `#n`) and for a session that waits on a dialog.
-    Otherwise it captures from the session's row the server's session id, the catalog's `conversation` token, the
-    project and the name, keeps the exact text and makes a new `clientMessageId`: the send uses only these values,
-    never a token read after the show. The prompt goes to the owner (`prompt`), so what the bar shows and what a send
-    sends is one string; the session becomes the discussed one, the consent learns the show's response, and the
-    result goes to the model at once, with nothing read aloud: "The app shows the prompt for the session "<name>" in
-    the project "<project>" on the screen. Nothing is sent yet. In ONE sentence say what the prompt asks the agent to
-    do, then ask whether to send it. Do not read the prompt aloud; read it only when the user asks to hear it.", with
-    the name and the project as the list row gave them to the model.
-  - **`send_prompt`.** The checks, in order: a send in flight is joined and its result returned (one request); no
-    prompt gives "The user has not confirmed yet. Ask whether to send it and wait for the answer." while a
-    `show_prompt` of the same response still reads the catalog, otherwise "No prompt waits. Call show_prompt first."
-    (or the kept outcome, below); then the consent: a call in the response of its `show_prompt`, a call without a kept
-    utterance that began after the show's mark (`RealtimeToolTurn.utteranceAfterMark`, "Conversation" above), and a
-    repeat after an attempt without a kept utterance since give "The user has not confirmed yet. Ask whether to send
-    it and wait for the answer.", and a sound over a playing answer after the user's last kept utterance gives the
-    sound sentence (below). Then the catalog is read again and the end rules are checked. A refusal there, a session
-    that left the list, another `conversation` token in the catalog than the captured one, a dialog on the session, or
-    a session that did not work at the show and works at the send drops the prompt with a sentence that names the
-    cause, and nothing is sent. Right before the request, with nothing awaited in between, a cut since the call, a
-    `show_prompt` called since the send's call (its mark moved, so the yes of the call no longer counts: "not
-    confirmed") and the consent asked again send nothing and keep the prompt; a send that passes counts as an attempt
-    before the request, so a repeat needs a new kept utterance. Last comes `RarogStore.sendCompanionPrompt` with the
-    captured session id, text, token and `clientMessageId` (the server's side: "Sending from the conversation").
-  - **Outcomes.** `sent` gives "Sent." and `queued` a sentence that the prompt waits in the queue; both drop the
-    prompt. `conversationChanged` is a refusal, and the conversation ends as `session-cleared`, like a read session's
-    new conversation. `refused` drops the prompt and passes on the server's or the store's sentence. `loggedOut` drops
-    it and asks the core to check the end rules, which end the conversation. `timedOut`, `failed` and `cancelled` do
-    not say whether the prompt arrived: the prompt stays with the same `clientMessageId`, so a confirmed repeat is the
-    same message for the store and the server, and the sentence says the prompt may have arrived and must not be
-    prepared again unless the user asks.
-  - **A cut and the end.** Speech since the `send_prompt` call stops the send until the host hands the prompt to
-    the app's outbox: a cut during the catalog read sends nothing (`send refused (cut)`), and the prompt keeps waiting
-    for a clear word. A sound over a playing answer since the user's last kept utterance stops the send
-    too, whatever the app makes of it (`send refused (sound)`): a short no counts as noise in the window of
-    `RealtimeConversation+Noise.swift` and never reaches the model, so the host hears each window open with the
-    count of kept utterances and refuses a send confirmed by the utterance a sound followed, at the call and again
-    before the hand-off. The model is told to ask again, and a repeat needs a new kept utterance. A prompt the
-    outbox took is never cancelled by the host: the store answers
-    `cancelled` for a cancelled caller before it looks at the echo, so a cut leaves it to the outbox. The end of the
-    conversation drops a waiting prompt, unsent, and leaves a send in flight to the outbox too.
-  - **One consent at a time.** `show_prompt` drops a waiting announcement of `check_open_requests`, and an
-    announcement drops a waiting prompt. While a send is in flight `check_open_requests` is refused and announces
-    nothing (`check ended (sending)`): that send may end without saying whether the prompt arrived and keep its prompt.
-  - **The kept outcome.** The conversation drops tool results on a cut, so the host keeps the last send's outcome
-    with its session, token, text and id until an answer plays out whole with no cut since the call that returned it.
-    Until then `send_prompt` with no prompt waiting reports that outcome instead of "No prompt waits"; a
-    `show_prompt` of the same session, token and text reuses the old `clientMessageId` when the prompt went out or may
-    have, and its result says so; a `show_prompt` of other content notes how the last send ended. A result with such a
-    note counts as the outcome returned again, and so does the result of a `send_prompt` that joined the send and
-    got its outcome; a joined send refused before the outbox took it leaves an older outcome as it was. Of several
-    calls that returned the outcome, the one that started last counts.
-- **Refusals.** A refused or failed read and a tool refused by the end rules give the model a fixed sentence, never
-  the server's message; the one exception is the server's sentence of a refused prompt.
-- **End.** Each end shows an existing end sentence; a reason that a conversation at a session also has shows the
-  same sentence there. The end action (`end()`) shows none; during the opening read it ends the start: no
-  conversation is built, nothing of the list stays, and the host's catalog answer, when it arrives, logs
-  `start refused (ended)`. The app in the background (`scene(_:)`) ends it with the background sentence (always the
-  start, the opening read and a conversation not yet ready; a ready one as "Locked phone" says), a logout as
-  logged out, another login as a changed server; the mode not offered, the mode's consent removed and the voice
-  agent turned off end it as turned off.
-  The lost server connection (`AppState.global` offline) ends it with "The conversation ended: the connection to the
-  server dropped." and the end line `ended closed (connection-lost)` in `client.log`. An audio interruption and a
-  Soniox failure end it with their sentences, and a conversation at a session or dictation that takes the
-  microphone with none. When a session read
-  in this conversation shows a new `conversation` token in a catalog or a turns answer, it ends as `session-cleared`,
-  with the sentence of a session that started a new conversation. A turns answer is compared when it arrives, before
-  the next session of the same read is asked. A new token of a session not read changes nothing. The owner's reasons
-  (the background, a missing consent, the lost connection) reach the host as `ownerReason`, so they end through
-  the core's end check with their reason. While a conversation runs or its opening list is read, each change of the
-  store's state or of the two consents checks the end rules, so a removed consent or a logout ends it without a
-  call from a view. A reason that comes while the opening list is read keeps the conversation from starting, with
-  its sentence.
-- **`client.log`.** `voice-agent:` lines with counts only, on the voice agent trace budget: `start with <n>
-  sessions`, `list <n> sessions`, `read <n> sessions, <m> reads in this conversation`, `question <n> of 30`, a refusal
-  with its code (`read refused (unknown-handle)`; an end rule gives `logged-out`, `server-changed`, `disabled`,
-  `not-started`, `conversation-changed`, the owner's reason as `background` or `connection-lost`, a removed consent
-  as `disabled`, or `ended` after the end; `discuss refused (not-read)` for a session not read), `discuss` per
-  accepted `discuss_session`, `check announced (<n>)`, `check <k> of <n>` per question of a run (`<n>`: the
-  sessions it asks after the skips and the ceiling) and `check ended (<code>)` (`done`, `limit`, `busy`, `timeout`,
-  `failed`, `off`, `unreachable`, `cut`, `ceiling`, `not-agreed`, `none`, `running` or an end rule's code as
-  above), a line when a read session changed its conversation, and per pick-up
-  `pick-up accepted` or `pick-up refused (<code>)` with `result-changed`, `off`, `unknown-session`, `logged-out`,
-  `cancelled`, `timeout` or `failed` (also a refusal of the app's mutation gate). The prompt pair writes
-  `prompt shown`, `prompt refused (<code>)` (`sending`, `empty`, `too-long`,
-  `unknown-handle`, `ambiguous`, `dialog`, `newer`, `cut`, or a code of the catalog read or of an end rule as
-  above), `prompt dropped (check)`, `check ended (prompt)` when a `show_prompt` drops an announcement,
-  `send refused (<code>)` (`same-response`, `not-confirmed`, `no-new-utterance`, `no-prompt`, `dropped`,
-  `left`, `token-changed`, `dialog`, `working`, `cut`, `sound`, or a code of the catalog read or of an end rule),
-  `send joined`,
-  `send reported (<code>)` and `send ended (<code>)` with `sent`, `queued`, `conversation-changed`, `refused`,
-  `logged-out`, `timeout`, `failed` or `cancelled`. The core adds its own lines
-  and the end line with the cause of a close (`ended closed (background)`). The owner writes no line of its own.
-  Never a name, a handle's session, a path or text.
+The voice conversation across sessions: `docs/voice-agent-sessions.md`, "Conversation across sessions".
 
 ### Conversation from an Inbox card
 
@@ -1455,177 +1196,15 @@ state sentence, Mute and End (the card's view: the Inbox screen in `native/Rarog
   the session screen's edit rule does not apply.
 - **Decision card.** It has no reply field: the conversation answers by voice, `show_prompt` refuses and
   `send_prompt` refuses for lack of a prompt.
-- **End.** Besides the session screen's rules (logout, the feature off, background with its "Locked phone"
-  exception, `/clear` or `/resume` in the
+- **End.** Besides the session screen's rules (logout, the feature off, background with its
+  `docs/voice-agent-sessions.md`, "Locked phone" exception, `/clear` or `/resume` in the
   card's session), the conversation ends when its card leaves the Inbox, when the Inbox closes and when another
   session opens (`VoiceAgentInboxWatch`). An end sentence of a card no longer on screen shows as a notice.
 - **Owner.** `VoiceAgentInboxConversation` holds the one conversation of the Inbox screen, its target and the prompt
   block (`VoiceAgentInboxConversation+Prompt.swift`); the reply fields (`InboxReplyHost`) take the block's text back
   and the outcome of a send whose block is gone.
 
-### Locked phone
-
-- **Rule.** `BackgroundRecording` (`RarogCore/VoiceAgent/BackgroundRecording.swift`) is the one definition, with no
-  setting: `keeps(running:)` keeps a voice conversation or a message-field dictation that runs (its microphone
-  already records) when the app leaves the foreground, by a lock or a switch to another app alike. On a phone it
-  keeps it while the recording's voice Live Activity tile stands. Without the tile (refused because Live Activities
-  are off, a limit or an error; ended; removed by the person) the background ends the recording, and a tile that
-  goes while the app is in the background ends it then. On a device that shows no tiles (an iPad, the app on a Mac:
-  the interface idiom and `isiOSAppOnMac`, read once at launch, `AppEnvironment.voiceAgent`) the tile does not
-  count: the recording goes on in the background until the screen locks, and the lock ends it then. The lock is
-  `UIApplication.protectedDataWillBecomeUnavailableNotification`, which comes only with a passcode set, so such a
-  device without a passcode records to the recording's own limit; the app back in the foreground (scene `active`)
-  forgets the lock. An iPhone with Live Activities off follows the phone's rule, as at a refused tile. The voice
-  activity controller sets the tile (below), the app sets the lock and the scene. Tests: `BackgroundRecordingTests`.
-- **Conversation in the background.** The background does not end a voice conversation that is ready (past its
-  readiness gate: the audio engine runs and OpenAI took the session, `VoiceAgentSession.isReady`), at a session, at
-  an Inbox card or across sessions, while the rule keeps it; every other end rule holds, the 20-minute limit too. The
-  background still refuses a start and ends what has no open microphone yet: a conversation that connects, the
-  opening read across sessions, a card that waits for its snapshot. The session screen and the Inbox pass
-  `BackgroundRecording.keeps(running:)` to `VoiceAgentWatch` as `keepsInBackground`, whose start check refuses the
-  background whatever it says, and the owner across sessions applies it in its own reasons. A change of the rule's
-  inputs while the app is in the background (the tile gone, the lock) ends a kept conversation with the background
-  sentence: the Inbox and the owner across sessions watch the rule in their own checks, and the session screen
-  checks its end rules again at each render, which reads the rule while a conversation runs. Tests:
-  `BackgroundRecordingTests`, `VoiceAgentWatchTests` and the background cases of `VoiceAgentSessionTests`,
-  `VoiceAgentInboxTests` and `VoiceAgentSessionsConversationTests`.
-- **Dictation in the background.** The background does not end a message-field recording whose microphone opened
-  (`VoiceRecorder.microphoneOpened`) while `BackgroundRecording.keeps(running:)` keeps it: its text keeps landing in
-  the same field, which is the session's draft. A change of the rule while the app stays in the background (the tile
-  gone, the lock) ends it then, with the end line `background`. A recording still preparing (permission, key,
-  microphone opening) ends at the background, and so does a note's recording. A recording that already finishes
-  (its second tap, Send, an end from the Lock Screen, silence, the limit) keeps its own end and its own end line
-  when the app goes to the background or its tile goes. Its own limits still end a kept recording: a minute of
-  silence and the session limit (10 minutes in the message field). A kept recording that finishes in the background
-  (those limits, `DictationCenter.endFromLockScreen()`, a field that locks) holds a background task without the
-  server (`ComposerDictation.holdFinalization`) from its first finalizing view, which comes before the microphone
-  closes, until its last words are in the field and the disk confirmed the draft: the open microphone keeps the app
-  running, and once it stops nothing else does. A background entered while a recording finishes takes the same task,
-  and so does an end in the background that has no finalizing view (a stream that failed for good), for the draft
-  write alone. Every end of a message-field recording hands the field to the session's draft
-  (the screen's `persistDraftNow`); a held background task ends once the disk ran that write
-  (`ComposerDrafts.written`). An end that a waiting Send takes writes no draft: the send emptied the field, and
-  the background task waits until that send has its answer (the message is stored in the queue, or its text is back
-  in the field and written to the draft). A field released with its screen mid-recording writes nothing. Each
-  message-field recording writes one `client.log` line when it ends,
-  `dictation: ended <reason>`, with one word and never the text: `stopped` (second tap), `send`, `field-locked`,
-  `background`, `hand-off` (screen left, microphone taken, or the field gone with its screen mid-recording), or for
-  a recording that ended by itself `silence`, `session-limit`, `interrupted`, `stream-failed`, `microphone`,
-  `dictation-failed`, `refused` (`DictationEndTrace`), `live-activity` for an end through
-  `DictationCenter.endFromLockScreen()` (the entry for an end button outside the app's screens, which no screen of
-  the app calls), `live-activity-send` for an end through `DictationCenter.sendFromLockScreen()` (below), and
-  `ended` when none of these applies.
-  Tests: `DictationRouteTests` (the background cases) and `DictationEndTraceTests`.
-- **Send from outside the screens.** `DictationCenter.sendFromLockScreen()`, which the app target reaches through
-  `AppMicrophone.sendFromLockScreen()`, is the entry for a Send button outside the app's screens; no screen of the
-  app calls it. It asks the host that holds the microphone. Only a message-field dictation whose microphone opened
-  answers (`ComposerDictation.sendFromLockScreen()`); a conversation, a note's recording and nothing recording give
-  `nil`, change nothing and write no line. The press ends the recording as Send during it does: the last words land
-  in the field, then the field goes through the session screen's one send (`sendField(byVoice: true, login:)`) with
-  the login and the interface of the press, registered as the field's last send, which the end of the recording
-  waits for (`dictationEndWait`). A pairing or a server that changed since the press sends nothing and takes
-  nothing from the field. A field with attachments in its bar does not go this way: the text and the attachments
-  stay in the field. Neither does a field whose whole text is an app command (`/model`, `/usage`, `AppCommand`): the
-  command does not run, no sheet opens, and the field stays as it is. One press is one operation: a second call
-  while it runs, also after the recording ended and while the request travels, gets the same task. The task gives
-  `LockScreenSend` once the field's draft is on disk: `sent` or `queued` (the server took the message; `queued` when
-  the server reports it as queued), `unconfirmed` (a timeout, or a send stopped in its progress ring: the entry waits in
-  the send queue for "Retry"), and `notSent` for every other result (a refusal, a closed or read-only field, an app
-  command, attachments, a field gone with its screen), with the text where the send recovery puts it. Besides the
-  end line it writes `dictation: live activity send sent|queued|not-sent|unconfirmed`, never the text. Tests:
-  `LockScreenSendTests` and `DictationCenterTests`.
-- **Monitor.** `LockedPhoneMonitor` (`Session/Voice/LockedPhoneMonitor.swift`, no UIKit; the app's instance from
-  `LockedPhoneMonitor+Live.swift`) reads what records from the app's one microphone (`DictationCenter.use`: the kind,
-  conversation or dictation, and what of it lives, as the host reports it) and gets each scene phase from the app's
-  scene phase change. It starts no microphone, conversation or dictation. One rule, `evaluate()`, runs at
-  every change the microphone center reports (a claim, a start, an end, a host's deinit), at every change of the
-  background rule's inputs, at every scene change and at every heartbeat: it holds the server connection while
-  `BackgroundRecording.keeps(running:)` says yes for what records, in the foreground too, and releases it when the
-  answer turns no: the recording ended or its host went away, its tile went, or the screen locked on a device
-  without tiles. Only a changed answer reaches the tunnel. On a phone without the tile it never holds.
-- **Heartbeat.** Every 30 s while the app is in the background and the hold stands, the monitor asks the server
-  once, `GET /api/version` through the current login's transport (`RarogStore.serverAnswers()`, which changes no
-  state and asks nothing while signed out), and writes a line when the answer comes, if the app is still in the same
-  background stay and the hold still stands. While a question is out, the next heartbeat writes `server=waiting`
-  and asks nothing more. Tests: `LockedPhoneMonitorTests`, `StoreLockedPhoneTests`.
-- **`client.log` lines.** On the voice agent budget, never any content; the prefix is `voice-agent` for a
-  conversation and `dictation` for a dictation. A scene change while something records writes
-  `<prefix>: background` or `<prefix>: foreground`; the `inactive` step of a lock or an unlock writes nothing. Where
-  the rule does not keep what records, the screens end it at the same scene change, and nothing orders the monitor
-  against them, so the background line may be missing. The heartbeat:
-  `<prefix>: background <s> s: audio=running|stopped openai=open|closed soniox=open|closed server=online|offline|waiting`;
-  `<s>` counts the seconds since the app left the foreground, at the moment of the line, on the clock of the system's
-  awake time (`ProcessInfo.systemUptime`, which Apple's page describes as the time the system has been awake since
-  its last restart); `audio` is a microphone frame within the last 2 s (`MicrophoneUse.frameWindow`); `openai` is
-  the conversation's Realtime socket (a dictation has none); `soniox` is the conversation's speech socket or the
-  dictation's stream on the Soniox route while it streams. `server=online` says the server answered that one
-  request, which in the background may itself open a new generation; the tunnel's own lines say whether the
-  generation stayed. Nothing records: no line.
-- **Voice Live Activity.** While something records, the app shows a second Live Activity beside the sessions
-  board: `VoiceActivityController` (`native/Rarog/Rarog/VoiceActivityController.swift`) reads the app's microphone
-  through `AppMicrophone` (RarogUI), and the views and the button intents stand in `RarogActivity`. The Lock Screen
-  tile has three lines and its buttons: the kind ("Voice agent" or "Dictation") with a system timer, a phase word and
-  a subject line; End for a conversation, Stop and Send (two round icons) for a dictation. The microphone center
-  reports the phase (`MicrophonePhase`): a conversation is "Working", "Listening", "Answering", "Reading the session",
-  "Send the prompt?" while a prompt waits for a spoken yes or no, or "Muted"; a dictation is "Dictating". It also
-  reports the subject (`MicrophoneSubject`): "All sessions" for a conversation across sessions that discusses no
-  single session, else the session's project and name joined by a dot, "One session" when the app cannot name it,
-  and "Say yes or no" first while a prompt waits. Names go through the voice agent's secret mask and are cut to 80
-  characters; no prompt, dictated text or question reaches the state. One activity at most: requested once per
-  recording, without a push type and with a relevance score, which the board's content does not carry (Apple's
-  documentation: the score orders an app's Live Activities), updated when the kind, the phase or the subject changes
-  and never for an equal state; a new phase or subject keeps the timer, another kind starts it anew. It ends at once
-  (`.immediate`) when nothing records; at launch every voice activity the system still shows ends (one a stopped
-  process left). The controller tells `BackgroundRecording` whether the tile of what records stands: from a granted
-  request until the controller ends it, or until ActivityKit reports the activity's state `ended` or `dismissed`
-  (Apple's documentation: a person, the app or the system ended it, or a person or the system removed it); a
-  refused request gives no tile, and a recording whose tile went gets no new one. A refused request writes one line,
-  `voice-agent: live activity not started (<reason>)`, with the `voice-agent` prefix for both kinds and the reason
-  `disabled` (Live Activities off for the app), `background` (the app not in the foreground), `limit` or `failed`,
-  and the next request waits until nothing records; a request the limit refused while the end of the activity
-  before it is on its way is tried once more after that end. Each button runs its intent in the app's process with
-  the id of the activity it stands on (`context.activityID`); a press on another activity than the current one
-  changes no recording and writes no line (End takes only that old activity off). End and Stop run
-  `EndVoiceActivityIntent`; its handler, which the app installs at launch, calls `DictationCenter.endFromLockScreen()`,
-  so a conversation ends as with its end button and a dictation keeps its text in the field without sending. It
-  writes `voice-agent: ended from live activity` or `dictation: ended from live activity` (nothing when nothing
-  records) and ends every voice activity that stood when it was pressed, so a recording started meanwhile keeps its
-  own; a dictation that still finishes its text gets no new activity. While a send from the tile runs, Stop does
-  nothing.
-- **Send from the tile.** Send runs `SendDictationActivityIntent`; its handler
-  (`VoiceActivityController.sendFromLiveActivity`) calls `AppMicrophone.sendFromLockScreen()` (above) and returns once
-  the send runs. From the press until the outcome is on the tile, the controller holds a background work that needs
-  the server (`RarogStore.beginBackgroundWork(_:needsServer:expired:)`); the recording's own finalization keeps its
-  `holdFinalization` task. The tile then says "Sending…" in the waiting tone, with a stale date 30 s after the press,
-  where its timer stops: past it the system shows the tile as "Not confirmed", also when the app's process no longer
-  runs. The recording's last reports and its end leave that tile alone; a second Send gets the same send. `sent` and
-  `queued` end the tile at once, and so does any outcome while the app is in the foreground. Otherwise `notSent` and
-  `unconfirmed` end it as "Not sent" or "Not confirmed" with "Check the app" under it, in the error tone and with the
-  timer stopped at the outcome, and leave it on the Lock Screen for 5 minutes (`.after`); the app coming to the
-  foreground and a new recording, before it asks for its own tile, take it off. A background work the system expires
-  before the outcome, also inside the call that starts it, ends the tile as "Not confirmed" and writes
-  `dictation: live activity send expired`; an outcome that still comes as `sent` or `queued` takes it off. A refused
-  background work writes `dictation: live activity send no background time`, and the send runs anyway. A new
-  recording takes the microphone and gets its own tile; the send goes on, and its outcome no longer changes a
-  tile. Unlocking: observed on an iPhone, the system asks for the
-  unlock before it runs a Live Activity button on the Lock Screen (`docs/security-model.md`, "Push notifications").
-  Tests: `VoiceActivityControllerTests`, `VoiceActivityViewTests`, `VoiceActivityAttributesTests`,
-  `VoiceActivityPresentationTests`.
-- **Server connection hold.** `TunnelCoordinator.holdForVoice(_:)` (`TunnelCoordinator+VoiceHold.swift`), asked for
-  by `LockedPhoneMonitor`, is one background work that needs the server, under a reserved identifier and without a
-  system task, so only its release ends it. While it lives, the tunnel keeps its generation as it does for any
-  background work, and in the background a request may open a new generation. In the foreground it changes nothing.
-  Released in the background within the 8 s grace of that stay, the generation goes back to that grace; released
-  after the grace deadline, or after the system expired the tunnel's grace task, it closes at once. Tests: the voice
-  hold cases of `TunnelCoordinatorTests`.
-- **Background mode.** The app declares `UIBackgroundModes: audio` (`native/Rarog/Info.plist`). Apple's
-  documentation says that with this background mode an app's audio continues
-  when people switch to another app or lock the device (AVFoundation, "Configuring your app for media playback"),
-  and that the `record` and `playAndRecord` audio session categories can record in the background (Human Interface
-  Guidelines, "Playing audio"). Dictation records in `record` (`MicrophoneCapture`), the conversation in
-  `playAndRecord` with the `voiceChat` mode (`VoiceChatAudio`), and the app activates its audio session only for a
-  conversation or a dictation the user started. Whether the sockets, the timers and the server connection live on a
-  locked phone is what the monitor's lines measure.
+A voice conversation or a dictation in the background: `docs/voice-agent-sessions.md`, "Locked phone".
 
 ### UI tests
 

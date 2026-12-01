@@ -73,7 +73,8 @@ final class ProjectTreeExpandAnchorTests: XCTestCase {
 
   /// The collapse gesture announces the rows the list shows under the filter. Working is active: every project's
   /// first agent works, p6-c worked when the segment was chosen and then finished (a held row), and p7-a, quiet,
-  /// is selected under the next header. Collapsing p6 hides only the held p6-c; the header stays.
+  /// is selected under the next header. Collapsing p6 hides its rows, the working p6-a and the held p6-c; the header
+  /// stays.
   /// Announcing the unfiltered rows would wake the anchor, which would hold p7-a and move the header.
   func testCollapseUnderFilterKeepsHeader() throws {
     let run = try toggle("p6", collapse: true, selected: "p7-a", headerAt: 0.4) { store, navigation in

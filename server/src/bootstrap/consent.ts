@@ -22,9 +22,10 @@ import { consentChannelOpen } from '../herdr/dialogs/hook/contract.ts';
 import type { ConsentTurnFacts } from '../herdr/dialogs/layer1/bind.ts';
 import type { HookListSessionEntry } from '../herdr/dialogs/layer1/hook-list/hook-list.ts';
 import { createSessionFacts } from '../herdr/dialogs/layer1/hook-list/session-facts.ts';
-import { CONSENT_HOLDING_STATES, CONSENT_POOL_MAX } from '../herdr/dialogs/layer1/contract.ts';
+import { CONSENT_HOLDING_STATES } from '../herdr/dialogs/layer1/contract.ts';
 import { createConsentCycle } from '../herdr/dialogs/layer1/cycle.ts';
 import type { ConsentCycle, ConsentSessionRevokeCause } from '../herdr/dialogs/layer1/cycle.ts';
+import { consentHookTrace } from '../herdr/dialogs/layer1/hook-trace.ts';
 import type { ConsentModeControl, ConsentModeSource } from '../herdr/dialogs/layer1/mode.ts';
 // Osobny import: strażnik wspólnej obserwacji (`layer1-obserwacja`) czyta linię importu `observeConsentSession`.
 import { observeConsentSession } from '../herdr/dialogs/layer1/observe.ts';
@@ -38,7 +39,6 @@ import {
 import type { ConsentRegistry } from '../herdr/dialogs/layer1/registry.ts';
 import { createRefusalDumper } from '../herdr/dialogs/refusals.ts';
 import type { AliveWriter } from '../herdr/dialogs/shadow/alive.ts';
-import { scanCallDumps, scanMarkers } from '../herdr/dialogs/shadow/files.ts';
 import { psLiveness } from '../herdr/dialogs/shadow/liveness.ts';
 import type { ProcessLiveness } from '../herdr/dialogs/shadow/liveness.ts';
 import { HOOK_INSTALLED_SCRIPT_REL, hookCommand } from '../herdr/hook-commands.ts';
@@ -127,47 +127,6 @@ export function consentSessionEntry(
     return entry === undefined ? null
       : { pid: entry.pid, ...(entry.startedAt === undefined ? {} : { startedAt: entry.startedAt }) };
   };
-}
-
-/** Record states of a request the hook still waits on: anything later is answered or settled. */
-const CONSENT_UNSETTLED_STATES: ReadonlySet<string> = new Set(['pending', 'deciding', 'sent']);
-
-/**
- * Whether a trace of Rarog's `PermissionRequest` hook stands for the session (the consent-without-hook detector,
- * `drivers/herdr/consent-no-hook.ts`): a live registration accepted at or after `since` (ms of the epoch, the end of
- * the previous dialog episode), a channel card holding a dialog, a request of the channel pool (dump or request
- * marker) without an exit whose record is not settled, a pool past its cap, a per-call dump on disk whose record is
- * not settled (the hook deletes it on every exit, so it stands while the hook lives), or a request marker on disk the
- * pool has not taken whose record is not settled; an incomplete read of the dumps or markers counts too. Settled
- * records, and dumps and requests under them, are no trace. Throws on a read error of the dump or marker directory.
- */
-export function consentHookTrace(link: ConsentLink, dataDir: string, sessionId: string, since: number): boolean {
-  const { cycle, registry } = link;
-  if (registry?.entries().some((entry) => entry.sessionId === sessionId && entry.acceptedAt >= since) === true) {
-    return true;
-  }
-  // Without the cycle there is no record to settle a request: every request counts.
-  const open = (key: string): boolean => {
-    const record = cycle?.record(sessionId, key) ?? null;
-    return record === null || CONSENT_UNSETTLED_STATES.has(record.state);
-  };
-  if (cycle !== null) {
-    if (cycle.cards(sessionId).some((card) => (CONSENT_HOLDING_STATES as readonly string[]).includes(card.state))) {
-      return true;
-    }
-    const pool = cycle.pool(sessionId);
-    if (pool.overflow) return true;
-    if (pool.candidates.some((candidate) => candidate.exitAt === null && open(candidate.dump.key))) return true;
-  }
-  const dumps = scanCallDumps(dataDir, sessionId);
-  if (!dumps.complete || dumps.dumps.some((dump) => open(dump.key))) return true;
-  // Request markers the pool has not taken yet (written after the last channel observation). A marker under a dump
-  // key or a name the pool knows is decided above; a marker without a call key has no record that settles it.
-  const dumpKeys = new Set(dumps.dumps.map((dump) => dump.key));
-  const markers = scanMarkers(
-    dataDir, sessionId, (name) => dumpKeys.has(name) || cycle?.poolKnows(sessionId, name) === true, CONSENT_POOL_MAX,
-  );
-  return !markers.complete || markers.markers.some((marker) => marker.key === null || open(marker.key));
 }
 
 export interface ConsentNoHookOptions {

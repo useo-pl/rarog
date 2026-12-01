@@ -35,40 +35,57 @@ struct MergeCardView: View {
     let value: Value
   }
 
+  @Environment(\.horizontalSizeClass) private var sizeClass
+
+  /// The permission card's rhythm, because both cards stand in the same frame (`cardSurface()`): `edge` above the
+  /// eyebrow and below the buttons, `side` on both sides (a step narrower on the phone), `gap` between the eyebrow, the
+  /// line and the buttons, and no rule above the buttons.
+  private static let edge: CGFloat = 14
+  private static let gap: CGFloat = 10
+  private var side: CGFloat { sizeClass == .regular ? 16 : 14 }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 0) {
       Text(eyebrow)
         .eyebrow(model.phase == .ready ? Palette.wait : Palette.run)
         // The small caps are visual only: VoiceOver gets the word in its own case.
         .accessibilityLabel(eyebrow)
         .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, side)
+        .padding(.top, Self.edge)
       Text(model.detail)
         .appFont(.subheadline)
         .foregroundStyle(Color(uiColor: Palette.text))
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("merge.detail")
-      HStack(spacing: 12) {
-        if model.showsChanges, let showChanges {
-          Button(UICopy.coordinationShowChanges, action: showChanges)
-            .buttonStyle(NeutralButtonStyle())
-            .accessibilityIdentifier("merge.showChanges")
+        .padding(.horizontal, side)
+        .padding(.top, Self.gap)
+      if hasButtons {
+        // The card footer's row: Show Changes from the left, Merge at the right edge; when the row is too narrow (large
+        // text) Merge goes whole to the next row instead of squeezing both labels.
+        CardFooter(status: nil, style: .open(side: side)) {
+          if model.showsChanges, let showChanges {
+            Button(UICopy.coordinationShowChanges, action: showChanges)
+              .buttonStyle(NeutralButtonStyle(variant: .sec(.field)))
+              .accessibilityIdentifier("merge.showChanges")
+          }
+          CardFooterSpacer()
+          if model.phase == .ready { mergeButton }
         }
-        Spacer(minLength: 0)
-        if model.phase == .ready { mergeButton }
+      } else {
+        Spacer().frame(height: Self.edge)
       }
-      if let text = shownLine {
-        Text(text.text)
-          .appFont(.footnote)
-          .foregroundStyle(Color(uiColor: text.isError ? Palette.err : Palette.muted))
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("merge.line")
-      }
+      CardResultLine(text: shownLine?.text, isError: shownLine?.isError ?? false, identifier: "merge.line", side: side)
     }
-    .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardSurface()
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("card.merge")
+  }
+
+  /// A row of buttons stands: Merge on a ready card, Show Changes where the server shows the branch.
+  private var hasButtons: Bool {
+    model.phase == .ready || (model.showsChanges && showChanges != nil)
   }
 
   private var eyebrow: String {
@@ -134,9 +151,10 @@ struct ThreadMergeCard: View {
         showChanges: { navigation.openBranchDiff(sessionId: sessionId) },
         merge: { await merge(card) })
         .id(card.key)
-        // The foot's cards stand 10 pt from the column's edges, like the field card under it.
+        // The foot's cards stand 10 pt from the column's edges, like the field card under it, and the card keeps 8 pt of
+        // air above and below: the field's glass starts at its own top edge, so without it the card sits on the field.
         .padding(.horizontal, ListFooterMetrics.cardSide)
-        .padding(.top, 8)
+        .padding(.vertical, 8)
     }
   }
 

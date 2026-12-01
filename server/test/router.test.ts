@@ -470,7 +470,7 @@ describe('Origin check (CSRF)', () => {
        */
       apnsEnabled: false,
       // Server capabilities by name (`version.ts`): device keys and pairing, the voice agent and its mode across sessions.
-      capabilities: ['device-auth', 'pair', 'pair-from-device', 'push-relay', 'push-e2e-v2', 'companion', 'companion-sessions', 'coordination', 'files', 'file-index'],
+      capabilities: ['device-auth', 'pair', 'pair-from-device', 'push-relay', 'push-e2e-v2', 'companion', 'companion-sessions', 'companion-loop', 'coordination', 'closed-threads', 'files', 'file-index'],
       // System maszyny: harness go nie wstrzykuje, więc router mówi system procesu testu (Mac albo Linux w CI).
       system: serverSystem(),
       // Serwer iroh: serwer bez nasłuchu iroh mówi `null`, apka łączy się przez HTTPS.
@@ -1978,7 +1978,7 @@ describe('POST /api/sessions/:id/unseen', () => {
     const res = await post(h, '/api/sessions/s1/unseen', undefined);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-    expect(h.manager.calls.at(-1)).toMatchObject({ method: 'markUnseen', args: ['s1'] });
+    expect(h.manager.calls.at(-1)).toMatchObject({ method: 'markUnseen', args: ['s1', { by: 'hand' }] });
     // Do herdr nie idzie nic: ani fokus, ani odbiór.
     expect(h.manager.calls.some((c) => c.method === 'focus' || c.method === 'markSeen')).toBe(false);
   });

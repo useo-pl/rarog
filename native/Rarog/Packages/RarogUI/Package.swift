@@ -20,6 +20,7 @@ let package = Package(
   dependencies: [
     .package(path: "../RarogContract"),
     .package(path: "../RarogCore"),
+    .package(path: "../RarogTransport"),
   ],
   targets: [
     .target(
@@ -27,6 +28,7 @@ let package = Package(
       dependencies: [
         .product(name: "RarogContract", package: "RarogContract"),
         .product(name: "RarogCore", package: "RarogCore"),
+        .product(name: "RarogTransport", package: "RarogTransport"),
       ],
       resources: [.process("Copy/Localizable.xcstrings")]
     ),
@@ -37,6 +39,7 @@ let package = Package(
         "RarogUI",
         .product(name: "RarogContract", package: "RarogContract"),
         .product(name: "RarogCore", package: "RarogCore"),
+        .product(name: "RarogTransport", package: "RarogTransport"),
         .product(name: "RarogContractFixtures", package: "RarogContract"),
       ],
       // Snapshot of the catalog keys (`CopyCatalogTests`): test data, not a package resource.

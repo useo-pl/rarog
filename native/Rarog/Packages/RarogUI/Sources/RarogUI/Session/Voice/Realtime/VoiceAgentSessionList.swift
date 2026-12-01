@@ -142,7 +142,8 @@ enum VoiceAgentSessionList {
     return ordinal.map { "\(base) #\($0)" } ?? base
   }
 
-  private static func dialog(_ session: SessionSummary) -> VoiceAgentSessionRow.Dialog {
+  /// The standing dialog of a session as its row gives it; the host's board of outside sessions takes the same.
+  static func dialog(_ session: SessionSummary) -> VoiceAgentSessionRow.Dialog {
     guard let waiting = session.waitingFor else { return .init(kind: "dialog", line: nil) }
     let kind =
       switch waiting.kind {

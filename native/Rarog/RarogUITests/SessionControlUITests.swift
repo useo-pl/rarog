@@ -147,7 +147,8 @@ final class SessionControlUITests: XCTestCase {
     field.typeText(draft)
     DemoServer.reveal(app, "demo-willow").tap()
     XCTAssertTrue(wait("selected == true", element(app, "tab.demo-willow")), "inna sesja")
-    element(app, createdId).tap()
+    // Back through the list: the new session's tab now stands behind the siblings chip.
+    DemoServer.reveal(app, sessionId).tap()
     XCTAssertTrue(wait("value == %@", field, argument: draft), "szkic po powrocie do sesji")
 
     // …i zabicie apki (bez kasowania danych między uruchomieniami).

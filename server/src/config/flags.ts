@@ -5,7 +5,7 @@
  * consent channel, dialog layer 2 and tall dialog guard flags stay in `server/src/config.ts`.
  */
 import {
-  COMPANION_ENV, COMPANION_MODEL_ENV, COMPANION_SESSIONS_ENV, CONSENT_RESTART_GRACE_ENV, ConfigError, INBOX_ENV,
+  COMPANION_ENV, COMPANION_LOOP_ENV, COMPANION_MODEL_ENV, COMPANION_SESSIONS_ENV, CONSENT_RESTART_GRACE_ENV, ConfigError, INBOX_ENV,
   PR_STATUS_ENV, SSE_GZIP_ENV,
 } from '../config-env.ts';
 import { HOOK_RESTART_GRACE_DEFAULT_MS, HOOK_RESTART_GRACE_MAX_MS } from '../herdr/dialogs/hook/contract.ts';
@@ -137,6 +137,14 @@ export function parseCompanionSessionsEnabled(raw: string | undefined): boolean 
   if (value === '' || value === '0') return false;
   if (value === '1') return true;
   throw new ConfigError(`${COMPANION_SESSIONS_ENV} takes 1 or 0 (got: ${value}).`);
+}
+
+/** Build-time switch of the voice agent's loop; missing or `0` = off, `1` = on, any other value stops the start. */
+export function parseCompanionLoopEnabled(raw: string | undefined): boolean {
+  const value = raw?.trim() ?? '';
+  if (value === '' || value === '0') return false;
+  if (value === '1') return true;
+  throw new ConfigError(`${COMPANION_LOOP_ENV} takes 1 or 0 (got: ${value}).`);
 }
 
 /** OpenAI Realtime model of the voice agent when `RAROG_COMPANION_MODEL` is missing. */

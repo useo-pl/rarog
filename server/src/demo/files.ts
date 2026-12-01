@@ -2,7 +2,7 @@
  * The file tree of the demo sessions: one fixed project that every demo session lists through
  * `GET /api/sessions/:id/files` and downloads a file of through `GET /api/sessions/:id/files/raw`, with no disk and
  * no git. It agrees with the demo diff (`DEMO_DIFF_FILES` of the mock driver): the added and the modified file stand
- * in `src`, the deleted one does not.
+ * in `src`, the deleted one does not. A content set may give its own tree (`DemoContent.projectFiles`).
  */
 import { compareFileEntries } from '@rarog/shared';
 import type { FileEntry } from '@rarog/shared';
@@ -29,10 +29,12 @@ const isIgnored = (rel: string): boolean => IGNORED_DIRS.some((dir) => rel === d
  * The entries of the directory `dir` of the demo project (`''` = the session directory), in the order of a listing;
  * `null` when the project has no such directory.
  */
-export function demoFileEntries(dir: string): FileEntry[] | null {
+export function demoFileEntries(
+  dir: string, files: Readonly<Record<string, string>> = DEMO_FILES,
+): FileEntry[] | null {
   const prefix = dir === '' ? '' : `${dir}/`;
   const entries = new Map<string, FileEntry>();
-  for (const [file, text] of Object.entries(DEMO_FILES)) {
+  for (const [file, text] of Object.entries(files)) {
     if (!file.startsWith(prefix)) continue;
     const rest = file.slice(prefix.length);
     const slash = rest.indexOf('/');
@@ -47,7 +49,7 @@ export function demoFileEntries(dir: string): FileEntry[] | null {
 }
 
 /** The bytes of the file `rel` of the demo project (its UTF-8 text); `null` when the project has no such file. */
-export function demoFileBytes(rel: string): Buffer | null {
-  const text = Object.hasOwn(DEMO_FILES, rel) ? DEMO_FILES[rel] : undefined;
+export function demoFileBytes(rel: string, files: Readonly<Record<string, string>> = DEMO_FILES): Buffer | null {
+  const text = Object.hasOwn(files, rel) ? files[rel] : undefined;
   return text === undefined ? null : Buffer.from(text, 'utf8');
 }

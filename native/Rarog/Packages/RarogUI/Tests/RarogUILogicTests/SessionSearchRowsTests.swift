@@ -76,6 +76,32 @@ struct SessionSearchRowsTests {
     #expect(machine.rows == nav.tabRefs(state), "the scoped window and the bar have one list")
   }
 
+  @Test("the Cmd keys of the rows are the command menu's numbers, by tab; none without a hardware keyboard")
+  func rowKeys() {
+    let state = searchProject()
+    let nav = navigation(state, on: .session("b"))
+    let keys = SessionSearchRows.keys(nav, state: state, hardwareKeyboard: true)
+    let menu = nav.shortcutMenu(state)
+    #expect(keys == Dictionary(uniqueKeysWithValues: menu.tabs.map { ($0.target, $0.number) }))
+    #expect(opened(state, nav).rows.map { keys[$0] } == [1, 2, 3, 4, 5], "the scoped rows in the menu's order")
+    #expect(SessionSearchRows.keys(nav, state: state, hardwareKeyboard: false).isEmpty, "a digit without Cmd")  }
+
+  @Test("the line before the terminals: in the bar's order only, after at least one session")
+  func terminalsDivider() {
+    let state = searchProject()
+    let nav = navigation(state, on: .session("b"))
+    var machine = opened(state, nav)
+    #expect(SessionSearchRows.divider(machine) == .terminal(zsh), "before the first terminal")
+    machine.queryChanged("z")
+    #expect(SessionSearchRows.divider(machine) == nil, "a query ranks the rows: no line")
+    let terminalsOnly = searchProject(sessionIds: [])
+    let onTerminal = navigation(terminalsOnly, on: .terminal(zsh))
+    #expect(SessionSearchRows.divider(opened(terminalsOnly, onTerminal)) == nil, "no session above: no line")
+    var global = SessionSearchMachine()
+    _ = global.openGlobal(keyboard: true, entries: nav.searchEntries(state), current: .session("b"))
+    #expect(SessionSearchRows.divider(global) == nil, "the global window goes by attention")
+  }
+
   @Test("a terminal row: the label over \"project · slot\"; VoiceOver hears name, project, slot; an agent inside")
   func terminalRow() throws {
     let state = searchProject()

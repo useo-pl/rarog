@@ -1139,12 +1139,12 @@ terminal (`Cmd+G` in the app = lazygit).
 **The emergency console is a herdr PANE**, with no other backend and no flag for one. The process from
 `RAROG_HERDR_BIN` (default `~/.local/bin/herdr`) controls the shell, so the console is SUBJECT to
 `RAROG_HERDR_LAUNCH` and `RAROG_HERDR_SEND` (without them `POST /api/term` returns 409). It creates a tab
-`rarog <slot> · <dir>` visible on the Mac and keeps one state file, `<dataDir>/term-herdr.json` (pane age and
-directory, no content). Accepted costs: shells die with a herdr server restart or update (the pane token comes back
-from the pane label `<tab label> · rt:<id code>` at start, every 4 h, or on `POST`; a start while herdr is
-unreachable retries every 30 s until herdr answers), one controller at a time
-(a second device takes over), and the pane size follows the last client (forgetting a pane: the runbook in
-`docs/security-model.md`).
+`rarog <slot> · <dir>` visible on the Mac and keeps one state file, `<dataDir>/term-herdr.json` (pane age,
+directory and the terminal name given by the user, no shell content). Accepted costs: shells die with a herdr
+server restart or update (the pane token comes back from the pane label `<tab label> · rt:<id code>` at start,
+every 4 h, or on `POST`; a start while herdr is unreachable retries every 30 s until herdr answers), one controller
+at a time (a second device takes over), and the pane size follows the last client (forgetting a pane: the runbook
+in `docs/security-model.md`).
 `RAROG_TERM_MAX` (default 4) caps the live consoles (over the cap `POST` returns 409); `RAROG_TERM_IDLE_DAYS`
 (default 7) is the idle time after which the reaper closes a shell at server start, with any Claude Code started
 in it by hand.
@@ -1195,8 +1195,9 @@ changes with an entry in `env` and a restart.
   tasks it waits for. `0` = a subagent stays waiting after standby until it resumes or ends, with no task list. The
   session's pull request list does not depend on it: it reads the main file only (`docs/pull-requests.md`).
 - `RAROG_PR_STATUS=1` (default) asks GitHub with the user's `gh` login for `github.com`, only while an app is
-  connected, for the author, creation time and title of the PRs linked to the conversations and for the state of
-  the PRs the session lists show (`open`, `draft`, `merged`, `closed`; `docs/pull-requests.md`, "State on GitHub").
+  connected, for the author, creation time and title of the PRs linked to the conversations and for the state
+  (`open`, `draft`, `merged`, `closed`) and review (`approved`, `changes-requested`, `reviewed`, `required`) of the
+  PRs the session lists show (`docs/pull-requests.md`, "State on GitHub").
   The lists show only PRs whose author is that login. It approves and sends nothing to a pane; it is an outbound
   channel, described in `security-model.md`, "PR status: the state of session PRs from GitHub". `0` = no tracker
   and no `gh` call, so session cards show no PRs; any value other than `1` or `0` stops the start. The demo answers
@@ -1370,6 +1371,9 @@ changes with an entry in `env` and a restart.
   across sessions: at `1`, next to `RAROG_COMPANION=1`, `GET /api/sessions/:id/companion/turns` and
   `GET /api/companion/sessions` answer. `0` or `1`; another value stops the start. Values and the gate:
   `docs/companion.md`, "Flags", "Turns route" and "Session catalog". The server reads it once, at start.
+- `RAROG_COMPANION_LOOP=0` (default; the demo always runs without it) is a build-time switch, not a user option: at
+  `1`, next to the working mode across sessions, `GET /api/version` says `companionLoop: true`; another value than
+  `0` or `1` stops the start.
 - `RAROG_REFUSAL_DUMPS=1` (default) keeps a diagnostic dump of EVERY refusal in
   `<dataDir>/refusals/<ISO-ts>-<reason>.txt`: screen text, hook dump metadata (without `tool_input`), jsonl state,
   Rarog version. The same switch covers the consent channel's dump of a main-thread card whose top shows an unknown

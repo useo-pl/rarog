@@ -48,6 +48,16 @@ public enum PullRequestState: String, ContractEnum {
   case open, draft, merged, closed
 }
 
+/// `PULL_REQUEST_REVIEWS` — PR review on GitHub (`SessionPullRequest.review`): approved, changes requested, reviewed
+/// with nothing decided, or a review GitHub still requires. An unknown review drops the field
+/// (`DegradationKey.pullRequestsReview`), so the app shows the row without a review.
+public enum PullRequestReview: String, ContractEnum {
+  case approved
+  case changesRequested = "changes-requested"
+  case reviewed
+  case required
+}
+
 /// `SeenBy` — who picked up a result when it was not a human (`SessionSummary.seenBy`, `SeenBody.by`). An unknown
 /// picker drops the field (`DegradationKey.seenBy`), so the received result reads as a human's.
 public enum SeenBy: String, ContractEnum {

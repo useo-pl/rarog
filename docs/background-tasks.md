@@ -18,8 +18,9 @@ end stays open.
 
 The list travels to the app in `SessionSummary.backgroundTasks`. Three places in the server ask it whether anything
 works: the `done` push (the push notification at the end of a turn with a result), the Live Activity and the session
-restart. A subagent in standby is not work for the first two, but it blocks a restart, which would kill its process.
-A turn caused by a standby notification alone gives no `done` push. The code lives in `server/src/herdr/background/`.
+restart. A subagent in standby that waits on a known own command is work for the first two, one without such a
+command is not, and any subagent in standby blocks a restart, which would kill its process. A turn caused by a standby
+notification alone gives no `done` push. The code lives in `server/src/herdr/background/`.
 
 ## Sources
 
@@ -572,12 +573,19 @@ Three places in the server ask the list whether anything works, and each asks so
 mirror is `native/Rarog/Packages/RarogCore/Sources/RarogCore/BackgroundTaskRules.swift` (`BackgroundTaskRules`), which
 the core selectors and the `RarogUI` view models ask.
 
-**A subagent in standby is not work.** "In standby" means a task of kind `agent` with `waitingSince`; one function
-defines it on each side (`waitingAgent` in `work.ts` and in `BackgroundTaskRules.swift`). The rules get the list after
-the subagent file overlays, so an agent that moved by itself has no `waitingSince` ("Wake"). `waitingSince` on a task
-of another kind means nothing. Own commands (`ownTasks`) enter only the owed `done` rules: an owed `done` is a result
-push that the scheduler remembers per session after background work held it back, and sends at the first quiet
-moment ("Standby-only turn: no `done` push"). The only exception to the principle is the session restart.
+**A subagent in standby on a known own command is work; other subagents in standby are not.** "In standby" means a
+task of kind `agent` with `waitingSince`; one function defines it on each side (`waitingAgent` in `work.ts` and in
+`BackgroundTaskRules.swift`). The rules get the list after the subagent file overlays, so an agent that moved by itself
+has no `waitingSince` ("Wake"). `waitingSince` on a task of another kind means nothing. A subagent in standby with a
+known open own command (non-empty `ownTasks` on the server, a wait stage `ownCommandWait` in the app) has not finished:
+it moves on when the command ends. So it holds the `done` push, counts as live work on the Live Activity and keeps the
+row working, at every wait stage, until it really finishes. A command that never ends gets the `stalled` alarm at
+`stuck` instead of a `done`, and a `waiting-input` session at `stuck` waits for the owner (`subagent-long-wait.md`). A
+subagent in standby without a known own command (it waits on a monitor, a nested subagent or a command of unknown fate)
+only waits and is no work. In a session that ended (`done`) or waits for a resume (`resumable`) the agent is a phantom:
+its process is gone and the list is never refreshed, so its wait is no work either. One function on each side
+names a standby that does not work (`restingStandby` in `work.ts`; in the app the stage `ownCommandWait(of:in:)`
+answers). The session restart blocks on any subagent in standby.
 
 **A monitor is not work either.** A task of kind `monitor` watches for an event and may wait for it for up to
 30 minutes or for good, so it neither holds a `done` push, nor counts as live work, nor blocks a session restart;
@@ -585,17 +593,18 @@ one function defines it on each side (`watcher`). It stays on the list and in th
 
 Server:
 
-- **`done` push, arming**: `tasksHoldingDonePush`, the number of listed tasks minus subagents in standby and
-  monitors. The manager
+- **`done` push, arming**: `tasksHoldingDonePush(state, tasks)`, the number of listed tasks minus monitors and
+  subagents in standby that do not work in the session state. The manager
   hands it to the push scheduler (`server/src/notify/index.ts`) at the turn end (`#note` in
   `server/src/sessions/manager.ts`), and `doneOrSilence` (`server/src/notify/policy.ts`) stays silent above zero.
 - **`done` push, check before send**: the same number again. The `done` push waits 15 s, and in that time the list
   changes without a session state change, so the scheduler takes a fresh number before sending (`sessionLook`, called
   from `server/src/index.ts`), and `decide` cancels the armed push above zero (`stillHolds` in `policy.ts`). Background
   work does not silence the `blocking` class (waits for a decision) or the `failure` class (work stopped). Only the
-  list at check time counts: a subagent that moved and stood by again within the window cancels nothing.
-- **Owed `done`**: `waitingOnOwnCommand` (a subagent in standby with a non-empty `ownTasks`), asked at the turn end and
-  before send, and `holdsOwedDone` (either rule above), asked before and after every list swap ("Standby-only turn").
+  list at check time counts: a subagent that moved and stood by again within the window cancels nothing. A subagent
+  whose own command reached the list in the window (the subagent file is read every 5 s) cancels the armed push.
+- **Owed `done`**: the same number, asked before and after every list swap and every state change: the drop from
+  above zero to zero is background quiet ("Standby-only turn").
 - **Turn of subagent work alone**: `agentsWoken`, the subagents in standby on the previous list and working on the new
   one, counted into the turn tally at every list swap ("Turn after subagent work alone").
 - **Session restart on a new CLI**: `tasksBlockRestart` blocks on any listed task except a monitor, a subagent in
@@ -604,30 +613,31 @@ Server:
   `onlyWaitingAgents` picks the refusal: `RESTART_WAITING_AGENT_MESSAGE` (a subagent waits with its own task) for
   only waiting subagents, otherwise `RESTART_TASKS_MESSAGE` (a background task runs), both in
   `server/src/sessions/manager.ts`.
-- **Live Activity** (`server/src/notify/live-activity-state.ts`): the working counter (`hasBackgroundWork`) counts a
-  session after a turn (`waiting-input`, `done`, `resumable`) with a live task: a non-workflow task that is neither a
-  subagent in standby nor a monitor, or an open run (no layout, no agents, or an agent in flight). A session whose
-  whole background waits does not count as working, and with an unacknowledged result (`waiting-input`,
-  `seen !== true`) counts as finished. Exception: a `waiting-input` session with a subagent stuck on its own command
-  (`stuckWait`) counts once, as waiting (`subagent-long-wait.md`, "Live Activity"). The silence timer (`isBusy`) is
-  held only by an open workflow run (`hasOpenWorkflow`), because a development server in the background would hold it
-  forever. The run list (`workflowsWithRun`) has the `workflow` tasks with a read layout from all sessions.
+- **Live Activity** (`server/src/notify/live-activity-state.ts`): the working counter (`hasBackgroundWork(state,
+  tasks)`) counts a session after a turn (`waiting-input`, `done`, `resumable`) with a live task: a non-workflow task
+  that is neither a monitor nor a subagent in standby that does not work in that state, or an open run (no layout, no
+  agents, or an agent in flight). A session whose whole background waits without a known own command does not count as
+  working, and with an unacknowledged result (`waiting-input`, `seen !== true`) counts as finished. Exception: a
+  `waiting-input` session with a subagent stuck on its own command (`stuckWait`) counts once, as waiting
+  (`subagent-long-wait.md`, "Live Activity"). The silence timer (`isBusy`) is held only by an open workflow run
+  (`hasOpenWorkflow`), because a development server in the background would hold it forever. The run list
+  (`workflowsWithRun`) has the `workflow` tasks with a read layout from all sessions.
 
 App, computed without the server:
 
-- **Row rank and tone**: `tasksKeepRowWorking`, a listed task that is neither a subagent in standby nor a monitor
-  (`Selectors.swift`:
-  `listRank` gives the work rank to a session with an acknowledged result and to a `done` session; `statusTone` turns
-  the unread and silence tones into the work tone). A session whose list holds only tasks that do not work (subagents
-  in standby, monitors; `hasTasks` without `tasksKeepRowWorking`) gets the tone `backgroundWait` instead of silence
-  in `waiting-input` with an acknowledged result, `done` and `resumable`: the smoked green `runSmoked`, without the
-  work dot. An unacknowledged result stays unread. Rank and push count it as silence, and so does the Live Activity
-  until a subagent's wait reaches `stuck` (then it counts as waiting). The status word stays the silence word, so the
+- **Row rank and tone**: `tasksKeepRowWorking(state, tasks)`, a listed task that is neither a monitor nor a subagent in
+  standby without a wait stage in the session state (`Selectors.swift`: `listRank` gives the work rank to a session with
+  an acknowledged result and to a `done` session; `statusTone` turns the unread and silence tones into the work tone, so
+  an unread result next to a subagent waiting on its own command stays green until the subagent finishes). A session
+  whose list holds only tasks that do not work (subagents in standby that do not work in the session state, monitors;
+  `hasTasks` without `tasksKeepRowWorking`) gets the tone `backgroundWait` instead of silence in `waiting-input` with an
+  acknowledged result, `done` and `resumable`: the smoked green `runSmoked`, without the work dot. An unacknowledged
+  result stays unread. Rank, push and Live Activity count it as silence. The status word stays the silence word, so the
   session tab's VoiceOver sentence adds the tone word after it (`UICopy.tabSpoken`), and the tab's status mark keeps
-  full opacity also on a tab that is not current. Exception to the rank and the tone: a `waiting-input` session with
-  a subagent stuck on its own command (`stuckWait`) gets the tone `.waiting`, rank 0 and its own word, over an
-  unread result and over other work (`subagent-long-wait.md`, "Session row"). A wait at `long` leaves the tone as it
-  is; only the hourglass of the stage line warns (same section).
+  full opacity also on a tab that is not current. Exception to the rank and the tone: a `waiting-input` session with a
+  subagent stuck on its own command (`stuckWait`) gets the tone `.waiting`, rank 0 and its own word, over an unread
+  result and over other work (`subagent-long-wait.md`, "Session row"). A wait at `short` or `long` is work: the work
+  tone and dot; at `long` the hourglass of the stage line warns (same section).
 - **Live Activity start state**: `hasBackgroundWork`, `hasOpenWorkflow` and `stuckWait`, as in `work.ts`
   (`Selectors+LiveActivity.swift`, `aggregate` and `matches`). They differ from the row in one case: a run whose agents
   all finished while its task is listed is work for the row, not for the Live Activity.
@@ -647,7 +657,8 @@ App, computed without the server:
   With no open workflow on the list: while a session works and its current activity (`SessionSummary.activity`) is
   a delegation of the main agent (a tool call shown as `subagent: …` or `workflow: …`), the stage line shows that
   delegation instead of the rest of the list. Its dot then shows only when no workflow progress bar is drawn under the line, and
-  the list is not asked. So a working session with a live delegation and only a subagent in standby on the list has
+  the list is not asked. So a working session with a live delegation and only a subagent in standby without a known
+  own command on the list has
   a dot on the stage line (someone works in this turn) and none on the pill (nothing on the list works).
   `waitingAgent` gives the pill's VoiceOver words for one task. `workingAgent` supplies the stage line description
   from the working agent, not from the one in standby, when the activity says `subagent working` without a
@@ -712,8 +723,8 @@ push, so Rarog stays silent.
   input was compaction boundaries (also with standby notices) and in which the main agent called no tool is a turn
   without a result, with the same late tool call path as an artifact notification. A manual `/compact` brings its
   prompt, and a compaction during work sits in a turn with its own cause, so both give `done`. Rarog does not read
-  the sentence of the informational line. A boundary that reaches the manager only after the turn end leaves that
-  turn with an empty tally, so it gives an ordinary `done`.
+  the sentence of the informational line. A boundary that reaches the manager only after the turn end corrects that
+  turn within a short window ("Late compaction boundary" below).
 - **Owed `done`.** A `done` held back by background work would never go out when the first quiet moment comes after a
   turn without a result. So the push scheduler (`server/src/notify/index.ts`, map `#owed`) remembers per session, in
   process memory, that a result is owed, with its banner content (project, label, result sentence, `termId`). The flag:
@@ -725,29 +736,34 @@ push, so Rarog stays silent.
     (`NoteInput.resultSeen`); a person watching Rarog while the session is quiet (judged on a fresh task list); an
     interrupt from Rarog (`interrupt-requested`, also in `waiting-input`); a new conversation in the pane (`forget`
     at `init` with another `engineSessionId`, which also takes down an armed banner); the session disappearing;
-  - **is not cleared** by background work at the check (`doneStaysOwed` in `policy.ts`), a subagent in standby with a
-    live own command, the start of a turn that took down an armed banner, or a look into Rarog while the background
-    works: the quiet moment is still ahead.
+  - **is not cleared** by background work at the check (`doneStaysOwed` in `policy.ts`; a subagent in standby on a
+    known own command is such work), the start of a turn that took down an armed banner, or a look into Rarog while
+    the background works: the quiet moment is still ahead.
 
   With the flag set, a turn without a result and with nothing working takes the ordinary `done` path (15 s window,
   presence, check before send).
-- **Owed `done` waits for a subagent with its own command.** A turn without a result does not release an owed `done`
-  while the list holds a subagent in standby with a non-empty `ownTasks` (`waitingOnOwnCommand` in `work.ts`). The
-  check runs at the turn end (`NoteInput.waitingOnOwnCommand`) and before send, because a command reaches `ownTasks`
-  only after a read of the subagent file (`sessionLook` sees the agent, `stillHolds` silences, `doneStaysOwed` keeps
-  the flag). The case: a stage report starts the next stage's subagent, the subagent stops at its own command (review,
-  final tests), its standby wakes the main agent, which writes "the stage is still running"; without the rule this turn
-  would release the `done` mid-stage. `server/test/notify-incydent-gotowe-po-postoju.test.ts` replays a whole real
-  session through the reducer, the subagent file reader, `merge.ts` and the real scheduler: one `done` after the last
-  turn with the rule, four without it. The rule does not touch the Live Activity, the row tone or the app.
+- **A subagent with its own command holds every `done`.** A subagent in standby on a known own command is background
+  work ("What counts as work"), so no turn end releases a `done`, owed or new, while it waits: the turn end
+  (`tasksHoldingDonePush` above zero in `doneOrSilence`) and the check before send (`sessionLook`, `stillHolds`,
+  `doneStaysOwed` keeps the flag) both see it. The check matters because a command reaches `ownTasks` only after a
+  read of the subagent file. The case: a stage report starts the next stage's subagent, the subagent stops at its own
+  command (review, final tests), its standby wakes the main agent, which writes "the stage is still running"; without
+  the rule this turn would release the `done` mid-stage. `server/test/notify-incydent-gotowe-po-postoju.test.ts`
+  replays a whole real session through the reducer, the subagent file reader, `merge.ts` and the real scheduler: one
+  `done` after the last turn with today's rule, four without it. The result goes out when the subagent finishes and
+  the background goes quiet (next point); a wait that reaches `stuck` gets the `stalled` alarm instead.
 - **Owed `done` on background quiet without a turn.** The list changes without a session state transition (an own
   command ends and the agent goes dormant; a background task ends). At every `background-tasks` event the manager asks
-  `holdsOwedDone` (`work.ts`) about the list before and after the swap, and on a drop from "holds" to "does not hold"
-  calls `NotifierLike.quiet`. `Notifier.quiet` arms `done` from the remembered content when the flag is set, nothing
-  else is armed, and the session is in `waiting-input` or `done`; window, check and send conditions are those of a turn
-  without a result, and a turn start within the window takes the arming down. An own command end removes the command
-  from `ownTasks` at once, while the wake shows only after the next file read (up to 5 s), so quiet may arm a `done`
-  that the check after 15 s cancels, keeping the flag.
+  `tasksHoldingDonePush` (`work.ts`) about the list before and after the swap, and on a drop from above zero to zero
+  calls `NotifierLike.quiet`. A state change can drop the hold too: when a card goes to `done` or `resumable`, a
+  subagent waiting on its own command becomes a phantom, and such a card gets no list after it. So every state
+  transition asks the same question under the old and the new state, after the scheduler heard the transition
+  (`quietAfterStateChange` in `server/src/sessions/conversation-lists.ts`, called from `#applyTransition`).
+  `Notifier.quiet` arms `done` from the remembered content when the flag is set, nothing else is armed, and the session
+  is in `waiting-input` or `done`; window, check and send conditions are those of any `done`, and a turn
+  start within the window takes the arming down. An own command end removes the command from `ownTasks` at once, while
+  the wake shows only after the next file read (up to 5 s), so quiet may arm a `done` that the check after 15 s cancels,
+  keeping the flag.
 - **The received result stays received.** The turn start resets the `seen` marker, but when the previous result was
   received (`seen === true` before the reset; a result marked unread by hand is not), the end of a turn without a
   result puts it back: `seen` and `seenByHuman` return to `true` (with `seenBy` when the voice agent received that
@@ -777,13 +793,27 @@ push, so Rarog stays silent.
   to the turn that ended. When that turn was silent as a turn after an artifact notification or a compaction alone
   (no tool call), the session is outside a turn and at most 10 s passed (`LATE_TOOL_CALL_MS`), the manager hands that
   turn end to the scheduler again, with a tool (`Session.quietTurnEnd`).
+- **Late compaction boundary.** The CLI can write the whole compaction batch after herdr already reported the pane
+  idle, so the turn ends with a complete tally that has no input: an ordinary `done` is armed, and the receipt of a
+  received previous result is not carried over. Such a turn end (a `done` class end of a real turn, no input, no
+  subagent wake) waits for 10 s (`LATE_TOOL_CALL_MS`, below the 15 s `done` window) in `Session.emptyTurnEnd`, together
+  with the receipt armed at its start. A main thread boundary arriving in that window while the session is outside a
+  turn belongs to it: the receipt comes back as at the end of a turn without a result (frame and durable marker,
+  unless a receipt or a manual "unread" came in between), the scheduler retracts the turn end it got
+  (`retractTurnEnd`, which disarms the armed `done` and restores the owed flag from before it), and the manager hands
+  it the turn end again with the boundary counted, so the turn is quiet like any compaction alone. Any other input or a
+  tool call in the window, a file continuity loss, a new turn or the window running out leave the turn end as it was.
+  A tool call read after the boundary, still inside the window counted from the turn end, undoes the correction like a
+  late tool call after any compaction alone: the receipt goes back and the ordinary `done` arms. The tally after that
+  turn end stays incomplete, so the next turn gives an ordinary `done`. `late-compaction.ts` in
+  `server/src/sessions/` holds the rule.
 - **Incomplete tally.** Silence needs proof that the manager saw everything that caused the turn; without it the
   scheduler gets no tally and gives an ordinary `done`. The tally is incomplete:
   - after the driver attaches (Rarog restart, new pane, herdr return) and after every history batch, because the
     prompt of a running turn sits in the history. The exception is the attach history of a pane just adopted (a Rarog
     restart, a pane found in herdr) while it is out of a turn: everything before the attach stands in it, so the
     tally starts from zero, and the first turn after a restart woken by a standby notice alone is silent
-    (`tallyOnAttach`, `tallyAfterHistory` in `server/src/sessions/state-sentences.ts`). A pane in a turn at that
+    (`tallyOnAttach`, `tallyAfterHistory` in `server/src/sessions/turn-tally.ts`). A pane in a turn at that
     moment, history written after the attach (a pane with no conversation file yet gets the first prompt as
     history), a pane started from Rarog and a driver attached again after a herdr outage (the card state may be older
     than the outage) keep the tally incomplete. A card that
@@ -824,17 +854,20 @@ push, so Rarog stays silent.
   `(done, turn after an artifact task notification alone)`,
   `(done, turn after an artifact task notification and a subagent standby alone)` and
   `(done, turn after a context compaction alone)` (the causes of a mixed turn joined with "and") and
-  `(done, turn after subagent work alone)` (printed only when nothing works on the list at the turn end); an owed
-  `done` that waits for a subagent with its own command adds `, owed waits: the subagent waits for its own command`. At the check
-  before send: `push: quiet for <project> (done, state=<state>, working in the background: N)` or
-  `(done, state=<state>, owed waits: the subagent waits for its own command)`. An owed `done` arms with
+  `(done, turn after subagent work alone)` (printed only when nothing works on the list at the turn end). A turn end
+  silenced by background work, a subagent waiting on its own command included, has no line. At the check before send:
+  `push: quiet for <project> (done, state=<state>, working in the background: N)`. An owed `done` arms with
   `push: armed done for <project> (check in 15 s, owed after a turn with a subagent standby alone)` (or `with an
   artifact task notification alone`, `with a context compaction alone`, `with subagent work alone`, or with the causes
   joined) or `(…, owed after
   the background went quiet)`. Quiet in the background that clears the owed flag without a banner logs
   `(done, owed after the background went quiet, you are watching Rarog)` or `(…, result seen)`. A late tool call logs
   `push: <project> — tool call arrived after the turn end that followed an artifact task notification or a context
-  compaction; turn end handed to the scheduler again`.
+  compaction; turn end handed to the scheduler again`. A late compaction boundary logs
+  `push: quiet for <project> (done, turn end retracted: compaction boundary arrived after the turn end)` when a `done`
+  was armed, `push: <project> — compaction boundary arrived after the turn end that had no input; turn end handed to
+  the scheduler again`, the usual quiet line of the corrected turn end and, when the receipt comes back,
+  `seen: <session id> receipt carried over the turn after a late compaction boundary`.
 
 ## Module map
 
@@ -1070,8 +1103,9 @@ What the fixtures show on CLI 2.1.296:
   One that returned without a description or timer is a minimal entry: the reducer did not read its start.
 - **After a Rarog restart a task from many hours ago returned.** Expected when the file has no end for it (gap "A task
   without proof of its end returns after every attach").
-- **A `done` push came while a subagent is listed.** Expected when the subagent waits. When it worked, check whether
-  the list at the turn end still had its `waitingSince`: a wake shows up to 5 s late ("Wake").
+- **A `done` push came while a subagent is listed.** Expected when the subagent waits without a known own command.
+  When it worked or waited on its own command, check whether the list at the turn end still had its `waitingSince` and
+  already its `ownTasks`: a wake and an own command both show up to 5 s late ("Wake", "Subagent's own commands").
 - **No `done` push although the turn ended.** Look in `server.log` for a `push: quiet for <project> (…)` line, whose
   reason says why ("Standby-only turn: no `done` push"); `working in the background: N` usually means a subagent woke
   within the 15 s. Without a `push: armed done` line the push never armed, and background work at the turn end is the
@@ -1116,11 +1150,17 @@ What the fixtures show on CLI 2.1.296:
   used only a tool without a `tool_use` entry in the main file (a server-side API tool) is silent. A call entry that
   arrives more than 10 s after the turn end, or after the next turn started, leaves the turn silent too.
 - **An owed `done` waits for a list change.** A list that holds a task without proof of its end (a command or workflow
-  after a killed CLI process, a subagent in standby at a command without an end) holds the result until an ordinary
-  turn or a CLI restart.
-- **A report from subagent X while subagent Y waits at its own command gives `done`.** A subagent with its own command
-  holds back an owed `done` only after a turn without a result, and X's report starts an ordinary turn. Holding every
-  `done` for such a subagent would delay `done` pushes after prompts and reports by hours.
+  after a killed CLI process, a subagent in standby at a command without an end) holds the result until the list
+  changes or a CLI restart. A card that ended or waits for a resume gets no list after it: its subagent waits stop
+  holding at the state change, but another task on its last list (a command, a working subagent) holds the result for
+  good.
+- **A `done` waits as long as a subagent waits on its own command.** The result of a turn that ended next to such a
+  subagent goes out only when the subagent finishes, also after a prompt or a report; a command that never ends gets
+  the `stalled` alarm at `stuck`, and the `done` waits further.
+- **The first seconds of a standby on an own command look like a finished subagent.** The command reaches `ownTasks`
+  only after the next read of the subagent file (up to 5 s after the standby notification), and until then the
+  subagent is a standby without a known own command: the row of an unread result can turn blue for a moment, and a
+  `done` armed in that window is cancelled by the check before send, which keeps the result owed.
 - **The owed flag does not survive a Rarog server restart.** It lives in process memory. A pane attached during a
   turn, or without a conversation file, has an incomplete tally until its first turn end, which then counts as
   ordinary. A pane adopted out of a turn has a complete tally at once, so a turn without a result right after the

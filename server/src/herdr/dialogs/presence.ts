@@ -9,7 +9,7 @@ import { isReviewDialog } from './screen/review.ts';
 import { parseOptions, screenOnlyDialog } from './screen/parse.ts';
 import { matchKnownDialog } from './screen/known.ts';
 import { standingConsentDialog } from './policy/consent.ts';
-import { composerRegionState } from '../../drivers/herdr/commands.ts';
+import { composerRegionState } from './screen/composer.ts';
 
 /**
  * Czy na ekranie stoi dialog — dla rezerwy z rejestru sesji CLI.

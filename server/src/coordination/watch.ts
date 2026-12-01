@@ -1,10 +1,13 @@
 /**
- * Watcher of the coordinator directory `<main checkout>/.rarog/` of projects with a coordinator: a change of a thread
- * file (`threads/<slug>.md`) tells the caller to read that project again, with one call per burst. The plugin writes a
- * thread file through a temporary file and a rename, so the directory is watched, not the file. The main checkout is
- * watched too, for the `.rarog` entry: a watcher stays with the directory it opened, so after `.rarog` appears, is
- * removed, moved or replaced, the watcher of `.rarog` is opened again on what stands there now. It reads no file and
- * decides nothing about threads.
+ * Watcher of the coordinator directory `<main checkout>/.rarog/` of projects with a coordinator: a change of any entry
+ * in `threads/` tells the caller to read that project again, with one call per burst. The plugin writes a thread file
+ * through a temporary file and a rename, so the directory is watched, not the file, and the temporary name counts too,
+ * in case the event of the rename is the one lost. The main checkout is watched too, for the `.rarog` entry: a watcher
+ * stays with the directory it opened, so after `.rarog` appears, is removed, moved or replaced, the watcher of `.rarog`
+ * is opened again on what stands there now; either watcher that fails is opened again after a delay that doubles from
+ * {@link REOPEN_FIRST_DELAY_MS} up to {@link REOPEN_MAX_DELAY_MS}, so a watcher that fails on every open cannot spin.
+ * It reads no file and decides nothing about threads; the caller does not rely on it alone, since events can be lost
+ * below `fs.watch`.
  *
  * `fs.watch` in a macOS-guarded folder of home waits for the consent window, so a project in such a folder is watched
  * only while the folder gate holds that folder open, as the git watcher does: an unknown folder is checked first, a
@@ -16,10 +19,13 @@ import path from 'node:path';
 import { DIRECT_DISK, guardedFolderOf } from '../folder-gate/disk.ts';
 import { folderGate } from '../folder-gate/install.ts';
 import type { FolderGate } from '../folder-gate/types.ts';
-import { COORDINATION_DIR, THREADS_DIR, THREAD_SLUG_RE } from './thread-file.ts';
+import { COORDINATION_DIR, THREADS_DIR } from './thread-file.ts';
 
 /** Delay between the first event of a burst and the call; later events of the burst join it. */
 export const DEFAULT_COORDINATION_DEBOUNCE_MS = 300;
+/** Delay before a failed watcher of a project opens again; it doubles with each reopen, up to the maximum. */
+export const REOPEN_FIRST_DELAY_MS = 1_000;
+export const REOPEN_MAX_DELAY_MS = 60_000;
 
 /** The `fs.watch` form the watcher uses; a test passes a stand-in. */
 export type CoordinationWatchFn = (
@@ -45,18 +51,19 @@ interface Project {
   /** Watches the main checkout (not recursively) for the `.rarog` entry. */
   root: FSWatcher | null;
   timer: NodeJS.Timeout | null;
+  /** The one pending reopen of the project's failed watchers, and the delay the next one waits. */
+  reopen: NodeJS.Timeout | null;
+  reopenDelay: number;
   folders: string[];
   paused: boolean;
 }
 
-/** Whether an event name relative to `.rarog` can change what the thread reader finds. */
+/**
+ * Whether an event name relative to `.rarog` can change what the thread reader finds: `threads/` or any entry in it,
+ * the writer's temporary files included. A read that finds nothing new changes nothing.
+ */
 export function isThreadEvent(name: string | null): boolean {
-  if (name === null) return true;
-  const parts = name.split(path.sep);
-  if (parts[0] !== THREADS_DIR) return false;
-  if (parts.length === 1) return true;
-  const file = parts[1] ?? '';
-  return parts.length === 2 && file.endsWith('.md') && THREAD_SLUG_RE.test(file.slice(0, -'.md'.length));
+  return name === null || name.split(path.sep)[0] === THREADS_DIR;
 }
 
 function isDirectory(dir: string): boolean {
@@ -100,7 +107,8 @@ export class CoordinationWatcher {
       return;
     }
     const project: Project = {
-      count: 1, data: null, root: null, timer: null, folders: this.#foldersOf(main), paused: false,
+      count: 1, data: null, root: null, timer: null, reopen: null, reopenDelay: REOPEN_FIRST_DELAY_MS,
+      folders: this.#foldersOf(main), paused: false,
     };
     this.#projects.set(main, project);
     if (this.#allOpen(project)) this.#start(main, project);
@@ -155,7 +163,11 @@ export class CoordinationWatcher {
     main: string, project: Project, dir: string, recursive: boolean, onName: (name: string | null) => void,
   ): FSWatcher | null {
     try {
-      const watcher = this.#watchFn(dir, { recursive, persistent: false }, (_event, name) => { onName(name); });
+      const watcher = this.#watchFn(dir, { recursive, persistent: false }, (_event, name) => {
+        // A watcher that reports works again: the next failure waits the first delay.
+        project.reopenDelay = REOPEN_FIRST_DELAY_MS;
+        onName(name);
+      });
       watcher.on('error', () => { this.#failed(main, project, watcher); });
       return watcher;
     } catch {
@@ -163,16 +175,29 @@ export class CoordinationWatcher {
     }
   }
 
-  /** A watcher failed (its directory was removed): close it; for `.rarog`, look again for what stands there now. */
+  /**
+   * A watcher failed (its directory was removed, or the system dropped it): close it, read the project once at once
+   * for what the failed watcher may have missed, and open it again on what stands there now after the reopen delay.
+   */
   #failed(main: string, project: Project, watcher: FSWatcher): void {
     closeQuietly(watcher);
-    if (project.data === watcher) {
-      project.data = null;
-      if (this.#projects.get(main) === project && !project.paused) this.#start(main, project);
-      this.#bump(main, project);
-    } else if (project.root === watcher) {
-      project.root = null;
-    }
+    if (project.data === watcher) project.data = null;
+    else if (project.root === watcher) project.root = null;
+    else return;
+    if (this.#projects.get(main) === project && !project.paused) this.#scheduleReopen(main, project);
+    this.#bump(main, project);
+  }
+
+  /** One timer per project reopens whichever of its watchers failed; each reopen doubles the next delay. */
+  #scheduleReopen(main: string, project: Project): void {
+    if (this.#closed || project.reopen !== null) return;
+    const timer = setTimeout(() => {
+      project.reopen = null;
+      if (!this.#closed && this.#projects.get(main) === project && !project.paused) this.#start(main, project);
+    }, project.reopenDelay);
+    timer.unref();
+    project.reopen = timer;
+    project.reopenDelay = Math.min(project.reopenDelay * 2, REOPEN_MAX_DELAY_MS);
   }
 
   #bump(main: string, project: Project): void {
@@ -193,6 +218,9 @@ export class CoordinationWatcher {
   #stop(project: Project): void {
     if (project.timer !== null) clearTimeout(project.timer);
     project.timer = null;
+    if (project.reopen !== null) clearTimeout(project.reopen);
+    project.reopen = null;
+    project.reopenDelay = REOPEN_FIRST_DELAY_MS;
     if (project.data !== null) closeQuietly(project.data);
     project.data = null;
     this.#closeRoot(project);

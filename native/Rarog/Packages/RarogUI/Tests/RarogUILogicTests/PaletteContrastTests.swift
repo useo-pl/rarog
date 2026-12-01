@@ -81,6 +81,20 @@ struct PaletteContrastTests {
 
   /// Wariant B z planszy: napis niesie informację, więc AA; kreska ma się odcinać od tła wyraźnie mocniej
   /// niż włos `border` (≈ 1,2:1), ale pozostaje kreską (pomiar przy 55 %: 3,5:1 ciemny, 2,5:1 jasny).
+  /// The review mark of a PR row is a graphic: 3:1 on the grounds the row stands on (the iPad column on `sidebar`,
+  /// the iPhone sheet on `surface`, `background` around them), and green and red differ from the grey of the other
+  /// two marks by value, not only by hue.
+  @Test("PR review mark: green and red inks ≥ 3:1 on the inspector grounds in both themes, apart from muted2")
+  func pullRequestReviewMark() {
+    for ink in [PullRequestReviewTokens.approved, PullRequestReviewTokens.changesRequested] {
+      for ground in [PaletteTokens.sidebar, PaletteTokens.surface, PaletteTokens.background] {
+        let ratio = contrast(ink, on: ground)
+        #expect(ratio.dark >= 3 && ratio.light >= 3, "\(ink) on \(ground): \(ratio)")
+      }
+      #expect(ink.dark != PaletteTokens.muted2.dark && ink.light != PaletteTokens.muted2.light)
+    }
+  }
+
   @Test("linia „NOWE”: napis w `new` ≥ 4,5:1 na tle transkryptu, kreska w swoim kryciu ≥ 2:1")
   func newMarkerLine() {
     let text = contrast(PaletteTokens.new, on: PaletteTokens.background)
@@ -252,62 +266,74 @@ struct PaletteContrastTests {
     #expect(PaletteTokens.noteInk.dark != PaletteTokens.muted2.dark && PaletteTokens.noteInk.light != PaletteTokens.muted2.light)
   }
 
-  @Test("filter glass: every segment ink ≥ 4.5:1 over the glass's worst case and on its plate; Inbox badge digit ≥ 4.5:1")
-  func filterGlassInks() {
-    let inks = [
-      PaletteTokens.text, PaletteTokens.text2, PaletteTokens.muted2, PaletteTokens.wait, PaletteTokens.filterCountWait,
-      PaletteTokens.new,
-    ]
-    let alpha = PaletteTokens.filterGlassPlateAlpha
-    let worst = PaletteTokens.Pair(dark: PaletteTokens.footerCardWorstDark, light: PaletteTokens.footerCardWorstLight)
-    let plate = PaletteTokens.Pair(
-      dark: PaletteTokens.over(PaletteTokens.filterGlassPlate.dark, alpha: alpha.dark, on: worst.dark),
-      light: PaletteTokens.over(PaletteTokens.filterGlassPlate.light, alpha: alpha.light, on: worst.light))
-    // `muted2` never stands on the plate of a ready list: the active segment's zero is `text2` (`countInk`).
-    for (ground, onPlate) in [(worst, false), (plate, true)] {
-      for ink in inks where !(onPlate && ink == PaletteTokens.muted2) {
-        let ratio = contrast(ink, on: ground)
-        #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on \(ground): \(ratio)")
+  /// The filter segments and the Inbox circle are flat controls over the list's ground (the box beside a session, the
+  /// column stacked): a segment at rest on the track (`ctl`), under the pointer on the hover fill over the track, the
+  /// chosen one on the plate (`ctlOn`). At rest the glyph and the count are `muted`, the Needs You and Unread counts
+  /// keep their colors; on the plate and under the pointer the ink is `text`. Every ink keeps 4.5:1 on its ground.
+  @Test("filter segments and Inbox: every ink ≥ 4.5:1 on the track, under the pointer and on the plate; badge digit")
+  func filterSegmentInks() {
+    let counts = [PaletteTokens.filterCountWait, PaletteTokens.filterCountUnread]
+    for control in PaletteTokens.filterControls {
+      let hover = PaletteTokens.neutral(PaletteTokens.hoverFillAlpha, on: control.rest)
+      for (ground, inks) in [
+        (control.rest, [PaletteTokens.muted] + counts), (hover, [PaletteTokens.text] + counts),
+        (control.selected, [PaletteTokens.text] + counts),
+      ] {
+        for ink in inks {
+          let ratio = contrast(ink, on: ground)
+          #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on \(ground): \(ratio)")
+        }
       }
     }
-    let shows = contrast(plate, on: worst)
-    #expect(shows.dark >= 1.1 && shows.light >= 1.05, "plate on the glass: \(shows)")
     let badge = contrast(PaletteTokens.inboxBadgeInk, on: PaletteTokens.inboxBadge)
     #expect(badge.dark >= 4.5 && badge.light >= 4.5, "badge digit: \(badge)")
   }
 
   /// The audit judges a small digit by its rendered pixels, and the shade it took for a "7" in `wait` at the smallest
-  /// app text size was anti-aliased: the ink at about 91 % over the light glass. 85 % leaves room for thinner digits.
-  @Test("filter glass: the Needs You count ≥ 4.5:1 over the glass's worst case even at 85 % ink coverage")
+  /// app text size was anti-aliased: the ink at about 91 % over its ground. 85 % leaves room for thinner digits.
+  @Test("filter segments: the Needs You count ≥ 4.5:1 on the track and the plate even at 85 % ink coverage")
   func filterCountWaitCoverage() {
     let coverage = 0.85
     let ink = PaletteTokens.filterCountWait
-    let worst = PaletteTokens.Pair(dark: PaletteTokens.footerCardWorstDark, light: PaletteTokens.footerCardWorstLight)
-    let covered = PaletteTokens.Pair(
-      dark: PaletteTokens.over(ink.dark, alpha: coverage, on: worst.dark),
-      light: PaletteTokens.over(ink.light, alpha: coverage, on: worst.light))
-    let ratio = contrast(covered, on: worst)
-    #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "count at \(coverage) coverage: \(ratio)")
-  }
-
-  /// Kafelek skrótu na zakładce niesie stan („ladder”). Audyt UI tej cyfry nie
-  /// zmierzy sam (glif za drobny, antyaliasing brał za atrament), więc kontrast pilnuje ten test, a audyt ma na cyfrę
-  /// jawny wyjątek. Tło paska to `background`; kafelek bieżącej zakładki stoi na płytce, ale jest kryjący (kolor
-  /// złożony na tle paska), więc jego tło jest to samo u sióstr i na płytce.
-  @Test("kafelek skrótu na zakładce: cyfra ≥ 4,5:1 na kafelku każdego stanu, u siostry i na płytce bieżącej")
-  func tabShortcutKeyAA() {
-    let tones: [StatusTone] = [.quiet, .working, .unread, .waiting, .failed, .backgroundWait]
-    for tone in tones {
-      let look = TabTokens.key(tone)
-      let ratio = contrast(look.ink, on: look.fill)
-      print("kafelek \(tone): tło #\(String(look.fill.dark, radix: 16)) / #\(String(look.fill.light, radix: 16)), "
-        + "cyfra \(ratio.dark) / \(ratio.light)")
-      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(tone): \(ratio)")
+    for control in PaletteTokens.filterControls {
+      for ground in [control.rest, control.selected] {
+        let covered = PaletteTokens.Pair(
+          dark: PaletteTokens.over(ink.dark, alpha: coverage, on: ground.dark),
+          light: PaletteTokens.over(ink.light, alpha: coverage, on: ground.light))
+        let ratio = contrast(covered, on: ground)
+        #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "count at \(coverage) on \(ground): \(ratio)")
+      }
     }
   }
 
-  /// Kryjący kafelek ciszy ma kolor #2A2A2A / #DFDFE3; na płytce tego koloru widać by było samą cyfrę.
-  /// Płytka w kolorze zaznaczonego wiersza listy jest inna, więc cichy kafelek na bieżącej zakładce ma brzeg.
+  /// The project's window stands on the popover glass: a row on the glass itself, under the pointer on the hover fill
+  /// (`hoverFill`) and selected on the "where you are" plate (`rowSelected`), each over the glass's worst backdrop
+  /// (`PopoverGlassTests`). Every text ink the row draws keeps 4.5:1 on its ground: the title (`text`, a quiet
+  /// session's `muted`), the secondary text and the Cmd key, and the state word and the waiting line of every state.
+  @Test("the project window's rows: title, secondary text and Cmd key, every state word ≥ 4.5:1 on glass, hover, plate")
+  func projectWindowSelectedRow() {
+    let glass = PaletteTokens.Pair(
+      dark: PaletteTokens.over(
+        PaletteTokens.popoverGlass.dark, alpha: PaletteTokens.popoverGlassAlpha.dark, on: 0x3D3D3D),
+      light: PaletteTokens.over(
+        PaletteTokens.popoverGlass.light, alpha: PaletteTokens.popoverGlassAlpha.light, on: PaletteTokens.text.light))
+    let grounds: [(name: String, ground: PaletteTokens.Pair, selected: Bool, hovered: Bool)] = [
+      ("glass", glass, false, false),
+      ("hover fill", PaletteTokens.neutral(PaletteTokens.hoverFillAlpha, on: glass), false, true),
+      ("selection plate", PaletteTokens.rowSelected(on: glass), true, false),
+    ]
+    let tones: [StatusTone] = [.working, .waiting, .failed, .unread, .quiet, .backgroundWait]
+    for (name, ground, selected, hovered) in grounds {
+      let secondary = SessionSearchRows.mutedSecondary(selected: selected, hovered: hovered, project: true)
+        ? PaletteTokens.muted : PaletteTokens.muted2
+      let inks = [PaletteTokens.text, PaletteTokens.muted, secondary] + tones.map(PaletteTokens.projectWindowState)
+      for ink in inks {
+        let ratio = contrast(ink, on: ground)
+        #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on the \(name): \(ratio)")
+      }
+    }
+  }
+
   /// Boki iPada: lista obok sesji i prawy panel stoją na `sidebar`, o stopień od transkryptu.
   /// Wszystko, co pisze lista i panel, trzyma tam te same progi co na `background`; jasny #E8E8ED z makiety ich nie
   /// trzymał (`muted2` 4,33, `behind` 4,39, `runSmoked` 2,90), stąd #EDEDF2.
@@ -367,17 +393,11 @@ struct PaletteContrastTests {
     #expect(idle.light >= idleBeside.light, "idle ink in light: \(idle.light) vs \(idleBeside.light)")
   }
 
-  @Test("cichy kafelek odcina się od płytki bieżącej zakładki (≥ 1,15:1)")
-  func tabQuietKeyOnPlate() {
-    let ratio = contrast(TabTokens.key(.quiet).fill, on: TabTokens.plate)
-    #expect(ratio.dark >= 1.15 && ratio.light >= 1.15, "cichy kafelek na płytce: \(ratio)")
-  }
-
   @Test("płytka bieżącej zakładki: odcina się od tła paska, etykieta ≥ 7:1, znak stanu ≥ 3:1")
   func tabPlate() {
     let plate = TabTokens.plate
-    // Pasek i lista stoją na tym samym tle. W ciemnym płytka odcina się od tła (~1,16:1); w jasnym ma ~1,04:1, tyle
-    // samo co zaznaczony wiersz listy — wtedy „tu jesteś” niesie głównie pogrubiona etykieta w `text`.
+    // The bar and the list stand on the same ground. In the dark theme the plate stands off it (~1.13:1); in the light
+    // one it is a step lighter (~1.04:1) and its flat rim draws the edge, with the bold `text` label.
     let ground = contrast(plate, on: PaletteTokens.background)
     #expect(ground.dark >= 1.1, "płytka na tle: \(ground)")
     let label = contrast(PaletteTokens.text, on: plate)
@@ -392,11 +412,12 @@ struct PaletteContrastTests {
     #expect(sibling.dark >= 4.5 && sibling.light >= 4.5, "\(sibling)")
   }
 
-  /// The "×" of the current tab stands on its plate: at rest in `muted2`, armed in `err` on the `err` wash laid over
-  /// the plate (`TabTokens.closeArmedWashAlpha`). The glyph reads like a label, so both keep 4.5:1.
+  /// The "×" of the current tab stands on its plate: at rest in `muted` (also the current terminal's glyph), armed in
+  /// `err` on the `err` wash laid over the plate in its circle (`TabTokens.closeArmedWashAlpha`). The glyph reads
+  /// like a label, so both keep 4.5:1.
   @Test("current tab “×”: at rest and armed (`err` on the `err` wash over the plate) ≥ 4.5:1 in both themes")
   func tabCloseGlyph() {
-    let rest = contrast(PaletteTokens.muted2, on: TabTokens.plate)
+    let rest = contrast(PaletteTokens.muted, on: TabTokens.plate)
     #expect(rest.dark >= 4.5 && rest.light >= 4.5, "“×” at rest: \(rest)")
     let wash = TabTokens.composite(PaletteTokens.err, TabTokens.closeArmedWashAlpha, on: TabTokens.plate)
     let armed = contrast(PaletteTokens.err, on: wash)
@@ -405,6 +426,16 @@ struct PaletteContrastTests {
     // The wash has to show: it says the next press closes, beside the glyph's color.
     let stands = contrast(wash, on: TabTokens.plate)
     #expect(stands.dark >= 1.1 && stands.light >= 1.1, "the wash on the plate: \(stands)")
+  }
+
+  /// The controls at the end of the tab bar stand on the control fill over the column (`ctlColumn`): the "+" glyph in
+  /// `muted`, and on the phone the terminals chip with its count in `text2` and its glyph in `muted`.
+  @Test("tab bar controls on `ctlColumn`: the “+” glyph and the chip's glyph in `muted`, its count in `text2`, ≥ 4.5:1")
+  func tabBarControls() {
+    for ink in [PaletteTokens.muted, PaletteTokens.text2] {
+      let ratio = contrast(ink, on: PaletteTokens.ctlColumn)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on ctlColumn: \(ratio)")
+    }
   }
 
   /// Znak siostry stoi w kryciu `TabTokens.markAlpha` nad tłem paska. Przydymiona zieleń w 70 % dawała w jasnym
@@ -428,6 +459,32 @@ struct PaletteContrastTests {
         let ratio = contrast(PaletteTokens.tone(tone), on: ground)
         #expect(ratio.dark >= 3 && ratio.light >= 3, "\(tone) on \(ground): \(ratio)")
       }
+    }
+  }
+
+  /// The agent row in the list box (iPad, Mac) and on the phone's list: the second line is text in the state colour of
+  /// a session that needs a look (`SessionRowModel.LineInk`), `muted` otherwise, and the third line's green dot is a
+  /// state graphic. Both keep their thresholds on the box, on the phone's list and on the selection plate over either.
+  /// The idle row's ink stays the deliberate exception below AA on the box, where the old dark value fell under 2.5:1.
+  @Test("agent row in the box: line 2 state inks and `muted` >= 4.5:1, line 3 dot >= 3:1, idle ink 2.5-4.5:1")
+  func agentRowInBox() {
+    let grounds: [(name: String, ground: PaletteTokens.Pair)] = [
+      ("box", PaletteTokens.box), ("selected in the box", PaletteTokens.rowSelected(on: PaletteTokens.box)),
+      ("phone list", PaletteTokens.listPhone),
+      ("selected on the phone", PaletteTokens.rowSelected(on: PaletteTokens.listPhone)),
+    ]
+    let inks = [StatusTone.waiting, .failed, .unread].map(PaletteTokens.rowLineState) + [PaletteTokens.muted]
+    for (name, ground) in grounds {
+      for ink in inks {
+        let ratio = contrast(ink, on: ground)
+        #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on the \(name): \(ratio)")
+      }
+      let dot = contrast(PaletteTokens.run, on: ground)
+      #expect(dot.dark >= 3 && dot.light >= 3, "line 3 dot on the \(name): \(dot)")
+    }
+    for ground in [PaletteTokens.box, PaletteTokens.listPhone] {
+      let idle = contrast(PaletteTokens.idleInk, on: ground)
+      #expect(idle.dark > 2.5 && idle.dark < 4.5 && idle.light > 2.5 && idle.light < 4.5, "idle ink on \(ground): \(idle)")
     }
   }
 
@@ -462,7 +519,7 @@ struct PaletteContrastTests {
   @Test("link: stonowany niebieski ≥ 4,5:1 na tle transkryptu, dymku człowieka, bloku kodu i stopki listy, w obu motywach")
   func linkInkAA() {
     // The list footer's update row stands on the footer glass: its worst case.
-    let footer = PaletteTokens.Pair(dark: PaletteTokens.footerCardWorstDark, light: PaletteTokens.footerCardWorstLight)
+    let footer = PaletteTokens.ListEdge.footerGlassWorst(phone: false)
     for background in [PaletteTokens.background, PaletteTokens.userPlate, PaletteTokens.codeBlockFill, footer] {
       let ratio = contrast(PaletteTokens.linkInk, on: background)
       #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "na \(background): \(ratio)")
@@ -534,11 +591,23 @@ struct PaletteContrastTests {
     }
   }
 
-  @Test("kolory składni ≥ 4,5:1 na tle bloku komendy karty zgody (`input`) w obu motywach")
+  @Test("syntax colors >= 4.5:1 on the decision card's command block in both themes")
   func syntaxOnPermissionCommandAA() {
     for kind in SyntaxClass.allCases {
-      let ratio = contrast(PaletteTokens.syntax(kind), on: PaletteTokens.input)
-      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(kind) na input: \(ratio)")
+      let ratio = contrast(PaletteTokens.syntax(kind), on: PaletteTokens.commandBlockFill)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(kind) on the command block: \(ratio)")
+    }
+  }
+
+  /// The block lifts off the card in the dark theme instead of sinking into it, and shows on the white card in the
+  /// light one.
+  @Test("the command block is lighter than the card in the dark theme and stands off it in the light one")
+  func commandBlockOnCard() {
+    #expect(PaletteTokens.commandBlockFill.dark > PaletteTokens.glassCard.dark)
+    #expect(PaletteTokens.commandBlockFill.light != PaletteTokens.glassCard.light)
+    for ink in [PaletteTokens.text, PaletteTokens.muted] {
+      let ratio = contrast(ink, on: PaletteTokens.commandBlockFill)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on the command block: \(ratio)")
     }
   }
 
@@ -607,7 +676,7 @@ struct PaletteContrastTests {
     let lit = contrast(PaletteTokens.err, on: PaletteTokens.micPlateLive)
     #expect(lit.dark >= 3 && lit.light >= 3, "\(lit)")
     for plate in [PaletteTokens.micPlate, PaletteTokens.micPlateLive] {
-      let step = contrast(plate, on: PaletteTokens.composerRest)
+      let step = contrast(plate, on: PaletteTokens.glassCard)
       #expect(step.dark >= 1.2 && step.light >= 1.2, "\(plate): \(step)")
     }
   }
@@ -674,11 +743,11 @@ struct PaletteContrastTests {
     #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ratio)")
   }
 
-  @Test("live dialog card: region text and cursor line on `input`, Enter on amber, the note on its red plate ≥ 4.5:1")
+  @Test("live dialog card: region text and cursor line on the command block, Enter on amber, the note on its red plate ≥ 4.5:1")
   func liveDialogCardAA() {
     for ink in [PaletteTokens.text2, PaletteTokens.wait] {
-      let ratio = contrast(ink, on: PaletteTokens.input)
-      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on input: \(ratio)")
+      let ratio = contrast(ink, on: PaletteTokens.commandBlockFill)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on the command block: \(ratio)")
     }
     let enter = contrast(PaletteTokens.onState, on: PaletteTokens.wait)
     #expect(enter.dark >= 4.5 && enter.light >= 4.5, "Enter on amber: \(enter)")

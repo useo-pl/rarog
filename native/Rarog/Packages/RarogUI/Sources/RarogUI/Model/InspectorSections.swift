@@ -178,7 +178,8 @@ public enum ArtifactRows {
 /// Pull request of the session's current conversation (`docs/pull-requests.md`): linked by a `pr-link` entry,
 /// authored by the `gh` login. The row follows the artifact grammar: the first line is the GitHub title,
 /// without it the `owner/repo#n` reference; under it the GitHub state label when the server knows it,
-/// then the reference (when the first line is the title), how long ago and the creation time.
+/// then the reference (when the first line is the title), how long ago and the creation time; an open or draft PR
+/// with a GitHub review ends that line with the review mark.
 public struct PullRequestRow: Sendable, Equatable, Identifiable {
   /// Surowy adres z serwera — tożsamość wiersza, także gdy adres nie przeszedł gramatyki.
   public let id: String
@@ -188,6 +189,8 @@ public struct PullRequestRow: Sendable, Equatable, Identifiable {
   public let title: String?
   /// GitHub state from the server; `nil` = unknown, and the row reads as it did before states existed.
   public let state: PullRequestState?
+  /// GitHub review from the server, for any state; `nil` = none, and the row reads as it did before reviews existed.
+  public let review: PullRequestReview?
   /// Adres w gramatyce serwera (`PullRequestRows.link`); `nil` = wiersz niczego nie otwiera.
   public let link: URL?
   /// Chwila utworzenia; `nil`, gdy `createdAt` nie jest czasem.
@@ -218,6 +221,15 @@ public struct PullRequestRow: Sendable, Equatable, Identifiable {
   /// Word of the state label that opens the line under the first; `nil` = no label.
   public var stateWord: String? { state.map { UICopy.pullRequestState($0) } }
 
+  /// Review shown on the row: only on an open or draft PR. Merged and closed PRs are folded and a merged PR is not
+  /// read again, so its review would freeze; a PR of unknown state shows none either.
+  public var reviewMark: PullRequestReview? {
+    state == .open || state == .draft ? review : nil
+  }
+
+  /// Word of the shown review: VoiceOver hears it after the state and the mark carries it as `help` text; never on screen.
+  public var reviewWord: String? { reviewMark.map { UICopy.pullRequestReview($0) } }
+
   /// The rest of the line under the first, after the state label: the reference (only when the first line is the
   /// title), how long ago and the moment.
   public func status(now: Date) -> [String] {
@@ -226,7 +238,7 @@ public struct PullRequestRow: Sendable, Equatable, Identifiable {
 
   public func spoken(now: Date) -> String {
     UICopy.pullRequestSpoken(
-      ref: ref, title: title, state: stateWord, opens: link != nil,
+      ref: ref, title: title, state: stateWord, review: reviewWord, opens: link != nil,
       ago: at.map { RelativeTime.spokenAgo(since: $0, now: now) },
       stamp: daysAgo(now: now) ? day : clock.map(UICopy.pullRequestSpokenAt))
   }
@@ -257,7 +269,8 @@ public enum PullRequestRows {
       let at = ServerTime.parse(pr.createdAt)
       let title = pr.title.flatMap { $0.isEmpty ? nil : $0 }
       return PullRequestRow(
-        id: pr.url, ref: "\(pr.repo)#\(pr.number)", title: title, state: pr.state, link: link(pr.url), at: at,
+        id: pr.url, ref: "\(pr.repo)#\(pr.number)", title: title, state: pr.state, review: pr.review,
+        link: link(pr.url), at: at,
         clock: at.map { ServerTime.clock($0, timeZone: timeZone) },
         day: at.map { ServerTime.day($0, timeZone: timeZone) })
     }

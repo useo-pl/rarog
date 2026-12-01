@@ -3,14 +3,17 @@ import RarogContract
 import RarogCore
 import SwiftUI
 
-// The session search window, opened by Cmd+S, the magnifier or a tap on the current tab: the search field (with
-// the "in harbor" chip when scoped) over a vertical list of the machine's rows (the tabs of every project; scoped,
-// the tabs of one project), centred across the app window with its top edge fixed; on the phone the field stands at
-// the bottom above the keyboard and the rows run upward. It appears and disappears at once, without dimming underneath and without
-// animation, and stays until a human picks a row or closes it. A SwiftUI overlay, not a sheet; the window takes the
-// focus through its UIKit key receiver (`SessionSearchKeyResponder`), and a close without a jump gives the caret back
-// where it was. A row is `SessionSearchRowView`.
-// Looks like the app's popovers: full `surface`, radii from the scale, no glass. Owner: shortcuts.
+// The session search window: the search field (with the "in harbor" chip when scoped) over a vertical list of the
+// machine's rows (the tabs of every project; scoped, the tabs of one project). Opened by Cmd+S or the magnifier it is
+// centred across the app window with its top edge fixed, on full `surface` with the block radius; on the phone the
+// field stands at the bottom above the keyboard and the rows run upward. Opened from the tab bar (the siblings chip,
+// the current tab) it is the project's window: it stands under the bar (`SessionSearchPlacement`), 340 pt wide, on
+// the popover glass with the popover radius, the field at the top on every device, the rows with their Cmd keys and
+// a line before the terminals. It appears and disappears at once, without dimming underneath and without animation,
+// and stays until a human picks a row or closes it. A SwiftUI overlay, never a presented controller, so the
+// presentation gate does not take it for a sheet and close it; the window takes the focus through its UIKit key
+// receiver (`SessionSearchKeyResponder`), and a close without a jump gives the caret back where it was. A row is
+// `SessionSearchRowView`. Owner: shortcuts.
 
 /// Wires the search window to the root of the views: the window, the keys, the presentation gate and the jump.
 struct SessionSearchHost: ViewModifier {
@@ -60,17 +63,20 @@ struct SessionSearchHost: ViewModifier {
     search.entries = { [navigation, store] in navigation.searchEntries(store.state) }
   }
 
-  /// A tap on the current tab: the window scoped to its project. Silent without login and while anything is
-  /// presented. `keyboard`: a hardware keyboard is connected. The tab on screen is the bar's current tab: a Rarog
-  /// terminal with an agent inside stands on the terminal's tab.
+  /// A tap on the siblings chip or the current tab: the window scoped to the project `scope` (the bar's project),
+  /// standing under `anchor` (the bar, window coordinates; `nil` = centred). Silent without login and while anything
+  /// is presented. `keyboard`: a hardware keyboard is connected. The tab on screen is the bar's current tab (a Rarog
+  /// terminal with an agent inside stands on the terminal's tab); without one (a terminal being opened) the window
+  /// opens with no selection.
   static func openScoped(
-    search: SessionSearch, store: RarogStore, navigation: RarogNavigation,
-    keyboard: Bool = TerminalKeyboard.isConnected()
+    search: SessionSearch, store: RarogStore, navigation: RarogNavigation, scope: String? = nil,
+    anchor: CGRect? = nil, keyboard: Bool = TerminalKeyboard.isConnected()
   ) {
     let state = store.state
     guard state.auth == .loggedIn, !SessionSearchPresentationGate.isBlocked() else { return }
     search.openScoped(
-      keyboard: keyboard, entries: navigation.searchEntries(state), current: navigation.currentTab(state))
+      keyboard: keyboard, entries: navigation.searchEntries(state), current: navigation.currentTab(state),
+      scope: scope, anchor: anchor)
   }
 }
 
@@ -88,11 +94,16 @@ struct SessionSearchOverlay: View {
   static let maxHeightFraction: CGFloat = 0.7
   /// The phone: the field at the bottom above the keyboard, the rows growing upward with the best match nearest the
   /// field, across the width and up to the full height above the keyboard.
+  /// The centred window's layout; the window under the tab bar keeps the field at the top on the phone too.
   static var fieldAtBottom: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+  /// Where the field stands for a window with or without an anchor.
+  static func fieldAtBottom(anchored: Bool) -> Bool { fieldAtBottom && !anchored }
 
   var body: some View {
     let shown = search.windowShown
-    let bottom = Self.fieldAtBottom
+    let anchor = search.machine.anchor
+    let bottom = Self.fieldAtBottom(anchored: anchor != nil)
     GeometryReader { proxy in
       ZStack(alignment: bottom ? .bottom : .center) {
         if shown {
@@ -102,15 +113,19 @@ struct SessionSearchOverlay: View {
             .contentShape(Rectangle())
             .onTapGesture { search.cancel(.outside) }
             .accessibilityHidden(true)
-          SessionSearchWindow(rows: rows, search: search, link: link, fieldAtBottom: bottom)
-            .frame(width: min(Self.maxWidth, proxy.size.width - (bottom ? 16 : 32)))
-            // The frame caps the height and stands in the middle of the overlay; the window inside is as tall as its
-            // content, at the top of the frame, so typing that narrows the rows moves only its bottom edge and the
-            // field stays put (on the phone at the frame's bottom, right above the keyboard).
-            .frame(
-              maxHeight: bottom ? proxy.size.height - 16 : proxy.size.height * Self.maxHeightFraction,
-              alignment: bottom ? .bottom : .top)
-            .padding(.bottom, bottom ? 8 : 0)
+          if let anchor {
+            anchored(under: anchor, in: proxy)
+          } else {
+            SessionSearchWindow(rows: rows, search: search, link: link, fieldAtBottom: bottom)
+              .frame(width: min(Self.maxWidth, proxy.size.width - (bottom ? 16 : 32)))
+              // The frame caps the height and stands in the middle of the overlay; the window inside is as tall as
+              // its content, at the top of the frame, so typing that narrows the rows moves only its bottom edge and
+              // the field stays put (on the phone at the frame's bottom, right above the keyboard).
+              .frame(
+                maxHeight: bottom ? proxy.size.height - 16 : proxy.size.height * Self.maxHeightFraction,
+                alignment: bottom ? .bottom : .top)
+              .padding(.bottom, bottom ? 8 : 0)
+          }
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: bottom ? .bottom : .center)
@@ -121,6 +136,23 @@ struct SessionSearchOverlay: View {
     // request (no touches, zero size).
     .background { SessionSearchKeyAnchor(search: search, link: link).frame(width: 0, height: 0) }
     .allowsHitTesting(shown)
+  }
+
+  /// The project's window under the tab bar: its top-leading corner under the anchor's bottom-leading one, its top
+  /// edge fixed while typing narrows the rows. The rows carry the Cmd keys of the bar on screen (with a hardware
+  /// keyboard) and a line before the terminals.
+  private func anchored(under anchor: CGRect, in proxy: GeometryProxy) -> some View {
+    let place = SessionSearchPlacement.anchored(under: anchor, in: proxy.frame(in: .global))
+    let keys = SessionSearchRows.keys(navigation, state: store.state, hardwareKeyboard: search.hasKeyboard)
+    return SessionSearchWindow(
+      rows: rows, search: search, link: link, fieldAtBottom: false, anchored: true, keys: keys,
+      divider: SessionSearchRows.divider(search.machine)
+    )
+    .frame(width: place.width)
+    .frame(maxHeight: place.maxHeight, alignment: .top)
+    .padding(.leading, place.origin.x)
+    .padding(.top, place.origin.y)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
   /// The machine's rows, their sessions live from the state. "You're here" is the tab on screen.
@@ -136,11 +168,22 @@ private struct SessionSearchWindow: View {
   let search: SessionSearch
   let link: SessionSearchFocusLink
   let fieldAtBottom: Bool
+  /// The project's window under the tab bar: the popover glass and radius, the rows in the project look.
+  var anchored = false
+  /// The Cmd digit of each row's tab (the bar on screen); a row without one shows no key.
+  var keys: [ProjectTabRef: Int] = [:]
+  /// The row the line before the terminals stands above.
+  var divider: ProjectTabRef?
   @AccessibilityFocusState private var spokenRow: ProjectTabRef?
   /// The approximate height of a row (the name and the line under it): the ceiling of eight rows grows with the type.
   @AppScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 54
 
   private var machine: SessionSearchMachine { search.machine }
+
+  /// The window's outline: the block radius centred, the popover radius under the tab bar.
+  private var shape: RoundedRectangle {
+    anchored ? RoundedRectangle(cornerRadius: Radius.popover, style: .continuous) : .block
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -156,10 +199,10 @@ private struct SessionSearchWindow: View {
       // Key hints only with a hardware keyboard; without it a row is picked by a tap.
       if search.hasKeyboard { footer }
     }
-    .background(Color(uiColor: Palette.surface), in: .block)
-    .clipShape(.block)
-    .overlay(RoundedRectangle.block.strokeBorder(Color(uiColor: Palette.border)))
-    .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
+    .background { fill }
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(Color(uiColor: Palette.border)))
+    .shadow(color: .black.opacity(anchored ? 0.6 : 0.35), radius: 24, y: anchored ? 18 : 8)
     .accessibilityElement(children: .contain)
     .accessibilityLabel(SessionSearchRows.label(scope: machine.scope))
     .accessibilityAddTraits(.isModal)
@@ -170,6 +213,11 @@ private struct SessionSearchWindow: View {
     .onAppear { speak() }
     .onChange(of: machine.selectionSerial) { speak() }
     .onChange(of: rows.count) { _, count in announceCount(count) }
+  }
+
+  /// Full `surface` centred; the popover glass under the tab bar (a full color with Reduce Transparency).
+  @ViewBuilder private var fill: some View {
+    if anchored { PopoverGlassFill() } else { Color(uiColor: Palette.surface) }
   }
 
   private var hairline: some View {
@@ -226,7 +274,7 @@ private struct SessionSearchWindow: View {
           scrolling.frame(maxHeight: rowHeight * CGFloat(SessionSearchOverlay.maxRows))
         }
       }
-      .padding(6)
+      .padding(anchored ? 8 : 6)
       if machine.scope != nil, machine.query.isEmpty, rows.count == 1, rows[0].isCurrent {
         note(UICopy.searchOnlyCurrent)
       }
@@ -247,15 +295,26 @@ private struct SessionSearchWindow: View {
   }
 
   /// The rows from the top in the machine's order; on the phone from the bottom, so the first row is nearest the field.
+  /// Under the tab bar a line stands before the project's terminals.
   private var list: some View {
     VStack(spacing: 2) {
       ForEach(fieldAtBottom ? Array(rows.reversed()) : rows) { item in
+        if item.id == divider {
+          Rectangle()
+            .fill(Color(uiColor: Palette.rowSeparator))
+            .frame(height: 1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .accessibilityHidden(true)
+        }
         Button {
           search.tapRow(item.id)
         } label: {
           // A pointer (trackpad, mouse) lights the row like a tab and an agent on the list; a finger does not.
           RarogHoverReader { hovered in
-            SessionSearchRowView(item: item, selected: item.id == machine.selected, hovered: hovered)
+            SessionSearchRowView(
+              item: item, selected: item.id == machine.selected, hovered: hovered,
+              style: anchored ? .project : .search, key: keys[item.id])
           }
         }
         .buttonStyle(.plain)

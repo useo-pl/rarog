@@ -371,6 +371,54 @@ describe('manager — znaczniki obejrzenia sesji herdr', () => {
       expect(manager.get(id)?.seen).toBe(true);
     });
 
+    it('a herdr report that turns a received result unread outside a turn logs one line, not one per resync',
+      async () => {
+        const lines: string[] = [];
+        const logger = (line: string): void => { lines.push(line); };
+        const { manager, supervisor, id } = await withIdleAgent(makeDeps(), { logger });
+        const driver = supervisor.driver('w9:p72');
+        driver.queue.push({ type: 'agent-state', state: 'working', stateChangeSeq: 13 });
+        await flush();
+        driver.queue.push({ type: 'agent-state', state: 'idle', seen: false, stateChangeSeq: 14 });
+        await flush();
+        // Focus of the pane on the Mac: a receipt that Rarog does not hold.
+        driver.queue.push({ type: 'agent-state', state: 'idle', seen: true, stateChangeSeq: 15 });
+        await flush();
+        expect(manager.get(id)?.seen).toBe(true);
+        expect(lines.filter((l) => l.includes(' unread again '))).toEqual([]);
+
+        // A `done` badge at a higher number without a turn, then the resync repeating it.
+        driver.queue.push({ type: 'agent-state', state: 'idle', seen: false, stateChangeSeq: 16 });
+        await flush();
+        driver.queue.push({ type: 'agent-state', state: 'idle', seen: false, stateChangeSeq: 16 });
+        await flush();
+        expect(manager.get(id)?.seen).not.toBe(true);
+        expect(lines.filter((l) => l.includes(' unread again '))).toEqual([
+          `seen: ${id} received result unread again on a herdr report (herdr: idle, seq 15 → 16, `
+          + 'receipt from a herdr focus or a restored mark)',
+        ]);
+      });
+
+    it('a herdr card appearing and going away logs one line each, not one per resync', async () => {
+      const lines: string[] = [];
+      const supervisor = makeSupervisor();
+      supervisor.autoSettle = false;
+      const manager = await build(supervisor, makeDeps(), { logger: (line) => { lines.push(line); } });
+      supervisor.appear(makeAgent({ status: 'done', stateChangeSeq: 12 }));
+      await flush();
+      supervisor.appear(makeAgent({ status: 'done', stateChangeSeq: 12 }));
+      await flush();
+      const id = manager.list().find((s) => s.paneId !== undefined)?.id ?? '';
+      supervisor.emit({ type: 'gone', key: 'w9:p72' });
+      await flush();
+      supervisor.emit({ type: 'gone', key: 'w9:p72' });
+      await flush();
+      expect(lines.filter((l) => l.startsWith('seen:'))).toEqual([
+        `seen: ${id} herdr card appeared (herdr: done, seq 12, seen false)`,
+        `seen: ${id} herdr card gone (pane left the agent list, state waiting-input, seq 12, seen false)`,
+      ]);
+    });
+
     it('zeruje LISTA ZDARZEŃ, nie kształt przejścia: `permission-resolved` znacznika nie rusza',
       async () => {
         // a) `turn-start` z telefonu zeruje.
@@ -574,6 +622,19 @@ describe('manager — znaczniki obejrzenia sesji herdr', () => {
       manager.markUnseen(id);
       await flush();
       expect(events).toHaveLength(before);
+    });
+
+    it('a receipt taken back logs who took it back; a no-op logs nothing', async () => {
+      const lines: string[] = [];
+      const { manager, id } = await withReadResult(new Map(), { logger: (line) => { lines.push(line); } });
+      manager.markUnseen(id, { by: 'hand', device: 'd1' });
+      manager.markUnseen(id, { by: 'hand', device: 'd1' });
+      manager.markSeen(id);
+      manager.markUnseen(id, { by: 'inbox' });
+      expect(lines.filter((l) => l.includes(' marked unread '))).toEqual([
+        `seen: ${id} marked unread by hand (device d1)`,
+        `seen: ${id} marked unread by restoring an inbox card`,
+      ]);
     });
 
     it('w trakcie tury nic nie robi — wyniku jeszcze nie ma', async () => {
@@ -815,11 +876,11 @@ describe('manager — znaczniki obejrzenia sesji herdr', () => {
      * A herdr session after one ordinary turn (the turn tally is complete only after a seen turn end), its result
      * lying unreceived at state number 11.
      */
-    async function rig(marks: Marks = new Map()): Promise<{
+    async function rig(marks: Marks = new Map(), lines: string[] = []): Promise<{
       manager: Manager; id: string; events: ReturnType<typeof record>; feed: (...e: DriverEvent[]) => Promise<void>;
     }> {
       const supervisor = makeSupervisor();
-      const manager = await build(supervisor, makeDeps(marks));
+      const manager = await build(supervisor, makeDeps(marks), { logger: (line) => { lines.push(line); } });
       supervisor.appear(makeAgent());
       await flush();
       const id = manager.list().find((s) => s.paneId !== undefined)?.id ?? '';
@@ -873,6 +934,27 @@ describe('manager — znaczniki obejrzenia sesji herdr', () => {
       await r.feed(typed('and now this'), working(12), idle(13));
       expect(r.manager.get(r.id)?.seen).not.toBe(true);
       expect(frameSeen(r.events)).not.toBe(true);
+    });
+
+    it('a turn end without a prompt that does not carry an armed receipt logs one line with the tally counts', async () => {
+      const lines: string[] = [];
+      const r = await rig(new Map(), lines);
+      lines.length = 0;
+      r.manager.markSeen(r.id);
+      await r.feed(notice(STANDBY), working(12), idle(13));
+      expect(lines.filter((l) => l.includes('receipt not carried'))).toEqual([]);
+
+      // A prompt turn has a result: no line for an ordinary turn.
+      r.manager.markSeen(r.id);
+      await r.feed(typed('and now this'), working(14), toolCall, idle(15), idle(15));
+      expect(lines.filter((l) => l.includes('receipt not carried'))).toEqual([]);
+
+      // A turn with no input of its own that still lights the row up logs its tally.
+      r.manager.markSeen(r.id);
+      await r.feed(working(16), idle(17));
+      expect(lines.filter((l) => l.includes('receipt not carried'))).toEqual([
+        `seen: ${r.id} receipt not carried over the turn (turn end: agent-idle, tally: empty)`,
+      ]);
     });
 
     it('received result, then an artifact notification without tools: received; a late tool call undoes it',

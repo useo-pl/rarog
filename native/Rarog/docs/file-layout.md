@@ -106,7 +106,10 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   utterance with it are `RealtimeConversation+InputMark.swift`), or the prompt pair `showPrompt`/`sendPrompt` whose
   effects and words the host gives; its send waits for the pure consent type `RealtimePromptConsent`
   (`RealtimePromptConsent.swift`)), and the end rules (`startRefusal`, `endReason`); a host may follow the answers
-  (`answer`: a spoken answer played out whole, a cut; `RealtimeConversation+Answer.swift`). The session screen's host
+  (`answer`: a spoken answer played out whole, a cut; `RealtimeConversation+Answer.swift`) and order a response
+  itself at the thread boundary (`RealtimeConversation+AppOrder.swift`), speak its own sentence through Soniox
+  (`RealtimeConversation+AppSpeech.swift`) and hear of the items it may delete
+  (`RealtimeConversation+Items.swift`). The session screen's host
   is `VoiceAgentSessionHost` (`VoiceAgentSessionHost.swift`): the transcript projection (`VoiceAgentTranscriptSource`), `ask_session`,
   `show_prompt`, `send_prompt` (`RealtimeInstructions+SessionHost.swift`; its speaking rules, which the Inbox card's
   role shares, and the prompt rules of the message field and of the Inbox card's block are
@@ -119,7 +122,9 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   text) is `VoiceAgentInboxConversation+Prompt.swift`. The host of the
   conversation across sessions is `VoiceAgentSessionsHost` (`VoiceAgentSessionsHost.swift`): its route to Rarog
   `VoiceAgentSessionsBackend` (the store), the session list with handles and states (`VoiceAgentSessionList.swift`),
-  `read_sessions` with its read records (`VoiceAgentSessionReads.swift`), the discussed session and the pick-up of
+  `read_sessions` with its read records (the records `VoiceAgentSessionReads.swift`, the host's read
+  `VoiceAgentSessionsHost+Reads.swift`), the pure board of session events with its queue
+  (`VoiceAgentSessionsBoard.swift`, which no host calls), the discussed session and the pick-up of
   its result (the rule `VoiceAgentDiscussion.swift`, the host's part `VoiceAgentSessionsHost+Discussion.swift`),
   `check_open_requests` with its rule of the user's word (`VoiceAgentSessionsHost+Check.swift`), the prompt pair:
   `show_prompt` with the prompt lock (`VoiceAgentSessionsHost+Prompt.swift`), `send_prompt` with its outcomes
@@ -144,8 +149,10 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   (`Session/Voice/LockedPhoneMonitor.swift`) reads what records there, holds the server connection and writes its
   `client.log` lines; the app's instance (`LockedPhoneMonitor+Live.swift`) wires the center, the store and the app's
   `TunnelCoordinator.holdForVoice`, and the store's question to the server for its heartbeat stands in
-  `RarogCore/RarogStore+LockedPhone.swift`; the rule it holds by, `BackgroundRecording`, stands in
-  `RarogCore/VoiceAgent/BackgroundRecording.swift` (`docs/companion.md`, "Locked phone"). The app target reaches the
+  `RarogCore/RarogStore+LockedPhone.swift`, and the global event stream kept in the background for the
+  conversation across sessions in `RarogCore/RarogStore+BackgroundStream.swift`; the rule it holds by, `BackgroundRecording`, stands in
+  `RarogCore/VoiceAgent/BackgroundRecording.swift` (`docs/voice-agent-sessions.md`, "Locked phone"). The app target
+  reaches the
   center only through `AppMicrophone` (`Session/Voice/AppMicrophone.swift`, public): what records, its phase and its
   subject (`MicrophonePhase`, `MicrophoneSubject` in `Session/Voice/DictationCenter.swift`; the subject carries
   only a session's project and name), its changes, and the end and the Send from outside the screens (the Send's
@@ -186,34 +193,43 @@ Behavior of the surfaces that the sections above do not describe:
   `RarogNavigation.currentActionCwd`). The header arrow is
   a separate 44 pt button (`tree.toggle.<name>`); a header with agents collapses or expands without moving the route,
   without agents it enters the project (`ProjectTreeHeaderModel.tap`). Collapsing remembers `rarog.collapsedProjects`
-  (only what a human collapsed) and hides only quiet rows (`AppState.treeShows`: rank ≤ 2, the selected row and the last
-  opened one stay). A coordinator stands above its threads (`AppState.coordinationParents`); it is collapsed unless its
-  project is in `rarog.expandedCoordinators` (`RarogNavigation.setCoordinatorExpanded`, kept per project key, so the
-  next coordinator of the project takes the same state). In an expanded project a collapsed coordinator folds its
-  threads unfiltered, except the selected and the last opened thread; in a collapsed project every coordinator folds
-  its threads that way, and its row stands when it or one of its threads would stand there by rank
-  (`AppState.treeShows`); a filter segment still shows its threads, and a standing thread always keeps its
-  coordinator row above it. The collapsed row's dot and line of
-  state dots come from `AppState.coordinatorAggregate`. `Views/List/TreeListAnchor` keeps the selected session in
-  place when rows change above it. The guide
-  line (`ProjectTreeGuide`) is drawn in the row content by `Views/List/TreeGuideLine`; while a row is swiped it stays in
-  place: a stand-in above the cell, at the cell's resting place, replaces it until the row is back. The list lays swipe
-  actions out from the cell's edge, and an agent's plate starts 33 pt into its cell, so for the same swipe
+  (only what a human collapsed) and hides every row whatever its state (`AppState.treeShows`: only the selected row
+  and the last opened one stay); the header carries the states of all the project's agents
+  (`ProjectTreeHeader.aggregate`, `RarogCore/Selectors+ProjectCard`), passed on to `ProjectTreeHeaderModel.aggregate`
+  and to the jump pill's row (`ListJumpPill.Row.folded`). Under a filter segment a collapsed project whose agents
+  belong to the segment keeps its header without rows. A coordinator stands above its threads
+  (`AppState.coordinationParents`); it is collapsed unless its project is in `rarog.expandedCoordinators`
+  (`RarogNavigation.setCoordinatorExpanded`, kept per project key, so the next coordinator of the project takes the
+  same state). In an expanded project a collapsed coordinator folds its threads unfiltered, except the selected and
+  the last opened thread; a filter segment still shows its threads, and a standing thread always keeps its
+  coordinator row above it. The collapsed coordinator row's dot and line of state dots come from
+  `AppState.coordinatorAggregate`. `Views/List/TreeListAnchor` keeps the selected session in
+  place when rows change above it. Every project is a card: each row draws its slice of it in its content
+  (`Views/List/TreeCardSlice`, role from `ProjectTreeRowLayout.card`), and a row sliding in its card on a fold keeps an
+  underlay of the card below the cells until it rests. A thread's dotted connector and the swipe watch
+  (`ProjectTreeGuide`) are drawn in the row content by `Views/List/TreeGuideLine`; while a row is swiped the card slice
+  and the connector stay in place: stand-ins at the cell's resting place (the card's below every cell, the
+  connector's above the cell) replace them until the row is back. The list lays swipe actions out from the cell's
+  edge, and an agent's plate starts 9 pt into its cell (5 pt inside the card), so for the same swipe
   `Views/List/TreeSwipeActionsShift` moves the list's actions view by that inset while the leading actions show: their
-  pill stands 10 pt from the plate like the trailing one, clear of the guide. At the end of a header's first line stand
+  pill stands 10 pt from the plate like the trailing one. At the end of a header's first line stand
   up to three buttons drawn over hidden placeholders (the header ignores its children for VoiceOver): the pop-up
   terminal (`Views/List/TreeTerminalButton`, `tree.terminal.<name>`), the Recent Sessions clock
   (`Views/List/TreeRecentButton`, `tree.recent.<name>`) and the note glyph (`tree.note-glyph.<name>`); their geometry is
-  in `Model/TreeHeaderButtonGeometry` with the sizes in `SessionListMetrics`.
+  in `Model/TreeHeaderButtonGeometry` with the sizes in `SessionListMetrics`. An expanded card's terminals row and its
+  menu: the texts, which cards get the row and the menu state `TerminalMenuState` (kept by
+  `RarogNavigation.terminalMenu`) in `Model/ProjectTerminalsRow`, the rename rules in `Model/TerminalRename`, the
+  drawing in `Views/List/TreeTerminalsRow`, and the glue (popover, rename save, window, New Terminal) in
+  `ProjectTreeRows`.
 - **List** (`Views/List/SessionListView`): close by swipe or context menu without a question; closes of different
   sessions run in parallel (`RarogNavigation.closing` is a set). The swipe pill has no destructive role, so the row
   leaves only with the server's list snapshot: with the role UIKit deleted it at the tap and the list could crash
   on mismatched item counts (`ListSwipeCloseCrashTests`). The 320 pt column stands on `background`; the
-  selection is an own background with a 12 pt radius (`ListRowHighlight`, `PlainListRow`): beside the detail the
-  open session's row on `surface2`; in the stack (iPhone, narrow window) the row of the last opened session the app
-  still knows (`RarogNavigation.lastVisitedSession`, from the persisted session history, so it is there after a cold
-  start too) on `stackedPlate`, with full ink like a selected row. During the push the tapped session already holds
-  it, and the pop clears the selection while the history holds the same session, so the plate does not blink on the
+  selection is an own background with a 12 pt radius (`ListRowHighlight`, `Views/List/PlainListRow`): beside
+  the detail the open session's row on `surface2`; in the stack (iPhone, narrow window) the row of the last opened
+  session the app still knows (`RarogNavigation.lastVisitedSession`, from the persisted session history, so it is
+  there after a cold start too) on the selected plate inside its project card, with full ink like a selected row.
+  During the push the tapped session already holds it, and the pop clears the selection while the history holds the same session, so the plate does not blink on the
   way back. Coming back from a session or terminal screen, the stacked list centers that row when no point of it is
   in the visible part (under the bar, above the footer card), once per return (`Model/ListReturnScroll`: the rule
   and `RarogNavigation.takeListReturn()`, recorded when the route is cleared). A row visible even partly, a row hidden
@@ -224,10 +240,11 @@ Behavior of the surfaces that the sections above do not describe:
   (`isHighlighted` observed by `ListCellFocusBridge`, which waits for the touch delay and goes out on scroll).
   `ListCellFocusBridge` also removes the system focus halo and `selectionFollowsFocus` (otherwise Cmd+L would reopen
   the old session). A row without contact with its source (`SessionRowModel.frozen`) is dimmed and its clock stops.
-  The status dot of a fresh unread result glows (a soft halo of its color breathes under the full-color dot, 1.8 s a
-  cycle; plain under Reduce Motion): `SessionRowModel.freshResult` from `AppState.freshResult`, which leaves out a
-  result marked unread by hand (the server's `markedUnseen`, and this device's `TurnControlState.manualUnread` until
-  that frame) and a frozen row; the session search's dot stays still. A received result the voice agent picked up
+  The status dot (`Views/List/StatusDot`) plays a state change once (`StatusDotChange`, `docs/design.md`, "Motion").
+  The status dot of a fresh unread result glows (a soft halo of its color breathes under the
+  full-color dot, 1.8 s a cycle; plain under Reduce Motion): `SessionRowModel.freshResult` from `AppState.freshResult`,
+  which leaves out a result marked unread by hand (the server's `markedUnseen`, and this device's
+  `TurnControlState.manualUnread` until that frame) and a frozen row; the session search's dot stays still. A received result the voice agent picked up
   (`seenBy`) has the state word "discussed by voice" in place of "idle" (`RowStatus`), with the dot and dimming of a
   received result; "working in the background" wins over it. An agent's question waiting for the owner
   (`SessionSummary.ownerTurn`) opens the row's status line with an amber bar: `SessionRowModel.ownerTurn` (off on
@@ -297,7 +314,8 @@ Behavior of the surfaces that the sections above do not describe:
   position, because a lazy stack with sticky headers is left with no rows on screen (measured on the iPad
   simulator, iOS 27.0).
 - **Background tasks panel** (`Views/Header/BackgroundTasksSection`, shared by the `BackgroundTasksPanel` popover and
-  the inspector): a flat list of lines with stable identities (`BackgroundPanel.lines`): the task row, under a
+  the inspector; its rows in `Views/Header/BackgroundTaskRowViews`, the workflow run lines in
+  `Views/Header/BackgroundWorkflowLines`): a flat list of lines with stable identities (`BackgroundPanel.lines`): the task row, under a
   subagent its own commands (`ownTasks` → `OwnTaskRow`, the command shortened to its tools by `Model/CommandTools`,
   never the whole command; Copy Command takes `rawCommand`), and under a `workflow` task with `run` its section (a
   summary, the phase list, live agents, and a toggle for the finished ones). The layout is ALWAYS the same, without a
@@ -321,10 +339,10 @@ Behavior of the surfaces that the sections above do not describe:
   (`ScheduledTaskRows.rows` in the server's order, chosen under the panel's 30 s clock `ScheduledTasksClock` and on
   return to the foreground, so an expired one leaves without a frame), artifacts (`ArtifactRows.rows` in the server's
   order; a live artifact is a link with `#no_universal_links`), pull requests (`PullRequestRows`) and Files
-  (`Views/Inspector/InspectorFilesSection`): the whole file tree of the session directory, rows of 30 pt
-  (`FileTreeMetrics`), collapsible, with the Files / Changed only toggle (the glass capsule of the list filter,
-  `ListFilterBar`, without its shadow) and the search field under the header
-  (`Views/Inspector/InspectorFilesSearch`: the field is a `UITextField` with its own Esc key command); the store wiring
+  (`Views/Inspector/InspectorFilesSection`): the whole file tree of the session directory, rows of 26 pt
+  (`FileTreeMetrics`), collapsible through its label, with All | Changed beside the label (`CapsuleSegmented`, small,
+  on the box ground) and the search capsule under the header (`Views/Inspector/InspectorFilesSearch`: the field is a
+  `UITextField` with its own Esc key command); the store wiring
   (mode, query per session, the index state through `FileSearchIndexMemo`, `setSearchActive`, result folds) is
   `Views/Inspector/InspectorFilesContainer`, and `Model/FileSearchRunner` runs the search after a 150 ms pause, off the
   main actor, one run at a time, the newest winning. `Model/FileTree` builds the rows from `FileTreeStore.snapshot` of RarogCore
@@ -383,9 +401,14 @@ Behavior of the surfaces that the sections above do not describe:
 - **Windows, popovers and forms (`Views/Presentation/`):** every presentation is a popover (at a control: git,
   background, model, prompts), a form (typing or creating: new session, recent sessions) or a window (large content:
   terminal, lazygit, history, diff, transcript text). `SheetScaffold` (`WindowSheet`) gives a `NavigationStack`, the
-  close button on the LEFT, the window title in `.principal`, an achromatic tint, Esc and Cmd+W; `FormSheet` does the same for forms
-  (`locked` blocks closing during a request). Popovers (`popoverLayout`) are 320/420/560 pt wide and up to 600 pt
-  tall, and stand on a plain `surface` (`popoverSurface()`, `PopoverChrome`), not on system glass, because glass over
+  close button on the LEFT in `muted` ink, the window title in `.principal`, an achromatic tint, Esc and Cmd+W;
+  `FormSheet` does the same for forms (`locked` blocks closing during a request) with the system `.form` size, except
+  the two form windows `SheetHost` names through `formWindow` (Settings, New Session: `FormWindowSizing` with
+  `WindowLayout.formWindowProposal`). Those two put their content on `windowFill` in `ControlGroup` groups; the pinned
+  footer of New Session is `formFooterBar(edge:)` (`Views/Common/OpaqueBar.swift`), whose edge shows only while
+  content scrolls under it (`Model/FormFooterEdge`, tested on macOS by `FormFooterEdgeTests`); the look is in
+  `docs/design-controls.md`, "Windows". Popovers (`popoverLayout`) are 320/420/560 pt wide and up to 600 pt tall,
+  and stand on a plain `surface` (`popoverSurface()`, `PopoverChrome`), not on system glass, because glass over
   the dark transcript gives a gray blur and lowers contrast (guard `PopoverSurfaceSourceTests`). One sheet at a time:
   windows and forms are one state `RarogNavigation.sheet` (`Model/AppSheet`) and one `.sheet(item:)` on the root
   (`Views/Presentation/SheetHost`); a window replaces a window, a form holds; a screen change closes a window, not a
@@ -399,13 +422,18 @@ Behavior of the surfaces that the sections above do not describe:
 - **Settings** (`Views/Settings/`, the page state and the routes from outside the sheet in `Model/SettingsPage`):
   `SettingsSheet` is the list and binds the pages with one `navigationDestination(item:)`; the Server, Pairing and
   About pages have their own files there, and the Dictation, Voice Agent and Text Size pages live in their areas
-  (`Views/Dictation/`, `Views/VoiceAgent/`, `Views/TextScale/`). The row data are plain types without SwiftUI
+  (`Views/Dictation/`, `Views/VoiceAgent/`, `Views/TextScale/`). The list draws its rows with `SettingsHubRowView`
+  (the row size from `SettingsHubRow.Size`); the pages share their column, notes, headers and rows from
+  `Views/Settings/SettingsPageParts.swift`. The row data are plain types without SwiftUI
   (`SettingsHubRows`, `ServerRouteRows`, the model part of `RelayRegistrySection`), so `swift test` checks them on
   macOS (`SettingsHubTests`, `ServerRouteRowsTests`, `RelayRegistrySectionTests`); the screen is described in
-  `native/Rarog/docs/app-target.md`, the "Settings" item.
+  `native/Rarog/docs/app-target.md`, the "Settings" item, and its look in `docs/design-controls.md`, "Windows".
 - **Message field files:** `Session/ComposerView.swift` (the card, its layout and state), `ComposerTextView.swift`
-  (the text view and its keys), `ComposerView+Suggestions.swift` (slash command suggestions) and
-  `ComposerView+Attachments.swift` (the strip, its sources and the paper clip menu).
+  (the text view and its keys), `ComposerView+Suggestions.swift` (slash command suggestions),
+  `ComposerView+Attachments.swift` (the strip, its sources and the paper clip menu) and
+  `ComposerView+CardLines.swift` (the card's first and last lines: the activity row and the message line). The
+  dictation controls are `Session/Voice/VoiceButtons.swift` (the mic) and `Session/Voice/VoiceStatusView.swift` (the
+  status row between the text and the control row) with `Session/Voice/VoiceWaveView.swift` (the recording's bars).
 - **Field controls** (`ComposerView`, `ComposerActionBar`): paperclip, pills, on the iPhone a hide keyboard button
   while the field has focus, the dictation microphone, Send. There is no separate Stop: `SendButton` has the modes
   `.send` and `.stop(enabled:)`, `+Interrupt` sets the mode at every render, and a tap uses the mode from the moment of
@@ -493,7 +521,9 @@ Behavior of the surfaces that the sections above do not describe:
   closes the open window when the scene goes inactive or a presentation appears (asked every 250 ms) and hands it a
   hardware keyboard connected while it stands (`GCKeyboardDidConnect` → `keyboardConnected`). The Esc guards of the
   session screen and the terminal hand Esc to the window while it stands (`SessionSearch.absorbsEscape`).
-  `Terminal/TerminalListWatch` is the one owner of the terminal list poll: a project screen or the open window.
+  `Terminal/TerminalListWatch` is the one owner of the terminal list poll: a project screen, the list on screen
+  (alone, or beside the Inbox in a regular-width window) or the open window; the condition is
+  `Terminal/TerminalListPoll` (logic without SwiftUI).
 - **Shortcut sheet (held Cmd)** (`ShortcutSheet/`, logic without UIKit): `CommandKeyEvent` turns a HID key usage
   (`GCKeyCode.rawValue`) into Cmd down or up with its side, or another key; Shift, Option and Control are other
   keys. `CommandHold` is the hold machine on a caller's clock: Cmd held alone for `CommandHold.threshold` (1.5 s)

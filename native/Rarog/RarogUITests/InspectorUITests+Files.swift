@@ -4,9 +4,9 @@ import XCTest
 // guide in Markdown, `package.json`, `tsconfig.json`, `src/…`, `dist/…` (ignored), changes in `src`. A directory with
 // a change starts open, `docs` starts closed, and the demo server sends the file index.
 extension InspectorUITests {
-  /// Files ↔ Changed Only changes the rows: Changed Only keeps only the changed files (the deleted one included) under
-  /// open directories; a tap on a directory there folds it in that tree only, and back on Files the whole tree stands
-  /// with the hand toggles as they were.
+  /// All ↔ Changed changes the rows: Changed keeps only the changed files (the deleted one included) under open
+  /// directories; a tap on a directory there folds it in that tree only, and back on All the whole tree stands with the
+  /// hand toggles as they were.
   @MainActor
   func testFilesModeToggleChangesRows() async throws {
     let (app, control) = try await openFiles("files mode")
@@ -17,21 +17,21 @@ extension InspectorUITests {
     XCTAssertTrue(unchanged.waitForAppearance(timeout: 10), "the whole tree on Files")
     XCTAssertTrue(element(app, "inspector.git.dir.dist").exists, "an ignored directory of the whole tree")
     let mode = element(app, "inspector.files.mode")
-    XCTAssertTrue(mode.waitForAppearance(timeout: 5), "the toggle under the header")
-    XCTAssertTrue(mode.buttons["Pliki"].isSelected, "Files by default")
+    XCTAssertTrue(mode.waitForAppearance(timeout: 5), "the segment beside the header")
+    XCTAssertTrue(mode.buttons["Wszystkie"].isSelected, "All by default")
 
-    mode.buttons["Tylko zmienione"].tap()
-    XCTAssertTrue(unchanged.waitForDisappearance(timeout: 5), "Changed Only drops the unchanged files")
+    mode.buttons["Zmienione"].tap()
+    XCTAssertTrue(unchanged.waitForDisappearance(timeout: 5), "Changed drops the unchanged files")
     XCTAssertFalse(element(app, "inspector.git.dir.dist").exists, "and the directories without a change")
     XCTAssertTrue(modified.exists && deleted.exists, "the changed files stay, the deleted one too")
     XCTAssertEqual(source.value as? String, "rozwinięty")
     source.tap()
-    XCTAssertTrue(modified.waitForDisappearance(timeout: 5), "a tap folds the directory in Changed Only")
+    XCTAssertTrue(modified.waitForDisappearance(timeout: 5), "a tap folds the directory in Changed")
     XCTAssertEqual(source.value as? String, "zwinięty")
 
-    mode.buttons["Pliki"].tap()
+    mode.buttons["Wszystkie"].tap()
     XCTAssertTrue(unchanged.waitForAppearance(timeout: 5), "back to the whole tree")
-    XCTAssertTrue(modified.waitForAppearance(timeout: 5), "the fold of Changed Only is not a hand toggle")
+    XCTAssertTrue(modified.waitForAppearance(timeout: 5), "the fold of Changed is not a hand toggle")
     XCTAssertEqual(source.value as? String, "rozwinięty")
     app.terminate()
     try await control.reset()

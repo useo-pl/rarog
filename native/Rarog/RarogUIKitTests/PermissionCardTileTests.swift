@@ -5,43 +5,84 @@ import SwiftUI
 import UIKit
 import XCTest
 
-/// Kafel „zawsze” na karcie zgody (decyzja użytkownika z makiety): para „Zatwierdź”/„Odrzuć”
-/// w jednym wierszu także przy długiej etykiecie na iPhonie, kafel `inner` w osobnym wierszu pod parą, od lewej,
-/// szeroki na treść. Render prawdziwego `PermissionCardView` w ciemnym motywie, 390 pt z marginesem komórki
-/// transkryptu (16 pt); położenie czytane z pikseli w kolorach tokenów. Przy `RAROG_CARD_SNAPSHOT_DIR`
-/// (`TEST_RUNNER_RAROG_CARD_SNAPSHOT_DIR` przy `xcodebuild`) zapisuje PNG. Właściciel: karty.
+/// The consent card's footer and frame. Allow, Deny and "always" stand in one row when they fit; otherwise "always"
+/// drops whole to the next row from the left while Allow and Deny stay together. "Always" never stands right beside
+/// Allow: Deny is between them, at the pair's gap. A render of the real `PermissionCardView` in the dark theme with
+/// the transcript cell's margin (16 pt); positions read from pixels in the token colors. With
+/// `RAROG_CARD_SNAPSHOT_DIR` (`TEST_RUNNER_RAROG_CARD_SNAPSHOT_DIR` under `xcodebuild`) it writes PNGs. Owner: cards.
 @MainActor
 final class PermissionCardTileTests: XCTestCase {
-  /// Ścieżka w postaci po skróceniu przez `AlwaysLabelParts`: kafel pokazuje ten sam tekst co przy pełnym
-  /// katalogu tymczasowym macOS.
+  /// The path as `AlwaysLabelParts` shortens it: the button shows the same text as with the full macOS temporary
+  /// directory.
   static let readGrant =
     "Yes, allow reading from $TMPDIR/rarog-telefon-probe.NnFcpp from this project"
   static let short = "Yes, and don’t ask again for: cd *"
   static let margin: CGFloat = 16
+  /// The gap between the buttons of a risky card (`CardFooter` spacing).
+  static let riskyPairGap: CGFloat = 24
+  /// The fill of the "always" button: the field card's control fill.
+  static let alwaysFill = PaletteTokens.ctlField.dark
 
-  func testAlwaysTileSitsUnderThePairFromTheLeft() async throws {
-    for (label, name) in [(Self.readGrant, "karta-zawsze-odczyt-ciemny"), (Self.short, "karta-zawsze-krotka-ciemny")] {
-      let bitmap = try await Self.render(Self.card(always: label), name: name)
+  func testAlwaysButtonJoinsThePairWhenItFits() async throws {
+    let cases: [(label: String, width: CGFloat, oneRow: Bool, name: String)] = [
+      (Self.short, 700, true, "karta-zawsze-w-rzedzie-ciemny"),
+      (Self.readGrant, 390, false, "karta-zawsze-odczyt-ciemny"),
+      (Self.short, 390, false, "karta-zawsze-krotka-ciemny"),
+    ]
+    for item in cases {
+      let name = item.name
+      let bitmap = try await Self.render(view: Self.view(Self.card(always: item.label)), name: name, width: item.width)
       let size = bitmap.size
-      let allow = try XCTUnwrap(bitmap.box(of: PaletteTokens.run.dark), "\(name): „Zatwierdź” na zieleni pracy")
-      // „Odrzuć” w wierszu „Zatwierdź”, na prawo od niego; pod parą czerwieni nie ma (eyebrow stoi nad parą).
+      let allow = try XCTUnwrap(bitmap.box(of: PaletteTokens.run.dark), "\(name): Allow on the work green")
+      // Deny in Allow's row, right of it; no red under the pair (the eyebrow stands above it).
       let row = CGRect(x: allow.maxX, y: allow.minY, width: size.width - allow.maxX, height: allow.height)
-      XCTAssertNotNil(bitmap.box(of: PaletteTokens.err.dark, in: row), "\(name): „Odrzuć” w wierszu „Zatwierdź”")
+      let deny = try XCTUnwrap(bitmap.box(of: PaletteTokens.err.dark, in: row), "\(name): Deny in Allow's row")
+      XCTAssertGreaterThanOrEqual(deny.minX - allow.maxX, Self.riskyPairGap - 1, "\(name): the risky pair's gap")
       let below = CGRect(x: 0, y: allow.maxY + 1, width: size.width, height: size.height - allow.maxY - 1)
-      XCTAssertNil(bitmap.box(of: PaletteTokens.err.dark, in: below), "\(name): „Odrzuć” nie spada pod parę")
-      // Kafel: wypełnienie `surface2` pod parą. Bez pasa przy krawędzi karty: jej kreska na łuku rogu przechodzi
-      // przez ten sam odcień, a pod kartą stoi 8 pt odstępu komórki.
+      XCTAssertNil(bitmap.box(of: PaletteTokens.err.dark, in: below), "\(name): Deny does not drop under the pair")
+      // The footer only, above the card's bottom corners: the command's anti-aliased text above and the corner arcs
+      // of the edge below pass through the button's gray; under the card stands the cell's 8 pt gap.
       let inset = Self.margin + 6
+      let top = allow.minY - 2
       let inside = CGRect(
-        x: inset, y: allow.maxY + 1, width: size.width - 2 * inset, height: size.height - allow.maxY - 1 - 8 - 6)
-      let tile = try XCTUnwrap(
-        bitmap.box(of: PaletteTokens.surface2.dark, in: inside, tolerance: 2), "\(name): kafel pod parą")
-      XCTAssertGreaterThan(tile.minY, allow.maxY + 4, "\(name): kafel w osobnym wierszu")
-      XCTAssertEqual(tile.minX, allow.minX, accuracy: 2, "\(name): kafel od lewej, jak „Zatwierdź”")
-      if label == Self.short {
-        XCTAssertLessThan(tile.maxX, size.width * 0.75, "\(name): kafel szeroki na treść, nie na całą kartę")
+        x: inset, y: top, width: size.width - 2 * inset, height: size.height - top - 8 - Radius.field)
+      let always = try XCTUnwrap(
+        bitmap.box(of: Self.alwaysFill, in: inside, tolerance: 1), "\(name): the always button")
+      if item.oneRow {
+        XCTAssertLessThan(always.minY, allow.maxY, "\(name): always in the pair's row")
+        XCTAssertGreaterThanOrEqual(
+          always.minX - deny.maxX, Self.riskyPairGap - 1, "\(name): always after Deny at the pair's gap")
+      } else {
+        XCTAssertGreaterThan(always.minY, allow.maxY + 4, "\(name): always in its own row")
+        XCTAssertEqual(always.minX, allow.minX, accuracy: 2, "\(name): always from the left, like Allow")
+      }
+      if item.label == Self.short {
+        XCTAssertLessThan(always.width, size.width * 0.75, "\(name): as wide as its text, not the whole card")
       }
     }
+  }
+
+  /// The card takes the message field's colors without its glass: the field card's solid color, opaque in both
+  /// themes, and the field's `border` edge in both themes and with Increase Contrast.
+  func testCardTakesTheFieldColors() async throws {
+    for style in [UIUserInterfaceStyle.dark, .light] {
+      let theme = style == .dark ? "dark" : "light"
+      for contrast in [UIAccessibilityContrast.normal, .high] {
+        let traits = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = contrast }
+        let fill = CardSurface.fill.resolvedColor(with: traits)
+        XCTAssertEqual(fill, Palette.glassCardSolid.resolvedColor(with: traits), "\(theme): the field card's color")
+        var alpha: CGFloat = 0
+        fill.getRed(nil, green: nil, blue: nil, alpha: &alpha)
+        XCTAssertEqual(alpha, 1, "\(theme): opaque")
+        XCTAssertEqual(
+          CardSurface.edge.resolvedColor(with: traits), Palette.border.resolvedColor(with: traits),
+          "\(theme), contrast \(contrast == .high): the edge")
+      }
+    }
+    // Drawn in the dark theme: Allow and the command block stand on the card's color.
+    let bitmap = try await Self.render(Self.card(always: Self.short), name: "karta-kolor-ciemny")
+    XCTAssertNotNil(bitmap.box(of: PaletteTokens.run.dark), "Allow drawn on the card")
+    XCTAssertNotNil(bitmap.box(of: PaletteTokens.glassCard.dark, tolerance: 1), "the card's color drawn")
   }
 
   /// Ryzykowna karta z poleceniem i opcją „zawsze”, bez zegara (render bez upływu czasu). Nazwa narzędzia spoza
@@ -61,12 +102,16 @@ final class PermissionCardTileTests: XCTestCase {
   /// Karta w oknie sceny apki o szerokości iPhone'a, bez safe area, w ciemnym motywie — jak
   /// `PendingMediaRowTests.render`: rysuje warstwa, a gdy wyjdzie pusta, hierarchia widoków.
   static func render(_ card: PermissionCardModel, name: String) async throws -> PendingMediaRowTests.Bitmap {
-    try await render(view: PermissionCardView(card: card, decide: { _ in }), name: name)
+    try await render(view: view(card), name: name)
   }
 
-  /// Any decision card at the iPhone width, the same way (the live dialog card in `LiveDialogCardViewTests`).
-  static func render(view: some View, name: String) async throws -> PendingMediaRowTests.Bitmap {
-    let width: CGFloat = 390
+  static func view(_ card: PermissionCardModel) -> PermissionCardView {
+    PermissionCardView(card: card, decide: { _ in })
+  }
+
+  /// Any decision card at the iPhone width (or `width`), the same way (the live dialog card in
+  /// `LiveDialogCardViewTests`).
+  static func render(view: some View, name: String, width: CGFloat = 390) async throws -> PendingMediaRowTests.Bitmap {
     let host = UIHostingController(rootView: view.padding(.horizontal, margin))
     host.safeAreaRegions = []
     host.view.backgroundColor = Palette.background

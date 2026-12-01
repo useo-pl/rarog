@@ -10,13 +10,13 @@ import { stalledWaitListener } from '../src/bootstrap/push.ts';
 import type { AgentFileReader } from '../src/herdr/background/agent-file.ts';
 import { TASKS_POLL_MS, createTasksState, noteTasks } from '../src/herdr/background/merge.ts';
 import type { TasksDeps } from '../src/herdr/background/merge.ts';
-import { WAIT_STUCK_MS } from '../src/herdr/background/work.ts';
+import { WAIT_STUCK_MS, tasksHoldingDonePush } from '../src/herdr/background/work.ts';
 import { stalledTopicFor, topicFor } from '../src/notify/content.ts';
 import type { PushContent, SendOutcome } from '../src/notify/content.ts';
-import { Notifier } from '../src/notify/index.ts';
+import { Notifier, PUSH_QUIET_LOG, sessionLook } from '../src/notify/index.ts';
 import { Presence } from '../src/notify/presence.ts';
 import { createStalledWaitAlert } from '../src/notify/stalled-wait.ts';
-import { applyConversationList } from '../src/sessions/conversation-lists.ts';
+import { applyConversationList, quietAfterStateChange } from '../src/sessions/conversation-lists.ts';
 import type { ConversationListsPort } from '../src/sessions/conversation-lists.ts';
 import { applyInitEvent } from '../src/sessions/driver-events.ts';
 import type { InitPort } from '../src/sessions/driver-events.ts';
@@ -128,7 +128,7 @@ describe('task list swap → `stalled` pushes', () => {
     const notifier = new Notifier({
       presence: new Presence(),
       sink: { send: (content) => r.send(content).then((outcome) => ({ channels: { apns: outcome } })) },
-      look: () => ({ state: 'waiting-permission', seen: false, backgroundTasks: 0, waitingOnOwnCommand: true }),
+      look: () => ({ state: 'waiting-permission', seen: false, backgroundTasks: 0 }),
       setTimeout: (fn) => { timers.push(fn); return timers.length; },
       clearTimeout: () => undefined,
     });
@@ -199,5 +199,124 @@ describe('task list swap → `stalled` pushes', () => {
     await settle();
     expect(emitted.map((tasks) => tasks.map((task) => task.ownCommandWait))).toEqual([[undefined], ['stuck']]);
     expect(r.stalled()).toBe(0);
+  });
+});
+
+/*
+ * A subagent in standby on its own command is background work for the `done` push. The chain is real: the list swap,
+ * the work rules, the scheduler with `sessionLook` on the session card, and `quiet` from the swap. A turn with a result
+ * that ends while the subagent waits arms nothing; the result stays owed and goes out once the subagent finishes and
+ * the background is quiet. At `stuck` the `done` stays held and the stalled alarm goes out as before.
+ */
+describe('a subagent waiting on its own command holds the `done` push', () => {
+  const doneRig = () => {
+    const r = rig();
+    const timers: { at: number; fn: () => void }[] = [];
+    let now = 0;
+    const logs: string[] = [];
+    const notifier = new Notifier({
+      presence: new Presence({ now: () => now }),
+      sink: { send: (content) => r.send(content).then((outcome) => ({ channels: { apns: outcome } })) },
+      look: () => sessionLook(r.session.summary()),
+      log: (line) => { logs.push(line); },
+      setTimeout: (fn, ms) => { timers.push({ at: now + ms, fn }); return timers.length; },
+      clearTimeout: () => undefined,
+    });
+    const port: ConversationListsPort = { ...r.port, quiet: (id) => { notifier.quiet(id); } };
+    const list = async (...tasks: BackgroundTask[]): Promise<void> => {
+      applyConversationList(r.session, { type: 'background-tasks', tasks }, port);
+      await settle();
+    };
+    const turnEnd = (): void => {
+      notifier.note({
+        sessionId: 's1', event: { type: 'agent-idle' }, project: 'atlas',
+        backgroundTasks: tasksHoldingDonePush(r.session.state, r.session.backgroundTasks),
+        turnInput: { standbyNotices: 0, artifactWatch: 0, other: 1, toolCalls: 1, compactions: 0 },
+      });
+    };
+    const wait = async (ms: number): Promise<void> => {
+      now += ms;
+      for (const timer of timers.filter((t) => t.at <= now)) {
+        timers.splice(timers.indexOf(timer), 1);
+        timer.fn();
+      }
+      await settle();
+    };
+    const done = (): number => r.sent.filter((c) => c.kind === 'done').length;
+    return { ...r, list, turnEnd, wait, done, logs, pending: () => notifier.pending };
+  };
+
+  it('a turn with a result arms nothing; the owed `done` goes out after the subagent finishes', async () => {
+    const r = doneRig();
+    await r.list(agent('short'));
+    r.turnEnd();
+    expect(r.pending(), 'no `done` armed while the subagent waits on its own command').toBe(0);
+    await r.wait(60_000);
+    expect(r.done()).toBe(0);
+    // The subagent finishes: off the list, the background is quiet, the owed result goes out.
+    await r.list();
+    expect(r.pending()).toBe(1);
+    await r.wait(15_000);
+    expect(r.done()).toBe(1);
+  });
+
+  it('a standby without a known own command holds nothing: the turn arms `done` as before', async () => {
+    const r = doneRig();
+    await r.list(agent(undefined));
+    r.turnEnd();
+    await r.wait(15_000);
+    expect(r.done()).toBe(1);
+  });
+
+  it('at `stuck` the `done` stays held, the stalled alarm goes out, and the owed result follows the end', async () => {
+    const r = doneRig();
+    await r.list(agent('long'));
+    r.turnEnd();
+    await r.list(agent('stuck'));
+    await r.wait(60_000);
+    expect(r.stalled()).toBe(1);
+    expect(r.done()).toBe(0);
+    await r.list();
+    await r.wait(15_000);
+    expect(r.done()).toBe(1);
+  });
+
+  it('a `done` armed before the own command reached the list is dropped at the check and stays owed', async () => {
+    const r = doneRig();
+    await r.list(agent(undefined));
+    r.turnEnd();
+    expect(r.pending()).toBe(1);
+    // The subagent file read brings the own command within the 15 s window.
+    await r.list(agent('short'));
+    await r.wait(15_000);
+    expect(r.done()).toBe(0);
+    expect(r.logs.at(-1)).toBe(`${PUSH_QUIET_LOG} atlas (done, state=waiting-input, working in the background: 1)`);
+    await r.list();
+    await r.wait(15_000);
+    expect(r.done()).toBe(1);
+  });
+});
+
+/*
+ * A state change can end the hold too: in `done` and `resumable` the subagent wait is a phantom and the card gets no
+ * list after it. `quiet` fires on the edge only (held under the old state, not under the new one); the release
+ * through the manager and the real scheduler is in `manager-herdr-subagent-wake.test.ts`.
+ */
+describe('state change → `quiet` for the owed `done`', () => {
+  const command: BackgroundTask = { id: 'b0000008', kind: 'command', command: 'pnpm dev' };
+  it.each([
+    { name: 'a wait on its own command, the session ends', to: 'done', tasks: [agent('short')], quiets: 1 },
+    { name: 'a wait on its own command, the session waits for a resume', to: 'resumable', tasks: [agent('short')],
+      quiets: 1 },
+    { name: 'a wait at `stuck`, the session ends', to: 'done', tasks: [agent('stuck')], quiets: 1 },
+    { name: 'a standby without a known own command held nothing', to: 'done', tasks: [agent(undefined)], quiets: 0 },
+    { name: 'a command beside the wait still holds', to: 'done', tasks: [agent('short'), command], quiets: 0 },
+    { name: 'a new turn', to: 'running', tasks: [agent('short')], quiets: 0 },
+  ] as const)('$name → $quiets', async ({ to, tasks, quiets }) => {
+    const r = rig();
+    await r.list(...tasks);
+    r.session.state = to;
+    quietAfterStateChange(r.session, 'waiting-input', r.port);
+    expect(r.quiets).toHaveLength(quiets);
   });
 });

@@ -16,6 +16,8 @@ public struct ProjectTreeHeaderModel: Sendable, Equatable, Identifiable {
   public let shown: Int
   /// Pinned on this device (``PinnedProjects``): a pin glyph after the name and "pinned" in the reader's value.
   public var pinned = false
+  /// The state dots of all the project's agents (`ProjectTreeHeader.aggregate`); a collapsed card shows them.
+  public var aggregate = ProjectCardAggregate([])
 
   public var id: String { row.cwd }
 
@@ -23,12 +25,15 @@ public struct ProjectTreeHeaderModel: Sendable, Equatable, Identifiable {
   public var collapsible: Bool { row.agents > 0 }
 
   /// Wartość dla czytnika: „zwinięty, widać 1 z 3”, „rozwinięty”; projekt bez sesji — pusto. A pinned project
-  /// says "pinned" before that.
+  /// says "pinned" before that. A folded card then names every group of its line of dots (``dots``), so the reader
+  /// hears the states its hidden rows carry, also the groups the line has no room to draw; an unfolded card names
+  /// none, its rows say their states.
   public var spokenValue: String {
     var parts: [String] = []
     if pinned { parts.append(UICopy.treePinnedValue) }
     if collapsible {
       parts.append(collapsed ? UICopy.treeCollapsedValue(shown: shown, total: row.agents) : UICopy.treeExpandedValue)
+      if collapsed { parts += dots.map(\.text) }
     }
     return UICopy.list(parts, .comma)
   }
@@ -61,12 +66,15 @@ public enum ProjectTreeRow: Sendable, Equatable, Identifiable {
   case session(SessionRowModel)
   /// The sentence of a filter segment no session belongs to, first in the list (`ProjectTreeNode.Kind.emptyFilter`).
   case emptyFilter(ListFilter)
+  /// The project's shell terminals, the last line of its expanded card (``ProjectTerminalsRowModel``).
+  case terminals(ProjectTerminalsRowModel)
 
   public var id: ProjectTreeID {
     switch self {
     case let .header(header): .project(header.row.cwd)
     case let .session(row): .session(row.id)
     case .emptyFilter: .emptyFilter
+    case let .terminals(row): .terminals(row.cwd)
     }
   }
 
@@ -92,69 +100,78 @@ extension Array where Element == ProjectTreeRow {
   }
 }
 
-/// Odcinek prowadnicy drzewa w komórce wiersza: pionowa kreska w osi strzałki, od nagłówka
-/// do ostatniego widocznego agenta projektu — tylko w projekcie rozwiniętym („dla zwiniętych projektów możesz ukrywać
-/// tę pionową linię”). Kształt odcinków rysuje `ProjectTreeGuide` (widok).
-public enum TreeGuide: Sendable, Equatable {
-  /// Bez kreski: nagłówek bez widocznych agentów pod sobą i każdy wiersz zwiniętego projektu, także agenci, którzy
-  /// stoją pod jego nagłówkiem.
-  case none
-  /// Nagłówek rozwiniętego projektu z widocznym agentem pod sobą: od strzałki do dołu komórki.
-  case start
-  /// Agent, pod którym w tym samym projekcie stoi jeszcze agent: cała wysokość komórki.
+/// Which part of its project's card a row draws: every row of a project draws its slice of the card in its own cell
+/// (`TreeCardSlice`), so the card changes in the same transaction as the rows on collapse and expand. A project is its
+/// header and the rows under it until the next header, collapsed or not: a collapsed project keeps its selected row
+/// (and a selected thread's coordinator) on screen inside its card.
+public enum TreeCardRole: Sendable, Equatable {
+  /// Header of a project with rows under it: rounded top, open bottom.
+  case top
+  /// A row with another row of its project under it: open top and bottom.
   case middle
-  /// Ostatni widoczny agent projektu: od góry komórki do dołu bloku tekstu.
-  case end
+  /// The project's last row on screen: open top, rounded bottom.
+  case bottom
+  /// Header of a project without rows on screen: the whole card.
+  case single
+
+  public var roundsTop: Bool { self == .top || self == .single }
+  public var roundsBottom: Bool { self == .bottom || self == .single }
 }
 
-/// Rola wiersza w układzie drzewa: odcinek prowadnicy i oddech nad nagłówkiem. Liczy ją
-/// `layout(_:)` z kolejności wierszy i z linii gałęzi nagłówków — reguła równych odstępów stoi przy stałych
+/// A row's role in the tree's layout: its slice of the project's card and the breath above a header. `layout(_:)`
+/// computes it from the order of the rows and the headers' branch line; the rule of equal gaps stands at the constants
 /// (`SessionListMetrics`).
 public struct ProjectTreeRowLayout: Sendable, Equatable {
-  public var guide: TreeGuide
-  /// Oddech nad nagłówkiem (plama i fokus zaczynają się pod nim); pierwszy wiersz listy i agent — 0.
+  /// The row's slice of its project's card; `nil` for a row outside any card (the filter's sentence).
+  public var card: TreeCardRole?
+  /// Breath above a header (the card, its plates and focus start under it); the list's first row and an agent — 0.
   public var gapAbove: CGFloat
-  /// The row belongs to the active project, the one on screen (`RarogNavigation.currentProjectCwd`): its guide is
-  /// brighter (`PaletteTokens.treeGuideActive`).
+  /// The row belongs to the active project, the one on screen (`RarogNavigation.currentProjectCwd`): its card is
+  /// the active one (a brighter fill and a rim).
   public var active: Bool
 
-  public init(guide: TreeGuide = .none, gapAbove: CGFloat = 0, active: Bool = false) {
-    self.guide = guide
+  public init(card: TreeCardRole? = nil, gapAbove: CGFloat = 0, active: Bool = false) {
+    self.card = card
     self.gapAbove = gapAbove
     self.active = active
   }
 
-  /// Role wierszy w tej samej kolejności co `rows`. Projekt to nagłówek i agenci pod nim aż do następnego nagłówka;
-  /// zwinięty projekt nie ma kreski w żadnym wierszu, oddech nad nagłówkiem od zwinięcia nie zależy. `activeCwd`
-  /// (normalized, like `ProjectRowModel.cwd`) marks the header and the agents of the active project.
+  /// Roles of the rows in the order of `rows`. A project is its header and the agents under it until the next header;
+  /// collapsing changes no breath above a header. `activeCwd` (normalized, like `ProjectRowModel.cwd`) marks the
+  /// header and the agents of the active project.
   public static func layout(_ rows: [ProjectTreeRow], activeCwd: String? = nil) -> [ProjectTreeRowLayout] {
     var layouts: [ProjectTreeRowLayout] = []
-    var collapsed = false
     var active = false
     for index in rows.indices {
-      let agentBelow = index + 1 < rows.count && !rows[index + 1].isHeader
+      let rowBelow: Bool = {
+        guard index + 1 < rows.count else { return false }
+        switch rows[index + 1] {
+        case .session, .terminals: return true
+        case .header, .emptyFilter: return false
+        }
+      }()
       switch rows[index] {
       case let .header(header):
-        collapsed = header.collapsed
         active = activeCwd != nil && header.row.cwd == activeCwd
         layouts.append(ProjectTreeRowLayout(
-          guide: agentBelow && !collapsed ? .start : .none,
+          card: rowBelow ? .top : .single,
           gapAbove: index > 0 ? gapAbove(after: rows[index - 1]) : 0, active: active))
       case .emptyFilter:
-        // The sentence belongs to no project: no guide, no breath.
+        // The sentence belongs to no project: no card, no breath.
+        active = false
         layouts.append(ProjectTreeRowLayout())
-      case .session:
-        layouts.append(ProjectTreeRowLayout(guide: collapsed ? .none : agentBelow ? .middle : .end, active: active))
+      case .session, .terminals:
+        layouts.append(ProjectTreeRowLayout(card: rowBelow ? .middle : .bottom, active: active))
       }
     }
     return layouts
   }
 
-  /// Oddech nad nagłówkiem po wierszu `previous` (b): po agencie i po nagłówku z gałęzią (kończą się tak samo,
-  /// `projectRowBottomPadding`) `projectGap`; po nagłówku bez linii gałęzi o `emptyHeaderBottomExtra` mniej (dziś 4),
-  /// bo ten ma już tyle luzu pod nazwą. Linia gałęzi nie zależy od zwinięcia, a wiersz bezpośrednio nad nagłówkiem
-  /// zmienia przy zwinięciu tylko rodzaj w obrębie tej samej pary (agent ↔ nagłówek z gałęzią) — wyjątek: zwinięty
-  /// projekt z sesjami bez gita.
+  /// The breath above a header after the row `previous` (b): `projectGap` after an agent and after a header with a
+  /// branch (both end alike, `projectRowBottomPadding`); `emptyHeaderBottomExtra` less (3.5 pt) after a header
+  /// without a branch line, which already has that much slack under its name. The branch line does not depend on
+  /// collapsing, and collapsing changes the row right above a header only within the same pair (agent ↔ header with a
+  /// branch); the exception is a collapsed project with sessions without git.
   static func gapAbove(after previous: ProjectTreeRow) -> CGFloat {
     if case let .header(header) = previous, !header.row.hasMeta {
       return max(0, SessionListMetrics.projectGap - SessionListMetrics.emptyHeaderBottomExtra)
@@ -180,10 +197,21 @@ extension AppState {
   /// Wiersze drzewa w kolejności rdzenia: nagłówki jak karta PROJEKTY, pod nimi widoczni agenci od najstarszego.
   /// `openCwd` i `jumpCwd` jak w `projectRows` („otwarty” i „cel Cmd+L” w etykiecie czytnika). `pinned`, `filter`,
   /// `held` and `expanded` as in `projectTree(collapsed:pinned:filter:held:expanded:)`; the list passes them through
-  /// `RarogNavigation.treeRows`.
+  /// `RarogNavigation.treeRows`. Under All an expanded card ends with its terminals row (``withTerminalRows(_:)``); a
+  /// filter segment lists sessions only.
   public func projectTreeRows(
     collapsed: CollapsedProjects, pinned: PinnedProjects = PinnedProjects(), openCwd: String?, jumpCwd: String?,
     filter: ListFilter = .all, held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators()
+  ) -> [ProjectTreeRow] {
+    let rows = treeNodeRows(
+      collapsed: collapsed, pinned: pinned, openCwd: openCwd, jumpCwd: jumpCwd, filter: filter, held: held,
+      expanded: expanded)
+    return filter == .all ? rows.withTerminalRows(self) : rows
+  }
+
+  private func treeNodeRows(
+    collapsed: CollapsedProjects, pinned: PinnedProjects, openCwd: String?, jumpCwd: String?,
+    filter: ListFilter, held: Set<String>, expanded: ExpandedCoordinators
   ) -> [ProjectTreeRow] {
     let projects = Dictionary(
       projectRows(openCwd: openCwd, jumpCwd: jumpCwd).map { ($0.cwd, $0) },
@@ -196,7 +224,8 @@ extension AppState {
       case let .project(header):
         return projects[header.group.cwd].map {
           .header(ProjectTreeHeaderModel(
-            row: $0, collapsed: header.collapsed, shown: header.shown, pinned: pinned.contains(header.group.cwd)))
+            row: $0, collapsed: header.collapsed, shown: header.shown, pinned: pinned.contains(header.group.cwd),
+            aggregate: header.aggregate))
         }
       case let .session(session):
         return .session(SessionRowModel(

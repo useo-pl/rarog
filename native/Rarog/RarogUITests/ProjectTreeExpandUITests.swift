@@ -109,8 +109,9 @@ final class ProjectTreeExpandUITests: XCTestCase {
     for (name, _) in byDistance {
       collapse(app, name)
       let value = element(app, "project.\(name)").value as? String ?? ""
+      // "zwinięty, widać N z M" comes first; the groups of the card's dots follow with their own counts.
       let numbers = value.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-      if numbers.count == 2, numbers[0] < numbers[1] { return name }
+      if numbers.count >= 2, numbers[0] < numbers[1] { return name }
       element(app, "tree.toggle.\(name)").tap()
       XCTAssertTrue(wait("value == 'rozwinięty'", element(app, "project.\(name)")), "rozwinięcie \(name)")
     }

@@ -7,9 +7,11 @@ import RarogCore
 //
 // The rows are the tabs of the bars of all projects (`SessionSearchEntry`, built by
 // `RarogNavigation.searchEntries`), kept live by the host (`setChanged`). The window opens global (Cmd+S, the
-// magnifier: every project, the most urgent first) or scoped to the project on screen (a tap on the current tab: the
-// order of the bar, the selection on the current tab). The query filters and ranks the rows (`SessionSearchRanking`
-// from RarogCore); Tab scopes the window to the selected row's project, Backspace in an empty field drops the scope.
+// magnifier: every project, the most urgent first, centred) or scoped to the project on screen (a tap on the siblings
+// chip or the current tab: the order of the bar, the selection on the current tab, standing under the tab bar and
+// following it when it moves). The
+// query filters and ranks the rows (`SessionSearchRanking` from RarogCore); Tab scopes the window to the selected
+// row's project, Backspace in an empty field drops the scope.
 // The window STAYS until a human picks a row (Return, a tap) and the jump goes, closes it (Esc on an empty field,
 // Cmd+period, a tap outside, a menu shortcut, a second Cmd+S) or something takes the screen away (a screen change, a
 // presentation, the scene going inactive, logout, another responder taking the focus).
@@ -104,6 +106,10 @@ public struct SessionSearchMachine: Sendable {
   public private(set) var query = SessionSearchQuery("")
   /// The project directory the window is scoped to; `nil` = every project.
   public private(set) var scope: String?
+  /// Where the window of this opening stands: under this rectangle in window coordinates (the tab bar, after a tap
+  /// on the siblings chip or the current tab), or `nil` = centred (Cmd+S, the magnifier). It follows the bar while the
+  /// window stands (``anchorMoved(_:)``); an opening never turns centred or anchored.
+  public private(set) var anchor: CGRect?
   /// Every tab the window can show, live (``setChanged(_:)``).
   public private(set) var entries: [SessionSearchEntry] = []
   /// The rows on screen in their order, with the matched parts of their text.
@@ -149,21 +155,43 @@ public struct SessionSearchMachine: Sendable {
     return start(keyboard: keyboard, entries: entries, current: current, scope: nil, focus: .field)
   }
 
-  /// A tap on the current tab: the window scoped to its project in the order of the bar, the selection on the current
-  /// tab. The field takes the focus only with a hardware keyboard. When the window already stands, or the tab on
-  /// screen is no entry (a terminal being opened has no id yet), nothing happens.
+  /// A tap on the siblings chip or on the current tab: the window scoped to the project `scope` (the project on
+  /// screen, from the caller) in the order of the bar, the selection on the current tab when it is a row of that
+  /// project, otherwise none. Without `scope` the project is the current tab's. The field takes the focus only with
+  /// a hardware keyboard. `anchor`: the rectangle in window coordinates the window stands under (the tab bar); `nil`
+  /// = centred like the global window. When the window already stands, or there is neither a project nor a current
+  /// tab that is an entry (a terminal being opened has no id yet), nothing happens.
   public mutating func openScoped(
-    keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?
+    keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, scope cwd: String? = nil,
+    anchor: CGRect? = nil
   ) -> [Effect] {
-    guard !isOpen, let current, let here = entries.first(where: { $0.tab == current }) else { return [] }
+    guard !isOpen else { return [] }
+    let here = current.flatMap { tab in entries.first { $0.tab == tab } }
+    guard let scope = cwd.map(ProjectPath.normalized) ?? here?.cwd else { return [] }
     return start(
-      keyboard: keyboard, entries: entries, current: current, scope: here.cwd, focus: keyboard ? .field : .window,
-      select: current)
+      keyboard: keyboard, entries: entries, current: current, scope: scope, focus: keyboard ? .field : .window,
+      select: .tab(here?.tab), anchor: anchor)
+  }
+
+  /// The tab bar the window stands under moved (the iPad window narrowed and the list column hid, the window grew):
+  /// the window of this opening stands under the new rectangle, the same opening with its focus and rows. Nothing
+  /// while the window is closed or centred.
+  public mutating func anchorMoved(_ anchor: CGRect) {
+    guard isOpen, self.anchor != nil, self.anchor != anchor else { return }
+    self.anchor = anchor
+  }
+
+  /// The selection an opening starts with.
+  private enum FirstSelection {
+    /// The first row of the ranking (``firstSelection``).
+    case first
+    /// This tab when it is a row, otherwise none.
+    case tab(ProjectTabRef?)
   }
 
   private mutating func start(
     keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, scope: String?,
-    focus: SessionSearchFocus, select: ProjectTabRef? = nil
+    focus: SessionSearchFocus, select: FirstSelection = .first, anchor: CGRect? = nil
   ) -> [Effect] {
     opening += 1
     phase = .open
@@ -173,11 +201,15 @@ public struct SessionSearchMachine: Sendable {
     candidates = nil
     self.current = current
     self.scope = scope
+    self.anchor = anchor
     query = SessionSearchQuery("")
     selectionSerial = 0
     selected = nil
     rank()
-    if let select, rows.contains(select) { selected = select } else { selected = firstSelection }
+    switch select {
+    case .first: selected = firstSelection
+    case let .tab(tab): selected = tab.flatMap { rows.contains($0) ? $0 : nil }
+    }
     return [.watch(true), .takeFocus(focus)]
   }
 
@@ -383,9 +415,20 @@ public final class SessionSearch {
     run(machine.openGlobal(keyboard: keyboard, entries: entries, current: current))
   }
 
-  /// A tap on the current tab.
-  public func openScoped(keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?) {
-    run(machine.openScoped(keyboard: keyboard, entries: entries, current: current))
+  /// A tap on the siblings chip or the current tab: the window scoped to `scope`, standing under `anchor`.
+  public func openScoped(
+    keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, scope: String? = nil,
+    anchor: CGRect? = nil
+  ) {
+    run(machine.openScoped(keyboard: keyboard, entries: entries, current: current, scope: scope, anchor: anchor))
+  }
+
+  /// The tab bar moved while the window may stand under it. Only a move of a window that stands under the bar writes
+  /// the machine: the bar reports every frame of a resize, and every write wakes the views that read the machine.
+  public func anchorMoved(_ anchor: CGRect) {
+    var moved = machine
+    moved.anchorMoved(anchor)
+    if moved.anchor != machine.anchor { machine = moved }
   }
 
   public func queryChanged(_ text: String) { machine.queryChanged(text) }

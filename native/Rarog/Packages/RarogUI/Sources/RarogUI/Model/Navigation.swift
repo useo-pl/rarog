@@ -127,6 +127,9 @@ public final class RarogNavigation {
   /// Katalog notatki stojącej w dymku do czytania (dymek z paska albo z drzewa): ⌘J otwiera formularz TEJ
   /// notatki, nie notatki projektu z ekranu pod spodem. Ustawia i zdejmuje sam dymek.
   public var noteBubble: String?
+  /// The terminals menu standing under the terminals row of a list card (`TreeTerminalsMenu`), with the terminal being
+  /// renamed in it; `nil` = none. Set and cleared by the row, the menu and the menu's popover.
+  public var terminalMenu: TerminalMenuState?
   /// Arkusz nad ekranem: okno (terminal Cmd+F/Cmd+G, historia trasy, diff) albo formularz („Nowa sesja”,
   /// „Ostatnie sesje”) — jeden naraz (`Model/AppSheet.swift`). Zmienia się przez ``openSheet(_:)``,
   /// ``closeSheet(id:)`` i wejścia okien w `Navigation+Terminal.swift`.

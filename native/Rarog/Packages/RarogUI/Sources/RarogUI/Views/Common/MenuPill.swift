@@ -4,8 +4,9 @@ import SwiftUI
 // Label of a system `Menu` that picks one value. Used by: the Start section of the "New Session" sheet (model and
 // effort).
 
-/// Krótka wartość i znak menu na delikatnym wypełnieniu, rysunek 34 pt, cel dotyku 44 pt. Etykietę i wartość dla
-/// czytnika daje `Menu`, które ją nosi.
+/// The short value and the menu sign in an outlined capsule, drawn 32 pt (`ControlMetrics.Pill`), touch target 44 pt.
+/// No fill: the line marks it as a menu beside the filled controls of the window. The label and the value for
+/// VoiceOver come from the `Menu` that carries it.
 struct MenuPill: View {
   let text: String
 
@@ -14,14 +15,15 @@ struct MenuPill: View {
       Text(text).lineLimit(1)
       Image(systemName: "chevron.up.chevron.down")
         .appFont(.caption.weight(.semibold))
-        .foregroundStyle(Color(uiColor: Palette.muted2))
+        .foregroundStyle(Color(uiColor: Palette.muted))
     }
-    .appFont(.subheadline)
-    .foregroundStyle(Color(uiColor: Palette.text))
-    .padding(.horizontal, 12)
-    .frame(minHeight: 34)
-    .background(Capsule().fill(Color(uiColor: Palette.text).opacity(HoverTokens.wash)))
-    .frame(minHeight: 44)
+    .appFont(.footnote.monospaced())
+    .foregroundStyle(Color(uiColor: Palette.text2))
+    .padding(.leading, 12)
+    .padding(.trailing, 10)
+    .frame(minHeight: ControlMetrics.Pill.height)
+    .overlay(Capsule().strokeBorder(Color(uiColor: Palette.ctlLine), lineWidth: 1))
+    .frame(minHeight: ControlMetrics.target)
     .contentShape(Rectangle())
   }
 }

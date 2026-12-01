@@ -23,7 +23,7 @@ import QRCode from 'qrcode';
 import { dataDirConflictMessage, resolveDataDir } from '@rarog/shared/data-dir';
 import { IROH_ENDPOINT_ID_RE, irohRelayUrl } from '@rarog/shared/pairing-link';
 import type { PairingLinkIroh } from '@rarog/shared/pairing-link';
-import { ADMIN_SOCKET_PATH_MAX, DEVICE_ACTIVE_ERROR, PAIRING_REDEEMED_ERROR, pairingLink } from '../auth/admin.ts';
+import { ADMIN_SOCKET_PATH_MAX, DEVICE_ACTIVE_ERROR, PAIRING_REDEEMED_ERROR, pairingLink } from '../auth/index.ts';
 import { sanitizeBuild, sanitizeLabel } from '../text.ts';
 import { deferInterruptExit } from './child-output.ts';
 import { EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, Usage, err, homeOf, out } from './io.ts';

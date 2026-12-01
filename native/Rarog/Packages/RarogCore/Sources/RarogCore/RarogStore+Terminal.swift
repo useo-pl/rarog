@@ -8,6 +8,8 @@ import RarogTransport
 // - Lista terminali (`GET /api/term`): co ≤ 5 s, dopóki ekran projektu jest na wierzchu (`watchTerminals`),
 //   i od razu po zamknięciu terminala.
 // - Zamknięcie (`DELETE`) i historia — historia wraca do wołającego i NIGDZIE nie zostaje.
+// - Rename (`PATCH`): the stored name goes into the list entry at once; of overlapping renames of one terminal only
+//   the latest one applies its answer.
 // Rdzeń woła `syncTerminals()` przy zmianie fazy sceny i wznowieniu, `stopTerminals()` przy wylogowaniu,
 // `blockTerminalsIfIncompatible()` po zmianie zgodności.
 
@@ -44,6 +46,10 @@ struct TerminalArea {
   /// Numer odczytów listy: zamknięcie terminala go podbija, więc lista wysłana PRZED zamknięciem (jeszcze
   /// z tym wpisem) nie przywraca go po nim — a wybrany z niej wpis odtworzyłby powłokę `POST`-em.
   var listEpoch = 0
+  /// Renames: a counter that never goes back and the number of the latest rename per terminal id. Only the latest
+  /// rename's answer reaches the list entry, so an earlier one answering late does not overwrite it.
+  var renameCount = 0
+  var latestRename: [String: Int] = [:]
 }
 
 /// Wynik zamknięcia terminala.
@@ -52,6 +58,16 @@ public enum TerminalCloseOutcome: Sendable, Equatable {
   /// Serwer już go nie znał (404) — z listy znika tak samo.
   case gone
   /// Zdanie serwera albo bramki; `nil` = sieć.
+  case failed(String?)
+}
+
+/// Outcome of renaming a terminal.
+public enum TerminalRenameOutcome: Sendable, Equatable {
+  /// The name the server stored (trimmed); `nil` = cleared.
+  case renamed(String?)
+  /// The server no longer knows the terminal (404).
+  case gone
+  /// The server's or the gate's sentence; `nil` = network.
   case failed(String?)
 }
 
@@ -237,6 +253,48 @@ extension RarogStore {
     terminalArea.read = nil
     areaDispatch(.terminals(.closed(id: id)))
     refreshTerminalsNow()
+  }
+
+  // MARK: Name
+
+  /// `PATCH /api/term/<id> {name}`: the name the user gives the terminal; `nil` or empty clears it. On success the
+  /// entry takes the stored name at once and list reads sent before the rename lose their worth (one of them would
+  /// bring the old name back for a poll); a fresh list goes at once. A failure leaves the old name. Of renames of one
+  /// terminal in flight together only the latest one applies its answer: an earlier one still returns its outcome to
+  /// the caller but changes nothing in the store.
+  public func renameTerminal(id: String, name: String?) async -> TerminalRenameOutcome {
+    let login = currentLogin
+    terminalArea.renameCount += 1
+    let number = terminalArea.renameCount
+    terminalArea.latestRename[id] = number
+    defer { if terminalArea.latestRename[id] == number { terminalArea.latestRename[id] = nil } }
+    let response: TerminalRenameResponse
+    do throws(TransportError) {
+      response = try await areaTransport.renameTerminal(id: id, name: name)
+    } catch {
+      guard isCurrentLogin(login) else { return .failed(nil) }
+      switch error {
+      case let .http(failure) where failure.status == 404:
+        return .gone
+      case .unauthorized:
+        handleUnauthorized(since: login)
+        return .failed(nil)
+      case let .http(failure), let .forbidden(failure), let .rateLimited(failure):
+        return .failed(failure.message)
+      case let .refused(refusal):
+        return .failed(refusal.message)
+      case .offline, .timedOut, .invalidResponse, .cancelled:
+        return .failed(nil)
+      }
+    }
+    guard isCurrentLogin(login), state.auth == .loggedIn else { return .failed(nil) }
+    guard terminalArea.latestRename[id] == number else { return .renamed(response.name) }
+    terminalArea.listEpoch += 1
+    terminalArea.read?.cancel()
+    terminalArea.read = nil
+    areaDispatch(.terminals(.renamed(id: id, name: response.name)))
+    refreshTerminalsNow()
+    return .renamed(response.name)
   }
 
   /// `GET /api/term/<id>/history?lines=N` (domyślnie 1000, serwer ścina do 5000). Treść wraca WYŁĄCZNIE

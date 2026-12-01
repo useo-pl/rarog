@@ -15,6 +15,8 @@ import UIKit
 /// SKOŃCZONE OSTATNIO (do 3 — to, co skończyło się obok trwającej pracy; po ostatnim zadaniu popover znika razem
 /// z pigułką), a na iPadzie, gdy panel się mieści, przypięta stopka „Otwórz w panelu z prawej ⌘I". Wysokość idzie
 /// za treścią (bez dawnego minimum 120 pt, które zostawiało pustą plamę pod jednym wierszem).
+/// The bubble is 500 pt wide and stands on the app's glass (`popoverGlass()`); its tasks hang on a steps axis
+/// (`SectionPlace.header` in the shared rows) and a finished task takes one line with its time.
 /// Właściciel: nagłówek.
 struct BackgroundTasksPanel: View {
   let store: RarogStore
@@ -79,7 +81,10 @@ struct BackgroundTasksPanel: View {
     }
     // Dymek rośnie do treści z sufitem; arkusz telefonu bierze wysokość z detentu (`PopoverLayout`).
     .popoverLayout(
-      contentHeight: contentHeight, footerHeight: openInPanel == nil ? 0 : footerHeight, ceiling: ceiling)
+      contentHeight: contentHeight, footerHeight: openInPanel == nil ? 0 : footerHeight, ceiling: ceiling,
+      width: PopoverLayout.backgroundWidth)
+    // The bubble floats for a moment over the session: the app's glass, not the full `surface`.
+    .popoverGlass()
     .environment(\.waitCheckScope, WaitCheckScope(store: store, sessionId: sessionId))
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("header.background.panel")

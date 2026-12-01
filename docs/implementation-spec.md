@@ -197,12 +197,13 @@ import does not attach Rarog photos to it, and the Resume list takes the first p
 background task; it is neither an end nor a result. The task notification of a standby has status `completed`, so
 `noticeFromText` gives `waiting` when the `<note>` postscript carries the standby phrase ("background work of its own
 still running"); `isAgentStandby` in `herdr/background/notification.ts` judges the same for the task reducer
-(`background-tasks.md`, "Notice in the transcript"). A turn whose only `user` messages since the previous turn end
-were `waiting` notices does not arm the `done` push (the notification at the end of a turn with a result), unless the
-previous ordinary `done` is overdue and no subagent in standby has open `ownTasks` (`noResultTurn` and `leavesResult`
-in `notify/policy.ts`; `background-tasks.md`, "Standby-only turn"). The app shows a calm sentence for it and skips it
-in the Recently finished list of the inspector (the right-hand session panel). For any other kind the value reads like
-a missing outcome. Golden frames: `message.notice-waiting.json`, `transcript-snapshot.notice-waiting.json`.
+(`background-tasks.md`, "Notice in the transcript"). A turn whose only `user` messages since the previous turn end were
+`waiting` notices does not arm the `done` push (the notification at the end of a turn with a result), unless the
+previous ordinary `done` is overdue and nothing works in the background, a subagent in standby with open `ownTasks`
+included (`noResultTurn` and `leavesResult` in `notify/policy.ts`; `background-tasks.md`, "Standby-only turn"). The app
+shows a calm sentence for it and skips it in the Recently finished list of the inspector (the right-hand session panel).
+For any other kind the value reads like a missing outcome. Golden frames: `message.notice-waiting.json`,
+`transcript-snapshot.notice-waiting.json`.
 
 **The `artifact-watch` kind.** A task notification with `<task-type>` `artifact-watch-lifecycle` (artifact deleted,
 made public outside the organization, or account changed), taken only from the notification header. `name` is the
@@ -254,14 +255,16 @@ state transition or a push. Rules: `artifacts.md`; the inspector section: `artif
 **Session pull requests (`SessionSummary.pullRequests`).** Optional: the GitHub PRs that Claude Code linked to the
 current conversation with a `pr-link` entry, whose author is the `gh` login and which were created after the
 conversation's first entry, newest first, at most 20; never an empty list.
-Item: `{url, repo, number, createdAt, title?, state?}` (`url` exactly
+Item: `{url, repo, number, createdAt, title?, state?, review?}` (`url` exactly
 `https://github.com/<owner>/<repo>/pull/<number>`, `repo` is `<owner>/<repo>`, `title` ≤ 120 UTF-16 units, `state`
-one of `'open' | 'draft' | 'merged' | 'closed'`). A missing list means no shown PRs or no reading (Codex, a pane
-outside `RAROG_HERDR_ROOTS`, no answer from GitHub); a missing `state` means the state is unknown.
-`pullRequests: null`, an item without a required field, and `state: null` or a non-string `state` reject the frame.
-An unknown `state` string drops only that field on the client (`DEGRADATIONS['pullRequests.state']`); the strict
-schema rejects it. The schema checks the address type, not its grammar. A list change sends `session-changed`
-without a state transition or a push. Rules: `pull-requests.md`.
+one of `'open' | 'draft' | 'merged' | 'closed'`, `review` one of `'approved' | 'changes-requested' | 'reviewed' |
+'required'`, sent for every state). A missing list means no shown PRs or no reading (Codex, a pane outside
+`RAROG_HERDR_ROOTS`, no answer from GitHub); a missing `state` means the state is unknown, a missing `review` no
+review or not known yet. `pullRequests: null`, an item without a required field, and a `state` or `review` that is
+`null` or not a string reject the frame. An unknown `state` or `review` string drops only that field on the client
+(`DEGRADATIONS['pullRequests.state']`, `DEGRADATIONS['pullRequests.review']`); the strict schema rejects it. The
+schema checks the address type, not its grammar. A list change sends `session-changed` without a state transition or
+a push. Rules: `pull-requests.md`.
 
 **Session scheduled tasks (`SessionSummary.scheduledTasks`).** Optional: the crons the current conversation has armed
 now, newest `createdAt` first, at most 50; never an empty list. Item: `{id, cron, recurring, prompt, createdAt?,
@@ -357,10 +360,10 @@ in the module: the client-only sentinel `'unsupported'` (`state`, `effort`, `eng
 `role` → `'system'`, `attachments[].kind` → `'file'`, `risk` → `'red'`, `fileDetails[].kind` → `'modified'`,
 `subject` → `'tool'`, `delegation` → `'agents'`, option `role` → `'answer'`, `notice.kind` → `'unknown'`), a dropped
 field (`herdrDialog`, `herdrDialogReason`, `cliDialog`, `detailKind`, `channel`, `inputKind`, `notice.outcome`,
-`pullRequests[].state`), a dropped object (`context`, `waitingFor`, `activity`; a volatile `activity` frame gives
-`null`; `herdrDialogLive` for an unknown key in `keys` or an unknown `refuse`) and the placeholder block
-`{type: 'unsupported'}`. `degradations` names each degraded field by JSON Pointer
-with the unknown value and is empty only for a frame that passed the strict contract.
+`pullRequests[].state`, `pullRequests[].review`), a dropped object (`context`, `waitingFor`, `activity`; a volatile
+`activity` frame gives `null`; `herdrDialogLive` for an unknown key in `keys` or an unknown `refuse`) and the
+placeholder block `{type: 'unsupported'}`. `degradations` names each degraded field by JSON Pointer with the unknown
+value and is empty only for a frame that passed the strict contract.
 
 No TypeScript client imports the decoder: it is the reference for the app's own decoder (`EventDecoder` and
 `Degradation` in `RarogContract`; `DegradationTableTests` compares the tables). Every degradation and rejected frame
@@ -615,6 +618,13 @@ gates stand in "Gates on every route".
   outside the EU region, or Soniox refused the key), 429 `companion-speech-throttled`, 502
   `companion-speech-upstream`; a device revoked while the server waits for Soniox gets 401. Demo mode has no route
   (404). Gate: `docs/companion.md`, "Temporary Soniox speech key".
+- `GET /api/sessions/:id/closed-threads` → 200 `{threads, pullRequestsPending?}` (`closedThreadsResponseSchema`):
+  the closed threads of the session's project, newest close first, at most 20, with the artifacts and visible pull
+  requests of their conversations (of their archive entries once the files are gone), and `pullRequestsPending`
+  while a PR waits for GitHub's first answer;
+  `threads: []` for a project outside the work area and in demo mode; 404 `session-not-found` for an
+  unknown session; the device is checked again after the read. Capability `closed-threads`. Rules:
+  `coordinator.md`, "Closed threads".
 - `GET /api/projects` → `{projects: [{path, name}]}` (the directory allow-list).
 - Git: Rarog only reads git ("Git in a session"). A human pulls and pushes in the terminal.
 
@@ -667,8 +677,15 @@ One document per project; killswitch `RAROG_NOTES` (off → 404).
 A full shell from the phone in a herdr pane, behind `RAROG_TERM` (off → 404).
 
 - `POST /api/term {cwd, slot?, role?}` → 200 `{id, slot, role}`; 409 `term-limit`, `herdr-launch-off`,
-  `herdr-send-off`; 500 `internal`. `GET /api/term` → `{terminals}`. `GET /api/term/:id/history?lines=N` → `{text,
-  truncated}` (plain scrollback; `lines` is clipped, not rejected). `DELETE /api/term/:id` → 200 `{}`.
+  `herdr-send-off`; 500 `internal`. `GET /api/term` → `{terminals}`; an entry carries `name` only when the user gave
+  the terminal one (never `null`). `GET /api/term/:id/history?lines=N` → `{text, truncated}` (plain scrollback;
+  `lines` is clipped, not rejected). `DELETE /api/term/:id` → 200 `{}`.
+- `PATCH /api/term/:id {name}` → 200 `{id, name?}` (`termRenameBodySchema`): the name the user gives the terminal.
+  The server trims it; `null` or a blank string clears it (no `name` in the answer). At most `TERM_NAME_MAX_CHARS`
+  (40) Unicode scalars after trimming, and no control character or line break anywhere (checked before trimming):
+  otherwise 400 `bad-request`. Unknown id 404 `term.not-found`. The name is Rarog's own label: herdr pane and tab
+  labels do not change. It is kept with the pane in `term-herdr.json`, so adoption after a Rarog restart brings it
+  back; closing the terminal drops it.
 - The stream is a WebSocket upgrade on `/api/term/:id` (`?fresh=1`; `?c=` and `?r=` = the size measured before the
   upgrade). The credential check and then the Origin gate run before `handleUpgrade`. `?direct=1` = a socket without a
   preceding `POST`, dropped for a `failed` entry, an entry with a handle to recompute, or the `lazygit` role
@@ -869,9 +886,9 @@ workflows?, moreWorkflows?, limits?, mac?, updatedEpoch}`:
 
 ### Gates on every route
 
-- POST, PUT and DELETE check `Origin` against the allow-list (`RAROG_ORIGINS`; in demo without it, the server's own
-  address: `http://localhost:<port>` and `http://127.0.0.1:<port>`, and at port 80 both also without the port). On
-  the iroh socket only `IROH_ORIGIN` passes.
+- POST, PUT, PATCH and DELETE check `Origin` against the allow-list (`RAROG_ORIGINS`; in demo without it, the
+  server's own address: `http://localhost:<port>` and `http://127.0.0.1:<port>`, and at port 80 both also without the
+  port). On the iroh socket only `IROH_ORIGIN` passes.
 - 401 without a valid credential: `unauthorized` (no header), `device-unknown`, `device-revoked`. The server sends no
   `Set-Cookie`.
 - `POST /api/demo/pairing`, the route of the plain demo (`RAROG_DEMO=1` without `RAROG_DEMO_REVIEW_CODE`) that
@@ -1545,10 +1562,17 @@ build without that directory has no named set. A named set can show session stat
 option of a live dialog, a question card of the hook channel) through the seed scenario's `scene`: driver events that
 the mock driver emits right after `init`, so the manager takes them through the same pump as a live session. Artifact
 and PR lists of a scene are built by the production readers from entries in the shape of the conversation file
-(`DemoSeedKit.artifacts`, `DemoSeedKit.pullRequests` in `seeds.ts`). Two optional fields of `DemoContent` add data
-outside the seeds: `extraUploads` puts images of the set's own messages into the demo uploads of a project
-(`demoSeedUploads`), and `pullRequestStates` adds the states of the set's PRs to the fixed PR state map of the demo
-(`demoPullRequestStates`).
+(`DemoSeedKit.artifacts`, `DemoSeedKit.pullRequests` in `seeds.ts`). The seed scenario's `script` (`MockScript` in
+`drivers/mock-driver.ts`) gives a session its own turns instead of the shared replies and triggers of the set: each
+trigger (the start, an answer, an approval, a prompt, or the demo control action `advance` addressed by the seed id)
+runs the next turn, which ends with a result, a question card, a permission card, or more work. One turn runs at
+a time: a prompt that comes while a turn runs or a card waits is queued without taking a turn, and runs when a turn
+ends with a result or more work and no card waits (a prompt sent while a question comes runs after the answer, the
+approval and the turn the approval runs); `advance` refuses instead of queuing. Optional fields of
+`DemoContent` add data outside the seeds: `extraUploads` puts images of the set's own messages into the demo uploads
+of a project (`demoSeedUploads`), `pullRequestStates` adds the states of the set's PRs to the fixed PR state map of
+the demo (`demoPullRequestStates`), and `diffFiles` with `projectFiles` replace the shared changed files of the demo
+diff and the shared file tree (`files.ts`) for every session of the set.
 
 Demo modules in `server/src/demo/`:
 
@@ -1875,9 +1899,9 @@ e.g. after `/rename`, moves it). `normalizeSessionLabel` cleans every label. The
 ## Transcript import from jsonl
 
 `server/src/transcript-import.ts` parses the CLI store (`~/.claude/projects/<projectSlug(cwd)>/<uuid>.jsonl`),
-read-only; the follower (`herdr/jsonl-follow.ts`) reads lines with it, and `ENGINE_SESSION_ID_PATTERN` guards every
-identifier that enters a path. `importTranscript` reads only the tail (`MAX_IMPORT_BYTES` = 2 MB) and is kept by its
-own tests.
+read-only; the follower (`herdr/jsonl-follow.ts`) reads lines with it, and `ENGINE_SESSION_ID_PATTERN`
+(`server/src/cli-store.ts`) guards every identifier that enters a path. `importTranscript` reads only the tail
+(`MAX_IMPORT_BYTES` = 2 MB) and is kept by its own tests.
 
 - A cut first line and a corrupt line are skipped; no file gives an empty list, never an exception.
 - Sidechain entries, compaction summaries and `isMeta` entries are not conversation (an `isMeta` entry gives at most a

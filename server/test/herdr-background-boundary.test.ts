@@ -310,7 +310,7 @@ describe('co jest pracą: listę zadań liczy tylko `work.ts`', () => {
   const LIVE_ACTIVITY = 'server/src/notify/live-activity-state.ts';
   // Restart sesji (druga kontrola listy zadań przed `/exit`) mieszka w module managera `session-restart.ts`.
   const RESTART = 'server/src/sessions/session-restart.ts';
-  // The task list swap (asks `holdsOwedDone` before and after) lives in the manager module `conversation-lists.ts`.
+  // The task list swap (asks `tasksHoldingDonePush` before and after) lives in the manager module `conversation-lists.ts`.
   const LISTS = 'server/src/sessions/conversation-lists.ts';
   const SCOPE = [...CODE.keys()].filter(
     (file) => file === MANAGER || file === RESTART || file === LISTS || file.startsWith('server/src/notify/'),
@@ -334,8 +334,8 @@ describe('co jest pracą: listę zadań liczy tylko `work.ts`', () => {
     },
     // Czy subagent stoi w postoju, mówi `waitingAgent` w `work.ts`. Wywołujący pola nie czytają.
     { what: 'rozstrzyganie po postoju subagenta', pattern: /\bwaitingSince\b/ },
-    // Czy agent w postoju czeka na własną komendę, mówi
-    // `waitingOnOwnCommand` w `work.ts`. Listy komend agenta wywołujący nie czytają.
+    // Whether a subagent in standby waits on its own command answers `work.ts`; callers do not read the agent's
+    // command list.
     { what: 'odczyt własnych komend subagenta', pattern: /\bownTasks\b/ },
     // How long a subagent has waited on its own command, and what follows from it, answers `work.ts`; callers do not
     // read the wait stage field.
@@ -364,7 +364,6 @@ describe('co jest pracą: listę zadań liczy tylko `work.ts`', () => {
       'const first = session.backgroundTasks?.[0];',
       'const waiting = tasks.every((task) => task.waitingSince !== undefined);',
       'const own = (agent.ownTasks?.length ?? 0) > 0;',
-      "...(tasks.some((t) => t.ownTasks) ? { waitingOnOwnCommand: true } : {}),",
       "if (task.ownCommandWait === 'stuck') this.#config.notifier?.stalled(session.id);",
       'const { ownCommandWait } = agent;',
     ];
@@ -385,11 +384,8 @@ describe('co jest pracą: listę zadań liczy tylko `work.ts`', () => {
       'readonly backgroundTasks: number;',
       "return input.backgroundTasks > 0 ? null : 'done';",
       "if (content.kind === 'done') return true;",
-      '...(waitingOnOwnCommand(session.backgroundTasks) ? { waitingOnOwnCommand: true } : {}),',
-      'waitingOnOwnCommand: waitingOnOwnCommand(summary.backgroundTasks),',
-      ': entry.owedRelease && look.waitingOnOwnCommand',
-      'const held = holdsOwedDone(session.backgroundTasks);',
-      'if (held && !holdsOwedDone(tasks)) this.#config.notifier?.quiet(session.id);',
+      'const held = tasksHoldingDonePush(session.state, session.backgroundTasks) > 0;',
+      'if (held && tasksHoldingDonePush(session.state, tasks) === 0) port.quiet(session.id);',
       'const stage = ownCommandWaitOf(task, deps.scheduler.now());',
       'const key = waitKey(task);',
       'const waits = stuckWaits(session.state, session.backgroundTasks, tasks);',

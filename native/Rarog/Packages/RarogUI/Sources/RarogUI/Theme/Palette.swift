@@ -35,8 +35,6 @@ public enum Palette {
   /// Tło boków iPada: lista obok sesji i prawy panel (`--sidebar`).
   static let sidebar = dynamic(PaletteTokens.sidebar)
   static let surface2 = dynamic(PaletteTokens.surface2)
-  /// Selection and touch plate of the stacked list (`PaletteTokens.stackedPlate`).
-  static let stackedPlate = dynamic(PaletteTokens.stackedPlate)
   /// Zaznaczony wiersz okna przełącznika sesji.
   static let searchSelection = dynamic(PaletteTokens.searchSelection)
   static let searchMatch = dynamic(PaletteTokens.searchMatch)
@@ -105,6 +103,59 @@ public enum Palette {
     dark: PaletteTokens.err.dark, light: PaletteTokens.err.light,
     darkAlpha: CGFloat(TabTokens.closeArmedWashAlpha.dark), lightAlpha: CGFloat(TabTokens.closeArmedWashAlpha.light))
   static let linkInk = dynamic(PaletteTokens.linkInk)
+
+  // MARK: Controls, boxes and windows (`PaletteTokens+Controls.swift`)
+
+  /// `controlInk` at an opacity per theme: a neutral fill or rim that shows its ground through.
+  static func neutral(_ alpha: PaletteTokens.Alpha) -> UIColor {
+    dynamic(
+      dark: PaletteTokens.controlInk.dark, light: PaletteTokens.controlInk.light, darkAlpha: CGFloat(alpha.dark),
+      lightAlpha: CGFloat(alpha.light))
+  }
+
+  /// A selection rim at `alpha`; under Increase Contrast at `PaletteTokens.selectedRimAlphaHigh`.
+  static func selectionRim(_ alpha: PaletteTokens.Alpha) -> UIColor {
+    UIColor { traits in
+      let chosen = traits.accessibilityContrast == .high ? PaletteTokens.selectedRimAlphaHigh : alpha
+      let light = traits.userInterfaceStyle == .light
+      return UIColor(
+        hex: light ? PaletteTokens.controlInk.light : PaletteTokens.controlInk.dark,
+        alpha: CGFloat(light ? chosen.light : chosen.dark))
+    }
+  }
+
+  static let box = dynamic(PaletteTokens.box)
+  static let boxFooter = dynamic(PaletteTokens.boxFooter)
+  static let boxFooterPhone = dynamic(PaletteTokens.boxFooterPhone)
+  static let listPhone = dynamic(PaletteTokens.listPhone)
+  static let windowFill = dynamic(PaletteTokens.windowFill)
+  static let groupFill = dynamic(PaletteTokens.groupFill)
+  static let rowSeparator = neutral(PaletteTokens.rowSeparatorAlpha)
+  /// A control at rest and a selected control, opaque over the box, the field card, the window and the column.
+  static let ctlBox = dynamic(PaletteTokens.ctl(on: PaletteTokens.box))
+  static let ctlField = dynamic(PaletteTokens.ctlField)
+  static let ctlWindow = dynamic(PaletteTokens.ctl(on: PaletteTokens.windowFill))
+  /// A control at rest on a group of rows in a window (the Settings row tiles).
+  static let ctlGroup = dynamic(PaletteTokens.ctl(on: PaletteTokens.groupFill))
+  static let ctlColumn = dynamic(PaletteTokens.ctlColumn)
+  static let ctlOnBox = dynamic(PaletteTokens.ctlOn(on: PaletteTokens.box))
+  static let ctlOnField = dynamic(PaletteTokens.ctlOnField)
+  static let ctlOnWindow = dynamic(PaletteTokens.ctlOn(on: PaletteTokens.windowFill))
+  static let ctlOnColumn = dynamic(PaletteTokens.ctlOnColumn)
+  static let ctlPhoneList = dynamic(PaletteTokens.ctlPhoneList)
+  static let ctlOnPhoneList = dynamic(PaletteTokens.ctlOnPhoneList)
+  /// The plate of where you are: opaque in the box, translucent where its ground varies (tab bar, "+2" window).
+  static let rowSelectedBox = dynamic(PaletteTokens.rowSelected(on: PaletteTokens.box))
+  static let rowSelected = neutral(PaletteTokens.rowSelectedAlpha)
+  static let selectedRim = selectionRim(PaletteTokens.selectedRimAlpha)
+  static let selectedRimTop = selectionRim(PaletteTokens.selectedRimTopAlpha)
+  static let selectedRowRim = selectionRim(PaletteTokens.selectedRowRimAlpha)
+  static let activeCardRim = selectionRim(PaletteTokens.activeCardRimAlpha)
+  static let hoverFill = neutral(PaletteTokens.hoverFillAlpha)
+  /// The outline of a control without a fill; under Increase Contrast the high hairline (`border`).
+  static let ctlLine = UIColor {
+    ($0.accessibilityContrast == .high ? border : neutral(PaletteTokens.ctlLineAlpha)).resolvedColor(with: $0)
+  }
 
   static let wait = dynamic(PaletteTokens.wait)
   /// The owner-turn bar on a dimmed idle row of the session list.
@@ -249,6 +300,9 @@ enum Eyebrow {
   /// piśmie, 2 pt więcej niż reszta etykiet. Rośnie i maleje z Dynamic Type jak `caption`:
   /// przy piśmie systemu poniżej domyślnego zwykła etykieta ma 11 pt, a ta 13.
   static let panelSize: CGFloat = 14
+  /// The label's font at the default size (`caption` monospaced, medium); also what the list bar measures its title
+  /// with (`ListHeaderTitle.width`).
+  static let font: AppFont = .caption.monospaced().weight(.medium)
 
   /// Napis do etykiety UIKit: wielkie litery i rozstrzelenie; kolor domyślnie `muted`.
   static func text(_ value: String, color: UIColor = Palette.muted) -> NSAttributedString {
@@ -280,7 +334,7 @@ private struct EyebrowStyle: ViewModifier {
     if size != nil {
       content.font(sizedFont)
     } else {
-      content.appFont(.caption.monospaced().weight(.medium))
+      content.appFont(Eyebrow.font)
     }
   }
 

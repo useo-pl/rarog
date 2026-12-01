@@ -2,7 +2,7 @@
 import UIKit
 
 // The floating glass card's material: system Liquid Glass `.regular`, the measured layer and tint
-// (`Palette.glassCardLayer`, `glassCardTint`), the 1 px light edge (`glassCardEdge`), and with Reduce Transparency
+// (`Palette.glassCardLayer`, `glassCardTint`), the 1 px `border` line as its edge, and with Reduce Transparency
 // the full `glassCardSolid` background; with `castsShadow` a delicate shadow outside the card. The
 // session foot is UIKit: the field card, the narrow activity card and the "1 of N" dock header stand on it. Content
 // goes in as subviews above the material. Owner: send.
@@ -13,7 +13,7 @@ final class GlassSurfaceView: UIView {
     didSet { setNeedsLayout() }
   }
 
-  /// The light edge line; the disabled field hides it and draws its dashed outline instead.
+  /// The edge line; the disabled field hides it and draws its dashed outline instead.
   var showsEdge = true {
     didSet { applyEdge() }
   }
@@ -107,10 +107,11 @@ final class GlassSurfaceView: UIView {
     applyEdge()
   }
 
-  /// One pixel of `glassCardEdge`, drawn over the glass and the layer (a layer's border lies above its sublayers).
+  /// One pixel of the `border` line (stronger with Increase Contrast), drawn over the glass and the layer (a layer's
+  /// border lies above its sublayers).
   private func applyEdge() {
     layer.borderWidth = showsEdge ? 1 / max(1, traitCollection.displayScale) : 0
-    layer.borderColor = Palette.glassCardEdge.resolvedColor(with: traitCollection).cgColor
+    layer.borderColor = Palette.border.resolvedColor(with: traitCollection).cgColor
   }
 }
 #endif

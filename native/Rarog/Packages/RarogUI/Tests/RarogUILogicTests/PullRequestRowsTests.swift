@@ -20,10 +20,12 @@ struct PullRequestRowsTests {
   }
 
   private func pr(
-    _ url: String, title: String? = "Dodaj eksport CSV", number: Int = 42, state: PullRequestState? = nil
+    _ url: String, title: String? = "Dodaj eksport CSV", number: Int = 42, state: PullRequestState? = nil,
+    review: PullRequestReview? = nil
   ) -> SessionPullRequest {
     SessionPullRequest(
-      url: url, repo: "acme/widget", number: number, createdAt: "2026-10-16T12:05:00Z", title: title, state: state)
+      url: url, repo: "acme/widget", number: number, createdAt: "2026-10-16T12:05:00Z", title: title, state: state,
+      review: review)
   }
 
   @Test("kolejność z serwera, odnośnik owner/repo#n, tytuł, link, godzina i dzień w strefie urządzenia")
@@ -171,6 +173,91 @@ struct PullRequestRowsTests {
     #expect(UICopy.pullRequestState(.open, language: .en) == "open")
     #expect(UICopy.pullRequestState(.merged, language: .en) == "merged")
     #expect(UICopy.pullRequestState(.closed, language: .en) == "closed")
+  }
+
+  @Test("GitHub review from the wire reaches the row; no field means no review")
+  func reviewFromWire() {
+    let rows = PullRequestRows.rows(
+      wire(#"""
+        {"url":"\#(export)","repo":"acme/widget","number":42,"createdAt":"2026-10-16T12:05:00Z","state":"open",
+         "review":"changes-requested"},
+        {"url":"\#(fix)","repo":"acme/widget-docs","number":7,"createdAt":"2026-10-15T10:00:00Z","state":"open"}
+        """#),
+      timeZone: utc)
+    #expect(rows.map(\.review) == [.changesRequested, nil])
+  }
+
+  @Test("the review mark stands only on open and draft PRs", arguments: [
+    (PullRequestState?.some(.open), PullRequestReview?.some(.approved), PullRequestReview?.some(.approved)),
+    (.open, .changesRequested, .changesRequested),
+    (.draft, .reviewed, .reviewed),
+    (.draft, .required, .required),
+    (.merged, .approved, nil),
+    (.closed, .approved, nil),
+    (nil, .approved, nil),
+    (.open, nil, nil),
+  ])
+  func reviewMark(_ state: PullRequestState?, _ review: PullRequestReview?, _ mark: PullRequestReview?) {
+    let row = PullRequestRows.rows([pr(export, state: state, review: review)], timeZone: utc)[0]
+    #expect(row.review == review, "the row keeps what the server sent")
+    #expect(row.reviewMark == mark)
+    #expect(row.reviewWord == mark.map { UICopy.pullRequestReview($0) })
+  }
+
+  @Test("the review word is not on screen: the grey line stays as without a review")
+  func reviewNotInStatus() {
+    let twoHours = ServerTime.parse("2026-10-16T14:10:00Z")!
+    let reviewed = PullRequestRows.rows([pr(export, state: .open, review: .approved)], timeZone: utc)[0]
+    let plain = PullRequestRows.rows([pr(export, state: .open)], timeZone: utc)[0]
+    #expect(reviewed.status(now: twoHours) == plain.status(now: twoHours))
+    #expect(reviewed.heading == plain.heading && reviewed.stateWord == plain.stateWord)
+  }
+
+  @Test("VoiceOver hears the review word after the state; merged, closed, no state or no review read as before")
+  func reviewSpoken() {
+    let twoHours = ServerTime.parse("2026-10-16T14:10:00Z")!
+    let approved = PullRequestRows.rows([pr(export, state: .open, review: .approved)], timeZone: utc)[0]
+    #expect(
+      approved.spoken(now: twoHours)
+        == "Pull request acme/widget#42, Dodaj eksport CSV, otwarty, zatwierdzony, utworzony 2 godziny temu, o 12:05. "
+        + "Otwiera przeglądarkę.")
+    let reviewed = PullRequestRows.rows([pr(export, title: nil, state: .draft, review: .reviewed)], timeZone: utc)[0]
+    #expect(
+      reviewed.spoken(now: twoHours)
+        == "Pull request acme/widget#42, draft, po review, utworzony 2 godziny temu, o 12:05. Otwiera przeglądarkę.")
+    for state in [PullRequestState.merged, .closed] {
+      let settled = PullRequestRows.rows([pr(export, state: state, review: .approved)], timeZone: utc)[0]
+      let plain = PullRequestRows.rows([pr(export, state: state)], timeZone: utc)[0]
+      #expect(settled.spoken(now: twoHours) == plain.spoken(now: twoHours), "\(state)")
+    }
+    let unknown = PullRequestRows.rows([pr(export, review: .approved)], timeZone: utc)[0]
+    #expect(!unknown.spoken(now: twoHours).contains("zatwierdzony"))
+  }
+
+  @Test("review words in every catalog language")
+  func reviewWords() {
+    let words: [(PullRequestReview, String, String)] = [
+      (.approved, "zatwierdzony", "approved"), (.changesRequested, "poprawki", "changes requested"),
+      (.reviewed, "po review", "reviewed"), (.required, "czeka na review", "review required"),
+    ]
+    for (review, pl, en) in words {
+      #expect(UICopy.pullRequestReview(review) == pl)
+      #expect(UICopy.pullRequestReview(review, language: .en) == en)
+    }
+  }
+
+  @Test("each review has its own symbol: a shape, not only a colour, tells them apart")
+  func reviewSymbols() {
+    let symbols = PullRequestReview.allCases.map(PullRequestReviewTokens.symbol)
+    #expect(symbols == ["checkmark", "exclamationmark", "text.bubble", "clock"])
+  }
+
+  @Test("a row under a closed thread keeps its review")
+  func prefixedKeepsReview() {
+    let row = PullRequestRows.rows([pr(export, state: .draft, review: .reviewed)], timeZone: utc)[0]
+    let under = row.prefixed("thread")
+    #expect(under.id == "thread/\(export)")
+    #expect(under.review == .reviewed && under.reviewMark == .reviewed)
   }
 
   @Test("czas, który nie jest czasem, nie daje ani godziny, ani „temu”; wiersz zostaje")

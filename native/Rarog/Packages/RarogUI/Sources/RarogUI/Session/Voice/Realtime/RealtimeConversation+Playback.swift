@@ -53,6 +53,7 @@ extension RealtimeConversation {
   /// Mowa rozmówcy: przerwane odpowiedzi w toku i grane audio, przycięte do tego, co rozmówca usłyszał. Over an
   /// answer that plays it comes after the window of `RealtimeConversation+Noise.swift`.
   func bargeIn() {
+    cutAppSentences()
     interrupted.formUnion(activeResponses)
     // `interrupt_response: false` (`RealtimeInstructions.session`): OpenAI goes on generating until the app cancels.
     for response in activeResponses.sorted() { send(RealtimeClientEvent.responseCancel(response)) }
@@ -73,6 +74,7 @@ extension RealtimeConversation {
     sending = []
     unstartedWork = []
     callsByResponse = [:]
+    orderingResponses = []
     results = [:]
     items = [:]
     itemOrder = []
@@ -86,14 +88,30 @@ extension RealtimeConversation {
   /// usłyszał, a dalsze delty tych odpowiedzi nie grają, bo oś odtwarzania już się z nimi nie zgadza.
   func playbackLost() {
     guard playbackPending else { return }
+    cutAppSentences()
     for entry in items.values { interrupted.insert(entry.response) }
     let played = truncatePlayback()
     speechInterrupted(played: played, responses: [])
+    // An interrupted response's results never go out (`deliver`), so its calls stop waiting, as at the barge-in;
+    // otherwise the thread boundary would never hold again.
+    for response in interrupted { dropCalls(of: response) }
     items = [:]
     itemOrder = []
     zeroLevels()
     answerCut()
     updatePhase()
+  }
+
+  /// The calls of `response` leave the work, the results and the order after them.
+  private func dropCalls(of response: String) {
+    orderingResponses.remove(response)
+    unstartedWork.removeAll { $0.response == response }
+    guard let calls = callsByResponse.removeValue(forKey: response) else { return }
+    for callId in calls {
+      asking.remove(callId)
+      sending.remove(callId)
+      results[callId] = nil
+    }
   }
 
   /// The playback queue thrown away; the cursor at this moment. Returns the sample the user heard up to; the text

@@ -1,7 +1,7 @@
 /**
  * The server's reader of thread files (`server/src/coordination/thread-file.ts`) on files in a temporary main
- * checkout: a file that matches the format exactly is a thread found by its session, every other file is no thread.
- * The last block runs the same samples through the plugin's own reader (`plugin/rarog/lib/threads.mjs`), so the two
+ * checkout: a file that matches the format exactly is a thread found by its session, every other file is no thread,
+ * and a file that cannot be read for a reason outside it fails the read of the whole project. The last block runs the same samples through the plugin's own reader (`plugin/rarog/lib/threads.mjs`), so the two
  * sides cannot drift apart on keys and limits.
  */
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -11,8 +11,9 @@ import { pathToFileURL } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   THREAD_FILE_MAX_BYTES, THREAD_KEYS, THREAD_NAME_MAX, THREAD_SESSION_PREFIX, isClosed, readProjectThreads,
-  readThreadFile, threadNamed, threadOfSession,
+  type ThreadDisk, readThreadFile, threadNamed, threadOfSession,
 } from '../src/coordination/thread-file.ts';
+import { DIRECT_DISK } from '../src/folder-gate/disk.ts';
 
 const SESSION = '0f8c2d1e-3b4a-4c5d-8e6f-7a8b9c0d1e2f';
 const OTHER_SESSION = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
@@ -250,6 +251,52 @@ describe('thread file reader', () => {
       put('fix-checkout-2', threadText(main, 'fix-checkout-2', { name: 'Other' }));
       const bySession = await readProjectThreads(main);
       expect(bySession.ok && bySession.threads).toEqual([]);
+    });
+  });
+
+  describe('a read that fails for a reason outside the file', () => {
+    /** The real disk, except that `op` on `target` throws an error with `code`. */
+    const faulty = (op: string, target: string, code: string): ThreadDisk => ({
+      call: ((name: string, args: { path?: unknown }) => {
+        if (name === op && args.path === target) return Promise.reject(Object.assign(new Error(code), { code }));
+        return DIRECT_DISK.call(name as 'lstat', args as { path: string });
+      }) as ThreadDisk['call'],
+    });
+    const other = (): void => {
+      put('other', threadText(main, 'other', { name: 'Other', session: OTHER_SESSION }));
+    };
+
+    it.each(['EMFILE', 'EIO', 'EACCES', 'EFOLDERGATE'])('%s on reading a thread file fails the whole read', async (code) => {
+      other();
+      const file = put('fix-checkout', threadText(main, 'fix-checkout'));
+      const read = await readProjectThreads(main, faulty('readHead', file, code));
+      expect(read).toEqual({ ok: false, reason: `fix-checkout.md: cannot read (${code})` });
+    });
+
+    it('EMFILE on resolving the worktree, or on inspecting a directory below it, fails the whole read', async () => {
+      other();
+      put('fix-checkout', threadText(main, 'fix-checkout'));
+      mkdirSync(path.join(main, '.claude'));
+      expect(await readProjectThreads(main, faulty('realpath', main, 'EMFILE'))).toMatchObject({ ok: false });
+      const read = await readProjectThreads(main, faulty('lstat', path.join(main, '.claude'), 'EIO'));
+      expect(read).toEqual({ ok: false, reason: 'fix-checkout.md: worktree: cannot resolve (EIO)' });
+    });
+
+    it('ENOENT on reading a thread file (removed after the listing) is no thread; the others stay', async () => {
+      other();
+      const file = put('fix-checkout', threadText(main, 'fix-checkout'));
+      const read = await readProjectThreads(main, faulty('readHead', file, 'ENOENT'));
+      expect(read.ok && read.threads.map((t) => t.slug)).toEqual(['other']);
+      expect(read.ok && read.rejected).toEqual([{ file: 'fix-checkout.md', reason: 'cannot read (ENOENT)' }]);
+    });
+
+    it('a file that names a main checkout which does not exist is no thread; the others stay', async () => {
+      other();
+      const gone = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), 'ctf-gone-'))), 'renamed');
+      put('fix-checkout', threadText(gone, 'fix-checkout'));
+      const read = await readProjectThreads(main);
+      expect(read.ok && read.threads.map((t) => t.slug)).toEqual(['other']);
+      expect(read.ok && read.rejected.map((r) => r.file)).toEqual(['fix-checkout.md']);
     });
   });
 

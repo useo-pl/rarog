@@ -83,8 +83,9 @@ enum SessionSearchKeyTable {
   }
 
   /// The window's key for a key command the table made, with the arrows following the rows on screen.
-  static func key(_ command: UIKeyCommand) -> SessionSearchKey? {
-    entry(command)?.key?.onScreen(rowsBottomUp: SessionSearchOverlay.fieldAtBottom)
+  static func key(_ command: UIKeyCommand, search: SessionSearch?) -> SessionSearchKey? {
+    let anchored = search?.machine.anchor != nil
+    return entry(command)?.key?.onScreen(rowsBottomUp: SessionSearchOverlay.fieldAtBottom(anchored: anchored))
   }
 
   private static let modifierMask: UIKeyModifierFlags = [.command, .shift, .alternate, .control]
@@ -110,6 +111,8 @@ final class SessionSearchKeyResponder: UIView {
   var onFocusMoved: @MainActor (SessionSearchFocus) -> Void = { _ in }
   /// The current first responder — injected in tests (the test process has no `UIApplication`).
   var currentResponder: @MainActor () -> UIResponder? = { FirstResponder.current() }
+  /// The window the keys go to: its placement decides which way the arrows run on screen.
+  private weak var search: SessionSearch?
   /// Who held the keyboard before the window (the message field, the terminal); set once per opening.
   private weak var previous: UIResponder?
   /// The window holds the keyboard (this receiver or the field): the key commands work, and losing the first
@@ -136,6 +139,7 @@ final class SessionSearchKeyResponder: UIView {
 
   /// Wires the view to the search window: the machine's keyboard effects come here, the keys go to the machine.
   func attach(to search: SessionSearch) {
+    self.search = search
     onKey = { [weak search] key in search?.key(key) }
     onLost = { [weak search] in search?.cancel(.responderLost) }
     onFocusMoved = { [weak search] target in search?.focusMoved(target) }
@@ -255,7 +259,7 @@ final class SessionSearchKeyResponder: UIView {
   }
 
   @objc func searchKey(_ sender: UIKeyCommand) {
-    guard let key = SessionSearchKeyTable.key(sender) else { return }
+    guard let key = SessionSearchKeyTable.key(sender, search: search) else { return }
     onKey(key)
   }
 

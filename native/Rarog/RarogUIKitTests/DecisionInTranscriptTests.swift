@@ -66,6 +66,63 @@ final class DecisionInTranscriptTests: XCTestCase {
     }
   }
 
+  /// A card in the transcript stands where the field card does: 8 pt from the column's edges on the phone and 16 pt
+  /// on the iPad, with its focus ring 3 pt outside the card. The card is SwiftUI in the cell's horizontal margins
+  /// (`UIHostingConfiguration`) and the test host exposes no accessibility frame for it, so its edge is the cell's
+  /// edge plus the margin the screen gives the row.
+  func testCardSideFollowsDeviceAndRingStaysOutside() throws {
+    let cases: [(CGSize, UIUserInterfaceIdiom, CGFloat)] = [(D.phone, .phone, 8), (D.pad, .pad, 16)]
+    for (size, idiom, side) in cases {
+      let fixture = try Self.make(size: size, messages: 3)
+      defer { fixture.window.isHidden = true }
+      // The UIKit tests run on the iPad simulator: the phone's idiom comes from the trait, set before the card comes.
+      fixture.window.traitOverrides.userInterfaceIdiom = idiom
+      let controller = fixture.controller
+      try D.permission(fixture, "p1")
+      D.waitRender(fixture) { $0.rows["pp1"] != nil && $0.composer.isHidden }
+      fixture.window.layoutIfNeeded()
+      let cell = try XCTUnwrap(Self.cell(controller, "pp1"), "\(size): the card's cell")
+      let row = try XCTUnwrap(controller.rows["pp1"])
+      let margin = controller.cellSide(for: row)
+      let card = cell.convert(cell.bounds.insetBy(dx: margin, dy: 0), to: controller.view)
+      let safe = controller.view.safeAreaLayoutGuide.layoutFrame
+      XCTAssertEqual(card.minX - safe.minX, side, accuracy: 0.5, "\(size): \(side) pt from the left edge")
+      XCTAssertEqual(safe.maxX - card.maxX, side, accuracy: 0.5, "\(size): \(side) pt from the right edge")
+      let ring = cell.convert(CardFocusRing.frame(in: cell, side: margin), to: controller.view)
+      XCTAssertEqual(card.minX - ring.minX, 3, accuracy: 0.5, "\(size): the ring 3 pt outside the left edge")
+      XCTAssertEqual(ring.maxX - card.maxX, 3, accuracy: 0.5, "\(size): the ring 3 pt outside the right edge")
+    }
+  }
+
+  /// The focus ring the cell factory gives a card's cell stands 3 pt outside the card the cell draws, on every side, on
+  /// the phone and on the iPad. The UIKit test host has no enabled focus system (Tab moves no focus here), so the test
+  /// hands the cell's own configuration handler a focused state, as UIKit does when focus lands on the cell. The card's
+  /// edge is what the cell draws, so a ring placed with another side than the card's margin shows.
+  func testFocusedCardRingStandsOutsideDrawnCard() throws {
+    let cases: [(CGSize, UIUserInterfaceIdiom)] = [(D.phone, .phone), (D.pad, .pad)]
+    for (size, idiom) in cases {
+      let label = idiom == .phone ? "phone" : "iPad"
+      let fixture = try Self.make(size: size, messages: 3)
+      defer { fixture.window.isHidden = true }
+      fixture.window.traitOverrides.userInterfaceIdiom = idiom
+      try D.permission(fixture, "p1")
+      D.waitRender(fixture) { $0.rows["pp1"] != nil && $0.composer.isHidden }
+      fixture.window.layoutIfNeeded()
+      let cell = try XCTUnwrap(Self.cell(fixture.controller, "pp1"), "\(label): the card's cell")
+      let handler = try XCTUnwrap(cell.configurationUpdateHandler, "\(label): the card's cell takes focus")
+      var state = cell.configurationState
+      state.isFocused = true
+      handler(cell, state)
+      let ring = try XCTUnwrap(CardFocusRing.existing(in: cell), "\(label): the ring")
+      XCTAssertFalse(ring.isHidden, "\(label): a focused card shows its ring")
+      let card = try XCTUnwrap(Self.drawnCard(in: cell), "\(label): the card the cell draws")
+      XCTAssertEqual(card.minX - ring.frame.minX, 3, accuracy: 0.5, "\(label): 3 pt outside the left edge")
+      XCTAssertEqual(ring.frame.maxX - card.maxX, 3, accuracy: 0.5, "\(label): 3 pt outside the right edge")
+      XCTAssertEqual(card.minY - ring.frame.minY, 3, accuracy: 0.5, "\(label): 3 pt outside the top edge")
+      XCTAssertEqual(ring.frame.maxY - card.maxY, 3, accuracy: 0.5, "\(label): 3 pt outside the bottom edge")
+    }
+  }
+
   /// Okres łaski: zastępnik w transkrypcie, pole schowane; karta, która przychodzi, zastępuje go w tym samym miejscu
   /// (ostatni wiersz), bez klatki z polem pomiędzy.
   func testGracePlaceholderInTranscriptGivesWayToCardWithoutComposerFrame() throws {
@@ -303,6 +360,10 @@ final class DecisionInTranscriptTests: XCTestCase {
     defer { fixture.window.isHidden = true }
     fixture.window.makeKeyAndVisible()
     let controller = fixture.controller
+    // Without a host app `FirstResponder.current()` sees nobody, so the screen would take the keys from the field.
+    controller.currentResponder = { [weak window = fixture.window] in
+      window.flatMap(SessionSearchUIKitTests.firstResponder)
+    }
     try D.question(fixture, D.form)
     D.waitRender(fixture) { $0.rows["qdock-form"] != nil && $0.composer.isHidden }
     controller.ui.questions.drafts.update("dock-form", sections: 3) { $0.openCustom(in: 0) }
@@ -320,6 +381,8 @@ final class DecisionInTranscriptTests: XCTestCase {
        "blocks":[{"type":"text","text":"Nowa wiadomość w trakcie pisania."}]}}
       """#, source: .session("s1"))
     D.waitRender(fixture) { $0.readingChrome.counters.renders > before }
+    // The render queues the keyboard claim for cards on the main queue; let it run before the check.
+    D.spin(0.15)
     XCTAssertTrue(controller.composer.isHidden)
     XCTAssertTrue(text.isFirstResponder, "render ze schowanym polem nie zabiera fokusu polu karty")
     text.resignFirstResponder()
@@ -477,6 +540,18 @@ final class DecisionInTranscriptTests: XCTestCase {
   static func cell(_ controller: SessionViewController, _ id: String) -> UICollectionViewCell? {
     guard let path = controller.dataSource.indexPath(for: id) else { return nil }
     return controller.collectionView.cellForItem(at: path)
+  }
+
+  /// The card a decision cell draws, in the cell's coordinates: the widest layer of the hosted SwiftUI content, the
+  /// card's fill. The card stands in the cell's margins and the test host exposes no accessibility frame for it, so
+  /// this is the only edge that shows where the card really is, whatever margin the cell was configured with.
+  static func drawnCard(in cell: UICollectionViewCell) -> CGRect? {
+    let content = cell.contentView
+    return (content.layer.sublayers ?? [])
+      .filter { !($0.delegate is UIView) }
+      .map { content.layer.convert($0.frame, to: cell.layer) }
+      .filter { $0.width > cell.bounds.width / 2 && cell.bounds.insetBy(dx: -0.5, dy: -0.5).contains($0) }
+      .max { $0.width < $1.width }
   }
 
   /// Karta w transkrypcie (ten sam ogon co przed dokiem), pole i dok schowane, stopa bez klatki z polem i dokiem naraz.

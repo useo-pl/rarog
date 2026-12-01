@@ -1,7 +1,8 @@
 /**
  * Lines of a synthetic Claude Code conversation file for the tests that read turns from it (the voice agent's turns,
  * the Inbox cards): a human prompt, an agent answer, a tool call with its result, a task notification, the end of an
- * artifact watch, a prompt blocked by a hook, a local command with its output, an image pasted in the terminal.
+ * artifact watch, a prompt blocked by a hook, a local command with its output, an image pasted in the terminal, an
+ * artifact publication and its removal, a pull request link.
  * Every line ends with `\n`; the texts are synthetic.
  */
 
@@ -93,4 +94,34 @@ export function photoLines(minute = 0): string {
 /** Prompt and answer of turn `n`. */
 export function turnLines(n: number, minute = n): string {
   return userLine(`prompt ${String(n)}`, minute) + agentLine(`answer ${String(n)}`, minute);
+}
+
+/** A main-agent `Artifact` publication: the tool result with the published page in `toolUseResult`. */
+export function artifactPublishedLine(url: string, title: string, minute = 0): string {
+  return line({
+    type: 'user', isSidechain: false, timestamp: at(minute),
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_a${String(minute)}`, content: 'ok' }] },
+    toolUseResult: { url, title, artifact_id: url.slice(url.lastIndexOf('/') + 1), updated: false },
+  });
+}
+
+/** The harness notice that a published artifact is gone on claude.ai ("artifact not found"). */
+export function artifactGoneLine(url: string, title: string, minute = 0): string {
+  const text = [
+    '<task-notification>', '<task-type>artifact-watch-lifecycle</task-type>',
+    `<summary>Stopped watching Artifact: "${title}" (artifact not found)</summary>`,
+    `<event>Watch on ${url} ended — no such artifact for this account (it was deleted, or it has not been shared `
+      + 'with the user). This session no longer keeps track of new versions of it.</event>',
+    '</task-notification>',
+  ].join('\n');
+  return userLine(text, minute, { isSidechain: false, origin: { kind: 'task-notification' } });
+}
+
+/** The link entry Claude Code writes when a session opens a GitHub pull request (`pr-link`). */
+export function pullRequestLinkLine(url: string, minute = 0): string {
+  const hit = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)$/u.exec(url);
+  return line({
+    type: 'pr-link', sessionId: 'session', prNumber: Number(hit?.[2]), prUrl: url, prRepository: hit?.[1],
+    timestamp: at(minute),
+  });
 }

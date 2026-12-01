@@ -10,7 +10,8 @@ import UIKit
 ///
 /// The field is split into topic files: `ComposerTextView.swift` (the text view and its keys),
 /// `ComposerView+Suggestions.swift` (slash command suggestions), `ComposerView+Attachments.swift` (the strip and its
-/// sources). State those extensions read or write is `internal`, like the session screen's shared state.
+/// sources), `ComposerView+CardLines.swift` (the activity row or a line in its place, and the message line). State
+/// those extensions read or write is `internal`, like the session screen's shared state.
 final class ComposerView: UIView, UITextViewDelegate {
   let textView = ComposerTextView(usingTextLayoutManager: true)
   private let container = UIView()
@@ -21,12 +22,17 @@ final class ComposerView: UIView, UITextViewDelegate {
   /// idle, it is closed (``activityBandOpen``).
   let activitySlot = UIView()
   /// Closes the activity band: zero height, the row clipped. Its bottom pin gives way (`installActivity`).
-  private var activityBandClosed: NSLayoutConstraint!
+  var activityBandClosed: NSLayoutConstraint!
+  /// The rule under the activity row, in the band (``buildActivityRule()``).
+  let activityRule = UIView()
+  /// The rule's gap under the activity row and its inset from the card's sides.
+  static let ruleGap: CGFloat = 6
+  static let ruleInset: CGFloat = 16
   private let placeholder = UILabel()
   let actionBar = ComposerActionBar()
   /// Wiersz między tekstem a rzędem kontrolek — stan dyktowania. Schowany = zero wysokości.
   private let barAccessory = UIStackView()
-  private let hintLabel = UILabel()
+  let hintLabel = UILabel()
   private let dashedBorder = CAShapeLayer()
   /// Styl pisma pola i podpowiedzi: `callout` (16 pt w rozmiarze domyślnym), o 1 pt więcej niż `subheadline`
   /// z PWA (`.composer__input` 14 px); z Dynamic Type. Wysokość linii, minimum
@@ -35,20 +41,24 @@ final class ComposerView: UIView, UITextViewDelegate {
   /// Odstęp pola tekstu od lewej krawędzi karty: tekst zaczyna się 14 pt od niej (odstęp + wstawka 4 pt +
   /// margines fragmentu linii 5 pt). Prawa strona zostaje przy 10 pt.
   static let textLeading: CGFloat = 5
-  /// Corner radius of the floating field card: an exception to the single block radius for elements floating near
-  /// the screen corners, like the list footer card's 20 pt.
-  static let cardRadius: CGFloat = 26
+  /// Corner radius of the floating field card (`Radius.field`).
+  static let cardRadius: CGFloat = Radius.field
   /// The empty band under the card: over a raised keyboard, and part of the rest with the keyboard down (the session
   /// screen lets the foot down so the card's bottom stands `ListFooterMetrics.bottomGap` from the screen's edge). The
   /// state card and the dock have the same band under them, so their bottom stands where the card's does.
   static let bottomInset: CGFloat = 10
   /// The message line inside the card, under the control row.
-  private var hintShown: [NSLayoutConstraint] = []
-  private var hintHidden: NSLayoutConstraint!
+  var hintShown: [NSLayoutConstraint] = []
+  var hintHidden: NSLayoutConstraint!
   let strip = AttachmentStripView()
   private var textHeight: NSLayoutConstraint!
   var textTopToActivity: NSLayoutConstraint!
   var textTopToStrip: NSLayoutConstraint!
+  /// The card's side set by the screen (`SessionViewController.placeFootSides`); `nil` keeps the device's own
+  /// (``cardSide(idiom:)``).
+  var cardSideOverride: CGFloat? {
+    didSet { if cardSideOverride != oldValue { applyCardSide() } }
+  }
 
   /// Wysyłka: Enter z klawiatury sprzętowej i przycisk w trybie „Wyślij" (gdy ekran nie podał `onPrimaryAction`).
   var onSend: (() -> Void)?
@@ -247,6 +257,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     // The dashed edge of a disabled field stays over the card's material (a later subview's layer would cover it).
     container.layer.insertSublayer(dashedBorder, above: surface.layer)
     container.addSubview(activitySlot)
+    buildActivityRule()
     // Lista nad kartą, poza granicą pola (``point(inside:with:)``): unosi się nad transkryptem, układ stoi.
     addSubview(suggestionsView)
     container.addSubview(strip)
@@ -329,6 +340,10 @@ final class ComposerView: UIView, UITextViewDelegate {
       self.applyEditable()
       self.updateHeight()
     }
+    registerForTraitChanges([UITraitUserInterfaceIdiom.self]) { (self: ComposerView, _: UITraitCollection) in
+      self.applyCardSide()
+    }
+    applyCardSide()
     applyEditable()
     Fonts.follow(self) { [weak self] in self?.applyFonts() }
   }
@@ -443,42 +458,6 @@ final class ComposerView: UIView, UITextViewDelegate {
 
   /// Rozmowa z agentem głosowym w rzędzie kontrolek; stan ustawia `SessionViewController+VoiceAgent`.
   var voiceAgentButton: RingButton { actionBar.voiceAgentButton }
-
-  /// The card's last line (send errors, interrupt refusals); `nil` gasi linię and the card closes under the controls.
-  func setHint(_ text: String?, isError: Bool = false) {
-    hintLabel.text = text
-    hintLabel.textColor = isError ? Palette.err : Palette.muted
-    let shown = text != nil
-    if hintLabel.isHidden == shown {
-      hintLabel.isHidden = !shown
-      hintHidden.isActive = !shown
-      if shown { NSLayoutConstraint.activate(hintShown) } else { NSLayoutConstraint.deactivate(hintShown) }
-    }
-    if let text, isError { Announcer.shared.say(text, priority: .urgent) }
-  }
-
-  /// The activity row as the card's first line (`SessionViewController+FootActivity`).
-  func installActivity(_ row: UIView) {
-    row.removeFromSuperview()
-    row.translatesAutoresizingMaskIntoConstraints = false
-    activitySlot.addSubview(row)
-    // The row's height opens the band; a closed band (required zero height) wins over it and clips the row.
-    let bottom = row.bottomAnchor.constraint(equalTo: activitySlot.bottomAnchor)
-    bottom.priority = .required - 1
-    NSLayoutConstraint.activate([
-      row.topAnchor.constraint(equalTo: activitySlot.topAnchor),
-      bottom,
-      row.leadingAnchor.constraint(equalTo: activitySlot.leadingAnchor),
-      row.trailingAnchor.constraint(equalTo: activitySlot.trailingAnchor),
-    ])
-  }
-
-  /// The activity band is open: the row's line stands at the top of the card. Closed, the card is only as tall as the
-  /// field; it grows upwards when the band opens (the foot is anchored at the bottom). The caller animates.
-  var activityBandOpen: Bool {
-    get { !activityBandClosed.isActive }
-    set { activityBandClosed.isActive = !newValue }
-  }
 
   private func applyEditable() {
     // „Wyłączone” dla czytnika dokłada getter `ComposerTextView.accessibilityTraits`.

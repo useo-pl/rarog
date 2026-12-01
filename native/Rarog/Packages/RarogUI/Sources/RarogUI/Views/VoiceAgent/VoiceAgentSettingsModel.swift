@@ -64,6 +64,9 @@ final class VoiceAgentSettingsModel {
   var consentShown = false
   /// The consent page of the conversation across sessions on screen (its switch turned on without that consent).
   var sessionsConsentShown = false
+  /// The consent page of the conversation across sessions shows the text that names the loop across sessions, set
+  /// when the switch opens the page (`VoiceAgentSettingsModel+Sessions.swift`).
+  var sessionsConsentNamesLoop = false
 
   init(settings: VoiceAgentSettings) {
     self.settings = settings

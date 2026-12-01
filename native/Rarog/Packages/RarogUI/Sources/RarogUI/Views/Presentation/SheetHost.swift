@@ -7,6 +7,7 @@ import SwiftUI
 // związany z `RarogNavigation.sheet`. Nowy arkusz zastępuje stary (system zdejmuje jeden i stawia drugi), więc dwa
 // naraz nie mają jak powstać, a okno „w kolejce” za formularzem nie istnieje. Reguły, kto komu ustępuje, trzyma
 // nawigacja (`Model/AppSheet.swift`); ten plik tylko pokazuje.
+// It names the two form windows of their own size (`formWindow`: Settings, New Session); other forms stay `.form`.
 
 /// Arkusz nad całym podziałem (lista + szczegół) i prezenter formularzy w środowisku.
 struct SheetHost: ViewModifier {
@@ -77,6 +78,7 @@ struct SheetHost: ViewModifier {
     case let .newSession(request):
       NewSessionSheet(store: store, navigation: navigation, presenter: presenter, request: request)
         .environment(navigation)
+        .environment(\.formWindow, .newSession)
     case let .recentSessions(recent):
       RecentSessionsSheet(store: store, navigation: navigation, presenter: presenter, recent: recent)
         .environment(navigation)
@@ -88,11 +90,14 @@ struct SheetHost: ViewModifier {
       }
     case let .settings(request):
       SettingsSheet(store: store, navigation: navigation, request: request)
+        .environment(\.formWindow, .settings)
     case let .dictation(request):
       DictationSheet(store: store, navigation: navigation, request: request)
     case let .voiceAgentSessionsConsent(request):
       VoiceAgentSessionsConsentSheet(
-        settings: store.voiceAgent, request: request, close: { navigation.closeSheet(id: request.id) },
+        settings: store.voiceAgent, request: request,
+        loopOffered: store.state.companionLoopOffered(sonioxAllowed: store.dictation.sonioxAllowed),
+        close: { navigation.closeSheet(id: request.id) },
         start: { [voiceSessions] in Task { await voiceSessions?.start() } })
     }
   }

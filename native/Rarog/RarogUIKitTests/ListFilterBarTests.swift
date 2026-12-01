@@ -56,9 +56,9 @@ final class ListFilterBarTests: XCTestCase {
     XCTAssertEqual(list.numberOfItems(inSection: 0), rows().count)
   }
 
-  /// The glass row floats over the list: rows scrolling beneath show through the filter capsule, so its pixels change
-  /// when the list moves under it; an opaque row would cover them and stay the same.
-  func testGlassRowShowsListBeneath() throws {
+  /// The filter track is a flat control, not glass: rows scrolling beneath do not show through it, so its pixels stay
+  /// the same when the list moves under it; a translucent track would let them through and change.
+  func testFilterTrackIsFlat() throws {
     let store = try ProjectTreeListTests.store()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -72,18 +72,18 @@ final class ListFilterBarTests: XCTestCase {
     let list = try XCTUnwrap(
       ProjectTreeListTests.views(UICollectionView.self, in: window).first { $0.numberOfSections > 0 },
       "the list's collection")
-    // A band across the capsule's middle, between its top and the inset's bottom.
+    // A band across the track's middle, between its top and the inset's bottom.
     let top = list.adjustedContentInset.top
     let band = CGRect(
       x: 24, y: top - ListFilterBar.trackInset - ListFilterBar.plateHeight / 2 - 4, width: 300, height: 8)
     let still = try Self.pixels(window, band)
     list.setContentOffset(CGPoint(x: 0, y: list.contentOffset.y + 160), animated: false)
     ProjectTreeListTests.spin()
-    XCTAssertNotEqual(try Self.pixels(window, band), still, "rows scrolling beneath show through the glass")
-    try snapshot(window, "list-glass-scrolled")
+    XCTAssertEqual(try Self.pixels(window, band), still, "rows scrolling beneath do not show through the track")
+    try snapshot(window, "list-filter-scrolled")
     window.overrideUserInterfaceStyle = .light
     ProjectTreeListTests.spin()
-    try snapshot(window, "list-glass-scrolled-light")
+    try snapshot(window, "list-filter-scrolled-light")
   }
 
   /// The window's pixels in `rect` (points, scale 1), drawn from its layer tree.
@@ -95,13 +95,16 @@ final class ListFilterBarTests: XCTestCase {
     return try XCTUnwrap(UIImage(cgImage: crop).pngData(), "PNG")
   }
 
-  /// The active segment's zero reads in secondary text, not muted: muted ink on the glass plate over a busy list
-  /// falls under 4.5:1. Inactive zeros and the disabled skeleton stay muted.
-  func testActiveZeroCountIsSecondaryText() {
-    XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 0, ready: true, active: true), Palette.text2)
-    XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 0, ready: true, active: false), Palette.muted2)
-    XCTAssertEqual(ListFilterBar.countInk(.all, count: 0, ready: false, active: true), Palette.muted2)
-    XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 2, ready: true, active: true), Palette.filterCountWait)
+  /// A count without color takes the glyph's ink: `muted` at rest, `text` on the plate or under the pointer (`muted2`
+  /// does not reach 4.5:1 on the selected fill). Needs You and Unread keep their colors while they count something;
+  /// the disabled skeleton is `muted2`.
+  func testCountInkFollowsTheGlyph() {
+    XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 0, ready: true, lit: true), Palette.text)
+    XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 0, ready: true, lit: false), Palette.muted)
+    XCTAssertEqual(ListFilterBar.countInk(.working, count: 3, ready: true, lit: false), Palette.muted)
+    XCTAssertEqual(ListFilterBar.countInk(.all, count: 0, ready: false, lit: true), Palette.muted2)
+    XCTAssertEqual(ListFilterBar.countInk(.needsYou, count: 2, ready: true, lit: true), Palette.filterCountWait)
+    XCTAssertEqual(ListFilterBar.countInk(.unread, count: 1, ready: true, lit: false), Palette.filterCountUnread)
   }
 
   /// The bar stands while the list is still the skeleton: the sessions arriving do not move the top inset.

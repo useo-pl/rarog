@@ -125,6 +125,10 @@ struct LiveActivityRuntime {
   var writtenStates: Set<LiveActivityContentState> = []
   /// Zapisy z apki od ostatniej linii „na wierzchu”.
   var writeStats = LiveActivityWriteStats()
+  #if DEBUG
+  /// UI test mode only: the server's fields of the tile for a demo without APNs (`RarogStore+LiveActivityScript`).
+  var scriptedServerFields: LiveActivityContentState?
+  #endif
 }
 
 /// Zapis liczników z apki: stan z obrazu listy strumienia globalnego (z niego idą wyłącznie liczniki) i znacznik
@@ -330,6 +334,9 @@ extension RarogStore {
       endOrphans(system, orphans)
       return
     }
+    #if DEBUG
+    let content = withScriptedServerFields(content)
+    #endif
     do {
       let serverSystem = state.serverSystem
       let id = try system.request(LiveActivityContent(state: content, staleDate: staleDate()), serverSystem: serverSystem)

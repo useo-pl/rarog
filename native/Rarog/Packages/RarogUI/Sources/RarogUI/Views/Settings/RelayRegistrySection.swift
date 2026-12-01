@@ -131,16 +131,16 @@ struct RelayRegistrySection: View {
 
   var body: some View {
     if let content = RelayRegistryContent.make(store.state.relayAccess) {
-      Section {
+      // The identifier sits on the header: on the group it would replace the rows' own identifiers.
+      SettingsPageHeader(title: UICopy.relaySection)
+        .accessibilityIdentifier("settings.relay")
+      ControlGroup {
         ForEach(content.rows, id: \.identifier) { row in
           rowView(row)
+            .settingsRowPadding()
             .accessibilityIdentifier(row.identifier)
         }
         if content.canRemove { removeButton }
-      } header: {
-        // The identifier sits on the header: on the `Section` it would replace the rows' own identifiers.
-        Text(UICopy.relaySection)
-          .accessibilityIdentifier("settings.relay")
       }
     }
   }
@@ -177,7 +177,7 @@ struct RelayRegistrySection: View {
 
   private var removeButton: some View {
     @Bindable var removal = removal
-    return Button(UICopy.relayRemove, role: .destructive) { removal.ask() }
+    return SettingsActionRow(title: UICopy.relayRemove, destructive: true) { removal.ask() }
       .disabled(removal.inFlight)
       .accessibilityIdentifier("settings.relay.remove")
       .confirmationDialog(UICopy.relayRemove, isPresented: $removal.confirming, titleVisibility: .hidden) {

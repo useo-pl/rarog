@@ -10,7 +10,8 @@
  *
  * Tu stoją stałe i czysta reguła pola; stan i klawisze trzyma kolejka wklejeń `prompt-queue.ts`.
  */
-import { composerRegionText, squashWhitespace } from './commands.ts';
+import { squashWhitespace } from './commands.ts';
+import { composerRegionText } from '../../herdr/dialogs/screen/composer.ts';
 
 /**
  * Sufit czekania na wklejony tekst w polu promptu. Pomiar 0a: wklejenie → tekst widoczny p50 115 ms, p90 234 ms,

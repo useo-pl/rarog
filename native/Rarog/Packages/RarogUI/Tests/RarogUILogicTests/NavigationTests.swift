@@ -89,6 +89,24 @@ struct NavigationTests {
     #expect(menu.lastTab == .session("v7"), "Cmd+9 = ostatnia zakładka")
   }
 
+  @Test("five sessions: the bar shows the current one and the chip, Cmd+3 still opens the third session")
+  func digitsBehindTheChip() throws {
+    var state = AppState(clientBuild: 1)
+    for index in 1...5 {
+      let session = Sample.session(id: "w\(index)", title: "willow", createdAgo: 9000 - Double(index) * 100)
+      state.sessions[session.id] = session
+    }
+    state.sessionsLoaded = true
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .session("w5")
+    let bar = TabBarTerminals(navigation.stripTabs(state), compact: false)
+    #expect(bar.tabs.map(\.id) == ["w5"] && TabSiblingsChip(bar.siblings)?.count == 4, "the current tab and +4")
+    let third = try #require(navigation.shortcutMenu(state).tabs.first { $0.number == 3 })
+    #expect(third.target == .session("w3"), "the bar's order from before the fold")
+    #expect(navigation.openTab(third.target, state: state))
+    #expect(navigation.detail == .session("w3"))
+  }
+
   @Test("klawisze na zakładkach: cyfry z menu skrótów, 9 na ostatniej za ósmą; bez klawiatury sprzętowej pusto")
   func tabDigits() throws {
     var state = twoProjects()

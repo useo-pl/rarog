@@ -261,6 +261,7 @@ const DEGRADATION_PATHS: Record<keyof typeof DEGRADATIONS, RegExp> = {
   'notice.outcome': at(`${MESSAGE}/notice/outcome`),
   'fileDetails.kind': at(String.raw`/fileDetails/\d+/kind`),
   'pullRequests.state': at(String.raw`${SUMMARY}/pullRequests/\d+/state`),
+  'pullRequests.review': at(String.raw`${SUMMARY}/pullRequests/\d+/review`),
   seenBy: at(`${SUMMARY}/seenBy`),
   coordination: at(`${SUMMARY}/coordination/(?:role|merge/state|merge/outcome)`),
   // Only the list frame: a single `inbox-head` with an unknown value is ignored whole.

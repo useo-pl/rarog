@@ -22,7 +22,7 @@ public enum FileTreeMetrics {
   /// Start of a file name from the indent of its level; moving the letter does not move it.
   public static let nameInset: Double = 20
   /// Row height at the default text size; it grows with the text.
-  public static let rowHeight: Double = 30
+  public static let rowHeight: Double = 26
   /// The dot beside a directory with a change under it.
   public static let changeDot: Double = 6
 }
@@ -102,7 +102,7 @@ public enum FileTreeNote: Sendable, Equatable, Identifiable {
 }
 
 public enum InspectorFiles {
-  /// The Files / Changed only toggle stands under the header for the `files` source only: the fallback tree has
+  /// All | Changed stands beside the header for the `files` source only: the fallback tree has
   /// only changes anyway.
   public static func showsModeToggle(_ source: FileTreeSource) -> Bool { source == .files }
 

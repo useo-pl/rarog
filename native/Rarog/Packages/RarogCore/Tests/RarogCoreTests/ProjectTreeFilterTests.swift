@@ -95,8 +95,8 @@ struct ProjectTreeFilterCountTests {
   @Test("counts include sessions in collapsed projects")
   func countsIgnoreCollapse() throws {
     let state = try listed(sevenStates())
-    #expect(sessionIds(tree(state, .needsYou, collapsed: collapsed("p"))) == ["A", "E"])
-    #expect(state.listFilterCount(.needsYou) == 2)
+    #expect(tree(state, .needsYou, collapsed: collapsed("p")).map(\.id) == [.project("/Users/demo/p")])
+    #expect(state.listFilterCount(.needsYou) == 2, "the collapsed card hides the rows, the count keeps them")
   }
 }
 
@@ -177,19 +177,21 @@ struct ProjectTreeFilterRowsTests {
     #expect(tree(state, .working, held: ["B"]).map(\.id) == [.emptyFilter, .project("/Users/demo/p"), .session("B")])
   }
 
-  @Test("a collapsed project shows only segment rows; shown counts the filtered rows")
+  @Test("a collapsed project under a segment shows only its selected row; shown counts it")
   func collapsedProject() throws {
-    let state = try listed([
+    var state = try listed([
       agent("A", "p", state: "waiting-permission", minute: 1),
-      agent("D", "p", state: "waiting-input", minute: 2, extra: seen),
+      agent("B", "p", state: "error", minute: 2),
+      agent("D", "p", state: "waiting-input", minute: 3, extra: seen),
     ])
+    state.apply(.list(.selected("A")), now: at)
     let nodes = tree(state, .needsYou, collapsed: collapsed("p"))
     #expect(sessionIds(nodes) == ["A"])
     guard case let .project(header) = nodes.first?.kind else {
       Issue.record("no header")
       return
     }
-    #expect(header.collapsed && header.shown == 1 && header.total == 2)
+    #expect(header.collapsed && header.shown == 1 && header.total == 3)
   }
 
   @Test("a thread of a linked worktree that matches the segment stands under the header of its main checkout")
@@ -200,8 +202,7 @@ struct ProjectTreeFilterRowsTests {
                              createdAt: "2026-10-03T07:02:00.000Z"),
     ])
     #expect(tree(state, .needsYou).map(\.id) == [.project("/Users/demo/atlas"), .session("T")])
-    #expect(tree(state, .needsYou, collapsed: collapsed("atlas")).map(\.id) == [
-      .project("/Users/demo/atlas"), .session("T"),
-    ])
+    #expect(tree(state, .needsYou, collapsed: collapsed("atlas")).map(\.id) == [.project("/Users/demo/atlas")],
+            "collapsed, the main checkout's header stands for its thread")
   }
 }

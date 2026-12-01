@@ -20,7 +20,7 @@ import { say } from '@rarog/shared/sentences';
 import { AsyncEventQueue } from '../drivers/runtime.ts';
 import type { SessionDriver } from '../drivers/types.ts';
 import { createMockDriverFactory } from '../drivers/mock-driver.ts';
-import type { MockScenario } from '../drivers/mock-driver.ts';
+import type { MockDriver, MockScenario } from '../drivers/mock-driver.ts';
 import type { HerdrManagerDeps } from '../sessions/manager.ts';
 import type {
   HerdrLaunchHandle, HerdrLaunchRequest, HerdrLaunchResult, HerdrLifecycleEvent, HerdrSupervisor,
@@ -89,6 +89,8 @@ export function createMockHerdr(content: DemoContent): MockHerdr {
   const panes = new Map<string, MockPane>();
   const seenMarks = new Map<string, { agentSessionId: string; stateChangeSeq: number; unseen?: true }>();
   const aliases = new Map<string, string>();
+  /** The last driver attached for each pane (seed id = session id), for the demo control's `advance`. */
+  const attached = new Map<string, MockDriver>();
   /** Zdjęcia pokazu: `<cwd>\0<nazwa>` → bajty; kolejność wstawienia = kolejność wypadania. */
   const uploads = new Map<string, UploadImage>();
   const uploadKey = (cwd: string, name: string): string => `${cwd}\u0000${name}`;
@@ -147,7 +149,9 @@ export function createMockHerdr(content: DemoContent): MockHerdr {
         ...(pane?.model !== undefined ? { model: pane.model } : {}),
         ...(pane?.engineSessionId !== undefined ? { engineSessionId: pane.engineSessionId } : {}),
       };
-      return factory.startScenario(scenario, opts);
+      const driver = factory.startScenario(scenario, opts);
+      attached.set(key, driver);
+      return driver;
     },
 
     markSent(): void {
@@ -301,6 +305,9 @@ export function createMockHerdr(content: DemoContent): MockHerdr {
         stateChangeSeq: 0, mode: 'auto', modeReadAt: Date.now(), inScope: true,
       } });
       return { sessionId, driver };
+    },
+    advance(sessionId) {
+      return attached.get(sessionId)?.advance() ?? null;
     },
   };
   return { supervisor, deps, scenarioPanels, readUpload, dispose: () => { supervisor.dispose(); } };

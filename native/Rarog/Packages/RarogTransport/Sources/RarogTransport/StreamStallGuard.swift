@@ -108,13 +108,13 @@ public final class StreamStallGuard: Sendable {
   }
 
   private let threshold: StallThreshold
-  private let timing: TunnelRuntime.Timing
+  private let timing: TransportClock
   private let state = Mutex(State())
 
   /// - Parameters:
   ///   - threshold: shared threshold; it can change while the stream is open.
   ///   - timing: clock and sleep (tests: an artificial clock).
-  public init(threshold: StallThreshold = StallThreshold(), timing: TunnelRuntime.Timing = .system) {
+  public init(threshold: StallThreshold = StallThreshold(), timing: TransportClock = .system) {
     self.threshold = threshold
     self.timing = timing
   }

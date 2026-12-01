@@ -13,7 +13,7 @@ import {
 import type { StartDialog } from '../../herdr/dialogs/index.ts';
 import { stripTerminalControl } from '../../herdr/dialogs/screen/text.ts';
 import type { HerdrClient, HerdrStartPhase } from '../../herdr/types.ts';
-import { composerRegionState } from './commands.ts';
+import { composerRegionState } from '../../herdr/dialogs/screen/composer.ts';
 
 /** What one screen says about a start dialog: it stands, it is gone, or the screen proves neither. */
 export type StartDialogRead = StartDialog | 'gone' | 'unclear';

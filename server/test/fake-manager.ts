@@ -43,6 +43,7 @@ import type {
 import type { DialogKeyOutcome } from '../src/drivers/types.ts';
 import type { ResolveOutcome, ResolveResult } from '../src/permissions.ts';
 import { Session } from '../src/sessions/session.ts';
+import type { UnseenOrigin } from '../src/sessions/seen-marks.ts';
 import { type ForeignText, foreign } from '@rarog/shared/sentences';
 
 /** Skrót zapisu w testach: sam kod wyniku albo pełny wynik z powodem odmowy. */
@@ -238,9 +239,9 @@ export class FakeManager implements ManagerApi {
   }
 
   /** „Oznacz jako nieprzeczytane". Notujemy wywołanie — 404 sprawdza `requireSession`. */
-  markUnseen(id: string): void {
+  markUnseen(id: string, origin?: UnseenOrigin): void {
     this.requireSession(id);
-    this.record('markUnseen', id);
+    this.record('markUnseen', id, ...(origin === undefined ? [] : [origin]));
   }
 
   /** `POST /api/sessions` oddaje 202 z samym `sessionId` — reszta startu jedzie po SSE. */

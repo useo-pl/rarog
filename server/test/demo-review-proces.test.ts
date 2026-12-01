@@ -556,7 +556,7 @@ describe('plain demo: no host tailnet and no host name', () => {
 });
 
 describe('demo process: PR status from the fixed map, never from gh', () => {
-  it('the demo `pull-requests` scenario: the titled PR merged, the bare one without a state, no gh in the spy log', async () => {
+  it('the demo `pull-requests` scenario: the titled PR merged, the bare one without a state, the draft reviewed, no gh in the spy log', async () => {
     const st = stanowisko();
     const p = uruchom(st, await wolnyPort(), {});
     await czekajNaStart(p);
@@ -575,7 +575,7 @@ describe('demo process: PR status from the fixed map, never from gh', () => {
     });
     expect(control.status, control.tekst).toBe(200);
     const sessionId = String(control.json?.['sessionId'] ?? '');
-    type Pr = { url: string; state?: string };
+    type Pr = { url: string; state?: string; review?: string };
     const prsOf = (r: Record<string, unknown>): Pr[] => {
       const session = r['session'] as { id?: unknown; pullRequests?: Pr[] } | undefined;
       return session?.id === sessionId ? session.pullRequests ?? [] : [];
@@ -585,6 +585,10 @@ describe('demo process: PR status from the fixed map, never from gh', () => {
     expect(scalony, 'no session-changed frame with the merged state').not.toBeNull();
     expect(prsOf(scalony ?? {}).find((one) => one.url === DEMO_PULL_REQUESTS.bare)).not.toHaveProperty('state');
     expect(prsOf(scalony ?? {}).find((one) => one.url === DEMO_PULL_REQUESTS.draft)?.state).toBe('draft');
+    // The draft carries a review for the app's review mark; the other two have none.
+    expect(prsOf(scalony ?? {}).find((one) => one.url === DEMO_PULL_REQUESTS.draft)?.review).toBe('reviewed');
+    expect(prsOf(scalony ?? {}).find((one) => one.url === DEMO_PULL_REQUESTS.titled)).not.toHaveProperty('review');
+    expect(prsOf(scalony ?? {}).find((one) => one.url === DEMO_PULL_REQUESTS.bare)).not.toHaveProperty('review');
     // Time for a read scheduled by the real-mode rhythm, so a wrongly chosen source would have run by now.
     await new Promise((resolve) => { setTimeout(resolve, NEW_URL_DELAY_MS + 1_000); });
     globalny.zamknij();

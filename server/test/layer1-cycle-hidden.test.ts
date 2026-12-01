@@ -19,6 +19,9 @@
  * - dwa rodzaje dowodu osobno: odczyt starszy od przyjętego nie zmienia werdyktu, nowszy odczyt bez dowodu zabiera
  *   dowód ukryty, a dowód z wierzchu po ukrytym daje zgodę z `proofKind: 'top'`; odmowa i zwolnienie `proofKind` nie
  *   niosą;
+ * - a top proof after a channel proof replaces it as well: the consent carries `proofKind: 'top'`;
+ * - a top proof keeps the observation's own screen read object, so the top check of that read for the pool version
+ *   runs once and the card views reuse it;
  * - rekord z pliku bez pola `proofKind` czyta się bez zmian, a pole w złym kształcie odpada, rekord
  *   zostaje;
  * - `subagentPending`: czy w sesji czeka (`pending`) prośba subagenta.
@@ -51,7 +54,7 @@ import { consentCardSha256, verifyConsentFile } from '../src/herdr/dialogs/layer
 import { matchTop } from '../src/herdr/dialogs/layer1/top.ts';
 import type { RegistryEvidence } from '../src/herdr/dialogs/shadow/evidence.ts';
 import type { ProcessLiveness } from '../src/herdr/dialogs/shadow/liveness.ts';
-import { topReadOf } from './helpers/dowod-z-odczytem.ts';
+import { channelReadAt, topReadOf } from './helpers/dowod-z-odczytem.ts';
 
 const SESSION = '00000000-0000-4000-9000-0000000000d1';
 const BOOT = 'boot-ukryty-1';
@@ -406,6 +409,50 @@ describe('dwa rodzaje dowodu osobno: świeżość z rodzajem', () => {
     expect(await h.cycle.observe(SESSION, dump.key, 'standing', dump, undefined, top)).toMatchObject({ canAllow: true });
     expect(await h.cycle.decide(SESSION, dump.key, 'allow')).toEqual({ ok: true, state: 'sent' });
     expect(h.cycle.record(SESSION, dump.key)?.proofKind).toBe('top');
+    clock = t0;
+  });
+
+  it('a top proof after a channel proof replaces it: consent with `proofKind: top`', async () => {
+    const h = harness('all');
+    const dump = dumpOf('top-after-channel');
+    hookStarts(h, dump);
+    const t0 = clock;
+    expect(await h.cycle.observe(SESSION, dump.key, 'channel', dump, undefined, channelReadAt(t0)))
+      .toMatchObject({ canAllow: true });
+    // A newer screen read with the request on top: the channel proof of the older read must not stay beside it.
+    const read = topReadOf(h.cycle, dump, clock);
+    clock = read.at;
+    expect(await h.cycle.observe(SESSION, dump.key, 'standing', dump, undefined, read))
+      .toMatchObject({ canAllow: true });
+    expect(await h.cycle.decide(SESSION, dump.key, 'allow')).toEqual({ ok: true, state: 'sent' });
+    expect(h.cycle.record(SESSION, dump.key)?.proofKind).toBe('top');
+    clock = t0;
+  });
+
+  it('a top proof keeps the observation\'s own read: its top check runs once for the pool version and card views'
+    + ' reuse it', async () => {
+    const h = harness('all');
+    const dump = dumpOf('same-read');
+    hookStarts(h, dump);
+    const t0 = clock;
+    const read = topReadOf(h.cycle, dump, clock);
+    clock = read.at;
+    let calls = 0;
+    const counted = (): ConsentObserved => ({
+      ...read, matchTop: (text, candidate) => { calls += 1; return read.matchTop(text, candidate); },
+    });
+    // The cost of one top check of this read on this pool, on a read object the cycle has not seen.
+    expect(h.cycle.topWinner(SESSION, counted())).toBe(dump.key);
+    const once = calls;
+    expect(once).toBeGreaterThan(0);
+    calls = 0;
+    // The cycle caches the check per read object: a copy of the read in the proof memory checks the top again.
+    expect(await h.cycle.observe(SESSION, dump.key, 'standing', dump, undefined, counted()))
+      .toMatchObject({ canAllow: true });
+    expect(calls).toBe(once);
+    expect(h.cycle.card(SESSION, dump.key)?.canAllow).toBe(true);
+    expect(h.cycle.card(SESSION, dump.key)?.canAllow).toBe(true);
+    expect(calls).toBe(once);
     clock = t0;
   });
 

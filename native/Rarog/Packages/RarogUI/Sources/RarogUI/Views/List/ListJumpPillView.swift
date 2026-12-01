@@ -2,11 +2,11 @@
 import RarogCore
 import SwiftUI
 
-// The jump pill over the session list: "3 below ↓ · 1 waiting, 1 failed, 1 unread". The count comes from
+// The jump pill over the session list: "3 below ↓ · 1 failed". The count comes from
 // `ListJumpPillTracker`, the texts from `Copy/UICopy+ListJump.swift`; the container (`SessionListView`) puts one pill
 // at each edge of the list. Owner: list.
 
-/// One side's pill, or nothing when that side has no row that needs the human off screen. The container overlays it
+/// One side's pill, or nothing when no agent stands off screen on that side. The container overlays it
 /// on the list: "below" its touch frame on the footer card, "above" at the top edge of the list (under the banners
 /// and the filter segments). The pill changes neither the list's insets nor its
 /// margins. The height the tracker counts with comes from `ListJumpPillTallest`, never from the pill itself: the
@@ -72,17 +72,19 @@ struct ListJumpPillTallest: View {
   }
 }
 
-/// The capsule: translucent `surface2` over a blur, without a stroke, the shadow of the floating controls
-/// (`JumpToBottomBar.lift`), its touch target 44 pt high. The text is the segments of `UICopy.listJumpSegments`: the
-/// count and the direction in text ink, each state phrase in its state's color, the session's name last in ink, so a
-/// long name is cut at its end. At accessibility text sizes the text may take two lines. VoiceOver hears one button
-/// with the whole sentence and what a tap does.
+/// The capsule: the jump pill's glass (`PaletteTokens.jumpPillGlass`: a dark tint over a blur, a faint sheen, a light
+/// rim with a brighter top line, a shadow under it; the tint alone, opaque, with Reduce Transparency), its touch target
+/// 44 pt high. The text is the segments of `UICopy.listJumpSegments`: the count, the direction and the dot in text
+/// ink, each state phrase in its state's color, the agent's name last in ink, so a long name is cut at its end. At
+/// accessibility text sizes the text may take two lines. VoiceOver hears one button with the whole sentence and what
+/// a tap does.
 struct ListJumpPillButton: View {
   let side: ListJumpPill.Side
   let direction: ListJumpPill.Direction
   let action: () -> Void
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
   var body: some View {
     Button(action: action) {
@@ -94,10 +96,14 @@ struct ListJumpPillButton: View {
         .padding(.vertical, Self.verticalPadding)
         .background {
           // Translucent: the rows under the pill stay readable as shapes, so it reads as floating over the list.
-          Capsule().fill(.ultraThinMaterial)
-          Capsule().fill(Color(uiColor: Palette.surface2).opacity(Self.fillOpacity))
+          if !reduceTransparency { Capsule().fill(.ultraThinMaterial) }
+          Capsule().fill(Color(uiColor: Self.fill(reduced: reduceTransparency)))
+          Capsule().fill(Self.sheen)
         }
-        .shadow(color: .black.opacity(shadowOpacity), radius: 6, y: 3)
+        .overlay { Capsule().strokeBorder(Self.rim, lineWidth: 1) }
+        .shadow(
+          color: .black.opacity(shadowOpacity), radius: PaletteTokens.jumpPillShadowRadius,
+          y: PaletteTokens.jumpPillShadowY)
         // The capsule hugs its text; the touch target around it stays 44 pt high.
         .frame(minHeight: Self.minHeight)
         .contentShape(Rectangle())
@@ -116,8 +122,33 @@ struct ListJumpPillButton: View {
   }
 
   private var shadowOpacity: Double {
-    Double(JumpToBottomBar.shadowOpacity(colorScheme == .light ? .light : .dark))
+    colorScheme == .light ? PaletteTokens.jumpPillShadow.light : PaletteTokens.jumpPillShadow.dark
   }
+
+  /// The capsule's fill: `jumpPillGlass` over the blur, the same color opaque with Reduce Transparency.
+  static func fill(reduced: Bool) -> UIColor {
+    let glass = PaletteTokens.jumpPillGlass
+    if reduced { return Palette.dynamic(glass) }
+    let alpha = PaletteTokens.jumpPillGlassAlpha
+    return Palette.dynamic(
+      dark: glass.dark, light: glass.light, darkAlpha: CGFloat(alpha.dark), lightAlpha: CGFloat(alpha.light))
+  }
+
+  /// White from the top down to 60 % of the height, fading.
+  private static let sheen = LinearGradient(
+    stops: [
+      .init(color: .white.opacity(PaletteTokens.jumpPillSheen.top), location: 0),
+      .init(color: .white.opacity(PaletteTokens.jumpPillSheen.bottom), location: 0.6),
+    ],
+    startPoint: .top, endPoint: .bottom)
+
+  /// The rim, with the top line laid over its upper edge.
+  private static let rim = LinearGradient(
+    colors: [
+      .white.opacity(PaletteTokens.jumpPillRim + PaletteTokens.jumpPillTopLine),
+      .white.opacity(PaletteTokens.jumpPillRim),
+    ],
+    startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.08))
 
   static func ink(_ role: ListJumpPill.Segment.Role) -> UIColor {
     switch role {
@@ -139,7 +170,5 @@ struct ListJumpPillButton: View {
   /// over and under it). With it the text's corners stand as far from the round end as the text stands from the top
   /// and bottom, so the air looks the same on every side.
   static let sidePadding: CGFloat = verticalPadding + 8
-  /// How much of `surface2` lies over the blur: the text keeps its contrast, the list shows through a little.
-  static let fillOpacity: CGFloat = 0.6
 }
 #endif

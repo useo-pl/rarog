@@ -89,6 +89,9 @@
  *                        what a desk release kept for the card of the same call.
  * - `layer1/cycle.ts`   — maszyna stanów klucza: kolejka per klucz, protokół zapisu z `fsync`, odzyskiwanie po
  *                        restarcie, zwolnienie, wyłącznik, rozliczenie tury, pula zrzutów sesji, termin dowodu.
+ * - `layer1/proof-memory.ts` — the cycle's proof reads, read times and proof log state: plain state, no rules.
+ * - `layer1/proof-log.ts` — the cycle's proof log: the lost proof members of a main-thread card without the approve
+ *                        button, its `ok` line and the unknown top dump; it decides nothing about the card.
  * - `layer1/resume.ts`  — resumption of the records a server restart interrupted (restart grace G): the wait for
  *                        the hook's second registration and the allow-button hold of a resumed `pending` record, in
  *                        memory only; the transitions and the writes stay in `cycle.ts`.
@@ -98,6 +101,7 @@
  *                        turn's facts do to its records (record writes stay in `cycle.ts`).
  * - `layer1/observe.ts` — obserwacja jednej sesji (zrzuty, pula, `ps`, sygnały z wierzchem ekranu, karty bez
  *                        zrzutu) dla serwera i procesu pomiaru kanału.
+ * - `layer1/hook-trace.ts` — whether a trace of Rarog's hook stands for a session (consent-without-hook detector).
  * - `layer1/hook-list/hook-list.ts` — the session's `PermissionRequest` hooks, read-only, as evidence.
  * - `layer1/hook-list/session-facts.ts` — the session facts without a hook dump: process, `cwd`, call `cwd`, the hook
  *                        list verdict and the settings layers past `changed`, cached per process, `cwd` and episode.
@@ -141,6 +145,8 @@
  * - `screen/start-dialog.ts` — start dialog herdr reads as ready: no prompt field, and the external imports dialog
  *                           recognised from its option pair and key footer (`startDialogOf`).
  * - `screen/mode-footer.ts` — tryb uprawnień ze stopki ekranu (nie dialog: nadzorca, `mode-cycle.ts`).
+ * - `screen/composer.ts`   — prompt field readers: field state and text, the queued prompts around the field, and
+ *                           the field cut at the top or showing a history entry (`composerFieldView`).
  * - `screen/operation.ts`  — operacja dialogu zgody (ramka komendy).
  * - `screen/edit-frame.ts` — dowód wywołania `Edit` i `Write`: ścieżka z nagłówka i diff albo treść z ramki.
  * - `screen/auto-deny.ts`  — licznik automatycznej odmowy pod operacją.
@@ -179,7 +185,9 @@
  *
  * ── Jak importować
  *
- * Fasada drivera bierze API stąd. Moduły katalogu importują się nawzajem wprost z pliku (przez
+ * Fasada drivera bierze API stąd. The driver takes a few modules by path instead: the prompt field readers
+ * (`screen/composer.ts`, also for the driver modules in `drivers/herdr/`), the footer mode (`screen/mode-footer.ts`),
+ * the trust step (`send/trust-step.ts`) and two types (`layer1/mode.ts`, `cards/build.ts`). Moduły katalogu importują się nawzajem wprost z pliku (przez
  * `index.ts` zamknęłyby cykl), testy też biorą funkcję z jej modułu.
  *
  * ── Kierunek zależności

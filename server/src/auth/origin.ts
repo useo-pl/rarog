@@ -15,7 +15,7 @@ import type { RarogConfig } from '../config.ts';
 import { isIrohSocket } from '../iroh/socket.ts';
 
 /** Methods of mutating requests the router checks with the {@link originAllowed} rule. */
-export const ORIGIN_CHECKED_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'DELETE']);
+export const ORIGIN_CHECKED_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** Whether the request's `Origin` is allowed on this socket; no header = no. */
 export function originAllowed(req: IncomingMessage, config: Pick<RarogConfig, 'originAllowList'>): boolean {

@@ -73,8 +73,6 @@ interface Harness {
   setSeen(seen: boolean): void;
   /** Ile zadań w tle pracuje w chwili SPRAWDZENIA (`SessionLook.backgroundTasks`). */
   setBackground(tasks: number): void;
-  /** Czy w chwili SPRAWDZENIA subagent w postoju ma żywą własną komendę (`SessionLook.waitingOnOwnCommand`). */
-  setOwnCommand(waiting: boolean): void;
 }
 
 interface SetupOptions {
@@ -99,7 +97,7 @@ const setup = (options: SetupOptions = {}): Harness => {
   const sent: PushContent[] = [];
   const attempted: PushContent[] = [];
   const logs: string[] = [];
-  let look: SessionLook = { state: 'waiting-permission', seen: false, backgroundTasks: 0, waitingOnOwnCommand: false };
+  let look: SessionLook = { state: 'waiting-permission', seen: false, backgroundTasks: 0 };
 
   /*
    * `onActive` jest tu wpięte tak samo jak w produkcji (`server/src/index.ts`) i to jest
@@ -147,7 +145,6 @@ const setup = (options: SetupOptions = {}): Harness => {
     setState: (state) => { look = { ...look, state }; },
     setSeen: (seen) => { look = { ...look, seen }; },
     setBackground: (tasks) => { look = { ...look, backgroundTasks: tasks }; },
-    setOwnCommand: (waiting) => { look = { ...look, waitingOnOwnCommand: waiting }; },
   };
 };
 
@@ -347,7 +344,7 @@ describe('start sesji — wstanie to nie koniec tury', () => {
 });
 
 /*
- * Subagent w postoju nie wstrzymuje „gotowe", więc koniec tury przy samym czekającym uzbraja
+ * A subagent in standby without a known own command does not hold `done`, so a turn end next to it alone arms the
  * push. Subagent potrafi ruszyć sam w oknie 15 s — skończyła się jego komenda — a wtedy główna
  * sesja dalej stoi w `waiting-input` i żadne zdarzenie stanu nie przychodzi. Ponowna kontrola musi
  * to zobaczyć sama.
@@ -716,159 +713,6 @@ describe('zaległe „gotowe"', () => {
 });
 
 /*
- * Owed "done" waits while a subagent in standby waits for its own command. Otherwise a turn with
- * a stage report ends by starting the next stage's subagent (silence, result owed), the subagent
- * stops at its own command, the notice wakes the main agent, which writes "the stage is still
- * running", and the owed "done" would go out falsely. Two moments: the turn end (`NoteInput`) and
- * the check before sending (`SessionLook`), because the command reaches the list after a file read
- * every 5 s.
- */
-describe('zaległe „gotowe" czeka na subagenta z własną komendą', () => {
-  const STANDBY = { standbyNotices: 1, artifactWatch: 0, other: 0, toolCalls: 0, compactions: 0 };
-  const HUMAN = { standbyNotices: 0, artifactWatch: 0, other: 1, toolCalls: 0, compactions: 0 };
-  const REPORT = { standbyNotices: 1, artifactWatch: 0, other: 1, toolCalls: 0, compactions: 0 };
-  const HELD_LOG = `${PUSH_QUIET_LOG} rarog (done, turn after a subagent standby alone, owed waits: the subagent waits for its own command)`;
-  const CHECK_LOG = `${PUSH_QUIET_LOG} rarog (done, state=waiting-input, owed waits: the subagent waits for its own command)`;
-  const OWED_LOG = 'push: armed done for rarog (check in 15 s, owed after a turn with a subagent standby alone)';
-
-  const turnStarted = (h: Harness): void => {
-    h.setState('running');
-    h.notifier.note({ sessionId: SESSION, event: { type: 'agent-working' }, backgroundTasks: 0, project: 'rarog' });
-  };
-  /** Koniec tury: rachunek, praca w tle i komenda agenta w postoju z chwili końca (także przy sprawdzeniu). */
-  const turnEnded = (
-    h: Harness, turnInput: typeof STANDBY, opts: { working?: number; ownCommand?: boolean } = {},
-  ): void => {
-    const working = opts.working ?? 0;
-    const ownCommand = opts.ownCommand ?? false;
-    h.setState('waiting-input');
-    h.setBackground(working);
-    h.setOwnCommand(ownCommand);
-    h.notifier.note({
-      sessionId: SESSION, event: { type: 'agent-idle' }, backgroundTasks: working, project: 'rarog', turnInput,
-      ...(ownCommand ? { waitingOnOwnCommand: true } : {}),
-    });
-  };
-  /** Cała tura z podanym rachunkiem i okno sprawdzenia. */
-  const fullTurn = async (h: Harness, turnInput: typeof STANDBY, opts: { working?: number; ownCommand?: boolean } = {}): Promise<void> => {
-    turnStarted(h);
-    turnEnded(h, turnInput, opts);
-    await h.clock.advance(FIRST_CHECK_MS.done + 1);
-  };
-  /** Raport etapu z startem subagenta następnego etapu: zwykła tura przy pracującym tle → wynik zaległy. */
-  const stageHandedOver = async (h: Harness): Promise<void> => {
-    await fullTurn(h, REPORT, { working: 1 });
-    expect(h.sent).toHaveLength(0);
-  };
-
-  it('tura po postoju przy agencie z komendą: nic się nie uzbraja, log mówi dlaczego, zaległość zostaje', async () => {
-    const h = setup();
-    await stageHandedOver(h);
-    turnStarted(h);
-    turnEnded(h, STANDBY, { ownCommand: true });
-    expect(h.notifier.pending).toBe(0);
-    await h.clock.advance(FIRST_CHECK_MS.done + 1);
-    expect(h.sent).toHaveLength(0);
-    expect(h.logs).toContain(HELD_LOG);
-
-    // Komenda się skończyła, agent usnął bez raportu, kolejny meldunek o postoju: zaległość dalej jest.
-    await fullTurn(h, STANDBY);
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-    expect(h.logs).toContain(OWED_LOG);
-  });
-
-  it('kilka postojów z komendą z rzędu: zero pushy; raport subagenta (zwykła tura) → jedno „gotowe"', async () => {
-    const h = setup();
-    await stageHandedOver(h);
-    for (let i = 0; i < 4; i += 1) await fullTurn(h, STANDBY, { ownCommand: true });
-    expect(h.sent).toHaveLength(0);
-    expect(h.logs.filter((line) => line === HELD_LOG)).toHaveLength(4);
-
-    await fullTurn(h, REPORT);
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-  });
-
-  it('bez komendy agenta: zaległe „gotowe" wychodzi jak dotąd', async () => {
-    const h = setup();
-    await stageHandedOver(h);
-    await fullTurn(h, STANDBY);
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-    expect(h.logs).not.toContain(HELD_LOG);
-  });
-
-  it('prompt człowieka przy agencie z komendą: „gotowe" jak dotąd', async () => {
-    const h = setup();
-    await stageHandedOver(h);
-    await fullTurn(h, HUMAN, { ownCommand: true });
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-  });
-
-  it('bez zaległości tura po postoju milczy jak dotąd, z dawną linią logu', async () => {
-    const h = setup();
-    await fullTurn(h, STANDBY, { ownCommand: true });
-    expect(h.sent).toHaveLength(0);
-    expect(h.logs).toEqual([`${PUSH_QUIET_LOG} rarog (done, turn after a subagent standby alone)`]);
-  });
-
-  it('komenda pojawia się na liście w oknie 15 s: cisza przy sprawdzeniu, zaległość zostaje', async () => {
-    const h = setup();
-    await stageHandedOver(h);
-    turnStarted(h);
-    turnEnded(h, STANDBY);
-    expect(h.notifier.pending).toBe(1);
-    await h.clock.advance(5_000);
-    // Odczyt pliku subagenta przyniósł jego komendę dopiero teraz.
-    h.setOwnCommand(true);
-    await h.clock.advance(FIRST_CHECK_MS.done);
-    expect(h.sent).toHaveLength(0);
-    expect(h.notifier.pending).toBe(0);
-    expect(h.logs).toContain(CHECK_LOG);
-
-    // Agent zostawił komendę i stoi dalej: następny postój (już bez komendy) wypuszcza zaległe.
-    await fullTurn(h, STANDBY);
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-  });
-
-  it('komenda w oknie 15 s, potem zwykła tura (raport subagenta): jedno „gotowe"', async () => {
-    const h = setup();
-    await stageHandedOver(h);
-    turnStarted(h);
-    turnEnded(h, STANDBY);
-    h.setOwnCommand(true);
-    await h.clock.advance(FIRST_CHECK_MS.done + 1);
-    expect(h.sent).toHaveLength(0);
-
-    await fullTurn(h, REPORT);
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-  });
-
-  it('zwykłe „gotowe" przy sprawdzeniu bez zmian: komenda agenta, która pojawiła się w oknie, go nie gasi', async () => {
-    const h = setup();
-    turnStarted(h);
-    turnEnded(h, HUMAN);
-    h.setOwnCommand(true);
-    await h.clock.advance(FIRST_CHECK_MS.done + 1);
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-  });
-
-  it('powrót do Raroga przy uzbrojonym zaległym, gdy agent ma już komendę: baner skasowany, zaległość zostaje', async () => {
-    const h = setup();
-    await stageHandedOver(h);
-    turnStarted(h);
-    turnEnded(h, STANDBY);
-    expect(h.notifier.pending).toBe(1);
-    h.setOwnCommand(true);
-    h.presence.note('ipad', { visible: true });
-    expect(h.notifier.pending).toBe(0);
-    h.presence.note('ipad', { visible: false });
-    await h.clock.advance(PRESENCE_GRACE_MS);
-
-    await fullTurn(h, STANDBY);
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-  });
-});
-
-/*
  * A turn after a notice about the end of artifact observation alone, in which the agent used no
  * tool, is a turn without a result, like a turn after a standby alone. Removing an artifact on
  * claude.ai sends such a notice, and the agent only replies that there is nothing to do.
@@ -885,18 +729,16 @@ describe('tura po samym meldunku o artefakcie — cisza', () => {
     h.setState('running');
     h.notifier.note({ sessionId: SESSION, event: { type: 'agent-working' }, backgroundTasks: 0, project: 'rarog' });
   };
-  const turnEnded = (h: Harness, turnInput: TurnInput, opts: { working?: number; ownCommand?: boolean } = {}): void => {
+  const turnEnded = (h: Harness, turnInput: TurnInput, opts: { working?: number } = {}): void => {
     const working = opts.working ?? 0;
     h.setState('waiting-input');
     h.setBackground(working);
-    h.setOwnCommand(opts.ownCommand ?? false);
     h.notifier.note({
       sessionId: SESSION, event: { type: 'agent-idle' }, backgroundTasks: working, project: 'rarog', turnInput,
-      ...(opts.ownCommand === true ? { waitingOnOwnCommand: true } : {}),
     });
   };
   const fullTurn = async (
-    h: Harness, turnInput: TurnInput, opts: { working?: number; ownCommand?: boolean } = {},
+    h: Harness, turnInput: TurnInput, opts: { working?: number } = {},
   ): Promise<void> => {
     turnStarted(h);
     turnEnded(h, turnInput, opts);
@@ -945,19 +787,6 @@ describe('tura po samym meldunku o artefakcie — cisza', () => {
     expect(h.sent.map((content) => content.kind)).toEqual(['done']);
   });
 
-  it('…a przy subagencie z własną komendą czeka dalej, jak po turze z samym postojem', async () => {
-    const h = setup();
-    await fullTurn(h, turn({ other: 1 }), { working: 1 });
-    await fullTurn(h, ARTIFACT, { ownCommand: true });
-    expect(h.sent).toHaveLength(0);
-    expect(h.logs).toContain(
-      `${PUSH_QUIET_LOG} rarog (done, turn after an artifact task notification alone, owed waits: the subagent waits for its own command)`,
-    );
-    // Zaległość została: najbliższa zwykła tura ją wypuszcza.
-    await fullTurn(h, turn({ standbyNotices: 1, other: 1 }));
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-  });
-
   it('rachunek niepełny (brak `turnInput`): zwykłe „gotowe"', async () => {
     const h = setup();
     turnStarted(h);
@@ -970,10 +799,10 @@ describe('tura po samym meldunku o artefakcie — cisza', () => {
 
 /*
  * Zaległe „gotowe" wychodzi też przy ciszy w tle bez
- * końca tury. Manager woła `quiet`, gdy lista zadań przestała je wstrzymywać (`holdsOwedDone`
- * w `work.ts`); harmonogram uzbraja z treści zapamiętanej przy końcu zwykłej tury, w oknie 15 s,
+ * końca tury. Manager woła `quiet`, gdy lista zadań przestała je wstrzymywać (`tasksHoldingDonePush`
+ * w `work.ts` spada do zera); harmonogram uzbraja z treści zapamiętanej przy końcu zwykłej tury, w oknie 15 s,
  * z kontrolą przy wysyłce jak po turze z samym postojem. Tu atrapa listy to `setBackground`
- * i `setOwnCommand` (co widzi `look`), a spadek warunku — samo wywołanie `quiet`.
+ * (co widzi `look`), a spadek warunku — samo wywołanie `quiet`.
  */
 describe('zaległe „gotowe" przy ciszy w tle bez tury', () => {
   const STANDBY = { standbyNotices: 1, artifactWatch: 0, other: 0, toolCalls: 0, compactions: 0 };
@@ -988,17 +817,14 @@ describe('zaległe „gotowe" przy ciszy w tle bez tury', () => {
   };
   /** Koniec tury; lista z tej chwili zostaje też dla sprawdzenia (`look`). */
   const turnEnded = (
-    h: Harness, turnInput: typeof STANDBY, opts: { working?: number; ownCommand?: boolean } = {},
+    h: Harness, turnInput: typeof STANDBY, opts: { working?: number } = {},
   ): void => {
     const working = opts.working ?? 0;
-    const ownCommand = opts.ownCommand ?? false;
     h.setState('waiting-input');
     h.setBackground(working);
-    h.setOwnCommand(ownCommand);
     h.notifier.note({
       sessionId: SESSION, event: { type: 'agent-idle' }, backgroundTasks: working, project: 'rarog',
       label: 'visuals', detail: foreign('Etap 2 gotowy, etap 3 ruszył.'), termId: 'term-1', turnInput,
-      ...(ownCommand ? { waitingOnOwnCommand: true } : {}),
     });
   };
   /** Raport etapu ze startem subagenta następnego etapu: zwykła tura przy pracującym tle → wynik zaległy. */
@@ -1011,7 +837,6 @@ describe('zaległe „gotowe" przy ciszy w tle bez tury', () => {
   /** Lista przestała wstrzymywać: subagent stoi w postoju bez komendy, nic nie pracuje. */
   const listWentQuiet = (h: Harness): void => {
     h.setBackground(0);
-    h.setOwnCommand(false);
     h.notifier.quiet(SESSION);
   };
 
@@ -1067,22 +892,6 @@ describe('zaległe „gotowe" przy ciszy w tle bez tury', () => {
     // Agent pracuje, oddaje raport, główny agent kończy zwykłą turę przy cichym tle.
     turnStarted(h);
     turnEnded(h, REPORT);
-    await h.clock.advance(FIRST_CHECK_MS.done + 1);
-    expect(h.sent.map((content) => content.kind)).toEqual(['done']);
-  });
-
-  it('spadek, a w oknie subagent w postoju dostaje własną komendę → cisza z powodem, zaległość zostaje', async () => {
-    const h = setup();
-    await stageHandedOver(h);
-    listWentQuiet(h);
-    h.setOwnCommand(true);
-    await h.clock.advance(FIRST_CHECK_MS.done + 1);
-    expect(h.sent).toHaveLength(0);
-    expect(h.logs).toContain(
-      `${PUSH_QUIET_LOG} rarog (done, state=waiting-input, owed waits: the subagent waits for its own command)`);
-
-    // Komenda się skończyła, agent usnął: następny spadek wypuszcza zaległe.
-    listWentQuiet(h);
     await h.clock.advance(FIRST_CHECK_MS.done + 1);
     expect(h.sent.map((content) => content.kind)).toEqual(['done']);
   });

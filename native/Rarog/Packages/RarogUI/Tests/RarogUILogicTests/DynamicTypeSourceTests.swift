@@ -5,17 +5,13 @@ import Testing
 
 @Suite("pismo rośnie i maleje z Dynamic Type w całym zakresie")
 struct DynamicTypeSourceTests {
-  /// Ikony SF Symbols — audyt mierzy tekst, a symbol w `caption2` jest celowo drobny. Jedyny tekst na liście to
-  /// cyfra kafelka skrótu na zakładce: ozdobnik ukryty przed czytnikiem (`accessibilityHidden`).
+  /// Ikony SF Symbols — audyt mierzy tekst, a symbol w `caption2` jest celowo drobny.
   static let exemptLines: Set<String> = [
     // The pin glyph of a pinned project header: an SF Symbol, small on purpose, hidden from the screen reader.
     "Views/List/ProjectTreeHeaderRow.swift: .appFont(.caption2)",
-    "Views/Projects/ProjectTabBar.swift: .appFont(.caption2.weight(.bold))",
+    "Views/Projects/ProjectTabButton.swift: .appFont(.caption2.weight(.bold))",
     // Glif terminala przed etykietą zakładki terminala — etykieta stoi w `caption`.
-    "Views/Projects/ProjectTabBar.swift: tab.showsLabel ? .caption2.weight(tab.current ? .semibold : .regular) : .caption",
-    // Cyfra kafelka skrótu Cmd (`TabShortcutKey`): o 1 pt mniejsza od etykiety;
-    // półgruba w kafelku w kolorze stanu (`TabTokens.key`).
-    "Views/Projects/ProjectTabBar.swift: .appFont(.caption2.monospaced().weight(look.semibold ? .semibold : .medium))",
+    "Views/Projects/ProjectTabButton.swift: tab.showsLabel ? .caption2.weight(tab.current ? .semibold : .regular) : .caption",
   ]
 
   /// The text scaling contract names every text style (the size table, the style maps, `AppFont.caption2`) and sets

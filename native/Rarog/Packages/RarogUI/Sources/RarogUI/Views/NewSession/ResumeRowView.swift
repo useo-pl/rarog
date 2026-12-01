@@ -3,8 +3,8 @@ import RarogContract
 import RarogCore
 import SwiftUI
 
-/// Wiersz rozmowy CLI — wspólny dla „Rozmów w tym katalogu" i „Ostatnich sesji". Jedna
-/// linia i jeden cel dotyku: zamknięta rozmowa wznawia się stuknięciem w cały wiersz (koło ▶ jest jego
+/// Wiersz rozmowy CLI — wspólny dla „Rozmów w tym katalogu" i „Ostatnich sesji". Jeden wiersz
+/// i jeden cel dotyku: zamknięta rozmowa wznawia się stuknięciem w cały wiersz (koło ▶ jest jego
 /// częścią), otwarta w herdr przechodzi do swojej karty, a „Rozwidl” stoi obok jako osobny przycisk. Rozmowy żywej
 /// NIGDY się nie wznawia (dwóch pisarzy jednego pliku). Błąd stoi PRZY wierszu. Właściciel: sterowanie sesją.
 struct ResumeRowView: View {
@@ -47,10 +47,13 @@ struct ResumeRowView: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
           line {
             text {
+              // The title wraps instead of ending in "…": the contract caps it at 120 characters, so a row takes two
+              // or three lines at most, and a cut title was the only place its end was lost (the accessibility
+              // audit reports such a cut as clipped text).
               Text(ResumeRow.title(entry))
                 .appFont(.subheadline)
                 .foregroundStyle(Color(uiColor: Palette.text))
-                .lineLimit(large ? nil : 1)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
               Text(ResumeRow.meta(entry, now: now))
                 .appFont(.caption.monospaced())
@@ -69,8 +72,9 @@ struct ResumeRowView: View {
                 .overlay(Circle().strokeBorder(Color(uiColor: Palette.muted)))
             }
           }
-          // Dwie linie tekstu nie stykają się z górą i dołem plamy; jedna ma ten oddech z celu 44 pt.
-          .padding(.vertical, large || stacked ? 6 : 0)
+          // A wrapped title does not touch the top and bottom of the highlight; one line has that room from the 44 pt
+          // target.
+          .padding(.vertical, 6)
           .frame(minHeight: 44)
           .padding(.horizontal, Self.hoverOutset)
           .contentShape(Rectangle())

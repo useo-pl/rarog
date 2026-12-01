@@ -16,8 +16,9 @@ import RarogContract
 //
 // Czy lista zadań w tle jest pracą, żaden z nich nie rozstrzyga sam: pytają `BackgroundTaskRules`
 // (`BackgroundTaskRules.swift`, jedno miejsce tych reguł) i tylko składają odpowiedź ze stanem sesji.
-// Subagent w postoju pracą nie jest: sesja po turze, której całe tło czeka, liczy się do
-// „skończyły", nie do „pracuje" (złota ramka `live-activity.update.waiting-agent.json`). Once its wait reaches
+// A subagent in standby on a known own command is work; one without such a command is not, so a session after a turn
+// whose whole background waits counts as finished, not as working (golden frame
+// `live-activity.update.waiting-agent.json`). Once its wait reaches
 // `stuck` (`BackgroundTaskRules.stuckWait`), the session counts as waiting instead; the silence timer ignores it.
 //
 // Prywatność: z sesji wchodzą WYŁĄCZNIE stany (do
@@ -156,10 +157,10 @@ enum LiveActivityInput {
     case .working:
       return workingStates.contains(session.state)
         || (quietStates.contains(session.state) && !stuck
-          && BackgroundTaskRules.hasBackgroundWork(session.backgroundTasks))
+          && BackgroundTaskRules.hasBackgroundWork(session.state, session.backgroundTasks))
     case .finished:
       return session.state == .waitingInput && session.seen != true && !stuck
-        && !BackgroundTaskRules.hasBackgroundWork(session.backgroundTasks)
+        && !BackgroundTaskRules.hasBackgroundWork(session.state, session.backgroundTasks)
     }
   }
 

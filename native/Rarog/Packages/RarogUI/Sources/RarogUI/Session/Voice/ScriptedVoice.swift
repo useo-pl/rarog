@@ -18,16 +18,30 @@ enum ScriptedVoice {
   /// other value, the default script.
   static let scriptKey = "RAROG_UI_TEST_VOICE_SCRIPT"
 
-  /// The Soniox frames of one script: a hypothesis after three frames (a final part and a pending one) and the end
-  /// after finalization, which repeats the pending part as final.
+  /// `RAROG_UI_TEST_VOICE_TEXT=<sentence>`: a script that dictates this sentence word pair by word pair, for a screen
+  /// recording that needs a given prompt (``script(text:)``); it wins over `RAROG_UI_TEST_VOICE_SCRIPT`, and its
+  /// microphone frames rise and fall like speech (``levels(environment:)``).
+  static let textKey = "RAROG_UI_TEST_VOICE_TEXT"
+
+  /// The Soniox frames of one script: a hypothesis after three frames (a final part and a pending one), later
+  /// hypotheses every ``stepFrames`` frames, and the end after finalization, which repeats the pending part as final.
   struct Script: Equatable {
     let partial: String
     let tail: String
+    var steps: [String] = []
 
     /// Cały tekst zadania rozpoznawania Apple: hipoteza po trzech ramkach, wynik końcowy po końcu dźwięku.
-    var systemPartial: String { ScriptedVoice.spoken(partial).text }
-    var systemFinal: String { ScriptedVoice.spoken(partial, tail).text }
+    var systemPartial: String { systemPartial(after: 0) }
+    var systemFinal: String { ScriptedVoice.spoken([partial] + steps + [tail]).text }
+
+    /// The whole text after hypothesis `index` (0 = the first one, then the steps).
+    func systemPartial(after index: Int) -> String {
+      ScriptedVoice.spoken([partial] + steps.prefix(max(0, index))).text
+    }
   }
+
+  /// Audio frames between two hypotheses of a script with steps (100 ms each).
+  static let stepFrames = 5
 
   /// Hipoteza po trzech ramkach i domknięcie po finalizacji — razem „Dyktuję z iPada.". Rozpoznawanie systemowe
   /// ze scenariusza oddaje ten sam tekst, złożony z tych ramek (`systemPartial`, `systemFinal`).
@@ -41,7 +55,44 @@ enum ScriptedVoice {
     tail: #"{"tokens":[{"text":" September export.","is_final":true},{"text":"<fin>","is_final":true}]}"#)
 
   static func script(environment: [String: String]) -> Script {
-    environment[scriptKey] == "en" ? english : polish
+    if let text = environment[textKey], let script = script(text: text) { return script }
+    return environment[scriptKey] == "en" ? english : polish
+  }
+
+  /// The script of a sentence taken word for word: pairs of words become final one hypothesis after another, the next
+  /// word stands pending, and the last pair arrives with the end. `nil` for a text without a word.
+  static func script(text: String) -> Script? {
+    let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+    guard !words.isEmpty else { return nil }
+    let pairs = stride(from: 0, to: words.count, by: 2).map { start in
+      words[start..<min(start + 2, words.count)].joined(separator: " ")
+    }
+    // Every pair after the first starts with the space that joins it to the text before.
+    let spaced = pairs.enumerated().map { index, pair in index == 0 ? pair : " " + pair }
+    let firstWord = { (pair: String) in " " + (pair.split(separator: " ").first.map(String.init) ?? "") }
+    func hypothesis(_ index: Int) -> String {
+      var tokens = [(spaced[index], true)]
+      if index + 1 < spaced.count { tokens.append((firstWord(spaced[index + 1]), false)) }
+      return frame(tokens)
+    }
+    guard spaced.count > 1 else { return Script(partial: frame([(spaced[0], true)]), tail: frame([("<fin>", true)])) }
+    return Script(
+      partial: hypothesis(0), tail: frame([(spaced[spaced.count - 1], true), ("<fin>", true)]),
+      steps: (1..<(spaced.count - 1)).map(hypothesis))
+  }
+
+  /// One Soniox frame with these tokens (text, final).
+  private static func frame(_ tokens: [(String, Bool)]) -> String {
+    let objects = tokens.map { ["text": $0.0, "is_final": $0.1] as [String: Any] }
+    let data = (try? JSONSerialization.data(withJSONObject: ["tokens": objects], options: [.sortedKeys])) ?? Data()
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// Peaks of the scripted microphone frames, played in a loop: a steady 0.3 (speech, not silence), or with
+  /// `RAROG_UI_TEST_VOICE_TEXT` a pattern that rises and falls like speech, so the status dot breathes on a recording.
+  static func levels(environment: [String: String]) -> [Float] {
+    guard let text = environment[textKey], script(text: text) != nil else { return [0.3] }
+    return [0.12, 0.28, 0.33, 0.2, 0.3, 0.1, 0.26, 0.33, 0.16, 0.06]
   }
 
   /// The script of this launch.
@@ -49,6 +100,7 @@ enum ScriptedVoice {
 
   static var partial: String { current.partial }
   static var tail: String { current.tail }
+  static var steps: [String] { current.steps }
   static let finished = #"{"finished":true}"#
   /// Końcówka przychodzi z opóźnieniem (poniżej limitu finalizacji 2,5 s) — test zdąży stuknąć
   /// „Wyślij" w trakcie kończenia i sprawdzić, że wysyłka na nią czeka.
@@ -56,8 +108,16 @@ enum ScriptedVoice {
   static var systemPartial: String { current.systemPartial }
   static var systemFinal: String { current.systemFinal }
 
+  /// The hypothesis frame due after `frames` audio frames: the first after three, the steps every ``stepFrames``.
+  static func hypothesisIndex(afterFrames frames: Int, steps: Int) -> Int? {
+    if frames == 3 { return 0 }
+    let since = frames - 3
+    guard since > 0, since % stepFrames == 0, since / stepFrames <= steps else { return nil }
+    return since / stepFrames
+  }
+
   /// Tekst pola po ramkach scenariusza Soniox — rozpoznawanie systemowe niesie cały tekst zadania naraz.
-  fileprivate static func spoken(_ frames: String...) -> VoiceBuffers {
+  fileprivate static func spoken(_ frames: [String]) -> VoiceBuffers {
     frames.reduce(.empty) { buffers, frame in SonioxText.apply(buffers, SonioxReply.parse(frame)?.tokens ?? []) }
   }
 }
@@ -83,17 +143,21 @@ public enum DictationTestMode {
   }
 }
 
-/// Mikrofon ze scenariusza: ramka 100 ms ze szczytem 0,3 (mowa, nie cisza) co 100 ms.
+/// Mikrofon ze scenariusza: ramka 100 ms co 100 ms, ze szczytami `levels` po kolei w pętli (domyślnie stałe 0,3:
+/// mowa, nie cisza).
 @MainActor
 final class ScriptedMicrophone: VoiceMicrophone {
   private let scheduler: any VoiceScheduler
   private let denied: Bool
+  private let levels: [Float]
+  private var played = 0
   private var timer: VoiceTimer?
   private var onFrame: (@MainActor (VoiceFrame) -> Void)?
 
-  init(scheduler: any VoiceScheduler, denied: Bool) {
+  init(scheduler: any VoiceScheduler, denied: Bool, levels: [Float] = [0.3]) {
     self.scheduler = scheduler
     self.denied = denied
+    self.levels = levels.isEmpty ? [0.3] : levels
   }
 
   func start(
@@ -115,14 +179,16 @@ final class ScriptedMicrophone: VoiceMicrophone {
   private func tick() {
     timer = scheduler.schedule(after: 0.1) { [weak self] in
       guard let self, let onFrame = self.onFrame else { return }
-      onFrame(VoiceFrame(pcm: Data(count: PCMFramer.frameSamples * 2), peak: 0.3))
+      let peak = self.levels[self.played % self.levels.count]
+      self.played += 1
+      onFrame(VoiceFrame(pcm: Data(count: PCMFramer.frameSamples * 2), peak: peak))
       self.tick()
     }
   }
 }
 
-/// Gniazdo ze scenariusza: otwiera się po chwili, po trzech ramkach odsyła hipotezę, po końcu
-/// strumienia — z opóźnieniem — domknięcie i `finished`.
+/// Gniazdo ze scenariusza: otwiera się po chwili, po trzech ramkach odsyła hipotezę (a scenariusz z krokami kolejne co
+/// `ScriptedVoice.stepFrames` ramek), po końcu strumienia — z opóźnieniem — domknięcie i `finished`.
 @MainActor
 final class ScriptedSocket: VoiceSocket {
   private let scheduler: any VoiceScheduler
@@ -148,7 +214,10 @@ final class ScriptedSocket: VoiceSocket {
   func send(data: Data) {
     guard !closed else { return }
     frames += 1
-    if frames == 3 { later(0) { $0.events.message(ScriptedVoice.partial) } }
+    let steps = ScriptedVoice.steps
+    guard let index = ScriptedVoice.hypothesisIndex(afterFrames: frames, steps: steps.count) else { return }
+    let message = index == 0 ? ScriptedVoice.partial : steps[index - 1]
+    later(0) { $0.events.message(message) }
   }
 
   func close() {
@@ -216,7 +285,9 @@ final class ScriptedSpeechTask: SpeechTask {
   func append(_ pcm: Data) {
     guard !cancelled else { return }
     frames += 1
-    if frames == 3 { later(0) { $0.events.result(ScriptedVoice.systemPartial, .partial) } }
+    let script = ScriptedVoice.current
+    guard let index = ScriptedVoice.hypothesisIndex(afterFrames: frames, steps: script.steps.count) else { return }
+    later(0) { $0.events.result(script.systemPartial(after: index), .partial) }
   }
 
   func endAudio() {

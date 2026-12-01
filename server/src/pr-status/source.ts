@@ -1,11 +1,11 @@
 /**
  * The contract between the PR status tracker and a GitHub source: a PR reference parsed from its address, the result
- * of one read (state, title and facts per address, the `gh` login), and the fixed-map source used where no process
- * may start (demo, review mode, frame producer).
+ * of one read (state, title, review and facts per address, the `gh` login), and the fixed-map source used where no
+ * process may start (demo, review mode, frame producer).
  *
  * Nothing here starts a process or touches the disk; `gh.ts` is the only source that does.
  */
-import type { PullRequestState } from '@rarog/shared';
+import type { PullRequestReview, PullRequestState } from '@rarog/shared';
 import { PR_URL } from '../herdr/background/pull-requests.ts';
 
 /** One PR as the source asks about it; `url` is the key of the state map and of the facts memory. */
@@ -40,6 +40,11 @@ export type PrReadResult =
     readonly states: ReadonlyMap<string, PullRequestState | null>;
     /** The asked URLs whose answer had a title, sanitised (`prTitle` in `gh.ts`). */
     readonly titles: ReadonlyMap<string, string>;
+    /**
+     * The asked URLs whose answer had a review (`reviewOf` in `gh.ts`); an asked URL missing here has none. Reviewer
+     * logins never get here.
+     */
+    readonly reviews: ReadonlyMap<string, PullRequestReview>;
     /** Every asked URL: author and creation time, or why not. */
     readonly facts: ReadonlyMap<string, PrFactsRead>;
     /** The login of the `gh` account (`viewer.login`), `null` when the answer has none. Never logged or sent. */
@@ -74,6 +79,8 @@ export interface FixedPullRequest {
   /** Missing = no state. */
   readonly state?: PullRequestState;
   readonly title?: string;
+  /** Missing = no review. */
+  readonly review?: PullRequestReview;
 }
 
 /** Everything a fixed source answers: the `gh` login and the PRs it knows. */
@@ -89,16 +96,18 @@ export function createFixedPrStateSource(github: FixedGitHub): PrStateSource {
     read: (prs) => {
       const states = new Map<string, PullRequestState | null>();
       const titles = new Map<string, string>();
+      const reviews = new Map<string, PullRequestReview>();
       const facts = new Map<string, PrFactsRead>();
       for (const { url } of prs) {
         const pr = github.prs.get(url);
         states.set(url, pr?.state ?? null);
         if (pr?.title !== undefined) titles.set(url, pr.title);
+        if (pr?.review !== undefined) reviews.set(url, pr.review);
         if (pr === undefined) facts.set(url, { kind: 'missing' });
         else if (github.viewer === null) facts.set(url, { kind: 'error' });
         else facts.set(url, { kind: 'found', author: pr.author, createdAtMs: pr.createdAtMs });
       }
-      return Promise.resolve({ ok: true, states, titles, facts, viewer: github.viewer });
+      return Promise.resolve({ ok: true, states, titles, reviews, facts, viewer: github.viewer });
     },
   };
 }

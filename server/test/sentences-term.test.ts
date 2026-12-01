@@ -122,6 +122,7 @@ class FakeBackend implements TermBackend {
   }
   listSessions(): Promise<TermBackendSession[]> { return Promise.resolve([]); }
   processName(): string { return ''; }
+  rememberName(): void { /* names are not this file's subject */ }
   killSession(): Promise<void> { return Promise.resolve(); }
   refreshSession(): Promise<boolean> { return Promise.resolve(true); }
   readHistory(): Promise<TermHistory> {

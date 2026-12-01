@@ -399,7 +399,7 @@ final class VoiceActivityController {
   }
 
   /// The activity's state for what records: its kind, phase and subject, nothing else.
-  private static func state(_ recording: AppMicrophone.Recording, startedAt: Date) -> State {
+  static func state(_ recording: AppMicrophone.Recording, startedAt: Date) -> State {
     let phase: State.Phase =
       switch recording.phase {
       case .working: .working
@@ -408,6 +408,7 @@ final class VoiceActivityController {
       case .reading: .reading
       case .prompt: .prompt
       case .muted: .muted
+      case .standby: .standby
       case .dictating: .dictating
       }
     switch recording.subject {

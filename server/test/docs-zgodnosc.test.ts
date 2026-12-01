@@ -40,6 +40,7 @@ import { CONSENT_CANARY_PUSHED_FILENAME } from '../src/notify/consent-canary-pus
 import { PROMPT_QUEUE_FILENAME } from '../src/drivers/herdr/prompt-queue-store.ts';
 import { INBOX_FILENAME } from '../src/inbox/index.ts';
 import { COORDINATOR_REGISTRY_FILENAME } from '../src/coordination/registry.ts';
+import { CLOSED_THREADS_ARCHIVE_FILENAME } from '../src/coordination/closed-threads-archive.ts';
 import { SERVER_ENV } from '../src/config-env.ts';
 import { USAGE } from '../src/cli/main.ts';
 import { inExportView } from './private-guard.ts';
@@ -233,6 +234,8 @@ describe('docs ↔ kod: architektura opisuje faktyczne środowisko i faktyczny d
       INBOX_FILENAME,
       // Coordinators of projects: main checkout paths and conversation ids, no content.
       COORDINATOR_REGISTRY_FILENAME,
+      // Closed coordinator threads: artifact titles and addresses and PR links kept past the conversation files.
+      CLOSED_THREADS_ARCHIVE_FILENAME,
     ]) {
       expect(punkt, `brak \`${file}\` na liście trwałego stanu`).toContain(file);
     }

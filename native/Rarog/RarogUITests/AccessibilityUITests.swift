@@ -65,6 +65,40 @@ final class AccessibilityUITests: AccessibilityAudit {
     XCTAssertFalse(ink(0x9A9AA2).isIdleInkInPillShadow, "lighter than the idle ink")
     XCTAssertFalse(ink(0x76767E).isIdleInkInPillShadow, "darker than a 12 % shadow makes the light idle ink")
   }
+
+  /// A text wholly under the "below" jump pill, or in the band between it and the list footer's text, counts as covered;
+  /// a text reaching out of that region, and the pill's own texts, keep the pixel verdict.
+  func testJumpPillCoversOnlyTextsWhollyInsideIt() {
+    // Measured (iPad, the app's largest text over the system's small one): the "below" pill, the top of the footer's
+    // text at 1252 pt in a list column 316 pt wide, a row title under the pill and a project header counter reaching
+    // from the pill into the band above the footer's text.
+    let frame = CGRect(x: 19.5, y: 1196, width: 281, height: 44)
+    let pill = JumpPillCover(
+      frame: frame, label: "1 session below: 1 waiting, atlas", footerTop: 1252, column: 0...316)
+    let title = CGRect(x: 66, y: 1203, width: 93, height: 25.5)
+    let counter = CGRect(x: 134, y: 1228.5, width: 35.5, height: 23)
+    XCTAssertEqual(JumpPillCover.covering(title, label: "parser", in: [pill])?.frame, frame)
+    XCTAssertEqual(JumpPillCover.covering(counter, label: "(2)", in: [pill])?.frame, frame, "pill and band")
+    XCTAssertNil(JumpPillCover.covering(title, label: "parser", in: []), "no pill shown")
+    XCTAssertNil(
+      JumpPillCover.covering(CGRect(x: 134, y: 1236, width: 35.5, height: 23), label: "(2)", in: [pill]),
+      "reaches below the footer's top")
+    XCTAssertNil(
+      JumpPillCover.covering(CGRect(x: 10, y: 1228.5, width: 100, height: 23), label: "willow (2)", in: [pill]),
+      "wider than the pill")
+    XCTAssertNil(
+      JumpPillCover.covering(counter, label: "(2)", in: [JumpPillCover(frame: frame, label: pill.label)]),
+      "a pill without the footer under it covers only its own frame")
+    XCTAssertNil(JumpPillCover.covering(frame, label: "", in: [pill]), "the pill itself, without a label")
+    XCTAssertNil(
+      JumpPillCover.covering(CGRect(x: 30, y: 1200, width: 200, height: 30), label: pill.label, in: [pill]),
+      "the pill's label")
+    // The capsule's text, centred in the touch frame, handed back with its visible text as the label.
+    XCTAssertNil(
+      JumpPillCover.covering(
+        CGRect(x: 37.5, y: 1207.25, width: 245, height: 21.5), label: "1 waiting below", in: [pill]),
+      "the pill's visible text")
+  }
 }
 
 /// The walk through the main screens and the audit of one screen, shared by `AccessibilityUITests` and
@@ -97,8 +131,8 @@ class AccessibilityAudit: XCTestCase {
     let app = DemoServer.makeApp()
     app.launchEnvironment["RAROG_UI_TEST_BASE_URL"] = "http://127.0.0.1:\(port)"
     app.launchEnvironment["RAROG_UI_TEST_RESET"] = "1"
-    // Audyt idzie Z klawiszami skrótu na zakładkach. Bez tego ich obecność zależy od tego, czy
-    // symulator zgłosi klawiaturę sprzętową (w jednym przebiegu są, w następnym nie), a z nią wynik.
+    // The audit runs with a faked hardware keyboard: the screens that depend on one (focus in the "New session"
+    // form, the terminal key bar, hints) would otherwise follow whether the simulator reports a keyboard in this run.
     app.launchEnvironment["RAROG_UI_TEST_HW_KEYBOARD"] = "1"
     if largestText {
       app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -124,14 +158,9 @@ class AccessibilityAudit: XCTestCase {
 
     // Sesja z kartą zgody: własna zakładka w data-loader, wyzwalacz „czerwone".
     openProject(app, "data-loader")
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
     let add = element(app, "tabs.add")
     XCTAssertTrue(add.waitForAppearance(timeout: 10), "pasek zakładek")
-    // W piśmie dostępności „+" stoi za zakładkami, poza ekranem — pasek przewija się w poziomie.
-    for _ in 0..<4 where add.frame.maxX > app.frame.maxX { DemoServer.dragTabs(app) }
-    let before = tabs.count
-    DemoServer.addFromPlus(app)
-    XCTAssertTrue(wait(NSPredicate(format: "count == \(before + 1)"), tabs, timeout: 15), "nowa zakładka")
+    XCTAssertNotNil(DemoServer.addSessionFromPlus(app), "nowa zakładka")
     let composer = app.textViews["composer.field"]
     XCTAssertTrue(composer.waitForAppearance(timeout: 15), "pole nowej sesji")
     sleep(1)
@@ -272,11 +301,8 @@ class AccessibilityAudit: XCTestCase {
     let ultracodeFrame = ultracodeToggle.exists ? ultracodeToggle.frame.insetBy(dx: -1, dy: -1) : nil
     let footer = Self.formFooter(app)
     let listCover = Self.listCover(app)
-    // Rząd zakładek paska projektu: przy klawiaturze sprzętowej każda zakładka niesie klawisz z cyfrą skrótu Cmd.
-    // Klawisz jest ukryty dla czytnika, więc nie ma go w drzewie — rozpoznaje go położenie w rzędzie.
-    // Rząd, nie ramka jednej zakładki: pasek przewija się w poziomie (nowa zakładka dojeżdża na środek) i ramki
-    // sprzed audytu rozjeżdżały się z audytem. Lewa krawędź to koniec listy: jej wiersze stoją na tej samej
-    // wysokości i też mają jednocyfrowe liczniki.
+    // The row of the project tab bar: a contrast issue inside it is measured on the tab's text crop (``tabText``).
+    // The left edge is the end of the list, whose rows stand at the same height and keep their full frame.
     let tabFrames = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
       .allElementsBoundByIndex.map(\.frame)
     let list = app.descendants(matching: .any).matching(identifier: "session.list").firstMatch
@@ -306,14 +332,14 @@ class AccessibilityAudit: XCTestCase {
               || text.frame.insetBy(dx: -1, dy: -1).contains(frame) && frame.insetBy(dx: -1, dy: -1).contains(text.frame)
           }
         facts.inPillShadow = facts.inRow && listCover.pillShadows.contains { $0.intersects(frame) }
+        facts.underPill = JumpPillCover.covering(frame, label: element?.label, in: listCover.pills)
         facts.inHeaderTitle = titleFrame?.contains(frame) ?? false
         facts.inUltracodeToggle = ultracodeFrame?.contains(frame) ?? false
         facts.underFooter = footer.map { footer in
           frame.midY > footer.top && !footer.frames.contains { $0.contains(frame) }
         } ?? false
-        // Po środku ramki, nie po całej: w największym piśmie ramka cyfry wystaje 0,5 pt pod zakładkę.
+        // By the frame's centre, not the whole frame: a text frame may reach past the row's edge.
         facts.inTab = tabRow?.contains(CGPoint(x: frame.midX, y: frame.midY)) ?? false
-        facts.shortcutDigit = facts.inTab && Self.isShortcutDigit(element?.label)
         facts.frame = frame
         facts.outsideClip = clip.map { !$0.insetBy(dx: -1, dy: -1).contains(frame) } ?? false
       }
@@ -370,8 +396,6 @@ class AccessibilityAudit: XCTestCase {
     var inHeaderTitle = false
     /// Element leży w rzędzie zakładek paska projektu (`tab.<id>`).
     var inTab = false
-    /// Element to cyfra klawisza skrótu Cmd na zakładce.
-    var shortcutDigit = false
     /// Ramka elementu w chwili zgłoszenia; `nil` = audyt nie wskazał elementu.
     var frame: CGRect?
     /// Kontrast z pikseli kadru elementu na zrzucie zaraz po audycie; `nil` = w kadrze nie ma tekstu.
@@ -390,6 +414,8 @@ class AccessibilityAudit: XCTestCase {
     var underListFooter = false
     /// A text of a list row that reaches into a jump pill or its shadow (`listCover`).
     var inPillShadow = false
+    /// The jump pill the element lies whole under, with its band (`JumpPillCover`); `nil` = no pill covers it.
+    var underPill: JumpPillCover?
   }
 
   /// Świadome wyjątki (opisane w `native/Rarog/README.md`); `nil` = zgłoszenie oblewa test.
@@ -414,15 +440,15 @@ class AccessibilityAudit: XCTestCase {
       // Tak samo nagłówek ULTRACODE i jego dwa wybory: na zrzucie `arkusz-modelu` z iPhone'a stoją w całości.
       return "arkusz modelu na iPhonie: obcięcie z ramek przebiegu zmiany pisma, rozstrzyga zrzut (raport)"
     }
-    if facts.shortcutDigit, type == .dynamicType || type == .contrast {
-      // Klawisz skrótu na zakładce to podpowiedź dla klawiatury sprzętowej, nie treść: czytnik go nie słyszy
-      // (zdanie niesie przycisk zakładki), a pismo `caption2`, o 1 pt mniejsze od etykiety, wybrał użytkownik
-      // (ten sam wyjątek ma `DynamicTypeSourceTests`). Audyt widzi cyfrę mimo ukrycia.
-      // Kontrast: cyfra trzyma ≥ 4,5:1 na kafelku każdego stanu (kafelek niesie stan; w ciszy
-      // `muted` 5,9:1 w jasnym), ale glif jest tak drobny, że pomiar pikseli brał odcień antyaliasingu za atrament
-      // (zmierzone w kadrze „1”: #51515A 28 px, #9E9EA4 13 px → „2,01:1”). Kolory pilnuje `PaletteContrastTests`
-      // (kafelek skrótu na zakładce).
-      return "klawisz skrótu Cmd na zakładce: podpowiedź klawiatury w `caption2`, ukryta dla czytnika"
+    if type == .contrast, let pill = facts.underPill {
+      // The jump pill floats over the list: a row or project header text lying whole under it, or under it and the
+      // band down to the footer's text, stays in the tree, but the pixels in its frame are the pill's blurred capsule
+      // and text and the footer card's backdrop (measured: a row title read as the pill's amber count next to its ink,
+      // #9B5700 on #1C1C1E; a project header counter reaching into the band, #B7B7BC on #F0F0F3). Checked before the
+      // pixel verdict, so a covered text is not reported as a false alarm off those pixels; the pill's own text keeps
+      // its verdict.
+      let band = pill.band.map { " and the band \($0) above the footer" } ?? ""
+      return "under the jump pill \(pill.frame)\(band): the pixels in its frame belong to the pill and the footer"
     }
     if type == .contrast {
       // Werdykt kontrastu audyt liczy nie z tego, co widać: na iOS 27 zgłaszał tekst o zmierzonych 7,8–17:1
@@ -431,6 +457,13 @@ class AccessibilityAudit: XCTestCase {
       if let contrast = facts.contrast {
         if contrast.ratio >= 4.5 { return "fałszywy alarm audytu: piksele \(contrast)" }
         if facts.inRow, contrast.isIdleInk { return "świadomie wyciszony wiersz bezczynny: \(contrast)" }
+        // The agent count after a project's name is decoration (the header says the count) in a token that keeps
+        // 5.4:1 on the card (`PaletteContrastTests`). Measured (iPad, largest system text, smallest app size): the
+        // thin diagonal of a lone "7" in `caption` mono never reaches full ink, #AFAFB3 on #F9F9F9 = 2.08:1, while a
+        // "1" in the same counter measures the token exactly.
+        if identifier == "tree.header.count" {
+          return "agent count after the project name: decoration in a 5.4:1 token, a thin digit's antialiasing"
+        }
         // The jump pill floats over the rows at the list's edge, and its shadow dims the row it touches. Measured
         // (iPad, the app's largest text) on the caption "gotowe · 34 min" cut by the "below" pill: #92929A at the top
         // of the line, #8A8A92 at the capsule, #8F8F97 for the whole frame, so the idle ink missed its ±2 match.
@@ -457,6 +490,11 @@ class AccessibilityAudit: XCTestCase {
     }
     if type == .textClipped, facts.inSummary, !facts.largestText {
       return "zwykłe pismo: skrót treści kontenera z pełnym zdaniem czytnika"
+    }
+    if type == .textClipped, facts.inTab {
+      // The tab bar is one row that never scrolls: at the largest text the current tab's label truncates before the
+      // bar overflows (`TabBarMinimums`), and the reader hears the whole tab from `tab.spoken`.
+      return "one-row tab bar: the tab's label truncates, the reader hears the whole tab"
     }
     if type == .elementDetection, !facts.hasElement {
       // Bez elementu nie da się wskazać, co to jest: treść pod modalnym arkuszem (czytnik słusznie jej
@@ -540,36 +578,39 @@ class AccessibilityAudit: XCTestCase {
 
   /// What stands over the session list's edges: the top of the footer card's text (`list.usage`), under which a row
   /// scrolled to the bottom keeps its place in the accessibility tree, the footer's own texts (a finding with the
-  /// label or the frame of one of them is the footer's, not a row's), and each shown jump pill's frame grown by its shadow's
-  /// reach. A pill that gave way is not in the tree, so it covers
-  /// nothing here either.
+  /// label or the frame of one of them is the footer's, not a row's), each shown jump pill (its frame and label; the
+  /// "below" one also with the footer's top and the list column, for the band between them), and its frame grown by its
+  /// shadow's reach. A pill that gave way is not in the tree, so it covers nothing here either.
   @MainActor
   private static func listCover(
     _ app: XCUIApplication
-  ) -> (footerTop: CGFloat?, footerTexts: [(label: String, frame: CGRect)], pillShadows: [CGRect]) {
+  ) -> (
+    footerTop: CGFloat?, footerTexts: [(label: String, frame: CGRect)], pills: [JumpPillCover], pillShadows: [CGRect]
+  ) {
     let any = app.descendants(matching: .any)
     let usage = any.matching(identifier: "list.usage").firstMatch
+    let footerTop = usage.exists ? usage.frame.minY : nil
     let texts = usage.exists
       ? usage.descendants(matching: .any).allElementsBoundByIndex.map { (label: $0.label, frame: $0.frame) } : []
-    let pills = ["list.jump.above", "list.jump.below"].compactMap { id -> CGRect? in
+    let list = any.matching(identifier: "session.list").firstMatch
+    let column = list.exists ? list.frame.minX...list.frame.maxX : nil
+    let pills = ["list.jump.above", "list.jump.below"].compactMap { id -> JumpPillCover? in
       let pill = any.matching(identifier: id).firstMatch
-      return pill.exists ? pill.frame.insetBy(dx: -pillShadowReach, dy: -pillShadowReach) : nil
+      guard pill.exists else { return nil }
+      return id == "list.jump.below"
+        ? JumpPillCover(frame: pill.frame, label: pill.label, footerTop: footerTop, column: column)
+        : JumpPillCover(frame: pill.frame, label: pill.label)
     }
-    return (usage.exists ? usage.frame.minY : nil, texts, pills)
+    let shadows = pills.map { $0.frame.insetBy(dx: -pillShadowReach, dy: -pillShadowReach) }
+    return (footerTop, texts, pills, shadows)
   }
 
   /// How far the jump pill's shadow shows around it: twice its 6 pt radius (measured: the ground starts to dim
   /// 11.5 pt above the capsule).
   private static let pillShadowReach: CGFloat = 12
 
-  /// Etykieta klawisza skrótu na zakładce: jedna cyfra 1–9 (Cmd+1…9).
-  private static func isShortcutDigit(_ label: String?) -> Bool {
-    guard let label, label.count == 1, let digit = Int(label) else { return false }
-    return (1...9).contains(digit)
-  }
-
   /// Kadr tekstu zakładki: bez dolnych 8 pt celu. W tym pasie stoi tylko dół płytki bieżącej i tło paska
-  /// (między sobą < 1,5:1, więc pomiar ich nie liczy). Kafelek w kolorze stanu stoi w kadrze.
+  /// (między sobą < 1,5:1, więc pomiar ich nie liczy).
   private static func tabText(_ frame: CGRect) -> CGRect {
     CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(0, frame.height - 8))
   }
@@ -655,13 +696,13 @@ struct ScreenPixels {
 
     var description: String { String(format: "#%06X na #%06X = %.2f:1", ink, background, ratio) }
 
-    /// Atrament wiersza bezczynnego (`PaletteTokens.idleInk`: jasny `#92929A`, ciemny `#58585F`).
-    var isIdleInk: Bool { [0x92929A, 0x58585F].contains { ScreenPixels.close($0, ink) } }
+    /// Atrament wiersza bezczynnego (`PaletteTokens.idleInk`: jasny `#92929A`, ciemny `#606067`).
+    var isIdleInk: Bool { [0x92929A, 0x606067].contains { ScreenPixels.close($0, ink) } }
 
     /// The idle ink under the jump pill's black shadow: each channel between the ink dimmed by the shadow's full
     /// opacity (`JumpToBottomBar.shadowOpacity`: light 0.12, dark 0.5) and the ink itself.
     var isIdleInkInPillShadow: Bool {
-      [(UInt32(0x92929A), 0.12), (UInt32(0x58585F), 0.5)].contains { idle, opacity in
+      [(UInt32(0x92929A), 0.12), (UInt32(0x606067), 0.5)].contains { idle, opacity in
         [16, 8, 0].allSatisfy { shift in
           let plain = Double((idle >> UInt32(shift)) & 0xFF)
           let seen = Double((ink >> UInt32(shift)) & 0xFF)
@@ -745,5 +786,50 @@ struct ScreenPixels {
   /// Ten sam kolor z dokładnością konwersji przestrzeni barw (±2 na kanał).
   static func close(_ a: UInt32, _ b: UInt32) -> Bool {
     [16, 8, 0].allSatisfy { shift in abs(Int((a >> UInt32(shift)) & 0xFF) - Int((b >> UInt32(shift)) & 0xFF)) <= 2 }
+  }
+}
+
+/// A jump pill shown over the session list, read before the audit: its frame (the 44 pt touch frame around the
+/// capsule) and its spoken label, and for the "below" pill the top of the list footer's text and the list column
+/// (`band`). The pill is one element without children in the tree.
+struct JumpPillCover {
+  let frame: CGRect
+  let label: String
+  var footerTop: CGFloat?
+  var column: ClosedRange<CGFloat>?
+
+  /// The pill that covers a finding's element; `nil` = no pill covers it.
+  static func covering(_ frame: CGRect, label: String?, in pills: [JumpPillCover]) -> JumpPillCover? {
+    pills.first { $0.covers(frame, label: label) }
+  }
+
+  /// The band between the "below" pill's bottom edge and the top of the list footer's text, over the pill's width
+  /// within the list column. The pill's touch frame stands on the footer card: the band is the card's upper edge, so a
+  /// text reaching from under the pill into it shows the pill's capsule and the card's translucent backdrop, never its
+  /// own ink. `nil` without a footer under the pill ("above" pill, or no footer).
+  var band: CGRect? {
+    guard let footerTop, footerTop > frame.maxY else { return nil }
+    let left = max(frame.minX, column?.lowerBound ?? frame.minX)
+    let right = min(frame.maxX, column?.upperBound ?? frame.maxX)
+    guard right > left else { return nil }
+    return CGRect(x: left, y: frame.maxY, width: right - left, height: footerTop - frame.maxY)
+  }
+
+  /// The element's frame lies whole inside the pill's frame, or inside the pill and its band together (within 1 pt),
+  /// and the element is not the pill's own: not its label, and not centred on it. The capsule hugs its text with equal
+  /// air on each side and stands centred in the touch frame, so the pill's visible text shares the pill's centre even
+  /// when the audit hands it back without the pill's label; a list text under the pill starts at the row's leading
+  /// edge. The pill's own text keeps the pixel verdict.
+  func covers(_ element: CGRect, label: String?) -> Bool {
+    let inPill = frame.insetBy(dx: -1, dy: -1).contains(element)
+    // The band shares the pill's bottom edge and lies within its width, so pill and band together hold an element
+    // that stays within the band's width and between the pill's top and the footer's top.
+    let inPillAndBand = band.map { band in
+      element.minX >= band.minX - 1 && element.maxX <= band.maxX + 1
+        && element.minY >= frame.minY - 1 && element.maxY <= band.maxY + 1
+    } ?? false
+    guard inPill || inPillAndBand else { return false }
+    if !self.label.isEmpty, self.label == label { return false }
+    return abs(element.midX - frame.midX) > 1 || abs(element.midY - frame.midY) > 1
   }
 }

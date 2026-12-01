@@ -1030,7 +1030,7 @@ export const SCREEN_SIGNATURES = {
     cli: '2.1.293',
   },
   /*
-   * Pole promptu (composer) — stan pola przed wysyłką i restartem sesji (`server/src/drivers/herdr/commands.ts`).
+   * Pole promptu (composer) — stan pola przed wysyłką i restartem sesji (`server/src/herdr/dialogs/screen/composer.ts`).
    * Dopasowanie idzie po linii bez sekwencji SGR (`visibleCells`), w kolumnie 0.
    */
   composerRule: {

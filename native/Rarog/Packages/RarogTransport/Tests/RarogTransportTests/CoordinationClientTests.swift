@@ -51,6 +51,16 @@ struct CoordinationClientTests {
     #expect(outside?.status == 404 && outside?.code == "diff-file-not-found")
   }
 
+  @Test("GET …/closed-threads: a read without Origin on the session's encoded id, the golden answer decoded")
+  func closedThreads() async throws {
+    let golden = try goldenRest("closed-threads.json")
+    let harness = MockHarness { _ in .json(200, golden) }
+    let answer = try await harness.client.closedThreads(sessionId: "w0:d4")
+    #expect(answer.threads.map(\.name) == ["Atlas mockups", "Demo spike", "Old cleanup"])
+    #expect(harness.requests.map { "\($0.method) \($0.path)" } == ["GET /api/sessions/w0%3Ad4/closed-threads"])
+    #expect(harness.requests.allSatisfy { $0.header("Origin") == nil })
+  }
+
   @Test("an answer without a full `head` SHA is outside the contract")
   func badHead() async throws {
     let harness = MockHarness { _ in

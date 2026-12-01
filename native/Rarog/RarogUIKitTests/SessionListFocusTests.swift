@@ -145,9 +145,9 @@ final class SessionListFocusTests: XCTestCase {
     }
   }
 
-  /// Stacked list in the light theme, drawn: back from a session, its row carries the white plate on the
-  /// `background` column and another agent row does not; a finger on that other row lights the same plate.
-  /// The plate reaches the cell's trailing edge, past the row's content, so the probe reads it there.
+  /// Stacked list in the light theme, drawn: back from a session, its row carries the plate inside its project's card
+  /// and another agent row shows the card; a finger on that other row lights the same plate. The plate ends 5 pt
+  /// before the card's trailing edge, past the row's content, so the probe reads 3 pt inside it.
   func testStackedListDrawsLastOpenedAndFingerPlate() throws {
     let store = try ProjectTreeListTests.store()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -174,13 +174,15 @@ final class SessionListFocusTests: XCTestCase {
     let visited = try XCTUnwrap(list.cellForItem(at: IndexPath(item: visitedIndex, section: 0)), "visited cell")
     let other = try XCTUnwrap(list.cellForItem(at: IndexPath(item: otherIndex, section: 0)), "other cell")
     let traits = UITraitCollection(userInterfaceStyle: .light)
-    let plate = Self.rgb(Palette.stackedPlate.resolvedColor(with: traits))
-    let column = Self.rgb(Palette.background.resolvedColor(with: traits))
-    XCTAssertNotEqual(plate.b, column.b, "plate and column differ in light")
+    let slice = try XCTUnwrap(Self.views(TreeCardSliceView.self, in: other).first?.slice, "the row's card slice")
+    XCTAssertFalse(slice.besideDetail)
+    let plate = Self.rgb(TreeCardMetrics.plate(active: slice.active, besideDetail: false).resolvedColor(with: traits))
+    let card = Self.rgb(TreeCardMetrics.fill(active: slice.active, besideDetail: false).resolvedColor(with: traits))
+    XCTAssertNotEqual(plate.b, card.b, "plate and card differ in light")
 
     let rest = try Self.snapshot(window)
     XCTAssertEqual(try Self.probe(rest, cell: visited, in: window).b, plate.b, accuracy: 2, "last opened row: the plate")
-    XCTAssertEqual(try Self.probe(rest, cell: other, in: window).b, column.b, accuracy: 2, "another row: the column")
+    XCTAssertEqual(try Self.probe(rest, cell: other, in: window).b, card.b, accuracy: 2, "another row: the card")
     let shot = XCTAttachment(image: UIImage(cgImage: rest))
     shot.name = "stacked-list-last-opened-light"
     shot.lifetime = .keepAlways
@@ -193,7 +195,7 @@ final class SessionListFocusTests: XCTestCase {
     other.isHighlighted = false
     Self.spin()
     let released = try Self.snapshot(window)
-    XCTAssertEqual(try Self.probe(released, cell: other, in: window).b, column.b, accuracy: 2, "finger up: the column")
+    XCTAssertEqual(try Self.probe(released, cell: other, in: window).b, card.b, accuracy: 2, "finger up: the card")
   }
 
   private static func snapshot(_ window: UIWindow) throws -> CGImage {
@@ -206,10 +208,13 @@ final class SessionListFocusTests: XCTestCase {
     return try XCTUnwrap(image.cgImage, "window snapshot")
   }
 
-  /// Pixel 3 pt inside the cell's trailing edge, at its vertical middle (window points at scale 1).
-  private static func probe(_ image: CGImage, cell: UICollectionViewCell, in window: UIWindow) throws -> (r: Int, g: Int, b: Int) {
+  /// Pixel 3 pt inside a row plate's trailing edge, at the cell's vertical middle (window points at scale 1).
+  private static func probe(
+    _ image: CGImage, cell: UICollectionViewCell, in window: UIWindow
+  ) throws -> (r: Int, g: Int, b: Int) {
     let frame = cell.convert(cell.bounds, to: window)
-    let pixel = try XCTUnwrap(Self.pixel(image, x: Int(frame.maxX) - 3, y: Int(frame.midY)), "pixel")
+    let x = Int(frame.maxX - TreeCardMetrics.plateTrailing) - 3
+    let pixel = try XCTUnwrap(Self.pixel(image, x: x, y: Int(frame.midY)), "pixel")
     return (Int(pixel.r), Int(pixel.g), Int(pixel.b))
   }
 
@@ -315,27 +320,42 @@ final class SessionListFocusTests: XCTestCase {
     XCTAssertEqual(try XCTUnwrap(Self.pixel(image, x: 200, y: 116)).a, 255, "i kończy 1 pt przed dołem")
   }
 
-  /// Wiersz agenta w drzewie: plama zaznaczenia, plama wskaźnika i pierścień fokusu
-  /// zaczynają się za prowadnicą — pas z lewej (z kreską w osi 22 pt) zostaje pusty.
-  func testAgentPlateStartsAfterGuide() throws {
+  /// An agent row in a project card: its selection plate stands 5 pt inside the card on both sides (the card starts
+  /// 4 pt into the cell and ends at its trailing edge), so its corner is concentric with the card's; its flat rim is
+  /// lighter than its fill; before the card the cell is empty.
+  func testAgentPlateStartsInsideCard() throws {
     let inset = ProjectTreeRows.agentPlateInset
-    XCTAssertEqual(inset, 33)
-    XCTAssertGreaterThanOrEqual(inset - ProjectTreeHeaderRow.chevronTarget / 2, 10, "czyste tło między kreską a plamą")
-    for (highlighted, hovered, ring) in [(true, false, false), (false, true, false), (false, false, true)] {
-      let renderer = ImageRenderer(
-        content: ListRowBackground(highlighted: highlighted, hovered: hovered, focusRing: ring, leadingInset: inset)
-          .frame(width: 200, height: 60)
-          .environment(\.colorScheme, .dark))
-      renderer.scale = 2
-      let image = try XCTUnwrap(renderer.uiImage?.cgImage)
-      let state = highlighted ? "zaznaczenie" : hovered ? "wskaźnik" : "fokus"
-      for x in [0, 44, 64] {
-        XCTAssertEqual(try XCTUnwrap(Self.pixel(image, x: x, y: 60)).a, 0,
-                       "\(state): pas przed plamą pusty (x = \(x) px)")
-      }
-      let edge = ring ? Int(inset * 2) + 1 : Int(inset * 2) + 24
-      XCTAssertGreaterThan(try XCTUnwrap(Self.pixel(image, x: edge, y: 60)).a, 0, "\(state): plama od \(inset) pt")
-    }
+    XCTAssertEqual(inset, TreeCardMetrics.leading + Radius.card - Radius.cardRow)
+    XCTAssertEqual(inset, 9)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 60))
+    window.overrideUserInterfaceStyle = .dark
+    let host = UIHostingController(rootView: Color.clear
+      .frame(width: 200, height: 60)
+      .modifier(PlainListRow(
+        highlighted: true, leadingInset: inset, card: TreeCardSlice(role: .middle, besideDetail: true))))
+    host.view.backgroundColor = .clear
+    window.backgroundColor = .clear
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 2
+    format.opaque = false
+    let image = try XCTUnwrap(UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { context in
+      window.layer.render(in: context.cgContext)
+    }.cgImage)
+    XCTAssertEqual(image.width, 400)
+    let card = try XCTUnwrap(Self.pixel(image, x: Int(TreeCardMetrics.leading * 2) + 4, y: 60))
+    XCTAssertEqual(try XCTUnwrap(Self.pixel(image, x: 2, y: 60)).a, 0, "nothing before the card")
+    XCTAssertEqual(card.a, 255, "the card from \(TreeCardMetrics.leading) pt")
+    let rim = try XCTUnwrap(Self.pixel(image, x: Int(inset * 2), y: 60))
+    let fill = try XCTUnwrap(Self.pixel(image, x: Int(inset * 2) + 24, y: 60))
+    XCTAssertGreaterThan(Int(fill.r), Int(card.r), "plate lighter than the card, from \(inset) pt")
+    XCTAssertGreaterThan(Int(rim.r), Int(fill.r), "flat rim lighter than the plate's fill")
+    let end = 400 - Int(TreeCardMetrics.plateTrailing * 2)
+    XCTAssertEqual(try XCTUnwrap(Self.pixel(image, x: end + 2, y: 60)).r, card.r, "plate ends 5 pt before the card")
+    XCTAssertGreaterThan(Int(try XCTUnwrap(Self.pixel(image, x: end - 4, y: 60)).r), Int(card.r), "plate up to there")
   }
 
   /// Plama nagłówka (wskaźnik, fokus) stoi 8 pt od lewej krawędzi kolumny, choć komórka zaczyna się od 4 pt: pas

@@ -39,7 +39,7 @@ export interface TurnTally {
   readonly toolCalls: number;
   /** Compaction boundaries of the main thread, counted apart from `other`. */
   readonly compactions: number;
-  /** Subagents seen waking from standby on the task list (`noteSubagentWakes` in `state-sentences.ts`); not input. */
+  /** Subagents seen waking from standby on the task list (`noteSubagentWakes` in `turn-tally.ts`); not input. */
   readonly subagentWakes?: number;
 }
 
@@ -592,7 +592,7 @@ export class Session {
   turnInput: TurnTally | undefined = undefined;
   /**
    * The attach of the driver of a pane just adopted, while its history may still start the turn tally from zero
-   * (`tallyAfterHistory` in `state-sentences.ts`): the attach time and whether history was read while the card was
+   * (`tallyAfterHistory` in `turn-tally.ts`): the attach time and whether history was read while the card was
    * still standing up. `undefined` once a turn starts or ends, the file continuity is lost, or a zero turn settles.
    * Server field, RAM.
    */
@@ -614,6 +614,16 @@ export class Session {
   seenCarry: 'armed' | 'restored' | undefined = undefined;
   /** Who received the previous result (`seenBy` before the turn start), put back with a carried receipt. RAM. */
   seenCarryBy: SessionSummary['seenBy'] = undefined;
+  /**
+   * The last turn end, when it came with a complete tally that had no input (`late-compaction.ts`): its event, tally
+   * and time, and the receipt carried from the turn start that the end did not restore (`carriedBy`). A compaction
+   * boundary reaching the manager from the file shortly after corrects that turn end. Replaced by every turn exit,
+   * cleared by any other input. Server field, RAM.
+   */
+  emptyTurnEnd: {
+    readonly event: SmEvent; readonly turn: TurnTally; readonly atMs: number;
+    readonly carriedBy?: { readonly by: SessionSummary['seenBy'] };
+  } | undefined = undefined;
   /**
    * Wiadomości wysłane z Raroga z echem ODROCZONYM, w kolejności wysyłki: czekają, aż CLI
    * weźmie prompt (wpis w pliku rozmowy z tokenem echa), albo na spłukanie. Pole SERWEROWE, RAM —

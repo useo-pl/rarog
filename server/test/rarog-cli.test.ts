@@ -315,7 +315,7 @@ describe('granica: serwer nie zależy od CLI', () => {
 
   it('`rarog pair` składa link funkcją serwera `pairingLink`, bez własnej kopii schematu', () => {
     const source = readFileSync(path.join(CLI_DIR, 'devices.ts'), 'utf8');
-    expect(source).toMatch(/import \{[^}]*\bpairingLink\b[^}]*\} from '\.\.\/auth\/admin\.ts';/);
+    expect(source).toMatch(/import \{[^}]*\bpairingLink\b[^}]*\} from '\.\.\/auth\/index\.ts';/);
     expect(source).not.toContain('://pair');
   });
 });

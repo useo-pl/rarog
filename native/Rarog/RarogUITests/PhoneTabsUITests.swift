@@ -1,11 +1,10 @@
 import XCTest
 
-/// Pasek zakładek na iPhonie. W stosie (`compact`) wejście z listy wpycha ekran sesji, więc pasek powstaje od nowa —
-/// bieżąca zakładka ma stanąć na środku paska, na ile pozwala przewinięcie, i zawsze cała na ekranie.
-///
-/// Pasek dłuższy od ekranu daje projekt `demo-willow` z sesjami dołożonymi przez „+” (stoją na końcu, za siostrami).
-/// Demo ma sufit paneli, a w pełnej bramce wcześniejsze klasy zmieniają jego stan: gdy pasek nie wyjdzie poza ekran,
-/// test jawnie się pomija.
+/// Pasek zakładek na iPhonie. W stosie (`compact`) wejście z listy wpycha ekran sesji, więc pasek powstaje od nowa.
+/// The bar never scrolls: only the current session is a tab, the project's other sessions stand behind the siblings
+/// chip, so the current tab with its "×", the chip and "+" are always whole on the screen, also with sessions added
+/// by "+". The demo has no live terminals, so the folding of the phone's terminals (a terminal picked from the
+/// ">_ N" chip becomes the current tab with its "×") is covered by `TabTokensTests.phoneFoldsTerminals`.
 final class PhoneTabsUITests: XCTestCase {
   private let project = "demo-willow"
   private let first = "demo-willow-parser"
@@ -28,38 +27,23 @@ final class PhoneTabsUITests: XCTestCase {
     enter(app, project)
     let add = element(app, "tabs.add")
     XCTAssertTrue(add.waitForAppearance(timeout: 10), "pasek zakładek")
-    // Dwie sesje więcej, o ile demo ma wolne panele: zakładki dołożone przez „+” stoją na końcu paska.
-    for _ in 0..<2 {
-      let before = tabs(app).count
-      for _ in 0..<4 where add.frame.maxX > app.frame.maxX { DemoServer.dragTabs(app) }
-      DemoServer.addFromPlus(app)
-      guard wait(15, { self.tabs(app).count == before + 1 }) else { break }
+    // One session more, if the demo has a free pane: the old current tab goes behind the chip, the bar stays whole.
+    if let created = DemoServer.addSessionFromPlus(app) {
       DemoServer.hideKeyboard(app)
-    }
-    // Ostatnia zakładka sesji: najdalej w prawo. Demo nie ma żywych terminali, a zaproszenie terminala ma identyfikator
-    // spoza `tab.` (`tabs.terminal-invite`), więc każde `tab.` jest tu sesją z wierszem na liście.
-    let ids = tabs(app).map { (id: String($0.identifier.dropFirst("tab.".count)), x: $0.frame.minX) }
-      .sorted { $0.x < $1.x }.map(\.id)
-    let last = try XCTUnwrap(ids.last, "zakładki sesji")
-    back(app)
-    XCTAssertTrue(DemoServer.listShown(app), "lista po „wstecz”")
-
-    // Pierwsza zakładka trzyma pasek w pozycji startowej: ostatnia musi wtedy wystawać za prawą krawędź, inaczej test
-    // niczego nie sprawdza.
-    enter(app, first)
-    assertCurrentVisible(app, first)
-    let hidden = element(app, "tab.\(last)").frame
-    print(String(format: "zakładki: %@ w pozycji startowej od %.1f do %.1f pt", last, hidden.minX, hidden.maxX))
-    guard hidden.maxX > app.frame.width + 1 else {
-      throw XCTSkip("ostatnia zakładka (\(last)) mieści się w pozycji startowej: \(hidden) — za mało zakładek w demo")
+      assertBarWhole(app, String(created.dropFirst("tab.".count)))
+      // The test's own session goes with two presses of its "×" (the demo's pane ceiling).
+      let close = element(app, "header.close")
+      close.tap()
+      close.tap()
+      XCTAssertTrue(element(app, created).waitForDisappearance(timeout: 10), "the test's own session closed")
     }
     back(app)
     XCTAssertTrue(DemoServer.listShown(app), "lista po „wstecz”")
 
-    // Ostatnia zakładka stoi za prawą krawędzią paska w pozycji startowej; pierwsza — przy lewej.
-    for id in [last, first, last] {
+    // The oldest and the youngest seed of the project: each stands whole as the current tab, the other behind the chip.
+    for id in [first, project, first] {
       enter(app, id)
-      assertCurrentVisible(app, id)
+      assertBarWhole(app, id)
       back(app)
       XCTAssertTrue(DemoServer.listShown(app), "lista po „wstecz”")
     }
@@ -67,27 +51,27 @@ final class PhoneTabsUITests: XCTestCase {
 
   // MARK: - Pomocnicze
 
-  /// Bieżąca zakładka cała na ekranie i zaznaczona; środek w osi ekranu, chyba że pasek doszedł do końca.
+  /// The current tab whole on the screen and selected, the only session tab; the siblings chip and "+" after it, also
+  /// whole on the screen.
   @MainActor
-  private func assertCurrentVisible(_ app: XCUIApplication, _ id: String) {
+  private func assertBarWhole(_ app: XCUIApplication, _ id: String) {
     let tab = element(app, "tab.\(id)")
     XCTAssertTrue(wait(8) { tab.exists && tab.isSelected }, "zakładka \(id) bieżąca")
-    // Środkowanie bez animacji, ale pasek bywa układany jeszcze chwilę po wepchnięciu ekranu na stos.
     DemoServer.waitUntilStill(tab)
-    let frame = tab.frame
-    let width = app.frame.width
+    let sessions = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'tab.' AND NOT identifier BEGINSWITH 'tab.term.'"))
+    XCTAssertEqual(sessions.count, 1, "\(id): only the current session is a tab")
+    let close = element(app, "header.close")
+    let frame = close.exists && close.frame.minX >= tab.frame.maxX - 1 ? tab.frame.union(close.frame) : tab.frame
+    let chip = element(app, "tabs.siblings")
     let add = element(app, "tabs.add").frame
-    print(String(format: "zakładki: %@ od %.1f do %.1f pt, środek %.1f (ekran %.1f), „+” do %.1f",
-                 id, frame.minX, frame.maxX, frame.midX, width / 2, add.maxX))
+    let width = app.frame.width
+    print(String(format: "zakładki: %@ od %.1f do %.1f pt, chip do %.1f, „+” do %.1f (ekran %.1f)",
+                 id, frame.minX, frame.maxX, chip.frame.maxX, add.maxX, width))
     XCTAssertGreaterThanOrEqual(frame.minX, 0, "\(id): lewa krawędź na ekranie (\(frame))")
-    XCTAssertLessThanOrEqual(frame.maxX, width, "\(id): prawa krawędź na ekranie (\(frame))")
-    // Środek, o ile pozwala przewinięcie: pierwsza zakładka stoi przy lewej krawędzi, a gdy „+” stoi przy prawej,
-    // pasek jest na końcu i dalej przewinąć się nie da.
-    let atStart = frame.minX <= 16
-    let atEnd = add.maxX <= width + 1
-    if !atStart, !atEnd {
-      XCTAssertEqual(frame.midX, width / 2, accuracy: 4, "\(id): na środku paska")
-    }
+    XCTAssertTrue(chip.exists, "\(id): the project's other sessions behind the chip")
+    XCTAssertGreaterThanOrEqual(chip.frame.minX, frame.maxX - 0.5, "\(id): the chip after the current tab")
+    XCTAssertLessThanOrEqual(add.maxX, width + 0.5, "\(id): “+” on the screen, the bar does not scroll")
   }
 
   @MainActor
@@ -105,12 +89,6 @@ final class PhoneTabsUITests: XCTestCase {
     let button = app.navigationBars.buttons.element(boundBy: 0)
     XCTAssertTrue(button.waitForAppearance(timeout: 5), "przycisk „wstecz”")
     button.tap()
-  }
-
-  @MainActor
-  private func tabs(_ app: XCUIApplication) -> [XCUIElement] {
-    app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-      .allElementsBoundByIndex
   }
 
   @MainActor

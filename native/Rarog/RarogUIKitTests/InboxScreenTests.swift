@@ -349,7 +349,7 @@ final class InboxScreenTests: XCTestCase {
     let screen = rig.screen(in: window)
     let side = try XCTUnwrap(screen.newCards.side(rig.store.state.inboxCardModels), "the new-cards pill")
     XCTAssertEqual(side.waiting, 1)
-    XCTAssertEqual(side.target, "new")
+    XCTAssertEqual(side.target, .session("new"))
     try Self.snapshot(window, "inbox-new-pill")
 
     rig.controller(in: window)?.scrollToTop()

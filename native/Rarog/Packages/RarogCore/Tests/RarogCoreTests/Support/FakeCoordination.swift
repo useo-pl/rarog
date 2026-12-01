@@ -4,7 +4,7 @@ import RarogCore
 import RarogTransport
 import Synchronization
 
-/// The branch diff routes of the base fake: every call recorded, the answers the test sets.
+/// The branch diff and closed threads routes of the base fake: every call recorded, the answers the test sets.
 /// Owner: coordination (native app).
 final class FakeCoordinationBackend: @unchecked Sendable {
   struct FileCall: Sendable, Equatable {
@@ -20,6 +20,12 @@ final class FakeCoordinationBackend: @unchecked Sendable {
     var listResult: Result<BranchDiffFileList, TransportError>?
     /// `nil` = the patch answers `.invalidResponse`.
     var fileResult: Result<DiffFilePatch, TransportError>?
+    /// Session ids of the closed threads calls, in order.
+    var closedCalls: [String] = []
+    /// The closed threads answers in order, one per call; the last one repeats. Empty = `.invalidResponse`.
+    var closedResults: [Result<ClosedThreadsResponse, TransportError>] = []
+    /// While set, a closed threads call waits for it to open before it answers.
+    var closedValve: Valve?
   }
 
   let lock = Mutex(State())
@@ -45,6 +51,17 @@ extension FakeTransport {
       return state.fileResult
     }
     guard let result else { throw .invalidResponse("no branch diff patch in this test") }
+    return try result.get()
+  }
+
+  func closedThreads(sessionId: String) async throws(TransportError) -> ClosedThreadsResponse {
+    let (result, valve) = coordination.lock.withLock { state in
+      state.closedCalls.append(sessionId)
+      let result = state.closedResults.count > 1 ? state.closedResults.removeFirst() : state.closedResults.first
+      return (result, state.closedValve)
+    }
+    await valve?.wait()
+    guard let result else { throw .invalidResponse("no closed threads in this test") }
     return try result.get()
   }
 }

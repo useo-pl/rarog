@@ -53,8 +53,8 @@ public struct ProjectGroup: Sendable, Equatable, Identifiable {
   }
 
   /// Ranga tonu: błąd, czeka, nieodebrany wynik, praca, czekanie na zadanie w tle, cisza (`GROUP_TONE_RANK` z PWA;
-  /// czekanie na zadanie w tle między pracą a ciszą).
-  static func urgency(_ tone: StatusTone) -> Int {
+  /// czekanie na zadanie w tle między pracą a ciszą). Also the order of the dots on the tab bar's siblings chip.
+  public static func urgency(_ tone: StatusTone) -> Int {
     switch tone {
     case .failed: 0
     case .waiting: 1

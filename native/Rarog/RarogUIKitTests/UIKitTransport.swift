@@ -39,6 +39,8 @@ struct UIKitTransport: RarogTransporting {
   /// A key of the live dialog card; a test holds it here to see the card between the key and its answer.
   var onPressDialogKey: (@Sendable (_ sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse)?
   var onBranchDiffFiles: (@Sendable (_ sessionId: String) async throws(TransportError) -> BranchDiffFileList)?
+  var onClosedThreads: (@Sendable (_ sessionId: String) async throws(TransportError) -> ClosedThreadsResponse)?
+  var onRenameTerminal: (@Sendable (_ id: String, _ name: String?) async throws(TransportError) -> TerminalRenameResponse)?
 
   /// Every close waits in `hold` until the test releases it by its session id.
   static func holdingCloses(_ hold: CloseHold) -> UIKitTransport {
@@ -116,6 +118,10 @@ struct UIKitTransport: RarogTransporting {
     return try await onBranchDiffFiles(sessionId)
   }
   func branchDiffFile(sessionId: String, path: String) async throws(TransportError) -> DiffFilePatch { try refused() }
+  func closedThreads(sessionId: String) async throws(TransportError) -> ClosedThreadsResponse {
+    guard let onClosedThreads else { return try refused() }
+    return try await onClosedThreads(sessionId)
+  }
   func notes(cwd: String) async throws(TransportError) -> NotesDoc { try refused() }
   func saveNotes(_ body: NotesPutBody) async throws(TransportError) -> NotesSaveResult { try refused() }
   func answerQuestion(sessionId: String, qId: String, _ body: AnswersBody) async throws(TransportError) {
@@ -190,6 +196,10 @@ struct UIKitTransport: RarogTransporting {
   func pressDialogKey(sessionId: String, _ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse {
     guard let onPressDialogKey else { return try refused() }
     return try await onPressDialogKey(sessionId, body)
+  }
+  func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse {
+    guard let onRenameTerminal else { return try refused() }
+    return try await onRenameTerminal(id, name)
   }
   func registerApns(
     token: String, environment: ApnsEnvironment, topic: String?, alerts: Bool, test: Bool

@@ -46,12 +46,14 @@ public enum MicrophonePhase: Sendable, Equatable {
   /// A prompt the voice agent showed waits for the user's spoken word.
   case prompt
   case muted
+  /// The conversation stands by: it stays open and waits for a session event or the user's word.
+  case standby
   case dictating
 
   /// A conversation's phase from its status. `promptWaits`: a prompt the host showed waits for the user's spoken
   /// word; it stands where the conversation listens or hears, so a prompt still read aloud is answering. `muted`:
   /// the microphone drops speech, so wherever the conversation would listen it is muted, also where the status row
-  /// keeps a prompt in the field or a send. The seconds of a session check and the speech flag of listening do not
+  /// keeps a prompt in the field or a send, and where it stands by. The seconds of a session check and the speech flag of listening do not
   /// change the phase.
   static func conversation(
     _ indicator: VoiceAgentIndicator?, promptWaits: Bool, muted: Bool = false
@@ -62,6 +64,7 @@ public enum MicrophonePhase: Sendable, Equatable {
     case .answering?: .answering
     case .checkingSession?: .reading
     case .muted?: .muted
+    case .standby?: muted ? .muted : .standby
     case .connecting?, .thinking?, .ended?, .closed?, nil: .working
     }
   }

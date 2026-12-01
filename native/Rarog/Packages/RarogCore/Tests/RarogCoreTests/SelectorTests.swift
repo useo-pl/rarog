@@ -127,8 +127,12 @@ struct SelectorTests {
     #expect(tone(.waitingPermission, monitors) == .waiting && tone(.waitingQuestion, monitors) == .waiting)
     #expect(tone(.interrupted, monitors) == .waiting)
     #expect(tone(.error, monitors) == .failed && tone(.limitReached, monitors) == .failed)
-    // Monitor obok subagenta w postoju: dalej nic nie pracuje. Obok komendy: praca.
-    #expect(tone(.waitingInput, seen: true, monitors + [waitingAgent]) == .backgroundWait)
+    // A monitor next to a subagent in standby without a stage: still nothing works. Next to the frame's subagent
+    // waiting on its own command, or next to a command: work.
+    var standbyBare = waitingAgent
+    standbyBare.ownCommandWait = nil
+    #expect(tone(.waitingInput, seen: true, monitors + [standbyBare]) == .backgroundWait)
+    #expect(tone(.waitingInput, seen: true, monitors + [waitingAgent]) == .working)
     #expect(tone(.waitingInput, seen: true, monitors + [command]) == .working)
     // Bez listy zadań cisza zostaje ciszą, a sesja nieobsługiwana nie dostaje tonu czekania.
     #expect(tone(.waitingInput, seen: true, []) == .quiet && tone(.done, []) == .quiet)
@@ -293,9 +297,9 @@ struct SelectorTests {
 }
 
 // A subagent waiting on its own command (`ownCommandWait`): the row's tone, rank and filter segments in each session
-// state. Catches a stuck session outside Needs You, a session in a turn leaving Working, a phantom agent (`done`,
-// `resumable`) raising its row, an error covered by the stuck wait, `short` changing the row, and a `long` wait
-// changing the tone, the rank or a segment: the long wait warns on the stage line's hourglass, not on the dot.
+// state. Catches a waiting subagent that lets the row turn unread (blue) before it finished, a stuck session outside
+// Needs You, a session in a turn leaving Working, a phantom agent (`done`, `resumable`) raising its row, an error
+// covered by the stuck wait, and a `long` wait changing the row: the long wait warns on the stage line's hourglass.
 extension SelectorTests {
   struct WaitCase: Sendable, CustomTestStringConvertible {
     let name: String
@@ -317,18 +321,22 @@ extension SelectorTests {
   }
 
   static let waitCases: [WaitCase] = [
-    WaitCase(name: "short, unread result", state: "waiting-input", wait: "short", tone: .unread, rank: 1,
-             segments: [.unread]),
-    WaitCase(name: "short, received result", state: "waiting-input", seen: true, wait: "short", tone: .backgroundWait,
-             rank: 3, segments: []),
-    WaitCase(name: "long, unread result", state: "waiting-input", wait: "long", tone: .unread, rank: 1,
-             segments: [.unread]),
+    // An unread result next to a subagent waiting on its own command: the work tone, the unread rank, as next to any
+    // other work in the background.
+    WaitCase(name: "short, unread result", state: "waiting-input", wait: "short", tone: .working, rank: 1,
+             segments: [.working]),
+    WaitCase(name: "short, received result", state: "waiting-input", seen: true, wait: "short", tone: .working,
+             rank: 2, segments: [.working]),
+    WaitCase(name: "long, unread result", state: "waiting-input", wait: "long", tone: .working, rank: 1,
+             segments: [.working]),
+    WaitCase(name: "unread result next to a live command", state: "waiting-input", wait: nil, command: true,
+             tone: .working, rank: 1, segments: [.working]),
     WaitCase(name: "long, received result", state: "waiting-input", seen: true, wait: "long",
-             tone: .backgroundWait, rank: 3, segments: []),
+             tone: .working, rank: 2, segments: [.working]),
     WaitCase(name: "long next to a monitor, received", state: "waiting-input", seen: true, wait: "long", monitor: true,
-             tone: .backgroundWait, rank: 3, segments: []),
+             tone: .working, rank: 2, segments: [.working]),
     WaitCase(name: "long next to a short wait, received", state: "waiting-input", seen: true, wait: "long",
-             second: "short", tone: .backgroundWait, rank: 3, segments: []),
+             second: "short", tone: .working, rank: 2, segments: [.working]),
     WaitCase(name: "short next to a stuck wait, received", state: "waiting-input", seen: true, wait: "short",
              second: "stuck", tone: .waiting, rank: 0, segments: [.needsYou]),
     WaitCase(name: "long in a turn", state: "running", wait: "long", tone: .working, rank: 2, segments: [.working]),
@@ -367,6 +375,12 @@ extension SelectorTests {
              tone: .backgroundWait, rank: 1, segments: []),
     WaitCase(name: "standby without a field", state: "waiting-input", seen: true, wait: nil, tone: .backgroundWait,
              rank: 3, segments: []),
+    WaitCase(name: "standby without a field, unread result", state: "waiting-input", wait: nil, tone: .unread,
+             rank: 1, segments: [.unread]),
+    WaitCase(name: "short, phantom agent of a done session", state: "done", wait: "short", tone: .backgroundWait,
+             rank: 4, segments: []),
+    WaitCase(name: "short, phantom agent of a resumable session", state: "resumable", wait: "short",
+             tone: .backgroundWait, rank: 1, segments: []),
   ]
 
   @Test("a subagent's wait on its own command: tone, rank and filter segments of the row", arguments: waitCases)

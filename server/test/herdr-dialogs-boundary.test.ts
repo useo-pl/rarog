@@ -4,7 +4,8 @@
  * Katalog trzyma reguły „co stoi na ekranie, jaka karta i co wolno z niej zatwierdzić" jako funkcje nad
  * jawnymi argumentami. Ma to sens tylko wtedy, gdy strzałka idzie w JEDNĄ stronę: fasada drivera, manager
  * i nadzorca wołają katalog, katalog nie zna żadnego z nich. Import w drugą stronę wpuściłby do czystych
- * modułów stan panelu, którego nie da się podać w teście. Testy są GREPOWE, jak
+ * modułów stan panelu, którego nie da się podać w teście. The same holds for the herdr driver modules
+ * (`server/src/drivers/herdr/`): they call the rules, the rules import none of them. Testy są GREPOWE, jak
  * `herdr-background-boundary.test.ts`: łamiąca zmiana ma się pokazać jako czerwony test, a nie w review.
  *
  * Podkatalogi mają tu te same reguły co reszta katalogu (kierunek importów, wpis w obu mapach). Warstwa 1
@@ -35,6 +36,10 @@ const WHY_DIRECTION = 'the dialogs directory holds rules as functions over expli
 const WHY_MAP = `\`${INDEX}\` holds the per-file module map and \`${DOC}\` ("Module map") names the subdirectories; `
   + 'an agent finds a module through these maps, so a missing or stale entry sends it to the wrong place.';
 const WHY_SCAN = 'with no modules or imports found, every guard below passes on nothing.';
+/** The herdr driver modules: they send to the pane and keep its state, the dialog rules only read explicit facts. */
+const DRIVER_MODULES = 'server/src/drivers/herdr/';
+const WHY_DRIVER_MODULES = 'the herdr driver modules send to the pane and call the dialog rules; a rule that imports '
+  + 'them closes a cycle and lets the sending code into the rules.';
 
 /** Moduły katalogu (także w podkatalogach) jako ścieżki względem korzenia repo. */
 const MODULES = tsFiles(DIR).map(repoPath);
@@ -101,6 +106,24 @@ describe('katalog dialogów: kierunek zależności', () => {
           + 'and let the facade, the manager or the supervisor import it from there.',
       )).not.toContain(imported);
     }
+  });
+
+  it('the herdr driver module directory has modules (otherwise the ban below is empty)', () => {
+    expect(tsFiles(join(REPO, DRIVER_MODULES)).length, explain(
+      `${DRIVER_MODULES} has no modules.`,
+      'a renamed or moved directory turns the ban below into a check that passes on anything.',
+      'update `DRIVER_MODULES` after a move of the herdr driver modules.',
+    )).toBeGreaterThan(0);
+  });
+
+  it.each(MODULES)('%s does not import a herdr driver module', (file) => {
+    expect(importsOf(file).filter((imported) => imported.startsWith(DRIVER_MODULES)), explain(
+      `${file} imports a herdr driver module (list below).`,
+      WHY_DRIVER_MODULES,
+      'move the rule the module needs into the dialogs directory and let the driver module import it from there '
+        + '(as the prompt field readers in `screen/composer.ts`); `server/src/drivers/tool-text.ts`, '
+        + '`tool-summary.ts` and `types.ts` stay allowed.',
+    )).toEqual([]);
   });
 
   it.each(MODULES.filter((file) => file !== INDEX))('%s nie importuje `index.ts` katalogu', (file) => {

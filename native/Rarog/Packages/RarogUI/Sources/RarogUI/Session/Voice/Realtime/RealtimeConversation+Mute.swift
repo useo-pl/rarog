@@ -16,6 +16,8 @@ import Foundation
 //   calls the window held are dropped. Tool results that wait for a noise's `committed` go at once.
 // - The mute keeps an answer owed within the turn grace, and restarts the grace's clock when speech stopped it
 //   (`RealtimeConversation+TurnGrace.swift`).
+// - Muted, the conversation is off the thread boundary; the unmute brings it back at once when nothing else waits,
+//   also while the cut utterance's late `committed` may still come (`RealtimeConversation+AppOrder.swift`).
 // - The mute lasts until unmute or the end of the conversation; every conversation starts unmuted (`reset`, `end`).
 
 extension RealtimeConversation {
@@ -27,6 +29,8 @@ extension RealtimeConversation {
     }
     guard muted != on else { return }
     muted = on
+    // The mute closes the thread boundary, and the unmute can bring the conversation back to it.
+    defer { noteBoundary() }
     handlers.diagnostic(on ? .muted : .unmuted)
     guard on else { return }
     dropHeld(closeBargeInWindow())

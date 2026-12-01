@@ -182,6 +182,69 @@ struct StoreTerminalTests {
     #expect(store.state.terminals.entries.map(\.id) == [other])
   }
 
+  @Test("rename: the stored name goes into the entry at once; a list sent before it does not bring the old one back")
+  func renameAppliesAtOnce() async throws {
+    let (store, transport, _) = try await loggedInStore()
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entries.count == 1 }
+    #expect(store.state.terminals.entry(id: termId)?.name == nil)
+    // A read in flight with the server's state from before the rename.
+    transport.terminal.hold("list")
+    store.refreshTerminalsNow()
+    await until("read in flight") { transport.terminal.heldCount("list") == 1 }
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)], names: [termId: "bench-logs"]) }
+    #expect(await store.renameTerminal(id: termId, name: " bench-logs ") == .renamed("bench-logs"))
+    #expect(store.state.terminals.entry(id: termId)?.name == "bench-logs")
+    #expect(transport.terminal.read(\.renames).map(\.name) == [" bench-logs "])
+    transport.terminal.release("list")
+    await until("fresh list") { transport.terminal.read(\.listCalls) == 3 }
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(store.state.terminals.entry(id: termId)?.name == "bench-logs")
+    // An empty name clears it.
+    #expect(await store.renameTerminal(id: termId, name: "") == .renamed(nil))
+    #expect(store.state.terminals.entry(id: termId)?.name == nil)
+  }
+
+  @Test("two renames of one terminal answered in reverse order: the later one stays, a failed list read keeps it")
+  func overlappingRenamesKeepLatest() async throws {
+    let (store, transport, _) = try await loggedInStore()
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entries.count == 1 }
+    transport.terminal.hold("rename")
+    let build = Task { await store.renameTerminal(id: termId, name: "build") }
+    await until("build in flight") { transport.terminal.heldCount("rename") == 1 }
+    let logs = Task { await store.renameTerminal(id: termId, name: "logs") }
+    await until("logs in flight") { transport.terminal.heldCount("rename") == 2 }
+    // Every list read after the renames fails: only the rename answers can set the name.
+    transport.terminal.set { $0.listResult = .offline(.notConnectedToInternet) }
+    transport.terminal.releaseNewest("rename")
+    #expect(await logs.value == .renamed("logs"))
+    #expect(store.state.terminals.entry(id: termId)?.name == "logs")
+    transport.terminal.release("rename")
+    #expect(await build.value == .renamed("build"))
+    await until("failed list read") { store.state.terminals.refreshFailed }
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(store.state.terminals.entry(id: termId)?.name == "logs")
+  }
+
+  @Test("rename refused: the old name stays; 404 says the terminal is gone")
+  func renameFailureKeepsName() async throws {
+    let (store, transport, _) = try await loggedInStore()
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)], names: [termId: "logs"]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entry(id: termId)?.name == "logs" }
+    transport.terminal.set { $0.renameResult = .http(APIFailure(status: 400, code: "bad-request", message: "Too long.")) }
+    #expect(await store.renameTerminal(id: termId, name: "new") == .failed("Too long."))
+    #expect(store.state.terminals.entry(id: termId)?.name == "logs")
+    transport.terminal.set { $0.renameResult = .offline(.notConnectedToInternet) }
+    #expect(await store.renameTerminal(id: termId, name: "new") == .failed(nil))
+    transport.terminal.set { $0.renameResult = .http(APIFailure(status: 404, code: "not-found")) }
+    #expect(await store.renameTerminal(id: termId, name: "new") == .gone)
+    #expect(store.state.terminals.entry(id: termId)?.name == "logs")
+  }
+
   @Test("historia, która wraca po wylogowaniu, nie trafia na ekran")
   func historyAfterLogout() async throws {
     let (store, transport, _) = try await loggedInStore()

@@ -22,7 +22,7 @@ struct LicensesView: View {
       }
       .padding(16)
     }
-    .background(Color(uiColor: Palette.background))
+    .background(Color(uiColor: Palette.windowFill))
     .navigationTitle(UICopy.aboutLicensesTitle)
     .navigationBarTitleDisplayMode(.inline)
     .accessibilityElement(children: .contain)

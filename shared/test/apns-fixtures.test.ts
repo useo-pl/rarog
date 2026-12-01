@@ -266,15 +266,15 @@ describe('złote ramki APNs: pliki → kontrakt', () => {
   });
 
   /*
-   * Subagent w postoju pracą nie jest. Cztery sesje po turze: sam czekający subagent z wynikiem
-   * nieodebranym → „skończyły"; ten sam z wynikiem odebranym → nic; czekający obok komendy i subagent
-   * pracujący → „pracuje". Sesja po turze nie jest celem tapnięcia.
+   * Four sessions after a turn: a subagent in standby without a known own command and an unread result → finished; a
+   * subagent in standby on its own command with a received result, a waiting agent next to a command and a working
+   * subagent → working. A session after a turn is no tap target.
    * Two sessions after a turn with a subagent stuck on its own command (one next to a live command) → waiting, each
    * once, and no tap target.
    */
-  it('subagent w postoju nie liczy się do „pracuje"; z nieodebranym wynikiem liczy się do „skończyły"; `stuck` → waiting', () => {
+  it('standby without an own command → finished; on its own command → working; `stuck` → waiting', () => {
     const { aps } = liveActivityFrameSchema.parse(read('live-activity.update.waiting-agent.json')).payload;
-    expect(aps['content-state']).toEqual({ waiting: 2, working: 2, finished: 1, updatedEpoch: aps.timestamp });
+    expect(aps['content-state']).toEqual({ waiting: 2, working: 3, finished: 1, updatedEpoch: aps.timestamp });
   });
 
   it('prywatność ekranu blokady: ramka Live Activity nie ma kluczy na treść', () => {

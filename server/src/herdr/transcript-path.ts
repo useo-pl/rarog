@@ -21,8 +21,8 @@
  */
 import { open, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { projectSlug } from '../cli-store.ts';
-import { ENGINE_SESSION_ID_PATTERN, parseImportLine } from '../transcript-import.ts';
+import { ENGINE_SESSION_ID_PATTERN, projectSlug } from '../cli-store.ts';
+import { parseImportLine } from '../transcript-import.ts';
 
 /** Rozszerzenie plików magazynu CLI. */
 export const TRANSCRIPT_EXT = '.jsonl';

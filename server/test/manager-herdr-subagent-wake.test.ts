@@ -7,6 +7,9 @@
  * agent loses `waitingSince`). Such a turn end with an empty tally has no result: no `done` push, the received
  * previous result stays received, and the next tally is complete, so the late standby notice makes the next turn a
  * turn after a standby alone. A prompt in that window, or an empty tally without a wake, keeps the ordinary `done`.
+ *
+ * A subagent in standby on a known own command is background work and holds the `done` push of a turn with a result;
+ * when the pane goes away in that wait, the card ends and the wait is a phantom, so the owed `done` goes out.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -77,6 +80,8 @@ describe('turn caused by subagent work alone', () => {
     /** Quiet lines of the scheduler that end with `ending`. */
     quiet(ending: string): string[];
     seen(): boolean | undefined;
+    /** The pane goes away in herdr: the card is closed and stays as `done`, with no task list after it. */
+    gone(): Promise<void>;
   }
 
   /** A pane adopted out of a turn, with its history read and a subagent in standby on its list. */
@@ -129,6 +134,10 @@ describe('turn caused by subagent work alone', () => {
       manager, id, sent, logs, feed, pending: () => timers.size, fire,
       quiet: (ending) => logs.filter((line) => line.startsWith(PUSH_QUIET_LOG) && line.endsWith(ending)),
       seen: () => manager.get(id)?.seen,
+      gone: async () => {
+        supervisor.emit({ type: 'gone', key: agent.key });
+        await flush();
+      },
     };
     await feed(HISTORY, IDLE, IN_STANDBY);
     expect(manager.get(id)?.state).toBe('waiting-input');
@@ -226,4 +235,41 @@ describe('turn caused by subagent work alone', () => {
       expect(r.sent).toEqual([]);
       expect(r.seen()).not.toBe(true);
     });
+
+  describe('the pane goes away while a subagent waits on its own command', () => {
+    const ON_OWN_COMMAND = list({
+      ...agentTask('2026-11-01T11:39:10.000Z'), ownTasks: [{ id: 'b4e5f6a7b', command: 'pnpm test' }],
+    });
+
+    it('the `done` held by the wait goes out once the card is closed, with no task list after it', async () => {
+      const r = await rig();
+      await received(r);
+
+      await r.feed(ON_OWN_COMMAND, typed('and the docs?'), WORKING, IDLE);
+      expect(r.pending(), 'the wait holds the `done` of a turn with a result').toBe(0);
+      await r.fire();
+      expect(r.sent).toEqual([]);
+
+      await r.gone();
+      expect(r.manager.get(r.id)?.state).toBe('done');
+      await r.fire();
+      expect(r.sent.map((content) => content.kind)).toEqual(['done']);
+    });
+
+    it('a standby without a known own command holds nothing: the `done` goes out at the turn end, the close adds none',
+      async () => {
+        const r = await rig();
+        await received(r);
+
+        await r.feed(typed('and the docs?'), WORKING, IDLE);
+        expect(r.pending()).toBe(1);
+        await r.fire();
+        expect(r.sent.map((content) => content.kind)).toEqual(['done']);
+
+        await r.gone();
+        expect(r.manager.get(r.id)?.state).toBe('done');
+        await r.fire();
+        expect(r.sent.map((content) => content.kind)).toEqual(['done']);
+      });
+  });
 });

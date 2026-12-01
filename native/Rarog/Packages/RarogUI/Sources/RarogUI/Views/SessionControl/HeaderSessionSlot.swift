@@ -48,7 +48,7 @@ struct HeaderSessionSlot: ViewModifier {
               }
             }
           }
-          // Ciche ikony bez szklanej kapsuły, jak `.head-close` w PWA; glif i cel 44 pt daje `HeaderIconButtonStyle`.
+          // The circles stand without the bar's glass capsule; each draws its own fill (`RoundIconButtonStyle`).
           .sharedBackgroundVisibility(.hidden)
         }
       }
@@ -59,9 +59,9 @@ struct HeaderSessionSlot: ViewModifier {
     Button {
       navigation.togglePopup(.popup, state: store.state)
     } label: {
-      Label(UICopy.shortcutPopupShell, systemImage: "macwindow")
+      Label(UICopy.shortcutPopupShell, systemImage: "terminal")
     }
-    .buttonStyle(HeaderIconButtonStyle())
+    .buttonStyle(RoundIconButtonStyle(ground: .column))
     .shortcutTip(UICopy.shortcutPopupShell, .popupShell)
     .accessibilityLabel(UICopy.shortcutPopupShell)
     .accessibilityIdentifier("header.terminalPopup")
@@ -86,10 +86,10 @@ struct TerminalHeaderButtons: View {
       Button(UICopy.terminalSelectOutput, systemImage: TerminalBarKey.history.symbol) { chrome.history() }
         .disabled(!chrome.historyAvailable)
     } label: {
-      Label(UICopy.terminalMoreSpoken, systemImage: "ellipsis.circle")
+      Label(UICopy.terminalMoreSpoken, systemImage: "ellipsis")
     }
     .menuStyle(.button)
-    .buttonStyle(HeaderIconButtonStyle())
+    .buttonStyle(RoundIconButtonStyle(ground: .column))
     .help(UICopy.terminalMoreSpoken)
     .accessibilityLabel(UICopy.terminalMoreSpoken)
     .accessibilityIdentifier("terminal.menu")

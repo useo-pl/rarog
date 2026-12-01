@@ -638,7 +638,7 @@ private struct OptionPreviewBlock: View {
     let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
     let size = Fonts.text(.footnote, traits: traits, category: TextSizeCategory(typeSize)).pointSize
     let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
-    let ceiling = font.lineHeight * CGFloat(maxLines) + 16
+    let ceiling = font.lineHeight * CGFloat(maxLines) + CommandBlockSurface.verticalInsets
     let total = preview.replacing(/\n$/, with: "").split(separator: "\n", omittingEmptySubsequences: false).count
     VStack(alignment: .leading, spacing: 6) {
       Text(UICopy.questionPreviewCaption(label))
@@ -652,7 +652,7 @@ private struct OptionPreviewBlock: View {
           .foregroundStyle(Color(uiColor: Palette.text))
           .textSelection(.enabled)
           .fixedSize()
-          .padding(8)
+          .padding(CommandBlockSurface.inset)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
       }
       // Inna opcja = blok od początku (przewinięcie poprzedniego podglądu nic tu nie znaczy).

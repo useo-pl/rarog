@@ -88,26 +88,38 @@ private struct CardFooterNewLine: LayoutValueKey {
 }
 
 extension View {
-  /// Przycisk stopki zaczyna NOWY wiersz, choćby zmieścił się obok poprzedniego — kafel „zawsze” pod parą
-  /// „Zatwierdź”/„Odrzuć”. Stoi na końcu łańcucha modyfikatorów przycisku.
+  /// The footer button starts a NEW row even when it would fit beside the previous one — the "always" button of a
+  /// card without Deny, which never stands right beside Allow. Goes at the end of the button's modifier chain.
   func cardFooterNewLine() -> some View {
     layoutValue(key: CardFooterNewLine.self, value: true)
   }
 }
 
-/// Pasek stopki z kreską u góry. Wiersz stanu ZASTĘPUJE przyciski, ale stopka zostaje w układzie
-/// (niewidoczna): karta ma tę samą wysokość co przed tapnięciem, więc transkrypt nie skacze
-/// (`docs/design.md` „States").
+/// How a card footer meets the content above it.
+enum CardFooterStyle {
+  /// A rule above the buttons, 12 pt sides, 8 pt above and below.
+  case ruled
+  /// No rule: the consent card's footer, at the card's `side` inset, 10 pt below the content and the card's 14 pt
+  /// above its bottom edge.
+  case open(side: CGFloat)
+}
+
+/// The card footer, with or without a rule above it (`CardFooterStyle`). The status line REPLACES the buttons, but
+/// they stay in the layout (invisible): the card keeps the height it had before the tap, so the transcript does not
+/// jump (`docs/design.md` "States").
 struct CardFooter<Buttons: View>: View {
   let status: String?
   var spacing: CGFloat = 8
+  var style: CardFooterStyle = .ruled
   @ViewBuilder let buttons: () -> Buttons
   /// W doku (sufit) zdanie stanu ma najwyżej dwie linie: długa etykieta „zawsze” nie rozpycha stopki ponad sufit.
   @Environment(\.decisionDockCeiling) private var dockCeiling
 
   var body: some View {
     VStack(spacing: 0) {
-      Divider().overlay(Color(uiColor: Palette.border)).padding(.top, 8)
+      if case .ruled = style {
+        Divider().overlay(Color(uiColor: Palette.border)).padding(.top, 8)
+      }
       // The status takes part in the row height instead of floating over it: a consent channel card whose hook
       // already took the answer has no buttons left, and an overlay on that empty row ran past the card's edge.
       ZStack(alignment: .leading) {
@@ -125,9 +137,15 @@ struct CardFooter<Buttons: View>: View {
             .accessibilityIdentifier("card.status")
         }
       }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 8)
+      .padding(insets)
       .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private var insets: EdgeInsets {
+    switch style {
+    case .ruled: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+    case let .open(side): EdgeInsets(top: 10, leading: side, bottom: 14, trailing: side)
     }
   }
 }
@@ -137,6 +155,8 @@ struct CardResultLine: View {
   let text: String?
   let isError: Bool
   var identifier = "card.result"
+  /// The card's side inset, so the line starts under the buttons.
+  var side: CGFloat = 12
   /// W doku (sufit) zdanie ma najwyżej trzy linie — pełne słyszy czytnik; w transkrypcie bez limitu.
   @Environment(\.decisionDockCeiling) private var dockCeiling
 
@@ -147,7 +167,7 @@ struct CardResultLine: View {
         .foregroundStyle(Color(uiColor: isError ? Palette.err : Palette.muted))
         .lineLimit(dockCeiling == nil ? nil : 3)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, side)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier(identifier)
@@ -173,7 +193,7 @@ struct ScreenBlockView: View {
     let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
     let size = Fonts.text(.caption1, traits: traits, category: TextSizeCategory(typeSize)).pointSize
     let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
-    let ceiling = font.lineHeight * CGFloat(maxLines) + 16
+    let ceiling = font.lineHeight * CGFloat(maxLines) + CommandBlockSurface.verticalInsets
     let total = screen.replacing(/\n$/, with: "").split(separator: "\n", omittingEmptySubsequences: false).count
     VStack(alignment: .leading, spacing: 6) {
       Text(UICopy.screenHeader)
@@ -185,7 +205,7 @@ struct ScreenBlockView: View {
           .appFont(.caption.monospaced())
           .foregroundStyle(Color(uiColor: Palette.text))
           .fixedSize()
-          .padding(8)
+          .padding(CommandBlockSurface.inset)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
       }
       // Pierwsze pokazanie = koniec tekstu, od lewej krawędzi; ucięta część jest nad blokiem i przewija się w górę.
@@ -292,22 +312,48 @@ struct CardDockStack: Layout {
   }
 }
 
-/// Powierzchnia karty decyzji: bez tintu i cienia, `--surface` z kreską.
+/// The surface of a decision card: the message field's frame — its radius (`Radius.field`), its color and its
+/// `border` edge (stronger with Increase Contrast), without the glass: the field card's solid color (`glassCardSolid`,
+/// what the field draws with Reduce Transparency), opaque in both themes because the card stands in a transcript
+/// cell and in the decision dock with no blur under it, where a translucent card would let the rows beneath show
+/// through. No shadow: a shadow would fall on the neighbouring rows.
 struct CardSurface: ViewModifier {
   func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
     content
-      .background(Color(uiColor: Palette.surface), in: .block)
-      .overlay(RoundedRectangle.block.strokeBorder(Color(uiColor: Palette.border)))
+      .background {
+        ZStack {
+          shape.fill(Color(uiColor: Self.fill))
+          shape.strokeBorder(Color(uiColor: Self.edge), lineWidth: 1)
+        }
+        .accessibilityHidden(true)
+      }
   }
+
+  static let fill = Palette.glassCardSolid
+  static let edge = Palette.border
 }
 
-/// Blok komendy i wycinka ekranu na karcie: pole `input` (ciemniejsze od karty) z kreską, jak `.perm__cmd`.
+/// The command and screen block on a card: `commandBlockFill` (a step lighter than the card in the dark theme) with
+/// an inner `commandBlockLineAlpha` line, the block corner. The text inside keeps `inset` from the block's edge; it
+/// goes on the scrolled text, not on the block, so the text scrolls under the block's edge.
 struct CommandBlockSurface: ViewModifier {
   func body(content: Content) -> some View {
     content
-      .background(Color(uiColor: Palette.input), in: .inner)
-      .overlay(RoundedRectangle.inner.strokeBorder(Color(uiColor: Palette.border)))
+      .background(Color(uiColor: Self.fill), in: .block)
+      .overlay(RoundedRectangle.block.strokeBorder(Color(uiColor: Self.line)))
   }
+
+  static let fill = Palette.dynamic(PaletteTokens.commandBlockFill)
+  private static let quietLine = Palette.neutral(PaletteTokens.commandBlockLineAlpha)
+  static let line = UIColor { traits in
+    (traits.accessibilityContrast == .high ? Palette.border : quietLine).resolvedColor(with: traits)
+  }
+
+  /// The text's distance from the block's edge.
+  static let inset = EdgeInsets(top: 11, leading: 14, bottom: 11, trailing: 14)
+  /// The block's height beyond its lines of text, for a ceiling counted in lines.
+  static var verticalInsets: CGFloat { inset.top + inset.bottom }
 }
 
 extension View {

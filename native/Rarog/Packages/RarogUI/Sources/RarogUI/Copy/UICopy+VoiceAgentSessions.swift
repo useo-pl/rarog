@@ -22,17 +22,30 @@ extension UICopy {
     L("voiceAgent.sessions.consent.title", language: language)
   }
   /// Paragraphs in order: what goes to OpenAI on top of the voice agent's consent, what goes to Soniox, and that a
-  /// prompt goes to a session only on the user's word.
-  static func voiceAgentSessionsConsentParagraphs(language: CopyLanguage = .current) -> [String] {
-    [
-      L("voiceAgent.sessions.consent.sent", language: language),
+  /// prompt goes to a session only on the user's word. `loop`: the text that also names the loop across sessions
+  /// (`VoiceAgentSettings.loopConsentVersion`), with the voice reports and the open microphone while the agent waits
+  /// after what goes to OpenAI.
+  static func voiceAgentSessionsConsentParagraphs(loop: Bool = false, language: CopyLanguage = .current) -> [String] {
+    let sent = L("voiceAgent.sessions.consent.sent", language: language)
+    let rest = [
       L("voiceAgent.sessions.consent.speech", language: language),
       L("voiceAgent.sessions.consent.prompts", language: language),
     ]
+    guard loop else { return [sent] + rest }
+    let added = [
+      L("voiceAgent.sessions.consent.reports", language: language),
+      L("voiceAgent.sessions.consent.standby", language: language),
+    ]
+    return [sent] + added + rest
   }
   /// The accept button of the consent sheet from the session list: the consent starts the conversation.
   static func voiceAgentSessionsConsentStart(language: CopyLanguage = .current) -> String {
     L("voiceAgent.sessions.consent.start", language: language)
+  }
+  /// The second button of the loop's consent from the session list, for a user who agreed to the text without the
+  /// loop: the conversation starts without the loop.
+  static func voiceAgentSessionsConsentStartWithoutReports(language: CopyLanguage = .current) -> String {
+    L("voiceAgent.sessions.consent.startWithoutReports", language: language)
   }
   static func voiceAgentSessionsConsentClose(language: CopyLanguage = .current) -> String {
     L("voiceAgent.sessions.consent.close", language: language)

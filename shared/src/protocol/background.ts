@@ -193,9 +193,17 @@ export const PULL_REQUEST_STATES = ['open', 'draft', 'merged', 'closed'] as cons
 export type PullRequestState = (typeof PULL_REQUEST_STATES)[number];
 
 /**
+ * PR review on GitHub (`SessionPullRequest.review`), from the review decision and the latest reviews of people other
+ * than the PR author (`docs/pull-requests.md`, "State on GitHub"): `approved`, `changes-requested`, `reviewed`
+ * (someone reviewed, nothing decided), `required` (GitHub waits for a review and nobody else reviewed yet).
+ */
+export const PULL_REQUEST_REVIEWS = ['approved', 'changes-requested', 'reviewed', 'required'] as const;
+export type PullRequestReview = (typeof PULL_REQUEST_REVIEWS)[number];
+
+/**
  * A pull request of the session's current conversation (`docs/pull-requests.md`): Claude Code linked it with a
  * `pr-link` entry, its author is the `gh` login and it was created after the conversation's first entry. The title
- * and the state come from GitHub; the state (`state`) is optional.
+ * and the state come from GitHub; the state (`state`) and the review (`review`) are optional.
  */
 export interface SessionPullRequest {
   /**
@@ -220,6 +228,12 @@ export interface SessionPullRequest {
    * rejects the frame.
    */
   state?: PullRequestState;
+  /**
+   * PR review on GitHub. A missing field means no review, or not known (not read, switched off, a failure before the
+   * first answer). Sent for every state. Additive: an unknown string drops only this field on the client
+   * (`DEGRADATIONS['pullRequests.review']`); `null` or a non-string rejects the frame.
+   */
+  review?: PullRequestReview;
 }
 
 /**
@@ -348,6 +362,7 @@ export const sessionPullRequestSchema = z.object({
   createdAt: z.string(),
   title: z.string().optional(),
   state: z.enum(PULL_REQUEST_STATES).optional(),
+  review: z.enum(PULL_REQUEST_REVIEWS).optional(),
 });
 
 type _SessionPullRequestSchemaMatchesType =

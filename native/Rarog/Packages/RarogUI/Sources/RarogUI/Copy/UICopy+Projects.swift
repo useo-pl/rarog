@@ -19,6 +19,9 @@ extension UICopy {
   // MARK: Pasek zakładek
 
   public static var tabsLabel: String { L("projects.tabsLabel") }
+  /// The chip with the project's folded terminals (`TabBarTerminals`): the screen reader hears how many.
+  public static func terminalsChip(_ count: Int) -> String { L("projects.terminalsChip", count) }
+  public static func siblingsChip(_ count: Int) -> String { L("projects.siblingsChip", count) }
   public static var newSessionInProject: String { L("projects.newSessionInProject") }
   public static var newSessionBusy: String { L("projects.newSessionBusy") }
   public static var launchBlockedFallback: String { L("projects.launchBlockedFallback") }

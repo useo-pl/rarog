@@ -33,9 +33,10 @@
  *
  * Co z listy zadań liczy się jako praca, rozstrzyga `herdr/background/work.ts` (jedno miejsce reguł,
  * `docs/background-tasks.md`): ten moduł tylko pyta `hasBackgroundWork`, `hasOpenWorkflow`, `stuckWait`
- * i `workflowsWithRun`. Subagent w postoju (`waitingSince`) pracą nie jest: sesja po turze, której całe tło czeka,
- * nie liczy się do „pracuje", a z wynikiem nieodebranym liczy się do „skończyły". Once its wait reaches `stuck`, the
- * session counts as waiting instead (golden frame `live-activity.update.waiting-agent.json`).
+ * i `workflowsWithRun`. A subagent in standby on a known own command is work, so its session counts as working; one
+ * without a known own command is not, so a session after a turn whose whole background waits does not count as
+ * working, and with an unread result counts as finished. Once a wait reaches `stuck`, the session counts as waiting
+ * instead (golden frame `live-activity.update.waiting-agent.json`).
  */
 import type { BackgroundTask, SessionState, SessionSummary, ThreadMergeState, WorkflowRun } from '@rarog/shared';
 import { TERM_ID_RE } from '@rarog/shared';
@@ -213,9 +214,10 @@ export function aggregateState(
   // A session after a turn whose subagent is stuck on its own command waits for the owner: it counts once, as waiting.
   const stuck = plain.filter((s) => stuckWait(s.state, s.backgroundTasks));
   const background = plain.filter((s) => QUIET.includes(s.state) && !stuck.includes(s)
-    && hasBackgroundWork(s.backgroundTasks));
+    && hasBackgroundWork(s.state, s.backgroundTasks));
   const finished = plain.filter(
-    (s) => s.state === 'waiting-input' && s.seen !== true && !stuck.includes(s) && !hasBackgroundWork(s.backgroundTasks),
+    (s) => s.state === 'waiting-input' && s.seen !== true && !stuck.includes(s)
+      && !hasBackgroundWork(s.state, s.backgroundTasks),
   ).length;
   // Wiodąca bez zmian: sesja „w tle" nie jest celem tapnięcia — jej tura już się skończyła. The same holds for a
   // stuck session, so it is not a lead candidate.

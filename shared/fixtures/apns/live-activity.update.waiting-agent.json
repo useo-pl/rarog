@@ -11,7 +11,7 @@
       "event": "update",
       "content-state": {
         "waiting": 2,
-        "working": 2,
+        "working": 3,
         "finished": 1,
         "updatedEpoch": 1791367200
       },

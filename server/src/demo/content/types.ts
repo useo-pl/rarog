@@ -10,7 +10,7 @@
  * `named-set.ts`.
  */
 import type {
-  Block, EffortLevel, MessageAttachment, PullRequestState, Question, SessionArtifact, SessionPullRequest,
+  Block, DiffFile, EffortLevel, MessageAttachment, PullRequestState, Question, SessionArtifact, SessionPullRequest,
 } from '@rarog/shared';
 import type { ServerSentence } from '@rarog/shared/sentences';
 import type { DemoSeed, DemoSeedMessage, DemoSeedPermission } from '../seeds.ts';
@@ -197,4 +197,16 @@ export interface DemoContent {
   readonly pullRequestStates?: readonly (readonly [string, PullRequestState])[];
   /** GitHub titles of the set's own PRs, added to the fixed GitHub of the demo (`demoGitHub`). */
   readonly pullRequestTitles?: readonly (readonly [string, string])[];
+  /**
+   * The changed files of the demo diff (the list, the patch of one file) instead of `DEMO_DIFF_FILES`; their counts
+   * agree with {@link diffPatch}. The git rows of the shared mock turns keep `DEMO_DIFF_FILES`.
+   */
+  readonly diffFiles?: readonly DiffFile[];
+  /** The file tree of the demo sessions (path → text) instead of `DEMO_FILES` of `demo/files.ts`. */
+  readonly projectFiles?: Readonly<Record<string, string>>;
+  /**
+   * The folder of the set's projects instead of `DEMO_PROJECTS_ROOT` (`/Users/demo/Projects`), e.g.
+   * `/Users/demo/projects` for a set whose terminal recording shows `~/projects/<project>`.
+   */
+  readonly projectsRoot?: string;
 }

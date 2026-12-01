@@ -76,6 +76,8 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/bootstrap/hook-files.ts': 'fixed-path',
   'server/src/cli-version.ts': 'claude-home', // also the installer symlink `~/.local/bin/claude`
   'server/src/client-log.ts': 'data-dir',
+  'server/src/coordination/closed-threads-archive.ts': 'data-dir',
+  'server/src/coordination/closed-threads.ts': 'claude-home',
   'server/src/coordination/registry.ts': 'data-dir',
   'server/src/companion/cli.ts': 'data-dir',
   'server/src/companion/condense.ts': 'claude-home',
@@ -109,6 +111,7 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/herdr/commands/discover.ts': 'work-area', // also `~/.claude` skills and commands through symlinks
   'server/src/herdr/commands/shape.ts': 'fixed-path', // one entry right under `/`, a name without a slash
   'server/src/herdr/consent-evidence.ts': 'claude-home',
+  'server/src/herdr/consent-subagent-file.ts': 'claude-home',
   'server/src/herdr/consent-subagent.ts': 'claude-home',
   'server/src/herdr/dialogs/hook/answers.ts': 'data-dir',
   'server/src/herdr/dialogs/hook/dump.ts': 'data-dir',

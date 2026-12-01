@@ -58,10 +58,10 @@ struct HeaderTitleSlot: ViewModifier {
               if toggle { HeaderListToggle(navigation: navigation) }
               HeaderLeadingTitle(
                 title: title.title, subtitle: title.subtitle, count: Self.count(store.state, detail: navigation.detail),
-                tag: Self.tag(store.state, detail: navigation.detail), maxWidth: maxWidth)
+                tag: Self.tag(store.state, detail: navigation.detail), maxWidth: maxWidth, centered: !toggle)
             }
           }
-          // Cichy glif i napis, bez szklanej kapsuły paska (jak ikony prawego rogu).
+          // The circle and the title without the bar's glass capsule (like the icons of the right corner).
           .sharedBackgroundVisibility(.hidden)
         }
       }
@@ -110,7 +110,7 @@ struct HeaderTitleSlot: ViewModifier {
 }
 
 /// Przycisk zwijania listy w lewym górnym rogu nagłówka sesji: ten sam stan co Cmd+B,
-/// widoczny przy liście rozwiniętej i zwiniętej. Cichy glif jak ikony prawego rogu, cel 44 pt.
+/// widoczny przy liście rozwiniętej i zwiniętej. A filled circle like the icons of the right corner, target 44 pt.
 struct HeaderListToggle: View {
   let navigation: RarogNavigation
 
@@ -121,7 +121,7 @@ struct HeaderListToggle: View {
     } label: {
       Label(label, systemImage: "sidebar.left")
     }
-    .buttonStyle(HeaderIconButtonStyle())
+    .buttonStyle(RoundIconButtonStyle(ground: .column))
     .shortcutTip(label, .toggleList)
     .accessibilityLabel(label)
     .accessibilityIdentifier("header.listToggle")
@@ -131,17 +131,19 @@ struct HeaderListToggle: View {
 /// Nazwa projektu i ścieżka wyrównane do lewej, w piśmie tytułu paska (`headline`, ścieżka `footnote` w `muted`).
 /// Jedna linia każda: długa nazwa ucina się na końcu, długa ścieżka w środku, w suficie `maxWidth`.
 /// The Inbox puts its number of cards after the title (`count`, quiet monospaced digits; `0` = none). A coordinator's
-/// or a thread's session puts its role in a quiet bordered tag after the path (`tag`): the path truncates in the
-/// middle, the tag never.
+/// or a thread's session puts its role in a tag after the path (`tag`), in the status pills' control fill: the path
+/// truncates in the middle, the tag never. On the phone (`centered`) the title fills its ceiling and stands centred
+/// between the system back button and the icons.
 struct HeaderLeadingTitle: View {
   let title: String
   let subtitle: String
   var count = 0
   var tag: String?
   let maxWidth: CGFloat?
+  var centered = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    VStack(alignment: centered ? .center : .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(title)
           .appFont(.headline)
@@ -162,12 +164,12 @@ struct HeaderLeadingTitle: View {
             .foregroundStyle(Color(uiColor: Palette.muted))
             .truncationMode(.middle)
           if let tag {
-            // Like the engine tag of a list row: caption mono in a hairline frame, the ghost radius.
+            // Like the status line's pills: caption mono on the control fill of the column, no line.
             Text(tag)
               .appFont(.caption.monospaced())
-              .foregroundStyle(Color(uiColor: Palette.muted))
-              .padding(.horizontal, 5)
-              .overlay(RoundedRectangle.ghost.strokeBorder(Color(uiColor: Palette.border)))
+              .foregroundStyle(Color(uiColor: Palette.text2))
+              .padding(.horizontal, 6)
+              .background(Capsule().fill(Color(uiColor: Palette.ctlColumn)))
               .fixedSize()
               .layoutPriority(1)
               .accessibilityIdentifier("header.roleTag")
@@ -183,6 +185,8 @@ struct HeaderLeadingTitle: View {
     // dłuższy tekst ucina się w tej szerokości.
     .frame(maxWidth: maxWidth ?? .infinity, alignment: .leading)
     .fixedSize(horizontal: true, vertical: false)
+    // Centred: the whole ceiling, so the text stands in the middle of the room between the back button and the icons.
+    .frame(width: centered ? maxWidth : nil)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
     .accessibilityShowsLargeContentViewer()

@@ -16,8 +16,9 @@ public enum StatusTone: Sendable, Equatable {
   case unread
   /// Szarość — cisza (odebrane, done, do wznowienia, nieobsługiwana).
   case quiet
-  /// Przydymiona zieleń — agent skończył turę i czeka na zadanie w tle, które nie jest pracą: subagent w postoju
-  /// albo monitor. Zastępuje wyłącznie ciszę; ranga, push i kafel liczą go jak ciszę (``isCalm``).
+  /// Przydymiona zieleń — agent skończył turę i czeka na zadanie w tle, które nie jest pracą: a subagent in
+  /// standby that does not work in the session state (no known own command, or a phantom one) or a monitor.
+  /// Zastępuje wyłącznie ciszę; ranga, push i kafel liczą go jak ciszę (``isCalm``).
   case backgroundWait
 
   /// Ton spokojny: cisza albo czekanie na zadanie w tle. Tak liczą wszystkie miejsca poza barwą, znakiem
@@ -103,6 +104,9 @@ public struct Capabilities: Sendable, Equatable {
   /// The voice agent's mode across sessions: the server says `companionSessions` and lists the capability
   /// `companion-sessions`. Either missing = off.
   public let companionSessions: Bool
+  /// The build-time switch of the voice agent's loop across sessions: the server says `companionLoop` and lists the
+  /// capability `companion-loop`. Either missing = off.
+  public let companionLoop: Bool
   /// The server keeps an Inbox: the capability `inbox`. Missing = no Inbox.
   public let inbox: Bool
   /// The server serves session directories and files: the capability `files`. Missing = no file routes.
@@ -113,9 +117,14 @@ public struct Capabilities: Sendable, Equatable {
   /// The server knows the project coordinator: the capability `coordination`. Missing = no coordinator switch and no
   /// branch changes.
   public let coordination: Bool
+  /// The server lists a project's closed threads: the capability `closed-threads`. Missing = the coordinator's
+  /// inspector shows its open threads only.
+  public let closedThreads: Bool
 
   /// The capability name of the mode across sessions in `/api/version` `capabilities`.
   public static let companionSessionsCapability = "companion-sessions"
+  /// The capability name of the loop's build-time switch in `/api/version` `capabilities`.
+  public static let companionLoopCapability = "companion-loop"
   /// The capability name of the Inbox in `/api/version` `capabilities`.
   public static let inboxCapability = "inbox"
   /// The capability name of the session file routes in `/api/version` `capabilities`.
@@ -124,6 +133,8 @@ public struct Capabilities: Sendable, Equatable {
   public static let fileIndexCapability = "file-index"
   /// The capability name of the project coordinator in `/api/version` `capabilities`.
   public static let coordinationCapability = "coordination"
+  /// The capability name of the closed threads route in `/api/version` `capabilities`.
+  public static let closedThreadsCapability = "closed-threads"
 
   public init(_ version: VersionInfo) {
     // Brak `voiceEnabled` = WŁĄCZONE (starszy serwer); brak pozostałych flag = wyłączone.
@@ -135,10 +146,12 @@ public struct Capabilities: Sendable, Equatable {
     companionSpeech = version.companionSpeech ?? false
     companionSessions =
       version.companionSessions == true && version.capabilities.contains(Self.companionSessionsCapability)
+    companionLoop = version.companionLoop == true && version.capabilities.contains(Self.companionLoopCapability)
     inbox = version.capabilities.contains(Self.inboxCapability)
     files = version.capabilities.contains(Self.filesCapability)
     fileIndex = version.capabilities.contains(Self.fileIndexCapability)
     coordination = version.capabilities.contains(Self.coordinationCapability)
+    closedThreads = version.capabilities.contains(Self.closedThreadsCapability)
   }
 }
 
@@ -187,9 +200,9 @@ extension SessionSummary {
       return 0
     case .waitingInput, .error, .limitReached, .interrupted, .resumable:
       let rank = state == .waitingInput && resultSeen ? 3 : 1
-      return rank > 2 && BackgroundTaskRules.tasksKeepRowWorking(backgroundTasks) ? 2 : rank
+      return rank > 2 && BackgroundTaskRules.tasksKeepRowWorking(state, backgroundTasks) ? 2 : rank
     case .done:
-      return BackgroundTaskRules.tasksKeepRowWorking(backgroundTasks) ? 2 : 4
+      return BackgroundTaskRules.tasksKeepRowWorking(state, backgroundTasks) ? 2 : 4
     case .unsupported:
       // Nic nie stoi na człowieku, karta bez akcji — cisza na dole (jak `done`).
       return 4
@@ -214,9 +227,12 @@ extension SessionSummary {
     // owner. It wins over an unread result and over other work in the background; a decision, an error and a turn
     // keep their own tone (the rule holds only in `waitingInput`).
     if BackgroundTaskRules.stuckWait(state, backgroundTasks) { return .waiting }
-    // Proces w tle nikogo nie blokuje — barwa pracy; „czeka" i „błąd" wygrywają. Subagent
-    // w postoju i monitor pracą nie są: reguła ich nie liczy.
-    if base == .unread || base == .quiet, BackgroundTaskRules.tasksKeepRowWorking(backgroundTasks) { return .working }
+    // Proces w tle nikogo nie blokuje — barwa pracy; „czeka" i „błąd" wygrywają. A subagent in standby on its own
+    // command is work too, so an unread result next to it stays green until it finishes; a subagent in standby
+    // without a stage and a monitor are not.
+    if base == .unread || base == .quiet, BackgroundTaskRules.tasksKeepRowWorking(state, backgroundTasks) {
+      return .working
+    }
     // Cisza z zadaniem na liście, które nie pracuje: agent czeka na zadanie w tle. Nieodebrany wynik zostaje
     // sobą, a sesja nieobsługiwana — ciszą.
     // A long wait on an own command (`long`) keeps this tone: the warning is the colour of the stage line's hourglass

@@ -16,9 +16,10 @@
  * - prompt z wyzwalaczem czerwonym (PL „czerwone", EN „dangerous") → `permission-request` z komendą klasyfikowaną jako red,
  * - prompt z wyzwalaczem limitu (PL i EN „limit") → `limit-reached` z `resetAt` za 2 h,
  * - prompt z wyzwalaczem błędu (PL „błąd”, „blad”, EN „crash”) → `exit { ok: false }`.
+ * A scenario with a script (`MockScript`) answers with its own turns instead of all of the above.
  */
 import type {
-  DiffFile, DiffFileStatus, GitFileDetail, GitFileKinds,
+  Block, DiffFile, DiffFileStatus, GitFileDetail, GitFileKinds, Question, QuestionChannel,
 } from '@rarog/shared';
 import { foreign, say } from '@rarog/shared/sentences';
 import type { DecisionOutcome, DriverEvent, InternalBlock, RefuseReason, SessionDriver } from './types.ts';
@@ -170,7 +171,56 @@ export type MockSceneEvent = Extract<
 export type MockScenario = MockScenarioKind & {
   /** Scene events emitted in order right after `init`, as copies (seeds of a named set, `RAROG_DEMO_CONTENT`). */
   scene?: readonly MockSceneEvent[];
+  /** The session's own turns instead of the shared replies and triggers of the content set ({@link MockScript}). */
+  script?: MockScript;
 };
+
+/**
+ * The own turns of one session, so a recorded demo tells one story per session instead of the shared reply pool.
+ *
+ * Every trigger runs the next turn: the start (with {@link startAtInit}), {@link MockDriver.advance} (the demo control
+ * of a working session), the answer to a question card, the approval of a permission card and a prompt. One turn runs
+ * at a time: a prompt (or an answer) that comes while a turn runs or a card waits goes to a queue, takes no turn yet,
+ * and runs once a turn ends with a result or with more work and no card waits. So a prompt sent while a question
+ * comes waits for the answer, the approval and the turn the approval runs. `advance()` does not queue, it refuses.
+ * With a script the shared triggers, the image echo and the shared git row of the content set are off. A denial keeps
+ * the shared denial, does not use a turn and, like a result, lets a waiting prompt run. Past the last turn a prompt,
+ * an answer or an approval runs the last turn again, while `advance()` refuses. `interrupt()` and `dispose()` drop
+ * the queue.
+ */
+export interface MockScript {
+  /** Run the first turn right after `init` and the scene: a session that works at start. */
+  readonly startAtInit?: boolean;
+  readonly turns: readonly MockScriptTurn[];
+}
+
+/** One turn of a {@link MockScript}: the agent's messages, then how it stops. */
+export interface MockScriptTurn {
+  /** Pause before the first message (default {@link REPLY_DELAY_MS}). */
+  readonly delayMs?: number;
+  /**
+   * Assistant messages in order. A message of one text block streams as deltas first; a message with a tool call is
+   * named in the activity before it.
+   */
+  readonly messages: readonly (readonly Block[])[];
+  /** The git row after the messages, as a copy. */
+  readonly gitStatus?: Extract<DriverEvent, { type: 'git-status' }>;
+  readonly end: MockScriptEnd;
+}
+
+/** How a scripted turn stops. */
+export type MockScriptEnd =
+  /** The turn ends: `result` with the summary, then `usage`. */
+  | { readonly kind: 'result'; readonly summary: string }
+  /** A question card; its answer runs the next turn. */
+  | { readonly kind: 'question'; readonly questions: readonly Question[]; readonly channel?: QuestionChannel }
+  /** A permission card; its approval runs the next turn. */
+  | {
+      readonly kind: 'permission'; readonly toolName: string; readonly input: Record<string, unknown>;
+      readonly displayText: string;
+    }
+  /** The agent keeps working (thinking) until `advance()`. */
+  | { readonly kind: 'working' };
 
 type MockScenarioKind =
   /** Zwykła sesja: pierwsza tura rusza z `prompt`, potem reaguje na `send()`. */
@@ -273,6 +323,14 @@ export class MockDriver implements SessionDriver {
   readonly #pendingQuestions = new Map<string, (answers: string[][]) => void>();
   readonly #rng: () => number;
   readonly #content: DemoContent;
+  /** The session's own turns ({@link MockScript}); `undefined` = the shared replies and triggers of the set. */
+  readonly #script: MockScript | undefined;
+  /** Index of the next turn of {@link #script}. */
+  #scriptCursor = 0;
+  /** A scripted turn (or the shared denial of a scripted card) has started and not reached its end yet. */
+  #scriptRunning = false;
+  /** Triggers (prompts, answers) that came while a turn ran or a card waited; each runs one turn later, in order. */
+  #scriptQueued = 0;
 
   #stopped = false;
   #turn = 0;
@@ -292,6 +350,7 @@ export class MockDriver implements SessionDriver {
     this.#model = opts.model ?? DEFAULT_MOCK_MODEL;
     this.#rng = makeRng(opts.seed ?? 0x5eed);
     this.#content = opts.content;
+    this.#script = opts.scenario.script;
 
     // Scenariusz seeda z kartą zgody musi być gotowy NATYCHMIAST: użytkownik (albo test) może
     // kliknąć „Zezwól", zanim wystrzeli jakikolwiek timer.
@@ -310,7 +369,7 @@ export class MockDriver implements SessionDriver {
           this.#pendingPermissions.set(event.reqId, (decision) => { this.#afterPermission(decision, 0); });
         }
         if (event.type === 'question-request') {
-          this.#pendingQuestions.set(event.reqId, () => { this.#reply(0); });
+          this.#pendingQuestions.set(event.reqId, () => { this.#afterAnswer(); });
         }
         this.#emit(structuredClone(event));
       }
@@ -335,7 +394,8 @@ export class MockDriver implements SessionDriver {
     if (this.#stopped) return;
     // Echo załączników: demo ma pokazać, że obrazek doszedł do silnika i wrócił do transkryptu.
     // Leci przed odpowiedzią (STEP_MS < REPLY_DELAY_MS), więc kolejność w transkrypcie jest stała.
-    if (images !== undefined && images.length > 0) this.#echoImages(images);
+    // A scripted session answers in its own turn: the shared echo text would break the story.
+    if (images !== undefined && images.length > 0 && this.#script === undefined) this.#echoImages(images);
     this.#runTurn(text);
   }
 
@@ -399,9 +459,22 @@ export class MockDriver implements SessionDriver {
    */
   interrupt(): Promise<boolean> {
     this.#clearTimers();
+    this.#scriptRunning = false;
+    this.#scriptQueued = 0;
     this.#pendingPermissions.clear();
     this.#pendingQuestions.clear();
     return Promise.resolve(true);
+  }
+
+  /**
+   * Runs the next turn of the script ({@link MockScript}) without a prompt: the demo control's way to move a session
+   * that works at start (a question that comes while it works). `false` without a script, past its last turn, while
+   * a card waits or the previous turn still runs (it does not queue), and after `dispose()`.
+   */
+  advance(): boolean {
+    const script = this.#script;
+    if (this.#stopped || script === undefined || this.#scriptCursor >= script.turns.length) return false;
+    return this.#runScript(0, 'refuse');
   }
 
   dispose(): void {
@@ -416,6 +489,8 @@ export class MockDriver implements SessionDriver {
   // -------------------------------------------------------------------------
 
   #begin(scenario: MockScenario): void {
+    // An interactive start runs the first turn through its prompt (`#runTurn`).
+    if (scenario.script?.startAtInit === true && scenario.kind !== 'interactive') this.#runScript(0, 'queue');
     switch (scenario.kind) {
       case 'interactive':
         this.#runTurn(scenario.prompt);
@@ -434,6 +509,10 @@ export class MockDriver implements SessionDriver {
 
   /** Tura interaktywna: triggery ze speca, inaczej zwykła odpowiedź. */
   #runTurn(text: string): void {
+    if (this.#script !== undefined) {
+      this.#runScript(0, 'queue');
+      return;
+    }
     const lowered = text.toLowerCase();
     const { triggers } = this.#content.driver;
     const has = (words: readonly string[]): boolean => words.some((word) => lowered.includes(word));
@@ -500,6 +579,9 @@ export class MockDriver implements SessionDriver {
   /** Po decyzji o zgodzie: allow → tool-call i odpowiedź, deny → krótka notka i koniec tury. */
   #afterPermission(decision: 'allow' | 'deny', startAt: number): void {
     if (decision === 'deny') {
+      // The denial of a scripted card is a turn of its own: a prompt waits for its end, then runs.
+      const scripted = this.#script !== undefined && !this.#scriptRunning;
+      if (scripted) this.#scriptRunning = true;
       this.#at(startAt + STEP_MS, () => {
         this.#emit({
           type: 'message',
@@ -509,11 +591,138 @@ export class MockDriver implements SessionDriver {
       });
       this.#at(startAt + 2 * STEP_MS, () => {
         this.#finishTurn(this.#content.driver.deniedSummary);
+        if (scripted) this.#endScriptRun();
       });
+      return;
+    }
+    if (this.#script !== undefined) {
+      this.#runScript(startAt, 'queue');
       return;
     }
     this.#toolCall(startAt + STEP_MS);
     this.#reply(startAt + 2 * STEP_MS);
+  }
+
+  /** After an answer to a question card: the next scripted turn, or the shared reply. */
+  #afterAnswer(): void {
+    if (this.#script !== undefined) this.#runScript(0, 'queue');
+    else this.#reply(0);
+  }
+
+  /**
+   * The next turn of the script (past the last one, the last one again): messages, the git row, then the end.
+   *
+   * The one place a scripted turn starts: while a turn runs or a card waits, `busy` decides what happens to the
+   * trigger. `'queue'` keeps it for the end of the turn ({@link #endScriptRun}) without moving the cursor or taking
+   * the step of an answer or an approval; `'refuse'` (the demo control) drops it.
+   *
+   * @param startAt offset (ms) from "now" the turn's pause starts at
+   * @returns whether the turn started now
+   */
+  #runScript(startAt: number, busy: 'queue' | 'refuse'): boolean {
+    const turns = this.#script?.turns ?? [];
+    const turn = turns[Math.min(this.#scriptCursor, turns.length - 1)];
+    if (turn === undefined) return false;
+    if (this.#scriptRunning || this.#pendingPermissions.size > 0 || this.#pendingQuestions.size > 0) {
+      if (busy === 'queue') this.#scriptQueued += 1;
+      return false;
+    }
+    this.#scriptCursor += 1;
+    this.#scriptRunning = true;
+    let at = startAt + (turn.delayMs ?? REPLY_DELAY_MS);
+    this.#at(Math.max(0, at - STEP_MS), () => { this.#emit({ type: 'activity', kind: 'thinking' }); });
+    for (const blocks of turn.messages) {
+      // The agent's words are foreign text, as from a live engine.
+      const internal = blocks.map((block): InternalBlock => (
+        block.type === 'text' ? { type: 'text', text: foreign(block.text) } : block
+      ));
+      const tool = blocks.find((block) => block.type === 'tool-call');
+      if (tool !== undefined) {
+        this.#at(Math.max(0, at - STEP_MS), () => {
+          this.#emit({ type: 'activity', kind: 'tool', toolName: tool.toolName });
+        });
+      }
+      const only = blocks.length === 1 && blocks[0]?.type === 'text' ? blocks[0].text : undefined;
+      if (only !== undefined) {
+        const chunks = chunkText(only);
+        const from = at;
+        chunks.forEach((chunk, index) => {
+          this.#at(from + index * DELTA_INTERVAL_MS, () => { this.#emit({ type: 'delta', text: chunk }); });
+        });
+        at += chunks.length * DELTA_INTERVAL_MS;
+      }
+      this.#at(at, () => { this.#emit({ type: 'message', role: 'assistant', blocks: internal }); });
+      at += STEP_MS;
+    }
+    const git = turn.gitStatus;
+    if (git !== undefined) {
+      this.#at(at, () => { this.#emit(structuredClone(git)); });
+      at += STEP_MS;
+    }
+    this.#endScriptTurn(turn.end, at);
+    return true;
+  }
+
+  /**
+   * The end of a scripted turn, in one step: the turn stops running, the end shows, and a waiting trigger runs the
+   * next turn (not after a card: the answer or approval runs a turn first).
+   */
+  #endScriptTurn(end: MockScriptEnd, at: number): void {
+    switch (end.kind) {
+      case 'result':
+        this.#at(at, () => {
+          this.#finishTurn(end.summary);
+          this.#endScriptRun();
+        });
+        return;
+      case 'working':
+        this.#at(at, () => {
+          this.#emit({ type: 'activity', kind: 'thinking' });
+          this.#endScriptRun();
+        });
+        return;
+      case 'question': {
+        const reqId = this.#nextReqId('q');
+        this.#at(at, () => {
+          this.#scriptRunning = false;
+          this.#pendingQuestions.set(reqId, () => { this.#runScript(0, 'queue'); });
+          this.#emit({
+            type: 'question-request', reqId, questions: end.questions.map((question) => structuredClone(question)),
+            ...(end.channel === undefined ? {} : { channel: end.channel }),
+          });
+        });
+        return;
+      }
+      case 'permission': {
+        const reqId = this.#nextReqId('p');
+        this.#at(at, () => {
+          this.#scriptRunning = false;
+          this.#pendingPermissions.set(reqId, (decision) => { this.#afterPermission(decision, 0); });
+          this.#emit({
+            type: 'permission-request', reqId, toolName: end.toolName, input: structuredClone(end.input),
+            displayText: end.displayText,
+          });
+        });
+        return;
+      }
+    }
+  }
+
+  /**
+   * A scripted turn has ended without a card: the next waiting trigger, if any, runs its turn now.
+   *
+   * The previous turn's `result` (or the denial's) has put the session in `waiting-input`, and the manager drops
+   * deltas and activity outside a working state; no prompt or decision starts this turn, so `agent-state` working
+   * reopens it first, as a live engine's next queued turn shows on the pane.
+   */
+  #endScriptRun(): void {
+    this.#scriptRunning = false;
+    if (this.#scriptQueued === 0) return;
+    if (this.#pendingPermissions.size > 0 || this.#pendingQuestions.size > 0) return;
+    this.#scriptQueued -= 1;
+    // A queued trigger means the script has a turn (`#runScript` queues nothing past a missing one), so it starts.
+    this.#emit({ type: 'agent-state', state: 'working' });
+    this.#runScript(0, 'queue');
   }
 
   /**

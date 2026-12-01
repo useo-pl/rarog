@@ -125,6 +125,11 @@ export type TermDirectVerdict = 'ok' | 'unknown' | 'failed' | 'stale' | 'lazygit
  */
 export type TermSlotRequest = number | 'next';
 
+/** One row of `GET /api/term` (`termListResponseSchema`); `name` only when the user gave one. */
+export interface TermListEntry {
+  id: string; cwd: string; live: boolean; slot: number; proc: string; role: TermRole; name?: string;
+}
+
 /** Skąd przychodzi `open()` — patrz {@link TermRegistry.open}. */
 export interface TermOpenOptions {
   /**
@@ -135,6 +140,8 @@ export interface TermOpenOptions {
    * paneli niczego nie zamyka; zamyka wyłącznie jawne `Cmd+G`.
    */
   readonly adopt?: boolean;
+  /** The name the user gave the terminal, handed back by adoption from the backend's state; only for a new entry. */
+  readonly name?: string;
 }
 
 export type TermOpenResult =
@@ -181,6 +188,17 @@ interface TermEntry {
    * powłoka w popupie (`popup`).
    */
   readonly role: TermRole;
+  /**
+   * The name the user gave the terminal (`PATCH /api/term/:id`), `null` = none. The registry holds it for `list()`;
+   * the backend persists it next to the pane ({@link TermBackend.rememberName}), so adoption brings it back.
+   */
+  name: string | null;
+  /**
+   * `rename()` came while no handle was resolved, so the name (also a cleared one) still has to reach the backend
+   * when the handle resolves. Without it a clear would be lost; writing `null` on every resolve instead would wipe
+   * a stored name the registry never knew. Only a resolve that the entry accepts consumes it.
+   */
+  namePending: boolean;
   /**
    * Start lazygita CZEKA na moment wpisania — pole żyje od podpięcia strumienia do wpisu.
    *
@@ -366,7 +384,7 @@ export class TermRegistry {
    * wyjściu z widoku. `live` = strumień chodzi w tej chwili;
    * wpis bez strumienia to powłoka czekająca na wejście (np. adoptowana po restarcie).
    */
-  list(): { id: string; cwd: string; live: boolean; slot: number; proc: string; role: TermRole }[] {
+  list(): TermListEntry[] {
     /*
      * SYNCHRONICZNIE, także przy `proc` — i to jest decyzja, nie skrót. `processName` oddaje
      * ostatnio znaną nazwę z cache'u backendu i dopiero PO tej odpowiedzi (mikrozadanie)
@@ -381,7 +399,22 @@ export class TermRegistry {
       slot: entry.slot,
       proc: this.procFor(entry),
       role: entry.role,
+      ...(entry.name === null ? {} : { name: entry.name }),
     }));
+  }
+
+  /**
+   * `PATCH /api/term/:id` — the name the user gives the terminal (already trimmed; `null` clears it). `false` =
+   * no such terminal. The backend gets it at once when the handle is known, otherwise when the handle resolves
+   * (`guardHandle`); the backend stores it only while the pane still carries this terminal's token.
+   */
+  rename(id: string, name: string | null): boolean {
+    const entry = this.entries.get(id);
+    if (entry === undefined) return false;
+    entry.name = name;
+    if (entry.resolvedHandle !== null) this.backend.rememberName(entry.resolvedHandle, name);
+    else entry.namePending = true;
+    return true;
   }
 
   /**
@@ -573,6 +606,8 @@ export class TermRegistry {
       canonical,
       slot: chosen,
       role,
+      name: opts.name ?? null,
+      namePending: false,
       startupArmed: false,
       startupSent: false,
       startupTimer: null,
@@ -641,6 +676,9 @@ export class TermRegistry {
       // wpis mógł już przeliczyć uchwyt, a wtedy spóźniona obietnica nie jest jego prawdą.
       if (entry.handle !== pending) return;
       entry.resolvedHandle = handle;
+      // A name given (or cleared) before this handle resolved, or carried over to a new pane, goes with this pane.
+      if (entry.name !== null || entry.namePending) this.backend.rememberName(handle, entry.name);
+      entry.namePending = false;
       /*
        * ŚWIEŻY panel pod istniejącym wpisem (zastana goła powłoka zastąpiona nowym panelem)
        * nie ma w sobie lazygita, więc start jest mu należny, choć wpis wpisał go już kiedyś

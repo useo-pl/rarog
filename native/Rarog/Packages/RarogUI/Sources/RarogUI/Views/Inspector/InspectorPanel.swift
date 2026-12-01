@@ -8,7 +8,8 @@ import UIKit
 /// (`InspectorPanel+Sheet.swift`): W TLE (te same wiersze co popover pigułki, ta
 /// sama reguła zamrożenia `BackgroundFreeze`), SKOŃCZONE OSTATNIO (notki zakończenia zadań z ogona transkryptu),
 /// SCHEDULED TASKS (`SessionSummary.scheduledTasks`, `InspectorScheduledSection.swift`),
-/// ARTEFAKTY (`SessionSummary.artifacts`), PULL REQUESTY (`SessionSummary.pullRequests`) i FILES
+/// ARTEFAKTY (`SessionSummary.artifacts`), PULL REQUESTY (`SessionSummary.pullRequests`), THREADS of a coordinator
+/// (`InspectorThreadsSection.swift`: open threads from the list, closed ones from `RarogStore.closedThreads`) i FILES
 /// (`InspectorFilesSection.swift`) w JEDNYM przewijaniu z JEDNĄ kotwicą — wierszem „w tle" albo nagłówkiem sekcji.
 /// Co sekundę tyka tylko sekcja W TLE (w każdym wierszu osobno, a zamrożenie liczy niewidoczny zegar panelu poza
 /// stosem); wiersz skończonego zadania, artefaktu i PR liczy „ile temu" od nowa co pół minuty. The Files tree
@@ -58,6 +59,9 @@ struct InspectorPanel: View {
     let scheduled = ScheduledTaskRows.rows(scheduledTasks, now: scheduleNow)
     let artifacts = ArtifactRows.rows(session?.artifacts ?? [])
     let pullRequests = PullRequestRows.rows(session?.pullRequests ?? [])
+    let threads = InspectorThreads.groups(
+      coordinator: session, open: state.openThreads(ofCoordinator: sessionId),
+      closed: store.closedThreads.threads(sessionId))
     placed(ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         // Nagłówek i wiersze tylko czytają zamrożenie panelu; wiersze tykają pod własnym zegarem od tej samej chwili.
@@ -94,6 +98,9 @@ struct InspectorPanel: View {
             rows: pullRequests, settledOpen: settledOpen,
             toggleSettled: { settledOpen.toggle() })
         }
+        if !threads.isEmpty {
+          InspectorThreadsSection(groups: threads)
+        }
         InspectorFilesContainer(
           store: store, sessionId: sessionId, git: fresh, changes: changes, placement: placement,
           actions: filesActions)
@@ -120,11 +127,16 @@ struct InspectorPanel: View {
     .onChange(of: state.global, initial: true) { _, status in
       freeze.observe(status, now: Date())
     }
-    // The tree of this session asks the server only while the panel stands. The panel is rebuilt per session, and
-    // the old one may leave after the new one came: it closes the tree only when the tree is still its own.
-    .onAppear { store.fileTree.panelOpened(sessionId) }
+    // The tree of this session, and a coordinator's closed threads, ask the server only while the panel stands. The
+    // panel is rebuilt per session, and the old one may leave after the new one came: it closes each only when it is
+    // still its own.
+    .onAppear {
+      store.fileTree.panelOpened(sessionId)
+      store.closedThreads.panelOpened(sessionId)
+    }
     .onDisappear {
       if store.fileTree.openSessionId == sessionId { store.fileTree.panelClosed() }
+      if store.closedThreads.openSessionId == sessionId { store.closedThreads.panelClosed() }
       // A fetch in flight has no preview to go to any more: its copy is deleted when it arrives.
       previewModel?.cancel()
     }
@@ -133,21 +145,19 @@ struct InspectorPanel: View {
     .accessibilityIdentifier("inspector.panel")
   }
 
-  /// Column: the width from `RarogInspector.displayedWidth`, the background, the hairline next to the transcript
-  /// (its width handle stands in `DetailView`) and the panel's own keyboard measurement. Sheet: the container
-  /// provides all of that (`InspectorPanel+Sheet.swift`).
+  /// Column: the box (`ColumnBox`) in the width from `RarogInspector.boxWidth`, and the panel's own keyboard
+  /// measurement; its place and width handle stand in `MainSplitView`. Sheet: the container provides all of that
+  /// (`InspectorPanel+Sheet.swift`).
   @ViewBuilder
   private func placed(_ scroll: some View) -> some View {
     switch placement {
     case .column:
       scroll
         .safeAreaPadding(.bottom, keyboard)
-        .frame(width: navigation.inspector.displayedWidth)
+        .frame(width: navigation.inspector.boxWidth)
         .frame(maxHeight: .infinity)
-        // Bok iPada o stopień od transkryptu (`--sidebar`), jak lista z lewej.
-        .background(Color(uiColor: Palette.sidebar))
         .background { KeyboardProbe { keyboard = $0 } }
-        .overlay(alignment: .leading) { ColumnDivider() }
+        .modifier(ColumnBox())
     case .sheet:
       scroll
     }
@@ -208,7 +218,7 @@ private struct InspectorFinishedSection: View {
 
   var body: some View {
     BackgroundSectionTitle(text: UICopy.inspectorFinishedTitle)
-      .padding(.top, 22)
+      .padding(.top, 18)
       .padding(.bottom, 10)
       .id(InspectorModel.finishedAnchor)
       .accessibilityIdentifier("inspector.finished.title")
@@ -234,94 +244,12 @@ private struct InspectorArtifactsSection: View {
       .accessibilityHidden(true)
     BackgroundSectionTitle(text: UICopy.inspectorArtifactsTitle)
       .padding(.top, 18)
-      .padding(.bottom, 10)
+      .padding(.bottom, 6)
       .id(InspectorModel.artifactsAnchor)
       .accessibilityIdentifier("inspector.artifacts.title")
     ForEach(rows) { row in
       ArtifactRowView(row: row)
     }
-  }
-}
-
-/// Wiersz artefaktu w gramatyce „Skończonych” (`FinishedTaskRowView`): glif w kolumnie znaku (`RowMark`), tytuł
-/// `footnote`, pełny, pod nim linia czasu w `muted2` (`StateLine`: „2 h temu · 14:05”, od doby „3 d temu · 9 paź”).
-/// Aktywny artefakt (link) ma glif i tytuł w kolorze linku transkryptu (`linkInk`, bez podkreślenia), żeby był
-/// lepiej widoczny; tytuł pod wskaźnikiem w `text`. Stuknięcie otwiera adres
-/// systemem (`openURL`) w przeglądarce domyślnej, nie w apce Claude: adres po walidacji dostaje `#no_universal_links`;
-/// przeglądarki w apce nie ma. Usunięty (i adres spoza gramatyki) nie jest przyciskiem: glif bez
-/// strzałki w `muted2`, a usunięty ma tytuł w `muted` i linię „usunięty · …”.
-private struct ArtifactRowView: View {
-  let row: ArtifactRow
-  @Environment(\.openURL) private var openURL
-  @State private var hovered = false
-  @AppScaledMetric(relativeTo: .footnote) private var capMid: CGFloat = 4.6
-
-  private var identifier: String { "inspector.artifact.\(row.id)" }
-
-  var body: some View {
-    // Zegar per wiersz, jak `FinishedTaskRowView`: wiersz zostaje bezpośrednim dzieckiem stosu z kotwicą panelu.
-    TimelineView(.periodic(from: .now, by: FinishedTaskRowView.refresh)) { context in
-      content(now: context.date)
-    }
-  }
-
-  @ViewBuilder
-  private func content(now: Date) -> some View {
-    if let link = row.link {
-      Button {
-        openURL(BrowserLinks.outside(link))
-      } label: {
-        label(now: now)
-      }
-      .buttonStyle(.plain)
-      .onHover { hovered = $0 }
-      .accessibilityLabel(row.spoken(now: now))
-      .accessibilityRemoveTraits(.isButton)
-      .accessibilityAddTraits(.isLink)
-      .accessibilityIdentifier(identifier)
-    } else {
-      label(now: now)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.spoken(now: now))
-        .accessibilityAddTraits(.isStaticText)
-        .accessibilityIdentifier(identifier)
-    }
-  }
-
-  private func label(now: Date) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: RowGrid.gap) {
-      RowMark(capMid: capMid) {
-        // Strzałka z kwadratu zapowiada wyjście z apki; kwadrat z przerywaną krawędzią — strony już nie ma. Skala
-        // średnia, nie mała jak znak „Skończonych”: w małej strzałka w kwadracie na zrzucie ginęła.
-        Image(systemName: row.link != nil ? "arrow.up.right.square" : "square.dashed")
-          .appFont(.caption.weight(.medium))
-          .imageScale(.medium)
-          .foregroundStyle(Color(uiColor: row.link != nil ? Palette.linkInk : Palette.muted2))
-      }
-      VStack(alignment: .leading, spacing: 2) {
-        Text(row.title)
-          .appFont(.footnote)
-          .foregroundStyle(Color(uiColor: titleInk))
-          .fixedSize(horizontal: false, vertical: true)
-        StateLine(parts: status(now: now))
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.vertical, 6)
-    .contentShape(Rectangle())
-  }
-
-  private var titleInk: UIColor {
-    if row.gone { return Palette.muted }
-    guard row.link != nil else { return Palette.text2 }
-    return hovered ? Palette.text : Palette.linkInk
-  }
-
-  /// „usunięty · 2 h temu · 14:05” albo samo „2 h temu · 14:05”; czas, który nie jest czasem, nie daje członów.
-  private func status(now: Date) -> [StateLine.Part] {
-    let gone = row.gone ? [UICopy.artifactGone] : []
-    return (gone + [row.ago(now: now), row.stamp(now: now)].compactMap { $0 })
-      .map { StateLine.Part(text: $0, ink: Palette.muted2) }
   }
 }
 
@@ -346,7 +274,7 @@ private struct InspectorPullRequestsSection: View {
       .accessibilityHidden(true)
     BackgroundSectionTitle(text: UICopy.inspectorPullRequestsTitle)
       .padding(.top, 18)
-      .padding(.bottom, 10)
+      .padding(.bottom, 6)
       .id(InspectorModel.pullRequestsAnchor)
       .accessibilityIdentifier("inspector.pullRequests.title")
     ForEach(split.shown) { row in
@@ -401,105 +329,6 @@ private struct PullRequestsSettledRow: View {
     .accessibilityLabel(UICopy.pullRequestsSettledSpoken(count))
     .accessibilityValue(open ? UICopy.disclosureExpanded : UICopy.disclosureCollapsed)
     .accessibilityIdentifier("inspector.pullRequests.settled")
-  }
-}
-
-/// PR row in the artifact look (`ArtifactRowView`): the PR glyph in the mark column, the first line in `footnote`
-/// (the `--title`, without it `owner/repo#n`), under it the GitHub state label when the server knows it (the word
-/// in a capsule of GitHub's state colour, `PullRequestStateTokens`) and a line in `muted2` ("acme/widget#42 · 2 h
-/// ago · 14:05").
-/// A PR whose address passes the grammar is a link: glyph and first line in `linkInk`, no underline, the first line
-/// in `text` under the pointer. A tap hands the address to the system (`openURL`): the default browser or an app
-/// that takes github.com addresses; the app has no browser of its own. An address outside the grammar is
-/// not a button: glyph and first line in `muted2`/`text2`.
-private struct PullRequestRowView: View {
-  let row: PullRequestRow
-  @Environment(\.openURL) private var openURL
-  @State private var hovered = false
-  @AppScaledMetric(relativeTo: .footnote) private var capMid: CGFloat = 4.6
-
-  private var identifier: String { "inspector.pullRequest.\(row.id)" }
-
-  var body: some View {
-    // Zegar per wiersz, jak `FinishedTaskRowView`: wiersz zostaje bezpośrednim dzieckiem stosu z kotwicą panelu.
-    TimelineView(.periodic(from: .now, by: FinishedTaskRowView.refresh)) { context in
-      content(now: context.date)
-    }
-  }
-
-  @ViewBuilder
-  private func content(now: Date) -> some View {
-    if let link = row.link {
-      Button {
-        openURL(BrowserLinks.outside(link))
-      } label: {
-        label(now: now)
-      }
-      .buttonStyle(.plain)
-      .onHover { hovered = $0 }
-      .accessibilityLabel(row.spoken(now: now))
-      .accessibilityRemoveTraits(.isButton)
-      .accessibilityAddTraits(.isLink)
-      .accessibilityIdentifier(identifier)
-    } else {
-      label(now: now)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.spoken(now: now))
-        .accessibilityAddTraits(.isStaticText)
-        .accessibilityIdentifier(identifier)
-    }
-  }
-
-  private func label(now: Date) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: RowGrid.gap) {
-      RowMark(capMid: capMid) {
-        Image(systemName: "arrow.triangle.pull")
-          .appFont(.caption.weight(.medium))
-          .imageScale(.medium)
-          .foregroundStyle(Color(uiColor: row.link != nil ? Palette.linkInk : Palette.muted2))
-      }
-      VStack(alignment: .leading, spacing: 2) {
-        Text(row.heading)
-          .appFont(.footnote)
-          .foregroundStyle(Color(uiColor: headingInk))
-          .fixedSize(horizontal: false, vertical: true)
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          if let state = row.state, let word = row.stateWord {
-            PullRequestStateLabel(state: state, word: word)
-          }
-          StateLine(parts: row.status(now: now).map { StateLine.Part(text: $0, ink: Palette.muted2) })
-        }
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.vertical, 6)
-    .contentShape(Rectangle())
-  }
-
-  private var headingInk: UIColor {
-    guard row.link != nil else { return Palette.text2 }
-    return hovered ? Palette.text : Palette.linkInk
-  }
-}
-
-/// GitHub state of a PR as a label: the word in white on a capsule of GitHub's state colour (green open, grey draft,
-/// purple merged, red closed; `PullRequestStateTokens`). The row's VoiceOver label already speaks the word.
-struct PullRequestStateLabel: View {
-  let state: PullRequestState
-  let word: String
-
-  var body: some View {
-    Text(word)
-      .appFont(.caption.weight(.semibold))
-      .foregroundStyle(Color(uiColor: Palette.dynamic(PullRequestStateTokens.ink)))
-      .padding(.horizontal, 6)
-      .padding(.vertical, 1)
-      .background(Capsule().fill(Color(uiColor: Palette.dynamic(PullRequestStateTokens.fill(state)))))
-      .fixedSize()
-      // Aligned on the text baseline the capsule read as sitting high next to the grey line;
-      // 1 pt down, drawing only, the row height does not change.
-      .offset(y: 1)
-      .accessibilityHidden(true)
   }
 }
 

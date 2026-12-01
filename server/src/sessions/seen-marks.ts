@@ -14,7 +14,7 @@ import type { NotifierLike } from '../notify/index.ts';
 import { noResultTurn } from '../notify/policy.ts';
 import { inReadConversation } from './companion-scope.ts';
 import { BadStateError } from './errors.ts';
-import type { Session } from './session.ts';
+import type { Session, TurnTally } from './session.ts';
 import type { SmEvent } from './state-machine.ts';
 import { WORKING_STATES, inTurn, startsTurn } from './state-sentences.ts';
 
@@ -181,8 +181,13 @@ function pickUpMeetsResult(session: Session, deps: SeenMarksDeps, pickUp: SeenPi
  * traci: najbliższy resync ustawia `seen: false` i `herdrSeen: false` od nowa. To samo spóźnione
  * `idle` podnosi numer stanu, więc pamięć {@link Session.unseenByHuman} przepisuje wtedy wpis trwały.
  */
-export function markUnseen(session: Session, deps: SeenMarksDeps): void {
+export function markUnseen(session: Session, deps: SeenMarksDeps, origin?: UnseenOrigin): void {
   if (session.state !== 'waiting-input' || session.seen !== true) return;
+  // The owner marks results unread often: the line tells his own gesture from a result that lit up by itself.
+  if (origin !== undefined) {
+    deps.logger?.(`seen: ${session.id} marked unread ${origin.by === 'hand'
+      ? `by hand (device ${origin.device ?? 'unknown'})` : 'by restoring an inbox card'}`);
+  }
   session.seen = undefined;
   session.seenByHuman = undefined;
   // A human put back a result the voice agent picked up: the result waits for a human now.
@@ -192,6 +197,12 @@ export function markUnseen(session: Session, deps: SeenMarksDeps): void {
   rememberUnseenMark(session, deps.store);
   deps.emitSessionChanged(session);
 }
+
+/**
+ * Who took a receipt back (`markUnseen`): a person with "Mark as unread" (`POST …/unseen`, with the device behind the
+ * key) or the inbox bringing a removed card back.
+ */
+export type UnseenOrigin = { readonly by: 'hand'; readonly device: string | undefined } | { readonly by: 'inbox' };
 
 /**
  * Seen fields of a session after an `agent-state` event from herdr; `applyAgentStateEvent` in `driver-events.ts`
@@ -289,22 +300,65 @@ export function clearReceipt(session: Session): void {
  * result marked unread by hand is not received. An incomplete tally (`undefined`) restores nothing.
  * No `agent.focus`: the herdr view on the Mac stays as it is; a later `done` keeps the receipt through
  * `seenByHuman` ({@link applyHerdrSeen}). A result the voice agent received comes back as its receipt (`seenBy`).
+ *
+ * Returns the receipt armed at the turn start that this turn end did not restore (with its receiver), so that a
+ * turn input arriving late can still restore it (`late-compaction.ts`); `undefined` otherwise.
  */
 export function carrySeenAcrossTurn(
   session: Session, event: SmEvent, from: SessionState, leavesTurn: boolean, resultSeen: boolean,
-  store: SeenMarkStore | undefined,
-): void {
+  deps: Pick<SeenMarksDeps, 'store' | 'logger'>,
+): { readonly by: SeenBy | undefined } | undefined {
   // A decision inside a running turn (`agent-blocked`) is not a new turn: the mark from its real start stays.
   if (startsTurn(event) && !inTurn(from)) {
     session.seenCarry = resultSeen ? 'armed' : undefined;
     if (!resultSeen) session.seenCarryBy = undefined;
   }
-  if (!leavesTurn) return;
-  const restores = session.seenCarry === 'armed' && noResultTurn(session.turnInput);
+  if (!leavesTurn) return undefined;
+  const armed = session.seenCarry === 'armed';
+  const restores = armed && noResultTurn(session.turnInput);
   const by = session.seenCarryBy;
-  session.seenCarry = restores ? 'restored' : undefined;
+  session.seenCarry = undefined;
   session.seenCarryBy = undefined;
-  if (!restores) return;
+  if (restores) restoreReceipt(session, by, deps.store);
+  if (!armed || restores) return undefined;
+  /*
+   * A received result that this turn end lights up as a new one, from a turn with no prompt or other input of its own
+   * (a prompt turn has a result, so it would only add a line per ordinary turn): one line per turn end, counts only.
+   */
+  if (session.turnInput !== undefined && session.turnInput.other > 0) return { by };
+  deps.logger?.(
+    `seen: ${session.id} receipt not carried over the turn (turn end: ${event.type}, `
+    + `tally: ${tallySummary(session.turnInput)})`,
+  );
+  return { by };
+}
+
+/** The turn tally in a log line: the non-zero counts, `empty` or `incomplete`; no content. */
+export function tallySummary(turn: TurnTally | undefined): string {
+  if (turn === undefined) return 'incomplete';
+  const parts = ([
+    ['other', turn.other], ['standby', turn.standbyNotices], ['artifact', turn.artifactWatch],
+    ['compactions', turn.compactions], ['tool calls', turn.toolCalls], ['wakes', turn.subagentWakes ?? 0],
+  ] as const).filter(([, count]) => count > 0).map(([name, count]) => `${name} ${String(count)}`);
+  return parts.length === 0 ? 'empty' : parts.join(', ');
+}
+
+/**
+ * The receipt carried over a turn without a result goes back on the card ({@link carrySeenAcrossTurn}), also when
+ * the turn input that makes the turn one without a result reaches the manager only after the turn end
+ * (`late-compaction.ts`). There a receipt or a manual "unread" that came in between wins: nothing changes.
+ * Returns whether the receipt came back; the caller sends the frame.
+ */
+export function restoreCarriedSeen(
+  session: Session, by: SeenBy | undefined, store: SeenMarkStore | undefined,
+): boolean {
+  if (session.seen === true || session.unseenByHuman === true) return false;
+  restoreReceipt(session, by, store);
+  return true;
+}
+
+function restoreReceipt(session: Session, by: SeenBy | undefined, store: SeenMarkStore | undefined): void {
+  session.seenCarry = 'restored';
   session.seen = true;
   session.seenByHuman = true;
   session.seenBy = by;

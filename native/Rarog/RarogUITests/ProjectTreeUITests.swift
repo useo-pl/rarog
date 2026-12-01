@@ -162,14 +162,14 @@ final class ProjectTreeUITests: XCTestCase {
     XCTAssertEqual(order, order.sorted(), "kolejność pozycji menu: \(order)")
     newSession.tap()
 
-    // Wejście w nową sesję w tym projekcie: zakładka nowej sesji bieżąca, obok zakładka siostry z map-view.
+    // Into the new session in this project: its tab is the current one, the map-view sibling stands behind the chip.
     XCTAssertTrue(app.textViews["composer.field"].waitForAppearance(timeout: 15), "pole nowej sesji")
     let current = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH 'tab.' AND selected == true")).firstMatch
     XCTAssertTrue(current.waitForAppearance(timeout: 15), "bieżąca zakładka nowej sesji")
     let id = String(current.identifier.dropFirst("tab.".count))
     XCTAssertNotEqual(id, "demo-map-view", "nowa sesja, nie siostra")
-    XCTAssertTrue(element(app, "tab.demo-map-view").exists, "nowa sesja w projekcie nagłówka")
+    XCTAssertTrue(element(app, "tabs.siblings").exists, "the new session in the header's project: the sibling's chip")
     if pad {
       XCTAssertTrue(DemoServer.row(app, id).waitForAppearance(timeout: 10), "nowa sesja widoczna w zwiniętym projekcie")
       XCTAssertTrue((header.value as? String)?.hasPrefix("zwinięty") == true, "apka niczego nie rozwinęła")
@@ -279,7 +279,9 @@ final class ProjectTreeUITests: XCTestCase {
       "the coordinator's dot starts where an ordinary row's does")
     assertChevronAtRowEnd(app, coordinator: coordinator, chevron: chevron, "folded")
 
-    chevron.tap()
+    // A tap 3 pt inside the target's trailing edge, past the circle in the row's trailing inset, folds and unfolds too.
+    chevron.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+      .withOffset(CGVector(dx: chevron.frame.width - 3, dy: 0)).tap()
     XCTAssertTrue(wait("value == 'rozwinięte'", chevron), "the chevron unfolds: \(chevron.value ?? "-")")
     XCTAssertEqual(chevron.label, "Ukryj wątki")
     XCTAssertTrue(DemoServer.reveal(app, "demo-atlas-fix-checkout").exists, "the threads stand under the coordinator")
@@ -386,8 +388,8 @@ final class ProjectTreeUITests: XCTestCase {
   }
 
   /// The coordinator's chevron at the trailing end of its row: right of the row's own element (its dot, name and
-  /// status line), its 44 pt target ending where the last button of project atlas's header ends, at the cell's
-  /// trailing edge, on the title line. The demo coordinator has no scheduled tasks, so no clock stands before it.
+  /// status line), its target (at least 44 pt) ending where the last button of project atlas's header ends, at the
+  /// cell's trailing edge, on the title line. The demo coordinator has no scheduled tasks, so no clock stands before it.
   @MainActor
   private func assertChevronAtRowEnd(
     _ app: XCUIApplication, coordinator: String, chevron: XCUIElement, _ state: String

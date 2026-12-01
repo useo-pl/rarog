@@ -35,8 +35,9 @@ export interface ReviewRoute {
 
 /** Akcje `/api/sessions/:id/<akcja>` (`segments[3]` w routerze): wszystkie dozwolone, podakcje dziedziczą klasę. */
 const SESSION_ACTIONS = [
-  'answers', 'branch-diff', 'close', 'commands', 'diff', 'dialog-key', 'files', 'focus', 'interrupt', 'messages',
-  'mode', 'model', 'permission', 'permissions', 'queue', 'restart', 'resume', 'seen', 'stream', 'unseen', 'uploads',
+  'answers', 'branch-diff', 'close', 'closed-threads', 'commands', 'diff', 'dialog-key', 'files', 'focus', 'interrupt',
+  'messages', 'mode', 'model', 'permission', 'permissions', 'queue', 'restart', 'resume', 'seen', 'stream', 'unseen',
+  'uploads',
 ] as const;
 
 export const REVIEW_ROUTES: readonly ReviewRoute[] = [

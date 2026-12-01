@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { appendFile } from 'node:fs/promises';
 import { systemScheduler } from '../src/drivers/runtime.ts';
-import { composerFieldView, squashWhitespace } from '../src/drivers/herdr/commands.ts';
+import { squashWhitespace } from '../src/drivers/herdr/commands.ts';
+import { composerFieldView } from '../src/herdr/dialogs/screen/composer.ts';
 import { TakeBackField, collapsedText, showsTaken } from '../src/drivers/herdr/take-back-field.ts';
 import type { FieldRecord, TakenText } from '../src/drivers/herdr/take-back-field.ts';
 import { createJsonlFollower } from '../src/herdr/jsonl-follow.ts';

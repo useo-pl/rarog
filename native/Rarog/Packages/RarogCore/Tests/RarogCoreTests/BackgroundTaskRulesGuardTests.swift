@@ -407,9 +407,9 @@ struct BackgroundTaskRulesGuardTests {
   @Test("wzorce przepuszczają pytanie do reguły, komentarz i cudze `kind` oraz `run`")
   func passesQuestions() throws {
     let fine = [
-      "return rank > 2 && BackgroundTaskRules.tasksKeepRowWorking(backgroundTasks) ? 2 : rank",
+      "return rank > 2 && BackgroundTaskRules.tasksKeepRowWorking(state, backgroundTasks) ? 2 : rank",
       "return BackgroundTaskRules.hasOpenWorkflow(session.backgroundTasks)",
-      "quietStates.contains($0.state) && BackgroundTaskRules.hasBackgroundWork($0.backgroundTasks)",
+      "quietStates.contains($0.state) && BackgroundTaskRules.hasBackgroundWork($0.state, $0.backgroundTasks)",
       "let stuck = BackgroundTaskRules.stuckWait(session.state, session.backgroundTasks)",
       "waitingStates.contains($0.state) || BackgroundTaskRules.stuckWait($0.state, $0.backgroundTasks)",
       "let stage = BackgroundTaskRules.ownCommandWait(of: task, in: session.state)",
@@ -422,7 +422,7 @@ struct BackgroundTaskRulesGuardTests {
       "case .starting, .running: ListClock(kind: .turn, since: stateSince)",
       "turnStage[session.id] = .background(tasks)",
       // Pytanie złamane na kilka linii to dalej pytanie.
-      "return BackgroundTaskRules.hasBackgroundWork(\n  session.backgroundTasks\n)",
+      "return BackgroundTaskRules.hasBackgroundWork(\n  session.state, session.backgroundTasks\n)",
     ]
     for line in fine {
       #expect(try Self.hits(line) == [], "fałszywy alarm: \(line)")
@@ -456,7 +456,7 @@ struct BackgroundTaskRulesGuardTests {
     #expect(try !Self.offences(in: [(model, "waiting = task.waitingSince != nil")]).contains(where: Self.isAllowed))
     #expect(try Self.uiHits("if task.kind == .agent, task.waitingSince != nil {") == [Self.byKind, Self.byStandby])
     let fine = [
-      "let backgroundWork = BackgroundTaskRules.tasksKeepRowWorking(session.backgroundTasks)",
+      "let backgroundWork = BackgroundTaskRules.tasksKeepRowWorking(session.state, session.backgroundTasks)",
       "!inPanel && BackgroundTaskRules.hasTasks(session.backgroundTasks)",
       "if BackgroundTaskRules.onlyWaitingAgents(tasks) {",
       "for task in tasks where BackgroundTaskRules.workingAgent(task) {",

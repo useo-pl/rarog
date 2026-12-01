@@ -12,7 +12,7 @@
  * user's settings.
  */
 import path from 'node:path';
-import { activeDeviceEpochs } from '../auth/devices-store.ts';
+import { activeDeviceEpochs } from '../auth/index.ts';
 import type { InstallMode } from '../install/mode.ts';
 import {
   installationCli, npmBinDir, rarogCli, repairCommands, shellQuote, underVersionManager,

@@ -1,8 +1,8 @@
 /**
  * The `gh` source: one batched GraphQL query for up to {@link PR_BATCH_MAX} PRs, run with the user's `gh` login for
- * `github.com`. Every read asks the same fields: state, draft mark, title, creation time and author of each PR, and
- * the login of the account (`viewer`). The only place in the server that starts `gh` (guard:
- * `server/test/pr-status-granice.test.ts`).
+ * `github.com`. Every read asks the same fields: state, draft mark, title, creation time, author, review decision and
+ * latest reviews of each PR, and the login of the account (`viewer`). The only place in the server that starts `gh`
+ * (guard: `server/test/pr-status-granice.test.ts`).
  *
  * - program: the first executable `gh` in the closed directory list {@link GH_DIRECTORIES}, looked up once, on the
  *   first read; `execFile` without a shell;
@@ -12,12 +12,13 @@
  * - ceilings: {@link GH_TIMEOUT_MS} with `SIGKILL`, {@link GH_OUTPUT_CAP_BYTES} of stdout and of stderr.
  *
  * stdout decides whatever the exit code: `gh` exits 1 when one alias is not found, but still prints `data` for the
- * others. Nothing here throws, and nothing from stderr or `errors[].message` leaves this file.
+ * others. Nothing here throws, and nothing from stderr or `errors[].message` leaves this file; reviewer logins are
+ * compared here with the PR author and dropped.
  */
 import { execFile } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import type { PullRequestState } from '@rarog/shared';
+import type { PullRequestReview, PullRequestState } from '@rarog/shared';
 import { PR_STATUS_ENV_PASSTHROUGH } from '../config-env.ts';
 import { clipUnits, stripControlChars } from '../text.ts';
 import type { PrFactsRead, PrReadResult, PrRef, PrStateSource } from './source.ts';
@@ -51,8 +52,15 @@ export const PR_BATCH_MAX = 50;
 /** Longest title kept, in UTF-16 code units: the limit of `SessionPullRequest.title`. */
 export const PR_TITLE_MAX = 120;
 
+/** Latest reviews asked per PR; a PR with more reviewers answers a `totalCount` above the number of nodes. */
+const PR_LATEST_REVIEWS_MAX = 30;
+
 /** Fields asked of every PR. */
-const PR_FIELDS = 'state isDraft title createdAt author{login}';
+const PR_FIELDS = 'state isDraft title createdAt author{login} reviewDecision'
+  + ` latestReviews(first:${String(PR_LATEST_REVIEWS_MAX)}){totalCount nodes{state author{__typename login}}}`;
+
+/** Fields of the `pullRequest` object that only the review reads; an error on them is not an error of the PR. */
+const REVIEW_FIELDS: ReadonlySet<string> = new Set(['reviewDecision', 'latestReviews']);
 
 /** `gh` exit code for "authentication required". */
 const NOT_LOGGED_IN_EXIT = 4;
@@ -182,26 +190,87 @@ export function prTitle(value: unknown): string | undefined {
   return title === '' ? undefined : title;
 }
 
-/**
- * What `errors[]` says about each alias (the first element of the error path). Only `NOT_FOUND` at the repository
- * (`[pN]`) or at the PR (`[pN, "pullRequest"]`) means the PR is missing; any other error on the alias path, also next
- * to a not-found one, is an error.
- */
-function aliasVerdicts(answer: Record<string, unknown> | null): Map<string, 'missing' | 'error'> {
+/** What `errors[]` says about each alias (the first element of the error path). */
+interface AliasErrors {
+  /**
+   * Only `NOT_FOUND` at the repository (`[pN]`) or at the PR (`[pN, "pullRequest"]`) means the PR is missing; any
+   * other error on the alias path, also next to a not-found one, is an error, except one on a review field.
+   */
+  readonly verdicts: ReadonlyMap<string, 'missing' | 'error'>;
+  /** The review fields ({@link REVIEW_FIELDS}) an error names at any depth, per alias: they read as empty. */
+  readonly reviewFields: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+function aliasErrors(answer: Record<string, unknown> | null): AliasErrors {
   const verdicts = new Map<string, 'missing' | 'error'>();
+  const reviewFields = new Map<string, Set<string>>();
   const errors = answer?.['errors'];
-  if (!Array.isArray(errors)) return verdicts;
+  if (!Array.isArray(errors)) return { verdicts, reviewFields };
   for (const item of errors) {
     const error = record(item);
     const path = error?.['path'];
     if (!Array.isArray(path) || typeof path[0] !== 'string') continue;
     const alias = path[0];
+    const field: unknown = path[2];
+    if (path[1] === 'pullRequest' && typeof field === 'string' && REVIEW_FIELDS.has(field)) {
+      const fields = reviewFields.get(alias) ?? new Set<string>();
+      fields.add(field);
+      reviewFields.set(alias, fields);
+      continue;
+    }
     const notFound = error?.['type'] === 'NOT_FOUND'
       && (path.length === 1 || (path.length === 2 && path[1] === 'pullRequest'));
     if (!notFound) verdicts.set(alias, 'error');
     else if (verdicts.get(alias) !== 'error') verdicts.set(alias, 'missing');
   }
-  return verdicts;
+  return { verdicts, reviewFields };
+}
+
+/** Review decisions that settle the review whoever else reviewed. */
+const DECIDING: ReadonlyMap<string, PullRequestReview> = new Map([
+  ['APPROVED', 'approved'], ['CHANGES_REQUESTED', 'changes-requested'],
+]);
+
+/** States of a latest review that count; `DISMISSED`, `PENDING` and unknown values do not. */
+const COUNTED_REVIEW_STATES: ReadonlySet<string> = new Set(['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED']);
+
+/**
+ * Review of one `pullRequest` object; `broken` are the review fields an error named, read as empty, so data an
+ * errored field still carries is never read. An approving or change-requesting `reviewDecision` decides. Otherwise
+ * the others count: latest reviews in a counted state whose author is unknown or has a login other than the PR
+ * author's (a bot's review counts). `REVIEW_REQUIRED` gives `reviewed` with others and `required` without; no or an unknown decision
+ * gives `changes-requested`, `approved` or `reviewed` by the strongest state of the others, and nothing without them.
+ * More reviewers than nodes without a deciding decision give `reviewed`: someone reviewed, the last word is unknown.
+ * `latestReviews` missing or malformed leaves the decision alone. Logins are compared here and dropped.
+ */
+function reviewOf(
+  pullRequest: Record<string, unknown> | null, broken: ReadonlySet<string> | undefined,
+): PullRequestReview | undefined {
+  if (pullRequest === null) return undefined;
+  const value = broken?.has('reviewDecision') === true ? null : pullRequest['reviewDecision'];
+  const decision = typeof value === 'string' ? value : null;
+  const deciding = decision === null ? undefined : DECIDING.get(decision);
+  if (deciding !== undefined) return deciding;
+  const latest = broken?.has('latestReviews') === true ? null : record(pullRequest['latestReviews']);
+  const nodes: unknown = latest?.['nodes'];
+  const list: readonly unknown[] = Array.isArray(nodes) ? nodes : [];
+  const totalCount = latest?.['totalCount'];
+  const truncated = Array.isArray(nodes) && typeof totalCount === 'number' && totalCount > list.length;
+  const author = record(pullRequest['author'])?.['login'];
+  const others = new Set<string>();
+  for (const item of list) {
+    const node = record(item);
+    const state = node?.['state'];
+    if (typeof state !== 'string' || !COUNTED_REVIEW_STATES.has(state)) continue;
+    const login = record(node?.['author'])?.['login'];
+    if (typeof login === 'string' && login === author) continue;
+    others.add(state);
+  }
+  if (decision === 'REVIEW_REQUIRED') return others.size > 0 || truncated ? 'reviewed' : 'required';
+  if (truncated) return 'reviewed';
+  if (others.has('CHANGES_REQUESTED')) return 'changes-requested';
+  if (others.has('APPROVED')) return 'approved';
+  return others.size > 0 ? 'reviewed' : undefined;
 }
 
 /** Author and creation time of one `pullRequest` object; a verdict from `errors[]` wins over the object. */
@@ -215,8 +284,8 @@ function factsOf(pullRequest: Record<string, unknown> | null, verdict: 'missing'
 
 /**
  * Answers for `prs` from one run. Reads stdout whatever the exit code; stdout without a `data` object fails the call.
- * The state reads only the PR object, whatever `errors[]` or the facts say; an answer without `viewer.login` makes
- * the facts of every PR an error.
+ * The state reads only the PR object, whatever `errors[]` or the facts say, and so does the review, without the
+ * review fields an error named; an answer without `viewer.login` makes the facts of every PR an error.
  */
 export function readGhOutput(run: GhRun, prs: readonly PrRef[]): PrReadResult {
   if (run.failure === 'timeout') return { ok: false, failure: 'timeout' };
@@ -232,19 +301,22 @@ export function readGhOutput(run: GhRun, prs: readonly PrRef[]): PrReadResult {
   }
   const login = record(data['viewer'])?.['login'];
   const viewer = typeof login === 'string' && login !== '' ? login : null;
-  const verdicts = aliasVerdicts(answer);
+  const { verdicts, reviewFields } = aliasErrors(answer);
   const states = new Map<string, PullRequestState | null>();
   const titles = new Map<string, string>();
+  const reviews = new Map<string, PullRequestReview>();
   const facts = new Map<string, PrFactsRead>();
   prs.forEach((pr, i) => {
     const pullRequest = record(record(data[`p${i}`])?.['pullRequest']);
     states.set(pr.url, stateOf(pullRequest));
     const title = prTitle(pullRequest?.['title']);
     if (title !== undefined) titles.set(pr.url, title);
+    const review = reviewOf(pullRequest, reviewFields.get(`p${i}`));
+    if (review !== undefined) reviews.set(pr.url, review);
     facts.set(pr.url, viewer === null ? { kind: 'error' } : factsOf(pullRequest, verdicts.get(`p${i}`)));
   });
   const limit = record(data['rateLimit']);
-  const result = { ok: true, states, titles, facts, viewer } as const;
+  const result = { ok: true, states, titles, reviews, facts, viewer } as const;
   if (limit?.['remaining'] === 0) return { ...result, limitReached: { resetAt: epochOf(limit['resetAt']) } };
   return result;
 }
@@ -310,7 +382,9 @@ export function createGhSource(opts: GhSourceOptions): PrStateSource {
     read: async (prs, signal) => {
       try {
         const batch = prs.slice(0, PR_BATCH_MAX);
-        if (batch.length === 0) return { ok: true, states: new Map(), titles: new Map(), facts: new Map(), viewer: null };
+        if (batch.length === 0) {
+          return { ok: true, states: new Map(), titles: new Map(), reviews: new Map(), facts: new Map(), viewer: null };
+        }
         if (bin === undefined) {
           bin = findGh({ home, ...(opts.directories === undefined ? {} : { directories: opts.directories }) });
         }

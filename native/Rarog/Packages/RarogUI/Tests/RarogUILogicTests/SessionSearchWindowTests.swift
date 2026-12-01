@@ -99,6 +99,39 @@ struct SessionSearchMachineTests {
     #expect(standing.scope == harbor)
   }
 
+  @Test("the chip with no current tab (a terminal being opened, a terminal on screen): the project from the caller")
+  func scopedWithoutCurrentTab() {
+    var machine = SessionSearchMachine()
+    #expect(
+      machine.openScoped(keyboard: false, entries: world(), current: nil, scope: harbor + "/")
+        == [.watch(true), .takeFocus(.window)], "the project from the caller opens the window")
+    #expect(machine.scope == harbor && machine.rows == [s("h1"), s("h2")], "scoped to the normalized directory")
+    #expect(machine.selected == nil, "no current row: no selection")
+    var elsewhere = SessionSearchMachine()
+    _ = elsewhere.openScoped(keyboard: false, entries: world(), current: .terminal("lt"), scope: harbor)
+    #expect(elsewhere.scope == harbor && elsewhere.selected == nil, "the tab on screen is no row of the project")
+    var current = SessionSearchMachine()
+    _ = current.openScoped(keyboard: true, entries: world(), current: s("h2"), scope: harbor)
+    #expect(current.rows == [s("h1"), s("h2")] && current.selected == s("h2"), "a current row: selected as before")
+  }
+
+  @Test("the place of the window: under the anchor for the opening from the bar, centred for Cmd+S")
+  func anchorPerOpening() {
+    let bar = CGRect(x: 320, y: 60, width: 700, height: 44)
+    var machine = SessionSearchMachine()
+    _ = machine.openScoped(keyboard: false, entries: world(), current: s("h2"), scope: harbor, anchor: bar)
+    #expect(machine.anchor == bar)
+    _ = machine.key(.scope)
+    _ = machine.key(.backspace)
+    #expect(machine.anchor == bar, "a change of scope keeps it")
+    _ = machine.cancel(.outside)
+    _ = machine.openGlobal(keyboard: true, entries: world(), current: s("h2"))
+    #expect(machine.anchor == nil, "Cmd+S after it: centred")
+    _ = machine.cancel(.outside)
+    _ = machine.openScoped(keyboard: false, entries: world(), current: s("h2"))
+    #expect(machine.anchor == nil, "a scoped opening without an anchor: centred")
+  }
+
   @Test("typing filters at once and the selection goes back to the first row; punctuation alone is an empty field")
   func typing() {
     var machine = global()
@@ -417,5 +450,31 @@ struct SessionSearchWindowTests {
     bench.search.key(.backspace)
     bench.search.tapRow(s("l1"))
     #expect(bench.opened == [s("l1")] && bench.watching == [true, false])
+  }
+
+  /// The iPad window narrows while the project's window stands and the list column hides: the bar moves to the
+  /// window's leading edge, and the project's window follows it instead of standing where the bar was.
+  @Test("the bar moves while the window stands under it: the window follows it; closed or centred, nothing moves")
+  func anchorFollowsTheBar() throws {
+    let container = CGRect(x: 0, y: 24, width: 600, height: 900)
+    let beside = CGRect(x: 324, y: 80, width: 260, height: 44)
+    let alone = CGRect(x: 16, y: 80, width: 568, height: 44)
+    let bench = Bench()
+    bench.search.openScoped(keyboard: false, entries: world(), current: s("h2"), scope: harbor, anchor: beside)
+    let opening = bench.search.machine.opening
+    #expect(SessionSearchPlacement.anchored(under: beside, in: container).origin.x == 252, "beside the list")
+    bench.search.anchorMoved(alone)
+    let machine = bench.search.machine
+    #expect(machine.anchor == alone && machine.isOpen && machine.opening == opening, "the same opening, re-anchored")
+    let place = SessionSearchPlacement.anchored(under: try #require(machine.anchor), in: container)
+    #expect(place.origin.x == alone.minX, "under the bar's new leading edge")
+    #expect(bench.watching == [true] && bench.focus == ["take window"], "no effect: the window only moves")
+
+    bench.search.cancel(.outside)
+    bench.search.anchorMoved(beside)
+    #expect(bench.search.machine.anchor == alone, "closed: nothing moves")
+    bench.search.openGlobal(keyboard: true, entries: world(), current: s("h2"))
+    bench.search.anchorMoved(beside)
+    #expect(bench.search.machine.anchor == nil, "the centred window stays centred")
   }
 }

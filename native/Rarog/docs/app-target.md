@@ -72,7 +72,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   list the package's `RarogActivityIntents` (`AppIntentsPackage`), so the intents are in the `Metadata.appintents`
   of the app and of the extension. The `RarogWidgets` extension draws it with `RarogVoiceActivity`: the views from
   `RarogActivity` on translucent black in the dark theme, like the board, with `context.activityID` for the buttons
-  and `context.isStale` for the presentation. Rules and lines: `docs/companion.md`, "Locked phone".
+  and `context.isStale` for the presentation. Rules and lines: `docs/voice-agent-sessions.md`, "Locked phone".
 - **Live Activity layout:** `LiveActivityPresentation` composes the copy from state fields only (counters, usage,
   the Mac, project, run name, phase number and title; no content, tool, label or work time) and the machine word
   from the attributes (`LiveActivityPresentation(_:machine:)`, `context.attributes.machine` in the widget): the
@@ -150,11 +150,13 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   the default browser; the addresses are `ProductLinks` in RarogCore. The Soniox console and OpenAI API keys pages,
   linked from the Dictation and Voice Agent setup steps, are `ProviderLinks` in RarogCore, outside the product domain.
 - **Settings:** logged in, the gear in the list bar (`SettingsListButton`) opens `SettingsSheet` through `SheetHost`
-  (`AppSheet.settings`; code in `RarogUI/Views/Settings/`). The sheet is a list of rows in cards without section
-  headers (`SettingsHubRows`, drawn by `SettingsHubRowView`: an icon tile, the title, a muted subtitle or a trailing
-  value, a chevron): "Server: <machine name>" (subtitle "Connection, this device, relay, forget server"; an amber dot
-  and "Relay needs attention" while the registry state does not heal by itself, `RelayRegistryContent.needsAttention`:
-  a refused registration, the clock, unreadable registry storage, a removal not saved or blocked by the admin),
+  (`AppSheet.settings`; code in `RarogUI/Views/Settings/`). The sheet is a list of rows in window groups
+  (`ControlGroup`) without section headers on the window ground (`SettingsHubRows`, drawn by `SettingsHubRowView`: a
+  round icon tile, the title, a muted subtitle or a trailing value, a chevron; the server row 68 pt with a 40 pt tile,
+  a row with a subtitle 56 pt, a row with a value only 46 pt, `SettingsHubRow.Size`): "Server: <machine name>"
+  (subtitle "Connection, this device, relay, forget server"; an amber dot and "Relay needs attention" while the
+  registry state does not heal by itself, `RelayRegistryContent.needsAttention`: a refused registration, the clock,
+  unreadable registry storage, a removal not saved or blocked by the admin),
   Pairing ("Pair New Device · N paired" with the server's device list, this device included; only with a paired
   server), Dictation ("<engine> · shortcut <glyphs>"), Voice Agent ("On · shortcut <glyphs>", "Off", or "Not set up"
   where the server answered without the voice agent; hidden in a build without Soniox and before the server's first
@@ -164,7 +166,11 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   does not respond, and Pairing is hidden. The subtitles follow a new shortcut or engine as soon as a page saves it.
   A row pushes its page in the same sheet; Back is the system's chevron in a circle, without a title. Esc and Cmd+W
   close the whole sheet from a page; while a shortcut row listens, Esc ends the listening instead and ⌘W is recorded
-  as a shortcut (`native/Rarog/docs/rarog-ui.md`, the "Changeable shortcuts" item). The pages:
+  as a shortcut (`native/Rarog/docs/rarog-ui.md`, the "Changeable shortcuts" item). Every page is a scroll column on
+  `windowFill` with groups of rows (`ControlGroup`, mono section headers) and quiet notes under them; the shared
+  parts (option row with a check, centred action row, value row) live in `Views/Settings/SettingsPageParts.swift`.
+  While pairing runs, the pairing card stands in a group of its own above the rows. Sizes, inks and spacing:
+  `docs/design-controls.md`, "Windows". The pages:
   - **Server** (`SettingsServerPage`): Connection (the machine and its name, then the routes from `ServerRouteRows`:
     the address, and an "iroh" row with the first 8 characters of the EndpointId for a server reached over iroh;
     both rows with both routes), This Device (Name, Device ID, Paired, Access by device key), the relay registry
@@ -188,7 +194,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     the server offers that mode, and the Keyboard Shortcut section while the agent is on; otherwise the setup steps
     (same section).
   - **Text Size** (`TextSizeSettingsPage`): the seven steps (`native/Rarog/docs/rarog-ui.md`, the "App text size"
-    item).
+    item), then the transcript spacing and width as capsule segments (`CapsuleSegmented`), each option keeping its
+    own accessibility element.
   - **About** (`SettingsAboutPage`): the same three links as the pairing screen, Report a Problem, Licenses and the
     version row "Version 1.0 (123)" from `Info.plist`. Report a Problem opens a `mailto:support@rarog.ai` message
     whose body ends with the line `Rarog <version> (<build>) · iOS <system> · <iPhone|iPad|Mac>` (`ProblemReport` in
@@ -265,7 +272,11 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `RAROG_UI_TEST_DICTATION=none|system|soniox` (the dictation choice in memory, never in `UserDefaults`; without it
   `RAROG_UI_TEST_VOICE` means `soniox`),
   `RAROG_UI_TEST_PUSH=1` (the APNs channel faked on the app side: the demo has none, and the Turn On banner and the
-  test push have to be clicked through) and `RAROG_UI_TEST_PROBE=1` (`Rarog/UITestProbe.swift`: a transparent window
+  test push have to be clicked through), `RAROG_UI_TEST_LIVE_ACTIVITY=<JSON>` (the `aps.content-state` of the
+  server's Live Activity push: its workflow runs, "+N", plan limits and Mac load go onto every tile the process
+  starts, next to the app's own counters, because neither the demo nor `simctl push` can deliver an activity update;
+  `RarogStore+LiveActivityScript.swift`, a state the contract refuses leaves the plain tile) and
+  `RAROG_UI_TEST_PROBE=1` (`Rarog/UITestProbe.swift`: a transparent window
   over the app with buttons that record the first responder and whether the system reports a hardware keyboard
   (`probe.inspect`), perform the Esc key command from the responder chain, which the simulator does not deliver
   (`probe.escape`), read the corner radius of the top presentation (`probe.corners`), and run the VoiceOver "back"

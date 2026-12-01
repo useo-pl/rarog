@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { composerRegionState } from '../src/drivers/herdr/commands.ts';
+import { composerRegionState } from '../src/herdr/dialogs/screen/composer.ts';
 import { decideCard } from '../src/herdr/dialogs/decide/decide.ts';
 import type { DecideInput } from '../src/herdr/dialogs/decide/input.ts';
 import { evaluationReqId } from '../src/herdr/dialogs/decide/sources.ts';

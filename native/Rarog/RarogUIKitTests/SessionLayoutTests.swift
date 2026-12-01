@@ -28,8 +28,9 @@ final class SessionLayoutTests: XCTestCase {
       let field = try XCTUnwrap(Self.fieldFrame(fixture.controller))
       let screen = fixture.window.bounds
       XCTAssertEqual(screen.maxY - field.maxY, gap, accuracy: 0.5, "safe area \(safeBottom): dolna krawędź pola \(field)")
-      XCTAssertEqual(field.minX, 10, accuracy: 0.5, "safe area \(safeBottom): lewy margines pola")
-      XCTAssertEqual(screen.maxX - field.maxX, 10, accuracy: 0.5, "safe area \(safeBottom): prawy margines pola")
+      let side = ComposerView.cardSide(idiom: fixture.controller.traitCollection.userInterfaceIdiom)
+      XCTAssertEqual(field.minX, side, accuracy: 0.5, "safe area \(safeBottom): lewy margines pola")
+      XCTAssertEqual(screen.maxX - field.maxX, side, accuracy: 0.5, "safe area \(safeBottom): prawy margines pola")
     }
     XCTAssertTrue(checked.contains(34), "przypadek iPhone'a Air sprawdzony: \(checked)")
     let attachment = XCTAttachment(string: "safe area sprawdzone: \(checked)")
@@ -63,7 +64,8 @@ final class SessionLayoutTests: XCTestCase {
     let safe = window.safeAreaInsets.bottom
     let gap = ListFooterMetrics.bottomGap(safeBottom: safe)
     XCTAssertEqual(window.bounds.maxY - field.maxY, gap, accuracy: 0.5, "safe area okna \(safe): dolna krawędź pola \(field)")
-    XCTAssertEqual(field.minX, 10, accuracy: 0.5, "lewy margines pola")
+    XCTAssertEqual(field.minX, ComposerView.cardSide(idiom: controller.traitCollection.userInterfaceIdiom), accuracy: 0.5,
+      "lewy margines pola")
   }
 
   /// Karta pola (kontener tekstu i rzędu kontrolek) w układzie okna.

@@ -68,8 +68,15 @@ final class VoiceAgentRig {
   var barsHidden: Bool { controller.voiceAgentChrome.bars.isHidden }
   var socket: VoiceAgentRowSocket { sockets[sockets.count - 1] }
 
-  /// Text of the status row; `nil` when the row is hidden.
-  var status: String? {
+  /// The conversation's sentence wherever it stands: the running state at the top of the field card, else the end
+  /// sentence under the field; `nil` when neither shows.
+  var status: String? { topStatus ?? fieldStatus }
+
+  /// The running conversation's state in the field card's top band (`VoiceAgentStatusRow`); `nil` when hidden.
+  var topStatus: String? { controller.voiceAgentChrome.statusRow.sentence }
+
+  /// The sentence in the row under the field, shared with dictation; `nil` when the row is hidden.
+  var fieldStatus: String? {
     let row = controller.dictation.status
     guard !row.isHidden else { return nil }
     return labels(in: row).first { $0.accessibilityIdentifier == "composer.voice.status" }?.text

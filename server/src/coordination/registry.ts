@@ -99,6 +99,8 @@ export interface CoordinatorRegistry {
   ended(sessionId: string): void;
   /** Session id of the project's live coordinator. */
   coordinatorOf(project: string): string | undefined;
+  /** The projects with a stored coordinator. */
+  projects(): string[];
   /** The session holds the coordinator role. */
   holds(sessionId: string): boolean;
   /** Resolves when every write scheduled so far has ended. */
@@ -266,6 +268,10 @@ class Registry implements CoordinatorRegistry {
 
   coordinatorOf(project: string): string | undefined {
     return this.#holders.get(project);
+  }
+
+  projects(): string[] {
+    return [...this.#entries.keys()];
   }
 
   holds(sessionId: string): boolean {

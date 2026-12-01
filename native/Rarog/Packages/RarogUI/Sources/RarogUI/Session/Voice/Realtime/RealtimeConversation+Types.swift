@@ -50,6 +50,55 @@ extension RealtimeConversation {
     case speechFailed
     /// The conversation reached its length limit from the tap (`VoiceAgentSession.sessionLimit`).
     case sessionLimit
+    /// The conversation fell asleep for this reason. Today only the standby limit ends a conversation with it
+    /// (`VoiceAgentSession`).
+    case asleep(AsleepReason)
+  }
+
+  /// Why a conversation fell asleep (`End.asleep`).
+  enum AsleepReason: Sendable, Equatable {
+    /// The standby limit, counted from the user's last utterance.
+    case standbyLimit
+    /// The conversation's length limit (`VoiceAgentSession.sessionLimit`).
+    case sessionLimit
+    /// The system interrupted the audio.
+    case audioInterrupted
+    /// The socket to OpenAI closed.
+    case dropped
+    /// No Soniox speech key.
+    case speechKeyMissing
+    /// The connection to the Rarog server was lost.
+    case serverLost
+    /// A new socket to OpenAI in a live conversation did not open.
+    case renewFailed
+
+    /// Name of the reason in a log line.
+    var traceName: String {
+      switch self {
+      case .standbyLimit: "standby-limit"
+      case .sessionLimit: "session-limit"
+      case .audioInterrupted: "audio-interrupted"
+      case .dropped: "dropped"
+      case .speechKeyMissing: "speech-key-missing"
+      case .serverLost: "server-lost"
+      case .renewFailed: "renew-failed"
+      }
+    }
+  }
+
+  /// Who ordered a response: a closed utterance of the user, the results of the model's tools, or the app itself at
+  /// the thread boundary (`RealtimeConversation+AppOrder.swift`).
+  enum ResponseKind: Sendable, Equatable {
+    case utterance
+    case tools
+    case app
+  }
+
+  /// A conversation item the host may later delete (`deleteItems`): a system item, a tool call or a tool result.
+  enum ItemKind: Sendable, Equatable {
+    case system
+    case functionCall
+    case functionOutput
   }
 
   /// Zdarzenie diagnostyczne bez treści, do `client.log` (`RarogStore.trace`) przez ekran rozmowy.
@@ -116,6 +165,8 @@ extension RealtimeConversation {
     case utteranceCompared(startMs: Int?, markMs: Int?, after: Bool)
     /// The consent sent nothing at a `send_prompt` of the session screen (`RealtimePromptConsent`).
     case sendRefused(RealtimePromptConsent.Refusal)
+    /// A response the app ordered called a tool: the call did not run (`RealtimeConversation+AppOrder.swift`).
+    case toolRefused
 
     var traceLine: String {
       switch self {
@@ -151,6 +202,7 @@ extension RealtimeConversation {
         "voice-agent: utterance start \(startMs.map { "\($0) ms" } ?? "none") vs mark "
           + "\(markMs.map { "\($0) ms" } ?? "pending"): " + (after ? "after" : "not-after")
       case let .sendRefused(refusal): "voice-agent: send refused (\(refusal.rawValue))"
+      case .toolRefused: "voice-agent: tool call refused in an app response"
       }
     }
 
@@ -211,11 +263,14 @@ extension RealtimeConversation {
     /// The instructions of `session.update` with the opening content in `budget` characters. Every call starts the
     /// later content over from what it put in.
     var instructions: @MainActor (_ budget: Int) -> String
-    /// The text of a system item with the content that is new since the instructions or the last update, sent after
-    /// each closed utterance before the answer is ordered; `nil` = nothing new.
+    /// The text of a system item with the content that is new since the instructions or the last update; `nil` =
+    /// nothing new. It goes at the end of the turn grace, before the answer to a closed utterance is ordered.
     var update: @MainActor () -> String?
     /// The tools in the order of the `session.update` schema.
     var tools: [RealtimeToolSpec]
+    /// `update` goes before every `response.create`, not only at the end of the turn grace: after tool results,
+    /// before an order held for fixes, before the retry of a refused order and before the app's order (`orderByApp`).
+    var updateBeforeEveryOrder = false
   }
 
   struct Handlers {
@@ -230,6 +285,13 @@ extension RealtimeConversation {
     /// A sound over an answer that plays opened the noise window (`RealtimeConversation+Noise.swift`), at this many
     /// kept utterances of the user.
     var soundOverAnswer: @MainActor (Int) -> Void = { _ in }
+    /// The same events as `answer`, with the response each is about (`RealtimeConversation+Answer.swift`).
+    var answerDetail: @MainActor (AnswerDetail) -> Void = { _ in }
+    /// The conversation reached the thread boundary (`atThreadBoundary`), once per arrival: an app order goes now.
+    var atBoundary: @MainActor () -> Void = {}
+    /// OpenAI added an item the host may delete later: its id, its kind, and the call id of a tool call or result.
+    /// Called as OpenAI confirms the item (`RealtimeConversation+Items.swift`).
+    var itemAdded: @MainActor (_ id: String, _ kind: ItemKind, _ callId: String?) -> Void = { _, _, _ in }
   }
 }
 
@@ -288,6 +350,9 @@ struct RealtimeToolSpec {
   /// shows counts only in an utterance that began after it (`RealtimePromptConsent`). The session screen's
   /// `showPrompt` action places it itself.
   var marksShow = false
+  /// No response follows this tool's result when every call of its response is such a tool: the results go out and
+  /// nothing is ordered (`flush`). Next to any other tool in one response the response is ordered as usual.
+  var noResponseAfterResult = false
 }
 
 /// What the conversation does with a tool call. The prompt pair keeps its rules in the conversation (the version, the

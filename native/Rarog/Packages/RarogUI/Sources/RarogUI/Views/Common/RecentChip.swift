@@ -1,28 +1,29 @@
 #if os(iOS)
 import SwiftUI
 
-// Chip of a choice in a row. Used by: the recent project row of the "New Session" sheet (scrolls sideways) and the
-// model and effort rows of the "Model and Effort" sheet (flow into lines).
+// Chip of a choice in a row. Used by: the recent project row of the "New Session" sheet and the model and effort rows
+// of the "Model and Effort" sheet (both flow into lines).
 
-/// Recent project pill like `.dir-recent .pill` in the PWA: `surface` background, muted ink and a thin outline;
-/// the chosen project has an outline and ink text (`aria-pressed` in the PWA).
+/// A choice chip on the control fill of its ground (`ControlGround`), `text2` ink in monospace. The chosen chip is a
+/// switch that is on: `ctlOn` with the selected rim and `text` ink. Drawn 32 pt, touch target 44 pt.
 struct RecentChip: View {
   /// Pill touch target (32 pt drawn, 44 pt for a finger) — More… stands at the same height.
-  static let hitHeight: CGFloat = 44
+  static let hitHeight: CGFloat = ControlMetrics.target
 
   let label: String
   let pressed: Bool
+  var ground: ControlGround = .window
 
   var body: some View {
     Text(label)
       .appFont(.footnote.monospaced())
       .lineLimit(1)
-      .padding(.horizontal, 12)
+      .padding(.horizontal, 13)
       .padding(.vertical, 4)
-      .frame(minHeight: 32)
-      .background(Capsule().fill(Color(uiColor: Palette.surface)))
-      .overlay(Capsule().strokeBorder(Color(uiColor: pressed ? Palette.text : Palette.border)))
-      .foregroundStyle(Color(uiColor: pressed ? Palette.text : Palette.muted))
+      .frame(minHeight: ControlMetrics.Pill.height)
+      .background(Capsule().fill(Color(uiColor: pressed ? ground.selected : ground.rest)))
+      .overlay { if pressed { Capsule().selectionRimStroke() } }
+      .foregroundStyle(Color(uiColor: pressed ? Palette.text : Palette.text2))
       .frame(minHeight: Self.hitHeight)
       .contentShape(Capsule())
   }

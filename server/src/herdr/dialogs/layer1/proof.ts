@@ -131,7 +131,7 @@ export function transcriptPassed(transcript: Omit<TranscriptToolUses, 'open'>, d
 
 /**
  * Facts of the agent's run from its file (`subagents/agent-<agentId>.jsonl`: the calls of the current run and the
- * results of the whole file), given by a reader outside layer 1 (`consent-subagent.ts`, `SubagentTurnPass`).
+ * results of the whole file), given by a reader outside layer 1 (`consent-subagent-file.ts`, `SubagentTurnPass`).
  */
 export interface ConsentSubagentFile {
   /** The read has seen no opening entry of a run. */

@@ -22,7 +22,8 @@
       "live": false,
       "slot": 2,
       "proc": "zsh",
-      "role": "shell"
+      "role": "shell",
+      "name": "server"
     }
   ]
 }

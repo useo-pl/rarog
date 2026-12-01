@@ -267,9 +267,9 @@ function topCached(screenText: string): Top {
 }
 
 /**
- * Wierzch ekranu do diagnostyki (linia logu kanału zgód, `cycle.ts`): rodzaj tożsamości, z którą {@link matchTop}
- * porównuje zrzuty, albo powód jej braku ({@link TopScreenMiss}). Ten sam odczyt wierzchu co dopasowanie, bez wpływu na
- * jego wynik.
+ * Wierzch ekranu do diagnostyki (linia logu kanału zgód, `proof-log.ts`): rodzaj tożsamości, z którą
+ * {@link matchTop} porównuje zrzuty, albo powód jej braku ({@link TopScreenMiss}). Ten sam odczyt wierzchu co
+ * dopasowanie, bez wpływu na jego wynik.
  */
 export function topScreen(screenText: string): TopScreen {
   const top = topCached(screenText);

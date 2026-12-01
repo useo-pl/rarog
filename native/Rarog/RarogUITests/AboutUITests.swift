@@ -49,6 +49,32 @@ final class AboutUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Licencje składników zewnętrznych"].exists, "title of the licenses page")
   }
 
+  /// A pairing link the system opens while Licenses stands above About: the new card wins, so Settings go back to the
+  /// list where the card stands and no page is left above it (About under Licenses included).
+  @MainActor
+  func testPairingLinkOverLicensesLeavesTheCardOnTheList() throws {
+    let port = try DemoServer.requirePort()
+    let app = DemoServer.launch(port: port)
+    DemoServer.pair(app)
+
+    let page = DemoServer.openSettingsPage(app, "about")
+    DemoServer.revealSettings(app, "settings.about.licenses", in: page).tap()
+    let head = element(app, "about.licenses.head")
+    XCTAssertTrue(head.waitForAppearance(timeout: 10), "licenses page")
+    let licensesBar = app.navigationBars["Licencje składników zewnętrznych"]
+    XCTAssertTrue(licensesBar.exists, "Licenses above About")
+
+    XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "rarog://pair#v=9")))
+    let title = element(app, "pair.confirm.title")
+    XCTAssertTrue(title.waitForAppearance(timeout: 10), "the card of the link")
+    XCTAssertEqual(title.label, "To nie jest link parowania")
+    XCTAssertTrue(element(app, "settings.form").exists, "the card stands on the Settings list")
+    XCTAssertFalse(head.exists, "no Licenses page")
+    XCTAssertFalse(licensesBar.exists, "no Licenses bar")
+    XCTAssertFalse(app.navigationBars["O apce"].exists, "no About page under it")
+    XCTAssertFalse(element(app, "settings.page.about").exists, "no About page left in the stack")
+  }
+
   private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
     app.descendants(matching: .any)[id].firstMatch
   }

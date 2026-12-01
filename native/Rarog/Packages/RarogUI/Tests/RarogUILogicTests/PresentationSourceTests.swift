@@ -172,9 +172,9 @@ struct PresentationSourceTests {
     let styles = try Self.code("Session/Buttons.swift")
     #expect(styles.contains("struct PrimaryButtonStyle: ButtonStyle"))
     #expect(styles.contains("isEnabled ? Palette.background : Palette.muted2"), "wygaszona: etykieta `muted2`")
-    #expect(styles.contains("Capsule().strokeBorder(Color(uiColor: Palette.border)).opacity(isEnabled ? 0 : 1)"),
+    #expect(styles.contains("RoundedRectangle.button.strokeBorder(Color(uiColor: Palette.border)).opacity(isEnabled ? 0 : 1)"),
             "wygaszona: sam obrys, bez wypełnienia")
-    #expect((try Self.code("Views/NewSession/NewSessionSheet.swift")).contains(".buttonStyle(PrimaryButtonStyle(size: size))"))
+    #expect(try Self.newSessionSheet().contains(".buttonStyle(PrimaryButtonStyle("), "New Session: the main action in the main style")
     let model = try Self.code("Views/Header/ModelSheet.swift")
     #expect(model.contains(".buttonStyle(PrimaryButtonStyle())") && !model.contains("ApplyButtonStyle"))
     let resume = try Self.code("Views/NewSession/ResumeRowView.swift")
@@ -184,7 +184,7 @@ struct PresentationSourceTests {
     #expect(!resume.contains("OutlineButtonStyle(color: Color(uiColor: Palette.muted))"), "bez osobnego „Otwórz sesję”")
   }
 
-  @Test("formularze: wspólny szkielet z zamknięciem z lewej, Esc i Cmd+W, blokadą w trakcie żądania; stopka na tle arkusza; nagłówki sekcji systemowe")
+  @Test("forms: shared scaffold with close on the left, Esc and Cmd+W, locked during a request; footer on the sheet background; own size only for the form windows")
   func forms() throws {
     let scaffold = try Self.code("Views/Presentation/SheetScaffold.swift")
     #expect(scaffold.contains("struct FormSheet<Content: View>: View"))
@@ -192,7 +192,13 @@ struct PresentationSourceTests {
     #expect(scaffold.contains(".interactiveDismissDisabled(locked)"), "gest i tap obok zablokowane w trakcie żądania")
     #expect(scaffold.contains(".closesOnEscapeAndCommandW { if !locked { close.action() } }"), "Esc i Cmd+W też")
     #expect(scaffold.contains(".disabled(locked)"), "przycisk zamknięcia wygaszony")
-    #expect(scaffold.contains(".presentationSizing(.form)"))
+    // Size: the system `.form`, or a form window's own size, which only the sheet host names (Settings, New Session).
+    // The window height is not pinned: the system shows the sheet up to 20 pt off the proposal, by device.
+    #expect(scaffold.contains(".presentationSizing(.form)"), "every other form keeps the system size")
+    #expect(scaffold.contains(".presentationSizing(FormWindowSizing(window: window))"), "a form window: its own size")
+    let host = try Self.code("Views/Presentation/SheetHost.swift")
+    #expect(host.components(separatedBy: ".environment(\\.formWindow, ").count - 1 == 2, "two form windows")
+    #expect(host.contains(".environment(\\.formWindow, .settings)") && host.contains(".environment(\\.formWindow, .newSession)"))
     let newSession = try Self.newSessionSheet()
     #expect(newSession.contains("discards: true, locked: requesting"), "„Nowa sesja” traci dane")
     // Blokady nie da się obejść treścią formularza: jeden stan żądania wygasza formularz i akcje, które go zamykają.
@@ -200,7 +206,9 @@ struct PresentationSourceTests {
     #expect(newSession.contains(".disabled(requesting)"), "treść formularza wygaszona na czas żądania")
     #expect(newSession.components(separatedBy: "guard !requesting else { return }").count - 1 == 3,
             "„Uruchom”, „Wznów”/„Rozwidl” i „Otwórz sesję” nie ruszają przy żądaniu w drodze")
-    #expect(newSession.contains(".formFooterBar()") && !newSession.contains(".opaqueBar()"), "stopka na tle arkusza")
+    // The footer is opaque on the window fill; its edge and upward shadow show only while content scrolls under it.
+    #expect(newSession.contains(".formFooterBar(edge: footerEdge)") && !newSession.contains(".opaqueBar()"),
+            "the footer on the window fill, with an edge only over content beneath it")
     let recent = try Self.code("Views/NewSession/RecentSessionsSheet.swift")
     #expect(recent.contains("locked: busy != nil") && recent.contains("\"recent.close\""))
     for (file, code) in [("NewSessionSheet", newSession), ("RecentSessionsSheet", recent)] {
@@ -209,40 +217,9 @@ struct PresentationSourceTests {
         #expect(!code.contains(banned), "\(file): bez `\(banned)`")
       }
     }
-    // Nagłówek `Section` formularza systemowy, jak w Ustawieniach: bez `.eyebrow()`, które zostaje
-    // etykietą kart, dymków i inspektora. Kolor wyciszony `Palette.muted` (AA), nie systemowa szarość.
-    let root = TerminalWindowChromeSourceTests.sources
-    let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-    for case let file as URL in files where file.pathExtension == "swift" {
-      let relative = String(file.standardizedFileURL.path.dropFirst(root.standardizedFileURL.path.count + 1))
-      for header in Self.sectionHeaders(try Self.code(relative)) {
-        #expect(!header.contains(".eyebrow("), "\(relative): nagłówek `Section` formularza bez `.eyebrow()`")
-      }
-    }
-    let headers = Self.sectionHeaders(newSession)
-    #expect(headers.count == 3, "„Nowa sesja”: Projekt, Start, Rozmowy")
-    for header in headers {
-      #expect(header.contains(".foregroundStyle(Color(uiColor: Palette.muted))"), "nagłówek w wyciszonym atramencie")
-    }
-    #expect(headers.last?.contains(".accessibilityIdentifier(\"newSession.resumeHeader\")") == true,
-            "identyfikator nagłówka rozmów zostaje")
-  }
-
-  /// Treść bloków `header: { … }` (do domykającego nawiasu) w kodzie bez komentarzy.
-  static func sectionHeaders(_ code: String) -> [String] {
-    code.components(separatedBy: "header: {").dropFirst().map { tail in
-      var depth = 1
-      var end = tail.endIndex
-      for index in tail.indices {
-        switch tail[index] {
-        case "{": depth += 1
-        case "}": depth -= 1
-        default: continue
-        }
-        if depth == 0 { end = index; break }
-      }
-      return String(tail[..<end])
-    }
+    // Section headers may be the system ones or the monospaced window headers (`ControlGroup`); the Conversations
+    // header keeps the identifier the UI tests find it by.
+    #expect(newSession.contains("\"newSession.resumeHeader\""), "the Conversations header identifier stays")
   }
 
   @Test("wiersz rozmowy: w wąskim arkuszu w pionie tylko tekst, plama poza treścią")
@@ -258,34 +235,61 @@ struct PresentationSourceTests {
     #expect(row.contains("spacing: 8 + Self.hoverOutset"), "„Rozwidl” za plamą, nie na jej krawędzi")
   }
 
-  @Test("New Session browser: the whole row opens the directory, compact rows, Up before the path")
+  @Test("New Session browser: the whole row opens the directory, compact rows, the filter field before the path")
   func directoryBrowserRows() throws {
     let project = try Self.code("Views/NewSession/NewSessionSheet+Project.swift")
     // One target per row: the trailing chevron is only a sign, not a second button.
     #expect(project.components(separatedBy: "browser.enter(entry.path)").count == 2, "the row opens its directory")
     #expect(!project.contains("newSession.enter.") && !project.contains("browser.select("), "no › button, no selection")
-    // ~44 pt rows: the 44 pt target comes from the row content, the list adds no vertical inset.
-    #expect(project.contains(".listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))"))
+    // 44 pt rows: the touch target comes from the row content.
     #expect(project.contains(".frame(minHeight: Self.dirRowHeight)"))
     #expect(project.contains("static let dirRowHeight: CGFloat = 44"))
-    let sheet = try Self.code("Views/NewSession/NewSessionSheet.swift")
-    #expect(sheet.contains(".environment(\\.defaultMinListRowHeight, browser.browsing ? Self.dirRowHeight : formRowHeight)"),
-            "the form's 52 pt minimum row height does not apply while browsing")
-    // Up stands at the leading edge of the path row and is disabled where there is nowhere to go.
+    // The filter field stands before the path, Up beside the field; Up is disabled where there is nowhere to go.
+    #expect(project.contains("\"newSession.path\""))
+    let field = try #require(project.range(of: "filterField"))
+    let crumbs = try #require(project.range(of: "crumbPath(browser.crumbs)"))
+    #expect(field.lowerBound < crumbs.lowerBound, "the filter field before the path")
     #expect(project.contains("browser.goUp()") && project.contains(".disabled(browser.up == nil)"))
     #expect(project.contains("UICopy.upSpoken(browser.up)") && project.contains("\"newSession.up\""))
     #expect(!project.contains(".defaultScrollAnchor(.trailing)\n"), "the path is leading-aligned when it fits")
   }
 
-  @Test("„Nowa sesja”: zdanie o koszcie ultracode tylko przy włączonym przełączniku, bez animacji")
+  @Test("New Session: the ultracode cost sentence only with the switch on; any animation takes its curve from `Motion`")
   func ultracodeNoteOnlyWhenOn() throws {
     let code = try Self.newSessionSheet()
     // Wyłączony przełącznik to wiersz jednej linii: trzy linie zdania spychałyby na iPadzie „Rozmowy” pod zgięcie
     // arkusza, a lista rozmów ma stać nad zgięciem.
-    #expect(code.contains("if settings.ultracode {\n        Text(UICopy.ultracodeStartNote)"), "zdanie tylko przy włączonym")
+    let note = code.components(separatedBy: "if settings.ultracode {").dropFirst()
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    #expect(note.contains { $0.hasPrefix("Text(UICopy.ultracodeStartNote)") }, "the sentence only with the switch on")
     #expect(code.components(separatedBy: "UICopy.ultracodeStartNote").count == 2, "zdanie w jednym miejscu arkusza")
-    // Reszta formularza pokazuje i chowa treść bez animacji (wiersz projektu, przeglądarka), więc zdanie też.
-    #expect(!code.contains("withAnimation") && !code.contains(".animation("), "bez animacji")
+    // A fold in the form animates with the app's curve and stops under Reduce Motion, which `Motion` decides; a
+    // curve of its own would ignore both.
+    if code.contains("withAnimation") || code.contains(".animation(") {
+      #expect(code.contains("Motion.animation(for:"), "the animation comes from `Motion`")
+    }
+    for curve in [".easeInOut", ".easeIn(", ".easeOut(", ".linear", ".spring(", ".interactiveSpring(", ".bouncy", ".smooth",
+                  ".snappy", ".timingCurve(", "Animation.default", ".animation(.default", "withAnimation {"] {
+      #expect(!code.contains(curve), "no curve of its own: `\(curve)`")
+    }
+  }
+
+  @Test("form windows: their width inside the page, never beyond it; a narrow or short page gives its own size")
+  func formWindowProposal() {
+    let wide = CGSize(width: 928, height: 968)
+    for window in [WindowLayout.FormWindow.settings, .newSession] {
+      let size = WindowLayout.formWindowProposal(window, page: wide)
+      #expect(size.width == WindowLayout.formWindowWidth, "\(window): the window width on a wide page")
+      #expect(size.height < wide.height, "\(window): its own height on a tall page")
+      // A narrow window (Stage Manager), the short landscape page of the 11-inch iPad, a page under the keyboard.
+      for page in [CGSize(width: 375, height: 702), CGSize(width: 928, height: 726), CGSize(width: 834, height: 300)] {
+        let fitted = WindowLayout.formWindowProposal(window, page: page)
+        #expect(fitted.width <= page.width && fitted.height <= page.height, "\(window) in \(page): inside the page")
+      }
+      #expect(WindowLayout.formWindowProposal(window, page: CGSize(width: 375, height: 300)) == CGSize(width: 375, height: 300),
+              "\(window): a page smaller than the window gives the page")
+      #expect(WindowLayout.formWindowProposal(window, page: .zero) == .zero)
+    }
   }
 
   @Test("dymki: wysokość ze zmierzonej treści do sufitu 600 pt; arkusz telefonu bez wysokości; prompty z liczby wierszy")

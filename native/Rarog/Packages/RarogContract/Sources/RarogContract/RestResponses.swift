@@ -39,6 +39,9 @@ public struct VersionInfo: Sendable, Equatable, Decodable {
   /// The voice agent's mode across sessions works: `GET /api/sessions/:id/companion/turns` answers. Missing = off
   /// (also a server before the field); the server never sends `false`.
   public var companionSessions: Bool?
+  /// The build-time switch of the voice agent's loop across sessions is on (next to ``companionSessions``). Missing =
+  /// off (also a server before the field); the server never sends `false`.
+  public var companionLoop: Bool?
   /// Nazwa tailnetu; `null` = nie wiadomo (serwer pisze `null`, nie pomija klucza).
   public var tailnet: String?
   /// Kanał APNs apki natywnej. Brak = wyłączony (starszy serwer).
@@ -54,7 +57,7 @@ public struct VersionInfo: Sendable, Equatable, Decodable {
 
   enum CodingKeys: String, CodingKey {
     case version, protocolVersion, serverStartId, voiceEnabled, termEnabled, notesEnabled, companionEnabled
-    case companionSpeech, companionSessions, tailnet, apnsEnabled, capabilities, iroh, system
+    case companionSpeech, companionSessions, companionLoop, tailnet, apnsEnabled, capabilities, iroh, system
   }
 
   public init(from decoder: any Decoder) throws {
@@ -68,6 +71,7 @@ public struct VersionInfo: Sendable, Equatable, Decodable {
     companionEnabled = try c.optional(.companionEnabled)
     companionSpeech = try c.optional(.companionSpeech)
     companionSessions = try c.optional(.companionSessions)
+    companionLoop = try c.optional(.companionLoop)
     tailnet = try c.optionalOrNull(.tailnet)
     apnsEnabled = try c.optional(.apnsEnabled)
     capabilities = try c.optional(.capabilities) ?? []

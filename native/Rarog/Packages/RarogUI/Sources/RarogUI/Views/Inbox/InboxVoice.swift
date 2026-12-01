@@ -132,7 +132,7 @@ struct InboxVoiceStrip: View {
   }
 }
 
-/// Five bars from the conversation's levels (`VoiceAgentBars`), the only view that reads them, so the 50 ms updates
+/// Four bars from the conversation's levels (`VoiceAgentBars`), the only view that reads them, so the 50 ms updates
 /// redraw the bars alone. With reduced motion they stand still.
 struct InboxVoiceBars: View {
   let voice: VoiceAgentInboxConversation

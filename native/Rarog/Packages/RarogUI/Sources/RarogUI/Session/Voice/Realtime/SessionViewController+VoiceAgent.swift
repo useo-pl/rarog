@@ -4,8 +4,9 @@ import UIKit
 
 // The voice conversation in the session screen: no window of its own. The voice agent button in the control
 // row of the message field starts and ends it; while it runs the button is filled with the state color and its bars
-// move with the voice of whoever speaks, and the status row of the field (`VoiceStatusView`, shared with dictation)
-// says what happens. While it runs the composer mic (and ⌥⌘M) mutes and unmutes it instead of dictating
+// move with the voice of whoever speaks, and a status row at the top of the field card says what happens, in the
+// activity row's place (`VoiceAgentStatusRow`); its end sentence stands under the field in the row shared with
+// dictation (`VoiceStatusView`, `VoiceAgentLine`). While it runs the composer mic (and ⌥⌘M) mutes and unmutes it instead of dictating
 // (`toggleVoiceAgentMute`). The transcript above stays visible and scrolls. `show_prompt` writes into the message field
 // (`VoiceAgentDraft`: under the user's text, the cursor at its end, a highlight that fades) and `send_prompt` sends
 // the field with the same operation as ↑ (`sendField`, `+Send`). The screen is the conversation's host through
@@ -22,6 +23,8 @@ final class VoiceAgentChrome {
   var session: VoiceAgentSession?
   /// Bars on the filled button; hidden outside a conversation.
   let bars = VoiceAgentBarsView()
+  /// The running conversation's state at the top of the field card, in the activity row's place.
+  let statusRow = VoiceAgentStatusRow()
   /// Shown levels of the conversation (they fall in silence by themselves, `RealtimeLevels.next`).
   var levels = RealtimeLevels.zero
   /// The level of the moving side on the bars and the dot (`VoiceAgentBars.level`).
@@ -72,6 +75,7 @@ extension SessionViewController {
     let bars = voiceAgentChrome.bars
     bars.isHidden = true
     button.addSubview(bars)
+    composer.installTopLine(voiceAgentChrome.statusRow)
     NSLayoutConstraint.activate([
       bars.centerXAnchor.constraint(equalTo: button.centerXAnchor),
       bars.centerYAnchor.constraint(equalTo: button.centerYAnchor),
@@ -242,8 +246,14 @@ extension SessionViewController {
       sonioxAllowed: store.dictation.sonioxAllowed, dictating: dictation.isActive)
   }
 
+  /// A conversation runs: its status row stands at the top of the field card and the activity row gives way
+  /// (`placeActivityRow`, `ActivityBand`).
+  var voiceAgentHoldsBand: Bool { VoiceAgentLine.top(voiceAgentChrome.session?.indicator) != nil }
+
   private func showVoiceAgent(_ indicator: VoiceAgentIndicator?) {
-    dictation.status.renderAgent(indicator)
+    voiceAgentChrome.statusRow.render(VoiceAgentLine.top(indicator))
+    dictation.status.renderAgent(VoiceAgentLine.underField(indicator))
+    placeActivityRow()
     styleVoiceAgentButton(indicator, entry: voiceAgentEntry(store.state))
     renderVoiceAgentMic()
     if indicator?.isActive != true {
@@ -296,7 +306,7 @@ extension SessionViewController {
     let reduce = UIAccessibility.isReduceMotionEnabled
     voiceAgentChrome.bars.show(
       VoiceAgentBars.heights(level: voiceAgentChrome.level, motion: indicator.motion, reduceMotion: reduce))
-    dictation.status.agentLevel(voiceAgentChrome.level)
+    voiceAgentChrome.statusRow.level(voiceAgentChrome.level)
   }
 
   /// `show_prompt`: the prompt with `version` in the field (`VoiceAgentDraft`). A hidden or read-only field refuses
@@ -398,11 +408,11 @@ extension SessionViewController {
   }
 }
 
-/// Five bars drawn by the app on the voice agent button (`VoiceAgentBars`).
+/// Four bars drawn by the app on the voice agent button (`VoiceAgentBars`).
 @MainActor
 final class VoiceAgentBarsView: UIView {
-  private static let barWidth: CGFloat = 2
-  private static let gap: CGFloat = 1
+  private static let barWidth: CGFloat = 3
+  private static let gap: CGFloat = 2.5
   private var bars: [UIView] = []
   private var heights: [NSLayoutConstraint] = []
 

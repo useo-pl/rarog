@@ -10,8 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BackgroundTask, SessionState } from '@rarog/shared';
 import {
-  agentsWoken, WAIT_LONG_MS, WAIT_STUCK_MS, hasBackgroundWork, hasOpenWorkflow, holdsOwedDone, onlyWaitingAgents, ownCommandWaitOf,
-  stuckWait, stuckWaits, tasksBlockRestart, tasksHoldingDonePush, waitKey, waitingOnOwnCommand, workflowsWithRun,
+  agentsWoken, WAIT_LONG_MS, WAIT_STUCK_MS, hasBackgroundWork, hasOpenWorkflow, onlyWaitingAgents, ownCommandWaitOf,
+  stuckWait, stuckWaits, tasksBlockRestart, tasksHoldingDonePush, waitKey, workflowsWithRun,
 } from '../src/herdr/background/work.ts';
 
 const AT = '2026-10-10T06:00:00.000Z';
@@ -51,130 +51,128 @@ interface Case {
   readonly work: boolean;
   /** Kafel: zegar ciszy. */
   readonly openWorkflow: boolean;
-  /** Zaległe „gotowe" po turze z samym postojem: subagent w postoju z żywą własną komendą. */
-  readonly ownCommand: boolean;
 }
 
 const CASES: readonly Case[] = [
   {
     name: 'brak pola', tasks: undefined,
-    holdsPush: 0, blocksRestart: false, onlyWaiting: false, work: false, openWorkflow: false, ownCommand: false,
+    holdsPush: 0, blocksRestart: false, onlyWaiting: false, work: false, openWorkflow: false,
   },
   {
     name: 'pusta lista', tasks: [],
-    holdsPush: 0, blocksRestart: false, onlyWaiting: false, work: false, openWorkflow: false, ownCommand: false,
+    holdsPush: 0, blocksRestart: false, onlyWaiting: false, work: false, openWorkflow: false,
   },
   {
     name: 'komenda', tasks: [command],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false,
   },
   // Monitor patrzy, nie pracuje. Nie wstrzymuje pusha, kafla ani restartu.
   {
     name: 'monitor', tasks: [monitor],
-    holdsPush: 0, blocksRestart: false, onlyWaiting: false, work: false, openWorkflow: false, ownCommand: false,
+    holdsPush: 0, blocksRestart: false, onlyWaiting: false, work: false, openWorkflow: false,
   },
   {
     name: 'monitor ze starszego pliku (start z `backgroundTaskId`)', tasks: [oldMonitor],
-    holdsPush: 0, blocksRestart: false, onlyWaiting: false, work: false, openWorkflow: false, ownCommand: false,
+    holdsPush: 0, blocksRestart: false, onlyWaiting: false, work: false, openWorkflow: false,
   },
   {
     name: 'monitor i komenda', tasks: [monitor, command],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false,
   },
   {
     name: 'monitor i otwarty workflow', tasks: [monitor, workflowFlying],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true,
   },
   {
     name: 'subagent pracujący', tasks: [workingAgent],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false,
   },
-  // Subagent w postoju nie jest pracą nigdzie poza blokadą restartu.
+  // A subagent in standby on a known own command is work for the push and the tile: it has not finished.
   {
     name: 'sam subagent w postoju', tasks: [waitingAgent],
-    holdsPush: 0, blocksRestart: true, onlyWaiting: true, work: false, openWorkflow: false, ownCommand: true,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: true, work: true, openWorkflow: false,
   },
   {
     name: 'dwóch subagentów w postoju', tasks: [waitingAgent, otherWaitingAgent],
-    holdsPush: 0, blocksRestart: true, onlyWaiting: true, work: false, openWorkflow: false, ownCommand: true,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: true, work: true, openWorkflow: false,
   },
   {
     name: 'subagent w postoju i subagent pracujący', tasks: [waitingAgent, workingAgent],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false, ownCommand: true,
+    holdsPush: 2, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false,
   },
   {
     name: 'subagent w postoju i komenda', tasks: [waitingAgent, command],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false, ownCommand: true,
+    holdsPush: 2, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false,
   },
   {
     name: 'subagent w postoju i monitor', tasks: [waitingAgent, monitor],
-    holdsPush: 0, blocksRestart: true, onlyWaiting: false, work: false, openWorkflow: false, ownCommand: true,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false,
   },
   {
     name: 'subagent w postoju i otwarty workflow', tasks: [waitingAgent, workflowFlying],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true, ownCommand: true,
+    holdsPush: 2, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true,
   },
-  // Tu push i kafel się rozchodzą: zamknięty przebieg dalej wstrzymuje push.
+  // A subagent in standby without a known own command is work nowhere but in the restart block.
   {
-    name: 'subagent w postoju i zamknięty workflow', tasks: [waitingAgent, workflowClosed],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: false, openWorkflow: false, ownCommand: true,
+    name: 'subagent w postoju bez komendy i monitor', tasks: [otherWaitingAgent, monitor],
+    holdsPush: 0, blocksRestart: true, onlyWaiting: false, work: false, openWorkflow: false,
+  },
+  // Here the push and the tile part: a closed run still holds the push.
+  {
+    name: 'subagent w postoju bez komendy i zamknięty workflow', tasks: [otherWaitingAgent, workflowClosed],
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: false, openWorkflow: false,
   },
   {
     name: 'workflow bez rozkładu', tasks: [workflowNoRun],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true,
   },
   {
     name: 'workflow bez agentów', tasks: [workflowStarting],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true,
   },
   {
     name: 'workflow, wszyscy agenci skończyli', tasks: [workflowClosed],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: false, openWorkflow: false, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: false, openWorkflow: false,
   },
   {
     name: 'komenda, subagent i otwarty workflow', tasks: [command, workingAgent, workflowFlying],
-    holdsPush: 3, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true, ownCommand: false,
+    holdsPush: 3, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: true,
   },
-  // Zaległe „gotowe" czeka tylko na agenta w postoju Z WŁASNĄ komendą.
+  // Only a subagent in standby WITH a known own command is work.
   {
     name: 'sam subagent w postoju bez własnej komendy', tasks: [otherWaitingAgent],
-    holdsPush: 0, blocksRestart: true, onlyWaiting: true, work: false, openWorkflow: false, ownCommand: false,
+    holdsPush: 0, blocksRestart: true, onlyWaiting: true, work: false, openWorkflow: false,
   },
   {
     name: 'subagent pracujący z własną komendą', tasks: [workingAgentWithCommand],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false,
   },
   {
     name: 'subagent w postoju bez komendy i subagent pracujący z komendą', tasks: [otherWaitingAgent, workingAgentWithCommand],
-    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false, ownCommand: false,
+    holdsPush: 1, blocksRestart: true, onlyWaiting: false, work: true, openWorkflow: false,
   },
 ];
 
 describe('zadania w tle: reguły pracy nad jedną listą (work.ts)', () => {
   it.each(CASES)('$name', (sample) => {
-    expect(tasksHoldingDonePush(sample.tasks), 'push „gotowe"').toBe(sample.holdsPush);
+    expect(tasksHoldingDonePush('waiting-input', sample.tasks), 'push „gotowe"').toBe(sample.holdsPush);
     expect(tasksBlockRestart(sample.tasks), 'blokada restartu').toBe(sample.blocksRestart);
     expect(onlyWaitingAgents(sample.tasks), 'zdanie odmowy restartu').toBe(sample.onlyWaiting);
-    expect(hasBackgroundWork(sample.tasks), 'licznik „pracuje" kafla').toBe(sample.work);
+    expect(hasBackgroundWork('waiting-input', sample.tasks), 'licznik „pracuje" kafla').toBe(sample.work);
     expect(hasOpenWorkflow(sample.tasks), 'zegar ciszy kafla').toBe(sample.openWorkflow);
-    expect(waitingOnOwnCommand(sample.tasks), 'zaległe „gotowe" po turze z samym postojem').toBe(sample.ownCommand);
-    // Cisza w tle bez tury = spadek z „wstrzymuje" do „nie wstrzymuje".
-    expect(holdsOwedDone(sample.tasks), 'zaległe „gotowe" przy ciszy w tle').toBe(sample.holdsPush > 0 || sample.ownCommand);
   });
 
   it('reguły są uporządkowane: otwarty workflow ⇒ praca kafla ⇒ wstrzymany push ⇒ blokada restartu', () => {
     for (const sample of CASES) {
       const open = hasOpenWorkflow(sample.tasks);
-      const work = hasBackgroundWork(sample.tasks);
-      const holds = tasksHoldingDonePush(sample.tasks) > 0;
+      const work = hasBackgroundWork('waiting-input', sample.tasks);
+      const holds = tasksHoldingDonePush('waiting-input', sample.tasks) > 0;
       const blocks = tasksBlockRestart(sample.tasks);
       expect(!open || work, `${sample.name}: otwarty workflow bez pracy kafla`).toBe(true);
       expect(!work || holds, `${sample.name}: praca kafla bez wstrzymanego pusha`).toBe(true);
       expect(!holds || blocks, `${sample.name}: wstrzymany push bez blokady restartu`).toBe(true);
-      // Zdanie o czekającym subagencie pada tylko przy blokadzie i nigdy obok czegoś, co pracuje.
-      expect(!onlyWaitingAgents(sample.tasks) || (blocks && !holds), sample.name).toBe(true);
-      // Agent czekający na własną komendę stoi na liście, więc restart jest zablokowany.
-      expect(!waitingOnOwnCommand(sample.tasks) || blocks, `${sample.name}: komenda agenta bez blokady restartu`).toBe(true);
+      // The waiting subagent sentence comes only with the block.
+      expect(!onlyWaitingAgents(sample.tasks) || blocks, sample.name).toBe(true);
     }
   });
 
@@ -185,33 +183,40 @@ describe('zadania w tle: reguły pracy nad jedną listą (work.ts)', () => {
    */
   it('`waitingSince` przy zadaniu innego rodzaju niczego nie zmienia', () => {
     const odd: BackgroundTask = { ...command, waitingSince: AT };
-    expect(tasksHoldingDonePush([odd])).toBe(1);
-    expect(hasBackgroundWork([odd])).toBe(true);
+    expect(tasksHoldingDonePush('waiting-input', [odd])).toBe(1);
+    expect(hasBackgroundWork('waiting-input', [odd])).toBe(true);
     expect(onlyWaitingAgents([odd])).toBe(false);
   });
 
-  it('własne komendy subagenta (`ownTasks`) nie robią z czekającego pracy', () => {
+  it('a known own command (`ownTasks`) makes the subagent in standby work; without it the agent is not', () => {
     expect(waitingAgent.ownTasks).toHaveLength(1);
-    expect(tasksHoldingDonePush([waitingAgent])).toBe(0);
-    expect(hasBackgroundWork([waitingAgent])).toBe(false);
-    // …ale mówią, że agent czeka na własną komendę — o to pyta wyłącznie zaległe „gotowe".
-    expect(waitingOnOwnCommand([waitingAgent])).toBe(true);
-    expect(holdsOwedDone([waitingAgent])).toBe(true);
+    expect(tasksHoldingDonePush('waiting-input', [waitingAgent])).toBe(1);
+    expect(hasBackgroundWork('waiting-input', [waitingAgent])).toBe(true);
+    const { ownTasks: _own, ...bare } = waitingAgent;
+    void _own;
+    expect(tasksHoldingDonePush('waiting-input', [bare])).toBe(0);
+    expect(hasBackgroundWork('waiting-input', [bare])).toBe(false);
+    expect(tasksHoldingDonePush('waiting-input', [{ ...waitingAgent, ownTasks: [] }])).toBe(0);
   });
 
   /*
-   * Przebieg, który zamyka cisza w tle: komenda subagenta w postoju
-   * skończyła się, agent nie wstał. Lista przestaje wstrzymywać, choć agent dalej na niej stoi.
+   * The wait stage does not change the answer: a wait at `stuck` still holds the push (the stalled alarm speaks
+   * instead). The Live Activity counts such a session as waiting before it asks `hasBackgroundWork`.
    */
-  it('`holdsOwedDone`: koniec komendy agenta w postoju zdejmuje wstrzymanie, agent bez komendy nie wstrzymuje', () => {
-    const { ownTasks: _own, ...bare } = waitingAgent;
-    void _own;
-    expect(holdsOwedDone([waitingAgent])).toBe(true);
-    expect(holdsOwedDone([bare])).toBe(false);
-    // Monitor nie jest pracą: agent w postoju bez komendy obok monitora niczego nie wstrzymuje.
-    expect(holdsOwedDone([bare, monitor])).toBe(false);
-    expect(holdsOwedDone([bare, command])).toBe(true);
-    expect(holdsOwedDone(undefined)).toBe(false);
+  it('a wait at `stuck` still holds the `done` push', () => {
+    expect(tasksHoldingDonePush('waiting-input', [{ ...waitingAgent, ownCommandWait: 'stuck' }])).toBe(1);
+  });
+
+  /*
+   * A session that ended (`done`) or waits for a resume (`resumable`) has a phantom agent: its wait is no tile work, as
+   * in the app, and holds no `done` push, because the list of such a card is never refreshed. Other tasks keep counting
+   * in those states.
+   */
+  it.each(['done', 'resumable'] as const)('in %s a phantom wait is no work and holds no `done` push', (state) => {
+    expect(hasBackgroundWork(state, [waitingAgent])).toBe(false);
+    expect(hasBackgroundWork(state, [waitingAgent, command])).toBe(true);
+    expect(tasksHoldingDonePush(state, [waitingAgent])).toBe(0);
+    expect(tasksHoldingDonePush(state, [waitingAgent, command])).toBe(1);
   });
 
   /*
@@ -219,11 +224,10 @@ describe('zadania w tle: reguły pracy nad jedną listą (work.ts)', () => {
    * pola, a pole przy zadaniu innego rodzaju nic nie znaczy: komenda głównego agenta to praca
    * (`tasksHoldingDonePush`), nie agent czekający na własną komendę.
    */
-  it('`waitingOnOwnCommand`: pusta lista komend i `ownTasks` przy innym rodzaju niczego nie zmieniają', () => {
-    expect(waitingOnOwnCommand([{ ...otherWaitingAgent, ownTasks: [] }])).toBe(false);
+  it('an empty `ownTasks` and `ownTasks` on another kind change nothing', () => {
+    expect(tasksHoldingDonePush('waiting-input', [{ ...otherWaitingAgent, ownTasks: [] }])).toBe(0);
     const odd: BackgroundTask = { ...command, waitingSince: AT, ownTasks: [{ id: 'b0000009' }] };
-    expect(waitingOnOwnCommand([odd])).toBe(false);
-    expect(tasksHoldingDonePush([odd])).toBe(1);
+    expect(tasksHoldingDonePush('waiting-input', [odd])).toBe(1);
   });
 
   it('lista przebiegów na kaflu nie zależy od czekających subagentów', () => {

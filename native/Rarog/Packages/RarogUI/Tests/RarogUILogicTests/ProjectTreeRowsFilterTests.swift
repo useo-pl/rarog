@@ -37,12 +37,15 @@ struct ProjectTreeRowsFilterTests {
   func spokenValueUnderFilter() throws {
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     navigation.setProjectsCollapsed([willow], collapsed: true)
-    let state = state()
+    var state = state()
     navigation.selectListFilter(.needsYou, state: state)
+    #expect(rows(state, navigation).map(\.id) == [.project(willow)], "the card stands for its waiting agent")
+    state.apply(.list(.selected("v-ask")), now: Sample.now)
     let tree = rows(state, navigation)
     #expect(tree.map(\.id) == [.project(willow), .session("v-ask")])
     let header = try #require(tree.header(willow))
-    #expect(header.spokenValue == UICopy.treeCollapsedValue(shown: 1, total: 3))
+    #expect(header.spokenValue == "zwinięty, widać 1 z 3, 1\u{00A0}czeka, 2\u{00A0}bezczynne",
+            "every group, not only the segment")
     navigation.setProjectsCollapsed([willow], collapsed: false)
     #expect(try #require(rows(state, navigation).header(willow)).spokenValue == UICopy.treeExpandedValue)
   }

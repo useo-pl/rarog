@@ -1290,7 +1290,7 @@ export type CreateSessionPermissionMode = (typeof PERMISSION_MODES)[number];
 /**
  * Dozwolony kształt `engineSessionId` (uuid sesji CLI) w ciele requestu.
  *
- * KOPIA `ENGINE_SESSION_ID_PATTERN` z `server/src/transcript-import.ts` — kontrakt współdzielony
+ * KOPIA `ENGINE_SESSION_ID_PATTERN` z `server/src/cli-store.ts` — kontrakt współdzielony
  * z klientem nie może importować z serwera, a identyfikator wchodzi do `join()` przy szukaniu
  * pliku transkryptu. To jest granica bezpieczeństwa, nie kosmetyka: `../../…` czytałby dowolny
  * plik konta użytkownika. Sam wzorzec NIE wystarcza — `resumeFrom` jest dodatkowo walidowany

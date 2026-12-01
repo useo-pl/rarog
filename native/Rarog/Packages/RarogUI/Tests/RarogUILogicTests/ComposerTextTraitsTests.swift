@@ -61,6 +61,7 @@ struct ComposerTextTraitsTests {
     // The field's topic files (`ComposerView.swift` names them) write no trait of their own either.
     for file in [
       "ComposerView.swift", "ComposerTextView.swift", "ComposerView+Suggestions.swift", "ComposerView+Attachments.swift",
+      "ComposerView+CardLines.swift",
     ] {
       let code = try SessionListSourceTests.code("Session/\(file)")
       for trait in [

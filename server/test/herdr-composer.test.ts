@@ -9,10 +9,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { heldLeftoverVerdicts, screenHoldsNeedle } from '../src/drivers/herdr/commands.ts';
 import {
   composerFieldView, composerQueueShown, composerRegionState, composerRegionText, composerStateFrom,
-  heldLeftoverVerdicts, screenHoldsNeedle,
-} from '../src/drivers/herdr/commands.ts';
+} from '../src/herdr/dialogs/screen/composer.ts';
 
 const fixture = (name: string): string =>
   readFileSync(join(import.meta.dirname, 'fixtures', 'herdr', name), 'utf8');

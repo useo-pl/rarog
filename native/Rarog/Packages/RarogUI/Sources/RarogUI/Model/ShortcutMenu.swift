@@ -76,10 +76,10 @@ public struct ShortcutMenu: Sendable, Equatable {
 
   public init() {}
 
-  /// Cyfry klawiszy rysowanych na zakładkach paska: pozycja 1…8, a 9 na ostatniej zakładce, gdy stoi
-  /// dalej niż ósma — ta sama numeracja co `tabs` i `lastTab`. Bez klawiatury sprzętowej pusto: cyfra
-  /// bez klawisza Cmd niczego nie mówi. Otwarte okno terminala cyfr NIE zdejmuje, choć skrót wtedy milczy:
-  /// znikające klawisze przesuwałyby zakładki pod oknem przy każdym jego otwarciu i zamknięciu.
+  /// The Cmd digit of each of the project's tabs in the bar's order (`RarogNavigation.stripTabs`): positions 1…8,
+  /// and 9 on the last tab when it stands past the eighth, the numbering of `tabs` and `lastTab`. The keys stand in
+  /// the rows of the project's window, not on the bar, which shows only the current tab. Empty without a hardware
+  /// keyboard: a digit without the Cmd key says nothing.
   public static func tabDigits(_ strip: [ProjectTabRef], hardwareKeyboard: Bool) -> [ProjectTabRef: Int] {
     guard hardwareKeyboard else { return [:] }
     var digits: [ProjectTabRef: Int] = [:]

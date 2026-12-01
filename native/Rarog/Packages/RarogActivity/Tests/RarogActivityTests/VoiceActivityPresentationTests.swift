@@ -79,6 +79,7 @@ struct VoiceActivityPresentationTests {
       .prompt: LiveActivityPalette.waitPair.dark, .muted: LiveActivityPalette.errPair.dark,
       .dictating: LiveActivityPalette.newPair.dark, .sending: LiveActivityPalette.waitPair.dark,
       .notSent: LiveActivityPalette.errPair.dark, .unconfirmed: LiveActivityPalette.errPair.dark,
+      .standby: LiveActivityPalette.quietPair.dark,
     ]
     for phase in State.Phase.allCases {
       #expect(VoiceActivityPresentation(Self.state(Self.kind(of: phase), phase)).tint == tones[phase], "\(phase)")

@@ -15,12 +15,19 @@ enum CoordinatorRowMetrics {
   /// coordinator's dot, name and plate start where any agent row's do.
   static let dotLeading: CGFloat = SessionListMetrics.rowSideInset + ProjectTreeRows.agentIndent
   static let dotSize: CGFloat = 9
-  /// How far the chevron's 44 pt target reaches past its glyph into the cell's trailing inset, like the last button
-  /// of a project header (`SessionListMetrics.treeButtonReach`).
-  static let chevronReach: CGFloat = SessionListMetrics.treeButtonReach
+  /// How far the chevron's target reaches past its circle: through the agent row's whole trailing inset to the
+  /// cell's trailing edge, where the last button of a project header ends too. The circle ends where the row's
+  /// content ends, further in than the header's buttons, so this reach is wider than theirs
+  /// (`SessionListMetrics.treeButtonReach`).
+  static let chevronReach: CGFloat = ProjectTreeRows.agentTrailingInset
   /// Room the row's content leaves at its trailing end for the chevron's target, so the target covers neither the
-  /// name nor the scheduled-task clock, which ends just before it.
-  static let chevronReserve: CGFloat = ProjectTreeHeaderRow.chevronTarget - chevronReach
+  /// name nor the scheduled-task clock, which ends just before it: the part of a header button's 44 pt target that
+  /// stands before its trailing reach.
+  static let chevronReserve: CGFloat = ProjectTreeHeaderRow.chevronTarget - SessionListMetrics.treeButtonReach
+  /// The chevron's target: the reserved room and the reach, at least 44 pt.
+  static let chevronTargetWidth: CGFloat = chevronReserve + chevronReach
+  /// The chevron's circle inside its target.
+  static let circle: CGFloat = 24
   /// The element is taller than a session row: its text stands as far from its cell's edges as the breath between
   /// projects (`SessionListMetrics.projectGap`), not `agentEdge`.
   static let coordinatorExtraPadding: CGFloat = SessionListMetrics.projectGap - SessionListMetrics.agentEdge
@@ -44,29 +51,40 @@ struct TreeDotAnchor: PreferenceKey {
   }
 }
 
-/// The coordinator's chevron: a 44 pt borderless button at the trailing end of its row, on the title line, after the
-/// scheduled-task clock. Its glyph ends where the row's content ends, in the column of the project header's buttons
-/// and of an ordinary row's clock; the target reaches `CoordinatorRowMetrics.chevronReach` past it into the cell's
-/// trailing inset and the rest of it lies in the room the row leaves (`chevronReserve`). It folds and unfolds the
-/// threads and never opens the coordinator (the rest of the element does); VoiceOver hears what the tap does and the
-/// disclosure state. No hover of its own, like the project chevron: the element's plate lights under the pointer.
+/// The coordinator's chevron: a borderless button with a target at least 44 pt wide at the trailing end of its row, on
+/// the title line, after the scheduled-task clock, its glyph in a 24 pt circle. The circle ends where the row's content
+/// ends, in the column of an ordinary row's clock; the target reaches `CoordinatorRowMetrics.chevronReach` past it to
+/// the cell's trailing edge and the rest of it lies in the room the row leaves (`chevronReserve`). It folds and unfolds
+/// the threads and never opens the coordinator (the rest of the element does); VoiceOver hears what the tap does and
+/// the disclosure state. No hover of its own, like the project chevron: the element's plate lights under the pointer.
 struct CoordinatorChevronButton: View {
+  /// The circle's fill over the card, darker than a control's: folded and unfolded (the unfolded one carries the flat
+  /// rim of where you are).
+  static let fill = Palette.neutral(PaletteTokens.coordinatorCircleAlpha)
+  static let openFill = Palette.neutral(PaletteTokens.coordinatorCircleOpenAlpha)
+
   let chevron: CoordinatorChevron
   let sessionId: String
   let toggle: () -> Void
   /// The same lift as the status dot, so the glyph's centre sits on the dot's centre at any text size.
   @AppScaledMetric(relativeTo: .subheadline) private var dotLift: CGFloat = 4
-  /// A square box for the glyph, as wide as the chevron turned down, so the glyph's trailing edge stays put when it
-  /// turns.
-  @AppScaledMetric(relativeTo: .caption) private var glyphBox: CGFloat = 12
+  /// The circle the glyph stands in; it grows with the text like the glyph.
+  @AppScaledMetric(relativeTo: .caption) private var circle: CGFloat = CoordinatorRowMetrics.circle
 
   var body: some View {
     Button(action: toggle) {
       TreeChevronGlyph(collapsed: !chevron.expanded)
-        .frame(width: glyphBox, height: glyphBox)
+        .frame(width: circle, height: circle)
+        .background {
+          Circle().fill(Color(uiColor: chevron.expanded ? Self.openFill : Self.fill))
+            .overlay {
+              if chevron.expanded { Circle().strokeBorder(Color(uiColor: Palette.selectedRowRim), lineWidth: 1) }
+            }
+        }
         .padding(.trailing, CoordinatorRowMetrics.chevronReach)
         .frame(
-          width: ProjectTreeHeaderRow.chevronTarget, height: ProjectTreeHeaderRow.chevronTarget, alignment: .trailing)
+          width: CoordinatorRowMetrics.chevronTargetWidth, height: ProjectTreeHeaderRow.chevronTarget,
+          alignment: .trailing)
         .contentShape(Rectangle())
     }
     .buttonStyle(.borderless)
@@ -78,27 +96,27 @@ struct CoordinatorChevronButton: View {
   }
 }
 
-/// The line of state dots under a folded coordinator: one dot per group with its count ("● 3 waiting ● 1 working"),
-/// the most urgent group first, wrapping like a sentence. Hidden for VoiceOver: the row's sentence says it as one
-/// label (`CoordinatorRowModel.dotsSpoken`).
-struct CoordinatorDotsLine: View {
-  let groups: [CoordinationDotCount]
-  let quiet: Bool
-
-  var body: some View {
+/// The state dots of a folded coordinator's threads at the end of its second line, in place of the thread count: one
+/// dot per group with its count ("● 1 ● 2"), the most urgent group first. A group that needs the owner
+/// (`CoordinatorRowModel.isHot`) has its count in its state colour and bold; the others take the line's secondary ink.
+/// With Differentiate Without Color each count says its group in words ("● 1 waiting"). The row's sentence says the
+/// groups as one label for VoiceOver (`CoordinatorRowModel.dotsSpoken`).
+enum CoordinatorDotsLine {
+  static func text(_ groups: [CoordinationDotCount], quiet: Bool, words: Bool) -> Text {
     groups.indices.reduce(Text(verbatim: "")) { line, index in
       let group = groups[index]
+      let color = Palette.tone(group.group.tone)
       let dot = Text(Image(systemName: "circle.fill"))
         .font(.system(size: 7))
-        .foregroundStyle(Color(uiColor: Palette.tone(group.group.tone)))
-      // A no-break space keeps a dot with its count; three spaces part the groups.
-      let gap = index == 0 ? "" : "   "
-      return Text("\(line)\(gap)\(dot)\u{00A0}\(CoordinatorRowModel.text(group))")
+        .foregroundStyle(Color(uiColor: color))
+      let hot = CoordinatorRowModel.isHot(group.group)
+      let count = (words ? Text(CoordinatorRowModel.text(group)) : Text(group.count, format: .number))
+        .fontWeight(hot ? .bold : .medium)
+        .foregroundStyle(Color(uiColor: hot ? color : quiet ? Palette.idleInk : Palette.muted))
+      // A no-break space keeps a dot with its count; two spaces part the groups.
+      let gap = index == 0 ? "" : "  "
+      return Text("\(line)\(gap)\(dot)\u{00A0}\(count)")
     }
-    .appFont(.caption)
-    .foregroundStyle(Color(uiColor: quiet ? Palette.idleInk : Palette.muted))
-    .padding(.top, 2)
-    .accessibilityHidden(true)
   }
 }
 #endif

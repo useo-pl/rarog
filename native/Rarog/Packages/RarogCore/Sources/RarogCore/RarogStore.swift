@@ -46,6 +46,8 @@ public final class RarogStore {
   /// Strumienie zamknięte przez zejście w tło — wstają przy wejściu w `active`, z której fazy
   /// by nie przyszło (iOS wraca `background → inactive → active`).
   @ObservationIgnored private var suspendedInBackground = false
+  /// The global stream stays open in the background. Owner: `RarogStore+BackgroundStream`.
+  @ObservationIgnored var globalStreamKeptInBackground = false
   /// Wpisy, których „Ponów" właśnie trwa — drugie tapnięcie nic nie wysyła. Właściciel: `+Send`.
   /// The value is the Retry's attempt from its start, the manifest write included; a voice agent's call joins it.
   @ObservationIgnored var retrying: [UUID: SendFlight] = [:]
@@ -58,8 +60,8 @@ public final class RarogStore {
   /// Stall threshold of both streams: every `hello` of the global stream sets it, `retire` resets it.
   @ObservationIgnored let stallThreshold = StallThreshold()
   /// Clock and sleep of the stream loops (stall guard, retry backoff); tests swap it before `start()`.
-  @ObservationIgnored var streamClock: TunnelRuntime.Timing = .system
-  @ObservationIgnored private var globalLoop: Loop?
+  @ObservationIgnored var streamClock: TransportClock = .system
+  @ObservationIgnored private(set) var globalLoop: Loop?
   @ObservationIgnored private var sessionLoop: Loop?
   @ObservationIgnored private var presenceTask: Task<Void, Never>?
   /// Łańcuch zapisów kolejki (po kolei). Właściciel: `+Send` i skutki reduktora tutaj.
@@ -84,6 +86,8 @@ public final class RarogStore {
   @ObservationIgnored var sessionFileReads = SessionFileReads()
   /// The file tree of the session in the right panel. Owner: `RarogStore+FileTree`.
   public let fileTree: FileTreeStore
+  /// The closed threads of the coordinator in the right panel. Owner: `RarogStore+ClosedThreads`.
+  public let closedThreads: ClosedThreadsStore
   /// Klucze dyktowania w drodze i numer zalogowania. Właściciel: `RarogStore+Voice`.
   @ObservationIgnored var voiceMinting = VoiceMinting()
   /// Voice agent keys fetched ahead of a start and the gap clock of both key routes. Owner: `RarogStore+CompanionKeys`.
@@ -110,7 +114,7 @@ public final class RarogStore {
   /// dotyka. Apka podpina ``VoiceAgentSettings/live(defaults:)`` (`RarogStore+VoiceAgent`).
   public internal(set) var voiceAgent: VoiceAgentSettings = .memory()
 
-  private struct Loop {
+  struct Loop {
     let id: Int
     let scope: StreamScope
     let task: Task<Void, Never>
@@ -143,8 +147,10 @@ public final class RarogStore {
     state = AppState(clientBuild: clientBuild)
     listCacheDisk.cache = listCacheDirectory.map { SnapshotCache(directory: $0) }
     fileTree = FileTreeStore(refreshGap: timing.fileTreeRefreshGap, indexGap: timing.fileIndexRefreshGap)
+    closedThreads = ClosedThreadsStore(gap: timing.closedThreadsGap, retry: timing.closedThreadsRetry)
     rules.store = self
     fileTree.owner = self
+    closedThreads.owner = self
   }
 
   /// Magazyn z prawdziwym klientem HTTP (reguły wpięte w bramkę transportu) i kluczem urządzenia, bez złącza
@@ -190,7 +196,8 @@ public final class RarogStore {
   }
 
   /// Faza sceny z UI. Powrót na wierzch = świeży stan: strumienie od nowa, bez zaufania staremu;
-  /// tło = obecność `visible: false` od razu i zamknięte strumienie.
+  /// tło = obecność `visible: false` od razu i zamknięte strumienie. The global stream stays open while it is kept
+  /// (`RarogStore+BackgroundStream`).
   public func setScenePhase(_ next: ScenePhase) {
     let previous = phase
     phase = next
@@ -206,13 +213,14 @@ public final class RarogStore {
       // Obejrzane wyniki wracają na miejsca swojej rangi, gdy nikt nie patrzy.
       if previous != .background { dispatch(.list(.appBackgrounded)) }
       suspendedInBackground = true
-      stopLoops()
+      stopLoopsForBackground()
     }
     if (previous == .background) != (next == .background) { refreshPresence() }
     if previous == .background, next != .background {
       pushReturnedToForeground()
       fileTree.requestRefresh()
       fileTree.invalidateIndexes()
+      closedThreads.requestRefresh()
     }
     syncUsagePolling()
     syncTerminals()
@@ -258,6 +266,7 @@ public final class RarogStore {
   func dispatch(_ event: CoreEvent) {
     let noticesBefore = state.notices.count
     let fileTreeBefore = fileTreeProbe()
+    let closedThreadsBefore = closedThreadsProbe()
     let now = clock()
     let effects = state.apply(event, now: now, timing: timing)
     for effect in effects { perform(effect) }
@@ -266,6 +275,7 @@ public final class RarogStore {
     if state.notices.count > noticesBefore { schedulePruneNotices() }
     noteInboxEvent(event)
     noteFileTreeEvent(before: fileTreeBefore)
+    noteClosedThreadsEvent(before: closedThreadsBefore)
     syncInbox()
     syncPushBadge()
     syncLiveActivity()
@@ -339,7 +349,7 @@ public final class RarogStore {
     syncTerminals()
   }
 
-  private func stopLoops() {
+  func stopLoops() {
     for loop in [globalLoop, sessionLoop].compactMap({ $0 }) {
       loop.task.cancel()
       dispatch(.streamStopped(loop.scope))
@@ -379,7 +389,7 @@ public final class RarogStore {
     startLoop(.session(id: wanted), cursor: cursor)
   }
 
-  private func startLoop(_ scope: StreamScope, cursor: String?) {
+  func startLoop(_ scope: StreamScope, cursor: String?) {
     let existing = scope == .global ? globalLoop : sessionLoop
     existing?.task.cancel()
     generation += 1
@@ -476,6 +486,7 @@ public final class RarogStore {
     forgetUploadReads()
     forgetSessionFileReads()
     fileTree.reset()
+    closedThreads.reset()
     forgetVoiceMints()
     forgetCompanionKeys()
     forgetPush(unregister: unregisterPush)

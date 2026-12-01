@@ -8,6 +8,9 @@
  * `session-pulse.ts` pilnuje mtime, a `fs-browse.ts` odpowiada na pytanie „czy ten katalog ma
  * historię". Żadna z tych rzeczy nie ma odpowiednika w API — ono listuje sesje, nie oddaje
  * ścieżek.
+ *
+ * The module also holds the shape a session identifier must have before it enters a file path
+ * (`ENGINE_SESSION_ID_PATTERN`), so that path builders and the consent files share one definition.
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -38,3 +41,9 @@ export function defaultStoreRoot(): string {
 export function projectSlug(cwd: string): string {
   return cwd.replace(/[^A-Za-z0-9-]/g, '-');
 }
+
+/**
+ * Dozwolony kształt `engineSessionId` — uuid CLI. To jest granica bezpieczeństwa, nie kosmetyka:
+ * identyfikator trafia do `join()`, więc `../../…` czytałby dowolny plik konta użytkownika.
+ */
+export const ENGINE_SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;

@@ -7,7 +7,7 @@
  * give nothing. The link entry here is a synthetic sample of the shape seen on CLI 2.1.296–2.1.3xx:
  * `{type: "pr-link", sessionId, prNumber, prUrl, prRepository, timestamp}`.
  */
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -243,6 +243,18 @@ describe('reader of the conversation file', () => {
 
   it('no conversation file → an empty set without a window, no error', async () => {
     expect((await reader().read())?.links).toEqual({ linked: [], windowStart: null });
+  });
+
+  it('a file that cannot be read (not missing) → `failed`, and the next read takes it from where it stopped', async () => {
+    await seed(mainPath(), jsonl(prompt(0), link(PR, 2)));
+    const pane = reader();
+    await chmod(mainPath(), 0o000);
+    const failed = await pane.read();
+    expect(failed).toEqual({ links: { linked: [], windowStart: null }, backlog: false, failed: true });
+    await chmod(mainPath(), 0o644);
+    const read = await pane.read();
+    expect(urls(read?.links)).toEqual([PR]);
+    expect(read?.failed).toBeUndefined();
   });
 
   it('a read interrupted by `repoint` gives nothing', async () => {

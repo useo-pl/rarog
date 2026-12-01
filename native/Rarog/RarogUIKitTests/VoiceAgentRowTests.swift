@@ -26,7 +26,8 @@ final class VoiceAgentRowTests: XCTestCase {
     XCTAssertNil(rig.status)
 
     try await rig.ready()
-    XCTAssertEqual(rig.status, UICopy.voiceAgentStatus(.listening))
+    XCTAssertEqual(rig.topStatus, UICopy.voiceAgentStatus(.listening), "the running state stands at the card's top")
+    XCTAssertNil(rig.fieldStatus)
     XCTAssertEqual(rig.button.fill, VoiceStatusView.color(.run))
     XCTAssertEqual(rig.button.accessibilityLabel, UICopy.voiceAgentEndButton)
     XCTAssertTrue(rig.button.accessibilityTraits.contains(.selected))
@@ -46,6 +47,65 @@ final class VoiceAgentRowTests: XCTestCase {
     XCTAssertEqual(rig.button.accessibilityLabel, UICopy.voiceAgentButton)
     XCTAssertTrue(rig.barsHidden)
     XCTAssertTrue(rig.socket.closed)
+  }
+
+  /// Catches a conversation in an idle session whose state has no line on screen: the field card's top band opens for
+  /// the conversation's status row in place of the activity row, and closes again at its end.
+  func testConversationOpensTheBandOfAnIdleSession() async throws {
+    let rig = try Rig()
+    defer { rig.close() }
+    rig.controller.view.layoutIfNeeded()
+    XCTAssertFalse(rig.composer.activityBandOpen, "idle, no band")
+
+    try await rig.ready()
+    rig.controller.view.layoutIfNeeded()
+    XCTAssertTrue(rig.composer.activityBandOpen, "the conversation opens the band")
+    XCTAssertTrue(rig.controller.activityRow.isHidden, "the activity row gives way to the conversation")
+    let row = rig.controller.voiceAgentChrome.statusRow
+    XCTAssertEqual(rig.topStatus, UICopy.voiceAgentStatus(.listening))
+    XCTAssertNil(rig.fieldStatus, "nothing under the field while the conversation runs")
+    XCTAssertTrue(row.isDescendant(of: rig.composer.activitySlot), "the status row is the card's first line")
+    let frame = row.convert(row.bounds, to: rig.controller.view)
+    let rule = rig.composer.activityRule.convert(rig.composer.activityRule.bounds, to: rig.controller.view)
+    let text = rig.composer.textView.convert(rig.composer.textView.bounds, to: rig.controller.view)
+    XCTAssertGreaterThan(frame.height, 10, "the row has a line's height")
+    XCTAssertLessThanOrEqual(frame.maxY, rule.minY + 0.5, "the status row stands above the rule")
+    XCTAssertLessThanOrEqual(rule.maxY, text.minY + 0.5, "the rule stands above the text")
+    let foot = rig.controller.footStack.arrangedSubviews
+    let order: [UIView] = [
+      rig.controller.mergeCardSlot, rig.controller.activityCard, rig.composer, rig.controller.decisionSlot,
+      rig.controller.stateCardSlot,
+    ]
+    XCTAssertEqual(foot.count, order.count)
+    XCTAssertTrue(zip(foot, order).allSatisfy { $0 === $1 }, "the foot keeps its order during a conversation")
+
+    rig.button.sendActions(for: .primaryActionTriggered)
+    rig.controller.view.layoutIfNeeded()
+    XCTAssertFalse(rig.composer.activityBandOpen, "the end closes the band of an idle session")
+    XCTAssertFalse(rig.controller.activityRow.isHidden, "the activity row is back")
+    XCTAssertNil(rig.topStatus)
+  }
+
+  /// Catches an activity row that does not come back after a conversation in a working session: the band stays open
+  /// for the turn, and the row is in it again at the end.
+  func testConversationEndBringsTheActivityRowBack() async throws {
+    let rig = try Rig(state: "running")
+    defer { rig.close() }
+    rig.controller.renderNow()
+    rig.controller.view.layoutIfNeeded()
+    XCTAssertTrue(rig.composer.activityBandOpen, "a turn holds the band")
+    XCTAssertFalse(rig.controller.activityRow.isHidden)
+
+    try await rig.ready()
+    XCTAssertTrue(rig.controller.activityRow.isHidden, "the status row takes the activity row's place")
+    XCTAssertEqual(rig.topStatus, UICopy.voiceAgentStatus(.listening))
+
+    rig.button.sendActions(for: .primaryActionTriggered)
+    rig.controller.view.layoutIfNeeded()
+    XCTAssertFalse(rig.controller.activityRow.isHidden, "the activity row is back")
+    XCTAssertTrue(rig.controller.activityRow.isDescendant(of: rig.composer.activitySlot))
+    XCTAssertTrue(rig.composer.activityBandOpen, "the turn still holds the band")
+    XCTAssertNil(rig.topStatus)
   }
 
   /// An older server announces the voice agent without Soniox speech (`companionSpeech` false): no button and no
@@ -223,7 +283,9 @@ final class VoiceAgentRowTests: XCTestCase {
     rig.composer.isHidden = true
     rig.controller.renderVoiceAgent(rig.store.state)
     XCTAssertEqual(rig.controller.voiceAgentChrome.session?.closedBy, .fieldHidden)
-    XCTAssertEqual(rig.status, UICopy.voiceAgentClosed(.fieldHidden))
+    XCTAssertEqual(rig.fieldStatus, UICopy.voiceAgentClosed(.fieldHidden), "the end sentence stands under the field")
+    XCTAssertNil(rig.topStatus)
+    XCTAssertFalse(rig.controller.activityRow.isHidden, "the activity row stands again, alone in the foot")
     XCTAssertNil(rig.button.fill)
     XCTAssertTrue(rig.socket.closed)
     XCTAssertEqual(rig.audio.stops, 1)
@@ -236,7 +298,9 @@ final class VoiceAgentRowTests: XCTestCase {
     defer { rig.close() }
     try await rig.ready()
     rig.scheduler.advance(VoiceAgentSession.sessionLimit)
-    XCTAssertEqual(rig.status, UICopy.voiceAgentEnd(.sessionLimit))
+    XCTAssertEqual(rig.fieldStatus, UICopy.voiceAgentEnd(.sessionLimit), "the end sentence stands under the field")
+    XCTAssertNil(rig.topStatus)
+    XCTAssertFalse(rig.composer.activityBandOpen, "the band of an idle session closes")
     XCTAssertNil(rig.button.fill)
     XCTAssertTrue(rig.socket.closed)
     XCTAssertEqual(rig.audio.stops, 1)

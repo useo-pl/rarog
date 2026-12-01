@@ -7,26 +7,46 @@ import SwiftUI
 // Przyciski kart i wierszy: zgoda wyłącznie gestem i style obrysu/wypełnienia.
 // Wspólne dla obszarów; zmiana istniejącego stylu = zmiana u wszystkich.
 
-/// Geometria przycisku stopki jak `.btn--foot` w PWA: kapsuła 36 pt dla oka, cel 44 pt dla palca
-/// — brakujące 4 pt nad i pod kapsułą to przezroczysty odstęp, który przyjmuje dotyk.
+/// Geometry of a text button: 36 pt visible (32 pt small), a 44 pt target — the missing points above and below the
+/// shape are a transparent band that takes the touch (`ControlMetrics.TextButton`).
 enum FootButtonMetrics {
-  static let visible: CGFloat = 36
-  static let touchSlack: CGFloat = (44 - visible) / 2
-  static let horizontalPadding: CGFloat = 14
+  static let visible: CGFloat = ControlMetrics.TextButton.height
+  static let touchSlack: CGFloat = ControlMetrics.slack(for: visible)
+  static let horizontalPadding: CGFloat = ControlMetrics.TextButton.horizontalPadding
+  /// The small button's side padding.
+  static let smallHorizontalPadding: CGFloat = 12
   /// Odstęp tekstu od obrysu, gdy długa etykieta łamie się na linie.
   static let verticalPadding: CGFloat = 6
-  /// Wnętrze kafla „zawsze” na karcie zgody (dwa wiersze w prostokącie `inner`).
+  /// The inside of a two-line button (the "always" option on the consent card: head and scope).
   static let tileHorizontalPadding: CGFloat = 12
   static let tileVerticalPadding: CGFloat = 8
 }
 
-/// Kształt przycisku stopki: kapsuła (każdy przycisk) albo kafel — prostokąt `inner` dla opcji „zawsze” na karcie
-/// zgody, której dwa wiersze w kapsule wyglądały jak pigułka z akapitem. Wypełnienie,
-/// obrys i reakcja na wskaźnik (`ButtonHover`) biorą ten sam kształt.
+/// The size of a text button: regular 36 pt or small 32 pt visible, both with a 44 pt target.
+enum TextButtonSize: Sendable {
+  case regular
+  case sm
+
+  var visible: CGFloat {
+    self == .sm ? ControlMetrics.TextButton.smallHeight : ControlMetrics.TextButton.height
+  }
+
+  var horizontalPadding: CGFloat {
+    self == .sm ? FootButtonMetrics.smallHorizontalPadding : FootButtonMetrics.horizontalPadding
+  }
+}
+
+extension Shape where Self == RoundedRectangle {
+  /// A text button (`Radius.button`).
+  static var button: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.button, style: .continuous) }
+}
+
+/// The shape of a text button: the `button` rectangle, or a capsule for the keys of the live dialog card, which keep
+/// the shape of keys. Fill, outline and the pointer reaction (`ButtonHover`) take the same shape.
 struct FootButtonShape: InsettableShape {
   enum Kind: Sendable {
     case capsule
-    case tile
+    case button
   }
 
   let kind: Kind
@@ -39,7 +59,7 @@ struct FootButtonShape: InsettableShape {
   func path(in rect: CGRect) -> Path {
     switch kind {
     case .capsule: Capsule().inset(by: insetAmount).path(in: rect)
-    case .tile: RoundedRectangle.inner.inset(by: insetAmount).path(in: rect)
+    case .button: RoundedRectangle.button.inset(by: insetAmount).path(in: rect)
     }
   }
 
@@ -61,9 +81,9 @@ struct GestureOnlyButton: View {
   let title: String
   let fill: Color
   let text: Color
-  /// Obrys (opcja eskalująca na karcie zgody): neutralny przycisk tej samej rangi co decyzja.
+  /// Outline (the escalating option on the consent card): a quiet button of the same rank as the decision.
   var stroke: Color = .clear
-  /// Kapsuła (każdy przycisk stopki) albo kafel `inner` (opcja „zawsze” na karcie zgody).
+  /// A capsule (the keys of the live dialog card) or the `button` rectangle (decision cards).
   var shape: FootButtonShape.Kind = .capsule
   /// Drugi, drobny wiersz pod tytułem (zakres reguły kafla „zawsze”): tekst `caption`
   /// w `muted2`, ścieżki (``AlwaysLabelParts/scopeRuns(_:)``) pismem stałej szerokości w `muted`; `nil` = sam tytuł.
@@ -90,8 +110,8 @@ struct GestureOnlyButton: View {
     .multilineTextAlignment(.leading)
     .fixedSize(horizontal: false, vertical: true)
     .padding(
-      .horizontal, shape == .tile ? FootButtonMetrics.tileHorizontalPadding : FootButtonMetrics.horizontalPadding)
-    .padding(.vertical, shape == .tile ? FootButtonMetrics.tileVerticalPadding : FootButtonMetrics.verticalPadding)
+      .horizontal, detail != nil ? FootButtonMetrics.tileHorizontalPadding : FootButtonMetrics.horizontalPadding)
+    .padding(.vertical, detail != nil ? FootButtonMetrics.tileVerticalPadding : FootButtonMetrics.verticalPadding)
     .frame(minHeight: visibleHeight)
     .modifier(ButtonHover(kind: stroke == .clear ? .filled : .outline(stroke), enabled: true, shape: shape))
     .background(outline.fill(fill))
@@ -106,13 +126,14 @@ struct GestureOnlyButton: View {
     .accessibilityAction { activate(.accessibilityActivation) }
   }
 
-  /// Zakres reguły odcinkami: zwykły tekst `caption` w `muted2`, ścieżka `caption` stałej szerokości w `muted`.
+  /// The rule's scope in runs: plain `caption` and a monospaced `caption` path, both in `muted`, because `muted2`
+  /// drops below 4.5:1 on the control fill.
   private static func scope(_ detail: String, _ typeSize: DynamicTypeSize) -> AttributedString {
     var out = AttributedString()
     for run in AlwaysLabelParts.scopeRuns(detail) {
       var piece = AttributedString(run.text)
       piece.setAppFont(run.isPath ? .caption.monospaced() : .caption, typeSize)
-      piece.swiftUI.foregroundColor = Color(uiColor: run.isPath ? Palette.muted : Palette.muted2)
+      piece.swiftUI.foregroundColor = Color(uiColor: Palette.muted)
       out += piece
     }
     return out
@@ -133,11 +154,16 @@ struct GestureOnlyButton: View {
 /// tło w kolorze obrysu 8 % (pod palcem 14 %), jak `.btn--deny:hover` w PWA.
 struct OutlineButtonStyle: ButtonStyle {
   let color: Color
+  var lineWidth: CGFloat = 1
+  var size: TextButtonSize = .regular
+
+  /// The `danger` variant: the error color's outline at 1.5 pt with the same ink ("Deny" on a decision card).
+  static var danger: OutlineButtonStyle { OutlineButtonStyle(color: Color(uiColor: Palette.err), lineWidth: 1.5) }
 
   func makeBody(configuration: Configuration) -> some View {
     StyledButton(
       configuration: configuration, fill: color.opacity(configuration.isPressed ? 0.14 : 0), text: color, stroke: color,
-      hover: configuration.isPressed ? nil : .outline(color))
+      lineWidth: lineWidth, size: size, hover: configuration.isPressed ? nil : .outline(color))
   }
 }
 
@@ -162,10 +188,12 @@ struct PrimaryButtonStyle: ButtonStyle {
       .multilineTextAlignment(.center)
       .padding(.horizontal, 16)
       .frame(maxWidth: size == .fullWidth ? .infinity : nil, minHeight: size == .fullWidth ? 44 : 36)
-      .modifier(ButtonHover(kind: configuration.isPressed || !isEnabled ? nil : .inkFill, enabled: isEnabled))
+      .modifier(
+        ButtonHover(kind: configuration.isPressed || !isEnabled ? nil : .inkFill, enabled: isEnabled, shape: .button))
       .background(
-        Capsule().fill(Color(uiColor: Palette.text).opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0)))
-      .overlay(Capsule().strokeBorder(Color(uiColor: Palette.border)).opacity(isEnabled ? 0 : 1))
+        RoundedRectangle.button.fill(
+          Color(uiColor: Palette.text).opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0)))
+      .overlay(RoundedRectangle.button.strokeBorder(Color(uiColor: Palette.border)).opacity(isEnabled ? 0 : 1))
       .frame(minHeight: 44)
       .contentShape(Rectangle())
   }
@@ -174,13 +202,38 @@ struct PrimaryButtonStyle: ButtonStyle {
 /// Neutralny przycisk stopki („Nowa sesja” na karcie stanu): wypełnienie `surface2` z kreską `border`,
 /// jak `.btn--foot` w PWA — ciszej od decyzji obok (obrys w kolorze tekstu był równie głośny jak „Odrzuć").
 /// Pod wskaźnikiem kreska w kolorze tekstu, jak `.btn:hover` w PWA.
+/// Variants: `sec` stands on the control fill of its ground (`ControlGround`) with a faint `border` rim, `text` ink;
+/// `ghost` has no fill and no rim, `muted` ink — the quietest action beside a main one (Cancel).
 struct NeutralButtonStyle: ButtonStyle {
+  enum Variant: Sendable {
+    case standard
+    case sec(ControlGround)
+    case ghost
+  }
+
+  var variant: Variant = .standard
+  var size: TextButtonSize = .regular
+
   func makeBody(configuration: Configuration) -> some View {
-    StyledButton(
-      configuration: configuration,
-      fill: configuration.isPressed ? Color(uiColor: Palette.text).opacity(0.14) : Color(uiColor: Palette.surface2),
-      text: Color(uiColor: Palette.text), stroke: Color(uiColor: Palette.border),
-      hover: configuration.isPressed ? nil : .neutral)
+    let pressed = configuration.isPressed
+    switch variant {
+    case .standard:
+      StyledButton(
+        configuration: configuration,
+        fill: pressed ? Color(uiColor: Palette.text).opacity(0.14) : Color(uiColor: Palette.surface2),
+        text: Color(uiColor: Palette.text), stroke: Color(uiColor: Palette.border), size: size,
+        hover: pressed ? nil : .neutral)
+    case let .sec(ground):
+      StyledButton(
+        configuration: configuration, fill: Color(uiColor: pressed ? ground.selected : ground.rest),
+        text: Color(uiColor: Palette.text), stroke: Color(uiColor: Palette.border), size: size,
+        hover: pressed ? nil : .neutral)
+    case .ghost:
+      let ink = Color(uiColor: Palette.muted)
+      StyledButton(
+        configuration: configuration, fill: ink.opacity(pressed ? 0.14 : 0), text: ink, stroke: .clear, size: size,
+        hover: pressed ? nil : .outline(ink))
+    }
   }
 }
 
@@ -190,11 +243,12 @@ struct FilledButtonStyle: ButtonStyle {
   let fill: Color
   let text: Color
   var hover: ButtonHover.Kind = .filled
+  var size: TextButtonSize = .regular
 
   func makeBody(configuration: Configuration) -> some View {
     StyledButton(
       configuration: configuration, fill: fill.opacity(configuration.isPressed ? 0.8 : 1), text: text, stroke: .clear,
-      hover: configuration.isPressed ? nil : hover)
+      size: size, hover: configuration.isPressed ? nil : hover)
   }
 }
 
@@ -203,6 +257,8 @@ private struct StyledButton: View {
   let fill: Color
   let text: Color
   let stroke: Color
+  var lineWidth: CGFloat = 1
+  var size: TextButtonSize = .regular
   /// Reakcja na wskaźnik (`nil` pod palcem: wciśnięcie ma własne tło).
   var hover: ButtonHover.Kind?
   @Environment(\.isEnabled) private var enabled
@@ -212,13 +268,13 @@ private struct StyledButton: View {
       .appFont(.subheadline.weight(.semibold))
       .foregroundStyle(text)
       .multilineTextAlignment(.leading)
-      .padding(.horizontal, FootButtonMetrics.horizontalPadding)
+      .padding(.horizontal, size.horizontalPadding)
       .padding(.vertical, FootButtonMetrics.verticalPadding)
-      .frame(minHeight: FootButtonMetrics.visible)
-      .modifier(ButtonHover(kind: hover, enabled: enabled))
-      .background(Capsule().fill(fill))
-      .overlay(Capsule().strokeBorder(stroke, lineWidth: 1))
-      .padding(.vertical, FootButtonMetrics.touchSlack)
+      .frame(minHeight: size.visible)
+      .modifier(ButtonHover(kind: hover, enabled: enabled, shape: .button))
+      .background(RoundedRectangle.button.fill(fill))
+      .overlay(RoundedRectangle.button.strokeBorder(stroke, lineWidth: lineWidth))
+      .padding(.vertical, ControlMetrics.slack(for: size.visible))
       .contentShape(Rectangle())
       .opacity(enabled ? 1 : 0.4)
   }

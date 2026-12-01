@@ -56,11 +56,11 @@ The age of a wait is the server clock (the Mac's) minus `waitingSince`:
 
 After a Rarog restart the attach scan reads the main file from its first entry, so the subagent's open command keeps a
 known fate and the stage comes back by age (`background-tasks.md`, "Attach: full scan of the main file" and "Subagent's
-own commands"). The `done` push treats the subagent as any subagent in standby (`background-tasks.md`, "What counts as
-work"), and so do the list order below `stuck` and the session row at `short`. The field has these consequences: the
-`stalled` alarm ("The alarm cycle"), the session row from `long` on ("Session row"), the warning line and the pill's
-mark from `long` on ("Background section and pill"), the `Check` button from `long` on ("Check") and, at `stuck`,
-the Live Activity counters ("Live Activity").
+own commands"). While it waits on that command, at every stage, the subagent is background work (`background-tasks.md`,
+"What counts as work"): it holds the `done` push, counts as working on the Live Activity and keeps the session row
+working, until it finishes. The field has these consequences: the `stalled` alarm ("The alarm cycle"), the session row
+at `stuck` ("Session row"), the warning line and the pill's mark from `long` on ("Background section and pill"), the
+`Check` button from `long` on ("Check") and, at `stuck`, the Live Activity counters ("Live Activity").
 
 ## The `stalled` push
 
@@ -119,17 +119,19 @@ sends it once per wait ("The alarm cycle").
 ## Session row
 
 A session after a turn (`waiting-input`) with a wait at `stuck` waits for the owner: the row has the tone `.waiting`
-and the word `stuck on a command`, and stands at the top of the list with the decisions. At `long` only the hourglass
-of the stage line warns: the row keeps its dot, rank and word.
+and the word `stuck on a command`, and stands at the top of the list with the decisions. Below `stuck` the subagent
+works: the row keeps the work tone, dot and word, also next to an unread result, and at `long` only the hourglass of
+the stage line warns. In `done` and `resumable` the agent is a phantom and the row is that of a standby that does not
+work.
 
 | Session | Word and tone | Rank, segment | Voice agent |
 | --- | --- | --- | --- |
 | `waiting-input`, `stuck` | stuck on a command, `.waiting` | 0, Needs You | `other` |
-| `waiting-input`, `long` | as any standby | as any standby | as any standby |
-| `waiting-input`, `short` | as any standby | as any standby | as any standby |
+| `waiting-input`, `long` | working in the background, `.working` | 2 (1 unread), Working | `workingBackground` |
+| `waiting-input`, `short` | working in the background, `.working` | 2 (1 unread), Working | `workingBackground` |
 | `starting` or `running`, `stuck` | as the turn, `.working` | 2, Working | `working` |
 | decision or error, `stuck` | as the state | as the state | as the state |
-| `done` or `resumable`, `stuck` | as any standby | as any standby | as any standby |
+| `done` or `resumable`, any stage | as the state, `backgroundWait` | as the state | as the state |
 
 - **Over an unread result and other work.** `stuck` wins over an unread result (the row leaves Unread and its dot
   does not pulse) and over a live command or a working task next to the subagent. When the wait ends, the row is again
@@ -216,12 +218,13 @@ goes out without a tap.
     subagent's report and carry on. Do not start the subagent's work again if it already finished.
   ```
 
-  Without a description the subagent is `Subagent <agent id>`; without a tools summary (`CommandTools.summary`) the
-  line has no tools; without a start, no parenthesis. Times are the server's, in UTC, and the threshold comes from
-  the stage, so the text does not depend on the phone's clock. The description and the ids go in on one line and
-  capped, so they cannot add lines of their own; a quote or backslash in the description is escaped, so it cannot
-  close the quotes around it, and an id keeps only ASCII letters, digits and `-`, `_`, `.`, `:`. The message never carries the command text: it lies in the outbox
-  on the device's disk until its echo, and that disk never holds commands. It does not say how to stop a command.
+  Without a description the subagent is `Subagent <agent id>`; without a tools summary (`CommandTools.summary`) the line
+  has no tools; without a start, no parenthesis. Times are the server's, in UTC, and the threshold comes from the stage,
+  so the text does not depend on the phone's clock. The description and the ids go in on one line and capped, so they
+  cannot add lines of their own; a quote or backslash in the description is escaped, so it cannot close the quotes
+  around it, and an id keeps only ASCII letters, digits and `-`, `_`, `.`, `:`. The message never carries the command
+  text: it lies in the outbox on the device's disk until its echo, and that disk never holds commands. It does not say
+  how to stop a command.
 - **Same power as a typed prompt.** The tap sends through the outbox like a typed message (`RarogStore.send`), with
   the same route, gates and Retry; during a turn it goes at once (`dialogs.md`, "Sending while a turn runs").
 - **Once per wait.** The guard is in the store (`AppState.waitChecks`, by `waitKey`), so a closed popover and the
@@ -244,10 +247,10 @@ will not come back by itself, so the session waits for the owner.
 | Session | Counter |
 | --- | --- |
 | `waiting-input` with `stuck`, acknowledged or not | `waiting`, once |
-| `waiting-input` with `short` or `long` | as any standby |
+| `waiting-input` with `short` or `long` | `working` |
 | decision (`waiting-permission`, `waiting-question`) with `stuck` | `waiting`, once |
 | `starting` or `running` with `stuck` | `working` |
-| `done` or `resumable` with `stuck` (phantom agent) | as any standby |
+| `done` or `resumable`, any stage (phantom agent) | no work |
 
 - **Once.** A stuck session is never `finished` and never `working`, also next to a live command or another working
   task in the background.

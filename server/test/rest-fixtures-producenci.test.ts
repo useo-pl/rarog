@@ -31,7 +31,7 @@ import {
   companionSessionsSchema, companionSpeechTokenSchema, companionTurnsSchema, errorBodySchema,
   liveActivityMacSchema, messageAcceptedSchema, okAckSchema, pairResponseSchema, pairingIssuedSchema,
   planUsageSchema, queueTakeBackResponseSchema, restartResponseSchema, resumeResponseSchema, termHistoryResponseSchema,
-  termListResponseSchema, termOpenResponseSchema, versionResponseSchema,
+  termListResponseSchema, termOpenResponseSchema, termRenameResponseSchema, versionResponseSchema,
 } from '@rarog/shared/rest';
 import type { PlanUsageResponse } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
@@ -125,6 +125,7 @@ const SCHEMAS: Record<string, ZodType> = {
   termOpenResponse: termOpenResponseSchema,
   termListResponse: termListResponseSchema,
   termHistoryResponse: termHistoryResponseSchema,
+  termRenameResponse: termRenameResponseSchema,
   diffFileList: diffFileListSchema,
   diffFilePatch: diffFilePatchSchema,
   notesDoc: notesGetResponseSchema,
@@ -1075,6 +1076,7 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       ready: Promise.resolve(),
       open: (cwd, slot, role) => registry.open(cwd, slot, role),
       list: () => registry.list(),
+      rename: (id, name) => registry.rename(id, name),
       close: (id) => registry.close(id),
       history: async (id, lines) => await registry.history(id, lines),
       handleUpgrade: () => { /* WS ma własnego producenta: `term-fixtures-producenci.test.ts` */ },
@@ -1097,12 +1099,12 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       termServer.listen(0, '127.0.0.1', () => { termServer.removeListener('error', reject); resolve(); });
     });
     const termBase = `http://127.0.0.1:${String((termServer.address() as AddressInfo).port)}`;
-    const termCall = async (method: 'GET' | 'POST', route: string, body?: unknown): Promise<Captured> => {
+    const termCall = async (method: 'GET' | 'POST' | 'PATCH', route: string, body?: unknown): Promise<Captured> => {
       const res = await fetch(`${termBase}${route}`, {
         method,
         headers: {
           ...termDevice.headers,
-          ...(method === 'POST' ? { Origin: ORIGIN, 'Content-Type': 'application/json' } : {}),
+          ...(method === 'GET' ? {} : { Origin: ORIGIN, 'Content-Type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -1114,7 +1116,9 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       produced.set('term.open.json', opened);
       // Popup lazygita (Cmd+G) i drugi tab „Nowy terminal" (`next`): lista z rolą i slotem 0 popupu.
       await termCall('POST', '/api/term', { cwd: termProject, role: 'lazygit' });
-      await termCall('POST', '/api/term', { cwd: termProject, slot: 'next' });
+      const second = (await termCall('POST', '/api/term', { cwd: termProject, slot: 'next' })).body as { id: string };
+      // The second tab gets a name from the user (trimmed by the server): the list carries it, the others have none.
+      produced.set('term.rename.json', await termCall('PATCH', `/api/term/${second.id}`, { name: ' server ' }));
       /*
        * `proc` czyta backend W TLE, po odpowiedzi (`GET /api/term` nie czeka na herdr): pierwsza
        * lista niesie `''`. Kolejne odczyty, aż każdy wpis zna nazwę procesu z atrapy.
@@ -1202,11 +1206,14 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
      * a odpowiedź serwera z flagą `0` daje drugi router na tym samym managerze.
      */
     const companionRoot = await realpath(await mkdtemp(path.join(tmpdir(), 'rarog-rest-companion-')));
-    const companionConfig = (flag: '0' | '1', sessions = false): ReturnType<typeof loadConfig> => loadConfig({
+    const companionConfig = (
+      flag: '0' | '1', sessions = false, loop = false,
+    ): ReturnType<typeof loadConfig> => loadConfig({
       RAROG_ORIGINS: ORIGIN, RAROG_PROJECT_ROOTS: companionRoot, RAROG_DATA_DIR: path.join(companionRoot, '.dane'),
       // The voice agent speaks only with the Soniox voice: the short-lived key route needs the Soniox key too.
       RAROG_COMPANION: flag, OPENAI_API_KEY: COMPANION_SECRET, SONIOX_API_KEY: SONIOX_SECRET,
       ...(sessions ? { RAROG_COMPANION_SESSIONS: '1' } : {}),
+      ...(loop ? { RAROG_COMPANION_LOOP: '1' } : {}),
     });
     const companionManager = new FakeManager([makeSummary({ id: 's1', cwd: path.join(companionRoot, 'rarog') })]);
     companionManager.conversations.set('s1', COMPANION_CONVERSATION);
@@ -1243,7 +1250,13 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       }),
       conversationToken: fixedToken,
     }));
-    for (const server of [...companionServers, sessionsServer]) {
+    // The build-time switch of the loop next to the mode across sessions: only the version answer differs.
+    const loopServer = http.createServer(createRouter({
+      config: companionConfig('1', true, true), manager: companionManager, hub: companionHub,
+      serverStartId: 'start-fixtures', startedAtMs: NOW, logger: silent, devices: companionDevice.identity, companion,
+      system: 'macos',
+    }));
+    for (const server of [...companionServers, sessionsServer, loopServer]) {
       await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
     }
     const companionGet = async (server: http.Server, route: string): Promise<Captured> => {
@@ -1286,6 +1299,7 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       produced.set('companion.turns.json', await companionGet(sessionsServer, turns));
       produced.set('error.companion-sessions-disabled.json', await companionGet(enabled, turns));
       produced.set('version.companion-sessions.json', await companionGet(sessionsServer, '/api/version'));
+      produced.set('version.companion-loop.json', await companionGet(loopServer, '/api/version'));
       /*
        * The session catalog: `s1` waits for input after an answer that asks the owner, a second Claude Code session in
        * its turn has no `asksOwner`, and a Codex session gets no row. Added after the turns files, which they leave
@@ -1413,7 +1427,7 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       produced.set('error.companion-speech-unconfigured.json', await speechFrom(soniox(401)));
       produced.set('error.companion-speech-upstream.json', await speechFrom(soniox(500)));
     } finally {
-      for (const server of [...companionServers, sessionsServer]) {
+      for (const server of [...companionServers, sessionsServer, loopServer]) {
         await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
       }
       companionHub.closeAll();

@@ -552,6 +552,9 @@ from the iPad go through the terminal (`Cmd+G` in the app opens lazygit).
   these two; `…/diff` (the whole patch, 512 kB in total) serves app builds that do not call them;
 - `GET …/branch-diff/files` and `GET …/branch-diff/file?path=…`: the branch diff of a coordinator's thread, committed
   work past its base (`coordinator.md`, "Protocol contract"; boundary: `security-model.md`, "Git reads");
+- `GET …/closed-threads`: the closed threads of the session's project and the artifacts and pull requests of their
+  conversations (`coordinator.md`, "Closed threads"; boundary: `security-model.md`, "Closed threads: artifacts and
+  pull requests of a project on request");
 - `GET …/commands`: the slash commands Rarog lets through in the session (`slash-commands.md`, "List for the app");
 - `GET …/uploads/:file`: the bytes of a photo from `<session cwd>/.rarog-uploads/` for the transcript thumbnail. The
   directory comes from the session, not the request, and the name must match the pattern of Rarog's own uploads; a
@@ -660,7 +663,8 @@ turn taken", by the person or by the voice agent; `seenBy` says when it was the 
 - `undefined`: the turn runs or the result waits. The manager resets the field on `turn-start`, `agent-working`,
   `resumed`, `agent-blocked` and `subagent-consent-pending` (a list of EVENTS: `permission-resolved`,
   `question-resolved` and `driver-init` lead to `running` too but start no turn; `agent-blocked` leads elsewhere but
-  starts a turn, because someone moved the agent at the desk, and so does a subagent's pending consent card). The internal memories reset with it: `herdrSeen`, `seenByHuman` and `seenBy`.
+  starts a turn, because someone moved the agent at the desk, and so does a subagent's pending consent card). The
+  internal memories reset with it: `herdrSeen`, `seenByHuman` and `seenBy`.
 - `false`: herdr confirms a standing `done` badge; there is something to take, and ONLY this value allows
   `agent.focus` from `…/seen`.
 - `true`: taken: `POST …/seen` from the phone, the voice agent's pick-up (`POST …/seen` with `by`, which also sets
@@ -676,7 +680,24 @@ turn taken", by the person or by the voice agent; `seenBy` says when it was the 
 The app derives the row rank from it (`listRank` in `RarogCore/Selectors.swift`: an untaken result stands ABOVE the
 working sessions, a taken one goes below them) and the dot tone (`statusTone`); the push policy uses the
 `resultSeen` field for the `done` class. A known cost: a result read at the desk on a focused pane stays at the top
-of the list until a tap on the phone.
+of the list until a tap on the phone. A herdr report that turns a taken result back to untaken outside a turn writes
+one `seen:` line to the server log, with the herdr state numbers and the path: a receipt Rarog does not hold (herdr
+focus, a restored durable marker) or a herdr counter that went back (`applyAgentStateEvent` in
+`server/src/sessions/driver-events.ts`). Other `seen:` lines, one per event and never on a resync repeat, trace the
+remaining paths that light a row up:
+
+- `seen: <id> receipt not carried over the turn (turn end: <event>, tally: <counts>)`: a turn started with the result
+  received and ended with a result, so the row lights up. It comes only for a turn with no prompt or other input of
+  its own (a prompt turn has a result); the tally gives only counts (`other`, `standby`, `artifact`, `compactions`,
+  `tool calls`, `wakes`), `empty` or `incomplete` (`carrySeenAcrossTurn` in `server/src/sessions/seen-marks.ts`).
+- `seen: <id> receipt carried over the turn after a late compaction boundary`: the receipt came back after all
+  (`background-tasks.md`, "Standby-only turn: no `done` push").
+- `seen: <id> herdr card appeared (herdr: <status>, seq <n>, seen <value>)` and `seen: <id> herdr card gone (pane left
+  the agent list, state <state>, seq <n>, seen <value>)`: a card created for a pane, also after a Rarog restart, and a
+  pane gone from herdr; the gone event carries no herdr status, so the line gives the card's own
+  (`server/src/sessions/herdr-lifecycle.ts`).
+- `seen: <id> marked unread by hand (device <device id>)` and `seen: <id> marked unread by restoring an inbox card`:
+  a receipt taken back by a person (`POST …/unseen`) or by the inbox bringing a removed card back (`markUnseen`).
 
 ### Emergency console
 
@@ -758,6 +779,13 @@ frames: `implementation-spec.md`; the power it gives and its limits: `security-m
   ±200 in further frames (`TerminalFrames` in `RarogContract`).
 - **`DELETE /api/term/:id` → `{}`** closes the terminal, i.e. kills THAT shell: `pane.close` of the pane with the
   `rarog-term` token.
+- **`PATCH /api/term/:id {name}` → `{id, name?}`** gives the terminal a name of the user's choice (trimmed, at most 40
+  Unicode scalars, no control characters; `null` or blank clears it), listed as `name` in `GET /api/term`. The
+  registry entry holds it; the backend stores it with the pane in `term-herdr.json` together with the terminal id
+  (pane addresses are positional), so adoption gives it back after a Rarog restart. It writes only after a fresh
+  `pane.list` shows the pane still carries this terminal's `rarog-term` token, so a stale handle never overwrites
+  another terminal's name. Closing the terminal drops it.
+  The herdr pane and tab labels stay as they are.
 - **`GET /api/term/:id/history?lines=N` → `{text, truncated}`**: the shell HISTORY as plain text (`pane.read`, source
   `recent_unwrapped`, `strip_ansi`). The scrollback lives in the herdr pane, not in the client emulator, so the app
   shows this text in a History sheet (a read-only `UITextView`) with native selection. `lines` defaults to 1000, cap
@@ -830,8 +858,8 @@ backend answers only "how to create", "how to attach", "how to kill". What follo
   attach). Rarog does not write the shell configuration; the terminal env carries no other Rarog value.
 - **Killswitches and state on disk.** Its own `RAROG_TERM` AND, because the shell is a pane, `RAROG_HERDR_LAUNCH` and
   `RAROG_HERDR_SEND` (without them `POST /api/term` returns 409 with `herdr-launch-off`/`herdr-send-off`). On disk:
-  one file, `<dataDir>/term-herdr.json`, with the pane age for the reaper and the terminal's creation directory, ZERO
-  content.
+  one file, `<dataDir>/term-herdr.json`, with the pane age for the reaper, the terminal's creation directory and the
+  name the user gave the terminal, ZERO shell content.
 
 A foreign takeover of the pane (`terminal.closed` with the reason `taken over`, i.e. another controller came in with
 `--takeover`) puts the entry into `failed` with an `err` frame and WITHOUT a respawn; otherwise two Rarogs would
@@ -889,9 +917,10 @@ server restart, on a broken tailnet, with a client that does not send the beacon
   the previous turn end (`turnInput`, computed by the manager) and returns silence for a turn without a result
   (`noResultTurn`: a turn caused only by a subagent standby notice or an artifact watch notice, after which the main
   agent used no tool). A `done` owed from a plain turn before it stays owed (`leavesResult`, `doneStaysOwed`): it
-  waits while a subagent in standby has a live own command (`waitingOnOwnCommand`) and goes out without a turn when
-  the task list stops holding it (`holdsOwedDone` → `NotifierLike.quiet`, the scheduler interface's fourth method
-  next to `note`, `seen` and `forget`).
+  waits while background work runs, a subagent in standby on a known own command included, and goes out without a
+  turn when the task list stops holding it, or when the session ends and its subagent waits become phantoms
+  (`tasksHoldingDonePush` dropping to zero → `NotifierLike.quiet`, the scheduler interface's fourth method next to
+  `note`, `seen` and `forget`).
 - `presence.ts`: who looks, and at which session.
 - `content.ts`: PURE banner content, built with `say()`: a title per event KIND plus the project (the sentence
   `push.title.<kind>`, its code from `shared/src/notify-copy.ts`, the emoji first), a `body` of at most 120 characters
@@ -941,10 +970,11 @@ server restart, on a broken tailnet, with a client that does not send the beacon
 - `live-activity-state.ts`: PURE: session list → Live Activity content state. Counters: `waiting`
   (`waiting-permission` + `waiting-question`), `working` (`starting` + `running`, plus a session after its turn with
   live background work) and `finished` (`waiting-input` with `seen !== true` and no background work). A subagent in
-  standby is not live work; the rules come from `herdr/background/work.ts`. `top` = the tap target. Up to two workflow
-  runs from `backgroundTasks[].run`, with a segment per phase (`phaseCounts`) and the current phase from
-  `workflow-phase.ts` (the same rule as `ActivityText.currentPhase` in the app). `isBusy` (a decision, work, an open
-  run) drives the silence clock; a background command does not hold it, because a dev server would spin forever.
+  standby is live work only while it waits on a known own command; the rules come from `herdr/background/work.ts`.
+  `top` = the tap target. Up to two workflow runs from `backgroundTasks[].run`, with a segment per phase
+  (`phaseCounts`) and the current phase from `workflow-phase.ts` (the same rule as `ActivityText.currentPhase` in the
+  app). `isBusy` (a decision, work, an open run) drives the silence clock; a background command does not hold it,
+  because a dev server would spin forever.
   A coordinator's thread with a merge state counts by it alone: `ready` as waiting, `merging` as working, `merged`
   nowhere.
 - `live-activity-limits.ts`: plan limits from Claude Code status bar dumps every 60 s, no network; the usage panel
@@ -1006,8 +1036,10 @@ Classification goes by **event, not by state pair**, because a pair loses the ca
 
 1. A notification describes **a state that lasted**, not an event.
 2. **End of turn ≠ end of work**: a turn closed with live background tasks is silence. "Live" here means WORKING: a
-   command, a workflow, and a subagent that is not in standby. A subagent in standby (`waitingSince`) does not hold
-   `done`: it waits for a command that may never end. A monitor does not hold it either: it only watches. The rule
+   command, a workflow, a subagent that is not in standby, and a subagent in standby (`waitingSince`) that waits on a
+   known own command: it has not finished. A command that never ends gets the `stalled` alarm after an hour instead
+   of a `done`. A subagent in standby without a known own command does not hold `done`, and neither does the phantom
+   agent of a session in `done` or `resumable`. A monitor does not hold it either: it only watches. The rule
    applies twice: at the end of the turn (the
    push is not armed) and right before the send (an armed push drops when background work started meanwhile).
 3. **The end of a turn in which nothing ended is silence.** A subagent standby notice wakes the main agent for a
@@ -1406,6 +1438,18 @@ the start. Devices get card heads on the global stream and card text through rou
      most 200 entries and 1 MiB (the oldest Launch goes first). Read once at start; a missing file is no coordinator,
      a broken one gives one log line and an empty registry, which the next Launch replaces. Which live session holds
      the role lives in memory only.
+   - `closed-threads.json`: the archive of closed coordinator threads
+     (`server/src/coordination/closed-threads-archive.ts`; `coordinator.md`, "Closed threads"), `{format: 1, projects:
+     [{main, threads: [{session, name, state, closedAt?, artifacts: [{url, title, publishedAt, gone?}],
+     pullRequestLinks?: {windowStart, linked: [{url, repo, number, createdAt}]}}]}]}`: per project and conversation
+     what the last whole read of the thread's proven conversation file gave, so its lists outlive Claude Code's
+     deletion of that file; no conversation text and no login, `0o600` in a `0o700` directory, tmp+rename, at most
+     200 threads per project (the oldest close goes first) and 32 MiB (the oldest closes of all projects go first).
+     Read once at start; a missing file is an empty archive, a broken one gives one log line and reads as empty, a
+     damaged entry is skipped, and the next write replaces the file. Created at the first closed thread read whole
+     outside demo mode.
+     Deleting it empties the archive at once; threads whose conversation files still exist come back at their
+     project's next read.
    - `inbox.json`: the removed Inbox cards (`server/src/inbox/removals.ts`, "Inbox cards" above), `{format: 1, removed:
      [{sessionId, turnId, card, dialog?, dialogId?, since?, checked?, seen?}]}`: the session id, the opaque turn id,
      the card kind, the dialog kind and the opaque digest of the dialog's identity of a `decision` card, the state's
@@ -1457,8 +1501,8 @@ the start. Devices get card heads on the global stream and card text through rou
      hook copy (sources of `hookSeenAgo` and `hookSeenAgoByFile`).
    - `guard.jsonl[.1]`: the refusal log of the tall dialog guard; the HOOK appends it, ZERO command text, `0o600`;
      the server moves it to `.1` at start when it is over 1 MB.
-   - `term-herdr.json`: the ONLY terminal state on disk, `{"<pane_id>": {"seen": ms, "cwd": "…"}}`, `0o600`, ZERO
-     content.
+   - `term-herdr.json`: the ONLY terminal state on disk, `{"<pane_id>": {"seen": ms, "cwd": "…", "name"?: {"id":
+     "<terminal id>", "text": "…"}}}`, `0o600`, ZERO shell content.
    - `pending/<session>.json`: hook dumps with the FULL `tool_input` (command, file content, the whole plan). Removed
      after a decision sent from Rarog (after an answer by file only when the dump carries the same `answerKey`, because
      the hook writes the next question of the turn at once) and swept at server start past their TTL. A dump of a

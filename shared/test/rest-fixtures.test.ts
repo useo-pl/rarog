@@ -21,12 +21,14 @@ import {
 } from '../src/protocol.ts';
 import {
   DEVICE_ID_RE, PAIRING_CODE_RE, ULTRACODE_REFUSED_ERROR, apnsStatusResponseSchema, branchDiffFileListSchema,
+  closedThreadsResponseSchema,
   companionAskSchema, companionTokenSchema,
   companionSessionsSchema, companionSpeechTokenSchema, companionTurnsSchema, deviceListSchema, deviceMeSchema, deviceRevokedBodySchema, errorBodySchema, liveActivityMacSchema, messageAcceptedSchema, okAckSchema,
   inboxActionResponseSchema, inboxCardResponseSchema, inboxListSchema, fileIndexSchema, fileListingSchema, fileTooLargeBodySchema,
   pairResponseSchema, pairingIssuedSchema, planUsageSchema, queueTakeBackResponseSchema, restartResponseSchema,
   resumeResponseSchema,
-  termHistoryResponseSchema, termListResponseSchema, termOpenResponseSchema, versionResponseSchema,
+  termHistoryResponseSchema, termListResponseSchema, termOpenResponseSchema, termRenameResponseSchema,
+  versionResponseSchema,
 } from '../src/rest.ts';
 import { RETIRED, SENTENCES } from '../src/sentences/index.ts';
 
@@ -61,6 +63,7 @@ const SCHEMAS: Record<string, ZodType> = {
   termOpenResponse: termOpenResponseSchema,
   termListResponse: termListResponseSchema,
   termHistoryResponse: termHistoryResponseSchema,
+  termRenameResponse: termRenameResponseSchema,
   // Diff sesji per plik: lista zmian i patch jednego pliku.
   diffFileList: diffFileListSchema,
   diffFilePatch: diffFilePatchSchema,
@@ -101,6 +104,8 @@ const SCHEMAS: Record<string, ZodType> = {
   fileTooLargeBody: fileTooLargeBodySchema,
   // The branch diff of a coordinator's thread: the session diff list with its commits, base branch and head.
   branchDiffFileList: branchDiffFileListSchema,
+  // The closed threads of a coordinator's project with their artifacts and pull requests.
+  closedThreadsResponse: closedThreadsResponseSchema,
   // The answer of a key from the live dialog card: the card after the key, or `null` when the dialog closed.
   dialogKeyResponse: dialogKeyResponseSchema,
 };
@@ -286,7 +291,7 @@ function refProblems(schema: ZodType, body: unknown): string[] {
 
 const entrySchema = z.strictObject({
   /** Metoda i ścieżka trasy (`:id` zamiast identyfikatora) — dla człowieka i klienta. */
-  route: z.string().regex(/^(?:GET|POST|PUT) \/api\//),
+  route: z.string().regex(/^(?:GET|POST|PUT|PATCH) \/api\//),
   status: z.number().int().min(200).max(599),
   schema: z.enum(Object.keys(SCHEMAS) as [string, ...string[]]),
 });
@@ -346,6 +351,8 @@ describe('złote odpowiedzi REST: manifest i pliki', () => {
       'GET /api/sessions/:id/files?dir=', 'GET /api/sessions/:id/files/raw?path=',
       // The branch diff of a coordinator's thread.
       'GET /api/sessions/:id/branch-diff/files',
+      // The closed threads of a coordinator's project.
+      'GET /api/sessions/:id/closed-threads',
       // A key from the live dialog card.
       'POST /api/sessions/:id/dialog-key',
     ]) {
@@ -491,6 +498,17 @@ describe('złote odpowiedzi REST: plik → schemat', () => {
     expect(versionResponseSchema.parse({ ...version, przyszlePole: 1 })).toEqual(version);
   });
 
+  it('version: `companionLoop` only on the server with the build switch, next to `companionSessions`', () => {
+    const loop = versionResponseSchema.parse(read('version.companion-loop.json'));
+    expect(loop.companionLoop).toBe(true);
+    expect(loop.companionSessions).toBe(true);
+    expect(loop.capabilities).toContain('companion-loop');
+    for (const name of ['version.json', 'version.companion-sessions.json']) {
+      expect(read(name), name).not.toHaveProperty('companionLoop');
+      expect(versionResponseSchema.parse(read(name)).capabilities, name).toContain('companion-loop');
+    }
+  });
+
   it('wersja: producent podaje STAŁY system maszyny (`macos`), niezależny od maszyny testu', () => {
     for (const name of ['version.json', 'version.iroh.json']) {
       expect(versionResponseSchema.parse(read(name)).system, name).toBe('macos');
@@ -505,6 +523,11 @@ describe('złote odpowiedzi REST: plik → schemat', () => {
     // Rola popupowa (`lazygit`, `popup`) ma zawsze slot 0 — nie zabiera pigułki w pasku projektu.
     expect(terminals.filter((entry) => entry.role !== 'shell').every((entry) => entry.slot === 0)).toBe(true);
     expect(terminals.filter((entry) => entry.role === 'shell').map((entry) => entry.slot)).toEqual([1, 2]);
+    // The name the user gave the second tab comes back trimmed in the PATCH answer and in the list; no other row has one.
+    const renamed = termRenameResponseSchema.parse(read('term.rename.json'));
+    expect(renamed.name).toBe('server');
+    expect(terminals.filter((entry) => entry.name !== undefined))
+      .toEqual([expect.objectContaining({ id: renamed.id, slot: 2, name: 'server' })]);
     expect(termHistoryResponseSchema.parse(read('term.history.json')).truncated).toBe(true);
     for (const [name, code] of [
       ['error.term-limit.json', 'term-limit'],

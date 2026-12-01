@@ -33,11 +33,32 @@ extension UICopy {
   public static var newTerminal: String { L("terminal.newTerminal") }
   public static var newTabMenu: String { L("terminal.newTabMenu") }
 
-  /// Etykieta zakładki terminala: proces na pierwszym planie (`nvim`, `lazygit`), jedno słowo do 12 znaków;
-  /// pusty (serwer jeszcze nie wie) — „terminal".
+  /// Etykieta zakładki terminala: the name the user gave it; without one the process on the foreground (`nvim`,
+  /// `lazygit`), one word up to 12 characters; pusty (serwer jeszcze nie wie) — „terminal".
   public static func terminalTabLabel(_ entry: TerminalListEntry) -> String {
+    if let name = entry.name, !name.isEmpty { return name }
     let word = entry.proc.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
     return word.isEmpty ? terminalTabFallback : String(word.prefix(12))
+  }
+
+  // MARK: Terminals row of a project card
+
+  /// "2 terminals" at the start of the row.
+  public static func terminalRowCount(_ count: Int) -> String { L("terminal.rowCount", count) }
+  /// The terminals' labels after the count, "bench-logs, zsh".
+  public static func terminalRowNames(_ entries: [TerminalListEntry]) -> String {
+    list(entries.map(terminalTabLabel), .comma)
+  }
+  public static func terminalMenuSpoken(_ project: String) -> String { L("terminal.menuSpoken", project) }
+  /// The pencil of a menu row: "Rename bench-logs".
+  public static func terminalRenameSpoken(_ entry: TerminalListEntry) -> String {
+    L("terminal.renameSpoken", terminalTabLabel(entry))
+  }
+  public static var terminalRenameFieldLabel: String { L("terminal.renameFieldLabel") }
+  /// Sentence card after a refused terminal rename: the server's reason, or a plain one without it.
+  public static func terminalRenameRefused(_ reason: String?) -> String {
+    let reason = reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return L("terminal.renameRefused", reason.isEmpty ? L("terminal.renameNotSent") : reason)
   }
 
   /// The name of a terminal by its slot, "Terminal 2" (also the quiet line of a terminal row in the session search).
@@ -56,7 +77,7 @@ extension UICopy {
       case (false, false): L("terminal.tabSpoken.go")
       }
     var parts = [name]
-    if !entry.proc.isEmpty { parts.append(terminalTabLabel(entry)) }
+    if entry.name?.isEmpty == false || !entry.proc.isEmpty { parts.append(terminalTabLabel(entry)) }
     if entry.live { parts.append(terminalRunning) }
     return list(parts, .comma)
   }

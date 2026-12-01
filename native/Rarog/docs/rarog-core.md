@@ -322,6 +322,18 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   session than the panel's; a 400 `codex` or `out-of-scope` turns the session to the fallback source, any other
   failure is the failed state without a retry of its own. An answer after a switch of the panel's session, after
   `retire` or from an ended login is dropped.
+- **Closed threads of a coordinator (`ClosedThreadsStore`, `RarogStore+ClosedThreads`):** `RarogStore.closedThreads`,
+  a separate `@Observable` object like the file tree. `readClosedThreads(_:)` sends `GET …/closed-threads` only for a
+  coordinator on a server with `closed-threads` (`AppState.closedThreadsAvailable(_:)`), otherwise `nil` and nothing
+  goes out; a result or failure from an ended login is `.loggedOut`, and a 401 of the current login logs out. The
+  screen calls `panelOpened(_:)` and `panelClosed()` and reads `threads(_:)`; the store asks only while the panel
+  stands and the global stream is online, on the panel opening, the return to the foreground, the stream back online,
+  the role or the capability appearing and a change of the coordinator's thread count or its open threads' merge
+  states. Triggers fold into requests at least `CoreTiming.closedThreadsGap` (2 s) apart; an answer with
+  `pullRequestsPending` is asked again after `CoreTiming.closedThreadsRetry` (5 s), at most
+  `ClosedThreadsStore.maxRetries` (6) times in a row, and a trigger starts the count again. An answer after a switch
+  of the panel's session, after `retire` or from an ended login is dropped; a failure leaves no closed threads. The
+  open threads come from the list (`AppState.openThreads(ofCoordinator:)`). Tests: `ClosedThreadsStoreTests`.
 - **APNs notifications (`RarogStore+Push`, `Reducer+Push`):** the system comes in through the `PushSystem` and
   `BackgroundWork` protocols (`PushSystem.swift`); the app plugs in adapters with `attachSystem(…)`, tests pass fakes.
   `BackgroundWork.begin(_:needsServer:)` says whether the work talks to the Rarog server (presence, Live Activity,
@@ -330,7 +342,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   system task: the voice hold of the app's tunnel coordinator (`TunnelCoordinator.holdForVoice(_:)`,
   `native/Rarog/Rarog/TunnelCoordinator+VoiceHold.swift`), a work under the reserved identifier `UInt64.max` that
   only its release ends. It keeps the generation as a background work does; after the release the generation
-  follows the grace of that background stay (`docs/companion.md`, "Locked phone"). The rule that keeps a running
+  follows the grace of that background stay (`docs/voice-agent-sessions.md`, "Locked phone"). The rule that keeps a
+  running
   recording in the background, `BackgroundRecording` (`VoiceAgent/BackgroundRecording.swift`), has no setting: its
   inputs are the tile, the screen lock and the device class (same section).
   - **Registration:** after a login the core asks for a token and reads the permission. `POST /api/push/apns` goes

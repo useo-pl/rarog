@@ -63,6 +63,8 @@ export interface RouterAssembly {
   readonly inbox: RouterDeps['inbox'] | null;
   /** Session file downloads in flight: the same registry the unpair effects stop (`startDeviceSweep`). */
   readonly fileDownloads: FileDownloads;
+  /** The reader of closed threads with their pull requests (`createClosedThreads` in `bootstrap/coordination.ts`). */
+  readonly closedThreads: RouterDeps['closedThreads'];
 }
 
 /** What the plain demo answers instead of reading the host: no demo mode reveals the machine that runs it. */
@@ -77,7 +79,7 @@ export function buildRouter(assembly: RouterAssembly): RequestHandler {
   const {
     config, manager, hub, serverStartId, startedAtMs, log, health, system, macStats, demoUsage, demoVoice, demoNotes,
     term, companion, notifier, presence, apns, loginLimiter, irohPair, devices, pairing, reviewConstants, demoHost,
-    inbox, fileDownloads,
+    inbox, fileDownloads, closedThreads,
   } = assembly;
   /*
    * Nazwa tailnetu dla nagłówka AGENCI. Czytana LENIWIE i z terminem
@@ -93,6 +95,7 @@ export function buildRouter(assembly: RouterAssembly): RequestHandler {
 
   return createRouter({
     config, manager, hub, serverStartId, startedAtMs, logger: log, health, system, fileDownloads,
+    ...(closedThreads === undefined ? {} : { closedThreads }),
     ...(tailnet === undefined ? {} : { tailnet }),
     mac: () => macStats.current(),
     ...(demoUsage === undefined ? {} : { usage: demoUsage }),

@@ -18,7 +18,7 @@ import type { SeenMarkStore } from './seen-marks.ts';
 import type { HeldEcho, MessageExtra, Session } from './session.ts';
 import type { SmEvent } from './state-machine.ts';
 import { ownerTurn } from './owner-turn.ts';
-import { dropTurnTally, tallyAfterHistory } from './state-sentences.ts';
+import { dropTurnTally, tallyAfterHistory } from './turn-tally.ts';
 import { isStateOnlyEngine } from '../herdr/engines.ts';
 
 /** Fields of the manager configuration the branches read (`ManagerConfig`, described there). */
@@ -333,8 +333,24 @@ export function applyAgentStateEvent(
   const before = cardSignature(session);
   const stateBefore = session.state;
   if (event.mode !== undefined) session.herdrMode = event.mode;
+  const seqBefore = session.herdrSeq;
+  const receivedBefore = session.seen === true;
+  const heldBefore = session.seenByHuman === true;
   if (event.stateChangeSeq !== undefined) session.herdrSeq = event.stateChangeSeq;
   seenMarks.applyHerdrSeen(session, event, port.config.herdrDeps?.seen);
+  /*
+   * A received result that a herdr report turns unread again, outside a turn: the card lights up as a new result with
+   * nothing new to read. One line per such drop (a resync repeating the same report finds it unread already), so the
+   * next case names its path: a receipt Rarog does not hold (a focus in herdr, a restored mark), or a herdr counter
+   * that went back.
+   */
+  if (receivedBefore && session.seen !== true) {
+    port.config.logger?.(
+      `seen: ${session.id} received result unread again on a herdr report (herdr: ${event.state}, `
+      + `seq ${seqBefore ?? '?'} → ${session.herdrSeq ?? '?'}, `
+      + `${heldBefore ? 'herdr counter went back' : 'receipt from a herdr focus or a restored mark'})`,
+    );
+  }
   // Panel przestał być zablokowany → nie ma dialogu, więc nie ma czego zatwierdzać.
   // Driver zgasi kartę własnym `permission-cleared`, ale dopiero po debouncie; tutaj
   // jest to natychmiast i za darmo, a przycisk bez pokrycia jest gorszy niż jego brak.

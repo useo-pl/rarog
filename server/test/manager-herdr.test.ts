@@ -3222,7 +3222,7 @@ describe('manager — sesje herdr', () => {
   });
 
   /*
-   * Subagent w postoju (`waitingSince`) nie jest pracą. Manager sam niczego nie liczy:
+   * A subagent in standby (`waitingSince`) is work only on a known own command. Manager sam niczego nie liczy:
    * liczbę zadań wstrzymujących „gotowe" bierze z `work.ts` przy uzbrojeniu (`#note`), a harmonogram
    * pyta o nią drugi raz tuż przed wysyłką (`sessionLook`).
    */
@@ -3233,7 +3233,8 @@ describe('manager — sesje herdr', () => {
       ownTasks: [{ id: 'bjvzo6rnl', command: 'until grep -q TEST log.txt; do sleep 5; done' }],
     };
     const { waitingSince: _since, ...awake } = waitingAgent;
-    void _since;
+    const { ownTasks: _own, ...waitingBare } = waitingAgent;
+    void _since; void _own;
     const workingAgent: BackgroundTask = awake;
     const command: BackgroundTask = { id: 'b28xs0cd6', kind: 'command', command: 'pnpm test' };
 
@@ -3256,14 +3257,14 @@ describe('manager — sesje herdr', () => {
       return notes.filter((n) => n.event.type === 'agent-idle');
     }
 
-    it('uzbrojenie: sam czekający subagent nie wstrzymuje „gotowe"', async () => {
-      const ends = await turnWith([waitingAgent]);
-      expect(ends.map((n) => n.backgroundTasks)).toEqual([0]);
+    it('uzbrojenie: czekający bez własnej komendy nie wstrzymuje „gotowe", z własną komendą wstrzymuje', async () => {
+      expect((await turnWith([waitingBare])).map((n) => n.backgroundTasks)).toEqual([0]);
+      expect((await turnWith([waitingAgent])).map((n) => n.backgroundTasks)).toEqual([1]);
     });
 
-    it('uzbrojenie: czekający obok pracującego subagenta albo komendy — wstrzymuje tylko to, co pracuje', async () => {
-      expect((await turnWith([waitingAgent, workingAgent])).map((n) => n.backgroundTasks)).toEqual([1]);
-      expect((await turnWith([waitingAgent, command])).map((n) => n.backgroundTasks)).toEqual([1]);
+    it('uzbrojenie: czekający bez komendy obok pracującego subagenta albo komendy — wstrzymuje to, co pracuje', async () => {
+      expect((await turnWith([waitingBare, workingAgent])).map((n) => n.backgroundTasks)).toEqual([1]);
+      expect((await turnWith([waitingBare, command])).map((n) => n.backgroundTasks)).toEqual([1]);
       expect((await turnWith([workingAgent, command])).map((n) => n.backgroundTasks)).toEqual([2]);
     });
 
@@ -3309,7 +3310,7 @@ describe('manager — sesje herdr', () => {
 
     it('subagent wybudzony między uzbrojeniem a wysyłką kasuje „gotowe", choć stan sesji stoi', async () => {
       const h = await withRealNotifier();
-      h.driver.queue.push({ type: 'background-tasks', tasks: [waitingAgent] });
+      h.driver.queue.push({ type: 'background-tasks', tasks: [waitingBare] });
       h.driver.queue.push({ type: 'agent-state', state: 'working' });
       await flush();
       h.driver.queue.push({ type: 'agent-state', state: 'idle' });
@@ -3328,9 +3329,9 @@ describe('manager — sesje herdr', () => {
       expect(h.logs.some((line) => line.includes('(done, state=waiting-input, working in the background: 1)'))).toBe(true);
     });
 
-    it('subagent, który dalej czeka, nie kasuje niczego — „gotowe" wychodzi', async () => {
+    it('subagent, który dalej czeka bez własnej komendy, nie kasuje niczego — „gotowe" wychodzi', async () => {
       const h = await withRealNotifier();
-      h.driver.queue.push({ type: 'background-tasks', tasks: [waitingAgent] });
+      h.driver.queue.push({ type: 'background-tasks', tasks: [waitingBare] });
       h.driver.queue.push({ type: 'agent-state', state: 'working' });
       await flush();
       h.driver.queue.push({ type: 'agent-state', state: 'idle' });
@@ -3350,28 +3351,12 @@ describe('manager — sesje herdr', () => {
       expect(h.notifier.pending).toBe(0);
     });
 
-    /*
-     * Manager podaje harmonogramowi, czy subagent w postoju czeka
-     * na własną komendę (`waitingOnOwnCommand` z `work.ts`), a harmonogram pyta o to drugi raz
-     * przed wysyłką (`sessionLook`). Sam niczego nie liczy.
-     */
-    it('uzbrojenie: subagent w postoju z własną komendą jedzie w `waitingOnOwnCommand`', async () => {
-      const { ownTasks: _own, ...waitingBare } = waitingAgent;
-      void _own;
-      expect((await turnWith([waitingAgent])).map((n) => n.waitingOnOwnCommand)).toEqual([true]);
-      expect((await turnWith([waitingBare])).map((n) => n.waitingOnOwnCommand)).toEqual([undefined]);
-      expect((await turnWith([workingAgent])).map((n) => n.waitingOnOwnCommand)).toEqual([undefined]);
-      expect((await turnWith([command])).map((n) => n.waitingOnOwnCommand)).toEqual([undefined]);
-    });
-
     it('zaległe „gotowe" po turze z samym postojem czeka na agenta z komendą — na prawdziwym harmonogramie', async () => {
       const STANDBY: TranscriptNotice = { kind: 'agent', outcome: 'waiting', name: 'Shared views' };
       const standbyNotice: DriverEvent = {
         type: 'message', role: 'user', blocks: [{ type: 'text', text: foreign('<task-notification>…</task-notification>') }],
         notice: STANDBY,
       };
-      const { ownTasks: _own, ...waitingBare } = waitingAgent;
-      void _own;
       const h = await withRealNotifier();
       const turn = async (...events: DriverEvent[]): Promise<void> => {
         for (const event of [...events, { type: 'agent-state', state: 'working' } as const]) {
@@ -3385,11 +3370,9 @@ describe('manager — sesje herdr', () => {
       await turn({ type: 'background-tasks', tasks: [workingAgent] });
       expect(h.notifier.pending).toBe(0);
 
-      // Subagent stanął przy własnej komendzie; meldunek budzi głównego agenta.
+      // Subagent stanął przy własnej komendzie (praca w tle); meldunek budzi głównego agenta.
       await turn({ type: 'background-tasks', tasks: [waitingAgent] }, standbyNotice);
       expect(h.notifier.pending).toBe(0);
-      expect(h.logs.some((line) =>
-        line.endsWith('(done, turn after a subagent standby alone, owed waits: the subagent waits for its own command)'))).toBe(true);
 
       // Komenda się skończyła bez wybudzenia; następny meldunek o postoju wypuszcza zaległe.
       await turn({ type: 'background-tasks', tasks: [waitingBare] }, standbyNotice);
@@ -3404,8 +3387,6 @@ describe('manager — sesje herdr', () => {
         type: 'message', role: 'user', blocks: [{ type: 'text', text: foreign('<task-notification>…</task-notification>') }],
         notice: STANDBY,
       };
-      const { ownTasks: _own, ...waitingBare } = waitingAgent;
-      void _own;
       const h = await withRealNotifier();
       const turn = async (...events: DriverEvent[]): Promise<void> => {
         for (const event of [...events, { type: 'agent-state', state: 'working' } as const]) {
@@ -3424,17 +3405,14 @@ describe('manager — sesje herdr', () => {
       await flush();
       await h.fire();
       expect(h.sent).toHaveLength(0);
-      expect(h.logs.some((line) =>
-        line.endsWith('(done, state=waiting-input, owed waits: the subagent waits for its own command)'))).toBe(true);
+      expect(h.logs.some((line) => line.endsWith('(done, state=waiting-input, working in the background: 1)'))).toBe(true);
     });
 
     /*
-     * Cisza w tle bez końca tury. Manager porównuje listę
-     * przed i po zmianie (`holdsOwedDone` z `work.ts`) i przy spadku woła `NotifierLike.quiet`.
+     * Cisza w tle bez końca tury. Manager porównuje listę przed i po zmianie
+     * (`tasksHoldingDonePush` z `work.ts`, spadek do zera) i przy spadku woła `NotifierLike.quiet`.
      */
     describe('cisza w tle bez tury → `quiet`', () => {
-      const { ownTasks: _own, ...waitingBare } = waitingAgent;
-      void _own;
       const QUIET_ARMED = '(check in 15 s, owed after the background went quiet)';
 
       /** Tura wpisana na Macu przy podanej liście: `working`, potem `idle`. */

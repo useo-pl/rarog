@@ -134,22 +134,41 @@ enum DemoServer {
     item.tap()
   }
 
-  /// Jedno przeciągnięcie paska zakładek palcem po jego dolnej części (`forward` = ku dalszym zakładkom, czyli
-  /// w stronę „+”). NIE `swipeLeft()` na `tabs.bar`: ramka paska sięga od góry okna, więc tamten gest zaczynał
-  /// się w połowie jej wysokości — na pasku nawigacji. iPadOS 26 bierze poziome przeciągnięcie w tym miejscu za
-  /// przesuwanie okna: apka schodzi z pełnego ekranu i zostaje pływającym oknem także dla następnych testów
-  /// i przebiegów bramki (zmierzone na nagraniu z `testLargestTextSize`).
+  /// "+" → "New Session", then the new session as the current tab: its identifier (`tab.<id>`), `nil` when no new
+  /// current tab came within `timeout`. The bar shows only the current session, so the number of `tab.` elements
+  /// does not grow; the new current tab is the one to wait for.
   @MainActor
-  static func dragTabs(_ app: XCUIApplication, forward: Bool = true) {
-    let bar = app.descendants(matching: .any)["tabs.bar"].firstMatch
-    let origin = app.coordinate(withNormalizedOffset: .zero)
-    // W największym piśmie górę paska przykrywa pasek nawigacji — palec idzie tuż nad dolną krawędzią.
-    let y = bar.frame.maxY - min(12, bar.frame.height / 3)
-    let width = app.frame.width
-    let (from, to) = forward ? (width * 0.8, width * 0.2) : (width * 0.2, width * 0.8)
-    origin.withOffset(CGVector(dx: from, dy: y)).press(
-      forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: to, dy: y)),
-      withVelocity: .default, thenHoldForDuration: 0.2)
+  @discardableResult
+  static func addSessionFromPlus(_ app: XCUIApplication, timeout: TimeInterval = 15) -> String? {
+    let current = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'tab.' AND selected == true")).firstMatch
+    let before = current.exists ? current.identifier : ""
+    addFromPlus(app)
+    let created = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'tab.' AND selected == true AND identifier != %@", before)).firstMatch
+    return created.waitForAppearance(timeout: timeout) ? created.identifier : nil
+  }
+
+  /// The closed session is gone from its project, not only from the bar, where a session that is not current stands
+  /// behind the siblings chip: a tap on the current tab opens the window of the project's tabs, whose rows are every
+  /// session of the project; the current session's row stands, the closed one's does not, and a tap on the current row
+  /// closes the window. Session ids, without the `tab.` prefix.
+  @MainActor
+  static func expectGoneFromProject(
+    _ app: XCUIApplication, closed: String, current: String, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    let items = app.descendants(matching: .any)
+    items["tab.\(current)"].firstMatch.tap()
+    let window = items["search.window"].firstMatch
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "the window of the project's tabs", file: file, line: line)
+    let row = items["search.row.\(current)"].firstMatch
+    XCTAssertTrue(row.waitForAppearance(timeout: 5), "the current session's row", file: file, line: line)
+    XCTAssertTrue(
+      items["search.row.\(closed)"].firstMatch.waitForDisappearance(timeout: 5),
+      "the closed session \(closed) is gone from the project, not behind the chip", file: file, line: line)
+    row.tap()
+    XCTAssertTrue(window.waitForDisappearance(timeout: 5), "picking the current row closes the window",
+                  file: file, line: line)
   }
 
   /// Pozycja otwartego menu: po identyfikatorze, a gdy system go nie przeniósł — po napisie w menu.

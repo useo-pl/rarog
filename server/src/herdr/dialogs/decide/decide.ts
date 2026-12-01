@@ -29,7 +29,7 @@ import { bashCommand } from '../screen/operation.ts';
 import { parseOptions, screenOnlyDialog } from '../screen/parse.ts';
 import { blockExcerpt } from '../screen/excerpt.ts';
 import { blockNoDigitsExcerpt } from '../layer2/card.ts';
-import { composerRegionState } from '../../../drivers/herdr/commands.ts';
+import { composerRegionState } from '../screen/composer.ts';
 import { ASK_USER_QUESTION_TOOL, parseAskUserQuestionInput } from '../../../drivers/tool-summary.ts';
 import type { DecisionResolution, ExpectedDecision } from '../screen/resolve.ts';
 import type { DialogIdentityStamp } from '../screen/identity.ts';

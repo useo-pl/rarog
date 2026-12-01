@@ -297,7 +297,7 @@ export class Inbox {
     if (removed === 'absent') return { kind: 'done', changed: false };
     if (removed.entry.seen !== true) return CHANGED;
     if (found.confirmed && this.#stillAt(sessionId, mark, card)) {
-      this.#safely(sessionId, 'unread mark', () => { this.#port.markUnseen(sessionId); });
+      this.#safely(sessionId, 'unread mark', () => { this.#port.markUnseen(sessionId, { by: 'inbox' }); });
       return CHANGED;
     }
     return RECEIPT_SKIPPED;

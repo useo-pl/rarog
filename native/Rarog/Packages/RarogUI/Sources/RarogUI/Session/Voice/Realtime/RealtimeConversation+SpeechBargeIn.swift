@@ -20,7 +20,9 @@ import Foundation
 //   open, or while a response ordered before the speech has not been created yet, holds its `response.create` until
 //   those fixes went out. Such an order ends with its `response.created` (the response is cancelled, above) or with
 //   the `activeResponse` error (the server never creates it; the active response's `response.done` follows). At a
-//   `response.done` its fixes go out before the held order and before the retry after `activeResponse`.
+//   `response.done` its fixes go out before the held order and before the retry after `activeResponse`. With
+//   `Content.updateBeforeEveryOrder` the held order gets the host's new content again right before it
+//   (`noteBeforeOrder`): more may have come since the turn grace's end.
 // - An error that ends one stream (`SonioxSpeech.Failure.endsStreamOnly`: the stream limit, a request timeout) fixes
 //   the item to what Soniox said once it played out.
 //   Its later deltas go nowhere, also after it played out, so no second stream speaks it from the start.
@@ -99,7 +101,10 @@ extension RealtimeConversation {
   func releaseHeldOrder(ordered: Bool) -> Bool {
     guard tts.orderHeld, !fixesPending else { return false }
     tts.orderHeld = false
-    if !ordered { orderResponse() }
+    if !ordered {
+      noteBeforeOrder()
+      orderResponse()
+    }
     return true
   }
 

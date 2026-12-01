@@ -100,6 +100,12 @@ struct DemoControl {
     _ = try await request(["action": "note-remote", "text": text])
   }
 
+  /// Moves a seed session with a scripted turn list to its next turn (`advance`; content sets whose seeds carry a
+  /// script).
+  func advance(sessionId: String) async throws {
+    _ = try await request(["action": "advance", "sessionId": sessionId])
+  }
+
   func release(_ target: String) async throws {
     _ = try await request(["action": "release", "target": target])
   }

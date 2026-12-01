@@ -6,7 +6,7 @@
  * z tamtej chwili przepada. Bez tekstu ekranu każda nieznana sygnatura kosztuje dzień
  * odtwarzania na żywym panelu zamiast minuty czytania pliku.
  *
- * Drugi pisarz to cykl kanału zgód (`layer1/cycle.ts`): karta bez dowodu, której linia logu dowodu mówi
+ * Drugi pisarz to log dowodu cyklu kanału zgód (`layer1/proof-log.ts`): karta bez dowodu, której linia logu dowodu mówi
  * `top=bash-zone(unlisted=…)`, `top=edit-zone` albo `top=bottom` (wygląd CLI spoza zamkniętej listy Raroga), zostawia
  * ekran dowodu raz na kartę, z powodem `top-<człon>` i kluczem karty. Tekst tej linii może napisać agent, więc do
  * `server.log` idą tylko liczby, a treść wyłącznie tutaj.
@@ -121,8 +121,8 @@ export interface RefusalDump {
    */
   readonly at?: number | undefined;
   /**
-   * Klucz karty kanału zgód (zrzut nieznanego elementu wierzchu z cyklu, `layer1/cycle.ts`): nagłówek `key:`, a jego
-   * ostatnie 12 znaków idzie do nazwy pliku, bo dwie karty pod jednym odczytem ekranu mają ten sam czas i powód.
+   * Klucz karty kanału zgód (zrzut nieznanego elementu wierzchu z cyklu, `layer1/proof-log.ts`): nagłówek `key:`, a
+   * jego ostatnie 12 znaków idzie do nazwy pliku, bo dwie karty pod jednym odczytem ekranu mają ten sam czas i powód.
    */
   readonly key?: string | undefined;
   /** Człony linii logu dowodu tej karty (`consent: proof of key … missing: <człony>`): nagłówek `proof:`. */

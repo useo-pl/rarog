@@ -1,0 +1,136 @@
+import Foundation
+
+/// The controls (round button, segment, pill), the boxes the list and the panel stand in, the window content and the
+/// marks of selection and hover. Pure numbers, tested on macOS (`ControlsContrastTests`); the UIKit colors are in
+/// `Palette`. Neutral fills and rims are the `controlInk` (white in the dark theme, black in the light one) at an
+/// opacity; a fill that text stands on is stored opaque over the ground of its place, because the contrast
+/// thresholds are measured there. Owner: shared look.
+extension PaletteTokens {
+  /// Opacity per theme, the shape of `borderAlpha`.
+  public typealias Alpha = (dark: Double, light: Double)
+
+  /// Ink of the neutral fills and rims: white in the dark theme, black in the light one.
+  public static let controlInk = Pair(dark: 0xFFFFFF, light: 0x000000)
+
+  /// `controlInk` at `alpha` over `ground`, stored opaque.
+  public static func neutral(_ alpha: Alpha, on ground: Pair) -> Pair {
+    Pair(
+      dark: over(controlInk.dark, alpha: alpha.dark, on: ground.dark),
+      light: over(controlInk.light, alpha: alpha.light, on: ground.light))
+  }
+
+  // MARK: Grounds
+
+  /// The box the list and the panel stand in (iPad, Mac), a step over the column `background`. Light: white, like a
+  /// grouped card on the system ground. `muted2` ≥ 4.5:1 on it.
+  public static let box = Pair(dark: 0x151515, light: 0xFFFFFF)
+  /// The list footer at rest inside the box, a step off the box. `muted2` ≥ 4.5:1 on it.
+  public static let boxFooter = Pair(dark: 0x1A1A1A, light: 0xF7F7FA)
+  /// The list footer at rest on the phone, the same step off `listPhone`. `muted2` ≥ 4.5:1 on it.
+  public static let boxFooterPhone = Pair(dark: 0x121212, light: 0xF7F7FA)
+  /// The ground of the list on the phone (the whole screen). Light: the column `background`, so the phone list keeps
+  /// its light ground. `muted2` ≥ 4.5:1 on it.
+  public static let listPhone = Pair(dark: 0x0D0D0D, light: 0xF2F2F7)
+  /// The content of a window (sheet), the system grouped ground. `muted2` ≥ 4.5:1 on it.
+  public static let windowFill = Pair(dark: 0x1C1C1E, light: 0xF2F2F7)
+  /// A group of rows in a window: white at 4.5 % over `windowFill` in the dark theme, the system grouped cell (white)
+  /// in the light one. `muted2` ≥ 4.5:1 on it.
+  public static let groupFill = Pair(
+    dark: over(controlInk.dark, alpha: 0.045, on: windowFill.dark), light: 0xFFFFFF)
+  /// The line between the rows of a group: `controlInk` at this opacity. A line, no threshold.
+  public static let rowSeparatorAlpha: Alpha = (0.07, 0.08)
+
+  // MARK: Controls
+
+  /// A control at rest (round button, segment track, pill): `controlInk` at this opacity over the ground. It stands
+  /// off the box, the field card and the window by ≥ 1.2:1. The light theme needs more ink: black at 8 % gives
+  /// about 1.19:1 on white.
+  public static let ctlAlpha: Alpha = (0.08, 0.10)
+  /// A selected control (round button, segment, plate). Only `text` and `text2` stand on it (≥ 7:1); `muted2` does not
+  /// reach 4.5:1 there, so a selected control has `text` ink.
+  public static let ctlOnAlpha: Alpha = (0.12, 0.15)
+
+  /// A control at rest over `ground`, opaque.
+  public static func ctl(on ground: Pair) -> Pair { neutral(ctlAlpha, on: ground) }
+  /// A selected control over `ground`, opaque.
+  public static func ctlOn(on ground: Pair) -> Pair { neutral(ctlOnAlpha, on: ground) }
+
+  /// A control at rest and a selected control on the message field card and the decision cards, over the color those
+  /// cards draw (`glassCard`).
+  public static let ctlField = ctl(on: glassCard)
+  public static let ctlOnField = ctlOn(on: glassCard)
+
+  /// A control at rest over the column `background` (the session header's circles, the status line's pills). The dark
+  /// column is darker than the box, so white at 8 % stands off it by only ~1.19:1; 9 % is the smallest step that
+  /// keeps 1.2:1.
+  public static let ctlColumnAlpha: Alpha = (0.09, ctlAlpha.light)
+  public static let ctlColumn = neutral(ctlColumnAlpha, on: background)
+  /// A selected control over the column `background`.
+  public static let ctlOnColumn = ctlOn(on: background)
+
+  /// A control at rest and a selected control over the phone's list ground (`listPhone`): its filter segments and
+  /// Inbox circle. The column's opaque fill would stand off this lighter ground by under 1.2:1, so the same 9 % is
+  /// stored over `listPhone`.
+  public static let ctlPhoneList = neutral(ctlColumnAlpha, on: listPhone)
+  public static let ctlOnPhoneList = ctlOn(on: listPhone)
+
+  /// The outline of a control without a fill (a menu pill, the "More…" chip): `controlInk` at this opacity, drawn
+  /// over the ground. Like a control at rest it stands off the window by >= 1.2:1, and it is stronger than the
+  /// `border` hairline in both themes; the light theme takes the selected control's step, as the dark one does.
+  /// Under Increase Contrast the outline is the hairline's high step (`borderAlphaHigh`).
+  public static let ctlLineAlpha: Alpha = (0.12, 0.15)
+
+  // MARK: Footer edge
+
+  /// The edge of an opaque footer while content scrolls under it (the New Session footer): a 1 pt hairline of `controlInk` right above the footer and a soft shadow cast upward. The shadow is
+  /// the CSS `0 -10px 20px -12px`: offset up, a 20 pt blur, the shape drawn 12 pt smaller on every side, so only its
+  /// soft tail shows above the footer. At rest the footer is flush with the content: no hairline, no shadow. Under
+  /// Increase Contrast a solid hairline (`borderAlphaHigh`) stays at rest too, so the footer never depends on the
+  /// shadow alone.
+  public enum FooterEdge {
+    /// The hairline at the edge, stronger than the plain `border` in both themes.
+    public static let lineAlpha: Alpha = (0.16, 0.14)
+    /// The black of the upward shadow. The light ground shows a shadow at a much lower opacity.
+    public static let shadowAlpha: Alpha = (0.7, 0.2)
+    /// The CSS blur (twice the SwiftUI blur radius), the upward offset and the inset of the shadow's shape.
+    public static let shadowBlur = 20.0
+    public static let shadowOffsetY = -10.0
+    public static let shadowInset = 12.0
+
+    /// What the edge draws: the hairline's and the shadow's opacity per theme.
+    public struct Look: Equatable, Sendable {
+      public let line: Double
+      public let shadow: Double
+    }
+
+    /// The edge per theme for `edge` (content under the footer) and Increase Contrast.
+    public static func look(edge: Bool, increaseContrast: Bool) -> (dark: Look, light: Look) {
+      let line: Alpha = increaseContrast ? borderAlphaHigh : edge ? lineAlpha : (0, 0)
+      let shadow: Alpha = edge ? shadowAlpha : (0, 0)
+      return (Look(line: line.dark, shadow: shadow.dark), Look(line: line.light, shadow: shadow.light))
+    }
+  }
+
+  // MARK: Selection and hover
+
+  /// The plate of where you are (the selected row, the current tab, the current row of the "+2" window):
+  /// `controlInk` at this opacity over the ground. On the box `muted2` keeps 4.5:1 on it; on the column
+  /// `background` only `muted` does (light theme), so secondary text on the plate outside the box is `muted`.
+  public static let rowSelectedAlpha: Alpha = (0.06, 0.06)
+  /// The selected row plate over `ground`, opaque.
+  public static func rowSelected(on ground: Pair) -> Pair { neutral(rowSelectedAlpha, on: ground) }
+
+  /// The rim of a selected switch (segment thumb, selected pill, a button in its "open" state): `controlInk` at
+  /// `selectedRimAlpha`, its top edge at `selectedRimTopAlpha`, a lighter top in both themes. A graphic, no threshold.
+  public static let selectedRimAlpha: Alpha = (0.11, 0.10)
+  public static let selectedRimTopAlpha: Alpha = (0.16, 0.06)
+  /// The flat rim of where you are, on the `rowSelected` plate, with no light from above. A graphic, no threshold.
+  public static let selectedRowRimAlpha: Alpha = (0.10, 0.08)
+  /// The rim of the active project's card, stronger than the selected row's. A graphic, no threshold.
+  public static let activeCardRimAlpha: Alpha = (0.12, 0.10)
+  /// Every selection rim under Increase Contrast.
+  public static let selectedRimAlphaHigh: Alpha = (0.20, 0.22)
+  /// A row or tab under the pointer (iPad, Mac): `controlInk` at this opacity, with no rim, so hover never reads as
+  /// a selection.
+  public static let hoverFillAlpha: Alpha = (0.04, 0.04)
+}

@@ -264,14 +264,14 @@ struct BackgroundRowTests {
     #expect(rows[3].since(now: Sample.now, timeZone: utc) == nil, "bez startu nie ma czego pokazać")
   }
 
-  @Test("nagłówek: liczba zawsze, podział tylko przy postoju; zera nie tworzą członu")
+  @Test("header: the count always, the split also without waiting agents (“1 working”); zeros make no part")
   func header() {
     func header(_ json: String) -> BackgroundHeader {
       BackgroundHeader(Sample.session(extra: #""backgroundTasks":[\#(json)]"#).backgroundTasks ?? [])
     }
     let wait = #"{"id":"a","kind":"agent","waitingSince":"\#(Sample.iso(60))"}"#
     let run = #"{"id":"b","kind":"command","command":"ls"}"#
-    #expect(header(run).count == 1 && header(run).split == nil)
+    #expect(header(run).count == 1 && header(run).split == "1\u{00A0}pracuje", "the working count stands alone")
     #expect(header("\(run),\(wait)").split == "1\u{00A0}pracuje · 1\u{00A0}czeka")
     #expect(header("\(wait),\(wait.replacingOccurrences(of: "\"a\"", with: "\"c\""))").split == "2\u{00A0}czekają")
     #expect(UICopy.backgroundSplit(working: 2, waiting: 5) == "2\u{00A0}pracują · 5\u{00A0}czeka")

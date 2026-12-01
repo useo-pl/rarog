@@ -26,18 +26,20 @@ final class SettingsSheetNavigationTests: XCTestCase {
     func cancel() { cancels += 1 }
   }
 
-  func testCodeReplacesADeeperPageAndNilReturnsToTheList() async throws {
+  /// Licenses above About cannot be opened here: the rows of a SwiftUI `ScrollView` have no accessibility elements in
+  /// the test process. `AboutUITests.testPairingLinkOverLicensesLeavesTheCardOnTheList` covers the deeper page.
+  func testCodeReplacesTheOpenPageAndNilReturnsToTheList() async throws {
     let rig = try SettingsSheetServerTests.Rig(page: .about)
     defer { rig.close() }
     try await rig.settle()
     XCTAssertEqual(rig.stack, ["Ustawienia", "O apce"])
-    try await openLicenses(rig)
-    XCTAssertEqual(rig.stack.count, 3, "Licenses above About: \(rig.stack)")
     rig.navigation.openSettings(page: .server)
     try await rig.settle()
-    XCTAssertEqual(rig.stack, ["Ustawienia", "Serwer"], "the asked page, not About under Licenses")
+    XCTAssertEqual(rig.stack, ["Ustawienia", "Serwer"], "the asked page replaces About, not stacked above it")
     XCTAssertEqual(rig.navigation.settingsPage, .server)
-    try await openLicensesFromAbout(rig)
+    rig.navigation.openSettings(page: .about)
+    try await rig.settle()
+    XCTAssertEqual(rig.stack, ["Ustawienia", "O apce"], "About again replaces Server")
     rig.navigation.openSettings(page: nil)
     try await rig.settle()
     XCTAssertEqual(rig.stack, ["Ustawienia"], "nil pops every page")
@@ -179,25 +181,6 @@ final class SettingsSheetNavigationTests: XCTestCase {
     store.serverRuntime.endpoint = .device(credential)
     store.dispatch(.pairing(.bound(.device(PairedServer(credential)))))
     return (store, calls, hold)
-  }
-
-  /// Pushes Licenses from the About page through the form's own selection (a tap the in-process tree cannot make).
-  private func openLicenses(_ rig: SettingsSheetServerTests.Rig) async throws {
-    let controller = try XCTUnwrap(SettingsSheetServerTests.Rig.navigationController(in: rig.host))
-    let page = try XCTUnwrap(controller.topViewController)
-    let list = try XCTUnwrap(DecisionDockTests.views(of: UICollectionView.self, in: page.view).first)
-    let licenses = IndexPath(item: AboutLink.allCases.count + 1, section: 0)
-    list.delegate?.collectionView?(list, didSelectItemAt: licenses)
-    try await rig.settle()
-  }
-
-  /// About, then Licenses above it, from the Server page.
-  private func openLicensesFromAbout(_ rig: SettingsSheetServerTests.Rig) async throws {
-    rig.navigation.openSettings(page: .about)
-    try await rig.settle()
-    XCTAssertEqual(rig.stack, ["Ustawienia", "O apce"])
-    try await openLicenses(rig)
-    XCTAssertEqual(rig.stack.count, 3, "Licenses above About: \(rig.stack)")
   }
 
   private func until(_ what: String, _ condition: () async -> Bool) async {

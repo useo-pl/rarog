@@ -70,6 +70,8 @@ const WYJATKI: readonly Wyjatek[] = [
     + 'także FIFO, nie otwiera; odczyt blokady idzie przez safe-read.ts', ["fd = openSync(file, 'wx', 0o600);"]),
   ...wyjatki('server/src/companion/condense.ts', PROJEKTY,
     ["const stream = createReadStream(path, { start: skippedBytes, end: size - 1, encoding: 'utf8' });"]),
+  ...wyjatki('server/src/coordination/closed-threads.ts', PROJEKTY,
+    ["handle = await (this.#io.open ?? ((path: string) => openForRead(path, 'r')))(file);"]),
   ...wyjatki('server/src/config/claude-account.ts', USTAWIENIA,
     ["readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'),"]),
   ...wyjatki('server/src/config/push.ts', 'plik klucza push wskazany w konfiguracji serwera, poza katalogiem projektu; '

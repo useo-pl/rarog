@@ -271,6 +271,51 @@ final class LiveDialogCardViewTests: XCTestCase {
     XCTAssertLessThan(amber.maxY, docked.size.height, "Enter inside the frame")
   }
 
+  /// The keys Esc ↑ ↓ stand on the field card's control fill (the quiet `sec` look of the decision cards) while the
+  /// card takes them, in both themes; with no key to take they lose the fill and keep only the rim, because the muted
+  /// label must not stand on the control fill. Catches a key drawn as a bare outline again, or a disabled key that
+  /// keeps the fill under its muted label.
+  func testKeysStandOnTheFieldControlFill() async throws {
+    let store = try Self.store(Sent(), sessionId: "herdr-w9-p21", permission: true)
+    let permission = try XCTUnwrap(TranscriptRows.build(state: store.state, sessionId: "herdr-w9-p21").compactMap {
+      if case let .permission(card) = $0 { card } else { nil }
+    }.first)
+    let live = try XCTUnwrap(permission.live)
+    XCTAssertTrue([DialogLiveKey.escape, .up, .down].allSatisfy(live.enabled), "the golden card takes every key")
+    let idle = Self.withKeys(live, [])
+    for style in [UIUserInterfaceStyle.dark, .light] {
+      let theme = style == .dark ? "dark" : "light"
+      let pair = PaletteTokens.ctlField
+      let fill = style == .dark ? pair.dark : pair.light
+      let on = try await PermissionCardTileTests.render(
+        view: Self.liveView(live, style), name: "live-card-keys-\(theme)")
+      let keys = try XCTUnwrap(Self.fillBox(on, fill), "\(theme): the keys on the control fill")
+      XCTAssertGreaterThan(keys.width, 150, "\(theme): Esc, ↑ and ↓ all filled")
+      XCTAssertGreaterThan(keys.minY, on.size.height - 80, "\(theme): the fill stands in the key row")
+      let off = try await PermissionCardTileTests.render(
+        view: Self.liveView(idle, style), name: "live-card-keys-off-\(theme)")
+      XCTAssertNil(Self.fillBox(off, fill), "\(theme): a key the card does not take has no fill")
+    }
+  }
+
+  /// A key's fill beside or above its label: `hex` filled over at least 40 pt (`ConsentCardViewTests.fillBox`).
+  private static func fillBox(_ bitmap: PendingMediaRowTests.Bitmap, _ hex: UInt32) -> CGRect? {
+    ConsentCardViewTests.fillBox(bitmap, hex, width: 40)
+  }
+
+  private static func liveView(_ card: LiveDialogCardModel, _ style: UIUserInterfaceStyle) -> some View {
+    LiveDialogCardView(card: card, press: { _ in }, showOperation: {})
+      .environment(\.colorScheme, style == .dark ? .dark : .light)
+  }
+
+  /// `card` with only `keys` on (none: every key off, as while a key waits for its answer, without the waiting line).
+  private static func withKeys(_ card: LiveDialogCardModel, _ keys: [DialogLiveKey]) -> LiveDialogCardModel {
+    LiveDialogCardModel(
+      sessionId: card.sessionId, live: card.live, title: card.title, since: nil, lead: card.lead,
+      enterLine: card.enterLine, lasting: card.lasting, hiddenLine: card.hiddenLine, operation: card.operation,
+      refusal: card.refusal, keys: keys, waiting: nil, uncertain: false, note: nil, cursorLine: card.cursorLine)
+  }
+
   /// One render each of the question card and the permission card at the iPhone width, dark theme.
   func testRendersQuestionAndPermissionCards() async throws {
     let sent = Sent()

@@ -2,14 +2,15 @@
  * The PR list and PR status on session cards (`docs/pull-requests.md`): the manager's side of the PR status tracker.
  * From the conversation's linked set it keeps the owner's PRs (`visiblePullRequests`: the author is the `gh` login,
  * created at or after the conversation's first entry), tells the tracker which URLs to verify and which to keep fresh,
- * lays the known state over the list when a summary is built, and sends `session-changed` when what a card shows
- * changes.
+ * lays the known state and review over the list when a summary is built, and sends `session-changed` when what a card
+ * shows changes.
  *
- * The state never lives in the session: it is read at summary time, so a result that comes after the list changed
- * cannot bring an old list back. A list change touches neither the session state, nor `seen`, nor a push. Without a
- * port (`RAROG_PR_STATUS=0`) there are no facts, so the list stays empty. This module does not import `manager.ts`.
+ * The state and the review never live in the session: they are read at summary time, so a result that comes after
+ * the list changed cannot bring an old list back. A list change touches neither the session state, nor `seen`, nor a
+ * push. Without a port (`RAROG_PR_STATUS=0`) there are no facts, so the list stays empty. This module does not import
+ * `manager.ts`.
  */
-import type { PullRequestState, SessionPullRequest, SessionSummary } from '@rarog/shared';
+import type { PullRequestReview, PullRequestState, SessionPullRequest, SessionSummary } from '@rarog/shared';
 import { newestFirst } from '../herdr/background/pull-requests.ts';
 import type { PrFacts, PrStatusChange } from '../pr-status/index.ts';
 import type { Session } from './session.ts';
@@ -51,6 +52,8 @@ export function visiblePullRequests(input: PullRequestVerdictInput): SessionPull
 /** What the manager needs from the tracker; `bootstrap/pr-status.ts` builds it. */
 export interface PrStatusPort {
   stateOf(url: string): PullRequestState | undefined;
+  /** Review from the last successful read; `undefined` = none or not known. */
+  reviewOf(url: string): PullRequestReview | undefined;
   /** Author, creation time (epoch ms) and latest title of a PR from GitHub; `undefined` = not known (yet). */
   factsOf(url: string): PrFacts | undefined;
   /** The `gh` login GitHub last answered with; `null` before the first answer. Never log or send it. */
@@ -61,7 +64,7 @@ export interface PrStatusPort {
   setSessionLinks(sessionId: string, urls: Iterable<string>): void;
   /** Forgets the session's list and linked set. */
   dropSession(sessionId: string): void;
-  /** Registers the one listener of changes: URLs whose state, facts or title changed, and a changed `gh` login. */
+  /** Registers the one listener of changes: URLs whose state, review, facts or title changed, and a changed login. */
   listen(onChange: (change: PrStatusChange) => void): void;
 }
 
@@ -123,18 +126,23 @@ export class SessionPrStatus {
     this.#port?.dropSession(sessionId);
   }
 
-  /** The known state over the summary's PR list (a copy), or no `state` at all without a port. */
+  /**
+   * The known state and review over the summary's PR list (a copy), or neither field without a port; a `state` or
+   * `review` already on an item never stays.
+   */
   overlay(summary: SessionSummary): void {
     if (summary.pullRequests === undefined) return;
-    summary.pullRequests = summary.pullRequests.map(({ state: _ignored, ...pr }) => {
+    summary.pullRequests = summary.pullRequests.map(({ state: _state, review: _review, ...pr }) => {
       const state = this.#port?.stateOf(pr.url);
-      return state === undefined ? pr : { ...pr, state };
+      const review = this.#port?.reviewOf(pr.url);
+      return { ...pr, ...(state === undefined ? {} : { state }), ...(review === undefined ? {} : { review }) };
     });
   }
 
   /**
    * A tracker answer: the sessions that link a changed URL (every session with links when the `gh` login changed)
-   * get their list again; a frame goes to those whose shown list changed or that show a URL whose state changed.
+   * get their list again; a frame goes to those whose shown list changed or that show a URL whose state or review
+   * changed.
    */
   #changed({ urls, viewerChanged }: PrStatusChange): void {
     for (const session of this.#deps.sessions.values()) {

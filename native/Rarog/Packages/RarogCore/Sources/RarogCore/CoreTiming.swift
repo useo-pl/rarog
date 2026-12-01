@@ -33,6 +33,11 @@ public struct CoreTiming: Sendable, Equatable {
   /// index requests that an invalidation (end of a turn, return to the foreground, the panel opening) starts while a
   /// query stands.
   public var fileIndexRefreshGap: Duration
+  /// The shortest gap between two requests of a coordinator's closed threads: triggers inside it fold into one request.
+  public var closedThreadsGap: Duration
+  /// The wait before the closed threads are asked again while a pull request waits for GitHub
+  /// (`pullRequestsPending`); at most ``ClosedThreadsStore/maxRetries`` times in a row.
+  public var closedThreadsRetry: Duration
 
   public init(
     backoffMin: Duration = .milliseconds(500),
@@ -47,7 +52,9 @@ public struct CoreTiming: Sendable, Equatable {
     queuedUnconfirmedAfter: Duration = .seconds(30 * 60),
     inboxUndoWindow: Duration = .seconds(5),
     fileTreeRefreshGap: Duration = .seconds(1),
-    fileIndexRefreshGap: Duration = .seconds(30)
+    fileIndexRefreshGap: Duration = .seconds(30),
+    closedThreadsGap: Duration = .seconds(2),
+    closedThreadsRetry: Duration = .seconds(5)
   ) {
     self.backoffMin = backoffMin
     self.backoffMax = backoffMax
@@ -62,6 +69,8 @@ public struct CoreTiming: Sendable, Equatable {
     self.inboxUndoWindow = inboxUndoWindow
     self.fileTreeRefreshGap = fileTreeRefreshGap
     self.fileIndexRefreshGap = fileIndexRefreshGap
+    self.closedThreadsGap = closedThreadsGap
+    self.closedThreadsRetry = closedThreadsRetry
   }
 
   public static let production = CoreTiming()

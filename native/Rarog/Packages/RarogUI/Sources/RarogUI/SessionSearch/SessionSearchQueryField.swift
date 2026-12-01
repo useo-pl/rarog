@@ -109,7 +109,7 @@ final class SessionSearchTextField: UITextField, UITextFieldDelegate {
   }
 
   @objc func searchKey(_ sender: UIKeyCommand) {
-    guard let key = SessionSearchKeyTable.key(sender) else { return }
+    guard let key = SessionSearchKeyTable.key(sender, search: search) else { return }
     press(key)
   }
 

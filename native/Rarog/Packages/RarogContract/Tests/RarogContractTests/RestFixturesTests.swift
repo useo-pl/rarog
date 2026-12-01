@@ -60,6 +60,7 @@ struct RestFixturesTests {
     "termOpenResponse": { try JSONDecoder().decode(TerminalOpenResponse.self, from: $0) },
     "termListResponse": { try JSONDecoder().decode(TerminalList.self, from: $0) },
     "termHistoryResponse": { try JSONDecoder().decode(TerminalHistory.self, from: $0) },
+    "termRenameResponse": { try JSONDecoder().decode(TerminalRenameResponse.self, from: $0) },
     // Diff sesji per plik: lista zmian i patch jednego pliku.
     "diffFileList": { try JSONDecoder().decode(DiffFileList.self, from: $0) },
     "diffFilePatch": { try JSONDecoder().decode(DiffFilePatch.self, from: $0) },
@@ -97,6 +98,8 @@ struct RestFixturesTests {
     "fileTooLargeBody": { try JSONDecoder().decode(FileTooLargeBody.self, from: $0) },
     // The branch diff of a coordinator's thread: the session diff list with its commits, base branch and head.
     "branchDiffFileList": { try JSONDecoder().decode(BranchDiffFileList.self, from: $0) },
+    // The closed threads of a coordinator's project with their artifacts and pull requests.
+    "closedThreadsResponse": { try JSONDecoder().decode(ClosedThreadsResponse.self, from: $0) },
     // A key from the live dialog card: the card after the key, or none when the dialog closed.
     "dialogKeyResponse": { try JSONDecoder().decode(DialogKeyResponse.self, from: $0) },
   ]
@@ -128,6 +131,51 @@ struct RestFixturesTests {
     let entry = try #require(Self.manifest[name])
     let decode = try #require(Self.decoders[entry.schema])
     _ = try decode(Self.body(name))
+  }
+
+  @Test("closed threads: state, close time or none, history, a removed artifact; `pullRequestsPending: false` rejects")
+  func closedThreads() throws {
+    let answer = try Self.decode(ClosedThreadsResponse.self, "closed-threads.json")
+    #expect(answer.threads.map(\.state) == [.merged, .abandoned, .merged])
+    #expect(answer.threads.map(\.history) == [.full, .full, .none])
+    #expect(answer.threads.map { $0.closedAt != nil } == [true, true, false])
+    #expect(answer.threads.first?.artifacts.map(\.gone) == [true, false])
+    #expect(!answer.pullRequestsPending)
+    let pending = #"{"threads":[],"pullRequestsPending":true}"#
+    #expect(try JSONDecoder().decode(ClosedThreadsResponse.self, from: Data(pending.utf8)).pullRequestsPending)
+    for bad in [#"{"threads":[],"pullRequestsPending":false}"#, #"{"threads":null}"#] {
+      #expect(throws: (any Error).self, "\(bad)") {
+        _ = try JSONDecoder().decode(ClosedThreadsResponse.self, from: Data(bad.utf8))
+      }
+    }
+  }
+
+  /// No golden answer has a closed thread with a pull request, so the PR list of a closed thread is decoded here: the
+  /// session's PR shape, with and without a GitHub title, state and review, and a broken entry rejects the whole
+  /// answer.
+  @Test("a closed thread's pull requests decode in the session's PR shape; a broken entry rejects the answer")
+  func closedThreadPullRequests() throws {
+    let json = #"""
+      {"threads":[{"name":"Report layout","state":"merged","closedAt":"2026-11-21T09:30:00.000Z","history":"full",
+        "artifacts":[],
+        "pullRequests":[
+          {"url":"https://github.com/atlas/demo/pull/42","repo":"atlas/demo","number":42,
+           "createdAt":"2026-11-21T08:00:00.000Z","title":"Report layout","state":"merged","review":"approved"},
+          {"url":"https://github.com/atlas/demo/pull/41","repo":"atlas/demo","number":41,
+           "createdAt":"2026-11-21T07:00:00.000Z"}]}],
+       "pullRequestsPending":true}
+      """#
+    let answer = try JSONDecoder().decode(ClosedThreadsResponse.self, from: Data(json.utf8))
+    let prs = try #require(answer.threads.first).pullRequests
+    #expect(prs.map(\.number) == [42, 41])
+    #expect(prs.map(\.state) == [.merged, nil])
+    #expect(prs.map(\.review) == [.approved, nil])
+    #expect(prs.map(\.title) == ["Report layout", nil])
+    #expect(answer.pullRequestsPending)
+    let broken = json.replacingOccurrences(of: #""number":41"#, with: #""number":"41""#)
+    #expect(throws: (any Error).self) {
+      _ = try JSONDecoder().decode(ClosedThreadsResponse.self, from: Data(broken.utf8))
+    }
   }
 
   @Test("wersja: `capabilities` — brak = pusta lista (serwer sprzed pola), lista czytana, null i zły typ odrzucają")
@@ -212,6 +260,15 @@ struct RestFixturesTests {
     #expect(try Self.version("{\(base)}").companionSpeech == nil, "server before the field")
     #expect(try Self.version(#"{\#(base),"companionSpeech":true}"#).companionSpeech == true)
     #expect(throws: (any Error).self) { _ = try Self.version(#"{\#(base),"companionSpeech":null}"#) }
+  }
+
+  @Test("Loop switch: `companionLoop` golden `true` next to `companionSessions`, missing = `nil`, `null` rejects")
+  func companionLoop() throws {
+    let on = try Self.decode(VersionInfo.self, "version.companion-loop.json")
+    #expect(on.companionLoop == true && on.companionSessions == true)
+    #expect(try Self.decode(VersionInfo.self, "version.companion-sessions.json").companionLoop == nil, "switch off")
+    let base = #""version":"1","protocolVersion":3,"serverStartId":"s""#
+    #expect(throws: (any Error).self) { _ = try Self.version(#"{\#(base),"companionLoop":null}"#) }
   }
 
   @Test("Across sessions: `companionSessions` golden `true`, missing = `nil`, `null` rejects; turns with their token")
@@ -456,6 +513,9 @@ struct RestFixturesTests {
     #expect(list.terminals.filter(\.role.isPopup).allSatisfy { $0.slot == 0 })
     #expect(list.terminals.filter { $0.role == .shell }.map(\.slot) == [1, 2])
     #expect(list.terminals.allSatisfy { !$0.cwd.isEmpty && !$0.proc.isEmpty })
+    let renamed = try Self.decode(TerminalRenameResponse.self, "term.rename.json")
+    #expect(renamed.name == "server")
+    #expect(list.terminals.filter { $0.name != nil }.map(\.id) == [renamed.id])
     #expect(try Self.decode(TerminalHistory.self, "term.history.json").truncated)
     for (name, code) in [
       ("error.term-limit.json", "term-limit"),

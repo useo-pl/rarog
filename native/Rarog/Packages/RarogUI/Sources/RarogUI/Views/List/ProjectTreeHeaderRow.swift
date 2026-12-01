@@ -3,22 +3,22 @@ import RarogContract
 import RarogCore
 import SwiftUI
 
-// A project header of the tree: the chevron, the name with the agent count, the branch, and the header buttons (the
-// pop-up terminal, the Recent Sessions clock and the note glyph) drawn over placeholders in the first line. Owner:
-// list and projects.
+// The header of a project card: the chevron, the name with the agent count, under it the branch (or, on a folded
+// card, the line of state dots), and the header buttons (the pop-up terminal, the Recent Sessions clock and the note)
+// as circles at the trailing end. Owner: list and projects.
 
-/// Nagłówek projektu: strzałka (osobny przycisk, cel 44 pt) i treść jak wiersz karty PROJEKTY — nazwa, pod spodem
-/// gałąź z rozjazdem (i ścieżka przy niejednoznacznej nazwie). No counters: the agent count
-/// and the state are in the screen reader label only. Własne tokeny
-/// drzewa (`PaletteTokens+Tree`): nagłówek stoi na tle kolumny, nie na karcie. Projekt otwarty obok i cel Cmd+L nie
-/// mają znacznika — mówi o nich tylko etykieta czytnika.
+/// The project card's header, 54 pt high folded and unfolded (`ProjectCardHeaderMetrics`): the chevron (a button of
+/// its own, a 44 pt target), the name with the agent count after it ("homelab 3", no bracket), and a second line with
+/// the branch and its divergence (and the path for an ambiguous name). A folded card shows the line of state dots of
+/// all its agents there instead (`ProjectCardAggregate`); the branch and the dots cross-fade with the fold. The
+/// header's own tokens (`PaletteTokens+Tree`). The project open beside the list and the Cmd+L target have no mark:
+/// only the reader's label says them.
 ///
-/// Glif notatki stoi w treści na końcu pierwszej linii, ale jest osobnym przyciskiem POZA
-/// elementem nagłówka (ten ignoruje dzieci): w treści zostaje niewidoczny zastępnik tej samej wielkości, a przycisk
-/// rysuje nakładka w miejscu zastępnika (`TreeHeaderButtonAnchors`). Czytnik dostaje go jako osobny element za
-/// nagłówkiem. The Recent Sessions clock (`TreeRecentButton`) stands before the note the same way:
-/// its own placeholder in the first line, its own button in the overlay, its own element for the screen reader. The
-/// pop-up terminal glyph (`TreeTerminalButton`) stands before the clock the same way.
+/// The buttons are 30 pt circles in the control fill of the list's ground (`ground`), vertically centred, at equal
+/// gaps; each is a button of its own OUTSIDE the header's element (which ignores its children): the content holds an
+/// invisible placeholder of the circle's size, and an overlay draws the button over it (`TreeHeaderButtonAnchors`).
+/// The reader gets each as its own element after the header. The circle of the pop-up terminal takes the selected
+/// fill with the selection rim while the project's pop-up window stands open (`terminalOpen`).
 struct ProjectTreeHeaderRow: View {
   let header: ProjectTreeHeaderModel
   /// Glif notatki projektu; `nil` — serwer bez notatek albo widok bez rejestru notatek (testy widoków).
@@ -28,6 +28,11 @@ struct ProjectTreeHeaderRow: View {
   var openRecent: (() -> Void)?
   /// Opens the project's shell in the pop-up window; `nil` — no glyph (terminal off on the server).
   var openTerminal: (() -> Void)?
+  /// The project's pop-up terminal window stands open (`RarogNavigation.popup`): its circle is on.
+  var terminalOpen = false
+  /// The list's ground under the header, which picks the circles' control fill: the box beside a session, the column
+  /// while the list stands alone.
+  var ground: ControlGround = .box
   /// Pins or unpins the project (the reader's action; the menu item stands in the list's context menu); `nil` — no
   /// action (view without a list).
   var pin: (() -> Void)?
@@ -38,7 +43,7 @@ struct ProjectTreeHeaderRow: View {
   static let chevronTarget: CGFloat = 44
 
   var body: some View {
-    HStack(alignment: .top, spacing: 0) {
+    HStack(alignment: .center, spacing: 0) {
       if header.collapsible {
         // Strzałka bez własnego hovera: cały nagłówek zwija i rozwija, a pod wskaźnikiem świeci plama
         // całego nagłówka. Systemowy
@@ -54,10 +59,9 @@ struct ProjectTreeHeaderRow: View {
         Color.clear.frame(width: Self.chevronTarget, height: Self.chevronTarget).accessibilityHidden(true)
       }
       ProjectTreeHeaderLabel(
-        row: header.row, pinned: header.pinned, note: note, recent: openRecent != nil, terminal: openTerminal != nil)
-        .padding(.top, SessionListMetrics.projectRowPadding)
-        .padding(.bottom, SessionListMetrics.projectRowBottomPadding)
-        .frame(maxWidth: .infinity, minHeight: SessionListMetrics.projectRowMinHeight, alignment: .leading)
+        header: header, note: note != nil, recent: openRecent != nil, terminal: openTerminal != nil)
+        .padding(.vertical, ProjectCardHeaderMetrics.verticalPadding)
+        .frame(maxWidth: .infinity, minHeight: ProjectCardHeaderMetrics.minHeight, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(header.row.spoken)
@@ -89,63 +93,50 @@ struct ProjectTreeHeaderRow: View {
     switch kind {
     case .terminal:
       if let openTerminal {
-        TreeTerminalButton(name: header.row.name, width: width, reach: reach, open: openTerminal)
+        TreeTerminalButton(
+          name: header.row.name, width: width, reach: reach, ground: ground, selected: terminalOpen, open: openTerminal)
       }
     case .recent:
       if let openRecent {
-        TreeRecentButton(name: header.row.name, width: width, reach: reach, open: openRecent)
+        TreeRecentButton(name: header.row.name, width: width, reach: reach, ground: ground, open: openRecent)
       }
     case .note:
       if let note {
-        TreeNoteButton(model: note, name: header.row.name, width: width, reach: reach, open: openNote)
+        TreeNoteButton(model: note, name: header.row.name, width: width, reach: reach, ground: ground, open: openNote)
       }
     }
   }
 }
 
-/// The header buttons' placeholders in the first line, at the glyph positions of `TreeHeaderButtonGeometry`: equal
-/// gaps, the last glyph at the trailing edge, and room before the first glyph for its target, so a tight line
-/// truncates the name instead of letting a target reach over the name or the count. Glyphs share the text baseline.
+/// The header buttons' placeholders at the trailing end of the header, at the circle positions of
+/// `TreeHeaderButtonGeometry`: equal gaps, the last circle at the trailing edge, and room before the first circle for
+/// its target, so a tight header truncates the name instead of letting a target reach over the name or the count.
 private struct TreeHeaderButtonsLayout: Layout {
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let geometry = TreeHeaderButtonGeometry(glyphWidths: subviews.map { $0.sizeThatFits(.unspecified).width })
-    return CGSize(width: geometry.width, height: Self.rows(subviews).height)
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    return CGSize(width: Self.geometry(sizes).width, height: sizes.map(\.height).max() ?? 0)
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-    let geometry = TreeHeaderButtonGeometry(glyphWidths: sizes.map(\.width))
-    let rows = Self.rows(subviews)
+    let geometry = Self.geometry(sizes)
     for (index, subview) in subviews.enumerated() {
       let x = bounds.maxX + geometry.glyphTrailing[index] - sizes[index].width
-      subview.place(
-        at: CGPoint(x: x, y: bounds.minY + rows.tops[index]), anchor: .topLeading, proposal: ProposedViewSize(sizes[index]))
+      subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(sizes[index]))
     }
   }
 
-  func explicitAlignment(
-    of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) -> CGFloat? {
-    guard guide == .firstTextBaseline || guide == .lastTextBaseline else { return nil }
-    return bounds.minY + Self.rows(subviews).baseline
-  }
-
-  /// Tops that put every glyph on one baseline, the baseline from the top, and the height they take.
-  private static func rows(_ subviews: Subviews) -> (tops: [CGFloat], baseline: CGFloat, height: CGFloat) {
-    let dimensions = subviews.map { $0.dimensions(in: .unspecified) }
-    let baseline = dimensions.map { $0[VerticalAlignment.firstTextBaseline] }.max() ?? 0
-    let tops = dimensions.map { baseline - $0[VerticalAlignment.firstTextBaseline] }
-    let height = zip(tops, dimensions).map { $0 + $1.height }.max() ?? 0
-    return (tops, baseline, height)
+  private static func geometry(_ sizes: [CGSize]) -> TreeHeaderButtonGeometry {
+    TreeHeaderButtonGeometry(glyphWidths: sizes.map(\.width))
   }
 }
 
-/// Buttons drawn over the header's first line: the pop-up terminal, the Recent Sessions clock and the note glyph.
+/// Buttons drawn over the header's placeholders: the pop-up terminal, the Recent Sessions clock and the note.
 private enum TreeHeaderButton: Hashable, CaseIterable {
   case terminal, recent, note
 }
 
-/// Frames of the invisible placeholders of the header buttons' glyphs in the header content (`ProjectTreeHeaderLabel`).
+/// Frames of the invisible placeholders of the header buttons' circles in the header content (`ProjectTreeHeaderLabel`).
 private struct TreeHeaderButtonAnchors: PreferenceKey {
   static var defaultValue: [TreeHeaderButton: Anchor<CGRect>] { [:] }
   static func reduce(
@@ -155,33 +146,23 @@ private struct TreeHeaderButtonAnchors: PreferenceKey {
   }
 }
 
-/// Glif notatki przy nagłówku projektu jako przycisk: zawsze klikalny — z treścią dymek
-/// przy nagłówku, bez treści (albo z niezapisanym szkicem) formularz. Szary bez notatki, bursztyn z notatką, pod
-/// wskaźnikiem szary wraca do tekstu. Styl `borderless`: w komórce listy przycisk nie przejmuje stuknięć całego wiersza.
-/// Under the pointer the glyph stands on a plate in both tones, with a note and without one: `TreeNotePlate`, so the
-/// amber glyph reacts too.
+/// The project note as a circle in the header: always tappable — with content the bubble by the header, without
+/// content (or with an unsaved draft) the form. The glyph keeps the note's own inks (`NoteGlyph`): grey without a note,
+/// lit to `text` under the pointer, amber with one, and the unsaved mark.
 private struct TreeNoteButton: View {
   let model: NoteTabModel
   let name: String
-  /// Target 44 pt high and `width` wide, ending `reach` past the glyph (`TreeHeaderButtonGeometry`).
+  /// Target 44 pt high and `width` wide, ending `reach` past the circle (`TreeHeaderButtonGeometry`).
   let width: CGFloat
   let reach: CGFloat
+  let ground: ControlGround
   let open: () -> Void
-  @State private var hovered = false
 
   var body: some View {
     Button(action: open) {
-      NoteGlyph(model: model, lit: hovered)
-        .appFont(TreeRecentButton.glyphFont)
-        .fixedSize()
-        .background { if hovered { TreeNotePlate() } }
-        .padding(.trailing, reach)
-        .frame(width: width, height: SessionListMetrics.treeButtonHeight, alignment: .trailing)
-        .contentShape(Rectangle())
+      TreeNoteCircleGlyph(model: model)
     }
-    .buttonStyle(.borderless)
-    .hoverEffectDisabled()
-    .onHover { hovered = $0 }
+    .buttonStyle(TreeHeaderCircleStyle(width: width, reach: reach, ground: ground))
     .pointerTip(UICopy.noteProject)
     .accessibilityLabel(UICopy.noteProject)
     .accessibilityValue(model.spokenValue)
@@ -190,22 +171,45 @@ private struct TreeNoteButton: View {
   }
 }
 
-/// Plate under the note glyph (and the Recent Sessions clock, `TreeRecentButton`) while the pointer is over it: the
-/// wash of icon buttons (text ink at `HoverTokens.wash`) in an inner-radius rounded rectangle. Not the tab bar's
-/// `TabPlate` (`surface2` at half opacity): the header under it is already lit with that same plate, so a second one would be a step of about 1.03:1. The wash stays a visible
-/// step there (≥ 1.08:1, `ProjectTreeRowsTests`). In the background with negative padding: the glyph does not move,
-/// and the plate (a few points around the glyph) fits in the header's first line and in the cell.
-struct TreeNotePlate: View {
-  /// Reach past the glyph's bounds on each side.
-  static let horizontalReach: CGFloat = 5
-  static let verticalReach: CGFloat = 4
+/// The note glyph in its circle. A view of its own: the pointer state comes from the style through the environment
+/// (`RarogHoverReader`), which only the button's label sees.
+private struct TreeNoteCircleGlyph: View {
+  let model: NoteTabModel
+  @Environment(\.rarogHovered) private var hovered
 
   var body: some View {
-    RoundedRectangle.inner
-      .fill(Color(uiColor: Palette.text).opacity(HoverTokens.wash))
-      .padding(.horizontal, -Self.horizontalReach)
-      .padding(.vertical, -Self.verticalReach)
-      .accessibilityHidden(true)
+    NoteGlyph(model: model, lit: hovered)
+  }
+}
+
+/// A project header button: the glyph in a 30 pt circle (`ControlMetrics.Icon.projectHeader`) of the control fill of
+/// the list's ground, the selected fill with the selection rim while its window is open, and the glyph ink of a round
+/// icon button (`RoundIconLook`; a label with its own ink, the note, keeps it). The target is 44 pt high and `width`
+/// wide and ends `reach` past the circle (`TreeHeaderButtonGeometry`), so neighbouring targets touch. The system
+/// pointer effect is off, as in the whole app.
+struct TreeHeaderCircleStyle: ButtonStyle {
+  let width: CGFloat
+  let reach: CGFloat
+  let ground: ControlGround
+  var selected = false
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    RarogHoverReader(enabled: enabled) { hovered in
+      let look = RoundIconLook.resolve(
+        ground: ground, selected: selected, hovered: hovered, pressed: configuration.isPressed, enabled: enabled)
+      configuration.label
+        .headerGlyph()
+        .foregroundStyle(Color(uiColor: look.ink))
+        .frame(width: ControlMetrics.Icon.projectHeader, height: ControlMetrics.Icon.projectHeader)
+        .background(Circle().fill(Color(uiColor: look.fill)))
+        .overlay { if look.selected { Circle().selectionRimStroke() } }
+        .padding(.trailing, reach)
+        .frame(width: width, height: SessionListMetrics.treeButtonHeight, alignment: .trailing)
+        .contentShape(Rectangle())
+    }
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityShowsLargeContentViewer()
   }
 }
 
@@ -263,109 +267,196 @@ private struct TreeHeaderActions: ViewModifier {
   }
 }
 
-/// Treść nagłówka: nazwa z liczbą agentów w nawiasie, pod spodem gałąź `↑3 ↓1` i ścieżka. Pismo mono jak wiersz karty
-/// PROJEKTY.
+/// The header's content: the name with the agent count after it, and under it the branch with `↑3 ↓1` and the path;
+/// a folded card shows the line of state dots in the branch's place. Mono, like the PROJECTS card's row.
 private struct ProjectTreeHeaderLabel: View {
-  let row: ProjectRowModel
-  /// Pinned on this device: a small pin glyph after the name and the count.
-  let pinned: Bool
-  let note: NoteTabModel?
-  /// Placeholder of the Recent Sessions clock before the note (`TreeRecentButton`).
+  let header: ProjectTreeHeaderModel
+  /// Placeholders of the header circles, in order: the pop-up terminal, the Recent Sessions clock, the note.
+  let note: Bool
   let recent: Bool
-  /// Placeholder of the pop-up terminal glyph before the clock (`TreeTerminalButton`).
   let terminal: Bool
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var row: ProjectRowModel { header.row }
 
   var body: some View {
-    let meta = Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderMeta))
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        // Pismo dostępności: nazwa się łamie zamiast ucinać.
-        Text(row.name)
-          .appFont(.subheadline.monospaced().weight(.semibold))
-          .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderName)))
-          .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-          .truncationMode(.tail)
-        if let badge = row.agentsBadge {
-          // The agent count right after the name, "willow (10)": `footnote` mono, a step
-          // below the name, without the weight, dimmed like the branch, on the name's baseline.
-          // The name truncates before it; the bracket never goes. Decoration for the screen reader: the header says
-          // the count.
-          Text(badge)
-            .appFont(.footnote.monospaced())
-            .monospacedDigit()
-            .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderCount)))
-            .fixedSize()
-            .layoutPriority(1)
-            .accessibilityHidden(true)
-        }
-        if pinned {
-          // The pin after the name and the count, in the count's quiet colour. Fixed size: the name truncates before
-          // it, and it never pushes the header buttons out. Decoration for the screen reader: the header's value
-          // says "pinned".
-          Image(systemName: "pin.fill")
-            .appFont(.caption2)
-            .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderCount)))
-            .fixedSize()
-            .layoutPriority(1)
-            .accessibilityHidden(true)
-        }
-        Spacer(minLength: 4)
-        if terminal || recent || note != nil {
-          // Placeholders only: the header's overlay draws the buttons on them. The layout gives equal gaps and
-          // reserves the first target's room before the first glyph.
-          TreeHeaderButtonsLayout {
-            if terminal {
-              // Pop-up terminal before the clock (`TreeTerminalButton`).
-              Image(systemName: TreeTerminalButton.symbol)
-                .appFont(TreeRecentButton.glyphFont)
-                .fixedSize()
-                .hidden()
-                .anchorPreference(key: TreeHeaderButtonAnchors.self, value: .bounds) { [.terminal: $0] }
-            }
-            if recent {
-              // Recent Sessions clock before the note (`TreeRecentButton`).
-              Image(systemName: TreeRecentButton.symbol)
-                .appFont(TreeRecentButton.glyphFont)
-                .fixedSize()
-                .hidden()
-                .anchorPreference(key: TreeHeaderButtonAnchors.self, value: .bounds) { [.recent: $0] }
-            }
-            if let note {
-              // The project note at the end of the first line, at every project: grey without a note, amber with
-              // one (`TreeNoteButton`).
-              NoteGlyph(model: note)
-                .appFont(TreeRecentButton.glyphFont)
-                .fixedSize()
-                .hidden()
-                .anchorPreference(key: TreeHeaderButtonAnchors.self, value: .bounds) { [.note: $0] }
-            }
-          }
-        }
+    HStack(alignment: .center, spacing: 4) {
+      VStack(alignment: .leading, spacing: ProjectCardHeaderMetrics.lineGap) {
+        nameLine
+        secondLine
       }
-      if row.hasMeta {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          if let branch = row.branch {
-            Text(branch).lineLimit(typeSize.isAccessibilitySize ? nil : 1).truncationMode(.middle).layoutPriority(0)
-          }
-          if row.ahead != nil || row.behind != nil {
-            // Strzałki względem zdalnej w kolorach `--ahead`/`--behind`: to nie kolory stanu.
-            HStack(spacing: 4) {
-              if let ahead = row.ahead { Text("↑\(ahead)").foregroundStyle(Color(uiColor: Palette.ahead)) }
-              if let behind = row.behind { Text("↓\(behind)").foregroundStyle(Color(uiColor: Palette.behind)) }
-            }
-            .monospacedDigit()
-            .fixedSize()
-            .layoutPriority(1)
-          }
-          if let path = row.path {
-            Text(row.branch == nil ? path : "· \(path)").lineLimit(1).truncationMode(.head)
-          }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if terminal || recent || note {
+        // Placeholders only: the header's overlay draws the buttons on them. The layout gives equal gaps and
+        // reserves the first target's room before the first circle.
+        TreeHeaderButtonsLayout {
+          if terminal { placeholder(.terminal) }
+          if recent { placeholder(.recent) }
+          if note { placeholder(.note) }
         }
-        .appFont(.caption.monospaced())
-        .foregroundStyle(meta)
       }
     }
+  }
+
+  private func placeholder(_ kind: TreeHeaderButton) -> some View {
+    Color.clear
+      .frame(width: ControlMetrics.Icon.projectHeader, height: ControlMetrics.Icon.projectHeader)
+      .anchorPreference(key: TreeHeaderButtonAnchors.self, value: .bounds) { [kind: $0] }
+  }
+
+  private var nameLine: some View {
+    HStack(alignment: .firstTextBaseline, spacing: ProjectCardHeaderMetrics.countGap) {
+      // Accessibility sizes: the name wraps instead of truncating.
+      Text(row.name)
+        .appFont(.subheadline.monospaced().weight(.semibold))
+        .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderName)))
+        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+        .truncationMode(.tail)
+      if let badge = row.agentsBadge {
+        // The agent count right after the name, "willow 10": `caption` mono, without the weight, dimmed, on the
+        // name's baseline. The name truncates before it; the count never goes. Decoration for the screen reader: the
+        // header says the count.
+        Text(badge)
+          .appFont(.caption.monospaced())
+          .monospacedDigit()
+          .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderCount)))
+          .fixedSize()
+          .layoutPriority(1)
+          .accessibilityIdentifier("tree.header.count")
+          .accessibilityHidden(true)
+      }
+      if header.pinned {
+        // The pin after the name and the count, in the count's quiet colour. Fixed size: the name truncates before
+        // it, and it never pushes the header buttons out. Decoration for the screen reader: the header's value
+        // says "pinned".
+        Image(systemName: "pin.fill")
+          .appFont(.caption2)
+          .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderCount)))
+          .fixedSize()
+          .layoutPriority(1)
+          .accessibilityHidden(true)
+      }
+    }
+  }
+
+  /// The branch line and the line of dots stand in one place and cross-fade with the fold; both always take their
+  /// room, so folding never changes the header's height or moves the name.
+  private var secondLine: some View {
+    let folded = header.collapsed && !header.dots.isEmpty
+    return ZStack(alignment: .leading) {
+      branchLine.opacity(folded ? 0 : 1)
+      if !header.dots.isEmpty {
+        ProjectCardDotsLine(dots: header.dots).opacity(folded ? 1 : 0)
+      }
+    }
+    .animation(Motion.animation(for: .contentFade, reduceMotion: reduceMotion), value: folded)
+  }
+
+  private var branchLine: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      if let branch = row.branch {
+        Text(branch).lineLimit(typeSize.isAccessibilitySize ? nil : 1).truncationMode(.middle).layoutPriority(0)
+      }
+      if row.ahead != nil || row.behind != nil {
+        // Divergence from the remote in `--ahead`/`--behind`: these are not state colours.
+        HStack(spacing: 4) {
+          if let ahead = row.ahead { Text("↑\(ahead)").foregroundStyle(Color(uiColor: Palette.ahead)) }
+          if let behind = row.behind { Text("↓\(behind)").foregroundStyle(Color(uiColor: Palette.behind)) }
+        }
+        .monospacedDigit()
+        .fixedSize()
+        .layoutPriority(1)
+      }
+      if let path = row.path {
+        Text(row.branch == nil ? path : "· \(path)").lineLimit(1).truncationMode(.head)
+      }
+    }
+    .appFont(.caption.monospaced())
+    .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderMeta)))
+  }
+}
+
+/// The folded card's line of state dots: one dot per group with its count ("● 1  ● 4  ○ 1"), the most urgent group
+/// first, merged threads as an empty ring. A group that needs the owner has its count in its state's text colour and
+/// bold; the others take `muted`. With Differentiate Without Color each count says its group in words ("● 1 waiting").
+/// The line never asks for more width than the header offers (`ProjectCardDotsLayout`): the groups that do not fit
+/// drop from its end, folded and unfolded alike, so the circles and the header width stay. Decoration for the screen
+/// reader: the header's value names every group (`ProjectTreeHeaderModel.spokenValue`).
+private struct ProjectCardDotsLine: View {
+  let dots: [ProjectCardDot]
+  @Environment(\.accessibilityDifferentiateWithoutColor) private var words
+
+  var body: some View {
+    ProjectCardDotsLayout(spacing: ProjectCardHeaderMetrics.groupGap) {
+      ForEach(dots, id: \.group) { dot in
+        HStack(spacing: ProjectCardHeaderMetrics.dotCountGap) {
+          mark(dot)
+          (words ? Text(dot.text) : Text(dot.count, format: .number))
+            .appFont(.caption.monospaced().weight(dot.hot ? .bold : .medium))
+            .foregroundStyle(Color(uiColor: Palette.dynamic(dot.countInk)))
+            .lineLimit(1)
+        }
+      }
+    }
+    .clipped()
+    .accessibilityHidden(true)
+  }
+
+  /// The dot in its state colour (Increase Contrast included, `Palette.tone`); the merged ring in the quietest ink.
+  @ViewBuilder private func mark(_ dot: ProjectCardDot) -> some View {
+    let ink = Color(uiColor: dot.tone.map(Palette.tone) ?? Palette.dynamic(dot.dotInk))
+    if dot.hollow {
+      Circle()
+        .strokeBorder(ink, lineWidth: ProjectCardHeaderMetrics.ringStroke)
+        .frame(width: ProjectCardHeaderMetrics.dot, height: ProjectCardHeaderMetrics.dot)
+    } else {
+      Circle().fill(ink).frame(width: ProjectCardHeaderMetrics.dot, height: ProjectCardHeaderMetrics.dot)
+    }
+  }
+}
+
+/// The groups of the line of dots side by side, `spacing` apart, each at its ideal width, as many as fit whole in the
+/// offered width; the rest stand past the line's end, where the line's clip hides them. The most urgent group comes
+/// first, so the ones that drop are the quietest. When not even the first group fits, it takes the whole width and
+/// its count truncates.
+private struct ProjectCardDotsLayout: Layout {
+  let spacing: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let height = sizes.map(\.height).max() ?? 0
+    guard let offered = proposal.width else { return CGSize(width: Self.width(sizes[...], spacing), height: height) }
+    let shown = Self.fitting(sizes, in: offered, spacing)
+    let width = shown == 0 && !sizes.isEmpty ? offered : Self.width(sizes[..<shown], spacing)
+    return CGSize(width: min(width, offered), height: height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let shown = Self.fitting(sizes, in: bounds.width, spacing)
+    var x = bounds.minX
+    for (index, subview) in subviews.enumerated() {
+      let size = index == 0 && shown == 0 ? CGSize(width: bounds.width, height: sizes[0].height) : sizes[index]
+      // A group that does not fit stands past the end, outside the clip.
+      let origin = index < max(shown, 1) ? x : bounds.maxX + spacing
+      subview.place(at: CGPoint(x: origin, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
+      x += size.width + spacing
+    }
+  }
+
+  /// How many groups from the first fit whole in `width`.
+  private static func fitting(_ sizes: [CGSize], in width: CGFloat, _ spacing: CGFloat) -> Int {
+    var used: CGFloat = 0
+    for (index, size) in sizes.enumerated() {
+      used += size.width + (index == 0 ? 0 : spacing)
+      if used > width + 0.5 { return index }
+    }
+    return sizes.count
+  }
+
+  private static func width(_ sizes: ArraySlice<CGSize>, _ spacing: CGFloat) -> CGFloat {
+    sizes.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(sizes.count - 1, 0))
   }
 }
 #endif

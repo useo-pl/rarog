@@ -47,9 +47,9 @@ import { say } from '@rarog/shared/sentences';
 import { AsyncEventQueue } from '../drivers/runtime.ts';
 import type { InternalBlock } from '../drivers/types.ts';
 import { asRecord } from '../drivers/tool-text.ts';
-import { defaultStoreRoot, projectSlug } from '../cli-store.ts';
+import { ENGINE_SESSION_ID_PATTERN, defaultStoreRoot, projectSlug } from '../cli-store.ts';
 import {
-  ENGINE_SESSION_ID_PATTERN, IMAGE_PLACEHOLDER, isHiddenTurnInput, parseImportLine,
+  IMAGE_PLACEHOLDER, isHiddenTurnInput, parseImportLine,
 } from '../transcript-import.ts';
 import type { ImportedMessage } from '../transcript-import.ts';
 import { FileEchoPairing } from './commands/index.ts';

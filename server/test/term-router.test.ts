@@ -65,6 +65,8 @@ class FakeTerm implements TermFeature {
     return this.closeResult;
   }
 
+  rename(): boolean { return false; }
+
   /** Wywołania `GET /api/term/:id/history` — id i ŚCIĘTA już liczba linii. */
   readonly historyCalls: { id: string; lines: number }[] = [];
   historyResult: TermHistoryResult = { ok: true, text: 'historia\n', truncated: false };

@@ -10,7 +10,7 @@ import { stripTerminalControl } from '../../herdr/dialogs/screen/text.ts';
 import { TAKE_BACK_CLEAR_KEY, TAKE_BACK_DOWN_KEY } from '../../herdr/dialogs/send/take-back-keys.ts';
 import type { Scheduler, TimerHandle } from '../runtime.ts';
 import { squashWhitespace } from './commands.ts';
-import type { ComposerFieldView } from './commands.ts';
+import type { ComposerFieldView } from '../../herdr/dialogs/screen/composer.ts';
 import type { PromptGates } from './prompt-gates.ts';
 import { PROMPT_FIELD_POLL_MS, PROMPT_RETRY_MS } from './prompt-paste.ts';
 

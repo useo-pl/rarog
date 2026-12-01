@@ -136,6 +136,32 @@ extension UICopy {
     return opens ? L("inspector.artifactSpoken.opens", sentence) : sentence
   }
 
+  // MARK: Threads of a coordinator
+
+  static var inspectorThreadsTitle: String { L("inspector.threadsTitle") }
+
+  /// State word of a thread, lowercase ("merged"): first part of the line under its name and a part of the spoken row.
+  static func threadState(_ status: ThreadGroup.Status) -> String {
+    switch status {
+    case .open: L("inspector.threadState.open")
+    case .merged: L("inspector.threadState.merged")
+    case .abandoned: L("inspector.threadState.abandoned")
+    }
+  }
+
+  /// Last part of the line of a closed thread the server knows nothing more about ("no history").
+  static var threadNoHistory: String { L("inspector.threadNoHistory") }
+
+  /// Spoken thread row: "Thread Report layout, merged, closed 2 hours ago, no history." — without a known close no
+  /// "closed".
+  static func threadSpoken(name: String, state: String, closed: String?, noHistory: Bool) -> String {
+    let parts = [
+      L("inspector.threadSpoken.name", name), state, closed.map { L("inspector.threadSpoken.closed", $0) },
+      noHistory ? threadNoHistory : nil,
+    ]
+    return L("inspector.artifactSpoken.sentence", list(parts.compactMap { $0 }, .comma))
+  }
+
   // MARK: Pull requesty
 
   static var inspectorPullRequestsTitle: String { L("inspector.pullRequestsTitle") }
@@ -153,6 +179,17 @@ extension UICopy {
     }
   }
 
+  /// GitHub review word, lowercase ("approved"): the `help` text of the review mark and a part of the spoken row after the
+  /// state word.
+  static func pullRequestReview(_ review: PullRequestReview, language: CopyLanguage = .current) -> String {
+    switch review {
+    case .approved: L("inspector.pullRequestReview.approved", language: language)
+    case .changesRequested: L("inspector.pullRequestReview.changesRequested", language: language)
+    case .reviewed: L("inspector.pullRequestReview.reviewed", language: language)
+    case .required: L("inspector.pullRequestReview.required", language: language)
+    }
+  }
+
   /// Label of the row that folds merged and closed PRs at the end of the section.
   static var pullRequestsSettled: String { L("inspector.pullRequestsSettled") }
 
@@ -162,14 +199,14 @@ extension UICopy {
   /// VoiceOver label of that row: "Merged and closed: 3".
   static func pullRequestsSettledSpoken(_ count: Int) -> String { L("inspector.pullRequestsSettledSpoken", count) }
 
-  /// Spoken row: "Pull request acme/widget#42, Add export, merged, created 2 hours ago, at 14:05. Opens the
-  /// browser." — without a title the reference alone, without a known state no state word; a time that is not a
-  /// time gives no "created".
+  /// Spoken row: "Pull request acme/widget#42, Add export, open, approved, created 2 hours ago, at 14:05. Opens the
+  /// browser." — without a title the reference alone, without a known state no state word, without a shown review
+  /// no review word; a time that is not a time gives no "created".
   static func pullRequestSpoken(
-    ref: String, title: String?, state: String? = nil, opens: Bool, ago: String?, stamp: String?
+    ref: String, title: String?, state: String? = nil, review: String? = nil, opens: Bool, ago: String?, stamp: String?
   ) -> String {
     let created = ago.map { L("inspector.pullRequestSpoken.created", $0) }
-    let parts = [L("inspector.pullRequestSpoken.ref", ref), title, state, created, stamp]
+    let parts = [L("inspector.pullRequestSpoken.ref", ref), title, state, review, created, stamp]
     let sentence = L("inspector.artifactSpoken.sentence", list(parts.compactMap { $0 }, .comma))
     return opens ? L("inspector.artifactSpoken.opens", sentence) : sentence
   }
@@ -184,7 +221,7 @@ extension UICopy {
   static var inspectorFilesPreview: String { L("inspector.filesPreview") }
   static var inspectorFilesCopyPath: String { L("inspector.filesCopyPath") }
 
-  /// The Files / Changed only toggle under the section header.
+  /// All | Changed beside the Files label.
   static func inspectorFilesMode(_ mode: FileTreeMode) -> String {
     switch mode {
     case .all: L("inspector.filesModeAll")

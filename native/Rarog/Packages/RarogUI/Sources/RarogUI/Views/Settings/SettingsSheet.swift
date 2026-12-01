@@ -3,8 +3,9 @@ import RarogContract
 import RarogCore
 import SwiftUI
 
-// Settings: a list of rows (`SettingsHubRows`, drawn by `SettingsHubRowView`), each leading to its page pushed in the
-// same sheet: Server (`SettingsServerPage`), Pairing (`SettingsPairingPage`), Dictation (`DictationChoiceView`),
+// Settings: a list of rows (`SettingsHubRows`, drawn by `SettingsHubRowView`) in groups (`ControlGroup`) on the
+// window ground, each leading to its page pushed in the same sheet: Server (`SettingsServerPage`), Pairing
+// (`SettingsPairingPage`), Dictation (`DictationChoiceView`),
 // Voice Agent (`VoiceAgentSettingsPage`), Text Size (`TextSizeSettingsPage`) and About (`SettingsAboutPage`); the
 // language row opens the app's page in the system's Settings. A pairing link opened while logged in puts the
 // "Pair with …?" card on top of the list. The page is navigation state (`RarogNavigation.settingsPage`), so a push tap
@@ -39,23 +40,28 @@ struct SettingsSheet: View {
       },
       locked: pairing.forgetting
     ) {
-      Form {
-        if pairing.flow.isActive {
-          Section {
-            PairingFlowCard(store: store)
-              .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+      ScrollView {
+        VStack(spacing: 14) {
+          if pairing.flow.isActive {
+            ControlGroup {
+              PairingFlowCard(store: store)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
           }
-        }
-        ForEach(SettingsHubRows.groups(rows), id: \.first?.item) { group in
-          Section {
-            ForEach(group, id: \.item) { row in
-              SettingsHubRowView(row: row, machine: store.state.serverMachine) { open(row) }
+          ForEach(SettingsHubRows.groups(rows), id: \.first?.item) { group in
+            ControlGroup(separatorInset: SettingsHubRowView.separatorInset) {
+              ForEach(group, id: \.item) { row in
+                SettingsHubRowView(row: row, machine: store.state.serverMachine) { open(row) }
+              }
             }
           }
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 24)
       }
-      .scrollContentBackground(.hidden)
-      .background(Color(uiColor: Palette.background))
+      .background(Color(uiColor: Palette.windowFill))
       .accessibilityIdentifier("settings.form")
       .navigationDestination(item: page) { page in
         pageView(page)
@@ -123,7 +129,8 @@ struct SettingsSheet: View {
     case .voiceAgent:
       VoiceAgentSettingsPage(
         model: voiceAgent, availability: { voiceAgentAvailability }, sonioxOnServer: { store.state.sonioxOnServer },
-        sessionsOffered: { store.state.companionSessionsOffered(sonioxAllowed: store.dictation.sonioxAllowed) })
+        sessionsOffered: { store.state.companionSessionsOffered(sonioxAllowed: store.dictation.sonioxAllowed) },
+        loopOffered: { store.state.companionLoopOffered(sonioxAllowed: store.dictation.sonioxAllowed) })
     case .textSize:
       TextSizeSettingsPage(scale: textScale)
     case .about:
@@ -132,10 +139,12 @@ struct SettingsSheet: View {
   }
 }
 
-/// Settings in the list bar, in one group with New Session (`NewSessionListButton`), the same quiet glyph. The path
-/// "Settings → Pairing → Pair New Device" is the one the `rarog pair` refusal on the Mac gives.
+/// Settings in the list bar, in one group with New Session (`NewSessionListButton`), the same circle; while Settings
+/// stand open the circle has the selected fill with the selection rim. The path "Settings → Pairing → Pair New
+/// Device" is the one the `rarog pair` refusal on the Mac gives.
 struct SettingsListButton: View {
   let navigation: RarogNavigation
+  let circle: ListBarCircle
 
   /// The gear glyph stands this far below the centre of its target.
   /// Measured on an iPad with iOS 27: unshifted, the gear's ink centre stood 0.5 pt above the ink of
@@ -150,7 +159,7 @@ struct SettingsListButton: View {
       Label(UICopy.settingsTitle, systemImage: "gearshape")
         .offset(y: Self.glyphDrop)
     }
-    .buttonStyle(HeaderIconButtonStyle())
+    .buttonStyle(ListBarCircleStyle(circle: circle, selected: navigation.settingsSheet != nil))
     .pointerTip(UICopy.settingsTitle)
     .accessibilityIdentifier("list.settings")
   }

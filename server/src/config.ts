@@ -28,6 +28,7 @@ import {
   CLI_WAITING_ENV,
   CODEX_STATUS_ENV,
   COMPANION_ENV,
+  COMPANION_LOOP_ENV,
   COMPANION_MODEL_ENV,
   COMPANION_SESSIONS_ENV,
   COMPANION_ENV_PASSTHROUGH,
@@ -86,7 +87,7 @@ import {
 import { RAROG_VERSION } from './version.ts';
 import { INSTALL_MODE } from './install/mode.ts';
 import type { InstallMode } from './install/mode.ts';
-import { DEVICES_FILENAME, activeDeviceEpochs } from './auth/devices-store.ts';
+import { DEVICES_FILENAME, activeDeviceEpochs } from './auth/index.ts';
 import { HOOK_CHANNEL_MODE_ALL, HOOK_CHANNEL_MODE_OFF, HOOK_CHANNEL_MODES } from './herdr/dialogs/hook/contract.ts';
 import type { HookChannelMode } from './herdr/dialogs/hook/contract.ts';
 import { CONSENT_PROOF_RULES } from './herdr/dialogs/layer1/contract.ts';
@@ -101,7 +102,7 @@ import {
 import type { DemoReviewConfig } from './config/demo.ts';
 import {
   COMPANION_MODEL_DEFAULT, COMPANION_MODEL_PATTERN, parseAgentFiles, parseAgyStatusEnabled, parseCliWaiting,
-  parseCodexStatusEnabled, parseCompanionEnabled, parseCompanionModel, parseCompanionSessionsEnabled, parseConsentRestartGrace,
+  parseCodexStatusEnabled, parseCompanionEnabled, parseCompanionLoopEnabled, parseCompanionModel, parseCompanionSessionsEnabled, parseConsentRestartGrace,
   parseGitFileDetails, parseInboxEnabled, parseNotesEnabled,
   parsePrStatusEnabled, parsePromptBlock, parseQueueEcho, parseRefusalDumps, parseSseGzip,
 } from './config/flags.ts';
@@ -458,6 +459,12 @@ export interface RarogConfig {
    * `GET /api/version` has no `companionSessions`. Always `false` in demo mode.
    */
   readonly companionSessionsEnabled: boolean;
+  /**
+   * Build-time switch of the voice agent's loop across sessions (`RAROG_COMPANION_LOOP=1`, off by default), not a user
+   * option. Takes effect only next to the mode across sessions: the router adds that condition (`companionLoop` in
+   * `GET /api/version`). Always `false` in demo mode.
+   */
+  readonly companionLoopEnabled: boolean;
   /**
    * Base environment of the voice agent's `claude -p` process: the server's start environment cut to
    * {@link COMPANION_ENV_PASSTHROUGH}, empty values dropped. In the config for the same reason as
@@ -1306,6 +1313,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: InstallMo
     // Off in demo unconditionally; a wrong value still stops the start there.
     companionEnabled: parseCompanionEnabled(readEnv(env, COMPANION_ENV)) && !demo,
     companionSessionsEnabled: parseCompanionSessionsEnabled(readEnv(env, COMPANION_SESSIONS_ENV)) && !demo,
+    companionLoopEnabled: parseCompanionLoopEnabled(readEnv(env, COMPANION_LOOP_ENV)) && !demo,
     companionEnvBase: parseCompanionEnvBase(env),
     // A wrong name stops the start also in demo mode, like the flag.
     companionModel: parseCompanionModel(readEnv(env, COMPANION_MODEL_ENV)),

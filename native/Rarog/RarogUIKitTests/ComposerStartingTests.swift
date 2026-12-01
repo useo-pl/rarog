@@ -155,7 +155,7 @@ final class ComposerStartingTests: XCTestCase {
     XCTAssertTrue(button.isEnabled, "pusty „Wyślij” przyjmuje tap")
 
     fixture.composer.textView.insertText("a")
-    XCTAssertEqual(resolved(button.configuration?.baseBackgroundColor), resolved(Palette.accent), "tekst: akcent")
+    XCTAssertEqual(resolved(button.configuration?.baseBackgroundColor), resolved(Palette.text), "text: white Send")
     XCTAssertGreaterThan(button.layer.shadowOpacity, 0, "tekst: cień akcji domyślnej")
 
     fixture.composer.text = ""
@@ -179,7 +179,7 @@ final class ComposerStartingTests: XCTestCase {
     XCTAssertFalse(button.isEnabled, "start agenta: „Wyślij” wygaszony")
 
     fixture.composer.textView.insertText("a")
-    XCTAssertEqual(resolved(button.configuration?.baseBackgroundColor), resolved(Palette.accent), "tekst z treścią: akcent")
+    XCTAssertEqual(resolved(button.configuration?.baseBackgroundColor), resolved(Palette.text), "text with content: white Send")
     XCTAssertEqual(button.configuration?.background.strokeWidth, 0, "tekst z treścią: bez obrysu")
     XCTAssertFalse(button.isEnabled, "start agenta: dalej wygaszony")
     XCTAssertEqual(button.layer.shadowOpacity, 0, "wygaszony leży: bez cienia")

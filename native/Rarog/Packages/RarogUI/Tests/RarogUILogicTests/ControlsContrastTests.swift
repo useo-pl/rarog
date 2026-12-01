@@ -1,0 +1,124 @@
+import Foundation
+@testable import RarogUI
+import Testing
+
+// Contrast of the control, box and window tokens (`PaletteTokens+Controls.swift`). Owner: accessibility.
+
+@Suite("controls, boxes and windows: token contrast")
+struct ControlsContrastTests {
+  private typealias RGB = TranscriptDim.RGB
+
+  private func contrast(_ ink: PaletteTokens.Pair, on ground: PaletteTokens.Pair) -> (dark: Double, light: Double) {
+    (
+      TranscriptDim.contrast(RGB(hex: ink.dark), RGB(hex: ground.dark)),
+      TranscriptDim.contrast(RGB(hex: ink.light), RGB(hex: ground.light))
+    )
+  }
+
+  /// The grounds a round button, a segment or a pill stands on, with its fills at rest and selected: the list and
+  /// panel box, the message field card at rest, the window content and the session column (the session header's
+  /// circles and the status line's pills) and the phone's list (its filter segments and Inbox circle).
+  private static let controlGrounds:
+    [(name: String, ground: PaletteTokens.Pair, rest: PaletteTokens.Pair, selected: PaletteTokens.Pair)] = [
+      ("box", PaletteTokens.box), ("window", PaletteTokens.windowFill),
+    ].map { ($0.0, $0.1, PaletteTokens.ctl(on: $0.1), PaletteTokens.ctlOn(on: $0.1)) } + [
+      // The fills the field's circles and pills draw, against the color the field card and the decision cards draw.
+      ("field card", PaletteTokens.glassCard, PaletteTokens.ctlField, PaletteTokens.ctlOnField),
+      ("column", PaletteTokens.background, PaletteTokens.ctlColumn, PaletteTokens.ctlOnColumn),
+      ("phone list", PaletteTokens.listPhone, PaletteTokens.ctlPhoneList, PaletteTokens.ctlOnPhoneList),
+    ]
+
+  // Increase Contrast: `background`, `text`, `text2` and the control fills have one value per theme (no `high` pair,
+  // `Palette.dynamic(_:)`), so the rows below hold unchanged under it.
+
+  @Test("a control at rest (`ctl`) stands off its ground by >= 1.2:1 in both themes")
+  func controlAtRestShows() {
+    for (name, ground, rest, _) in Self.controlGrounds {
+      let step = contrast(rest, on: ground)
+      #expect(step.dark >= 1.2 && step.light >= 1.2, "\(name): \(step)")
+    }
+  }
+
+  /// The outline of a control without a fill (menu pill, "More…" chip) on the window content, where they stand. It is
+  /// the only mark of the control, so it keeps the rest step, is stronger than the hairline, and Increase Contrast
+  /// only raises it.
+  @Test("a control outline (`ctlLine`) stands off the window by >= 1.2:1, above `border`, raised by Increase Contrast")
+  func controlOutlineShows() {
+    let ground = PaletteTokens.windowFill
+    let step = contrast(PaletteTokens.neutral(PaletteTokens.ctlLineAlpha, on: ground), on: ground)
+    #expect(step.dark >= 1.2 && step.light >= 1.2, "\(step)")
+    let line = PaletteTokens.ctlLineAlpha
+    #expect(line.dark > PaletteTokens.borderAlpha.dark && line.light > PaletteTokens.borderAlpha.light)
+    let high = PaletteTokens.borderAlphaHigh
+    #expect(high.dark > line.dark && high.light > line.light)
+  }
+
+  /// Secondary text on a control at rest: the scope under the "always" option and a quiet pill. `muted2` falls under
+  /// 4.5:1 there in the light theme.
+  @Test("`muted` >= 4.5:1 on a control at rest (`ctl`) on every ground, both themes")
+  func mutedOnControlAtRest() {
+    for (name, _, rest, _) in Self.controlGrounds {
+      let ratio = contrast(PaletteTokens.muted, on: rest)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(name): \(ratio)")
+    }
+  }
+
+  @Test("`text` and `text2` on a selected control (`ctlOn`) >= 7:1 on every ground, both themes")
+  func selectedControlInk() {
+    for (name, _, _, plate) in Self.controlGrounds {
+      for ink in [PaletteTokens.text, PaletteTokens.text2] {
+        let ratio = contrast(ink, on: plate)
+        #expect(ratio.dark >= 7 && ratio.light >= 7, "\(name), \(ink): \(ratio)")
+      }
+    }
+  }
+
+  @Test(
+    "`muted2` >= 4.5:1 on the box, its footers, the phone list, the selected row in the box, the window group and the window",
+    arguments: [
+      PaletteTokens.box, PaletteTokens.boxFooter, PaletteTokens.boxFooterPhone, PaletteTokens.listPhone,
+      PaletteTokens.rowSelected(on: PaletteTokens.box), PaletteTokens.groupFill, PaletteTokens.windowFill,
+    ])
+  func secondaryInkOnGrounds(ground: PaletteTokens.Pair) {
+    let ratio = contrast(PaletteTokens.muted2, on: ground)
+    #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ground): \(ratio)")
+  }
+
+  /// The selected row plate also marks the current tab, which stands on the column `background`. There `muted2`
+  /// falls under 4.5:1 in the light theme, so secondary text on a selected plate outside the box uses `muted`.
+  @Test("`muted` >= 4.5:1 on the selected row plate over the box and over the column")
+  func mutedOnSelectedRow() {
+    for ground in [PaletteTokens.box, PaletteTokens.background] {
+      let ratio = contrast(PaletteTokens.muted, on: PaletteTokens.rowSelected(on: ground))
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ground): \(ratio)")
+    }
+  }
+
+  /// The round tile of a Settings row: a control at rest on the window group, its glyph in `text2`. No selected
+  /// control stands on the group (`ctlOn` there would fall under 7:1), so only the rest fill is checked.
+  @Test("a control at rest stands off the window group by >= 1.2:1, its `text2` glyph >= 4.5:1, both themes")
+  func controlOnWindowGroup() {
+    let rest = PaletteTokens.ctl(on: PaletteTokens.groupFill)
+    let step = contrast(rest, on: PaletteTokens.groupFill)
+    #expect(step.dark >= 1.2 && step.light >= 1.2, "\(step)")
+    let glyph = contrast(PaletteTokens.text2, on: rest)
+    #expect(glyph.dark >= 4.5 && glyph.light >= 4.5, "\(glyph)")
+  }
+
+  /// The close glyph of every window and form has `muted` ink on the window content behind the bar.
+  @Test("`muted` >= 4.5:1 on the window: the close glyph of a window")
+  func closeGlyphOnWindow() {
+    let ratio = contrast(PaletteTokens.muted, on: PaletteTokens.windowFill)
+    #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ratio)")
+  }
+
+  /// The idle row ink is a deliberate exception below AA. It keeps that band on the box as well as on the iPad's side
+  /// column.
+  @Test("idle ink stays within 2.5-4.5:1 on the box and on the side column")
+  func idleInkBand() {
+    for ground in [PaletteTokens.box, PaletteTokens.sidebar] {
+      let ratio = contrast(PaletteTokens.idleInk, on: ground)
+      #expect(ratio.dark > 2.5 && ratio.dark < 4.5 && ratio.light > 2.5 && ratio.light < 4.5, "\(ground): \(ratio)")
+    }
+  }
+}

@@ -1,7 +1,7 @@
 /**
  * Session routes: start a session (`POST /api/sessions`) and the actions under `/api/sessions/:id/` (stream, diff,
- * branch diff, files, commands, uploads, messages, queue take-back, interrupt, close, resume, restart, focus, seen,
- * unseen, model, mode, permission, permissions, dialog-key, answers, companion).
+ * branch diff, closed threads, files, commands, uploads, messages, queue take-back, interrupt, close, resume, restart,
+ * focus, seen, unseen, model, mode, permission, permissions, dialog-key, answers, companion).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
@@ -18,7 +18,7 @@ import {
   answersBodySchema, companionAskBodySchema, messageBodySchema, queueTakeBackBodySchema, restartBodySchema,
   seenBodySchema,
 } from '@rarog/shared/rest';
-import type { BranchDiffFileList, MessageAccepted } from '@rarog/shared/rest';
+import type { BranchDiffFileList, ClosedThreadsResponse, MessageAccepted } from '@rarog/shared/rest';
 import { type OwnText, say } from '@rarog/shared/sentences';
 import { redact } from '../auth/index.ts';
 import type { CompanionRefusal, CompanionTarget } from '../companion/ask.ts';
@@ -324,6 +324,27 @@ export async function routeSessions(
         return true;
       }
       if (!recheckDevice(req, res, 'while reading the branch diff of')) return true;
+      sendJson(res, 200, answer);
+      return true;
+    }
+
+    /*
+     * GET /api/sessions/:id/closed-threads → the closed threads of the session's project with their artifacts
+     * (`coordination/closed-threads.ts`): any session, `threads: []` for a project outside the work area and in the
+     * demo; an unknown session gets the 404 of the diff routes. The device is checked again after the read.
+     */
+    if (action === 'closed-threads' && segments.length === 4) {
+      if (method !== 'GET') return methodNotAllowed(res, 'GET');
+      let answer: ClosedThreadsResponse;
+      try {
+        answer = await ctx.closedThreads.forSession(sessionId, manager.branchDiffPort());
+      } catch (err) {
+        const status = diffErrorStatus(err);
+        if (status === 500) log.error(`manager action failed: ${redact(err, secrets)}`);
+        if (!res.headersSent) sendFailure(res, status, err, 'diff');
+        return true;
+      }
+      if (!recheckDevice(req, res, 'while reading the closed threads of')) return true;
       sendJson(res, 200, answer);
       return true;
     }
@@ -760,7 +781,7 @@ export async function routeSessions(
      */
     if (action === 'unseen' && segments.length === 4) {
       return runManagerAction(res, log, secrets, () => {
-        manager.markUnseen(sessionId);
+        manager.markUnseen(sessionId, { by: 'hand', device: owner });
         sendJson(res, 200, { ok: true });
       }, 'message');
     }

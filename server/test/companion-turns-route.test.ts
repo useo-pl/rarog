@@ -2,7 +2,7 @@
  * The route `GET /api/sessions/:id/companion/turns` and the flag `RAROG_COMPANION_SESSIONS`: the gate (demo, method,
  * voice agent, mode across sessions, `count`, a Claude Code session in scope), what the route hands the turns reader,
  * what it answers when the session or the device changes while the reader is pending, and the field
- * `companionSessions` in `GET /api/version`. The reader is a stand-in that records its calls; the reading itself is
+ * `companionSessions` in `GET /api/version`, next to the build switch `RAROG_COMPANION_LOOP` (`companionLoop`). The reader is a stand-in that records its calls; the reading itself is
  * tested in `companion-turns.test.ts` and against a live history path in `herdr-integration.test.ts`.
  */
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
@@ -59,6 +59,8 @@ interface HarnessOptions {
   companion?: string;
   /** `RAROG_COMPANION_SESSIONS`; missing = no variable. */
   sessions?: string;
+  /** `RAROG_COMPANION_LOOP`; missing = no variable. */
+  loop?: string;
   demo?: boolean;
   /** The server's OpenAI and Soniox keys (the voice agent works only with both); default on. */
   keys?: boolean;
@@ -82,6 +84,7 @@ async function startHarness(opts: HarnessOptions = {}): Promise<Harness> {
   const env = {
     ...(opts.companion === undefined ? {} : { RAROG_COMPANION: opts.companion }),
     ...(opts.sessions === undefined ? {} : { RAROG_COMPANION_SESSIONS: opts.sessions }),
+    ...(opts.loop === undefined ? {} : { RAROG_COMPANION_LOOP: opts.loop }),
     ...(opts.keys === false ? {} : {
       OPENAI_API_KEY: 'sk-test-companion-turns', SONIOX_API_KEY: 'snx-test-companion-turns',
     }),
@@ -205,6 +208,25 @@ describe('companion turns: `GET /api/version`', () => {
     expect(body['companionEnabled']).toBe(false);
     expect('companionSessions' in body).toBe(false);
     expect((await turns(h, 's1')).status).toBe(200);
+  });
+});
+
+describe('companion turns: the build switch `RAROG_COMPANION_LOOP` in `GET /api/version`', () => {
+  it('`1` with the mode across sessions on → `companionLoop: true`; the capability is always there', async () => {
+    const body = await version(await startHarness({ ...ON, loop: '1' }));
+    expect(body['companionLoop']).toBe(true);
+    expect(body['capabilities']).toContain('companion-loop');
+  });
+
+  it('the field is absent, never `false`: no variable, `0`, the mode off, the voice agent off, no keys, or demo', async () => {
+    for (const opts of [
+      ON, { ...ON, loop: '0' }, { companion: '1', loop: '1' }, { companion: '1', sessions: '0', loop: '1' },
+      { sessions: '1', loop: '1' }, { ...ON, loop: '1', keys: false }, { ...ON, loop: '1', demo: true },
+    ]) {
+      const body = await version(await startHarness(opts));
+      expect('companionLoop' in body, JSON.stringify(opts)).toBe(false);
+      expect(body['capabilities'], JSON.stringify(opts)).toContain('companion-loop');
+    }
   });
 });
 

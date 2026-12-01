@@ -77,7 +77,7 @@ final class ComposerActionBar: UIStackView {
   }
 
   /// Spinacz nie zabiera fokusu z pola: menu otwiera się bez zmiany pierwszego respondera.
-  /// Okrągły z kreską, 32 pt dla oka (`.composer__attach` w PWA); cel 44 pt daje `TouchTargetButton`.
+  /// A filled circle, 32 pt for the eye (`ControlMetrics.Icon.small`); the 44 pt target comes from `TouchTargetButton`.
   private func buildAttach() {
     var config = UIButton.Configuration.plain()
     config.image = UIImage(systemName: "paperclip")
@@ -96,7 +96,7 @@ final class ComposerActionBar: UIStackView {
     ])
   }
 
-  /// Ten sam kształt co spinacz (32 pt, kreska, cel 44 pt); w spoczynku schowany.
+  /// The same shape as the paperclip (a 32 pt filled circle, 44 pt target); hidden at rest.
   private func buildHideKeyboard() {
     var config = UIButton.Configuration.plain()
     config.image = UIImage(systemName: "keyboard.chevron.compact.down")
@@ -138,7 +138,7 @@ final class ComposerActionBar: UIStackView {
   }
 }
 
-/// Przycisk akcji pola: „Wyślij" (strzałka w akcencie) albo Stop (■ w kolorze błędu).
+/// The field's action button: Send (white, an arrow in the background colour) or Stop (■ in the error colour).
 /// Stop nie zabiera fokusu z pola: tapnięcie nie zmienia pierwszego respondera, więc
 /// klawiatura nie zjeżdża, a prompt może wrócić do pola, w którym stoi kursor. Bez spinnera — przycisk wraca
 /// do „Wyślij" dokładnie w oknie przerywania; status niesie wiersz aktywności.
@@ -147,7 +147,13 @@ final class ComposerActionBar: UIStackView {
 /// Stop, mikrofon i spinacz go nie mają. Wyłączony i pusty (obrys, ``filled``) leży — bez cienia.
 final class SendButton: TouchTargetButton {
   /// The visible side; the touch target grows to 44 pt.
-  static let side: CGFloat = 40
+  static let side: CGFloat = ControlMetrics.Icon.field
+
+  /// The white Send under the pointer: the background ink mixed into the text fill (`HoverTokens.inkFillMix`), like the
+  /// text-filled main action of the cards.
+  static let hoverFill = Palette.dynamic(
+    dark: PaletteTokens.over(PaletteTokens.background.dark, alpha: HoverTokens.inkFillMix, on: PaletteTokens.text.dark),
+    light: PaletteTokens.over(PaletteTokens.background.light, alpha: HoverTokens.inkFillMix, on: PaletteTokens.text.light))
 
   /// Tryb rysowany na ekranie. Tap idzie za TYM trybem, nie za regułą przeliczoną w chwili tapnięcia: co
   /// widać, to się dzieje (okno po wysyłce mogło już minąć, zanim ekran przeliczył przycisk).
@@ -252,9 +258,9 @@ final class SendButton: TouchTargetButton {
       config = .filled()
       config.image = UIImage(systemName: "arrow.up")
       config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)
-      config.baseForegroundColor = Palette.onState
-      // Akcent to bursztyn stanu „czeka” (`Palette.accent`).
-      config.baseBackgroundColor = lit ? Palette.filledHover(PaletteTokens.wait) : Palette.accent
+      // White: the text ink as the fill, the icon in the background colour.
+      config.baseForegroundColor = Palette.background
+      config.baseBackgroundColor = lit ? Self.hoverFill : Palette.text
       config.background.strokeWidth = 0
     case .send:
       // Obrys jak `RingButton`: cicha ikona na kresce `border`, pod wskaźnikiem ikona w `text` i kreska `hoverStroke`.
@@ -294,14 +300,14 @@ final class SendButton: TouchTargetButton {
   }
 }
 
-/// Kółko z kreską w rzędzie pod polem wiadomości: spinacz, zwinięcie klawiatury, agent głosowy; the microphone is
-/// the same button on a plate (``plated``). Kształt i ikonę daje
-/// właściciel (`configuration`), kolory kreski i ikony ustawia wyłącznie ``restyle()``. Pod wskaźnikiem (ta sama
-/// reakcja co pigułki modelu i trybu): bez tonu ikona w `text`, kreska
-/// `hoverStroke`; w kolorze stanu (mikrofon w nagraniu) kreska i ikona zostają, a tło dostaje ten kolor w kryciu
-/// `HoverTokens.outlineTint`, jak przycisk z kolorowym obrysem na karcie. Systemowy efekt wskaźnika jest zdjęty.
+/// A circle in the row under the message field: paperclip, keyboard, voice agent; the microphone is the same button
+/// with a brighter icon (``plated``). The owner gives the shape and the icon (`configuration`); ``restyle()`` alone
+/// sets the colours. Untoned it is filled with the field's control colour (`RoundIconLook`, ground `.field`): the
+/// pointer lights the icon to `text` and keeps the fill. In a state colour (the mic recording, a muted conversation)
+/// the outline and icon take the colour and the pointer tints the background with it (`HoverTokens.outlineTint`), like
+/// a button with a coloured outline on a card. The system pointer effect is off.
 final class RingButton: TouchTargetButton {
-  /// Kolor stanu kreski i ikony; `nil` — cicha ikona `muted` na kresce `border`.
+  /// The state colour of the outline and icon; `nil` = the filled control circle.
   var tone: UIColor? {
     didSet { restyle() }
   }
@@ -312,8 +318,8 @@ final class RingButton: TouchTargetButton {
     didSet { restyle() }
   }
 
-  /// A plate instead of the ring (the dictation microphone): `micPlate` with the icon in `text`, under the pointer
-  /// lightened like a filled button; with a `tone` the plate is `micPlateLive` and the outline and icon take the tone.
+  /// The dictation microphone: the same control circle with the icon in `text2` at rest (`text` under the pointer);
+  /// with a `tone` the plate is `micPlateLive` and the outline and icon take the tone.
   var plated = false {
     didSet { restyle() }
   }
@@ -347,17 +353,21 @@ final class RingButton: TouchTargetButton {
       return
     }
     let lit = isEnabled && (hover?.hovering ?? false)
-    if plated {
-      if let tone {
-        config.baseForegroundColor = tone
-        config.background.strokeColor = tone
-        config.background.strokeWidth = 1
-        config.background.backgroundColor = lit ? Palette.filledHover(PaletteTokens.micPlateLive) : Palette.micPlateLive
-      } else {
-        config.baseForegroundColor = isEnabled ? Palette.text : Palette.muted2
-        config.background.strokeWidth = 0
-        config.background.backgroundColor = lit ? Palette.filledHover(PaletteTokens.micPlate) : Palette.micPlate
-      }
+    if plated, let tone {
+      config.baseForegroundColor = tone
+      config.background.strokeColor = tone
+      config.background.strokeWidth = 1
+      config.background.backgroundColor = lit ? Palette.filledHover(PaletteTokens.micPlateLive) : Palette.micPlateLive
+      configuration = config
+      return
+    }
+    if tone == nil {
+      // The field's control circle: its fill stays under the pointer, only the icon lights (`RoundIconLook`). The
+      // plate (the mic) has the brighter icon at rest.
+      let look = RoundIconLook.resolve(ground: .field, selected: false, hovered: lit, pressed: false, enabled: isEnabled)
+      config.baseForegroundColor = plated && isEnabled && !lit ? Palette.text2 : look.ink
+      config.background.strokeWidth = 0
+      config.background.backgroundColor = look.fill
       configuration = config
       return
     }

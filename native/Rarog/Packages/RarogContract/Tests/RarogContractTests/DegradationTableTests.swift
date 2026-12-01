@@ -18,10 +18,10 @@ struct DegradationTableTests {
     let swift = Set(DegradationKey.allCases.map(\.rawValue))
     #expect(swift.subtracting(fromManifest).sorted() == [], "klucze tylko w Swift")
     #expect(fromManifest.subtracting(swift).sorted() == [], "klucze DEGRADATIONS bez odpowiednika w Swift")
-    // 39 = the size of `DEGRADATIONS` (the last ones: a coordination role or merge state the app cannot read,
-    // `coordination`, and a live dialog card with an unknown key or refusal reason, `herdrDialogLive`). A new entry
-    // in TS = a new one here.
-    #expect(swift.count == 39)
+    // 40 = the size of `DEGRADATIONS` (the last ones: a coordination role or merge state the app cannot read,
+    // `coordination`, a live dialog card with an unknown key or refusal reason, `herdrDialogLive`, and a PR review
+    // the app does not know, `pullRequests.review`). A new entry in TS = a new one here.
+    #expect(swift.count == 40)
   }
 
   @Test("każda wartość zapasowa daje się zbudować w typie pola")

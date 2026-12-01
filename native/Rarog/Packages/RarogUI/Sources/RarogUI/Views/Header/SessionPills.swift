@@ -18,11 +18,9 @@ struct SessionPills: View {
   /// Telefon: pigułka „w tle” otwiera panel sesji jako arkusz (`RarogNavigation.backgroundPillTap`).
   var backgroundTap: BackgroundPillTap = .popover
 
+  /// The newer CLI first, then the background tasks, on the control fill of the column.
   var body: some View {
     HStack(spacing: 8) {
-      if StatusPills.background(session, inPanel: backgroundInPanel), let badge = BackgroundBadge(session) {
-        BackgroundTasksPill(store: store, sessionId: session.id, badge: badge, tap: backgroundTap)
-      }
       // Codex: Rarog widzi sam stan — restartu nie ma czym ruszyć. Reguła: `StatusPills.cli`.
       switch StatusPills.cli(session, restarting: store.state.restartInProgress(session.id)) {
       case let .offer(update): CliUpdatePill(store: store, sessionId: session.id, update: update)
@@ -31,6 +29,9 @@ struct SessionPills: View {
           .accessibilityLabel(UICopy.cliRestartBusy)
           .accessibilityIdentifier("header.cli.restarting")
       case nil: EmptyView()
+      }
+      if StatusPills.background(session, inPanel: backgroundInPanel), let badge = BackgroundBadge(session) {
+        BackgroundTasksPill(store: store, sessionId: session.id, badge: badge, tap: backgroundTap)
       }
     }
   }
@@ -53,10 +54,20 @@ struct PillLabel: View {
   /// Fill of an untoned pill: `surface2` in the status line, clear in the message field, like the paperclip and
   /// microphone circles (`RingButton`) — on the glass card the pill shows by its line, not by a fill of its own.
   var restFill: UIColor = Palette.surface2
-  /// Kreska `border` wokół kapsuły. Pigułki pola wiadomości jej potrzebują (bez niej znikają na karcie pola);
-  /// chipy linii statusu — „w tle" i „↑ wersja CLI" — stoją bez niej. Cena: w jasnym motywie
-  /// `surface2` prawie zlewa się z tłem, więc chip czyta się jak zielony tekst — świadomie.
+  /// The `border` line around a `.standard` capsule. The message field's pills need it (without it they vanish on
+  /// the field card); a pill without it shows only by its `restFill`.
   var bordered = true
+  /// The look: `.standard` (the fill, line and ink above) or `.ctl`, a control fill like the round buttons beside it.
+  var variant: Variant = .standard
+  /// The `.ctl` pill whose menu or panel is open stands on the selected control fill.
+  var open = false
+
+  enum Variant: Equatable {
+    case standard
+    /// The control fill over the ground the pill stands on, with no line in any state; `bordered` and `restFill`
+    /// do not apply.
+    case ctl(ControlGround)
+  }
 
   /// Sufit pisma pigułek w rzędzie kontrolek pola: rząd to pasek, jak systemowe — pismo rośnie do
   /// xxxLarge, dalej pigułkę czyta podgląd dużej treści (przytrzymanie) i czytnik pełnym zdaniem.
@@ -65,25 +76,40 @@ struct PillLabel: View {
   static let barCeiling = DynamicTypeSize.xxxLarge
 
   var body: some View {
-    RarogHoverReader { hovered in
-      HStack(spacing: 5) {
-        if let leadingDot {
-          Circle().fill(Color(uiColor: leadingDot)).frame(width: 6, height: 6)
-        }
-        if let mark {
-          Image(systemName: mark.symbol)
-            .appFont(.caption.weight(.semibold))
-            .imageScale(.small)
-            .foregroundStyle(Color(uiColor: mark.ink))
-        }
-        Text(text)
-          .appFont(.caption.monospaced())
-          .lineLimit(1)
+    RarogHoverReader { hovered in face(hovered: hovered) }
+  }
+
+  /// The pill in one pointer state.
+  @ViewBuilder func face(hovered: Bool) -> some View {
+    switch variant {
+    case .standard: standard(hovered: hovered)
+    case let .ctl(ground): ctl(ground: ground, hovered: hovered)
+    }
+  }
+
+  private func content(ink: UIColor) -> some View {
+    HStack(spacing: 5) {
+      if let leadingDot {
+        Circle().fill(Color(uiColor: leadingDot)).frame(width: 6, height: 6)
       }
-      .foregroundStyle(Color(uiColor: ink(hovered: hovered)))
-      // Widocznie ~32 pt jak `--control` w PWA; palec dostaje 44 pt z ramki niżej.
-      .padding(.horizontal, 10)
-      .padding(.vertical, 8)
+      if let mark {
+        Image(systemName: mark.symbol)
+          .appFont(.caption.weight(.semibold))
+          .imageScale(.small)
+          .foregroundStyle(Color(uiColor: mark.ink))
+      }
+      Text(text)
+        .appFont(.caption.monospaced())
+        .lineLimit(1)
+    }
+    .foregroundStyle(Color(uiColor: ink))
+    // Widocznie ~32 pt jak `--control` w PWA; palec dostaje 44 pt z ramki niżej.
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+  }
+
+  private func standard(hovered: Bool) -> some View {
+    content(ink: ink(hovered: hovered))
       // Wypełnienie pod wskaźnikiem nad tłem pigułki (bliżej treści), pod napisem.
       .background { if hovered, !bordered { Capsule().fill(Color(uiColor: Palette.text).opacity(HoverTokens.wash)) } }
       .background(Capsule().fill(fill))
@@ -91,8 +117,44 @@ struct PillLabel: View {
       .overlay { if bordered { Capsule().strokeBorder(Color(uiColor: hovered ? Palette.hoverStroke : Palette.border)) } }
       .frame(minHeight: 44)
       .contentShape(Rectangle())
+  }
+
+  /// No line at rest or under the pointer: the pill shows by its fill; open, it carries the selection rim, like the circles beside it.
+  private func ctl(ground: ControlGround, hovered: Bool) -> some View {
+    let look = Self.ctlLook(tone: tone, ground: ground, open: open, hovered: hovered)
+    return content(ink: look.ink)
+      .background { if hovered { Capsule().fill(Color(uiColor: Palette.text).opacity(HoverTokens.wash)) } }
+      .background(Capsule().fill(Color(uiColor: look.fill).opacity(look.fillOpacity)))
+      .overlay { if open { Capsule().selectionRimStroke() } }
+      .frame(minHeight: 44)
+      .contentShape(Rectangle())
+  }
+
+  /// The colors of a `.ctl` pill: a state tone keeps its tinted fill and its ink; an untoned pill stands on `ctl`
+  /// (open: `ctlOn`) with `text2` ink, lit to `text` under the pointer and when open.
+  struct CtlLook: Equatable {
+    let fill: UIColor
+    let fillOpacity: Double
+    let ink: UIColor
+  }
+
+  static func ctlLook(tone: Tone, ground: ControlGround, open: Bool, hovered: Bool) -> CtlLook {
+    if let wash = toneWash(tone) { return CtlLook(fill: wash, fillOpacity: toneWashOpacity, ink: wash) }
+    let ink = open || hovered || tone == .run ? Palette.text : (tone == .muted ? Palette.muted : Palette.text2)
+    return CtlLook(fill: open ? ground.selected : ground.rest, fillOpacity: 1, ink: ink)
+  }
+
+  /// A state tone's color, the hue of both its fill and its ink; `nil` for the untoned pills.
+  private static func toneWash(_ tone: Tone) -> UIColor? {
+    switch tone {
+    case .wait: Palette.wait
+    case .err: Palette.err
+    case .plan: Palette.new
+    case .neutral, .muted, .run: nil
     }
   }
+
+  private static let toneWashOpacity = 0.14
 
   /// Cichy tekst (bez tonu) pod wskaźnikiem bierze pełny tekst; tony stanu zostają w swoim kolorze.
   private func ink(hovered: Bool) -> UIColor {
@@ -114,12 +176,8 @@ struct PillLabel: View {
   }
 
   private var fill: Color {
-    switch tone {
-    case .wait: Color(uiColor: Palette.wait).opacity(0.14)
-    case .err: Color(uiColor: Palette.err).opacity(0.14)
-    case .plan: Color(uiColor: Palette.new).opacity(0.14)
-    case .neutral, .muted, .run: Color(uiColor: restFill)
-    }
+    if let wash = Self.toneWash(tone) { return Color(uiColor: wash).opacity(Self.toneWashOpacity) }
+    return Color(uiColor: restFill)
   }
 }
 
@@ -142,7 +200,8 @@ struct CliUpdatePill: View {
     let armed = armedUntil.map { $0 > Date() } ?? false
     Button(action: tap) {
       PillLabel(
-        text: armed ? UICopy.cliRestartQuestion : UICopy.cliUpdatePill(update.installed), tone: .run, bordered: false)
+        text: armed ? UICopy.cliRestartQuestion : UICopy.cliUpdatePill(update.installed), tone: .run,
+        variant: .ctl(.column))
     }
     .buttonStyle(.plain)
     .accessibilityLabel(armed
@@ -219,7 +278,7 @@ struct BackgroundTasksPill: View {
       PillLabel(
         text: badge.text, tone: .run, leadingDot: badge.working ? Palette.run : nil,
         mark: badge.warning.map { (BackgroundWaitWarning.mark($0), Palette.tone(BackgroundWaitWarning.tone)) },
-        bordered: false)
+        variant: .ctl(.column), open: open)
     }
     .buttonStyle(.plain)
     .accessibilityLabel(badge.spoken)

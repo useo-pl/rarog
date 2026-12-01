@@ -147,9 +147,8 @@ SpringBoard remembers that window size and opens the app as a floating window fr
 a simulator restart and an uninstall. XCUITest then computes frames in a smaller, shifted window and fails far from
 the cause. Two rules:
 
-- the tab bar scrolls with `DemoServer.dragTabs` (a finger along the lower part of the bar), never `swipeLeft()` on
-  `tabs.bar`: the bar's frame reaches up to the top of the window, so that gesture starts on the navigation bar and
-  moves the window;
+- never `swipeLeft()` on `tabs.bar`: the bar's frame reaches up to the top of the window, so that gesture starts on
+  the navigation bar and moves the window;
 - before XCUITest the gate shuts the simulator down and deletes Rarog's remembered window size from its app state
   database (`sim_window_reset` in `ios-check.sh`; key `SBApplicationLastWindowSizePerDisplayOrdinalKey` in
   `Library/FrontBoard/applicationState.db`). This is a private system database: when it is missing or has another
@@ -250,8 +249,8 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   `PadFramesScreenshotUITests`, `FooterScreenshotUITests`, `AcceptanceScreenshotUITests`, `GlassScreenshotUITests`,
   `EnglishScreenshotUITests` (key screens in English; `RAROG_SCREENSHOT_PSEUDO=double` or
   `nonlocalized` adds a Foundation pseudo-language, `docs/localization.md`, "Tests"), `CoordinatorScreensUITests`
-  (the coordinator scene of project atlas in English), and the screenshot-only tests
-  `WorkflowPanelUITests.testScreens*` and `InspectorUITests.testScreens*`; each is skipped without
+  (the coordinator scene of project atlas in English), `SmokedGlassScreenshotUITests` (below), and the
+  screenshot-only tests `WorkflowPanelUITests.testScreens*` and `InspectorUITests.testScreens*`; each is skipped without
   `RAROG_SCREENSHOT_DIR`.
   `ScreenshotUITests` and `ListScreenshotUITests` leave `<name>.request` in that directory and wait for
   `<name>.done`, which a script outside the repo writes after `xcrun simctl io <udid> screenshot`. Theme and text
@@ -303,6 +302,29 @@ target added to the `Rarog` scheme is skipped by xcodebuild ("isn't a member of 
   yourself, in the background next to the gate: `bash scripts/ios-shots.sh <dir> [udid|booted] [limit in seconds]`
   (also `pnpm run ios:shots`) takes `xcrun simctl io <udid> screenshot` for each request, saves it as `<file>`,
   removes the request, and ends at a `stop` file in the directory or after the limit (2400 s by default).
+
+**Screenshots to compare with the design mockups.** `SmokedGlassScreenshotUITests` takes one screen per method:
+15 for the 13-inch iPad in landscape (`test…`) and 7 for the phone in portrait (`testPhone…`), dark, with light
+variants of a few screens. Each writes `<screen>-<theme>.png` to `RAROG_SCREENSHOT_DIR` (`start-dark.png`,
+`phone-session-light.png`); without that variable, or on the other device, the method is skipped. The app runs in
+English (`language: .en`), while the demo content stays in Polish, because `ios-test.sh` starts it that way. Every
+iPad scene stands on the same base, the list, the open session `demo-rarog` and the inspector; the Background scene
+is the exception, because its pill shows only while the inspector is closed. The phone writes its screenshot itself.
+On the iPad, `RAROG_SCREENSHOT_SYNC=1` makes the test leave `<file>.request` and fail when `ios-shots.sh` does not
+answer within about 20 s; it saves no screenshot of its own then. `scripts/zrzut-ipad.sh` runs both sides for the
+iPad:
+
+```bash
+bash scripts/zrzut-ipad.sh <worktree> <output dir> RarogUITests/SmokedGlassScreenshotUITests[/<test>] [...]
+```
+
+It runs `ios-test.sh` in the background on its own clone of `iPad Pro 13-inch (M5)` with
+`TEST_RUNNER_RAROG_SCREENSHOT_DIR` and `TEST_RUNNER_RAROG_SCREENSHOT_SYNC=1`, reads the clone's identifier from the
+`== own simulator:` line (never `booted`) and starts `ios-shots.sh` on that clone. At the end it lists every PNG with
+its size. The output directory must lie outside the worktree, because guards read untracked files. Both paths are
+absolute; only `RarogUITests/…` selectors are accepted. `ZRZUT_IPAD_WAIT` (900 s by default) limits the wait for the
+simulator line, which covers the build. Exit code: the code of `ios-test.sh` when the run is red, 1 when no PNG came
+out or a PNG is not 2752x2064, 2 for wrong arguments.
 
 **Terminal acceptance on the device.** No test replaces it: the demo has no terminal, the simulator reports a
 hardware keyboard and does not pass Esc to the app, and it cannot reproduce sleep, network changes or a Magic

@@ -2,9 +2,9 @@ import Foundation
 @testable import RarogUI
 import Testing
 
-// Contrast of the floating glass card's material: every ink on the list footer card keeps 4.5:1 on
-// the solid card (Reduce Transparency) and on the dark card over the brightest glass measured under it.
-// Owner: list.
+// Contrast of the glass surfaces: every ink on the message field card and on the list footer keeps 4.5:1 on the
+// solid surface (Reduce Transparency, the footer at rest) and on the dark surface over the brightest glass measured
+// under it; the list header's title and filter labels too. Owner: list.
 
 @Suite("glass card: contrast of its inks")
 struct GlassCardContrastTests {
@@ -19,10 +19,11 @@ struct GlassCardContrastTests {
   /// The brightest untinted glass measured under the dark message field card, prose and a code block passing beneath
   /// (iPhone screenshots): card interior `#222222` at the layer's 0.9, worked back to the glass.
   private let brightestGlassUnderField: UInt32 = 0x3D3D3D
-  /// The inks on the message field card (`ComposerView`): text, placeholder and labels, the error line.
+  /// The inks on the message field card (`ComposerView`): text, placeholder and labels, the error line, and the
+  /// voice conversation's status sentence in its state's tone (`VoiceAgentStatusRow`).
   private let fieldInks: [(String, PaletteTokens.Pair)] = [
     ("text", PaletteTokens.text), ("muted", PaletteTokens.muted), ("muted2", PaletteTokens.muted2),
-    ("err", PaletteTokens.err),
+    ("err", PaletteTokens.err), ("run", PaletteTokens.run), ("wait", PaletteTokens.wait), ("new", PaletteTokens.new),
   ]
 
   private func ratio(_ ink: UInt32, on background: UInt32) -> Double {
@@ -37,6 +38,14 @@ struct GlassCardContrastTests {
     }
   }
 
+  @Test("Reduce Transparency: every field ink ≥ 4.5:1 on the solid field card in both themes")
+  func solidFieldCard() {
+    for (name, ink) in fieldInks {
+      #expect(ratio(ink.dark, on: PaletteTokens.glassCard.dark) >= 4.5, "\(name) dark")
+      #expect(ratio(ink.light, on: PaletteTokens.glassCard.light) >= 4.5, "\(name) light")
+    }
+  }
+
   @Test("dark theme: the layer over the brightest glass measured under the field keeps every field ink ≥ 4.5:1")
   func darkLayerOverBrightGlass() {
     let card = PaletteTokens.over(
@@ -46,24 +55,32 @@ struct GlassCardContrastTests {
     }
   }
 
-  @Test("quiet footer card: every ink ≥ 4.5:1 on its solid color in both themes")
-  func quietFooterCard() throws {
-    for (name, ink) in inks {
-      #expect(ratio(ink.dark, on: PaletteTokens.footerCardSolid.dark) >= 4.5, "\(name) dark")
-      #expect(ratio(ink.light, on: PaletteTokens.footerCardSolid.light) >= 4.5, "\(name) light")
-      // Translucent card over list text: the measured worst backgrounds (iPad screenshots, rows under the card).
-      #expect(ratio(ink.dark, on: PaletteTokens.footerCardWorstDark) >= 4.5, "\(name) dark over the list")
-      #expect(ratio(ink.light, on: PaletteTokens.footerCardWorstLight) >= 4.5, "\(name) light over the list")
+  @Test("list footer: every ink ≥ 4.5:1 at rest, on its solid glass and on its glass over the rows, both themes")
+  func listFooterSurfaces() throws {
+    typealias Edge = PaletteTokens.ListEdge
+    for phone in [false, true] {
+      let grounds = [
+        ("rest", Edge.rest(.footer, phone: phone)), ("solid glass", Edge.glass(.footer, phone: phone)),
+        ("glass over the rows", Edge.footerGlassWorst(phone: phone)),
+      ]
+      for (ground, color) in grounds {
+        for (name, ink) in inks {
+          #expect(ratio(ink.dark, on: color.dark) >= 4.5, "\(name) dark, \(ground), phone \(phone)")
+          #expect(ratio(ink.light, on: color.light) >= 4.5, "\(name) light, \(ground), phone \(phone)")
+        }
+      }
     }
-    // Light: the layer at 0.6 or more; lower drops muted2 under 4.5:1 over the list (4.32 at 0.3).
-    #expect(PaletteTokens.footerCardLayerLight >= 0.6)
     // No Liquid Glass: its rim read as a frame; a system blur instead.
-    let footer = try SessionListSourceTests.code("Views/List/Footer/ListFooter.swift")
-    #expect(footer.contains(".ultraThinMaterial") && !footer.contains("glassEffect"))
-    // Quieter than the field card, still not the column itself.
-    #expect(PaletteTokens.footerCardSolid.dark < PaletteTokens.glassCard.dark)
-    #expect(PaletteTokens.footerCardSolid.dark != PaletteTokens.background.dark)
-    #expect(PaletteTokens.footerCardSolid.light != PaletteTokens.background.light)
+    let surface = try SessionListSourceTests.code("Views/List/ListEdgeSurface.swift")
+    #expect(surface.contains(".ultraThinMaterial") && !surface.contains("glassEffect"))
+  }
+
+  @Test("list header: its title in `muted` and the filter labels in `muted2` ≥ 4.5:1 on its glass over the rows")
+  func listHeaderGlass() {
+    let worst = PaletteTokens.ListEdge.headerGlassWorst
+    for ink in [PaletteTokens.muted, PaletteTokens.muted2] {
+      #expect(ratio(ink.dark, on: worst) >= 4.5, "#\(String(ink.dark, radix: 16)) on #\(String(worst, radix: 16))")
+    }
   }
 
   @Test("the field card casts a delicate shadow, only outside the card")
@@ -83,9 +100,8 @@ struct GlassCardContrastTests {
     let footer = try SessionListSourceTests.code("Views/List/Footer/ListFooter.swift")
     #expect(!footer.contains("RarogHoverReader") && !footer.contains("hovered"), "no pointer effect on the card")
     #expect(!footer.contains(".rarogHover("), "no wash plate on the card's rows")
-    // A docked bar: edge to edge, no corners, no shadow, one hairline on top.
-    #expect(footer.contains(".background { FooterBarSurface() }") && !footer.contains("RoundedRectangle"))
-    #expect(!footer.contains("shadow") && footer.contains("Palette.border"))
+    // A docked bar: edge to edge, no corners; its edge is the list's footer edge surface.
+    #expect(footer.contains("ListEdgeSurface(place: .footer") && !footer.contains("RoundedRectangle"))
     #expect(!footer.contains("accessibilityHint"), "no hint: nothing to activate")
     #expect(footer.contains(".accessibilityElement(children: .ignore)") && footer.contains(".isStaticText"))
     // The one button left is the server update row: the only place that shows the update command.

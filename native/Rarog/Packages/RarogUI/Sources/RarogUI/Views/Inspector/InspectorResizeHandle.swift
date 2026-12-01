@@ -3,9 +3,10 @@ import RarogCore
 import SwiftUI
 import UIKit
 
-/// The width handle on the iPad panel's left divider: a clear strip 12 pt wide centred on the line, which stays as
-/// drawn. Dragging it sets the width live (`RarogInspector.drag`), and the end or cancellation of the gesture saves
-/// it once (`endDrag`). VoiceOver adjusts it in 40 pt steps within the same limits. Over the strip the iPad pointer
+/// The width handle on the leading edge of the iPad panel's box: a clear strip 12 pt wide centred on the edge, with
+/// no line drawn. Dragging it sets the width live (`RarogInspector.drag`), and the end or cancellation of the gesture
+/// saves it once (`endDrag`). VoiceOver reads the box's width and adjusts it in 40 pt steps within the same limits.
+/// Over the strip the iPad pointer
 /// turns into a vertical beam with arrows to both sides (`ResizePointerArea`): SwiftUI `PointerStyle` is
 /// unavailable on iOS, so the pointer comes from UIKit. Owner: panel.
 struct InspectorResizeHandle: View {
@@ -34,7 +35,7 @@ struct InspectorResizeHandle: View {
       .onDisappear { inspector.endDrag() }
       .accessibilityElement()
       .accessibilityLabel(UICopy.inspectorWidthLabel)
-      .accessibilityValue(UICopy.inspectorWidthValue(Int(inspector.displayedWidth.rounded())))
+      .accessibilityValue(UICopy.inspectorWidthValue(Int(inspector.boxWidth.rounded())))
       .accessibilityAdjustableAction { direction in
         switch direction {
         case .increment: inspector.adjustWidth(by: InspectorModel.adjustmentStep)

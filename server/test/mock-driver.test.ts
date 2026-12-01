@@ -5,16 +5,17 @@
  * `setTimeout` na skróty i da się go przewijać z dowolnego harnessa.
  */
 import { EXIT_PLAN_MODE_TOOL } from '@rarog/shared';
+import type { Block, Question } from '@rarog/shared';
 import { describe, expect, it } from 'vitest';
 import { APPLIED, STALE } from '../src/drivers/types.ts';
 import type { DriverEvent } from '../src/drivers/types.ts';
 import type { Scheduler, TimerHandle } from '../src/drivers/runtime.ts';
 import {
-  DEFAULT_MOCK_MODEL, DEMO_CONTEXT_LIMIT, DEMO_CONTEXT_STEP, MockDriver, REPLY_DELAY_MS,
+  DEFAULT_MOCK_MODEL, DEMO_CONTEXT_LIMIT, DEMO_CONTEXT_STEP, MockDriver, REPLY_DELAY_MS, STEP_MS,
   DEMO_DIFF_FILES, chunkText, createMockDriverFactory, demoAheadBehind, demoFileDetails, demoFileKinds,
   demoGitStatus,
 } from '../src/drivers/mock-driver.ts';
-import type { MockSceneEvent } from '../src/drivers/mock-driver.ts';
+import type { MockScenario, MockSceneEvent, MockScript } from '../src/drivers/mock-driver.ts';
 import { demoContentEn } from '../src/demo/content/en.ts';
 import { demoContentPl } from '../src/demo/content/pl.ts';
 
@@ -472,6 +473,325 @@ describe('mock driver: scene events of a scenario', () => {
     expect(events[1]).toEqual(request);
     expect(await driver.respondPermission('scene-plan', 'allow-always')).toEqual(APPLIED);
     expect(await driver.respondPermission('scene-plan', 'allow-always')).toEqual(STALE);
+    driver.dispose();
+  });
+});
+
+describe('mock driver: the script of a scenario', () => {
+  const CWD = '/Users/demo/Projects/csv-import';
+  const text = (value: string): Block[] => [{ type: 'text', text: value }];
+  const bash = (command: string): Block[] => [{ type: 'tool-call', toolName: 'Bash', summary: command, detail: command }];
+  const question: Question = {
+    question: 'Which separator?', header: 'Separator', multiSelect: false,
+    options: [{ label: 'Comma', description: '' }, { label: 'Semicolon', description: '' }],
+  };
+  const git: Extract<DriverEvent, { type: 'git-status' }> = {
+    type: 'git-status', branch: 'main', dirtyCount: 1, files: ['src/parse.ts'],
+    fileKinds: { added: 0, modified: 1, deleted: 0 },
+    fileDetails: [{ path: 'src/parse.ts', kind: 'modified', linesAdded: 3, linesDeleted: 1 }],
+  };
+  /** Working at start, then a question, a permission, a result with a git row, and one more result. */
+  const script: MockScript = {
+    startAtInit: true,
+    turns: [
+      { messages: [text('Reading the export.'), bash('head -3 export.csv')], end: { kind: 'working' } },
+      { messages: [text('One question first:')], end: { kind: 'question', questions: [question], channel: 'keys' } },
+      {
+        messages: [text('Both separators then.')],
+        end: { kind: 'permission', toolName: 'Bash', input: { command: 'npm test' }, displayText: 'npm test' },
+      },
+      { messages: [bash('npm test'), text('All tests pass.')], gitStatus: git, end: { kind: 'result', summary: 'S1' } },
+      { messages: [text('Broken rows are skipped now.')], end: { kind: 'result', summary: 'S2' } },
+    ],
+  };
+
+  const texts = (events: readonly DriverEvent[]): string[] => events.flatMap((event) => (event.type === 'message'
+    ? event.blocks.flatMap((block) => (block.type === 'text' ? [block.text.text] : [])) : []));
+  const sharedReply = (events: readonly DriverEvent[]): boolean => texts(events)
+    .some((value) => demoContentEn.driver.replies.includes(value) || value === demoContentEn.driver.imagesEcho(1));
+
+  function start(scenario: MockScenario): { driver: MockDriver; events: DriverEvent[]; scheduler: ManualScheduler } {
+    const scheduler = new ManualScheduler();
+    const driver = new MockDriver({ content: demoContentEn, cwd: CWD, scenario, scheduler });
+    return { driver, events: collect(driver), scheduler };
+  }
+
+  it('each trigger runs the next turn: the start, `advance()`, the answer, the approval and a prompt', async () => {
+    const { driver, events, scheduler } = start({ kind: 'idle', script });
+    scheduler.tick(10_000);
+    await flush();
+    expect(texts(events)).toEqual(['Reading the export.']);
+    expect(events.at(-1)).toEqual({ type: 'activity', kind: 'thinking' });
+    expect(events.some((event) => event.type === 'result')).toBe(false);
+
+    expect(driver.advance()).toBe(true);
+    scheduler.tick(10_000);
+    await flush();
+    const asked = events.at(-1);
+    if (asked?.type !== 'question-request') throw new Error('no question card');
+    expect(asked).toMatchObject({ questions: [question], channel: 'keys' });
+
+    expect(await driver.answerQuestion(asked.reqId, [['Semicolon']])).toEqual(APPLIED);
+    scheduler.tick(10_000);
+    await flush();
+    const approval = events.at(-1);
+    if (approval?.type !== 'permission-request') throw new Error('no approval card');
+    expect(approval).toMatchObject({ toolName: 'Bash', input: { command: 'npm test' }, displayText: 'npm test' });
+
+    expect(await driver.respondPermission(approval.reqId, 'allow')).toEqual(APPLIED);
+    scheduler.tick(10_000);
+    await flush();
+    expect(events.filter((event) => event.type === 'git-status')).toEqual([git]);
+    expect(events.find((event) => event.type === 'result')).toEqual({ type: 'result', subtype: 'success', summary: 'S1' });
+
+    // The words of the shared triggers ("question", "limit") and an image change nothing: the script answers.
+    driver.send('Also the limit question from this screenshot', [PNG]);
+    scheduler.tick(10_000);
+    await flush();
+    expect(texts(events)).toEqual([
+      'Reading the export.', 'One question first:', 'Both separators then.', 'All tests pass.',
+      'Broken rows are skipped now.',
+    ]);
+    expect(events.filter((event) => event.type === 'result').map((event) => event.type === 'result' && event.summary))
+      .toEqual(['S1', 'S2']);
+    expect(events.some((event) => event.type === 'limit-reached')).toBe(false);
+    expect(events.filter((event) => event.type === 'question-request')).toHaveLength(1);
+    expect(events.some((event) => event.type === 'message' && event.blocks.some((block) => block.type === 'image')))
+      .toBe(false);
+    expect(sharedReply(events)).toBe(false);
+    driver.dispose();
+  });
+
+  it('a turn streams its text as deltas, names its tool before the call and waits `delayMs`', async () => {
+    const { driver, events, scheduler } = start({
+      kind: 'idle', script: { turns: [{ delayMs: 100, messages: [text('one two'), bash('ls')], end: { kind: 'result', summary: 'S' } }] },
+    });
+    scheduler.tick(0);
+    await flush();
+    driver.send('go');
+    scheduler.tick(99);
+    await flush();
+    expect(events.some((event) => event.type === 'delta')).toBe(false);
+    scheduler.tick(10_000);
+    await flush();
+    const types = events.map((event) => (event.type === 'activity' ? `activity:${event.kind}` : event.type));
+    expect(types).toEqual([
+      'init', 'activity:thinking', 'delta', 'message', 'activity:tool', 'message', 'activity:idle', 'result', 'usage',
+    ]);
+    driver.dispose();
+  });
+
+  it('`advance()` refuses without a script, while a turn runs or a card waits, and past the last turn', async () => {
+    const plain = start({ kind: 'idle' });
+    plain.scheduler.tick(0);
+    expect(plain.driver.advance()).toBe(false);
+    plain.driver.dispose();
+
+    const { driver, scheduler } = start({ kind: 'idle', script: { turns: script.turns.slice(1, 2) } });
+    scheduler.tick(0);
+    expect(driver.advance()).toBe(true);
+    // The turn still runs.
+    expect(driver.advance()).toBe(false);
+    scheduler.tick(10_000);
+    await flush();
+    // The question waits, and the script has no turn left.
+    expect(driver.advance()).toBe(false);
+    driver.dispose();
+  });
+
+  it('past the last turn a prompt runs the last turn again, not a shared reply', async () => {
+    const { driver, events, scheduler } = start({ kind: 'idle', script: { turns: script.turns.slice(4) } });
+    scheduler.tick(0);
+    driver.send('first');
+    scheduler.tick(10_000);
+    driver.send('second');
+    scheduler.tick(10_000);
+    await flush();
+    expect(texts(events)).toEqual(['Broken rows are skipped now.', 'Broken rows are skipped now.']);
+    expect(sharedReply(events)).toBe(false);
+    driver.dispose();
+  });
+
+  it('a seed card: the approval runs the first turn, a denial keeps the shared denial and the turn', async () => {
+    const turns = script.turns.slice(4);
+    const allowed = start({ kind: 'awaiting-permission', reqId: 'p1', script: { turns } });
+    expect(await allowed.driver.respondPermission('p1', 'allow')).toEqual(APPLIED);
+    allowed.scheduler.tick(10_000);
+    await flush();
+    expect(texts(allowed.events)).toEqual(['Broken rows are skipped now.']);
+    allowed.driver.dispose();
+
+    const denied = start({ kind: 'awaiting-permission', reqId: 'p1', script: { turns } });
+    expect(await denied.driver.respondPermission('p1', 'deny')).toEqual(APPLIED);
+    denied.scheduler.tick(10_000);
+    denied.driver.send('try again');
+    denied.scheduler.tick(10_000);
+    await flush();
+    expect(texts(denied.events)).toEqual([demoContentEn.driver.deniedReply, 'Broken rows are skipped now.']);
+    denied.driver.dispose();
+  });
+
+  /** Texts of the streamed messages whose deltas do not add up to the message: deltas of two turns mixed. */
+  const brokenStreams = (events: readonly DriverEvent[]): string[] => {
+    const broken: string[] = [];
+    let streamed = '';
+    for (const event of events) {
+      if (event.type === 'delta') streamed += event.text;
+      if (event.type !== 'message') continue;
+      const [only] = event.blocks;
+      if (streamed !== '' && (event.blocks.length !== 1 || only?.type !== 'text' || only.text.text !== streamed)) {
+        broken.push(streamed);
+      }
+      streamed = '';
+    }
+    return broken;
+  };
+  const count = (events: readonly DriverEvent[], type: DriverEvent['type']): number => events
+    .filter((event) => event.type === type).length;
+  const summaries = (events: readonly DriverEvent[]): string[] => events
+    .flatMap((event) => (event.type === 'result' ? [event.summary ?? ''] : []));
+
+  it('a prompt while a turn runs waits for the end of the turns its cards run, then takes the next turn',
+    async () => {
+      const { driver, events, scheduler } = start({ kind: 'idle', script });
+      scheduler.tick(10_000);
+      await flush();
+      expect(driver.advance()).toBe(true);
+      scheduler.tick(REPLY_DELAY_MS + 100);
+      driver.send('Also handle broken rows');
+      scheduler.tick(10_000);
+      await flush();
+      // The question waits alone: the prompt took neither the approval turn nor its card.
+      expect(count(events, 'question-request')).toBe(1);
+      expect(count(events, 'permission-request')).toBe(0);
+      expect(texts(events)).toEqual(['Reading the export.', 'One question first:']);
+      // The demo control refuses while the card waits; the waiting prompt does not count as a turn.
+      expect(driver.advance()).toBe(false);
+
+      const asked = events.find((event) => event.type === 'question-request');
+      if (asked?.type !== 'question-request') throw new Error('no question card');
+      await driver.answerQuestion(asked.reqId, [['Comma']]);
+      scheduler.tick(10_000);
+      await flush();
+      // The answer runs the approval turn; the prompt still waits behind the approval card.
+      expect(count(events, 'permission-request')).toBe(1);
+      expect(count(events, 'result')).toBe(0);
+
+      const approval = events.find((event) => event.type === 'permission-request');
+      if (approval?.type !== 'permission-request') throw new Error('no approval card');
+      await driver.respondPermission(approval.reqId, 'allow');
+      scheduler.tick(10_000);
+      await flush();
+      expect(texts(events)).toEqual([
+        'Reading the export.', 'One question first:', 'Both separators then.', 'All tests pass.',
+        'Broken rows are skipped now.',
+      ]);
+      expect(summaries(events)).toEqual(['S1', 'S2']);
+      expect(brokenStreams(events)).toEqual([]);
+      driver.dispose();
+    });
+
+  it('two quick prompts: the second waits, deltas stay in order, no early approval card', async () => {
+    const { driver, events, scheduler } = start({ kind: 'idle', script: { turns: script.turns.slice(1) } });
+    scheduler.tick(0);
+    driver.send('first');
+    driver.send('second');
+    scheduler.tick(10_000);
+    await flush();
+    expect(count(events, 'question-request')).toBe(1);
+    expect(count(events, 'permission-request')).toBe(0);
+    expect(brokenStreams(events)).toEqual([]);
+
+    const asked = events.find((event) => event.type === 'question-request');
+    if (asked?.type !== 'question-request') throw new Error('no question card');
+    await driver.answerQuestion(asked.reqId, [['Comma']]);
+    scheduler.tick(10_000);
+    await flush();
+    const approval = events.find((event) => event.type === 'permission-request');
+    if (approval?.type !== 'permission-request') throw new Error('no approval card');
+    await driver.respondPermission(approval.reqId, 'allow');
+    scheduler.tick(10_000);
+    await flush();
+    expect(texts(events)).toEqual([
+      'One question first:', 'Both separators then.', 'All tests pass.', 'Broken rows are skipped now.',
+    ]);
+    expect(summaries(events)).toEqual(['S1', 'S2']);
+    expect(brokenStreams(events)).toEqual([]);
+    driver.dispose();
+  });
+
+  it('a prompt that waits at a card runs after the shared denial of that card', async () => {
+    const { driver, events, scheduler } = start({ kind: 'idle', script: { turns: script.turns.slice(2) } });
+    scheduler.tick(0);
+    driver.send('first');
+    scheduler.tick(10_000);
+    await flush();
+    const approval = events.find((event) => event.type === 'permission-request');
+    if (approval?.type !== 'permission-request') throw new Error('no approval card');
+    driver.send('second');
+    await driver.respondPermission(approval.reqId, 'deny');
+    // A prompt during the denial note waits for its end too.
+    scheduler.tick(STEP_MS);
+    driver.send('third');
+    scheduler.tick(10_000);
+    await flush();
+    expect(texts(events)).toEqual([
+      'Both separators then.', demoContentEn.driver.deniedReply, 'All tests pass.', 'Broken rows are skipped now.',
+    ]);
+    expect(summaries(events)).toEqual([demoContentEn.driver.deniedSummary, 'S1', 'S2']);
+    expect(brokenStreams(events)).toEqual([]);
+    driver.dispose();
+  });
+
+  /** Event types from the first `result` on, `agent-state` with its state. */
+  const afterFirstResult = (events: readonly DriverEvent[]): string[] => events
+    .slice(events.findIndex((event) => event.type === 'result'))
+    .map((event) => (event.type === 'agent-state' ? `agent-state:${event.state}` : event.type));
+
+  it('a waiting prompt after a `result` or a denial reopens the turn (`agent-state` working) before its activity',
+    async () => {
+      // After the result of the running turn.
+      const done = start({ kind: 'idle', script: { turns: script.turns.slice(3) } });
+      done.scheduler.tick(0);
+      done.driver.send('first');
+      done.driver.send('second');
+      done.scheduler.tick(10_000);
+      await flush();
+      expect(summaries(done.events)).toEqual(['S1', 'S2']);
+      expect(afterFirstResult(done.events).slice(0, 4)).toEqual(['result', 'usage', 'agent-state:working', 'activity']);
+      // One reopening per waiting prompt, never for a turn its prompt starts itself.
+      expect(done.events.filter((event) => event.type === 'agent-state')).toHaveLength(1);
+      done.driver.dispose();
+
+      // After the shared denial of a scripted card.
+      const denied = start({ kind: 'idle', script: { turns: script.turns.slice(2) } });
+      denied.scheduler.tick(0);
+      denied.driver.send('first');
+      denied.scheduler.tick(10_000);
+      await flush();
+      const approval = denied.events.find((event) => event.type === 'permission-request');
+      if (approval?.type !== 'permission-request') throw new Error('no approval card');
+      denied.driver.send('second');
+      await denied.driver.respondPermission(approval.reqId, 'deny');
+      denied.scheduler.tick(10_000);
+      await flush();
+      expect(summaries(denied.events)).toEqual([demoContentEn.driver.deniedSummary, 'S1']);
+      expect(afterFirstResult(denied.events).slice(0, 4))
+        .toEqual(['result', 'usage', 'agent-state:working', 'activity']);
+      denied.driver.dispose();
+    });
+
+  it('`interrupt()` drops the waiting prompts', async () => {
+    const { driver, events, scheduler } = start({ kind: 'idle', script: { turns: script.turns.slice(3) } });
+    scheduler.tick(0);
+    driver.send('first');
+    driver.send('second');
+    await driver.interrupt();
+    scheduler.tick(10_000);
+    driver.send('third');
+    scheduler.tick(10_000);
+    await flush();
+    expect(summaries(events)).toEqual(['S2']);
     driver.dispose();
   });
 });

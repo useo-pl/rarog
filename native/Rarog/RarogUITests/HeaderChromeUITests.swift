@@ -7,9 +7,9 @@ import XCTest
 /// - one divider: a line under the last row separates the header from the transcript, under the status line, and
 ///   under the tab bar only when there is no status line;
 /// - the bar's icon: a quiet glyph with a 44 pt target at the medium scale (≤ 18.5 pt, over 16.5 pt); the session
-///   "×" in the current tab, 28 pt wide, keeps its place when armed;
-/// - a tab without a state mark before its label: the state is the color of the key tile or the square, the current
-///   tab stands on the plate.
+///   "×" in the current tab, 36 pt wide, keeps its place when armed;
+/// - a tab without a state mark before its label: the state is the color of the square, the current tab stands on
+///   the plate; the project's other sessions stand behind the siblings chip, no digit on the bar.
 ///
 /// Demo: `demo-willow` has a branch and divergence (the status line stands) and the sibling `demo-willow-parser`. A
 /// session without a status line is a fresh one from "+" in the map-view project (the demo does not know its git);
@@ -30,26 +30,25 @@ final class HeaderChromeUITests: XCTestCase {
     let shot = try openSession(app, "demo-willow", "naglowek-wciecia")
     let column = shot.column
 
-    // Pierwszy atrament zakładek: kafelek z cyfrą skrótu (klawiatura sprzętowa) albo kwadracik (bez niej), 8 pt od
-    // brzegu celu. Tło liczy się w kadrze zakładki (`dominant`): bieżąca stoi na płytce, która
-    // sięga brzegu celu. Pas w środku płytki (10 pt pod górą, 6 pt nad dołem celu); próg 6, bo cichy kafelek stoi
-    // blisko tła. Cichy kafelek na płytce ma jej kolor — w demo bieżąca (`demo-willow`) czeka, więc kafelek jest
-    // bursztynowy (klawisze osobno: `testShortcutKeysOnTabs`).
+    // Pierwszy atrament zakładek: kwadracik stanu, `tabLabelInset` (12 pt) od brzegu celu. Tło liczy się w kadrze
+    // zakładki (`dominant`): bieżąca stoi na płytce, która sięga brzegu celu. Pas w środku płytki (10 pt pod górą,
+    // 6 pt nad dołem celu); próg 6, bo cichy kwadracik stoi blisko tła. W demo bieżąca (`demo-willow`) czeka, więc
+    // kwadracik jest bursztynowy.
     let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
     let first = try XCTUnwrap(tabs.allElementsBoundByIndex.min { $0.frame.minX < $1.frame.minX }).frame
     let tabInk = try XCTUnwrap(
-      shot.pixels.ink(in: Self.content(first), background: shot.pixels.dominant(in: first), threshold: 6),
-      "kafelek albo kwadracik pierwszej zakładki")
+      shot.pixels.ink(in: Self.squareBand(first), background: shot.pixels.dominant(in: first), threshold: 6),
+      "kwadracik pierwszej zakładki")
     assertInset(tabInk.minX - column.minX, "pierwszy atrament pierwszej zakładki")
 
-    // Bez znaku stanu przed etykietą. `demo-willow` czeka na zgodę: bursztyn stoi tylko w kafelku (albo
-    // kwadraciku) 8 pt od brzegu celu — „!” za nim poszerzyłby bursztynowy pas o glif i odstęp.
+    // Bez znaku stanu przed etykietą. `demo-willow` czeka na zgodę: bursztyn stoi tylko w kwadraciku 12 pt od brzegu
+    // celu — „!” za nim poszerzyłby bursztynowy pas o glif i odstęp.
     let waiting = element(app, "tab.demo-willow").frame
     let amber = try XCTUnwrap(
       shot.pixels.bounds(in: waiting, near: 0xFFB454) ?? shot.pixels.bounds(in: waiting, near: 0x9B5700),
-      "bursztynowy kafelek albo kwadracik zakładki, która czeka")
-    XCTAssertEqual(amber.minX - waiting.minX, 8, accuracy: 1.5, "bursztyn od brzegu celu")
-    XCTAssertLessThanOrEqual(amber.maxX - waiting.minX, 8 + 20, "bez „!” za kafelkiem: \(amber)")
+      "bursztynowy kwadracik zakładki, która czeka")
+    XCTAssertEqual(amber.minX - waiting.minX, 12, accuracy: 1.5, "bursztyn od brzegu celu")
+    XCTAssertLessThanOrEqual(amber.maxX - waiting.minX, 12 + 14, "bez „!” za kwadracikiem: \(amber)")
 
     // Linia gita: pierwszy jest tekst gałęzi albo pierścień kontekstu (demo-willow dostaje kontekst, gdy wcześniejsze
     // testy bramki wyślą do niej wiadomość). Tor pierścienia stoi w jasnym motywie blisko tła, a łuk małego procentu
@@ -76,11 +75,8 @@ final class HeaderChromeUITests: XCTestCase {
   func testDividerUnderTabsWithoutStatusLine() throws {
     let app = try launchLoggedIn()
     DemoServer.reveal(app, "demo-map-view").tap()
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
     XCTAssertTrue(element(app, "tab.demo-map-view").waitForAppearance(timeout: 10), "projekt map-view otwarty")
-    let before = tabs.count
-    DemoServer.addFromPlus(app)
-    XCTAssertTrue(wait(NSPredicate(format: "count == \(before + 1)"), tabs, timeout: 15), "nowa zakładka")
+    XCTAssertNotNil(DemoServer.addSessionFromPlus(app), "nowa zakładka")
     let close = element(app, "header.close")
     XCTAssertTrue(close.waitForAppearance(timeout: 10))
     // Cleanup: the test's own session goes with two presses of “×” (the demo has a pane cap). A teardown block,
@@ -98,9 +94,10 @@ final class HeaderChromeUITests: XCTestCase {
     XCTAssertTrue(shot.pixels.hasLine(atBottomOf: shot.column, background: shot.background), "kreska pod paskiem zakładek")
   }
 
-  /// The bar's icon ("Pop-Up Terminal"): a quiet glyph, a touch target ≥ 44 pt, the medium scale, the glyph ≤ 18.5 pt
-  /// (measured: the "Pop-Up Terminal" window 17.5 × 13.5 pt; at the small scale ≤ 16 pt, system ones without a style
-  /// 17–25 pt). The session "×" is not in the corner: it stands in the current tab, an element of its own after the
+  /// The bar's icon ("Pop-Up Terminal"): a glyph in a filled circle that stands off the column, a touch target
+  /// ≥ 44 pt, the medium scale, the glyph ≤ 18.5 pt (at the small scale ≤ 16 pt, system ones without a style 17–25 pt).
+  /// The glyph is measured inside the square the circle inscribes, against the circle's fill, so the circle's rim
+  /// does not count as ink. The session "×" is not in the corner: it stands in the current tab, an element of its own after the
   /// label and the divider, 28 pt wide and as tall as the tab, with a quiet glyph. Armed, it keeps its place and width
   /// and the card under the bar says what the next press does (it goes by itself after 5 s and closes nothing).
   @MainActor
@@ -112,7 +109,10 @@ final class HeaderChromeUITests: XCTestCase {
     XCTAssertTrue(popup.exists, "header.terminalPopup in the header")
     if popup.exists {
       let frame = popup.frame
-      let ink = try XCTUnwrap(shot.pixels.ink(in: frame, background: shot.pixels.dominant(in: frame)), "popup glyph")
+      let inner = frame.insetBy(dx: frame.width * (1 - 1 / 2.squareRoot()) / 2, dy: frame.height * (1 - 1 / 2.squareRoot()) / 2)
+      let fill = shot.pixels.dominant(in: inner)
+      XCTAssertGreaterThan(HeaderPixels.distance(fill, shot.background), 3, "popup: the circle stands off the column")
+      let ink = try XCTUnwrap(shot.pixels.ink(in: inner, background: fill), "popup glyph")
       print("header: header.terminalPopup target \(frame.size), glyph \(ink.size)")
       XCTAssertLessThanOrEqual(max(ink.width, ink.height), 18.5, "popup: glyph \(ink.size) in target \(frame.size)")
       XCTAssertGreaterThan(max(ink.width, ink.height), 16.5, "popup: glyph at the medium scale")
@@ -125,17 +125,19 @@ final class HeaderChromeUITests: XCTestCase {
     let target = close.frame
     let label = tab.frame
     print("header: header.close target \(target), the tab's label \(label)")
-    XCTAssertEqual(target.width, 28, accuracy: 0.5, "“×”: 28 pt wide")
+    XCTAssertEqual(target.width, 36, accuracy: 0.5, "“×”: 36 pt wide")
     XCTAssertGreaterThanOrEqual(target.height, 43.5, "“×”: as tall as the tab")
     XCTAssertEqual(target.midY, label.midY, accuracy: 0.5, "“×” in the tab's row")
-    // Between the label's button and the "×" stands only the 1 pt divider: two elements side by side.
-    XCTAssertEqual(target.minX - label.maxX, 1, accuracy: 0.6, "“×” right after the divider: \(label) → \(target)")
+    // No divider: the label's button ends where the "×" begins, two elements side by side on one plate.
+    XCTAssertEqual(target.minX - label.maxX, 0, accuracy: 0.6, "“×” right after the label: \(label) → \(target)")
     XCTAssertLessThan(target.maxX, popup.frame.minX, "the “×” is not in the corner")
     let ink = try XCTUnwrap(shot.pixels.ink(in: target, background: shot.pixels.dominant(in: target)), "“×” glyph")
     print("header: “×” glyph \(ink.size)")
     XCTAssertLessThanOrEqual(max(ink.width, ink.height), 18.5, "“×”: quiet glyph \(ink.size)")
 
-    let restingCell = shot.pixels.dominant(in: target)
+    // The circle around the glyph, on the label's axis (2 pt below the target's middle): the wash fills only it.
+    let circle = CGRect(x: target.midX - 6, y: target.midY + 2 - 6, width: 12, height: 12)
+    let restingCell = shot.pixels.dominant(in: circle)
     close.tap()
     XCTAssertTrue(wait(NSPredicate(format: "label BEGINSWITH 'Na pewno?'"), close, timeout: 3), "armed “×”")
     // Single reads, no waiting: everything up to the screenshot has to fit in the 5 s of the arming.
@@ -151,91 +153,92 @@ final class HeaderChromeUITests: XCTestCase {
     XCTAssertGreaterThanOrEqual(cardFrame.minY, bar.maxY - 0.5, "the card under the bar: \(cardFrame), bar \(bar)")
     XCTAssertFalse(cardFrame.intersects(armedTarget), "the card leaves the “×” visible: \(cardFrame)")
     XCTAssertGreaterThan(
-      HeaderPixels.distance(armed.pixels.dominant(in: target), restingCell), 3, "armed: the `err` wash under the “×”")
+      HeaderPixels.distance(armed.pixels.dominant(in: circle), restingCell), 3, "armed: the `err` wash in the “×”'s circle")
     XCTAssertEqual(armedTarget.minX, target.minX, accuracy: 0.5, "armed: the same place")
     XCTAssertEqual(armedTarget.width, target.width, accuracy: 0.5, "armed: the same width")
     XCTAssertEqual(armedLabel.width, label.width, accuracy: 0.5, "armed: the label keeps its width")
   }
 
-  /// Kafelki skrótu Cmd na zakładkach (wybór użytkownika, w kolorze stanu): przy
-  /// klawiaturze sprzętowej każda zakładka ma przed etykietą cyfrę na kafelku, a kafelek pierwszej stoi na wcięciu
-  /// nagłówka; bieżąca stoi na płytce. Klawiaturę test udaje (`RAROG_UI_TEST_HW_KEYBOARD`), żeby wynik nie zależał
-  /// od tego, czy symulator bramki ją zgłasza.
+  /// The Cmd digits are not on the bar (they stand in the rows of the project's window): with a hardware keyboard the
+  /// current tab has its state square, 10 pt, 12 pt from its target's edge and on the header's inset, as without one.
+  /// The project's other session stands behind the siblings chip after the "×"; a tap on the chip opens the window of
+  /// the project's tabs, and while it stands the chip is selected and takes the selected fill (`TabTokens.chip`). The
+  /// keyboard is faked (`RAROG_UI_TEST_HW_KEYBOARD`), so the result does not depend on the simulator.
   @MainActor
   func testShortcutKeysOnTabs() throws {
     continueAfterFailure = true
     let app = try launchLoggedIn(environment: ["RAROG_UI_TEST_HW_KEYBOARD": "1"])
     let shot = try openSession(app, "demo-willow", "naglowek-klawisze")
     let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-    let frames = tabs.allElementsBoundByIndex.map(\.frame).sorted { $0.minX < $1.minX }
-    XCTAssertGreaterThanOrEqual(frames.count, 2, "demo-willow ma siostrę")
-    for (index, tab) in frames.enumerated() {
-      // Tło zakładki: płytka bieżącej albo tło paska. Kafelek ma kolor stanu albo stoi blisko tła (próg 6); cyfrę
-      // mierzy się wobec wnętrza kafelka: zaczyna się 5 pt za jego krawędzią.
-      let key = try XCTUnwrap(
-        shot.pixels.ink(in: Self.content(tab), background: shot.pixels.dominant(in: tab), threshold: 6),
-        "zakładka \(index + 1): kafelek")
-      let fill = shot.pixels.color(at: CGPoint(x: key.minX + 1.5, y: key.midY))
-      // Środkowy pas kafelka (bez zaokrąglonych rogów, w których prześwituje tło) od drugiej kolumny pikseli.
-      let inside = CGRect(x: key.minX + 1, y: key.minY + 4, width: 19, height: max(0, key.height - 8))
-      let digit = try XCTUnwrap(shot.pixels.ink(in: inside, background: fill), "zakładka \(index + 1): cyfra")
-      print(String(format: "nagłówek: kafelek %d od %.1f pt, cyfra %.1f pt dalej, wysokość %.1f pt, tło #%06X",
-                   index + 1, key.minX - tab.minX, digit.minX - key.minX, key.height, fill))
-      XCTAssertEqual(key.minX - tab.minX, 8, accuracy: 1.5, "zakładka \(index + 1): kafelek od brzegu celu")
-      XCTAssertEqual(digit.minX - key.minX, 5, accuracy: 2, "zakładka \(index + 1): cyfra w kafelku")
-      XCTAssertGreaterThan(key.height, 14, "zakładka \(index + 1): kafelek wyższy niż pismo etykiety")
-    }
-    let first = try XCTUnwrap(frames.first)
-    let firstInk = try XCTUnwrap(
-      shot.pixels.ink(in: Self.content(first), background: shot.pixels.dominant(in: first), threshold: 6),
-      "kafelek pierwszej zakładki")
-    assertInset(firstInk.minX - shot.column.minX, "kafelek pierwszej zakładki")
-    // Bieżąca stoi na płytce: tło jej kadru odcina się od tła paska; siostry płytki nie mają. Płytka ma
-    // kolor zaznaczonego wiersza listy (`surface2`): w jasnym #F7F7FA na #F2F2F7, czyli 5 na kanale (w ciemnym 18).
-    let current = try XCTUnwrap(tabs.matching(NSPredicate(format: "selected == true")).allElementsBoundByIndex.first).frame
-    XCTAssertGreaterThan(HeaderPixels.distance(shot.pixels.dominant(in: current), shot.background), 3, "płytka bieżącej")
-    for tab in frames where tab != current {
-      XCTAssertLessThanOrEqual(HeaderPixels.distance(shot.pixels.dominant(in: tab), shot.background), 2, "siostra bez płytki")
-    }
+    XCTAssertEqual(tabs.count, 1, "only the current session is a tab")
+    let tab = element(app, "tab.demo-willow").frame
+    let square = try XCTUnwrap(
+      shot.pixels.ink(in: Self.squareBand(tab), background: shot.pixels.dominant(in: tab), threshold: 6),
+      "the state square")
+    print(String(format: "nagłówek: kwadracik od %.1f pt, %.1f pt szeroki", square.minX - tab.minX, square.width))
+    XCTAssertEqual(square.minX - tab.minX, 12, accuracy: 1.5, "the square from the target's edge")
+    XCTAssertEqual(square.width, 10, accuracy: 1, "a square, no digit tile")
+    assertInset(square.minX - shot.column.minX, "kwadracik bieżącej zakładki")
+
+    let chip = element(app, "tabs.siblings")
+    let close = element(app, "header.close")
+    XCTAssertTrue(chip.exists && close.exists, "the siblings chip and the “×”")
+    XCTAssertGreaterThanOrEqual(chip.frame.minX, close.frame.maxX - 0.5, "the chip after the current tab")
+    XCTAssertFalse(chip.isSelected, "at rest")
+    // The capsule's middle band (the target is 44 pt, the capsule 28 pt on the label's axis).
+    let band = CGRect(
+      x: chip.frame.minX + 6, y: chip.frame.midY + 2 - 6, width: chip.frame.width - 12, height: 12)
+    let rest = shot.pixels.dominant(in: band)
+    XCTAssertGreaterThan(HeaderPixels.distance(rest, shot.background), 3, "the chip's control fill")
+
+    chip.tap()
+    let window = element(app, "search.window")
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "the chip opens the window of the project's tabs")
+    XCTAssertTrue(wait(NSPredicate(format: "selected == true"), chip, timeout: 3), "the chip shows the window is open")
+    // A plain screenshot: `capture` hides the keyboard, which could take the window's focus.
+    let screenshot = app.screenshot()
+    let pixels = try XCTUnwrap(HeaderPixels(screenshot, pointsWidth: app.frame.width))
+    let open = pixels.dominant(in: band)
+    print(String(format: "nagłówek: chip w spoczynku #%06X, otwarty #%06X", rest, open))
+    // The selected fill stands a step further from the column than the fill at rest (lighter in dark mode, darker in
+    // light mode).
+    XCTAssertGreaterThan(
+      HeaderPixels.distance(open, shot.background), HeaderPixels.distance(rest, shot.background) + 3,
+      "open: the selected fill")
+    element(app, "search.row.demo-willow").tap()
+    XCTAssertTrue(window.waitForDisappearance(timeout: 5), "picking the current row closes the window")
+    XCTAssertTrue(wait(NSPredicate(format: "selected == false"), chip, timeout: 3), "the chip at rest again")
   }
 
-  /// Bez klawiatury sprzętowej (iPhone, iPad z samym ekranem) przed etykietą stoi kwadracik 10 pt w kolorze stanu
-  /// — u każdej zakładki, także w ciszy, 8 pt od brzegu celu. Brak klawiatury test
-  /// wymusza (`RAROG_UI_TEST_NO_HW_KEYBOARD`), bo symulator zgłasza ją raz tak, raz nie.
+  /// Bez klawiatury sprzętowej (iPhone, iPad z samym ekranem) przed etykietą stoi kwadracik 10 pt w kolorze stanu,
+  /// także w ciszy, 12 pt od brzegu celu. Brak klawiatury test wymusza (`RAROG_UI_TEST_NO_HW_KEYBOARD`), bo
+  /// symulator zgłasza ją raz tak, raz nie.
   @MainActor
   func testStateSquaresWithoutKeyboard() throws {
     continueAfterFailure = true
     let app = try launchLoggedIn(environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
     let shot = try openSession(app, "demo-willow", "naglowek-kwadraciki")
     let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
-    let frames = tabs.allElementsBoundByIndex.map(\.frame).sorted { $0.minX < $1.minX }
-    XCTAssertGreaterThanOrEqual(frames.count, 2, "demo-willow ma siostrę")
-    for (index, tab) in frames.enumerated() {
-      // Pas przed etykietą: kwadracik stoi od 8 do 18 pt, etykieta zaczyna się 6 pt dalej.
-      let content = Self.content(tab)
-      let lead = CGRect(x: content.minX, y: content.minY, width: 18, height: content.height)
-      let square = try XCTUnwrap(
-        shot.pixels.ink(in: lead, background: shot.pixels.dominant(in: tab), threshold: 6),
-        "zakładka \(index + 1): kwadracik")
-      print(String(format: "nagłówek: kwadracik %d od %.1f pt, %.1f × %.1f pt",
-                   index + 1, square.minX - tab.minX, square.width, square.height))
-      XCTAssertEqual(square.minX - tab.minX, 8, accuracy: 1, "zakładka \(index + 1): kwadracik od brzegu celu")
-      XCTAssertEqual(square.width, 10, accuracy: 1, "zakładka \(index + 1): bok kwadracika")
-      XCTAssertEqual(square.height, 10, accuracy: 1, "zakładka \(index + 1): bok kwadracika")
-    }
+    XCTAssertEqual(tabs.count, 1, "only the current session is a tab; demo-willow's sibling stands behind the chip")
+    let tab = element(app, "tab.demo-willow").frame
+    // Pas przed etykietą: kwadracik stoi od 12 do 22 pt, etykieta zaczyna się 6 pt dalej.
+    let square = try XCTUnwrap(
+      shot.pixels.ink(in: Self.squareBand(tab), background: shot.pixels.dominant(in: tab), threshold: 6), "kwadracik")
+    print(String(format: "nagłówek: kwadracik od %.1f pt, %.1f × %.1f pt",
+                 square.minX - tab.minX, square.width, square.height))
+    XCTAssertEqual(square.minX - tab.minX, 12, accuracy: 1, "kwadracik od brzegu celu")
+    XCTAssertEqual(square.width, 10, accuracy: 1, "bok kwadracika")
+    XCTAssertEqual(square.height, 10, accuracy: 1, "bok kwadracika")
     // `demo-willow` czeka na zgodę: jej kwadracik jest bursztynowy.
-    let waiting = element(app, "tab.demo-willow").frame
     XCTAssertNotNil(
-      shot.pixels.bounds(in: waiting, near: 0xFFB454) ?? shot.pixels.bounds(in: waiting, near: 0x9B5700),
+      shot.pixels.bounds(in: tab, near: 0xFFB454) ?? shot.pixels.bounds(in: tab, near: 0x9B5700),
       "bursztynowy kwadracik zakładki, która czeka")
   }
 
-  /// Pas treści zakładki wewnątrz płytki bieżącej (10 pt pod górą i 6 pt nad dołem celu, róg 8 pt):
-  /// 14 pt pod górą celu, 10 pt nad dołem i 2 pt od boków — 4 pt w głąb płytki, bo w zaokrąglonych rogach przy
-  /// brzegu celu prześwituje tło paska (zmierzone: przy 4 pt w głąb rogu płytka zaczyna się 1 pt od
-  /// brzegu). Kafelek (~15 pt) stoi w środku pasa.
-  private static func content(_ tab: CGRect) -> CGRect {
-    CGRect(x: tab.minX + 2, y: tab.minY + 14, width: max(0, tab.width - 4), height: max(0, tab.height - 24))
+  /// The square's rows before the label: 9 pt around the label's axis (2 pt under the target's middle), from 4 pt in,
+  /// so the capsule plate's curved edge and rim stay outside; the square (10 pt) starts `tabLabelInset` in.
+  private static func squareBand(_ tab: CGRect) -> CGRect {
+    CGRect(x: tab.minX + 4, y: tab.midY + 2 - 4.5, width: 22, height: 9)
   }
 
   // MARK: - Pomocnicze

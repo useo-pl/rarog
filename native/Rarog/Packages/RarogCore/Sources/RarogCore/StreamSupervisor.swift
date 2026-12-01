@@ -69,7 +69,7 @@ struct StreamSupervisor: Sendable {
   /// Shared with the other stream of the login; it can change while the stream is open.
   var threshold = StallThreshold()
   /// Clock of the stall guard and sleep of the backoff.
-  var clock: TunnelRuntime.Timing = .system
+  var clock: TransportClock = .system
   let deliver: @Sendable (SupervisorSignal) async -> Void
 
   /// What one attempt left behind: the cursor, the last `retry:`, whether it opened, and its error.

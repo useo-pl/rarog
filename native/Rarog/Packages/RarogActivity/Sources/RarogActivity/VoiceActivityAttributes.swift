@@ -34,6 +34,8 @@ public struct VoiceActivityAttributes: Codable, Sendable, Hashable {
       /// A prompt the voice agent showed waits for the user's spoken yes or no.
       case prompt
       case muted
+      /// The voice conversation stays open and waits for a session event or the user's word.
+      case standby
       case dictating
       /// The user pressed Send on a dictation: the recording ends and the message field goes to the session.
       case sending

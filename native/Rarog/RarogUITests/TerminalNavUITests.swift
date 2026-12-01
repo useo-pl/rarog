@@ -38,7 +38,6 @@ final class TerminalNavUITests: XCTestCase {
 
     // „+" to menu: „Nowa sesja" i wygaszony „Nowy terminal".
     let add = element(app, "tabs.add")
-    for _ in 0..<4 where add.frame.maxX > app.frame.maxX { DemoServer.dragTabs(app) }
     add.tap()
     let newSession = DemoServer.menuItem(app, id: "tabs.add.session", label: "Nowa sesja")
     let newTerminal = DemoServer.menuItem(app, id: "tabs.add.terminal", label: "Nowy terminal")

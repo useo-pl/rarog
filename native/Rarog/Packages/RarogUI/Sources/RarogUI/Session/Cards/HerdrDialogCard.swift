@@ -113,7 +113,7 @@ struct HerdrDialogCardView: View {
       CardFooterSpacer()
       GestureOnlyButton(
         title: card.allowArmed ? UICopy.dialogConfirm : label,
-        fill: Color(uiColor: Palette.run), text: Color(uiColor: Palette.onState),
+        fill: Color(uiColor: Palette.run), text: Color(uiColor: Palette.onState), shape: .button,
         spoken: card.allowArmed ? "\(UICopy.dialogConfirm): \(label)" : label
       ) {
         decide(.allow)

@@ -6,21 +6,19 @@ import SwiftUI
 // Pasek zakładek projektu w nagłówku sesji i terminala. Właściciel: projekty
 // i zakładki.
 
-/// Jedna przewijana lista: sesje projektu od najstarszej, terminale po slotach (albo jedno zaproszenie),
-/// na końcu „+" z menu „Nowa sesja / Nowy terminal". Stan zakładki niesie znak przed etykietą: przy klawiaturze
-/// sprzętowej kafelek z cyfrą skrótu Cmd (`TabShortcutKey`), bez cyfry kwadracik (`TabStateSquare`), oba w kolorze
-/// kropki stanu z listy sesji (`TabTokens`); „tu jesteś" mówią neutralna płytka pod bieżącą i jasna,
-/// pogrubiona etykieta. Zmiana stanu siostry przestawia tylko
-/// kolor znaku (stabilne identyfikatory, szerokość ta sama), więc fokus i przewinięcie zostają; bieżąca zakładka
-/// jest wyśrodkowana. Przewinięty pasek wygasza krawędź, za którą chowa się treść (`TabEdgeMask`).
-/// A change of the current tab is the bar's only motion: the room for the divider and the "×" closes on the old
-/// current tab and opens on the new one (`TabCloseRoomMotion`), so the siblings between them slide, and the centring
-/// on the new tab runs on the same animation (`TabBarFollow`). The plate, the weight, the colours and the "×" switch
-/// at once.
+/// One row that never scrolls: the current session's tab, the chip with the project's other sessions ("●● +N",
+/// `SiblingsChip`), a line, the terminals by slot (or one invitation), then the note and "+" with the menu "New
+/// Session / New Terminal" (`TabBarTerminals`). On a compact width, and on a regular one narrower than every item's
+/// smallest width (`TabBarMinimums`), the terminals other than the current one fold into their chip, which opens their
+/// menu. A session tab's state is the color of the square before its label (`TabStateSquare`, `TabTokens`); a terminal
+/// has its glyph and name. "You are here" is the plate under the current tab (a capsule with a flat rim) and its
+/// bright, bold label. The Cmd+1…9 digits stand in the rows of the project's window, which the chip and the current tab
+/// open; the numbering keeps the bar's order with every session (`RarogNavigation.stripTabs`). When the row runs out of
+/// room the labels truncate, the session's last. A change of the current tab within the row (on the iPad, between
+/// terminals) moves the room for the "×" from the old tab to the new one (`TabCloseRoomMotion`); any other change
+/// switches at once.
 struct ProjectTabBar: View {
   let tabs: [ProjectTabModel]
-  /// Cyfry klawiszy Cmd przed etykietami (`ShortcutMenu.tabDigits`); pusto bez klawiatury sprzętowej.
-  let digits: [ProjectTabRef: Int]
   /// Zdanie blokady zakładania (`nil` = wolno; lista z pamięci podręcznej też blokuje) — „Nowa sesja"
   /// zostaje klikalna, a tap mówi dlaczego (`RarogNavigation.createSession`); czytnik słyszy to zdanie
   /// w nazwie „+".
@@ -43,26 +41,51 @@ struct ProjectTabBar: View {
   var close: TabCloseModel?
   var closePress: (TabCloseModel) -> Void = { _ in }
   var closeBlur: () -> Void = {}
+  /// The window of the project's tabs stands: the siblings chip in its open look.
+  var windowOpen = false
   let select: (ProjectTabModel) -> Void
+  /// A tap on the siblings chip: the window of the project's tabs (`HeaderTabsSlot.openProjectWindow`).
+  let openWindow: () -> Void
   let addSession: () -> Void
   let addTerminal: () -> Void
-  /// Krycie krawędzi z geometrii przewinięcia (`TabTokens.edgeFade`).
-  @State private var fade = TabTokens.EdgeFade.off
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.displayScale) private var displayScale
   /// The tab identifiers of the last layout, so a change can tell a new current tab from a changed list.
   @State private var laidOutIds: [String] = []
-  @State private var position = ScrollPosition(idType: String.self)
-  /// The centring of the last change of the current tab (`TabBarFollow`).
-  @State private var follow = TabBarFollow.rest
-  @State private var scrollState = TabBarScrollState()
+  /// A compact width (the phone, a narrow window) folds the terminals into their chip.
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  /// The width offered to the bar (the session column's); 0 until the first layout.
+  @State private var barWidth: CGFloat = 0
+  /// The siblings chip as laid out: it never shrinks, and folding the terminals does not change it.
+  @State private var siblingsChipWidth: CGFloat = 0
+  /// The note and "+" as laid out: they never shrink, and their glyphs grow with the text size past the 44 pt targets.
+  @State private var trailingWidth: CGFloat = 0
+  /// "Differentiate Without Color": the current tab's label draws its state mark, which does not shrink.
+  @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+  /// The current tab's label at its smallest (`ProjectTabLabelFloor`); 0 until measured.
+  @State private var currentLabelFloor: CGFloat = 0
 
-  private var currentId: String? { tabs.first(where: \.current)?.id }
+  /// The row's tabs, the sessions behind the siblings chip and the folded terminals (`TabBarTerminals`).
+  private var row: TabBarTerminals {
+    TabBarTerminals(tabs, compact: sizeClass == .compact, width: barWidth, minimums: minimums)
+  }
 
-  private var tabIds: [String] { tabs.map(\.id) }
+  /// The items' smallest widths: a tab's 44 pt target, down to which its frame gives up room (`ProjectTabBarTests`),
+  /// the current tab's label at its smallest with the room of its "×", the siblings chip as laid out, and the note
+  /// with "+" as laid out.
+  private var minimums: TabBarMinimums {
+    let target = HeaderMetrics.tabTarget
+    return TabBarMinimums(
+      tab: target,
+      currentTab: TabBarMinimums.currentTab(label: currentLabelFloor, target: target, close: TabTokens.closeTarget),
+      siblingsChip: max(target, siblingsChipWidth),
+      trailing: max((note == nil ? 1 : 2) * target, trailingWidth), separator: TabBarSeparator.width,
+      spacing: Self.spacing,
+      insets: 2 * HeaderMetrics.tabBarInset)
+  }
 
-  /// The current tab's index, the value the centring animates.
-  private var currentIndex: Double { Double(tabs.firstIndex(where: \.current) ?? 0) }
+  private var tabIds: [String] { row.tabs.map(\.id) }
+
+  private var currentId: String? { row.tabs.first(where: \.current)?.id }
 
   /// The animation of a change of the current tab; `nil` (a jump) when the list changes with it and under the system
   /// "Reduce Motion". The body reads it before `laidOutIds` catches up with the new list.
@@ -74,97 +97,55 @@ struct ProjectTabBar: View {
   }
 
   var body: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: Self.spacing) {
-        ForEach(tabs) { tab in
-          ProjectTabButton(
-            tab: tab, digit: tab.target.flatMap { digits[$0] }, select: { select(tab) },
-            close: close.flatMap { $0.stands(in: tab) ? $0 : nil },
-            closePress: { if let close { closePress(close) } }, closeBlur: closeBlur,
-            // The width of the label's content, from which the centring finds the new current tab's place before the
-            // layout (`TabBarCentring.width`). A change of it (a label that came after entry, a rename, the digit
-            // tiles of a hardware keyboard) puts the current tab back in the middle; becoming or leaving the current
-            // tab does not change a session label's content, also at the target's minimum width.
-            contentWidth: { width in
-              guard scrollState.contentWidths[tab.id] != width else { return }
-              scrollState.contentWidths[tab.id] = width
-              // The rest follows the last geometry: the content's width can come before the tabs' widths, and a
-              // current label near the 44 pt minimum can change its room without changing the content's width.
-              if let viewport = scrollState.viewport,
-                let room = tabs.firstIndex(where: \.current).flatMap(room(of:)) {
-                scrollState.restContentWidth = viewport.contentWidth - room
-              }
-              center()
-            })
-            .id(tab.id)
-            // A tab that comes or goes does it at once; only the others' places follow in the animation.
-            .transition(.identity)
-        }
-        // Notatka i „+" stoją bez odstępu paska: ich glify są dużo węższe od celu 44 pt, więc powietrze dają same
-        // cele. Z odstępem 8 pt „+" stał dalej od notatki niż notatka od ostatniej zakładki (~39 i ~34 pt, zrzut
-        // z iPada); bez niego obie przerwy między glifami wychodzą po ~33 pt.
-        HStack(spacing: 0) {
-          if let note {
-            NoteTabButton(model: note, hardwareKeyboard: hardwareKeyboard, voice: voice)
-          }
-          addMenu
-        }
+    let row = row
+    return HStack(spacing: Self.spacing) {
+      ForEach(row.tabs.filter { $0.kind == .session }) { tab in
+        tabButton(tab)
+          // The session's label truncates last: the terminals give up their room first.
+          .layoutPriority(1)
       }
-      .modifier(TabBarFollowShift(
-        follow: follow, id: currentId, index: currentIndex, shown: currentIndex, state: scrollState))
-      // Only a change of the current tab moves the row: other changes (a new tab, a renamed label) keep their jump.
-      .animation(roomAnimation, value: currentId)
-      // Tekst pierwszej zakładki na wspólnym wcięciu nagłówka (16 pt, `HeaderMetrics`).
-      .padding(.horizontal, HeaderMetrics.tabBarInset)
+      if let chip = TabSiblingsChip(row.siblings) {
+        SiblingsChip(chip: chip, open: windowOpen, action: openWindow)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { siblingsChipWidth = $0 }
+      }
+      if row.separator {
+        TabBarSeparator()
+      }
+      ForEach(row.tabs.filter { $0.kind != .session }) { tab in
+        tabButton(tab)
+      }
+      if !row.folded.isEmpty {
+        TerminalsChip(terminals: row.folded, select: select)
+      }
+      // The note and "+" stand without the bar's gap: their glyphs are much narrower than their 44 pt targets, so the
+      // targets themselves give the air. With the 8 pt gap "+" would stand farther from the note than the note from
+      // the last tab (~39 against ~34 pt); without it both gaps between the glyphs are ~33 pt.
+      HStack(spacing: 0) {
+        if let note {
+          NoteTabButton(model: note, hardwareKeyboard: hardwareKeyboard, voice: voice)
+        }
+        addMenu
+      }
+      .layoutPriority(2)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
+      Spacer(minLength: 0)
     }
-    .scrollIndicators(.hidden)
-    .scrollPosition($position)
-    // Krawędź liczona od wcięcia treści, nie od ramki: na iPadzie ramka paska sięga pod listę sesji.
-    .onScrollGeometryChange(for: TabTokens.EdgeFade.self) { geometry in
-      TabTokens.edgeFade(
-        offset: geometry.contentOffset.x, contentWidth: geometry.contentSize.width,
-        containerWidth: geometry.containerSize.width, leadingInset: geometry.contentInsets.leading,
-        trailingInset: geometry.contentInsets.trailing)
-    } action: { _, new in
-      fade = new
+    // Only a change of the current tab within the same row moves it: other changes switch at once.
+    .animation(roomAnimation, value: currentId)
+    // Measured on the tabs as given, never on the row on screen, so the fold does not feed back into it.
+    .background {
+      if let current = tabs.first(where: \.closes) {
+        ProjectTabLabelFloor(tab: current, showsMark: differentiateWithoutColor) { currentLabelFloor = $0 }
+      }
     }
-    .onScrollGeometryChange(for: TabBarCentring.Viewport.self) { geometry in
-      TabBarCentring.Viewport(
-        contentWidth: geometry.contentSize.width, containerWidth: geometry.containerSize.width,
-        leadingInset: geometry.contentInsets.leading, trailingInset: geometry.contentInsets.trailing)
-    } action: { old, new in
-      scrollState.viewport = new
-      // The first geometry can come after the bar appeared, and the centring needs it.
-      if old.containerWidth == 0 { center() }
-    }
-    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, new in
-      scrollState.offset = new
-    }
-    // The mask follows the row's shift on the same animated index, so the fade matches the offset the bar shows.
-    .mask {
-      TabEdgeMaskFollow(
-        fade: fade, follow: follow, id: currentId, index: currentIndex, shown: currentIndex, state: scrollState)
-        .animation(roomAnimation, value: currentId)
-    }
-    .onAppear {
-      laidOutIds = tabIds
-      center()
-      // Na iPhonie pasek powstaje od nowa przy każdym wejściu z listy, a `scrollTo` w chwili pojawienia się
-      // przychodzi, zanim zakładki mają miejsce, i nic nie robi (zmierzone: po wejściu w ostatnią
-      // sesję pasek stał w pozycji startowej, a bieżąca za prawą krawędzią). Drugi raz w następnym obrocie pętli,
-      // po układzie.
-      DispatchQueue.main.async { center() }
-    }
-    // A new current tab within the same list: the scroll goes to its end at once, in this turn, and the row is drawn
-    // shifted back by the distance still to cover, from the current tab's index that the rooms' animation moves. So
-    // the bar's motion runs on the rooms' clock: frames that the new screen's build holds are lost to both alike,
-    // instead of the scroll running ahead on its own animation. Any other change jumps.
-    .onChange(of: currentId) { slide(to: currentId) }
+    // The first tab's content on the header's shared inset (16 pt, `HeaderMetrics`).
+    .padding(.horizontal, HeaderMetrics.tabBarInset)
+    // The bar's width is the width offered to it: clamped on both sides, this frame reports that width also while the
+    // row's minimums run past it, so the measure never follows the row it decides (`TabBarTerminals`).
+    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
+    .onAppear { laidOutIds = tabIds }
     .onChange(of: tabIds) { laidOutIds = tabIds }
-    // A change of the content's width puts the current tab back in the middle (a new or a closed tab, the note), unless
-    // it is only the "×" room moving to the new current tab, whose width depends on the label (`TabBarCentring.room`):
-    // that change slides. The first layout does not reach it when the width is final at once (hence `onAppear`).
-    .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, width in recenter(content: width) }
     // Wysokość z treści (≥ 44 pt z celów dotyku): sztywne 44 pt ucinało etykiety w piśmie dostępności.
     .fixedSize(horizontal: false, vertical: true)
     .background(Color(uiColor: Palette.background))
@@ -178,12 +159,23 @@ struct ProjectTabBar: View {
     .accessibilityIdentifier("tabs.bar")
   }
 
+  private func tabButton(_ tab: ProjectTabModel) -> some View {
+    ProjectTabButton(
+      tab: tab, select: { select(tab) },
+      close: close.flatMap { $0.stands(in: tab) ? $0 : nil },
+      closePress: { if let close { closePress(close) } }, closeBlur: closeBlur)
+      .id(tab.id)
+      // A tab that comes or goes does it at once; only the others' places follow in the animation.
+      .transition(.identity)
+  }
+
   /// „+" jako menu („natywnie lepiej": zamiast ukrytego przytrzymania z PWA).
   private var addMenu: some View {
     // Wskaźnik czyta widok NAD menu, nie etykieta. Z odczytem w etykiecie `Menu` płytka na iPadzie się nie zapalała,
     // a przy notatce i zakładkach, zwykłych przyciskach SwiftUI, tak. Prawdopodobna przyczyna (nie
     // zmierzona: XCUITest nie umie najechać kursorem na iPadzie): etykietę menu system stawia w przycisku UIKit.
-    // Pod wskaźnikiem glif w pełnym tekście na płytce w połowie krycia.
+    // A small circle of the control color in the 44 pt target; under the pointer the glyph in the full text, the fill
+    // stays, like a round icon button.
     RarogHoverReader(enabled: !addBusy) { hovered in
       Menu {
         Button(UICopy.newSessionTitle, systemImage: "bubble.left", action: addSession)
@@ -196,16 +188,16 @@ struct ProjectTabBar: View {
           if addBusy {
             ProgressView().controlSize(.small)
           } else {
-            // Glif `subheadline` w celu 44 pt, o stopień mniejszy od `body`.
             Image(systemName: "plus")
-              .appFont(.subheadline.weight(.medium))
+              .appFont(.caption.weight(.semibold))
           }
         }
         .foregroundStyle(Color(uiColor: hovered ? Palette.text : (addBlocked == nil ? Palette.muted : Palette.idleInk)))
+        .frame(width: TabTokens.addDiameter, height: TabTokens.addDiameter)
+        .background(Circle().fill(Color(uiColor: Palette.ctlColumn)))
         // W osi etykiet zakładek, które stoją `tabLabelDrop` niżej środka celu.
         .offset(y: HeaderMetrics.tabLabelDrop)
         .frame(minWidth: 44, minHeight: 44)
-        .background { if hovered { TabPlate(opacity: HoverTokens.agentRowAlpha) } }
         .contentShape(Rectangle())
       }
       .menuStyle(.button)
@@ -222,365 +214,114 @@ struct ProjectTabBar: View {
   }
 
   private static let spacing: CGFloat = 8
+}
 
-  /// Puts the current tab in the middle at once and ends a motion in flight; before the bar knows its geometry and
-  /// widths it does nothing, and their arrival calls it again.
-  private func center() {
-    guard let index = tabs.firstIndex(where: \.current), case let (end, viewport)? = centred(at: index) else { return }
-    withTransaction(Transaction(animation: nil)) {
-      follow = .rest
-      position.scrollTo(x: end + viewport.leadingInset)
-    }
-  }
+/// The line between the project's sessions and its terminals: 1 pt of `controlInk` at `TabTokens.separatorAlpha`,
+/// `TabTokens.separatorHeight` high on the label's axis. Decoration, hidden from the screen reader.
+struct TabBarSeparator: View {
+  static let width: CGFloat = 1
 
-  /// The centring on a new current tab: the scroll at the end offset at once (`TabBarCentring`), the row's shift
-  /// (`TabBarFollowShift`) from the offset the bar shows now, also in the middle of a motion. A change that does not
-  /// slide, or before the bar knows its widths, jumps.
-  private func slide(to id: String?) {
-    let motion = TabCloseRoomMotion(reduceMotion: reduceMotion, tabsBefore: laidOutIds, tabsAfter: tabIds)
-    guard case .slide = motion, let id, let index = tabs.firstIndex(where: { $0.id == id }),
-      let shown = scrollState.shownIndex, case let (end, viewport)? = centred(at: index)
-    else { return center() }
-    let shows = scrollState.offset - scrollState.shownShift
-    let units = Double(index) - shown
-    withTransaction(Transaction(animation: nil)) {
-      follow = TabBarFollow(
-        id: id, distance: units == 0 ? 0 : (end - shows) / CGFloat(units), offset: end, viewport: viewport)
-      // The position's point counts from the content's start, the offset from the scroll view's edge.
-      position.scrollTo(x: end + viewport.leadingInset)
-    }
-  }
-
-  /// The content's width less the "×" room of the current tab, which a change of the current tab leaves as it is; a
-  /// change beyond a pixel's rounding recentres. Before the bar knows the current tab's width it recentres too, and
-  /// `center()` waits for the widths.
-  private func recenter(content width: CGFloat) {
-    let rest = tabs.firstIndex(where: \.current).flatMap(room(of:)).map { width - $0 }
-    let old = scrollState.restContentWidth
-    scrollState.restContentWidth = rest
-    if let rest, let old, abs(rest - old) < 0.5 { return }
-    center()
-  }
-
-  /// The "×" room of tab `index` as the current tab (0 for a tab without the "×"); `nil` before its width is known.
-  private func room(of index: Int) -> CGFloat? {
-    guard tabs.indices.contains(index) else { return nil }
-    guard tabs[index].closes else { return 0 }
-    return scrollState.contentWidths[tabs[index].id].map(TabBarCentring.room(content:))
-  }
-
-  /// The scroll offset with tab `index` centred as the current tab, on the display's pixels, and the geometry with the
-  /// content's width it has once that tab holds the "×"; `nil` before the bar knows its geometry and every tab's width.
-  private func centred(at index: Int) -> (offset: CGFloat, viewport: TabBarCentring.Viewport)? {
-    let widths = tabs.compactMap { scrollState.contentWidths[$0.id] }
-    guard var viewport = scrollState.viewport, widths.count == tabs.count, let room = room(of: index) else {
-      return nil
-    }
-    if let rest = scrollState.restContentWidth { viewport.contentWidth = rest + room }
-    let span = TabBarCentring.span(
-      of: index, contentWidths: widths, current: tabs[index].closes ? index : nil, spacing: Self.spacing,
-      leading: HeaderMetrics.tabBarInset)
-    let scale = max(displayScale, 1)
-    return ((TabBarCentring.offset(tab: span, in: viewport) * scale).rounded() / scale, viewport)
+  var body: some View {
+    Rectangle()
+      .fill(Color(uiColor: Palette.neutral(TabTokens.separatorAlpha)))
+      .frame(width: Self.width, height: TabTokens.separatorHeight)
+      .offset(y: HeaderMetrics.tabLabelDrop)
+      .frame(maxHeight: .infinity)
+      .accessibilityHidden(true)
   }
 }
 
-/// Maska wygaszenia krawędzi paska: pod obszarem bezpiecznym (iPad: pod listą sesji) krycie krawędzi, potem przejście
-/// do pełnego na `TabTokens.edgeFadeWidth` od krawędzi kolumny, środek pełny. Na początku listy i przy pasku bez
-/// przewijania krycie krawędzi to 1, więc maska niczego nie zmienia; tło paska stoi pod scrollem, poza maską.
-struct TabEdgeMask: View {
-  let fade: TabTokens.EdgeFade
+/// The folded terminals behind one chip (`TabBarTerminals.folded`: the phone, a narrow column): the terminal glyph and
+/// their count on a capsule of the control color, in a 44 pt target. A tap opens the system menu of those terminals;
+/// a pick opens the terminal, as a tap on its tab does.
+struct TerminalsChip: View {
+  let terminals: [ProjectTabModel]
+  let select: (ProjectTabModel) -> Void
 
   var body: some View {
-    HStack(spacing: 0) {
-      Color.black.opacity(fade.leading).frame(width: fade.leadingInset)
-      LinearGradient(colors: [.black.opacity(fade.leading), .black], startPoint: .leading, endPoint: .trailing)
-        .frame(width: TabTokens.edgeFadeWidth)
-      Color.black
-      LinearGradient(colors: [.black, .black.opacity(fade.trailing)], startPoint: .leading, endPoint: .trailing)
-        .frame(width: TabTokens.edgeFadeWidth)
-      Color.black.opacity(fade.trailing).frame(width: fade.trailingInset)
-    }
-    // Wcięcia maska liczy sama, więc obszar bezpieczny nie może jej wcisnąć drugi raz.
-    .ignoresSafeArea(edges: .horizontal)
-  }
-}
-
-/// A tab: the state mark (a key tile or a small square) and the label (mono); the current one on the plate, with a
-/// bright, bold label. The current session or terminal tab adds the divider and the "×" (`TabCloseButton`) after its
-/// selection button, in a room that every tab has and only the current one opens (`TabCloseRoom`). The plate spans the
-/// label, the divider and the "×" in two parts (`TabPlateSide`), outside the button's no-animation look; the selection
-/// button keeps the tab's identifier, sentence and traits, so the "×" is an element of its own.
-struct ProjectTabButton: View {
-  let tab: ProjectTabModel
-  let digit: Int?
-  let select: () -> Void
-  /// The tab's "×" (`ProjectTabModel.closes`); `nil` on siblings and the invite.
-  var close: TabCloseModel?
-  var closePress: () -> Void = {}
-  var closeBlur: () -> Void = {}
-  /// The width of the label's content as the layout gives it (`ProjectTabLabel.contentWidth`).
-  var contentWidth: (CGFloat) -> Void = { _ in }
-  @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
-
-  var body: some View {
-    HStack(spacing: 0) {
-      Button(action: select) {
-        ProjectTabLabel(tab: tab, showsMark: differentiateWithoutColor, digit: digit, contentWidth: contentWidth)
-      }
-      .buttonStyle(TabPressStyle())
-      .accessibilityLabel(tab.spoken)
-      // The current tab opens the window of the project's tabs (`HeaderTabsSlot.select`).
-      .accessibilityHint(tab.tap == .search ? UICopy.searchTabHint : "")
-      .accessibilityAddTraits(tab.current ? .isSelected : [])
-      .accessibilityIdentifier(tab.accessibilityId)
-      .background {
-        // The current tab's plate under the label: 10 pt under the tab's top and 6 pt over its bottom, centered on the
-        // label's axis; with an open room its trailing part stands in the room. It comes and goes at once, so a new
-        // current tab does not light up slowly, and the group moves it with the tab.
-        ZStack {
-          Color.clear
-          if tab.current {
-            TabPlateSide(rounded: tab.closes ? .leading : nil)
-              // Under the room's part by a point, so no seam shows where the two parts meet.
-              .padding(.trailing, tab.closes ? -1 : 0)
-              .transition(.identity)
-          }
+    RarogHoverReader { hovered in
+      Menu {
+        ForEach(terminals) { tab in
+          Button(tab.label, systemImage: "terminal") { select(tab) }
+            .accessibilityLabel(tab.spoken)
+            .accessibilityIdentifier("tabs.terminals.\(tab.id)")
         }
-        .geometryGroup()
-      }
-      TabCloseRoom(open: tab.closes) {
-        if tab.closes, let close {
-          TabCloseButton(model: close, press: closePress, blur: closeBlur)
-            // In at once on the new current tab and out at once on the old one: the room's width moves, not the "×".
-            .transition(.identity)
+      } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "terminal")
+            .appFont(.caption)
+            .foregroundStyle(Color(uiColor: hovered ? Palette.text : Palette.muted))
+          Text(String(terminals.count))
+            .appFont(.caption.monospaced())
+            .foregroundStyle(Color(uiColor: Palette.text2))
         }
+        .padding(.horizontal, TabTokens.chipPadding)
+        .frame(minHeight: TabTokens.chipHeight)
+        .background(Capsule(style: .continuous).fill(Color(uiColor: Palette.ctlColumn)))
+        // W osi etykiet zakładek, które stoją `tabLabelDrop` niżej środka celu.
+        .offset(y: HeaderMetrics.tabLabelDrop)
+        .frame(minWidth: HeaderMetrics.tabTarget, minHeight: HeaderMetrics.tabTarget)
+        .contentShape(Rectangle())
       }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
+      .accessibilityLabel(UICopy.terminalsChip(terminals.count))
+      .accessibilityIdentifier("tabs.terminals")
     }
-    // The divider and the "×" take the tab's height, which the label sets (44 pt, more in large text).
-    .fixedSize(horizontal: false, vertical: true)
   }
 }
 
-/// The current tab's plate, or one side of it: the label's part has the leading corners and the open room's part
-/// the trailing ones (`TabCloseRoom`), so the plate grows with the room while it opens.
-struct TabPlateSide: View {
-  /// The side with rounded corners; `nil` = both.
-  let rounded: HorizontalEdge?
-
-  var body: some View {
-    let leading = rounded == .trailing ? 0 : TabTokens.plateRadius
-    let trailing = rounded == .leading ? 0 : TabTokens.plateRadius
-    UnevenRoundedRectangle(
-      topLeadingRadius: leading, bottomLeadingRadius: leading, bottomTrailingRadius: trailing,
-      topTrailingRadius: trailing, style: .continuous)
-      .fill(Color(uiColor: Palette.tabPlate))
-      .padding(.top, TabTokens.plateTopInset)
-      .padding(.bottom, TabTokens.plateBottomInset)
-  }
-}
-
-/// The room after a tab's label for the divider and the "×": open on the current session or terminal tab
-/// (`TabBarCentring.room` wider than the tab as a sibling), closed to nothing on the others. Its width follows the
-/// bar's animation of a change of the current tab; its content and its part of the plate come and go at once, the
-/// plate's part takes the room's width as it moves, and the room clips the "×" while it opens, so the "×" never lies
-/// over the next tab.
-struct TabCloseRoom<Content: View>: View {
+/// The chip after the current tab with the project's other sessions (`TabSiblingsChip`): a dot per state, most
+/// urgent first, and "+N" in mono, on a capsule of the control color in a 44 pt target (`TabTokens.chip`). While the
+/// window of the project's tabs stands it takes the selected fill, the `text` ink and the lit rim, like a header
+/// button whose panel is open. A tap opens that window, as a tap on the current tab does.
+struct SiblingsChip: View {
+  let chip: TabSiblingsChip
   let open: Bool
-  @ViewBuilder let content: Content
+  let action: () -> Void
 
   var body: some View {
-    ZStack(alignment: .leading) {
-      if open {
-        TabPlateSide(rounded: .trailing).transition(.identity)
+    let look = TabTokens.chip(open: open)
+    RarogHoverReader { hovered in
+      Button(action: action) {
+        HStack(spacing: 6) {
+          HStack(spacing: TabTokens.chipDotSpacing) {
+            ForEach(Array(chip.dots.enumerated()), id: \.offset) { _, tone in
+              Circle()
+                .fill(Color(uiColor: Palette.tone(tone)))
+                .frame(width: TabTokens.chipDot, height: TabTokens.chipDot)
+            }
+          }
+          Text(chip.label)
+            .appFont(.caption.monospaced())
+            .foregroundStyle(Color(uiColor: hovered ? Palette.text : Palette.dynamic(look.ink)))
+            .lineLimit(1)
+        }
+        .padding(.horizontal, TabTokens.chipPadding)
+        .frame(minHeight: TabTokens.chipHeight)
+        .background(Capsule(style: .continuous).fill(Color(uiColor: Palette.dynamic(look.fill))))
+        .modifier(OpenChipRim(lit: look.rim))
+        // W osi etykiet zakładek, które stoją `tabLabelDrop` niżej środka celu.
+        .offset(y: HeaderMetrics.tabLabelDrop)
+        .frame(minWidth: HeaderMetrics.tabTarget, minHeight: HeaderMetrics.tabTarget)
+        .contentShape(Rectangle())
       }
-      content
-    }
-      .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .leading)
-      .clipped()
-      // The group takes the animated frame from the bar and lays the "×" out in it, so a "×" that comes in on a tab
-      // that moves stands at the tab's current place, not at its final one.
-      .geometryGroup()
-      .frame(width: open ? TabTokens.closeDividerWidth + TabTokens.closeTarget : 0)
-  }
-}
-
-extension ProjectTabModel {
-  /// Glif przed etykietą zakładki terminala i zaproszenia — zakładki sesji go nie mają.
-  var glyph: String? {
-    switch kind {
-    case .session: nil
-    case .terminal, .invite: "terminal"
-    }
-  }
-}
-
-/// Treść zakładki w celu dotyku 44 pt: kafelek z cyfrą albo kwadracik, przy „Rozróżniaj bez koloru" także znak stanu,
-/// glif terminala i etykieta; bieżąca stoi na płytce.
-struct ProjectTabLabel: View {
-  let tab: ProjectTabModel
-  /// Znak stanu przed etykietą stoi tylko przy systemowym „Rozróżniaj bez koloru":
-  /// na co dzień stan niesie kolor kafelka albo kwadracika, a czytnik słyszy go w zdaniu zakładki
-  /// (`tab.spoken`).
-  let showsMark: Bool
-  /// Cyfra skrótu Cmd w kafelku przed etykietą; `nil` = kwadracik (brak klawiatury sprzętowej, zakładka dziewiąta
-  /// i dalsze poza ostatnią). Zaproszenie terminala nie ma ani jednego, ani drugiego (`ProjectTabModel.mark`).
-  var digit: Int?
-  /// The width of the content (the mark, the glyph and the text) without the insets and the target's minimum, from
-  /// which the bar's centring derives the tab's width (`TabBarCentring.width`).
-  var contentWidth: (CGFloat) -> Void = { _ in }
-  /// Wskaźnik nad zakładką (`TabPressStyle` przez `RarogHoverReader`).
-  @Environment(\.rarogHovered) private var hovered
-
-  var body: some View {
-    HStack(spacing: 4) {
-      // Kafelek i kwadracik stoją 6 pt przed etykietą: odstęp rzędu i 2 pt.
-      switch tab.mark(digit: digit) {
-      case .key(let digit):
-        TabShortcutKey(digit: digit, tone: tab.tone)
-          .padding(.trailing, 2)
-      case .square:
-        TabStateSquare(tone: tab.tone)
-          .padding(.trailing, 2)
-      case .none:
-        EmptyView()
-      }
-      if showsMark, let mark = StateGlyph.mark(tab.tone) {
-        let color = PaletteTokens.tone(tab.tone)
-        let alpha = TabTokens.markAlpha(tab.tone, current: tab.current)
-        Image(systemName: mark)
-          .appFont(.caption2.weight(.bold))
-          .foregroundStyle(Color(uiColor: Palette.dynamic(
-            dark: color.dark, light: color.light, darkAlpha: CGFloat(alpha.dark), lightAlpha: CGFloat(alpha.light))))
-          .accessibilityHidden(true)
-      }
-      if let glyph = tab.glyph {
-        Image(systemName: glyph)
-          .appFont(glyphFont)
-          .foregroundStyle(Color(uiColor: ink))
-          .accessibilityHidden(true)
-      }
-      if tab.showsLabel {
-        Text(tab.label)
-          .appFont(.caption.monospaced().weight(tab.current ? .semibold : .regular))
-          .foregroundStyle(Color(uiColor: ink))
-          .lineLimit(1)
-      }
-    }
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth($0) }
-    // Treść niżej w celu 44 pt, bliżej linii gita pod paskiem (`HeaderMetrics`).
-    .offset(y: HeaderMetrics.tabLabelDrop)
-    .padding(.leading, HeaderMetrics.tabLabelInset)
-    // Before the divider of the current tab the label keeps the divider gap instead of its inset, so the selection
-    // button ends where the divider begins and shares no target with the "×"; the text stays where it is.
-    .padding(.trailing, tab.closes ? TabTokens.closeDividerGap : HeaderMetrics.tabLabelInset)
-    .frame(minWidth: HeaderMetrics.tabTarget, minHeight: HeaderMetrics.tabTarget)
-    .background {
-      // The current tab's plate stands outside the label (`ProjectTabButton`), under its "×" too. A sibling under the pointer
-      // gets the same plate at half opacity, like an agent row under the cursor (`HoverTokens.agentRowAlpha`).
-      if !tab.current && hovered {
-        TabPlate(opacity: HoverTokens.agentRowAlpha)
-      }
-    }
-    .contentShape(Rectangle())
-  }
-
-  /// Glif obok etykiety jest drobny; samodzielny glif zaproszenia ma pismo etykiety.
-  private var glyphFont: AppFont {
-    tab.showsLabel ? .caption2.weight(tab.current ? .semibold : .regular) : .caption
-  }
-
-  /// Wygaszone zaproszenie nie ma osobnego atramentu, więc kontrast zostaje AA; od czynnego odróżnia je zdanie
-  /// czytnika i odpowiedź na tap. Siostra pod wskaźnikiem bierze pełny tekst, jak `.sibling:hover` w PWA.
-  private var ink: UIColor {
-    tab.current || hovered ? Palette.text : Palette.muted2
-  }
-}
-
-/// Płytka w tle elementu paska: pełna szerokość celu, `TabTokens.plateTopInset` pod jego górą
-/// i `plateBottomInset` nad dołem (środek w osi etykiety), w kolorze zaznaczonego wiersza listy. Bieżąca zakładka
-/// w pełnym kryciu; zakładka, notatka i „+" pod wskaźnikiem w połowie (`HoverTokens.agentRowAlpha`), jak wiersz
-/// agenta pod kursorem.
-struct TabPlate: View {
-  let opacity: Double
-
-  var body: some View {
-    RoundedRectangle(cornerRadius: TabTokens.plateRadius, style: .continuous)
-      .fill(Color(uiColor: Palette.tabPlate).opacity(opacity))
-      .padding(.top, TabTokens.plateTopInset)
-      .padding(.bottom, TabTokens.plateBottomInset)
-  }
-}
-
-/// Kafelek skrótu na zakładce: cyfra, pod którą Cmd otwiera tę zakładkę, na tle bez obrysu.
-/// Kafelek
-/// niesie stan zakładki (`TabTokens.key`): cisza neutralnie (cyfra `muted`), każdy inny stan w kolorze kropki z listy
-/// sesji; na kolorowym kafelku cyfra zawsze `onState` (kolor tła).
-/// Wypełnienie jest kryjące, złożone na tle paska: na płytce bieżącej kafelek wygląda tak samo jak u sióstr. Pismo
-/// `caption2`, o 1 pt mniejsze od etykiety — wyjątek na liście `DynamicTypeSourceTests`.
-/// Czytnik kafelka nie słyszy: zdanie zakładki niesie przycisk.
-struct TabShortcutKey: View {
-  let digit: Int
-  let tone: StatusTone
-
-  var body: some View {
-    let look = TabTokens.key(tone)
-    Text(String(digit))
-      .appFont(.caption2.monospaced().weight(look.semibold ? .semibold : .medium))
-      .foregroundStyle(Color(uiColor: Palette.dynamic(look.ink)))
-      .padding(.horizontal, 5)
-      .padding(.vertical, 1)
-      .background(RoundedRectangle.ghost.fill(Color(uiColor: Palette.dynamic(look.fill))))
-      .accessibilityHidden(true)
-  }
-}
-
-/// Kwadracik stanu przed etykietą zakładki bez cyfry skrótu (iPhone, iPad bez klawiatury, zakładka dziewiąta i dalsze
-/// poza ostatnią): `TabTokens.square` — cisza neutralnie, każdy inny stan w kolorze kropki z listy sesji. Stoi
-/// zawsze, także w ciszy, żeby szerokość zakładki nie skakała przy zmianie stanu. Cichy jest półprzezroczysty, więc
-/// na płytce bieżącej zostaje widoczny. Czytnik go nie słyszy.
-struct TabStateSquare: View {
-  let tone: StatusTone
-
-  var body: some View {
-    let look = TabTokens.square(tone)
-    RoundedRectangle(cornerRadius: TabTokens.squareRadius, style: .continuous)
-      .fill(Color(uiColor: Palette.dynamic(
-        dark: look.color.dark, light: look.color.light, darkAlpha: CGFloat(look.alpha.dark),
-        lightAlpha: CGFloat(look.alpha.light))))
-      .frame(width: TabTokens.squareSide, height: TabTokens.squareSide)
-      .accessibilityHidden(true)
-  }
-}
-
-/// Palec: delikatnie przygaszona zakładka, bez dodatkowego tła i bez skali. Prostokąt `surface2` pod
-/// wciśniętą zakładką błyskałby przy każdym tapnięciu: zapalałby się na
-/// ułamek sekundy, a wybór i tak przestawia płytkę i pismo. Wskaźnik: etykieta siostry w pełnym tekście na płytce
-/// w połowie krycia (`ProjectTabLabel` czyta `rarogHovered`); palec wskaźnika nie ma, więc tapnięcie jej nie zapala.
-struct TabPressStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    RarogHoverReader { _ in
-      TabPressLook(label: configuration.label, pressed: configuration.isPressed)
+      .buttonStyle(.plain)
+      .fixedSize()
+      .accessibilityLabel(chip.spoken)
+      .accessibilityHint(UICopy.searchTabHint)
+      .accessibilityAddTraits(open ? .isSelected : [])
+      .accessibilityIdentifier("tabs.siblings")
     }
   }
 }
 
-/// Wygląd zakładki pod palcem, wydzielony ze stylu, żeby test mógł go wyrenderować w obu stanach.
-struct TabPressLook<Label: View>: View {
-  let label: Label
-  let pressed: Bool
+/// The lit rim of the open chip (`selectedRim`); at rest none.
+private struct OpenChipRim: ViewModifier {
+  let lit: Bool
 
-  var body: some View {
-    // Przygasza i wraca skokiem: przy płynnym powrocie krycia (0,2 s) nowo wybrana zakładka
-    // „zapalałaby się” powoli razem z płytką.
-    // Transakcja bez animacji obejmuje całą zakładkę: wybór (pismo, kolor, płytka) też bez animacji,
-    // nawet gdy przełączenie przyjdzie w animowanej transakcji z zewnątrz.
-    // The geometry group stands outside that transaction: the bar's animation still moves the tab as a whole (the
-    // siblings slide when the current tab changes), while nothing inside it animates.
-    label
-      .opacity(pressed ? 0.7 : 1)
-      .transaction { $0.animation = nil }
-      .geometryGroup()
+  func body(content: Content) -> some View {
+    if lit { content.selectedRim() } else { content }
   }
 }
 

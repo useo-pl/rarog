@@ -122,7 +122,7 @@ struct AppShortcutTests {
     ("Views/Notes/NoteTabButton.swift", ".shortcutTip(UICopy.noteProject, .note)"),
     ("Views/Presentation/SheetScaffold.swift", ".shortcutTip(close.label, .dismissSheet, .closeSheet)"),
     ("Views/NewSession/NewSessionSheet.swift", ".shortcutTip(UICopy.launch, .launchSession)"),
-    ("Session/Voice/VoiceViews.swift", "ShortcutTipLine(UICopy.voiceMic, .dictation)"),
+    ("Session/Voice/VoiceButtons.swift", "ShortcutTipLine(UICopy.voiceMic, .dictation)"),
     ("Session/ComposerActionBar.swift", "ShortcutTipLine(UICopy.send, .send)"),
     ("Session/ComposerActionBar.swift", "ShortcutTipLine(UICopy.stop, .stop)"),
     ("Terminal/TerminalKeyBar.swift", "ShortcutTipLine(UICopy.terminalSelectOutput, .terminalHistory)"),
@@ -143,7 +143,7 @@ struct AppShortcutTests {
       }
     }
     // UIKit: ślad dymka mają dwa przyciski ekranu sesji i klawisz historii, każdy przez `ShortcutTipTracker`.
-    for file in ["Session/Voice/VoiceViews.swift", "Session/ComposerActionBar.swift", "Terminal/TerminalKeyBar.swift"] {
+    for file in ["Session/Voice/VoiceButtons.swift", "Session/ComposerActionBar.swift", "Terminal/TerminalKeyBar.swift"] {
       #expect(try Self.code(file).contains("ShortcutTipTracker("), "\(file)")
     }
   }

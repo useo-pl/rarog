@@ -50,6 +50,30 @@ struct SettingsHubRow: Equatable, Sendable {
   /// What VoiceOver reads after the title: the relay attention words while they show, else the trailing value, else
   /// the subtitle.
   var spokenValue: String? { attention ?? value ?? subtitle }
+
+  /// How large the row is drawn.
+  enum Size: Equatable, Sendable {
+    /// The server row: the large tile and a headline title, also without a server.
+    case server
+    /// A title with a subtitle under it.
+    case subtitled
+    /// A title alone, with a value at the trailing edge or nothing.
+    case plain
+
+    /// The row's least height; larger text grows it.
+    var minHeight: CGFloat {
+      switch self {
+      case .server: ControlMetrics.WindowRow.twoLine
+      case .subtitled: ControlMetrics.WindowRow.subtitled
+      case .plain: ControlMetrics.WindowRow.plain
+      }
+    }
+  }
+
+  var size: Size {
+    if item == .server { return .server }
+    return subtitle == nil ? .plain : .subtitled
+  }
 }
 
 enum SettingsHubRows {

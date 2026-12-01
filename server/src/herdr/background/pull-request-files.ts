@@ -11,13 +11,13 @@
  * is skipped. A read from {@link PULL_REQUEST_SCAN_LOG_BYTES} leaves a cost line in the log. One file's read (byte
  * chunks, lines through `jsonl-lines.ts` with an over-ceiling line skipped whole, a file shorter than the offset or
  * with another inode read from the start) is `incremental-read.ts`. The module never throws; a missing file is a
- * normal state.
+ * normal state, reported as `missing` once the reader has a path to open.
  */
 import { defaultStoreRoot } from '../../cli-store.ts';
 import { locateTranscript } from '../transcript-path.ts';
 import { parseJsonlEntry } from '../jsonl-pending.ts';
 import { cursorAt, readIncrement } from './incremental-read.ts';
-import type { FileCursor } from './incremental-read.ts';
+import type { FileCursor, IncrementResult } from './incremental-read.ts';
 import {
   createLinkedPullRequests, entryTimeOf, mayCarryPullRequestLink, pullRequestLinkOf,
 } from './pull-requests.ts';
@@ -47,6 +47,16 @@ export interface PullRequestRead {
   readonly links: PullRequestLinks;
   /** The read budget ran out and part of the file waits for the next read. */
   readonly backlog: boolean;
+  /**
+   * The read hit an error other than a missing file (`incremental-read.ts`): the links stop where it did, and the
+   * next read goes on from there. Absent otherwise.
+   */
+  readonly failed?: true;
+  /**
+   * Nothing at the path the reader opened: the links are only what earlier reads gave, not a whole read of the file.
+   * Absent otherwise, also while the path is not known yet.
+   */
+  readonly missing?: true;
 }
 
 export interface PullRequestFilesReader {
@@ -139,7 +149,11 @@ class Reader implements PullRequestFilesReader {
         + `in ${String(Math.round(this.#now() - startedAt))} ms${outcome.more ? ', more in the next read' : ''}`,
       );
     }
-    return { links: this.#links, backlog: outcome.more };
+    return {
+      links: this.#links, backlog: outcome.more,
+      ...(outcome.failed === true ? { failed: true as const } : {}),
+      ...(outcome.missing === true ? { missing: true as const } : {}),
+    };
   }
 
   repoint(agentSessionId: string): void {
@@ -162,10 +176,11 @@ class Reader implements PullRequestFilesReader {
   }
 
   /**
-   * Reads the file on by at most the byte budget. `bytes` = how much was read, `more` = the file has an unread part.
-   * An error midway leaves the offset after the last handled chunk.
+   * Reads the file on by at most the byte budget. `bytes` = how much was read, `more` = the file has an unread part,
+   * `failed` = an error other than a missing file, `missing` = nothing at the path. An error midway leaves the offset
+   * after the last handled chunk.
    */
-  #advance(path: string, stale: () => boolean): Promise<{ bytes: number; more: boolean }> {
+  #advance(path: string, stale: () => boolean): Promise<IncrementResult> {
     const set = this.#set;
     return readIncrement<FileCursor>(path, {
       cursor: this.#cursor,

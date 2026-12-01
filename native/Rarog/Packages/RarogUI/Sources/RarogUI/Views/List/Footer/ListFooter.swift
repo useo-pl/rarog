@@ -2,12 +2,13 @@
 import RarogCore
 import SwiftUI
 
-/// List footer: a translucent bar docked to the bottom of the list column, edge to
+/// List footer: a bar docked to the bottom of the list column, edge to
 /// edge, that always shows everything at once — the account and under it the server machine with its tailnet, the 5 h and week limits with their resets,
 /// and the machine load in three columns beside them (`FooterCardLines`). The card is not a control:
 /// no tap, no popover, no pointer effect; VoiceOver hears it as one static element. The details (per-model
 /// window, reading times, what each machine number means) are in the "Usage" sheet of the `/usage` app command. The
-/// list scrolls under the bar and shows faintly through it (`SessionListView`, `safeAreaBar`). Polling is the core's (`RarogStore+Usage`,
+/// list scrolls under the bar (`SessionListView`, `safeAreaBar`): solid while no rows stand under it, glass that lets
+/// them show while they do (`ListEdgeSurface`). Polling is the core's (`RarogStore+Usage`,
 /// `RarogStore+Mac`): in the foreground only. Owner: list.
 ///
 /// A server older than the app's release (``AppState/serverUpdate``): the card's first line is a
@@ -22,6 +23,8 @@ struct ListFooter: View {
   /// Distance between the content and the bottom edge of the screen (`ListFooterMetrics.bottomGap`). The bar's
   /// surface reaches the screen edge: the container takes the safe area off it, and the content keeps its distance.
   var bottomGap: CGFloat = ListFooterMetrics.bottomGap(safeBottom: 0)
+  /// Rows under the bar turn its surface to glass.
+  var edges = ListEdgeFlags()
   @State private var sheetOpen = false
 
   var body: some View {
@@ -43,7 +46,7 @@ struct ListFooter: View {
       .padding(.horizontal, ListFooterMetrics.cardSide)
       .padding(.top, ListFooterMetrics.contentDrop)
       .padding(.bottom, bottomGap - ListFooterMetrics.contentDrop)
-      .background { FooterBarSurface() }
+      .background { ListEdgeSurface(place: .footer, edges: edges, phone: stacked) }
   }
 
   private func card(resets: [Date], mac: MacLoadModel) -> some View {
@@ -101,34 +104,6 @@ struct ListFooter: View {
     store.state.serverUpdate.map { update in
       ServerUpdateSheet(update: update, machine: store.state.serverMachine, compact: stacked) { sheetOpen = false }
     }
-  }
-}
-
-/// The bar's surface, a translucent container that does not float, cut off by a delicate line on top: a system
-/// blur, which draws no rim, under the `footerCardLayer` color, so the list shows
-/// faintly, and a one-pixel `border` line along the top edge. No shadow, no corners. Reduce Transparency: the solid
-/// footer color.
-private struct FooterBarSurface: View {
-  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  @Environment(\.displayScale) private var displayScale
-
-  var body: some View {
-    Group {
-      if reduceTransparency {
-        Color(uiColor: Palette.footerCardSolid)
-      } else {
-        ZStack {
-          Rectangle().fill(.ultraThinMaterial)
-          Color(uiColor: Palette.footerCardLayer)
-        }
-      }
-    }
-    .overlay(alignment: .top) {
-      Rectangle()
-        .fill(Color(uiColor: Palette.border))
-        .frame(height: 1 / max(1, displayScale))
-    }
-    .accessibilityHidden(true)
   }
 }
 

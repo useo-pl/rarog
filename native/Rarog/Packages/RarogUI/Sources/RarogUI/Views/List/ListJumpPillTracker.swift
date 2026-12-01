@@ -45,7 +45,7 @@ final class ListJumpPillTracker {
   /// The visible list's height from SwiftUI (`visibleListChanged`); `nil` until the first report.
   @ObservationIgnored private var visibleHeight: CGFloat?
   /// A jump in flight: after the scroll ends, one correction when the target is not on screen.
-  @ObservationIgnored private var pending: String?
+  @ObservationIgnored private var pending: ProjectTreeID?
   @ObservationIgnored private var pendingToken = 0
   /// The offset at the last check of a jump in flight (`poll`); `nil` until the first check after the tap.
   @ObservationIgnored private var polledOffset: CGFloat?
@@ -137,7 +137,7 @@ final class ListJumpPillTracker {
   func jump(_ direction: ListJumpPill.Direction, reduceMotion: Bool) {
     let side = direction == .below ? result.below : result.above
     guard let side, let list, Self.holds(list, rows: rows, applied: applied),
-          let index = applied.firstIndex(of: .session(side.target))
+          let index = applied.firstIndex(of: side.target)
     else { return }
     pending = side.target
     pendingToken += 1
@@ -220,14 +220,14 @@ final class ListJumpPillTracker {
       pending = nil
       return
     }
-    guard rows.contains(where: { $0.id == .session(target) }) else {
+    guard rows.contains(where: { $0.id == target }) else {
       pending = nil
       return
     }
     guard Self.holds(list, rows: rows, applied: applied) else { return }
     if list.isDecelerating || (!ended && list.isScrollAnimating) { return }
     pending = nil
-    guard let index = applied.firstIndex(of: .session(target)) else { return }
+    guard let index = applied.firstIndex(of: target) else { return }
     let frame = Self.span(list)
     guard let span = frame(index) else { return }
     let first = Self.viewport(list)

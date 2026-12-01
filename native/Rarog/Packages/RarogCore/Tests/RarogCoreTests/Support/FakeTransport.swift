@@ -432,7 +432,8 @@ let fastTiming = CoreTiming(
   backoffMin: .milliseconds(10), backoffMax: .milliseconds(40), unconfirmedAfter: .milliseconds(150),
   attachmentUnconfirmedAfter: .milliseconds(1200), compatWait: .milliseconds(150), presenceInterval: .milliseconds(60), echoClockSkew: .seconds(60),
   noticeLifetime: .milliseconds(100), queuedIdleAfter: .milliseconds(150), queuedUnconfirmedAfter: .milliseconds(600),
-  fileTreeRefreshGap: .milliseconds(100), fileIndexRefreshGap: .milliseconds(400)
+  fileTreeRefreshGap: .milliseconds(100), fileIndexRefreshGap: .milliseconds(400),
+  closedThreadsGap: .milliseconds(100), closedThreadsRetry: .milliseconds(60)
 )
 
 /// Magazyn z atrapą transportu i bramką wpiętą jak w `RarogStore.live`.

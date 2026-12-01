@@ -102,7 +102,8 @@ server sentence catalog `Copy/Localizable.xcstrings` (keys `server.*` and `push.
 scripts/sentences-catalog.mjs --write` (`docs/localization.md`, "Server sentence catalog").
 
 **Dependencies point one way:** `RarogTerminal → RarogUI → RarogCore → RarogTransport → RarogContract` (each of these
-also depends on `RarogContract` directly), and `RarogActivity → RarogContract`. The `RarogWidgets` extension links
+also depends on `RarogContract` directly; `RarogUI` and its tests also declare `RarogTransport`, whose types they
+import, and so do the `RarogTerminal` tests), and `RarogActivity → RarogContract`. The `RarogWidgets` extension links
 ONLY `RarogContract` and `RarogActivity` (no core, no transport); the `RarogNotificationService` extension links ONLY
 `RarogContract` and `RarogTransport` (no core, no UI, no resources; `RarogTransport` is Foundation, Security,
 Synchronization, Network (the tunnel's loopback proxy) and `RarogContract`). The app links `RarogActivity` next to its

@@ -13,19 +13,20 @@ struct SettingsPairingPage: View {
 
   var body: some View {
     let pairing = store.state.pairing
-    Form {
+    SettingsPageScroll {
       switch pairing.binding {
       case .none:
-        Section {
-          Text(UICopy.serverNone).foregroundStyle(Color(uiColor: Palette.muted))
+        ControlGroup {
+          Text(UICopy.serverNone)
+            .appFont(.body)
+            .foregroundStyle(Color(uiColor: Palette.muted))
+            .settingsRowPadding()
         }
       case .device:
         issueSection(pairing)
         devicesSection(pairing)
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(Color(uiColor: Palette.background))
     .onDisappear {
       // Back, a push route or the sheet closing: the code is revoked on the server too. The state is read now, so the
       // sheet's own cleanup after this one sends no second revoke; a code still being issued is revoked after the POST
@@ -36,24 +37,44 @@ struct SettingsPairingPage: View {
 
   @ViewBuilder
   private func issueSection(_ pairing: PairingState) -> some View {
-    Section {
+    ControlGroup {
       switch pairing.issue {
       case .idle:
-        Button(UICopy.pairNewDevice, systemImage: "qrcode") { store.issuePairingCode() }
-          .accessibilityIdentifier("settings.issue")
+        Button {
+          store.issuePairingCode()
+        } label: {
+          HStack(spacing: 12) {
+            Image(systemName: "qrcode")
+              .appFont(.callout)
+              .foregroundStyle(Color(uiColor: Palette.text2))
+              .frame(width: ControlMetrics.Icon.small, height: ControlMetrics.Icon.small)
+              .background(Circle().fill(Color(uiColor: Palette.ctlWindow)))
+              .accessibilityHidden(true)
+            Text(UICopy.pairNewDevice)
+              .appFont(.body.weight(.semibold))
+              .foregroundStyle(Color(uiColor: Palette.text))
+          }
+        }
+        .buttonStyle(SettingsRowButtonStyle(minHeight: 48))
+        .accessibilityIdentifier("settings.issue")
       case .issuing:
         HStack(spacing: 8) {
           ProgressView()
-          Text(UICopy.pairCodeIssuing).foregroundStyle(Color(uiColor: Palette.muted))
+          Text(UICopy.pairCodeIssuing)
+            .appFont(.body)
+            .foregroundStyle(Color(uiColor: Palette.muted))
         }
+        .settingsRowPadding()
       case let .issued(code):
         IssuedCodeView(store: store, code: code)
       case let .failed(failure):
         Text(UICopy.pairCodeFailure(failure))
+          .appFont(.body)
           .foregroundStyle(Color(uiColor: Palette.err))
           .fixedSize(horizontal: false, vertical: true)
+          .settingsRowPadding()
           .accessibilityIdentifier("settings.issue.failure")
-        Button(UICopy.pairCodeAgain) { store.issuePairingCode() }
+        SettingsActionRow(title: UICopy.pairCodeAgain) { store.issuePairingCode() }
           .accessibilityIdentifier("settings.issue")
       }
     }
@@ -62,15 +83,22 @@ struct SettingsPairingPage: View {
   @ViewBuilder
   private func devicesSection(_ pairing: PairingState) -> some View {
     let machine = store.state.serverMachine
-    Section {
+    ControlGroup(UICopy.devicesSection) {
       if let devices = pairing.devices {
         let labels = Dictionary(devices.map { ($0.id, $0.label) }, uniquingKeysWith: { first, _ in first })
         ForEach(devices, id: \.id) { device in
           VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-              Text(verbatim: device.label).foregroundStyle(Color(uiColor: Palette.text))
+              Text(verbatim: device.label)
+                .appFont(.body)
+                .foregroundStyle(Color(uiColor: Palette.text))
               if device.current {
-                Text(UICopy.deviceCurrent).appFont(.footnote).foregroundStyle(Color(uiColor: Palette.muted))
+                Text(UICopy.deviceCurrent)
+                  .appFont(.caption)
+                  .foregroundStyle(Color(uiColor: Palette.text2))
+                  .padding(.horizontal, 9)
+                  .padding(.vertical, 3)
+                  .background(Capsule().fill(Color(uiColor: Palette.ctlWindow)))
               }
             }
             Text(UICopy.deviceDetail(device, labels: labels, machine))
@@ -78,17 +106,18 @@ struct SettingsPairingPage: View {
               .foregroundStyle(Color(uiColor: Palette.muted))
               .fixedSize(horizontal: false, vertical: true)
           }
+          .settingsRowPadding()
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("settings.device.\(device.id)")
         }
       } else {
-        Text(UICopy.devicesLoading).foregroundStyle(Color(uiColor: Palette.muted))
+        Text(UICopy.devicesLoading)
+          .appFont(.body)
+          .foregroundStyle(Color(uiColor: Palette.muted))
+          .settingsRowPadding()
       }
-    } header: {
-      Text(UICopy.devicesSection)
-    } footer: {
-      Text(UICopy.settingsDevicesFooter(machine))
     }
+    SettingsPageNote(text: UICopy.settingsDevicesFooter(machine))
   }
 }
 
@@ -122,7 +151,7 @@ private struct IssuedCodeView: View {
         }
         .frame(maxWidth: .infinity)
       }
-      // A list row measures its content without a width first, so `ViewThatFits` always took the single row; the
+      // Chosen by the device, not `ViewThatFits`: in a list row it always took the single row, and the
       // phone's row is too narrow for three labels (they wrapped letter by letter).
       if UIDevice.current.userInterfaceIdiom != .phone {
         HStack(spacing: 8) {
@@ -147,7 +176,7 @@ private struct IssuedCodeView: View {
         .lineLimit(3)
         .accessibilityIdentifier("settings.code.link")
     }
-    .padding(.vertical, 4)
+    .settingsRowPadding()
   }
 
   private var share: some View {
@@ -155,7 +184,7 @@ private struct IssuedCodeView: View {
       Label(UICopy.pairCodeShare, systemImage: "square.and.arrow.up")
         .frame(maxWidth: .infinity)
     }
-    .buttonStyle(NeutralButtonStyle())
+    .buttonStyle(NeutralButtonStyle(variant: .sec(.window)))
     .accessibilityIdentifier("settings.code.share")
   }
 
@@ -165,7 +194,7 @@ private struct IssuedCodeView: View {
     } label: {
       Text(UICopy.pairCodeAgain).frame(maxWidth: .infinity)
     }
-    .buttonStyle(NeutralButtonStyle())
+    .buttonStyle(NeutralButtonStyle(variant: .sec(.window)))
     .accessibilityIdentifier("settings.code.again")
   }
 
@@ -175,7 +204,7 @@ private struct IssuedCodeView: View {
     } label: {
       Text(UICopy.pairCodeHide).frame(maxWidth: .infinity)
     }
-    .buttonStyle(NeutralButtonStyle())
+    .buttonStyle(NeutralButtonStyle(variant: .sec(.window)))
     .accessibilityIdentifier("settings.code.hide")
   }
 }

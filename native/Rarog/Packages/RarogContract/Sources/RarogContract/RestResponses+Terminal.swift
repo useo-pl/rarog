@@ -1,5 +1,6 @@
-// Odpowiedzi REST terminala — lustro `termOpenResponseSchema`, `termListResponseSchema`
-// i `termHistoryResponseSchema` z `shared/src/protocol.ts` (re-eksport w `@rarog/shared/rest`).
+// Odpowiedzi REST terminala — lustro `termOpenResponseSchema`, `termListResponseSchema`,
+// `termHistoryResponseSchema` i `termRenameResponseSchema` z `shared/src/protocol.ts`
+// (re-eksport w `@rarog/shared/rest`).
 // Ta sama tolerancja co reszta REST; id terminala wchodzi do ścieżki gniazda WS, więc jego
 // kształt (`TERM_ID_RE`) jest sprawdzany tu, a nie dopiero przy budowaniu adresu.
 
@@ -32,7 +33,8 @@ public struct TerminalOpenResponse: Sendable, Equatable, Decodable {
 }
 
 /// Wpis listy terminali (`GET /api/term`). `proc` = proces na pierwszym planie (`nvim`, `codex`);
-/// pusty = serwer jeszcze nie wie. `live` = strumień chodzi teraz.
+/// pusty = serwer jeszcze nie wie. `live` = strumień chodzi teraz. `name` = the name the user gave the
+/// terminal; `nil` = none (the app shows its default label).
 public struct TerminalListEntry: Sendable, Equatable, Decodable, TolerantDecodable {
   public var id: String
   public var cwd: String
@@ -40,8 +42,9 @@ public struct TerminalListEntry: Sendable, Equatable, Decodable, TolerantDecodab
   public var slot: Int
   public var proc: String
   public var role: TerminalRole
+  public var name: String?
 
-  enum CodingKeys: String, CodingKey { case id, cwd, live, slot, proc, role }
+  enum CodingKeys: String, CodingKey { case id, cwd, live, slot, proc, role, name }
 
   /// Nieznana rola → wpis znika (apka nie umie go otworzyć), reszta listy zostaje.
   static func decodeTolerant(from decoder: any Decoder) throws -> TerminalListEntry? {
@@ -62,6 +65,22 @@ public struct TerminalListEntry: Sendable, Equatable, Decodable, TolerantDecodab
     slot = try c.terminalSlot(.slot)
     proc = try c.required(.proc)
     role = try c.strict(.role)
+    name = try c.optional(.name)
+  }
+}
+
+/// `PATCH /api/term/:id` (200) — the terminal id and the stored name, trimmed by the server; `nil` = the name
+/// was cleared.
+public struct TerminalRenameResponse: Sendable, Equatable, Decodable {
+  public var id: String
+  public var name: String?
+
+  enum CodingKeys: String, CodingKey { case id, name }
+
+  public init(from decoder: any Decoder) throws {
+    let c = try ContractContainer(decoder, keyedBy: CodingKeys.self)
+    id = try c.terminalId(.id)
+    name = try c.optional(.name)
   }
 }
 

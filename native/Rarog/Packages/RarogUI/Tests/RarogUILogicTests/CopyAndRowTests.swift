@@ -207,8 +207,9 @@ struct SessionRowTests {
     #expect(unread.status.tone == .unread, "nieodebrany wynik wygrywa")
   }
 
-  /// Catches the stuck word leaking onto `short` and `long` or onto a turn and a decision, and the voice agent hearing
-  /// a stuck session as a finished or seen result.
+  /// Catches a waiting subagent that lets the row read as a finished or seen result before it finished, the stuck word
+  /// leaking onto `short` and `long` or onto a turn and a decision, and the voice agent hearing a stuck session as a
+  /// finished or seen result.
   @Test("a subagent's wait on its own command: the state word and the voice agent's list state", arguments: [
     (wait: "short", seen: false), (wait: "short", seen: true), (wait: "long", seen: false), (wait: "long", seen: true),
     (wait: "stuck", seen: false), (wait: "stuck", seen: true),
@@ -217,11 +218,12 @@ struct SessionRowTests {
     let agent = #""backgroundTasks":[{"id":"a","kind":"agent","waitingSince":"2026-10-03T08:00:00.000Z","#
       + #""ownTasks":[{"id":"a-c","command":"sleep 9999"}],"ownCommandWait":"\#(sample.wait)"}]"#
     let session = Sample.session(state: "waiting-input", extra: (sample.seen ? #""seen":true,"# : "") + agent)
-    let bare = Sample.session(state: "waiting-input", extra: sample.seen ? #""seen":true"# : "")
     let stuck = sample.wait == "stuck"
-    #expect(RowStatus(session).text == (stuck ? UICopy.stuckOnCommand : RowStatus(bare).text))
+    // Below `stuck` the subagent still works: the row says background work, as next to a live command.
+    #expect(RowStatus(session).text == (stuck ? UICopy.stuckOnCommand : UICopy.backgroundWork))
+    #expect(RowStatus(session).tone == (stuck ? .waiting : .working))
     let voice = VoiceAgentListState.of(session, in: AppState(clientBuild: 1))
-    #expect(voice == (stuck ? .other : VoiceAgentListState.of(bare, in: AppState(clientBuild: 1))))
+    #expect(voice == (stuck ? .other : .workingBackground))
     // In a turn and at a decision the session keeps its own word.
     for state in ["running", "waiting-permission", "error"] {
       let other = Sample.session(state: state, extra: agent)
@@ -250,7 +252,8 @@ struct SessionRowTests {
     let short = row(waiting("short"))
     #expect(short.hourglass?.tone == green && short.hourglass?.spoken == nil)
     #expect(short.stage == "subagent · Coverage", "the word waiting: gives way to the hourglass")
-    #expect(short.status.tone == (seen ? .backgroundWait : .unread))
+    // The subagent still works: the work tone and the work dot, with the hourglass on the stage line.
+    #expect(short.status.tone == .working && short.backgroundDot)
     #expect(short.spoken(now: Sample.now).contains(line) && !short.spoken(now: Sample.now).contains(long))
 
     let longRow = row(waiting("long"))

@@ -72,7 +72,7 @@ final class TunnelCoordinator: ServerWorkObserver {
   private let transport: WatchedTunnelTransport
   private let proxyCounters: TunnelProxyCounters
   /// The coordinator's clock; the voice hold (`TunnelCoordinator+VoiceHold.swift`) reads it for its deadline.
-  let timing: TunnelRuntime.Timing
+  let timing: TransportClock
   private let log: @Sendable (String) -> Void
   private let lease: EndpointLease
   /// The limit of iroh failure reports shared by every pairing and revoking runtime: each is a new runtime, so the
@@ -106,7 +106,7 @@ final class TunnelCoordinator: ServerWorkObserver {
   ///     credential (or pairing target) the runtime was built for, the shared endpoint's lines none.
   init(
     label: String, build: Int, transport: any TunnelTransport, identities: IrohIdentityStore,
-    timing: TunnelRuntime.Timing = .system, proxyCounters: TunnelProxyCounters = TunnelProxyCounters(),
+    timing: TransportClock = .system, proxyCounters: TunnelProxyCounters = TunnelProxyCounters(),
     relayAccess: (any RelayAccessControl)? = nil, log: @escaping @Sendable (String, ServerKey?) -> Void
   ) {
     self.relayAccess = relayAccess
@@ -447,7 +447,7 @@ final class TunnelCoordinator: ServerWorkObserver {
   /// jeszcze przez ``retiredKept``, bo jego generacja może się dalej zamykać. Z `once` wycofuje tylko pierwsze
   /// z wywołań (parowanie: po powrocie `pair` albo po limicie).
   private nonisolated static func retire(
-    _ entry: Entry, after delay: Duration, once: RetireOnce?, registry: TunnelRegistry, timing: TunnelRuntime.Timing
+    _ entry: Entry, after delay: Duration, once: RetireOnce?, registry: TunnelRegistry, timing: TransportClock
   ) {
     Task.immediate {
       if delay > .zero { try? await timing.sleep(delay) }

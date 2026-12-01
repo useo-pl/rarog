@@ -271,6 +271,13 @@ export const COMPANION_ENV = 'RAROG_COMPANION';
 export const COMPANION_SESSIONS_ENV = 'RAROG_COMPANION_SESSIONS';
 
 /**
+ * Build-time switch of the voice agent's loop across sessions, not a user option: `1` = when the mode across sessions
+ * works (`companionSessions`), `GET /api/version` says `companionLoop: true`; missing or `0` = the field is absent;
+ * any other value is a configuration error at start. Demo mode never has it.
+ */
+export const COMPANION_LOOP_ENV = 'RAROG_COMPANION_LOOP';
+
+/**
  * OpenAI Realtime model of the voice agent: the server sets it on every short-lived key
  * (`companion/openai-token.ts`); missing = `gpt-realtime-2.1`; a name outside `^gpt-realtime[a-z0-9.-]*$` stops the
  * start (`serve --check` too). `rarog voice-agent set-model` writes it in `config.json`.
@@ -293,11 +300,12 @@ export const OPENAI_API_KEY_ENV = 'OPENAI_API_KEY';
 export const WITHDRAWN_ENV_NAMES: readonly string[] = ['RAROG_COMPANION_SPEECH'];
 
 /**
- * PR status flag (`docs/pull-requests.md`): missing, empty or `1` = the server asks GitHub for the state of the PRs
- * that sessions created, with the user's `gh` login, while a client is connected (`server/src/pr-status/`); `0` = no
- * tracker and no `gh` call, the `state` field of `SessionPullRequest` never goes out; any other value is a
- * configuration error at start. An outbound channel that approves and sends nothing to a pane, so NOT a sixth
- * killswitch; `docs/security-model.md` describes the channel. Demo mode reads states from a fixed map.
+ * PR status flag (`docs/pull-requests.md`): missing, empty or `1` = the server asks GitHub for the facts of the PRs
+ * that conversations link and for the state and review of the PRs that sessions show, with the user's `gh` login,
+ * while a client is connected (`server/src/pr-status/`); `0` = no tracker and no `gh` call, so session cards list no
+ * PRs and the `state` and `review` fields of `SessionPullRequest` never go out; any other value is a configuration
+ * error at start. An outbound channel that approves and sends nothing to a pane, so NOT a sixth killswitch;
+ * `docs/security-model.md` describes the channel. Demo mode reads states and reviews from a fixed map.
  */
 export const PR_STATUS_ENV = 'RAROG_PR_STATUS';
 
@@ -496,6 +504,7 @@ export const SERVER_ENV = {
   [SSE_GZIP_ENV]: 'plain',
   [COMPANION_ENV]: 'plain',
   [COMPANION_SESSIONS_ENV]: 'plain',
+  [COMPANION_LOOP_ENV]: 'plain',
   [COMPANION_MODEL_ENV]: 'plain',
   [PR_STATUS_ENV]: 'plain',
   [INBOX_ENV]: 'plain',

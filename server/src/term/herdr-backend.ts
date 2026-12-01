@@ -20,7 +20,8 @@
  *    powłoką innego projektu.
  * 3. **Zero logowania treści.** Bajty ekranu przechodzą przez ten moduł do gniazd WS i nie
  *    trafiają ani do logu, ani do pliku stanu. Na dysku zostaje jeden plik z samymi
- *    identyfikatorami paneli, ich katalogami i znacznikiem czasu (`term-herdr.json`).
+ *    identyfikatorami paneli, ich katalogami i znacznikiem czasu (`term-herdr.json`), plus the name the user
+ *    gave a terminal, stored with that terminal's id.
  * 4. **Pochodzenie panelu = jego ETYKIETA `rt:<id>`, władza = token.** Token
  *    `rarog-term` ginie przy restarcie serwera herdr, etykieta panelu (`pane.rename`) — nie, bo
  *    herdr trzyma ją w snapshotcie. `reconcile()` przywraca token panelom z etykietą (jeden
@@ -340,6 +341,11 @@ interface PaneState {
   seen: number;
   /** Katalog, z którego terminal powstał — patrz {@link TERM_HERDR_STATE_FILENAME}. */
   cwd: string;
+  /**
+   * The name the user gave the terminal and the terminal id it belongs to. Pane addresses are positional, so the
+   * name counts only while `name.id` equals the pane's token.
+   */
+  name?: { id: string; text: string };
 }
 
 function truncate(text: string): string {
@@ -459,7 +465,13 @@ export function createHerdrBackend(options: HerdrBackendOptions): TermBackend {
       const seen = entry['seen'];
       const cwd = entry['cwd'];
       if (typeof seen !== 'number' || !Number.isFinite(seen)) continue;
-      out[paneId] = { seen, cwd: typeof cwd === 'string' ? cwd : '' };
+      const pane: PaneState = { seen, cwd: typeof cwd === 'string' ? cwd : '' };
+      const name: unknown = entry['name'];
+      if (typeof name === 'object' && name !== null) {
+        const { id, text } = name as Record<string, unknown>;
+        if (typeof id === 'string' && typeof text === 'string' && text !== '') pane.name = { id, text };
+      }
+      out[paneId] = pane;
     }
     return out;
   }
@@ -479,7 +491,11 @@ export function createHerdrBackend(options: HerdrBackendOptions): TermBackend {
   function touch(paneId: string, cwd?: string): void {
     const state = readState();
     const previous = state[paneId];
-    state[paneId] = { seen: now(), cwd: cwd ?? previous?.cwd ?? '' };
+    state[paneId] = {
+      seen: now(),
+      cwd: cwd ?? previous?.cwd ?? '',
+      ...(previous?.name === undefined ? {} : { name: previous.name }),
+    };
     writeState(state);
   }
 
@@ -539,6 +555,14 @@ export function createHerdrBackend(options: HerdrBackendOptions): TermBackend {
 
   /** Po `dispose()` backend nie zakłada, nie zamyka i nie odzyskuje niczego. */
   let disposed = false;
+  /** The chain of terminal name writes ({@link TermBackend.rememberName}); it never rejects. */
+  let nameWrites: Promise<void> = Promise.resolve();
+  /**
+   * Terminal ids with a close in progress ({@link TermBackend.killSession}). A name write queued before the close
+   * may hold a `pane.list` snapshot taken while the pane still stood; it skips the id, so it never brings the
+   * name back after the close forgot the pane. The mark leaves through the same chain once the close is done.
+   */
+  const closingTerms = new Set<string>();
 
   function refusal(): TermBackendRefusal | null {
     if (!config.herdrLaunch) {
@@ -1613,6 +1637,7 @@ export function createHerdrBackend(options: HerdrBackendOptions): TermBackend {
           id,
           activityEpochSec: Math.floor(entry.seen / 1000),
           attached: live.has(pane.paneId),
+          ...(entry.name?.id === id ? { name: entry.name.text } : {}),
         });
       }
 
@@ -1673,35 +1698,75 @@ export function createHerdrBackend(options: HerdrBackendOptions): TermBackend {
       return hit?.name ?? '';
     },
 
-    killSession: async (handle: TermSessionHandle): Promise<void> => {
-      const client = requireClient();
+    rememberName: (handle: TermSessionHandle, name: string | null): void => {
       /*
-       * BRAMKA `pane.close` (allow-lista gniazda): zamykamy wyłącznie panel, który
-       * NOSI TOKEN TEGO TERMINALA. Świeży odczyt `pane.list`, a nie pamięć rejestru —
-       * identyfikatory paneli herdr są pozycyjne (`w15:p1`), więc uchwyt sprzed restartu herdr
-       * mógłby wskazywać dziś cudzy panel (`docs/security-model.md`).
-       *
-       * Porównujemy WARTOŚĆ tokenu, nie samą jego obecność: obecność broni
-       * tylko przed zamknięciem panelu człowieka, a pod tym samym adresem może dziś stać INNY
-       * terminal Raroga — i `DELETE /api/term/:id` zabiłby powłokę cudzego projektu razem
-       * z pracą w niej. Tożsamość terminala niesie uchwyt (`handle.id`).
+       * The same ownership gate as `attach` and `killSession`: a fresh `pane.list` and the token VALUE equal to the
+       * handle's id. Pane addresses are positional, so a stale handle may point at another terminal's pane, and
+       * writing there would replace that terminal's name. One chain keeps the writes in call order (a set and then
+       * a clear must not swap); the read-merge-write after the check has no `await`, as in `touch`.
        */
-      const panes = await client.listPanes();
-      const target = panes.find((pane) => pane.paneId === handle.ref);
-      // Cache nazwy procesu ginie w OBU gałęziach: po zamknięciu nie ma czego etykietować,
-      // a przy cudzym panelu wpis i tak przestał być prawdą.
-      procCache.delete(procKey(handle));
-      procQueue.delete(procKey(handle));
-      if (target === undefined || termPaneTokenOf(target.tokens) !== handle.id) {
-        log.info(
-          `term: skipping close of ${handle.ref} — the pane does not carry`
-          + ` this terminal's ${RAROG_TERM_TOKEN} token`,
-        );
+      nameWrites = nameWrites.then(async () => {
+        if (disposed) return;
+        const target = (await requireClient().listPanes()).find((pane) => pane.paneId === handle.ref);
+        if (disposed) return;
+        if (closingTerms.has(handle.id)) {
+          log.info(`term: name of terminal ${handle.id} not stored — the terminal is closing`);
+          return;
+        }
+        if (target === undefined || termPaneTokenOf(target.tokens) !== handle.id) {
+          log.info(`term: name of terminal ${handle.id} not stored — pane ${handle.ref} does not carry its token`);
+          return;
+        }
+        const state = readState();
+        const previous = state[handle.ref];
+        const stored = previous?.name?.id === handle.id ? previous.name.text : null;
+        if (stored === name) return;
+        const entry: PaneState = { seen: previous?.seen ?? now(), cwd: previous?.cwd ?? '' };
+        if (name !== null) entry.name = { id: handle.id, text: name };
+        state[handle.ref] = entry;
+        writeState(state);
+      }).catch((err: unknown) => {
+        log.info(`term: name of terminal ${handle.id} not stored (${redact(err)})`);
+      });
+    },
+
+    killSession: async (handle: TermSessionHandle): Promise<void> => {
+      // Marked before the first `await`: a name write already queued checks the mark after its own `pane.list`.
+      closingTerms.add(handle.id);
+      try {
+        const client = requireClient();
+        /*
+         * BRAMKA `pane.close` (allow-lista gniazda): zamykamy wyłącznie panel, który
+         * NOSI TOKEN TEGO TERMINALA. Świeży odczyt `pane.list`, a nie pamięć rejestru —
+         * identyfikatory paneli herdr są pozycyjne (`w15:p1`), więc uchwyt sprzed restartu herdr
+         * mógłby wskazywać dziś cudzy panel (`docs/security-model.md`).
+         *
+         * Porównujemy WARTOŚĆ tokenu, nie samą jego obecność: obecność broni
+         * tylko przed zamknięciem panelu człowieka, a pod tym samym adresem może dziś stać INNY
+         * terminal Raroga — i `DELETE /api/term/:id` zabiłby powłokę cudzego projektu razem
+         * z pracą w niej. Tożsamość terminala niesie uchwyt (`handle.id`).
+         */
+        const panes = await client.listPanes();
+        const target = panes.find((pane) => pane.paneId === handle.ref);
+        // Cache nazwy procesu ginie w OBU gałęziach: po zamknięciu nie ma czego etykietować,
+        // a przy cudzym panelu wpis i tak przestał być prawdą.
+        procCache.delete(procKey(handle));
+        procQueue.delete(procKey(handle));
+        if (target === undefined || termPaneTokenOf(target.tokens) !== handle.id) {
+          log.info(
+            `term: skipping close of ${handle.ref} — the pane does not carry`
+            + ` this terminal's ${RAROG_TERM_TOKEN} token`,
+          );
+          // A pane still standing at this address belongs to someone else: its state (age, name) stays.
+          if (target === undefined) forget(handle.ref);
+          return;
+        }
+        await client.closePane(handle.ref);
         forget(handle.ref);
-        return;
+      } finally {
+        // Behind the writes queued so far; a later write reads `pane.list` after this close and meets the usual gate.
+        nameWrites = nameWrites.then(() => { closingTerms.delete(handle.id); });
       }
-      await client.closePane(handle.ref);
-      forget(handle.ref);
     },
 
     refreshSession: async (handle: TermSessionHandle): Promise<boolean> => {

@@ -6,7 +6,11 @@
  * `session-changed` through the port the manager binds. The thread state itself is the rule in `state.ts`; the Merge
  * events come from the transcript entries of the live coordinator and of its threads the followers pass in
  * (`merge-events.ts`). Each successful read of a project also lets the cards of its closed threads go
- * (`closed-cards.ts`), and a session whose pane is gone has its project read again for that. It writes no file.
+ * (`closed-cards.ts`), and a session whose pane is gone has its project read again for that; the one listener of
+ * {@link SessionCoordination.onProjectRead} (the closed threads archive) hears the reads described there. Events of
+ * the watcher can be lost, so a watched project is also read on a `state` event or a new conversation of a session in
+ * it, and on a timer; these fallback reads are spaced per project. A failed read keeps the threads read before. It
+ * writes no file.
  */
 import path from 'node:path';
 import type { BackgroundTask, ServerEvent, SessionCoordination as Coordination, SessionState, SessionSummary,
@@ -77,7 +81,18 @@ interface Project {
   threads: readonly ThreadFile[];
   reading: boolean;
   again: boolean;
+  /** Whether a successful read has settled the threads yet. */
+  seen: boolean;
+  /** A read the watcher or a caller asked for is pending: the listener hears it even when the threads are the same. */
+  forced: boolean;
+  /** When the last fallback read was started. */
+  fallbackAt: number;
 }
+
+/** Fallback reads of each watched project on a timer, for watcher events that never arrive. */
+const FALLBACK_READ_INTERVAL_MS = 45_000;
+/** The least time between two fallback reads of one project; a burst of session events gives one read. */
+const FALLBACK_READ_GAP_MS = 1_500;
 
 /** A closed coordinator, or one whose process is gone, holds no role. */
 const NOT_LIVE: ReadonlySet<SessionState> = new Set(['done', 'resumable']);
@@ -121,6 +136,9 @@ export class SessionCoordination {
   readonly #gitAsked = new Set<string>();
   readonly #dirty = new Set<string>();
   readonly #merges: MergeEvents;
+  #projectRead: ((main: string, threads: readonly ThreadFile[]) => void) | null = null;
+  /** The timer of the fallback reads; runs while a project is watched. */
+  #tick: NodeJS.Timeout | null = null;
   #flushQueued = false;
   #closed = false;
 
@@ -143,6 +161,20 @@ export class SessionCoordination {
     this.#port = port;
   }
 
+  /**
+   * The one listener of the successful reads of a project's thread files, with the threads each found: the first read
+   * of a project, a read whose threads changed, and every read the watcher or a caller asked for. A fallback read that
+   * found the same threads is not heard.
+   */
+  onProjectRead(listener: (main: string, threads: readonly ThreadFile[]) => void): void {
+    this.#projectRead = listener;
+  }
+
+  /** Reads the thread files of a project, as a summary that names it would; outside the work area it reads nothing. */
+  readProject(main: string): void {
+    this.#read(main);
+  }
+
   /** The coordination fields over a summary the manager builds; answers from memory and starts the reads it lacks. */
   overlay(summary: SessionSummary, session: CoordinatedSession): void {
     if (this.#closed) return;
@@ -155,16 +187,19 @@ export class SessionCoordination {
    * An event of the manager's stream. A state change moves the role of a coordinator and the merge state of a
    * thread, which a `state` frame does not carry, so the sessions whose `coordination` changed get `session-changed`;
    * a thread also reads its git facts again, because a write in its worktree that moved neither `HEAD` nor the index
-   * is seen by no watcher.
+   * is seen by no watcher. A `state` event also reads the session's project again when it is watched, since the
+   * coordinator and its threads change state around their writes of thread files.
    */
   noteEvent(event: ServerEvent): void {
     if (this.#closed || (event.type !== 'state' && event.type !== 'git-status')) return;
     const session = this.#port?.session(event.sessionId);
     if (session === undefined) return;
     this.#refreshGit(session);
-    if (event.type === 'state' && this.#shown.get(session.id) !== JSON.stringify(this.#fieldsOf(session).coordination)) {
+    if (event.type !== 'state') return;
+    if (this.#shown.get(session.id) !== JSON.stringify(this.#fieldsOf(session).coordination)) {
       this.#markDirty(session.id);
     }
+    this.#fallbackRead(projectOfSession(this.#roots, session.cwd, this.#disk));
   }
 
   /** The git watcher saw a change in these session directories. */
@@ -179,6 +214,7 @@ export class SessionCoordination {
    * The session's pane runs another conversation (`/clear`, `/resume`); only its `engineSessionId` changed, which no
    * frame carries. The facts of the previous conversation go, and the session's summary is built again: that asks the
    * registry about the new conversation, so a coordinator that lost its role sends its threads fresh summaries too.
+   * A watched project of the session is read again.
    */
   conversationChanged(sessionId: string): void {
     if (this.#closed) return;
@@ -187,6 +223,8 @@ export class SessionCoordination {
     this.#gitAsked.delete(sessionId);
     this.#git.forget(sessionId);
     this.#markDirty(sessionId);
+    const session = this.#port?.session(sessionId);
+    if (session !== undefined) this.#fallbackRead(projectOfSession(this.#roots, session.cwd, this.#disk));
   }
 
   /**
@@ -272,6 +310,7 @@ export class SessionCoordination {
   close(): void {
     this.#closed = true;
     this.#watcher.close();
+    this.#syncTick();
   }
 
   #fieldsOf(session: CoordinatedSession): { projectRoot?: string; coordination?: Coordination } {
@@ -346,6 +385,7 @@ export class SessionCoordination {
     } else if (!live && this.#watched.delete(project)) {
       this.#watcher.unwatch(project);
     }
+    this.#syncTick();
     for (const session of this.#port?.sessions() ?? []) {
       if (session.id === holder) continue;
       const conversation = session.engineSessionId;
@@ -363,7 +403,7 @@ export class SessionCoordination {
         ...(thread.checked === null ? {} : { checked: thread.checked }),
         ...(thread.merged === null ? {} : { merged: thread.merged }),
       },
-      session: { state: session.state, backgroundWork: hasBackgroundWork(session.backgroundTasks) },
+      session: { state: session.state, backgroundWork: hasBackgroundWork(session.state, session.backgroundTasks) },
       git: {
         ...(git?.head == null ? {} : { head: git.head }),
         ...(git?.clean == null ? {} : { clean: git.clean }),
@@ -395,18 +435,48 @@ export class SessionCoordination {
     }, () => undefined);
   }
 
+  /** The fallback timer runs while a project is watched and the overlay is open. */
+  #syncTick(): void {
+    const wanted = !this.#closed && this.#watched.size > 0;
+    if (wanted && this.#tick === null) {
+      this.#tick = setInterval(() => {
+        for (const main of this.#watched) this.#fallbackRead(main);
+      }, FALLBACK_READ_INTERVAL_MS);
+      this.#tick.unref();
+    } else if (!wanted && this.#tick !== null) {
+      clearInterval(this.#tick);
+      this.#tick = null;
+    }
+  }
+
+  /**
+   * A read besides the watcher, whose events can be lost below `fs.watch`: only of a watched project, and at most one
+   * per {@link FALLBACK_READ_GAP_MS}. The reads the watcher asks for are never held back.
+   */
+  #fallbackRead(main: string): void {
+    if (this.#closed || !this.#watched.has(main)) return;
+    const now = this.#now();
+    const known = this.#projects.get(main);
+    if (known !== undefined && now - known.fallbackAt < FALLBACK_READ_GAP_MS) return;
+    this.#read(main, true);
+    const project = this.#projects.get(main);
+    if (project !== undefined) project.fallbackAt = now;
+  }
+
   /**
    * Reads the thread files of a project; a read asked while one runs runs once more after it. A project outside the
-   * work area, or in an excluded folder, is never read: it holds no threads.
+   * work area, or in an excluded folder, is never read: it holds no threads. A failed read keeps the threads read
+   * before, so a passing refusal unlinks no thread.
    */
-  #read(main: string): void {
+  #read(main: string, fallback = false): void {
     if (this.#closed) return;
     let project = this.#projects.get(main);
     if (project === undefined) {
-      project = { threads: [], reading: false, again: false };
+      project = { threads: [], reading: false, again: false, seen: false, forced: false, fallbackAt: -Infinity };
       this.#projects.set(main, project);
     }
     if (!this.#inArea(main)) return;
+    if (!fallback) project.forced = true;
     if (project.reading) {
       project.again = true;
       return;
@@ -417,10 +487,17 @@ export class SessionCoordination {
       try {
         do {
           entry.again = false;
+          const forced = entry.forced;
+          entry.forced = false;
           const read = await readProjectThreads(main, this.#disk);
           if (this.#closed) return;
-          this.#settle(main, entry, read.ok ? read.threads : []);
-          if (this.#port !== null) forgetClosedThreadCards(read, this.#port);
+          if (read.ok) {
+            const first = !entry.seen;
+            entry.seen = true;
+            const changed = this.#settle(main, entry, read.threads);
+            if (this.#port !== null) forgetClosedThreadCards(read, this.#port);
+            if (forced || first || changed) this.#projectRead?.(main, read.threads);
+          }
         } while (entry.again);
       } catch {
         // `readProjectThreads` answers a refusal instead of throwing; nothing to keep from an unexpected throw.
@@ -430,11 +507,14 @@ export class SessionCoordination {
     })();
   }
 
-  /** New thread files of a project: the index follows, and the sessions they name get fresh summaries. */
-  #settle(main: string, project: Project, threads: readonly ThreadFile[]): void {
+  /**
+   * New thread files of a project: the index follows, and the sessions they name get fresh summaries. Answers whether
+   * the threads changed.
+   */
+  #settle(main: string, project: Project, threads: readonly ThreadFile[]): boolean {
     const before = project.threads;
     project.threads = threads;
-    if (JSON.stringify(before) === JSON.stringify(threads)) return;
+    if (JSON.stringify(before) === JSON.stringify(threads)) return false;
     const touched = new Set<string>();
     for (const thread of before) {
       touched.add(thread.session);
@@ -452,6 +532,7 @@ export class SessionCoordination {
       this.#markDirty(session.id);
       this.#refreshGit(session);
     }
+    return true;
   }
 
   /** The main checkout of a session directory changed: its sessions get fresh summaries. */

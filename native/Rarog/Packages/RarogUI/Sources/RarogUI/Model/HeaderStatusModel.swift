@@ -310,25 +310,26 @@ public struct BackgroundBadge: Sendable, Equatable {
     guard BackgroundTaskRules.hasTasks(session.backgroundTasks) else { return nil }
     let tasks = session.backgroundTasks ?? []
     text = UICopy.backgroundBadge(tasks.count)
-    working = BackgroundTaskRules.tasksKeepRowWorking(session.backgroundTasks)
+    working = BackgroundTaskRules.tasksKeepRowWorking(session.state, session.backgroundTasks)
     warning = BackgroundWaitWarning.warning(
       BackgroundTaskRules.strongestOwnCommandWait(session.state, session.backgroundTasks))
     spoken = BackgroundTaskRow.spoken(tasks, in: session.state)
   }
 }
 
-/// Nagłówek sekcji „w tle" (panel i popover): liczba zadań i — gdy ktoś stoi w postoju — podział „2 pracują
-/// · 1 czeka". Sama liczba przy postoju wprowadzałaby w błąd: „W TLE · 2" przy dwóch czekających znaczy, że nic
-/// nie mieli (ta sama reguła zdejmuje wtedy kropkę z pigułki). Zera nie tworzą członu.
+/// The header of the background section (panel and popover): the number of tasks and the split "2 working
+/// · 1 waiting", also without waiting agents ("1 working"). The number alone during a wait would mislead: "BACKGROUND
+/// · 2" with two waiting agents means nothing is working (the same rule takes the dot off the pill). Zeros make no
+/// part.
 public struct BackgroundHeader: Sendable, Equatable {
   public let count: Int
-  /// `nil`, gdy nikt nie stoi w postoju — wtedy liczba mówi całą prawdę.
+  /// `nil` only for an empty list.
   public let split: String?
 
   public init(_ tasks: [BackgroundTask]) {
     count = tasks.count
     let waiting = tasks.filter(BackgroundTaskRules.waitingAgent).count
-    split = waiting > 0 ? UICopy.backgroundSplit(working: tasks.count - waiting, waiting: waiting) : nil
+    split = tasks.isEmpty ? nil : UICopy.backgroundSplit(working: tasks.count - waiting, waiting: waiting)
   }
 }
 

@@ -35,6 +35,13 @@ struct ProjectTreeRows: View {
   @State private var noteCwd: String?
   /// Formularz do otwarcia po zejściu dymka (wzór `openPanelAfterDismiss`).
   @State private var noteThen: NoteRequest.Start?
+  /// The window to open once the terminals menu is gone ("Terminal in a window"): a popover and a sheet do not stand
+  /// together on the phone (pattern of `noteThen`).
+  @State private var terminalWindowThen: String?
+  /// The terminals row's width: the menu under it takes the same. An observed object, not a value: the popover's
+  /// content reads it itself, because the list does not rebuild the row's popover when only this state changes, and
+  /// the menu would keep its minimum width.
+  @State private var terminalRowWidth = TerminalRowWidth()
 
   /// Wcięcie agenta pod nagłówkiem: lewa krawędź kropki = lewa krawędź tuszu nazwy
   /// projektu. Ramka nazwy zaczyna się na końcu celu strzałki (44 pt od krawędzi komórki), a tusz litery o
@@ -44,13 +51,14 @@ struct ProjectTreeRows: View {
   /// Odstęp tuszu pierwszej litery nazwy od jej ramki (mono półgruba 15 pt). Zmierzone na zrzucie iPada
   /// przy kropce od ramki nazwy: kropka od 52,0 pt kolumny, pień h/p/u od 53,0 pt, s od 53,5, v i y od 52,5–53.
   static let nameInkInset: CGFloat = 1
-  /// Ile plamy zaznaczenia agenta stoi przed jego kropką: promień plamy (`Radius.block`), więc łuk rogu kończy się
-  /// przed kropką.
+  /// How much of a thread's plate stands before its dot: the plate's corner (`Radius.block`), so the corner's arc ends
+  /// before the dot.
   static let agentPlateLead: CGFloat = Radius.block
-  /// Plama zaznaczenia, wskaźnika i pierścień fokusu agenta zaczynają się 12 pt przed kropką, czyli za prowadnicą,
-  /// więc obszar zaznaczenia agenta kończy się przed linią drzewa: 8 + 37 − 12 = 33 pt od
-  /// krawędzi komórki, a kreska stoi w osi 22 pt — zostaje ~11 pt czystego tła.
-  static let agentPlateInset: CGFloat = SessionListMetrics.rowSideInset + agentIndent - agentPlateLead
+  /// An agent's selection, pointer and focus plate start 5 pt inside the project card (`TreeCardMetrics`), concentric
+  /// with its corner; the dot and the text stay under the project's name.
+  static let agentPlateInset: CGFloat = TreeCardMetrics.plateLeading
+  /// The row's content ends 9 pt inside its plate, which ends 5 pt inside the card.
+  static let agentTrailingInset: CGFloat = TreeCardMetrics.plateTrailing + TreeCardMetrics.contentTrailing
 
   /// Wcięcia komórki: nagłówek od krawędzi komórki (cel strzałki zaczyna się przy niej), nad nim oddech między
   /// projektami zależny od wiersza wyżej (`ProjectTreeRowLayout.gapAbove`); agent wcięty pod nazwę projektu.
@@ -62,7 +70,12 @@ struct ProjectTreeRows: View {
       // A thread stands deeper than its coordinator: its plate starts after the branch connector.
       return EdgeInsets(
         top: SessionListMetrics.rowVerticalInset, leading: CoordinatorRowMetrics.threadDotLeading,
-        bottom: SessionListMetrics.rowVerticalInset, trailing: SessionListMetrics.rowSideInset)
+        bottom: SessionListMetrics.rowVerticalInset, trailing: agentTrailingInset)
+    }
+    if case .terminals = row {
+      // The row draws its own plate where an agent's plate stands; the cell keeps the list's 44 pt target.
+      return EdgeInsets(
+        top: 0, leading: agentPlateInset, bottom: 0, trailing: TreeCardMetrics.plateTrailing)
     }
     if case .emptyFilter = row {
       // The filter's sentence starts where the project names under it start.
@@ -72,18 +85,18 @@ struct ProjectTreeRows: View {
     }
     return EdgeInsets(
       top: SessionListMetrics.rowVerticalInset, leading: SessionListMetrics.rowSideInset + agentIndent,
-      bottom: SessionListMetrics.rowVerticalInset, trailing: SessionListMetrics.rowSideInset)
+      bottom: SessionListMetrics.rowVerticalInset, trailing: agentTrailingInset)
   }
 
-  /// Where the row's plate, pointer and focus start in the cell, and the leading swipe actions next to it: a header at
-  /// the column's plate edge, a thread after its branch, any other agent behind the guide (a coordinator too: its
-  /// chevron stands at the row's trailing end).
+  /// Where the row's plate, pointer and focus start in the cell, and the leading swipe actions next to it: a header and
+  /// an agent 5 pt inside the card (a coordinator too: its chevron stands at the row's trailing end), a thread after
+  /// its branch.
   static func plateInset(_ row: ProjectTreeRow) -> CGFloat {
     switch row {
-    case .header: return SessionListMetrics.rowPlateInset
+    case .header: return TreeCardMetrics.plateLeading
     case let .session(model):
       return model.isThread ? CoordinatorRowMetrics.threadPlateInset : agentPlateInset
-    case .emptyFilter: return agentPlateInset
+    case .emptyFilter, .terminals: return agentPlateInset
     }
   }
 
@@ -94,23 +107,31 @@ struct ProjectTreeRows: View {
     let layouts = Dictionary(
       zip(rows.map(\.id), ProjectTreeRowLayout.layout(rows, activeCwd: navigation.currentProjectCwd(state))),
       uniquingKeysWith: { first, _ in first })
+    let cardIDs = Self.cardIDs(rows)
     ForEach(rows) { row in
       let layout = layouts[row.id] ?? ProjectTreeRowLayout()
       let insets = Self.insets(row, layout)
       let plateInset = Self.plateInset(row)
+      let card = layout.card.map {
+        TreeCardSlice(
+          role: $0, cardID: cardIDs[row.id] ?? "", topInset: layout.gapAbove, active: layout.active,
+          besideDetail: besideDetail)
+      }
       // Cechy wiersza listy (wcięcia, tło, akcje przesunięcia) na zewnątrz rozgałęzienia: postawione w gałęzi `switch`
       // lista gubi je dla drugiej gałęzi (wiersz agenta bez wcięcia drzewa).
       content(row, state: state, selected: selected)
-        // Prowadnica w treści wiersza, rozciągnięta na całą komórkę razem z wcięciami (`ProjectTreeGuide`). A thread's
-        // branch connector hangs on its status dot's centre (`TreeDotAnchor`), measured in the content.
+        // An agent's connector and swipe watch over the whole cell (`ProjectTreeGuide`). A thread's branch connector
+        // hangs on its status dot's centre (`TreeDotAnchor`), measured in the content.
         .overlayPreferenceValue(TreeDotAnchor.self, alignment: .topLeading) { dot in
-          GeometryReader { proxy in
-            // An agent's leading swipe actions stand next to its plate, not at the column edge
-            // (`TreeSwipeActionsShift`); a header has no swipe actions.
-            ProjectTreeGuide(
-              layout: layout, actionsInset: row.sessionId == nil ? nil : plateInset,
-              thread: Self.thread(row, dotY: dot.map { proxy[$0].y + insets.top }), endBottom: Self.endBottom(row))
-              .padding(EdgeInsets(top: -insets.top, leading: -insets.leading, bottom: -insets.bottom, trailing: 0))
+          if row.sessionId != nil {
+            GeometryReader { proxy in
+              // An agent's leading swipe actions stand next to its plate, not at the column edge
+              // (`TreeSwipeActionsShift`); a header has no swipe actions.
+              ProjectTreeGuide(
+                actionsInset: plateInset, active: layout.active,
+                thread: Self.thread(row, dotY: dot.map { proxy[$0].y + insets.top }))
+                .padding(EdgeInsets(top: -insets.top, leading: -insets.leading, bottom: -insets.bottom, trailing: 0))
+            }
           }
         }
         .listRowInsets(insets)
@@ -119,10 +140,10 @@ struct ProjectTreeRows: View {
           topInset: layout.gapAbove,
           leadingInset: plateInset,
           anchor: anchor,
-          plate: besideDetail ? Palette.surface2 : Palette.stackedPlate,
           // Touch feedback only on an agent row of the stacked list: a header toggles in place, and a rename field
           // takes its touches for the text.
-          pressFeedback: !besideDetail && row.sessionId != nil && !isEditing(row)))
+          pressFeedback: !besideDetail && row.sessionId != nil && !isEditing(row),
+          card: card, cellInsets: insets))
         // Lista z pamięci podręcznej: bez akcji do świeżego stanu. The field of a row being renamed has none either:
         // a touch and hold in it belongs to the text.
         .modifier(RowActions(
@@ -149,6 +170,8 @@ struct ProjectTreeRows: View {
         openRecent: presenter.map { presenter in { presenter.openRecent(cwd: header.row.cwd) } },
         openTerminal: navigation.showsProjectPopupGlyph(state)
           ? { navigation.togglePopup(.popup, in: header.row.cwd, state: store.state) } : nil,
+        terminalOpen: navigation.popup == TerminalPopupRequest(cwd: header.row.cwd, role: .popup),
+        ground: besideDetail ? .box : .phoneList,
         pin: { pin(header.row.cwd, pinned: !header.pinned) }
       ) { toggle([header.row.cwd], collapse: !header.collapsed, gesture: .project) }
         .contextMenu {
@@ -165,7 +188,11 @@ struct ProjectTreeRows: View {
           Divider()
           allProjectsMenu(rows)
         }
-        .popover(isPresented: noteShown(header.row.cwd), arrowEdge: .trailing) {
+        // The arrow edge is the popover's own edge: `.leading` opens the note on the header's trailing side, over the
+        // detail column beside the list, with the arrow at the header and its note glyph. The leading side has only
+        // the box's screen inset before the window's edge; asked for it, UIKit kept the side and squeezed the popover
+        // past that edge, its footer microphone out of reach. On the phone the popover adapts to a sheet.
+        .popover(isPresented: noteShown(header.row.cwd), arrowEdge: .leading) {
           notePanel(header.row.cwd).popoverSurface()
         }
     case let .session(session):
@@ -206,6 +233,82 @@ struct ProjectTreeRows: View {
         .frame(maxWidth: .infinity, minHeight: SessionListMetrics.projectRowMinHeight, alignment: .leading)
         .selectionDisabled()
         .accessibilityIdentifier("list.filterEmpty")
+    case let .terminals(terminals):
+      terminalsRow(terminals)
+    }
+  }
+
+  /// The terminals row and the menu it opens under itself: a popover the row's width on the app's glass, also on the
+  /// phone.
+  private func terminalsRow(_ model: ProjectTerminalsRowModel) -> some View {
+    let open = navigation.terminalMenu?.cwd == model.cwd
+    return TreeTerminalsRow(model: model, open: open, ground: besideDetail ? .box : .phoneList) {
+      navigation.terminalMenu = open ? nil : TerminalMenuState(cwd: model.cwd)
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { terminalRowWidth.value = $0 }
+    // The row is no list selection: its button opens the menu.
+    .selectionDisabled()
+    .popover(isPresented: terminalMenuShown(model.cwd), attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+      TreeTerminalsMenu(
+        model: model, renaming: navigation.terminalMenu?.renaming, hardwareKeyboard: hardwareKeyboard,
+        actions: terminalMenuActions(model.cwd))
+        .frame(width: max(terminalRowWidth.value, ControlMetrics.target * 6))
+        .popoverGlass()
+        .popoverSurface()
+        .presentationCompactAdaptation(.popover)
+        .onDisappear {
+          guard let cwd = terminalWindowThen else { return }
+          terminalWindowThen = nil
+          navigation.togglePopup(.popup, in: cwd, state: store.state)
+        }
+    }
+  }
+
+  private func terminalMenuShown(_ cwd: String) -> Binding<Bool> {
+    Binding(get: { navigation.terminalMenu?.cwd == cwd }, set: {
+      guard !$0, navigation.terminalMenu?.cwd == cwd else { return }
+      navigation.terminalMenu = nil
+    })
+  }
+
+  /// What the menu's rows and items do. "Terminal in a window" and "New terminal" are the actions of Cmd+F and
+  /// Shift+Cmd+N for the card's project, with the gates of the header menu's "New terminal" (`newTabMenu`).
+  private func terminalMenuActions(_ cwd: String) -> TreeTerminalsMenuActions {
+    TreeTerminalsMenuActions(
+      open: openTerminal,
+      rename: { navigation.terminalMenu?.beginRename($0.id) },
+      save: saveTerminalName,
+      cancel: { navigation.terminalMenu?.endRename() },
+      window: {
+        terminalWindowThen = cwd
+        navigation.terminalMenu = nil
+      },
+      newTerminal: {
+        navigation.terminalMenu = nil
+        navigation.openTerminal(.next, in: cwd, state: store.state)
+      },
+      newTerminalEnabled: !navigation.creating && store.state.terminalFeature == .on)
+  }
+
+  /// A menu row: the terminal opens as a tap on its tab opens it, also from another project's card.
+  private func openTerminal(_ entry: TerminalListEntry) {
+    navigation.terminalMenu = nil
+    let tab = ProjectTabRef.terminal(entry.id)
+    if tab != navigation.currentTab(store.state) { navigation.open(tab, state: store.state) }
+  }
+
+  /// Return in the terminal's field: the name goes out unless it is the one the terminal has (`TerminalRename.save`);
+  /// the store puts the stored name on every label at once. A refusal leaves the old name and says why on a sentence
+  /// card (`RarogNavigation.post`).
+  private func saveTerminalName(_ entry: TerminalListEntry, _ draft: String) {
+    navigation.terminalMenu?.endRename()
+    guard case let .send(name) = TerminalRename.save(draft, current: entry.name) else { return }
+    Task {
+      switch await store.renameTerminal(id: entry.id, name: name) {
+      case .renamed: break
+      case .gone: navigation.post(UICopy.terminalRenameRefused(nil))
+      case let .failed(message): navigation.post(UICopy.terminalRenameRefused(message))
+      }
     }
   }
 
@@ -344,11 +447,16 @@ struct ProjectTreeRows: View {
     return ProjectTreeGuide.Thread(last: last, branchY: dotY)
   }
 
-  /// From the text block's bottom to the bottom of the cell: the guide of a project's last row ends there; the
-  /// coordinator element stands taller.
-  static func endBottom(_ row: ProjectTreeRow) -> CGFloat {
-    guard case let .session(model) = row, model.coordinator != nil else { return SessionListMetrics.agentEdge }
-    return SessionListMetrics.agentEdge + CoordinatorRowMetrics.coordinatorExtraPadding
+  /// The card each row belongs to: its project, the header above it (`TreeCardSlice.cardID`).
+  static func cardIDs(_ rows: [ProjectTreeRow]) -> [ProjectTreeID: String] {
+    var ids: [ProjectTreeID: String] = [:]
+    var current = ""
+    for row in rows {
+      if case let .header(header) = row { current = header.row.cwd }
+      if case .emptyFilter = row { continue }
+      ids[row.id] = current
+    }
+    return ids
   }
 
   private func toggleCoordinator(_ cwd: String, expand: Bool) {
@@ -369,7 +477,7 @@ struct ProjectTreeRows: View {
     // Every project with sessions, also one a filter segment hides now: the memory's cap must not push it out.
     let present = Set(store.state.projectGroups().map(\.cwd))
     var changed = false
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+    withAnimation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion)) {
       guard navigation.setCoordinatorExpanded(cwd, expanded: expand, present: present) else { return }
       store.projectsToggled([cwd])
       changed = true
@@ -400,7 +508,7 @@ struct ProjectTreeRows: View {
     // Every project with sessions, also one a filter segment hides now: the memory's cap must not push it out.
     let present = Set(store.state.projectGroups().map(\.cwd))
     var changed = false
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+    withAnimation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion)) {
       guard navigation.setProjectsCollapsed(cwds, collapsed: collapse, present: present) else { return }
       store.projectsToggled(cwds)
       changed = true
@@ -411,113 +519,36 @@ struct ProjectTreeRows: View {
   }
 }
 
-/// Prowadnica drzewa: kreska włoskowata w osi strzałki, od nagłówka do ostatniego
-/// widocznego agenta projektu — „prowadnica, ale delikatniejsza linia”. Rysuje ją TREŚĆ wiersza: nakładka na treść
-/// z ujemnym paddingiem o wcięcia komórki, więc sięga całej wysokości komórki i odcinki sąsiednich komórek stykają
-/// się w jedną kreskę; leży nad plamą zaznaczenia. Nie rysuje jej tło komórki (`listRowBackground`), bo
-/// lista przekłada tło istniejących komórek dopiero po animacji albo przy następnej rekonfiguracji (zmierzone: treść
-/// od razu, tło ~0,47 s później w teście, 0,7–4 s na nagraniu) — przy zwijaniu i rozwijaniu kreska rwała się na
-/// kawałki i dochodziła skokiem. W treści zmienia się w tej samej transakcji co wiersze (pojawia się i znika
-/// z przejściem przezroczystości). Odcinek wybiera `ProjectTreeRowLayout` (model), tu jest tylko geometria:
-/// - nagłówek: od ~4 pt pod glifem strzałki do dołu komórki (oddech nad nagłówkiem należy do niego, nie do kreski
-///   poprzedniego projektu);
-/// - agent w środku projektu: cała wysokość komórki;
-/// - ostatni agent: od góry komórki do dołu bloku tekstu (bez dolnego wcięcia i paddingu wiersza).
-///
-/// The line itself is a UIKit view (`TreeGuideLine`, same geometry and colour): while the list swipes the row (swipe
-/// actions), the line stays in place instead of travelling with the cell.
+/// What the tree draws over a row besides its card: a thread's dotted branch connector under its coordinator
+/// (`TreeConnectorShape`), and the watch that moves an agent's leading swipe actions next to its plate
+/// (`TreeSwipeActionsShift`). It lies in the row content with the cell insets undone, so it covers the whole cell and
+/// changes in the same transaction as the rows. The connector is a UIKit view (`TreeGuideLine`): while the list swipes
+/// the row, it stays in place instead of travelling with the cell.
 struct ProjectTreeGuide: View {
-  /// A thread row's dotted branch connector (`TreeConnectorShape`), drawn with the guide and only where the guide is.
+  /// A thread row's dotted branch connector.
   struct Thread: Equatable {
     let last: Bool
     /// The thread dot's centre from the top of the cell.
     let branchY: CGFloat
   }
 
-  let role: TreeGuide
-  /// Oddech nad nagłówkiem: o tyle niżej stoi strzałka.
-  let headerTop: CGFloat
-  /// How far the plate of a row with swipe actions starts into the cell (`TreeGuideLine.actionsInset`); `nil` — the
-  /// row has no swipe actions.
-  var actionsInset: CGFloat?
-  /// The active project (`ProjectTreeRowLayout.active`): a brighter line.
+  /// How far the plate of a row with swipe actions starts into the cell (`TreeGuideLine.actionsInset`).
+  var actionsInset: CGFloat
+  /// The active project (`ProjectTreeRowLayout.active`): brighter connectors.
   var active = false
   var thread: Thread?
-  /// From the row's text block to the bottom of its cell, where a project's last row ends its guide.
-  var endBottom: CGFloat = SessionListMetrics.agentEdge
   @Environment(\.displayScale) private var displayScale
-  /// Od środka celu strzałki do dolnej krawędzi tuszu glifu (`caption`, półgruba, w dół — kreskę ma tylko projekt
-  /// rozwinięty). Rośnie z pismem jak sam glif. Zmierzone na zrzucie iPada: kreska 4,0 pt pod glifem.
-  @AppScaledMetric(relativeTo: .caption) private var chevronDownHalf: CGFloat = 3.5
-
-  /// Odstęp kreski od dolnej krawędzi glifu strzałki.
-  static let chevronGap: CGFloat = 4
-
-  init(role: TreeGuide, headerTop: CGFloat = 0) {
-    self.role = role
-    self.headerTop = headerTop
-  }
-
-  init(
-    layout: ProjectTreeRowLayout, actionsInset: CGFloat? = nil, thread: Thread? = nil,
-    endBottom: CGFloat = SessionListMetrics.agentEdge
-  ) {
-    self.init(role: layout.guide, headerTop: layout.gapAbove)
-    self.actionsInset = actionsInset
-    self.thread = thread
-    self.endBottom = endBottom
-    active = layout.active
-  }
 
   var body: some View {
-    if let span {
-      TreeGuideLine(shape: TreeGuideShape(
-        axis: ProjectTreeHeaderRow.chevronTarget / 2, scale: displayScale, top: span.top, bottom: span.bottom),
-        connector: thread.map {
-          TreeConnectorShape(
-            axis: CoordinatorRowMetrics.connectorAxis, branchY: $0.branchY,
-            branchLength: CoordinatorRowMetrics.branchLength, last: $0.last, scale: displayScale)
-        },
-        actionsInset: actionsInset ?? 0, active: active)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    } else if let actionsInset {
-      // A row without a guide segment (an agent left on screen in a collapsed project) still moves its leading swipe
-      // actions next to its plate: the same view without a line. A separate branch, so the line still comes and
-      // goes with its fade when the project expands or collapses.
-      TreeGuideLine(shape: nil, actionsInset: actionsInset)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-  }
-
-  /// Początek od góry i koniec od dołu komórki; bez kreski — `nil`.
-  private var span: (top: CGFloat, bottom: CGFloat)? {
-    switch role {
-    case .none: nil
-    case .start:
-      (headerTop + ProjectTreeHeaderRow.chevronTarget / 2 + chevronDownHalf + Self.chevronGap, 0)
-    case .middle: (0, 0)
-    case .end: (0, endBottom)
-    }
-  }
-}
-
-/// Kreska prowadnicy w komórce: szerokość jednego piksela ekranu, wyrównana do siatki pikseli wokół osi strzałki.
-struct TreeGuideShape: Shape, Equatable {
-  let axis: CGFloat
-  let scale: CGFloat
-  let top: CGFloat
-  let bottom: CGFloat
-
-  func path(in rect: CGRect) -> Path {
-    let scale = max(scale, 1)
-    let width = 1 / scale
-    let minX = ((rect.minX + axis - width / 2) * scale).rounded(.down) / scale
-    let minY = rect.minY + top
-    let maxY = rect.maxY - bottom
-    guard maxY > minY else { return Path() }
-    return Path(CGRect(x: minX, y: minY, width: width, height: maxY - minY))
+    TreeGuideLine(
+      connector: thread.map {
+        TreeConnectorShape(
+          axis: CoordinatorRowMetrics.connectorAxis, branchY: $0.branchY,
+          branchLength: CoordinatorRowMetrics.branchLength, last: $0.last, scale: displayScale)
+      },
+      actionsInset: actionsInset, active: active)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
   }
 }
 #endif

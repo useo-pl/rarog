@@ -85,9 +85,10 @@ struct LiveActivityInputTests {
   static func waitingAgentSessions() throws -> [SessionSummary] {
     let command = "until grep -q TEST log.txt; do sleep 5; done"
     let waiting = agentTask("agent_w", waitingSince: iso(-1080), ownTask: command, wait: "short")
+    let waitingBare = agentTask("agent_w1", waitingSince: iso(-1080))
     return try sessions([
       Frames.summary("demo-rarog", state: "waiting-input", title: "rarog", stateSince: iso(-1080),
-                     extra: backgroundTasks(waiting)),
+                     extra: backgroundTasks(waitingBare)),
       Frames.summary("demo-map-view", state: "waiting-input", title: "map-view", stateSince: iso(-900),
                      extra: #","seen":true"# + backgroundTasks(waiting)),
       Frames.summary("demo-atlas", state: "waiting-input", title: "atlas-web", stateSince: iso(-600),
@@ -104,11 +105,11 @@ struct LiveActivityInputTests {
     ])
   }
 
-  @Test("subagent w postoju: liczniki jak złota ramka serwera — czekający to nie „pracuje”, tylko „skończyły”; `stuck` czeka")
+  @Test("subagent w postoju: liczniki jak złota ramka serwera — bez komendy „skończyły”, na komendzie „pracuje”; `stuck` czeka")
   func goldenWaitingAgent() throws {
     let list = try Self.waitingAgentSessions()
     let golden = try Self.golden("live-activity.update.waiting-agent.json")
-    #expect(golden.waiting == 2 && golden.working == 2 && golden.finished == 1 && golden.top == nil)
+    #expect(golden.waiting == 2 && golden.working == 3 && golden.finished == 1 && golden.top == nil)
     // Ramka nie ma przebiegów, limitów ani Maca, więc stan startowy jest jej równy w całości.
     #expect(LiveActivityInput.aggregate(list, now: Self.now) == golden)
     // Subagent w postoju kafla nie trzyma (jak każde zadanie spoza workflow), also at `stuck` — tak samo serwer.
@@ -117,16 +118,16 @@ struct LiveActivityInputTests {
     var app = AppState(clientBuild: 1)
     for session in list { app.sessions[session.id] = session }
     #expect(app.firstSession(.finished)?.id == "demo-rarog")
-    #expect(try ["demo-atlas", "demo-willow"].contains(#require(app.firstSession(.working)).id))
+    #expect(try ["demo-atlas", "demo-map-view", "demo-willow"].contains(#require(app.firstSession(.working)).id))
     #expect(try ["demo-stuck", "demo-atlas-api"].contains(#require(app.firstSession(.waiting)).id))
     let byKind = Dictionary(uniqueKeysWithValues: SessionJump.allCases.map { kind in
       (kind, list.filter { LiveActivityInput.matches($0, kind) }.map(\.id).sorted())
     })
-    #expect(byKind[.working] == ["demo-atlas", "demo-willow"] && byKind[.finished] == ["demo-rarog"])
+    #expect(byKind[.working] == ["demo-atlas", "demo-map-view", "demo-willow"] && byKind[.finished] == ["demo-rarog"])
     // A stuck session counts once, as waiting, also next to a live command.
     #expect(byKind[.waiting] == ["demo-atlas-api", "demo-stuck"])
-    // Odebrany wynik przy samym czekającym: ani praca, ani „skończyły”.
-    #expect(SessionJump.allCases.allSatisfy { !LiveActivityInput.matches(list[1], $0) })
+    // A received result next to a subagent waiting on its own command: the session works.
+    #expect(LiveActivityInput.matches(list[1], .working) && !LiveActivityInput.matches(list[1], .finished))
   }
 
   @Test("stuck wait: a decision counts once, a turn works, a phantom agent counts as before; the jump follows the counter")

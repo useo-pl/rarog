@@ -58,7 +58,7 @@ struct HoverTokensTests {
   @Test("kreska pod wskaźnikiem na karcie pola: mocniejsza od `border`, słabsza od `muted2`, w obu motywach")
   func outlineStrokeBetweenBorderAndInk() {
     for dark in [true, false] {
-      let card = dark ? PaletteTokens.composerRest.dark : PaletteTokens.composerRest.light
+      let card = dark ? PaletteTokens.glassCard.dark : PaletteTokens.glassCard.light
       let ink: UInt32 = dark ? 0xFFFFFF : 0x000000
       let rest = PaletteTokens.over(ink, alpha: dark ? 0.08 : 0.10, on: card)
       let hovered = PaletteTokens.over(ink, alpha: HoverTokens.outlineStroke, on: card)
@@ -99,7 +99,7 @@ struct HoverTokensTests {
       ("Views/Header/HeaderIconButton.swift", ".rarogHover(.ink("),
       // Zakładki, notatka i „+” paska: płytka w połowie krycia przez `RarogHoverReader`.
       ("Views/Projects/ProjectTabBar.swift", "RarogHoverReader"),
-      ("Views/List/SessionListView.swift", "onHoverChange"),
+      ("Views/List/PlainListRow.swift", "onHoverChange"),
       ("Views/Header/SessionPills.swift", "RarogHoverReader"),
       ("Session/Buttons.swift", "ButtonHover"),
       ("Session/Cards/QuestionCard.swift", "RarogHoverReader"),
@@ -109,7 +109,7 @@ struct HoverTokensTests {
       ("SessionSearch/SessionSearchOverlay.swift", "RarogHoverReader"),
       // Rząd pod polem wiadomości (wariant A): kółka i „Wyślij” w UIKit, pigułki przez `PillLabel`.
       ("Session/ComposerActionBar.swift", "RarogHoverTracker"),
-      ("Session/Voice/VoiceViews.swift", "RingButton"),
+      ("Session/Voice/VoiceButtons.swift", "RingButton"),
       // Okno historii terminala stoi na szkielecie arkusza: jego przyciski paska rysuje system.
     ]
     for (file, marker) in sites {

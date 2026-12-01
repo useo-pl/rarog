@@ -122,7 +122,10 @@ final class FakeTerminalBackend: TerminalTransporting, @unchecked Sendable {
     var closes: [String] = []
     var closeResult: TransportError?
     var historyCalls: [(id: String, lines: Int)] = []
-    /// Wstrzymane wywołania po rodzaju (`gate`, `list`, `history`) — test puszcza je ``release(_:)``.
+    /// `PATCH` calls (id, name as given); the answer echoes the trimmed name unless ``renameResult`` fails.
+    var renames: [(id: String, name: String?)] = []
+    var renameResult: TransportError?
+    /// Wstrzymane wywołania po rodzaju (`gate`, `list`, `history`, `rename`) — test puszcza je ``release(_:)``.
     var holds: Set<String> = []
     var held: [String: [CheckedContinuation<Void, Never>]] = [:]
     /// Kolejne wyniki bramki (w kolejności wywołań); pusta = ``inputRefusal``.
@@ -164,6 +167,14 @@ final class FakeTerminalBackend: TerminalTransporting, @unchecked Sendable {
       return state.held[kind] ?? []
     }
     for waiter in waiters { waiter.resume() }
+  }
+
+  /// Lets only the newest held call of a kind go (answers out of order); the hold stays for the rest.
+  func releaseNewest(_ kind: String) {
+    let waiter = lock.withLock { state -> CheckedContinuation<Void, Never>? in
+      state.held[kind]?.popLast()
+    }
+    waiter?.resume()
   }
 
   func releaseOpens() {
@@ -233,6 +244,23 @@ final class FakeTerminalBackend: TerminalTransporting, @unchecked Sendable {
     if let failure { throw failure }
   }
 
+  /// `PATCH /api/term/<id>` (a route of `RarogTransporting`, reached through ``FakeTransport``).
+  func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse {
+    let failure = lock.withLock { state -> TransportError? in
+      state.renames.append((id, name))
+      return state.renameResult
+    }
+    await pause("rename")
+    if let failure { throw failure }
+    let stored = TerminalName.wire(name)
+    let json = try? JSONSerialization.data(withJSONObject: stored.map { ["id": id, "name": $0] } ?? ["id": id])
+    do {
+      return try JSONDecoder().decode(TerminalRenameResponse.self, from: json ?? Data())
+    } catch {
+      throw .invalidResponse("rename fake")
+    }
+  }
+
   func checkTerminalInput() async throws(MutationRefusal) {
     let refusal = lock.withLock { state -> String? in
       state.gateChecks += 1
@@ -267,6 +295,10 @@ extension FakeTransport: TerminalTransporting {
 
   func closeTerminal(id: String) async throws(TransportError) { try await terminal.closeTerminal(id: id) }
 
+  func renameTerminal(id: String, name: String?) async throws(TransportError) -> TerminalRenameResponse {
+    try await terminal.renameTerminal(id: id, name: name)
+  }
+
   func checkTerminalInput() async throws(MutationRefusal) { try await terminal.checkTerminalInput() }
 
   func terminalSocket(
@@ -287,9 +319,13 @@ extension TerminalOpenResponse {
 extension TerminalList {
   static let empty: TerminalList = make([])
 
-  static func make(_ entries: [(id: String, cwd: String, slot: Int, role: TerminalRole)]) -> TerminalList {
+  /// `names`: the names the user gave, by terminal id.
+  static func make(
+    _ entries: [(id: String, cwd: String, slot: Int, role: TerminalRole)], names: [String: String] = [:]
+  ) -> TerminalList {
     let items = entries.map { entry in
-      #"{"id":"\#(entry.id)","cwd":"\#(entry.cwd)","live":true,"slot":\#(entry.slot),"proc":"zsh","role":"\#(entry.role.rawValue)"}"#
+      let name = names[entry.id].map { #","name":"\#($0)""# } ?? ""
+      return #"{"id":"\#(entry.id)","cwd":"\#(entry.cwd)","live":true,"slot":\#(entry.slot),"proc":"zsh","role":"\#(entry.role.rawValue)"\#(name)}"#
     }
     // swiftlint:disable:next force_try
     return try! JSONDecoder().decode(TerminalList.self, from: Data(#"{"terminals":[\#(items.joined(separator: ","))]}"#.utf8))

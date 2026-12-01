@@ -5,9 +5,9 @@ import SwiftUI
 
 // Settings → Server page: "Connection" (the machine, the address and the iroh row, `ServerRouteRows`), "This Device"
 // (name, ID, paired, access), "Relay registry" (`RelayRegistrySection`) and Forget Server with its confirmation and
-// the failure footer. While forgetting, Back is hidden as × is disabled (`FormSheet.locked`), so the page cannot be
-// left half way; a finished forget closes the whole sheet. Values stand in muted ink, long machine identifiers under
-// their label. Owner: settings.
+// the failure note, each a group of the window. While forgetting, Back is hidden as × is disabled
+// (`FormSheet.locked`), so the page cannot be left half way; a finished forget closes the whole sheet. Values stand
+// in muted ink, long machine identifiers under their label. Owner: settings.
 
 struct SettingsServerPage: View {
   let store: RarogStore
@@ -17,14 +17,17 @@ struct SettingsServerPage: View {
 
   var body: some View {
     let pairing = store.state.pairing
-    Form {
+    SettingsPageScroll {
       switch pairing.binding {
       case .none:
-        Section {
-          Text(UICopy.serverNone).foregroundStyle(Color(uiColor: Palette.muted))
+        ControlGroup {
+          Text(UICopy.serverNone)
+            .appFont(.body)
+            .foregroundStyle(Color(uiColor: Palette.muted))
+            .settingsRowPadding()
         }
       case let .device(server):
-        Section(UICopy.settingsConnectionSection) {
+        ControlGroup(UICopy.settingsConnectionSection) {
           field(UICopy.serverName(store.state.serverMachine), server.serverName, identifier: "settings.serverName")
           // The iroh row arrives in place (`routesUpdated`) without clearing the pairing code or the device list.
           ForEach(ServerRouteRows.rows(pairing.binding), id: \.identifier) { row in
@@ -35,7 +38,7 @@ struct SettingsServerPage: View {
             }
           }
         }
-        Section(UICopy.serverThisDevice) {
+        ControlGroup(UICopy.serverThisDevice) {
           field(UICopy.settingsDeviceName, server.label, identifier: "settings.label")
           stacked(UICopy.serverDeviceId, server.deviceId, identifier: "settings.deviceId")
           field(UICopy.serverPairedAt, "\(ServerTime.day(server.pairedAt)) \(ServerTime.clock(server.pairedAt))",
@@ -43,23 +46,26 @@ struct SettingsServerPage: View {
           field(UICopy.serverAuth, UICopy.serverAuthKey, identifier: "settings.auth")
         }
         RelayRegistrySection(store: store)
-        forgetSection(pairing)
+        forgetGroup(pairing)
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(Color(uiColor: Palette.background))
     .navigationBarBackButtonHidden(pairing.forgetting)
   }
 
   /// A short value beside its label.
   private func field(_ label: String, _ value: String, mono: Bool = false, identifier: String) -> some View {
-    LabeledContent(label) {
+    LabeledContent {
       Text(verbatim: value)
         .appFont(mono ? .callout.monospaced() : .callout)
         .foregroundStyle(Color(uiColor: Palette.muted))
         .multilineTextAlignment(.trailing)
         .textSelection(.enabled)
+    } label: {
+      Text(label)
+        .appFont(.body)
+        .foregroundStyle(Color(uiColor: Palette.text))
     }
+    .settingsRowPadding()
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier(identifier)
   }
@@ -76,34 +82,39 @@ struct SettingsServerPage: View {
         .fixedSize(horizontal: false, vertical: true)
         .textSelection(.enabled)
     }
-    .padding(.vertical, 2)
+    .settingsRowPadding()
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier(identifier)
   }
 
-  private func forgetSection(_ pairing: PairingState) -> some View {
-    Section {
-      Button(pairing.forgetting ? UICopy.forgetBusy : UICopy.forgetServer, role: .destructive) { confirmForget = true }
-        .disabled(pairing.forgetting)
-        .accessibilityIdentifier("settings.forget")
-        .confirmationDialog(UICopy.forgetConfirmTitle, isPresented: $confirmForget, titleVisibility: .visible) {
-          Button(UICopy.forgetServer, role: .destructive) {
-            Task {
-              // Interrupted (the disk did not let the data go): the page stays with the reason under the button.
-              if await store.forgetServer() { close() }
-            }
-          }
-          .accessibilityIdentifier("settings.forget.confirm")
-          Button(UICopy.pairCancel, role: .cancel) {}
-        } message: {
-          Text(UICopy.forgetConfirmBody)
-        }
-    } footer: {
-      if pairing.forgetFailed {
-        Text(UICopy.forgetFailed)
-          .foregroundStyle(Color(uiColor: Palette.err))
-          .accessibilityIdentifier("settings.forget.failed")
+  @ViewBuilder
+  private func forgetGroup(_ pairing: PairingState) -> some View {
+    ControlGroup {
+      SettingsActionRow(title: pairing.forgetting ? UICopy.forgetBusy : UICopy.forgetServer, destructive: true) {
+        confirmForget = true
       }
+      .disabled(pairing.forgetting)
+      .accessibilityIdentifier("settings.forget")
+      .confirmationDialog(UICopy.forgetConfirmTitle, isPresented: $confirmForget, titleVisibility: .visible) {
+        Button(UICopy.forgetServer, role: .destructive) {
+          Task {
+            // Interrupted (the disk did not let the data go): the page stays with the reason under the button.
+            if await store.forgetServer() { close() }
+          }
+        }
+        .accessibilityIdentifier("settings.forget.confirm")
+        Button(UICopy.pairCancel, role: .cancel) {}
+      } message: {
+        Text(UICopy.forgetConfirmBody)
+      }
+    }
+    if pairing.forgetFailed {
+      Text(UICopy.forgetFailed)
+        .appFont(.footnote)
+        .foregroundStyle(Color(uiColor: Palette.err))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 14)
+        .accessibilityIdentifier("settings.forget.failed")
     }
   }
 }

@@ -19,7 +19,7 @@
  */
 import type { SessionState, SessionSummary } from '@rarog/shared';
 import type { AnyText } from '@rarog/shared/sentences';
-import { tasksHoldingDonePush, waitingOnOwnCommand } from '../herdr/background/work.ts';
+import { tasksHoldingDonePush } from '../herdr/background/work.ts';
 import type { SmEvent } from '../sessions/state-machine.ts';
 import type { SendOutcome } from './content.ts';
 import { buildContent } from './content.ts';
@@ -120,12 +120,6 @@ export interface SessionLook {
    * „gotowe", gdy tło ruszyło po końcu tury (subagent wybudzony z postoju).
    */
   readonly backgroundTasks: number;
-  /**
-   * Subagent w postoju ma żywą własną komendę (`waitingOnOwnCommand`, `herdr/background/work.ts`)
-   * w chwili sprawdzenia. Gasi zaległe „gotowe" wypuszczone turą bez wyniku, gdy komenda
-   * trafiła na listę dopiero po końcu tury.
-   */
-  readonly waitingOnOwnCommand: boolean;
 }
 
 /**
@@ -133,15 +127,14 @@ export interface SessionLook {
  *
  * Jedna funkcja dla produkcji (`server/src/index.ts`) i testów z prawdziwym harmonogramem, żeby
  * obie strony liczyły to samo. Fakty o liście zadań bierze z TYCH SAMYCH reguł co uzbrojenie
- * (`#note` w managerze): `tasksHoldingDonePush` i `waitingOnOwnCommand`.
+ * (`#note` w managerze): `tasksHoldingDonePush`.
  */
 export function sessionLook(summary: SessionSummary | undefined): SessionLook | undefined {
   if (summary === undefined) return undefined;
   return {
     state: summary.state,
     seen: summary.seen === true,
-    backgroundTasks: tasksHoldingDonePush(summary.backgroundTasks),
-    waitingOnOwnCommand: waitingOnOwnCommand(summary.backgroundTasks),
+    backgroundTasks: tasksHoldingDonePush(summary.state, summary.backgroundTasks),
   };
 }
 
@@ -149,14 +142,8 @@ export interface NoteInput {
   readonly sessionId: string;
   /** Zdarzenie, które WYWOŁAŁO przejście stanu. */
   readonly event: SmEvent;
-  /** Ile zadań w tle PRACUJE w tej sesji w chwili przejścia (subagent w postoju się nie liczy). */
+  /** How many background tasks WORK in this session at the transition (`tasksHoldingDonePush`). */
   readonly backgroundTasks: number;
-  /**
-   * W chwili przejścia subagent w postoju ma żywą własną komendę (`waitingOnOwnCommand`,
-   * `herdr/background/work.ts`). Wstrzymuje wyłącznie zaległe „gotowe" po turze bez wyniku;
-   * regułę trzyma `policy.ts`. Nieobecne = nie.
-   */
-  readonly waitingOnOwnCommand?: boolean;
   /** `agent-idle` odtworzonej karty po restarcie serwera herdr — to nie koniec tury. */
   readonly afterHerdrRestore?: boolean;
   /**
@@ -239,9 +226,9 @@ export interface NotifierLike {
   seen(sessionId: string): void;
   forget(sessionId: string): void;
   /**
-   * Lista zadań sesji przestała wstrzymywać zaległe „gotowe" (`holdsOwedDone` w
-   * `herdr/background/work.ts`: przed zmianą listy wstrzymywała, po niej nie). Woła manager przy
-   * zdarzeniu `background-tasks`, raz na takie przejście.
+   * The session's task list stopped holding the owed "done" (`tasksHoldingDonePush` in
+   * `herdr/background/work.ts`: above zero before the list swap or state change, zero after it). The manager calls
+   * it on a `background-tasks` event and on a state change, once per such drop.
    */
   quiet(sessionId: string): void;
   /**
@@ -249,8 +236,10 @@ export interface NotifierLike {
    * zablokował prompt, którym Rarog ją otworzył (`docs/dialogs.md`, „Prompt blocked by a hook”).
    * Rozbraja uzbrojone „gotowe” i przywraca zaległe „gotowe” sprzed tego końca tury — wynik wcześniejszej,
    * prawdziwej tury nie ginie, a fałszywy nie zostaje. Opcjonalne: wołający bez harmonogramu go nie ma.
+   * The manager also retracts a turn end whose tally a late compaction boundary corrects, before it hands the turn
+   * end over again (`late-compaction.ts`); `cause` names that in the log line (absent = the blocked prompt).
    */
-  retractTurnEnd?(sessionId: string): void;
+  retractTurnEnd?(sessionId: string, cause?: string): void;
 }
 
 /**
@@ -269,13 +258,6 @@ interface OwedResult {
 interface Waiting extends OwedResult {
   readonly cls: NotifyClass;
   readonly kind: NotifyKind;
-  /**
-   * „Gotowe" wypuszcza SAM zaległy wynik, bez zwykłego końca tury: turą bez wyniku (sam postój
-   * subagenta albo sam meldunek o artefakcie) albo ciszą w tle ({@link Notifier.quiet}). Przy
-   * sprawdzeniu gaśnie (i zostaje zaległe), gdy subagent w postoju ma wtedy żywą własną komendę
-   * (`DecideInput.owedRelease`).
-   */
-  readonly owedRelease: boolean;
   timer: unknown;
 }
 
@@ -358,7 +340,6 @@ export class Notifier implements NotifierLike {
       ...(input.afterStart === true ? { afterStart: true } : {}),
       ...(input.testSession === true ? { testSession: true } : {}),
       ...(input.turnInput === undefined ? {} : { turnInput: input.turnInput }),
-      ...(input.waitingOnOwnCommand === true ? { waitingOnOwnCommand: true } : {}),
     };
     // Zaległe „gotowe". Kolejność jest wiążąca: najpierw odbiór STAREGO wyniku, potem
     // ewentualny NOWY wynik tego zdarzenia, dopiero na końcu klasyfikacja.
@@ -391,11 +372,8 @@ export class Notifier implements NotifierLike {
         && noResultTurn(input.turnInput)) {
         // A reason visible neither in the session state nor in the task list: the turn was triggered
         // by a CLI report alone (or by a woken subagent's work alone), after which nothing finished.
-        // With background work running the silence keeps its usual reason and no line. An owed "done"
-        // waiting for a subagent with its own command gets its own wording in the log.
-        const held = this.#owed.has(input.sessionId) && input.waitingOnOwnCommand === true
-          ? ', owed waits: the subagent waits for its own command' : '';
-        this.#log?.(`${PUSH_QUIET_LOG} ${input.project} (done, ${noResultCause(input.turnInput).turn}${held})`);
+        // With background work running the silence keeps its usual reason and no line.
+        this.#log?.(`${PUSH_QUIET_LOG} ${input.project} (done, ${noResultCause(input.turnInput).turn})`);
       }
       // Zdarzenie, które o niczym nie zawiadamia, znaczy „sprawa się ruszyła" — pamięć wysyłki
       // przestaje opisywać cokolwiek stojącego i musi zniknąć, inaczej blokada po powrocie
@@ -435,9 +413,6 @@ export class Notifier implements NotifierLike {
       return;
     }
 
-    // Tura bez wyniku dochodzi tu wyłącznie z zaległym „gotowe" — log ma to nazwać,
-    // a sprawdzenie przed wysyłką ma je odróżnić od zwykłego (`Waiting.owedRelease`).
-    const owedRelease = cls === 'done' && noResultTurn(input.turnInput);
     this.#waiting.set(input.sessionId, {
       cls,
       kind,
@@ -445,10 +420,10 @@ export class Notifier implements NotifierLike {
       label: input.label,
       detail: input.detail,
       termId: input.termId,
-      owedRelease,
       timer: null,
     });
-    const owedNote = owedRelease && input.turnInput !== undefined
+    // A turn without a result gets here only with an owed "done": the log names it.
+    const owedNote = cls === 'done' && input.turnInput !== undefined && noResultTurn(input.turnInput)
       ? `, owed after a turn ${noResultCause(input.turnInput).owed}` : '';
     const check = this.#firstCheck(cls);
     // Bez etykiety sesji: przy braku szczegółu etykieta jest całą treścią banera (`content.ts`, `bodyFor`).
@@ -496,14 +471,13 @@ export class Notifier implements NotifierLike {
    * `note()` only runs on a state transition, but the task list changes without one: a subagent at
    * rest whose command finished without a wake-up goes to sleep, a background command ends, and the
    * CLI does not wake the agent. Without this verb the result would wait for the next end of turn,
-   * and while the owed "done" waits for a subagent with its own command it might never go out. The
-   * manager calls this verb when the list stops holding the owed "done" (`holdsOwedDone` in
-   * `herdr/background/work.ts`: held before the change, not after it).
+   * and after a subagent's own command ended without a wake-up it might never go out. The manager calls
+   * this verb when the list or the state stops holding the owed "done" (`tasksHoldingDonePush` in
+   * `herdr/background/work.ts`: above zero before the change, zero after it).
    *
    * Arms from the content remembered at the end of a plain turn (`#owed`), in the same window
-   * (`FIRST_CHECK_MS.done`) and with the same check at send time as a "done" after an idle-only
-   * turn (`owedRelease`): a fresh `look`, background work and a subagent with its own command drop
-   * the banner and keep the debt. A turn starting in the window disarms it (`note()`), as always.
+   * (`FIRST_CHECK_MS.done`) and with the same check at send time as any "done": a fresh `look` with
+   * background work drops the banner and keeps the debt. A turn starting in the window disarms it (`note()`), as always.
    *
    * Does nothing: without a debt; when something already waits for its window (no duplicate, also
    * after several drops in a row); when the session is not quiet (turn in progress, dialog,
@@ -525,7 +499,7 @@ export class Notifier implements NotifierLike {
       this.#owed.delete(sessionId);
       return;
     }
-    const entry: Waiting = { ...owed, cls: 'done', kind: 'done', owedRelease: true, timer: null };
+    const entry: Waiting = { ...owed, cls: 'done', kind: 'done', timer: null };
     const facts = this.#facts(sessionId, entry, look);
     if (decide(facts) === 'drop') {
       if (doneStaysOwed(facts)) return;
@@ -547,7 +521,7 @@ export class Notifier implements NotifierLike {
    * Uzbrojone „gotowe” gaśnie (inne klasy zostają: dialog i błąd stoją niezależnie), a zaległość wraca do
    * wartości sprzed tego końca tury, o ile od niego nic jej nie zmieniło. Baner, który już poszedł, nie wraca.
    */
-  retractTurnEnd(sessionId: string): void {
+  retractTurnEnd(sessionId: string, cause = 'prompt blocked by a hook'): void {
     const waiting = this.#waiting.get(sessionId);
     const disarmed = waiting?.cls === 'done';
     if (disarmed) this.#disarm(sessionId);
@@ -558,7 +532,7 @@ export class Notifier implements NotifierLike {
       else this.#owed.set(sessionId, record.before);
     }
     if (disarmed) {
-      this.#log?.(`${PUSH_QUIET_LOG} ${waiting.project} (done, turn end retracted: prompt blocked by a hook)`);
+      this.#log?.(`${PUSH_QUIET_LOG} ${waiting.project} (done, turn end retracted: ${cause})`);
     }
   }
 
@@ -639,12 +613,9 @@ export class Notifier implements NotifierLike {
 
     if (verdict === 'drop') {
       if (entry.cls === 'done' && !doneStaysOwed(facts)) this.#owed.delete(sessionId);
-      // Praca w tle i subagent czekający na własną komendę gaszą tylko „gotowe" i nie widać ich
-      // w stanie sesji — log ma je nazwać.
+      // Background work silences only "done" and does not show in the session state: the log names it.
       const background = entry.cls === 'done' && look.backgroundTasks > 0
-        ? `, working in the background: ${String(look.backgroundTasks)}`
-        : entry.owedRelease && look.waitingOnOwnCommand
-          ? ', owed waits: the subagent waits for its own command' : '';
+        ? `, working in the background: ${String(look.backgroundTasks)}` : '';
       this.#log?.(`${PUSH_QUIET_LOG} ${entry.project} (${entry.cls}, state=${look.state}${background})`);
       this.#waiting.delete(sessionId);
       return;
@@ -673,8 +644,6 @@ export class Notifier implements NotifierLike {
       seen: this.#presence.watching(sessionId),
       resultSeen: look.seen,
       backgroundTasks: look.backgroundTasks,
-      ...(entry.owedRelease ? { owedRelease: true } : {}),
-      ...(look.waitingOnOwnCommand ? { waitingOnOwnCommand: true } : {}),
     };
   }
 

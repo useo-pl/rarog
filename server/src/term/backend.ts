@@ -271,6 +271,11 @@ export interface TermBackendSession {
   readonly activityEpochSec: number;
   /** Czy backend widzi podłączonego klienta; sesja z klientem nie podlega żniwom. */
   readonly attached: boolean;
+  /**
+   * The name the user gave this terminal ({@link TermBackend.rememberName}), returned only when it was stored for
+   * this very `id`; absent = no name. Adoption hands it back to the registry entry.
+   */
+  readonly name?: string;
 }
 
 /**
@@ -361,6 +366,15 @@ export interface TermBackend {
    * prawa sięgać do herdr z pominięciem backendu.
    */
   processName(handle: TermSessionHandle): string;
+  /**
+   * Persists the name the user gave the terminal behind `handle` (`null` clears it), so adoption after a Rarog
+   * restart returns it in {@link TermBackendSession.name}. Returns at once and never throws; the write happens later,
+   * in call order, and only when a fresh pane list shows the pane still carries this terminal's token (pane addresses
+   * are positional, so a stale handle must not overwrite another terminal's name). A skipped or failed write is not
+   * retried and leaves the stored name as it was, so after a restart the terminal shows that name (a skipped clear
+   * brings the old one back). The name never goes to the log.
+   */
+  rememberName(handle: TermSessionHandle, name: string | null): void;
   /** Zabija trwałą powłokę razem z pracą w niej. Normalna droga `DELETE /api/term/:id`. */
   killSession(handle: TermSessionHandle): Promise<void>;
   /**

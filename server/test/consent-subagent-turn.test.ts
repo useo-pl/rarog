@@ -1,5 +1,5 @@
 /**
- * The run of a subagent request in its own file (`consent-subagent.ts`): the request is bound to the agent's
+ * The run of a subagent request in its own file (`consent-subagent-file.ts`): the request is bound to the agent's
  * run (from its last opening entry to the end of the file), not to the hook's `promptId`.
  *
  * Sentences this file guards:

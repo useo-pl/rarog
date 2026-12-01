@@ -36,6 +36,16 @@ public enum ListFooterMetrics {
     max(cardBottomMin, CGFloat(FootRest.gap(safeBottom: Double(safeBottom))))
   }
 
+  /// The phone's list (the stack) has no field card beside it to end on one line with, so its footer content stands
+  /// higher over the screen edge, clear of the home indicator.
+  public static let stackedContentBottom: CGFloat = 30
+
+  /// The footer bar's `bottomGap`: beside a session the shared rule (`bottomGap(safeBottom:)`), in the stack the gap
+  /// that puts the content `stackedContentBottom` over the screen edge.
+  public static func barBottomGap(safeBottom: CGFloat, stacked: Bool) -> CGFloat {
+    stacked ? stackedContentBottom - cardPaddingBottom + contentDrop : bottomGap(safeBottom: safeBottom)
+  }
+
   // MARK: Usage line
 
   /// Between the columns of the usage line: the two limit fields, the divider and the machine columns.

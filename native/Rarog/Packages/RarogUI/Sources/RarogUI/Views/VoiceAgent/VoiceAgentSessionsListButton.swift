@@ -1,14 +1,18 @@
 #if os(iOS)
+import RarogCore
 import SwiftUI
 
 /// The waveform glyph in the session list bar, before New Session and Settings: the voice conversation across
 /// sessions. Owner: voice agent. What it does follows `VoiceAgentSessionsListAction` over the root's owner: no button
-/// where the mode is not offered, the consent sheet while a consent is missing, otherwise a start. While a
+/// where the mode is not offered, the consent sheet while a consent is missing or a start asks for the loop's consent
+/// (`VoiceAgentSessionsConsentFlow.asksLoop` over the store), otherwise a start. While a
 /// conversation runs the lit circle stands in the glyph's place (`VoiceAgentSessionsLitCircle`, from the root's
-/// `voiceAgentSessionsFeed`) and a tap ends the conversation. The look of the other list bar glyphs: the quiet
-/// `HeaderIconButtonStyle` with its 44 pt target.
+/// `voiceAgentSessionsFeed`) and a tap ends the conversation. The look of the other list bar buttons: a circle of
+/// `ListBarCircleStyle`; the lit circle takes the same target width.
 struct VoiceAgentSessionsListButton: View {
+  let store: RarogStore
   let navigation: RarogNavigation
+  let circle: ListBarCircle
   @Environment(VoiceAgentSessionsConversation.self) private var owner: VoiceAgentSessionsConversation?
   @Environment(\.voiceAgentSessionsFeed) private var feed
 
@@ -20,11 +24,12 @@ struct VoiceAgentSessionsListButton: View {
       EmptyView()
     case let .circle(indicator):
       VoiceAgentSessionsLitCircle(indicator: indicator, owner: owner) { tap() }
+        .frame(width: circle.targetWidth)
     case .glyph:
       Button { tap() } label: {
         Label(UICopy.voiceAgentSessionsTitle(), systemImage: "waveform")
       }
-      .buttonStyle(HeaderIconButtonStyle())
+      .buttonStyle(ListBarCircleStyle(circle: circle))
       .pointerTip(UICopy.voiceAgentSessionsTitle())
       .accessibilityIdentifier("list.voiceAgentSessions")
       // The glyph that stands as a start fetches the keys ahead (`prefetchKeys` checks the entry), also when the
@@ -35,7 +40,10 @@ struct VoiceAgentSessionsListButton: View {
   }
 
   private func tap() {
-    if let owner { VoiceAgentSessionsListAction.tap(owner, navigation: navigation) }
+    guard let owner else { return }
+    let asksLoop = VoiceAgentSessionsConsentFlow.asksLoop(
+      store.voiceAgent, loopOffered: store.state.companionLoopOffered(sonioxAllowed: store.dictation.sonioxAllowed))
+    VoiceAgentSessionsListAction.tap(owner, navigation: navigation, asksLoop: asksLoop)
   }
 }
 #endif

@@ -45,6 +45,13 @@ struct ActivityBandTests {
     #expect(band(streaming), "the band stays open")
   }
 
+  @Test("a voice conversation opens the band of an idle session")
+  func conversation() {
+    #expect(ActivityBand.isOpen(rowHasContent: false, session: .waitingInput, conversation: true))
+    #expect(ActivityBand.isOpen(rowHasContent: false, session: nil, conversation: true))
+    #expect(!ActivityBand.isOpen(rowHasContent: false, session: .waitingInput, conversation: false))
+  }
+
   @Test("a transient status opens the band outside a turn")
   func transient() {
     #expect(ActivityBand.isOpen(rowHasContent: true, session: .waitingInput))

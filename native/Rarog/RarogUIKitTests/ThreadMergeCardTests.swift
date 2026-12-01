@@ -87,6 +87,7 @@ final class ThreadMergeCardTests: XCTestCase {
   }
 
   func testReadyCardStandsOverTheField() throws {
+    InboxScreenTests.enableAccessibility()
     let fixture = try makeFixture(merge: "ready")
     defer { fixture.window.isHidden = true }
     D.waitRender(fixture) { !$0.mergeCardSlot.isHidden && !$0.composer.isHidden }
@@ -97,6 +98,11 @@ final class ThreadMergeCardTests: XCTestCase {
       controller.mergeCardSlot.convert(controller.mergeCardSlot.bounds, to: controller.view).maxY,
       controller.composer.convert(controller.composer.bounds, to: controller.view).minY + 0.5,
       "the field stands under the card")
+    // The card's own surface, not the slot: the slot ends on the field's edge, the card must stand above it with air.
+    let card = try InboxScreenTests.frame("card.merge", in: fixture.window)
+    let field = controller.composer.convert(controller.composer.bounds, to: nil)
+    let cardBottom = fixture.window.convert(card, from: nil).maxY
+    XCTAssertGreaterThan(field.minY - cardBottom, 0.5, "air between the card and the field: card \(cardBottom), field \(field)")
     XCTAssertTrue(controller.stateCardSlot.isHidden)
   }
 

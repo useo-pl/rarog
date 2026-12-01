@@ -3,7 +3,7 @@ import XCTest
 
 /// Wygląd ekranu sesji przeciw serwerowi demo, w obu
 /// motywach, na telefonie i na iPadzie:
-/// - szklana karta pola stoi 10 pt od krawędzi, karta zgody 16 pt, jak tekst transkryptu;
+/// - the glass field card and the consent card in its place stand 8 pt from the edge on the phone, 16 pt on the iPad;
 /// - przy schowanej klawiaturze dolna krawędź pola stoi `safeBottom > 0 ? max(12, safeBottom − 16) : 8`
 ///   od dolnej krawędzi ekranu (iPhone Air: 18 pt, iPad Pro 11": 12 pt), a nad klawiaturą bez zmian. Symulator
 ///   zgłasza klawiaturę sprzętową (`GCKeyboard`), więc pole ma fokus zawsze poza kartą decyzji — spoczynek
@@ -43,14 +43,9 @@ final class TranscriptLookUITests: XCTestCase {
 
     // Własna sesja testu w map-view.
     DemoServer.reveal(app, "demo-map-view").tap()
-    let tabs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tab.'"))
     let add = element(app, "tabs.add")
     XCTAssertTrue(add.waitForAppearance(timeout: 10), "pasek zakładek")
-    for _ in 0..<4 where add.frame.maxX > app.frame.maxX { DemoServer.dragTabs(app) }
-    let before = Set(tabs.allElementsBoundByIndex.map(\.identifier))
-    DemoServer.addFromPlus(app)
-    XCTAssertTrue(wait(NSPredicate(format: "count == \(before.count + 1)"), tabs, timeout: 15), "nowa zakładka")
-    let own = try XCTUnwrap(tabs.allElementsBoundByIndex.map(\.identifier).first { !before.contains($0) }, "zakładka testu")
+    let own = try XCTUnwrap(DemoServer.addSessionFromPlus(app), "zakładka testu")
     let composer = app.textViews["composer.field"]
     XCTAssertTrue(composer.waitForAppearance(timeout: 15), "pole nowej sesji")
     // Sprzątanie także po porażce, ale WYŁĄCZNIE własnej sesji: zostawiona zjada sufit paneli demo i gasi „+"
@@ -89,8 +84,8 @@ final class TranscriptLookUITests: XCTestCase {
     let reply = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tool.'")).firstMatch
     XCTAssertTrue(reply.waitForAppearance(timeout: 20), "odpowiedź demo z linią narzędzia")
 
-    // Karta zgody („czerwone"): staje na dnie transkryptu, pole znika razem z klawiaturą. Karta stoi
-    // 16 pt od krawędzi listy; spoczynek samego pola mierzy krok po decyzji.
+    // The consent card ("czerwone") stands at the bottom of the transcript and the field goes with its keyboard. The
+    // card stands at the field card's side; the field's own rest is measured a step after the decision.
     composer.tap()
     composer.typeText("czerwone")
     app.buttons["composer.send"].tap()
@@ -144,7 +139,11 @@ final class TranscriptLookUITests: XCTestCase {
     return CGRect(x: attach.minX - 6, y: attach.minY, width: send.maxX + 6 - (attach.minX - 6), height: send.maxY + 4 - attach.minY)
   }
 
-  /// Karta w transkrypcie przy schowanym polu: 16 pt od krawędzi listy, cała w ramce transkryptu, bez doku.
+  /// The field card's side from the list's edge: 8 pt on the phone, 16 pt on the iPad.
+  private var cardSide: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 8 : 16 }
+
+  /// The card in the transcript with the field hidden: at the field card's side from the list's edge, inside the
+  /// transcript's frame, no dock.
   @MainActor
   private func checkCardInTranscript(_ app: XCUIApplication, card: XCUIElement, name: String) {
     let surface = card.frame
@@ -153,13 +152,13 @@ final class TranscriptLookUITests: XCTestCase {
     XCTAssertFalse(element(app, "dock").exists, "bez doku")
     XCTAssertFalse(app.textViews["composer.field"].exists, "pole schowane przy karcie")
     XCTAssertLessThanOrEqual(surface.maxY, transcript.maxY + 1, "karta w ramce transkryptu")
-    XCTAssertEqual(surface.minX - transcript.minX, 16, accuracy: 1, "lewy margines karty")
+    XCTAssertEqual(surface.minX - transcript.minX, cardSide, accuracy: 1, "lewy margines karty")
   }
 
-  /// Pole po decyzji: karta pola 10 pt od krawędzi listy (boki szklanej karty). Odległość od dołu tylko
-  /// w zapisie — pole z responderem przy klawiaturze sprzętowej stoi nad paskiem skrótów (pomiar iPad: 14 pt zamiast
-  /// 12); spoczynek bez respondera
-  /// (`gap` nad krawędzią) mierzy `SessionLayoutTests`.
+  /// The field after the decision: the field card at its side from the list's edge. The distance from the bottom is
+  /// only logged: with a hardware keyboard the field holding the responder stands above the shortcut bar (measured
+  /// on iPad: 14 pt instead of 12); the resting field without the responder (`gap` above the edge) is measured by
+  /// `SessionLayoutTests`.
   @MainActor
   private func checkFieldAtRest(_ app: XCUIApplication, name: String) {
     let keyboards = app.keyboards.allElementsBoundByIndex.filter { $0.frame.minY < app.frame.maxY - 1 }
@@ -171,7 +170,7 @@ final class TranscriptLookUITests: XCTestCase {
     let gap: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 18 : 12
     record("\(name): pole po decyzji \(field), od dołu \(app.frame.maxY - field.maxY) (spoczynek bez respondera: \(gap))")
     let transcript = element(app, "transcript").frame
-    XCTAssertEqual(field.minX - transcript.minX, 10, accuracy: 0.5, "lewy margines karty pola")
+    XCTAssertEqual(field.minX - transcript.minX, cardSide, accuracy: 0.5, "lewy margines karty pola")
   }
 
   /// Odstęp karty pola od klawiatury ekranowej. Element `keyboards` zaczyna się na klawiszach, pod paskiem

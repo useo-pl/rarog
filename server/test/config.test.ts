@@ -1034,3 +1034,24 @@ describe('gitEnvBase — sekrety Raroga nie wchodzą do procesów gita', () => {
       .not.toContain('LANG');
   });
 });
+
+describe('loadConfig — the build switch `RAROG_COMPANION_LOOP`', () => {
+  const plain = { RAROG_ORIGINS: 'http://localhost:8930', RAROG_PROJECT_ROOTS: os.tmpdir() };
+
+  it('missing, empty and `0` leave it off; `1` turns it on; whitespace is ignored', () => {
+    expect(loadConfig(plain).companionLoopEnabled).toBe(false);
+    expect(loadConfig({ ...plain, RAROG_COMPANION_LOOP: '' }).companionLoopEnabled).toBe(false);
+    expect(loadConfig({ ...plain, RAROG_COMPANION_LOOP: '0' }).companionLoopEnabled).toBe(false);
+    expect(loadConfig({ ...plain, RAROG_COMPANION_LOOP: '1' }).companionLoopEnabled).toBe(true);
+    expect(loadConfig({ ...plain, RAROG_COMPANION_LOOP: ' 1 ' }).companionLoopEnabled).toBe(true);
+  });
+
+  it('another value stops the start, also in demo; demo keeps it off at `1`', () => {
+    for (const value of ['true', 'yes', 'on', '2']) {
+      expect(() => loadConfig({ ...plain, RAROG_COMPANION_LOOP: value }), value)
+        .toThrow(/RAROG_COMPANION_LOOP takes 1 or 0/u);
+    }
+    expect(() => loadConfig({ ...demoEnv, RAROG_COMPANION_LOOP: 'on' })).toThrow(ConfigError);
+    expect(loadConfig({ ...demoEnv, RAROG_COMPANION_LOOP: '1' }).companionLoopEnabled).toBe(false);
+  });
+});

@@ -18,12 +18,12 @@ struct ShortcutPageSection: View {
   @State private var keyboard = TerminalKeyboard.isConnected()
 
   var body: some View {
-    Section {
-      ShortcutSettingsRow(shortcut: shortcut, keyboard: keyboard)
-    } header: {
-      Text(UICopy.shortcutSettingsHeader())
-    } footer: {
-      Text(keyboard ? UICopy.shortcutSettingsHint() : UICopy.shortcutSettingsNoKeyboard)
+    VStack(alignment: .leading, spacing: 8) {
+      ControlGroup(UICopy.shortcutSettingsHeader()) {
+        ShortcutSettingsRow(shortcut: shortcut, keyboard: keyboard)
+          .settingsRowPadding()
+      }
+      SettingsPageNote(text: keyboard ? UICopy.shortcutSettingsHint() : UICopy.shortcutSettingsNoKeyboard)
     }
     .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in
       keyboard = TerminalKeyboard.isConnected()
@@ -66,7 +66,9 @@ struct ShortcutSettingsRow: View {
           capsule
         }
       } label: {
-        Text(UICopy.shortcutSettingsAction(shortcut)).foregroundStyle(Color(uiColor: Palette.text))
+        Text(UICopy.shortcutSettingsAction(shortcut))
+          .appFont(.body)
+          .foregroundStyle(Color(uiColor: Palette.text))
       }
       if let refusal = editor.refusal {
         Text(UICopy.shortcutSettingsRefusal(refusal))
@@ -89,7 +91,7 @@ struct ShortcutSettingsRow: View {
       .foregroundStyle(Color(uiColor: listening ? Palette.text : Palette.muted))
       .padding(.horizontal, 10)
       .padding(.vertical, 4)
-      .background(Capsule().fill(Color(uiColor: Palette.surface2)))
+      .background(Capsule().fill(Color(uiColor: Palette.ctlWindow)))
       .overlay(Capsule().strokeBorder(Color(uiColor: Palette.text), lineWidth: listening ? 1.5 : 0))
       .hitTarget(horizontal: 0, vertical: 8)
     if keyboard {

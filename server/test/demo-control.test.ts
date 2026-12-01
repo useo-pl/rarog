@@ -24,7 +24,9 @@ import {
 } from '../src/herdr/background/work.ts';
 import { DEMO_ARTIFACT_TITLES, DEMO_PULL_REQUESTS, DEMO_SCHEDULED_TASKS } from '../src/demo/seeds.ts';
 import { createTestDevice } from './helpers/urzadzenie.ts';
+import { demoContentEn } from '../src/demo/content/en.ts';
 import { demoContentPl } from '../src/demo/content/pl.ts';
+import type { DemoContent } from '../src/demo/content/types.ts';
 
 const ORIGIN = 'http://127.0.0.1:18999';
 const logger = { info() {}, error() {} };
@@ -45,20 +47,20 @@ type Stats = {
   transcriptMessages: number;
 };
 
-async function harness() {
+async function harness(content: DemoContent = demoContentPl) {
   const dataDir = await mkdtemp(join(tmpdir(), 'rarog-control-'));
   const config = loadConfig({ RAROG_DEMO: '1', RAROG_DATA_DIR: dataDir, RAROG_ORIGINS: ORIGIN });
   const device = createTestDevice(dataDir, { epoch: config.epoch });
-  const mock = createMockHerdr(demoContentPl);
+  const mock = createMockHerdr(content);
   // The PR list needs facts from the demo's fixed GitHub, as `index.ts` wires it.
-  const prStatus = await createPrStatus(config, logger, demoContentPl);
+  const prStatus = await createPrStatus(config, logger, content);
   const manager = await createManager({
-    ...config, demoContent: demoContentPl, herdrSupervisor: mock.supervisor, herdrDeps: mock.deps,
+    ...config, demoContent: content, herdrSupervisor: mock.supervisor, herdrDeps: mock.deps,
     ...(prStatus === null ? {} : { prStatus: prStatus.port }),
   });
   await manager.ready;
   // Notatki demo jak w `index.ts`: jeden magazyn w pamięci dla huba, routera i kontroli testów.
-  const notes = createDemoNotes(demoContentPl);
+  const notes = createDemoNotes(content);
   const hub = new SseHub({
     manager, serverStartId: 'm1-test', protocolVersion: PROTOCOL_VERSION, heartbeatMs: 0,
     notesFor: (cwds) => notes.withNotes(cwds),
@@ -594,8 +596,8 @@ describe('kontrolowany odbiór demo, wyłącznie w trybie demo', () => {
       { id: 'm1-standby-cmd-2', startedAt: expect.any(String) as string },
     ]);
     expect(h.manager.get(id)?.state).toBe('waiting-input');
-    // Sam czekający subagent: nic nie pracuje, więc nie wstrzymuje „gotowe”; restart dalej by go przerwał.
-    expect(tasksHoldingDonePush(tasks())).toBe(0);
+    // A subagent waiting on its own commands has not finished: it holds the `done` push, and a restart would kill it.
+    expect(tasksHoldingDonePush('waiting-input', tasks())).toBe(1);
     expect(onlyWaitingAgents(tasks())).toBe(true);
     expect(tasksBlockRestart(tasks())).toBe(true);
     // Notka o postoju: wynik `waiting`, nie `done`, z nazwą agenta — z tekstu meldunku, nie z ręki.
@@ -613,7 +615,7 @@ describe('kontrolowany odbiór demo, wyłącznie w trybie demo', () => {
     await h.command({ action: 'emit', sessionId: id, event: 'agent-wake' });
     expect(task()?.waitingSince).toBeUndefined();
     expect(task()?.ownTasks).toEqual([{ id: 'm1-standby-cmd-2', startedAt: expect.any(String) as string }]);
-    expect(tasksHoldingDonePush(tasks())).toBe(1);
+    expect(tasksHoldingDonePush('waiting-input', tasks())).toBe(1);
     expect(onlyWaitingAgents(tasks())).toBe(false);
     await until(() => sse.events().some((event) => event.type === 'session-changed' && event.session.id === id
       && event.session.backgroundTasks?.[0]?.waitingSince === undefined
@@ -957,4 +959,55 @@ describe('kontrolowany odbiór demo, wyłącznie w trybie demo', () => {
     const released = await h.command({ action: 'release', target: 'stream' });
     expect(released).toMatchObject({ config: { frozenStream: null }, held: { streams: 0 } });
   });
+});
+
+describe('advance: the next scripted turn of a seed session', () => {
+  const question = {
+    question: 'Which separator?', header: 'Separator', multiSelect: false,
+    options: [{ label: 'Comma', description: '' }, { label: 'Semicolon', description: '' }],
+  };
+  /** One seed that works with a script (its next turn asks), one plain seed without a script. */
+  const content: DemoContent = {
+    ...demoContentEn,
+    seeds: (kit) => [
+      {
+        id: 'scripted', cwd: kit.project('import'), title: 'csv-import', label: 'export', state: 'running',
+        stateSinceAgoMs: 60_000, createdAtAgoMs: 60_000, lastActivityAgoMs: 60_000,
+        messages: [{ role: 'user', agoMs: 60_000, blocks: kit.text('Import the export.') }],
+        live: {
+          kind: 'idle',
+          script: { turns: [{ messages: [kit.text('One question first:')], end: { kind: 'question', questions: [question] } }] },
+        },
+      },
+      {
+        id: 'plain', cwd: kit.project('main'), title: 'journal', label: 'notes', state: 'waiting-input',
+        stateSinceAgoMs: 60_000, createdAtAgoMs: 60_000, lastActivityAgoMs: 60_000,
+        messages: [{ role: 'user', agoMs: 60_000, blocks: kit.text('Save the note.') }],
+        live: { kind: 'idle' },
+      },
+    ],
+  };
+  let h: Awaited<ReturnType<typeof harness>>;
+  beforeEach(async () => { h = await harness(content); });
+  afterEach(async () => { await h.close(); });
+
+  it('runs the turn of the seed by its id; refuses while its card waits, without a script and for no session',
+    async () => {
+      await h.command({ action: 'advance', sessionId: 'scripted' });
+      await until(() => h.manager.transcript('scripted', { peek: true }).pendingQuestions.length === 1);
+      expect(h.manager.transcript('scripted', { peek: true }).pendingQuestions[0]?.questions).toMatchObject([question]);
+      expect(h.manager.get('scripted')?.state).toBe('waiting-question');
+
+      const refusals: [string, number, string][] = [
+        ['scripted', 409, 'demo-scenario-mismatch'],
+        ['plain', 409, 'demo-scenario-mismatch'],
+        ['no-such-session', 404, 'demo-session-not-found'],
+      ];
+      for (const [sessionId, status, error] of refusals) {
+        const response = await h.request({ action: 'advance', sessionId });
+        expect(response.status, sessionId).toBe(status);
+        expect(await response.json()).toEqual({ error });
+      }
+      expect((await h.request({ action: 'advance', sessionId: '' })).status).toBe(400);
+    });
 });

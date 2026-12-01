@@ -37,7 +37,7 @@ export async function routeSystem(
   const { method, pathname, principal, owner } = rq;
   const {
     deps, config, hub, serverStartId, startedAtMs, apns, system, voice, companionToken, companionAvailable,
-    companionSessionsAvailable, companionSpeechToken, healthProbes, log, secrets,
+    companionSessionsAvailable, companionLoopAvailable, companionSpeechToken, healthProbes, log, secrets,
   } = ctx;
 
   if (pathname === '/health') {
@@ -111,6 +111,8 @@ export async function routeSystem(
       companionSpeech: companionAvailable,
       // The mode across sessions (`docs/companion.md`, "Turns route"): present only when it works, never `false`.
       ...(companionSessionsAvailable ? { companionSessions: true as const } : {}),
+      // The build-time switch of the loop across sessions: present only when it is on, never `false`.
+      ...(companionLoopAvailable ? { companionLoop: true as const } : {}),
       /*
        * Kanał APNs apki natywnej — ten sam precedens co flagi wyżej: apka ma wiedzieć,
        * czy proponować „Włącz powiadomienia", zanim ktoś stuknie.

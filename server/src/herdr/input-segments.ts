@@ -13,7 +13,7 @@ import type { TranscriptNotice } from '@rarog/shared';
 import type { InternalBlock } from '../drivers/types.ts';
 import { noResultTurn } from '../notify/policy.ts';
 import type { TurnInput } from '../notify/policy.ts';
-import { tallyTurnInput } from '../sessions/state-sentences.ts';
+import { tallyTurnInput } from '../sessions/turn-tally.ts';
 import type { ImportedMessage } from '../transcript-import.ts';
 import { historyWithoutEcho, readHistoryTail } from './history-steps.ts';
 import type { HistoryReadOptions, ManagerHistoryMessage, ReadRange } from './history-steps.ts';

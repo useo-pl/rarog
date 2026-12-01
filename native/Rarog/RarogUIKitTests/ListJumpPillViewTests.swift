@@ -8,9 +8,12 @@ import XCTest
 
 /// The jump pill over the real stacked list (`ListJumpPillView` and `ListJumpPillTracker` in `SessionListView`,
 /// a phone-sized window): it counts at the triggers, stands at its edge and scrolls to its target. The rule itself:
-/// `RarogUILogicTests/ListJumpPillTests`. This test host has no app, and an animated scroll does not advance in it
-/// (`isScrollAnimating` stays set, the offset stands; measured on iOS 27), so an animated jump reaches its target here
-/// through the jump's end check: the stalled animation counts as ended and the correction places the row. With `RAROG_LIST_SNAPSHOT_DIR` (`TEST_RUNNER_RAROG_LIST_SNAPSHOT_DIR` for
+/// `RarogUILogicTests/ListJumpPillTests`. Every agent off screen counts, so the fixture's long list has a pill below
+/// from the start; the target is the nearest waiting or failed agent past the edge, or with none of them the nearest
+/// counting row. This test host has no app, and an animated
+/// scroll does not advance in it (`isScrollAnimating` stays set, the offset stands; measured on iOS 27), so an
+/// animated jump reaches its target here through the jump's end check: the stalled animation counts as ended and the
+/// correction places the row. With `RAROG_LIST_SNAPSHOT_DIR` (`TEST_RUNNER_RAROG_LIST_SNAPSHOT_DIR` for
 /// `xcodebuild`) the test also writes `list-jump-below.png`.
 @MainActor
 final class ListJumpPillViewTests: XCTestCase {
@@ -38,12 +41,51 @@ final class ListJumpPillViewTests: XCTestCase {
       return (list.contentOffset.y + insets.top, list.contentOffset.y + list.bounds.height - insets.bottom)
     }
 
+    /// A row's frame in the collection.
+    func frame(_ id: ProjectTreeID) throws -> CGRect {
+      let index = try XCTUnwrap(rows.firstIndex { $0.id == id }, "row \(id)")
+      return try XCTUnwrap(list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame)
+    }
+
     /// The row is on screen by the rule's half test.
-    func onScreen(_ id: String) throws -> Bool {
-      let index = try XCTUnwrap(rows.firstIndex { $0.sessionId == id }, "row \(id)")
-      let frame = try XCTUnwrap(list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame)
+    func onScreen(_ id: ProjectTreeID) throws -> Bool {
+      let frame = try frame(id)
       let edges = visible
       return ListJumpPill.onScreen(.init(minY: frame.minY, maxY: frame.maxY), top: edges.top, bottom: edges.bottom)
+    }
+
+    func onScreen(_ id: String) throws -> Bool { try onScreen(.session(id)) }
+
+    /// The nearest agent row off screen on that side by the rule's half test: below the first under the visible
+    /// part, above the last over it (the fixture's projects are expanded, so only agent rows count). The pill's
+    /// target when no agent off screen on that side waits or failed.
+    func nearestOffScreen(_ direction: ListJumpPill.Direction) throws -> ProjectTreeID {
+      let edges = visible
+      let middle = (edges.top + edges.bottom) / 2
+      let off = try rows.filter { $0.sessionId != nil }.map(\.id).filter { id in
+        let frame = try frame(id)
+        guard !ListJumpPill.onScreen(.init(minY: frame.minY, maxY: frame.maxY), top: edges.top, bottom: edges.bottom)
+        else { return false }
+        return (frame.midY > middle) == (direction == .below)
+      }
+      return try XCTUnwrap(direction == .below ? off.first : off.last, "an agent off screen \(direction)")
+    }
+
+    /// The visible part's bottom edge moved to `y` in content coordinates, without animation.
+    func scroll(bottomTo y: CGFloat) {
+      list.setContentOffset(
+        CGPoint(x: list.contentOffset.x, y: y - list.bounds.height + list.adjustedContentInset.bottom), animated: false)
+      ProjectTreeListTests.spin()
+    }
+
+    /// Scrolled to the end of the list; twice, because the rows laid out on the way replace estimated heights.
+    func scrollToEnd() {
+      for _ in 0..<2 { scroll(bottomTo: list.contentSize.height) }
+    }
+
+    /// The visible part's bottom edge one point into the row, twice for the same reason.
+    func scroll(bottomInto id: ProjectTreeID) throws {
+      for _ in 0..<2 { scroll(bottomTo: try frame(id).minY + 1) }
     }
 
     /// An edge of the visible part in window coordinates.
@@ -54,11 +96,13 @@ final class ListJumpPillViewTests: XCTestCase {
     func close() { window.isHidden = true }
   }
 
-  /// The fixture list (45 agents in 12 projects, all quiet), with states and labels changed before it shows.
-  private func rig(_ setup: (RarogStore) throws -> Void = { _ in }) throws -> Rig {
+  /// The fixture list (45 agents in 12 projects, all quiet), with states and labels changed before it shows and the
+  /// projects in `collapsed` (their paths) collapsed.
+  private func rig(collapsed: [String] = [], _ setup: (RarogStore) throws -> Void = { _ in }) throws -> Rig {
     let store = try ProjectTreeListTests.store()
     try setup(store)
     let navigation = RarogNavigation(prefs: MemoryPreferences())
+    if !collapsed.isEmpty { _ = navigation.setProjectsCollapsed(collapsed, collapsed: true) }
     let tracker = ListJumpPillTracker()
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
     window.overrideUserInterfaceStyle = .dark
@@ -76,22 +120,31 @@ final class ListJumpPillViewTests: XCTestCase {
     return Rig(store: store, navigation: navigation, tracker: tracker, window: window, list: list)
   }
 
-  /// A row off screen turns from running to waiting while the list stands still: the "below" pill appears with the
-  /// row's name, its touch target on the footer card. Without the list body asking for a count, nothing in the
-  /// collection would change and the pill would not come. A tap brings the row on screen and the pill goes; a row
-  /// at the top that then needs the human shows the "above" pill under the filter segments.
-  func testRowTurningWaitingOffScreenShowsPillAndTapReachesIt() throws {
+  /// A row off screen turns from running to waiting while the list stands still: the "below" pill, there already for
+  /// the agents off screen, names the waiting one, its touch target on the footer card. Without the list body asking
+  /// for a count, nothing in the collection would change and the pill would not say it. The waiting agent, at the
+  /// end of the list, becomes the target in place of the nearest quiet row, and a tap brings it on screen; an agent
+  /// above that then fails shows in the "above" pill under the filter segments and is that pill's target.
+  func testRowTurningWaitingOffScreenShowsInPillAndTapReachesTarget() throws {
     let (last, project) = try Self.lastAgent()
     let s = try rig { store in try Self.change(store, last, project, minute: 3, state: "running") }
     defer { s.close() }
     XCTAssertEqual(s.sessions.last?.id, last, "precondition: the row is the list's last agent")
     XCTAssertFalse(try s.onScreen(last), "precondition: the row is below the visible part")
-    XCTAssertEqual(s.tracker.result, .none, "work makes no pill")
+    let before = try XCTUnwrap(s.tracker.result.below, "every agent off screen counts: a pill below")
+    XCTAssertEqual(before.waiting, 0, "work is counted, not named")
+    XCTAssertGreaterThan(before.count, 1)
+    XCTAssertEqual(before.target, try s.nearestOffScreen(.below))
+    XCTAssertNil(s.tracker.result.above)
 
     try Self.change(s.store, last, project, minute: 3, state: "waiting-permission")
     ProjectTreeListTests.spin()
-    let name = try XCTUnwrap(s.sessions.last?.treeTitle)
-    XCTAssertEqual(s.tracker.result.below, ListJumpPill.Side(waiting: 1, name: name, target: last))
+    let below = try XCTUnwrap(s.tracker.result.below)
+    XCTAssertEqual(below.waiting, 1, "the state change reaches the pill")
+    XCTAssertEqual(below.count, before.count, "the same agents below")
+    XCTAssertNotEqual(before.target, .session(last), "precondition: quiet rows stand between the edge and the agent")
+    XCTAssertEqual(below.target, .session(last), "the waiting agent below is the target, not the nearest row")
+    XCTAssertNil(below.name, "several agents: no name")
     XCTAssertNil(s.tracker.result.above)
     let pill = try XCTUnwrap(s.tracker.belowPillFrame, "the pill is on screen")
     XCTAssertGreaterThanOrEqual(pill.height, ListJumpPillButton.minHeight - 0.5, "touch target")
@@ -103,8 +156,8 @@ final class ListJumpPillViewTests: XCTestCase {
     s.tracker.jump(.below, reduceMotion: false)
     ProjectTreeListTests.spin()
     XCTAssertGreaterThan(s.list.contentOffset.y, offset, "the list scrolled down")
-    XCTAssertTrue(try s.onScreen(last), "the target is on screen after the jump")
-    XCTAssertNil(s.tracker.result.below, "nothing left below: the pill goes")
+    XCTAssertTrue(try s.onScreen(last), "the waiting agent is on screen after the jump")
+    XCTAssertNotEqual(s.tracker.result.below?.target, .session(last), "the pill no longer points at it")
     XCTAssertNil(s.navigation.listSelection(s.store.state), "the jump selects nothing")
 
     let first = try XCTUnwrap(s.sessions.first)
@@ -112,15 +165,16 @@ final class ListJumpPillViewTests: XCTestCase {
     try Self.change(s.store, first.id, first.project, minute: 0, state: "error")
     ProjectTreeListTests.spin()
     XCTAssertEqual(s.tracker.result.above?.failed, 1)
-    XCTAssertEqual(s.tracker.result.above?.target, first.id)
+    XCTAssertNotEqual(try s.nearestOffScreen(.above), .session(first.id), "precondition: quiet rows stand between")
+    XCTAssertEqual(s.tracker.result.above?.target, .session(first.id), "the failed agent above is the target")
     let above = try XCTUnwrap(s.tracker.abovePillFrame, "the above pill is on screen")
     XCTAssertEqual(above.minY, s.windowY(s.visible.top), accuracy: 1, "touch target at the top edge, capsule inside it")
   }
 
-  /// A far target among rows of different heights (titles on two lines), far below the laid out part, so its frame
-  /// is an estimate when the jump starts: after the scroll (and its one correction) the row is on screen.
-  func testFarTargetAmongUnevenRowsIsOnScreenAfterJump() throws {
-    let (target, project) = try Self.lastAgent()
+  /// A target among rows of different heights (titles on two lines): after the scroll (and its one correction) the
+  /// row is on screen.
+  func testTargetAmongUnevenRowsIsOnScreenAfterJump() throws {
+    let (last, project) = try Self.lastAgent()
     let s = try rig { store in
       for (index, project) in (ProjectTreeListTests.projects + ProjectTreeListTests.below).enumerated() {
         for (minute, suffix) in ["a", "b", "c", "d"].enumerated() where (index + minute).isMultiple(of: 2) {
@@ -129,12 +183,12 @@ final class ListJumpPillViewTests: XCTestCase {
             label: "a much longer session name for \(project)-\(suffix) that takes a second line in the row")
         }
       }
-      try Self.change(store, target, project, minute: 3, state: "waiting-permission")
+      try Self.change(store, last, project, minute: 3, state: "waiting-permission")
     }
     defer { s.close() }
-    XCTAssertEqual(s.sessions.last?.id, target)
+    let target = try XCTUnwrap(s.tracker.result.below?.target)
+    XCTAssertEqual(target, .session(last), "the waiting agent, past the unread ones")
     XCTAssertFalse(try s.onScreen(target))
-    XCTAssertEqual(s.tracker.result.below?.target, target)
     let heights = Set(s.rows.indices.prefix(12).compactMap { index -> CGFloat? in
       guard s.rows[index].sessionId != nil else { return nil }
       return s.list.layoutAttributesForItem(at: IndexPath(item: index, section: 0)).map { $0.frame.height.rounded() }
@@ -143,37 +197,41 @@ final class ListJumpPillViewTests: XCTestCase {
 
     s.tracker.jump(.below, reduceMotion: false)
     ProjectTreeListTests.spin()
-    XCTAssertTrue(try s.onScreen(target), "the far target is on screen after the jump")
-    XCTAssertNil(s.tracker.result.below)
+    XCTAssertTrue(try s.onScreen(target), "the target is on screen after the jump")
+    XCTAssertNotEqual(s.tracker.result.below?.target, target)
   }
 
   /// Under Reduce Motion the jump does not animate: the target is on screen as soon as the tap returns, before the
   /// run loop turns once. An animated jump only gets there after its animation.
   func testReduceMotionJumpsWithoutAnimation() throws {
-    let (target, project) = try Self.lastAgent()
-    let s = try rig { store in try Self.change(store, target, project, minute: 3, state: "error") }
+    let (last, project) = try Self.lastAgent()
+    let s = try rig { store in try Self.change(store, last, project, minute: 3, state: "error") }
     defer { s.close() }
-    XCTAssertEqual(s.tracker.result.below?.target, target)
+    let target = try XCTUnwrap(s.tracker.result.below?.target)
+    XCTAssertEqual(target, .session(last), "the failed agent at the end of the list")
 
     s.tracker.jump(.below, reduceMotion: true)
     XCTAssertTrue(try s.onScreen(target), "the target is on screen at once")
     ProjectTreeListTests.spin()
-    XCTAssertNil(s.tracker.result.below)
+    XCTAssertNotEqual(s.tracker.result.below?.target, target)
   }
 
   /// The tree changes while a jump is in flight: the collection already holds the new rows, but the tracker still has
   /// the old ids (a layout before the rows' `onChange`). The correction must not take the target's old index, which now
-  /// points at another row far below; it waits for the new ids and then finds the target where it stands now.
+  /// points at another row next to the visible part; it waits for the new ids and then finds the target where it stands
+  /// now, at the top of the list.
   func testCorrectionWaitsForAppliedRowsAfterTreeChange() throws {
-    let (target, project) = try Self.lastAgent()
-    let s = try rig { store in try Self.change(store, target, project, minute: 3, state: "waiting-permission") }
+    let s = try rig()
     defer { s.close() }
+    s.scrollToEnd()
+    let targetId = try XCTUnwrap(s.tracker.result.above?.target)
+    XCTAssertEqual(targetId, try s.nearestOffScreen(.above))
+    guard case let .session(target) = targetId else { return XCTFail("the target is an agent row") }
     let old = s.rows.map(\.id)
-    XCTAssertEqual(s.tracker.result.below?.target, target)
 
-    s.tracker.jump(.below, reduceMotion: false)
-    // The target moves to the first project, near the top; its old index stays at the bottom of the list.
-    try Self.change(s.store, target, "p1", minute: 3, state: "waiting-permission")
+    s.tracker.jump(.above, reduceMotion: false)
+    // The target moves to the first project, at the top; its old index stays next to the bottom of the list.
+    try Self.change(s.store, target, "p1", minute: 3, state: "waiting-input")
     let new = s.rows.map(\.id)
     XCTAssertNotEqual(new.firstIndex(of: .session(target)), old.firstIndex(of: .session(target)))
     let deadline = Date().addingTimeInterval(0.04)
@@ -187,7 +245,8 @@ final class ListJumpPillViewTests: XCTestCase {
     XCTAssertTrue(try s.onScreen(target), "the target, not the row at its old index, is on screen")
   }
 
-  /// Several states below: one pill counts them, each in its own part ("3 below ↓ · 1 waiting, 1 failed, 1 unread").
+  /// Several states below: one pill counts every agent there and names the waiting and the failed one
+  /// ("N below ↓ · 1 waiting, 1 failed"); the unread one counts without a part.
   func testSeveralStatesBelowShareOnePill() throws {
     let (_, project) = try Self.lastAgent()
     let s = try rig { store in
@@ -196,9 +255,45 @@ final class ListJumpPillViewTests: XCTestCase {
       try Self.change(store, "\(project)-d", project, minute: 3, state: "waiting-input", seen: false)
     }
     defer { s.close() }
-    XCTAssertEqual(
-      s.tracker.result.below, ListJumpPill.Side(waiting: 1, failed: 1, unread: 1, target: "\(project)-b"))
+    let below = try XCTUnwrap(s.tracker.result.below)
+    XCTAssertEqual([below.waiting, below.failed, below.unread], [1, 1, 1])
+    let urgent: [ProjectTreeID] = [.session("\(project)-b"), .session("\(project)-c")]
+    XCTAssertEqual(below.target, s.rows.map(\.id).first { urgent.contains($0) }, "the first waiting or failed agent")
+    XCTAssertGreaterThan(below.other, 0, "the quiet agents below count too")
     try snapshot(s.window, "list-jump-below")
+  }
+
+  /// Collapsed cards under the visible part: their agents count at the header's place, a failed agent hidden in the
+  /// third of them shows in the pill, and the target is that card's header, past the first two, which a tap brings
+  /// on screen.
+  func testCollapsedCardsBelowCountTheirAgentsAndTapReachesHeader() throws {
+    let folded = ProjectTreeListTests.below
+    let s = try rig(collapsed: folded.map { "/Users/demo/\($0)" }) { store in
+      try Self.change(store, "\(folded[2])-b", folded[2], minute: 1, state: "error")
+    }
+    defer { s.close() }
+    let headers = s.rows.compactMap { row -> ProjectTreeHeaderModel? in
+      if case let .header(header) = row, header.collapsed { return header }
+      return nil
+    }
+    XCTAssertEqual(headers.count, folded.count, "precondition: the cards are collapsed")
+    let first = ProjectTreeID.project(try XCTUnwrap(headers.first).row.cwd)
+    let card = ProjectTreeID.project("/Users/demo/\(folded[2])")
+    XCTAssertNotEqual(card, first, "precondition: the failed agent's card is not the first")
+    XCTAssertTrue(headers.contains { ProjectTreeID.project($0.row.cwd) == card }, "precondition: its card is collapsed")
+    // The visible part ends one point into the first card's header.
+    try s.scroll(bottomInto: first)
+    let below = try XCTUnwrap(s.tracker.result.below)
+    XCTAssertEqual(below.target, card, "the header of the card that hides the failed agent")
+    XCTAssertEqual(below.failed, 1, "the hidden failed agent shows")
+    XCTAssertGreaterThanOrEqual(below.count, folded.count * 4, "every agent of the collapsed cards")
+    XCTAssertNil(below.name)
+    XCTAssertFalse(try s.onScreen(card))
+
+    s.tracker.jump(.below, reduceMotion: false)
+    ProjectTreeListTests.spin()
+    XCTAssertTrue(try s.onScreen(card), "the header is on screen after the jump")
+    XCTAssertNil(s.navigation.listSelection(s.store.state), "the jump selects nothing")
   }
 
   /// The largest text in a short window (an iPad in landscape): a pill about as tall as half the visible list would
@@ -230,38 +325,75 @@ final class ListJumpPillViewTests: XCTestCase {
     XCTAssertTrue(s.tracker.fits, "regular text in a tall window: the pill comes back")
   }
 
-  /// At an accessibility text size a pill with one session's name takes two lines and a pill with counts only one, yet
-  /// the count works with the same height for both, known before any pill shows: the two-line pill's. If the count
-  /// took the height of the pill that shows it, a row at the edge would count under the taller pill and not under the
-  /// shorter one, the count and the pill would swap on every layout, and the main thread would never leave the layout
-  /// pass. Every row that needs the human stands far below here, so no row sits at that edge.
+  /// At an accessibility text size a pill with one agent's name takes two lines and a pill with counts only one, yet
+  /// the count works with the same height for both, known before any pill shows below: the two-line pill's. If the
+  /// count took the height of the pill that shows it, a row at the edge would count under the taller pill and not under
+  /// the shorter one, the count and the pill would swap on every layout, and the main thread would never leave the
+  /// layout pass. The two agents of the test stand in projects of their own at the end of the list, so a project
+  /// header, which never counts, stands between each of them and the row above it.
   func testCountUsesTheTallestPillWhateverItsText() throws {
     let (last, project) = try Self.lastAgent()
-    let s = try rig()
+    let second = "\(project)-c"
+    let s = try rig { store in
+      try Self.change(store, second, "zy", minute: 2, state: "waiting-input")
+      try Self.change(store, last, "zz", minute: 3, state: "waiting-input")
+    }
     defer { s.close() }
+    XCTAssertEqual(s.sessions.suffix(2).map(\.id), [second, last], "precondition: the two agents end the list")
     let host = try XCTUnwrap(s.window.rootViewController)
     host.traitOverrides.preferredContentSizeCategory = .accessibilityMedium
     ProjectTreeListTests.spin()
-    XCTAssertEqual(s.tracker.result, .none, "precondition: no pill yet")
+    s.scrollToEnd()
+    XCTAssertNil(s.tracker.result.below, "precondition: no pill below yet")
     let before = s.tracker.heights.below
 
+    try s.scroll(bottomInto: .session(last))
     try Self.change(
-      s.store, last, project, minute: 3, state: "waiting-permission",
+      s.store, last, "zz", minute: 3, state: "waiting-permission",
       label: "a much longer session name that takes a second line in the pill")
     ProjectTreeListTests.spin()
-    XCTAssertNotNil(s.tracker.result.below?.name, "precondition: one session below, with its name")
+    XCTAssertEqual(s.tracker.result.below?.count, 1, "precondition: one agent below")
+    XCTAssertNotNil(s.tracker.result.below?.name, "precondition: one agent below, with its name")
     let named = try XCTUnwrap(s.tracker.belowPillFrame).height
     let namedCount = s.tracker.heights.below
 
-    try Self.change(s.store, "\(project)-c", project, minute: 2, state: "error")
-    ProjectTreeListTests.spin()
-    XCTAssertEqual(s.tracker.result.below?.count, 2, "precondition: two sessions below, no name")
+    try Self.change(s.store, second, "zy", minute: 2, state: "error")
+    try s.scroll(bottomInto: .session(second))
+    XCTAssertEqual(s.tracker.result.below?.count, 2, "precondition: two agents below, no name")
+    XCTAssertNil(s.tracker.result.below?.name)
     let counts = try XCTUnwrap(s.tracker.belowPillFrame).height
     XCTAssertGreaterThan(named, counts + 10, "precondition: the named pill takes two lines, the counting one one")
 
     XCTAssertEqual(namedCount, named, accuracy: 1, "the count works with the two-line pill's height")
     XCTAssertEqual(s.tracker.heights.below, named, accuracy: 1, "also while the pill takes one line")
     XCTAssertEqual(before, named, accuracy: 1, "known before the first pill shows")
+  }
+
+  /// The pill's glass: translucent over the blur, opaque with Reduce Transparency, and the count, the dot, the name
+  /// (text ink) and the waiting and failed parts read on it (4.5:1) in both themes, over the list's grounds.
+  func testPillGlassFillAndInksReadInBothThemes() {
+    let inks: [ListJumpPill.Segment.Role] = [.plain, .name, .state(.waiting), .state(.failed)]
+    for reduced in [false, true] {
+      for style in [UIUserInterfaceStyle.dark, .light] {
+        let traits = UITraitCollection(userInterfaceStyle: style)
+        let fill = ListJumpPillButton.fill(reduced: reduced).resolvedColor(with: traits)
+        var alpha: CGFloat = 0
+        fill.getRed(nil, green: nil, blue: nil, alpha: &alpha)
+        if reduced {
+          XCTAssertEqual(alpha, 1, "\(style): Reduce Transparency gives a full color")
+        } else {
+          XCTAssertLessThan(alpha, 1, "\(style): the list shows through the glass")
+        }
+        for ground in [Palette.background, Palette.sidebar, Palette.box] {
+          let base = JumpToBottomBarTests.composite(fill, over: ground.resolvedColor(with: traits))
+          for role in inks {
+            let ink = ListJumpPillButton.ink(role).resolvedColor(with: traits)
+            let ratio = JumpToBottomBarTests.contrast(ink, base)
+            XCTAssertGreaterThanOrEqual(ratio, 4.5, "reduced=\(reduced) \(style) \(role): \(ratio)")
+          }
+        }
+      }
+    }
   }
 
   /// The fixture's last agent row (the fourth agent, minute 3, of the last project) and its project.

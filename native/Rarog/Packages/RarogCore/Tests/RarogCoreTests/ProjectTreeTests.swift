@@ -126,7 +126,7 @@ struct ProjectTreeOrderTests {
     ])
   }
 
-  @Test("a thread in a linked worktree stands under its main checkout; collapsing that header hides the quiet thread")
+  @Test("a linked worktree's thread stands under its main checkout; collapsed, that header hides it and counts it")
   func worktreeThreadUnderMainCheckout() throws {
     let state = try listed([
       agent("main", "atlas", extra: seen),
@@ -138,9 +138,12 @@ struct ProjectTreeOrderTests {
     #expect(state.projectTree(collapsed: CollapsedProjects()).map(\.id) == [
       .project("/Users/demo/atlas"), .session("main"), .session("fix"), .session("ask"),
     ])
-    #expect(shown(state, collapsed("atlas")) == ["ask"], "only the thread asking for a decision stays")
+    #expect(shown(state, collapsed("atlas")) == [])
     let header = try #require(headers(state, collapsed("atlas")).first)
-    #expect(header.collapsed && header.shown == 1 && header.total == 3)
+    #expect(header.collapsed && header.shown == 0 && header.total == 3)
+    #expect(header.aggregate.groups == [
+      ProjectCardDotCount(group: .waiting, count: 1), ProjectCardDotCount(group: .quiet, count: 2),
+    ], "the header of the main checkout counts the linked worktree's threads")
   }
 }
 
@@ -150,72 +153,40 @@ struct ProjectTreeVisibilityTests {
     let state: String
     var seen = false
     var background = false
-    let shown: Bool
 
     var testDescription: String {
-      "\(state)\(seen ? " obejrzany" : "")\(background ? " + w tle" : "") → \(shown ? "widać" : "schowany")"
+      "\(state)\(seen ? " seen" : "")\(background ? " + background" : "")"
     }
   }
 
   static let cases: [Case] = [
-    Case(state: "waiting-permission", shown: true),
-    Case(state: "waiting-question", shown: true),
-    Case(state: "waiting-input", shown: true),
-    Case(state: "waiting-input", seen: true, shown: false),
-    Case(state: "waiting-input", seen: true, background: true, shown: true),
-    Case(state: "error", seen: true, shown: true),
-    Case(state: "limit-reached", seen: true, shown: true),
-    Case(state: "interrupted", seen: true, shown: true),
-    Case(state: "resumable", seen: true, shown: true),
-    Case(state: "running", shown: true),
-    Case(state: "starting", shown: true),
-    Case(state: "done", shown: false),
-    Case(state: "done", background: true, shown: true),
-    Case(state: "przyszly-stan", shown: false),
-    Case(state: "przyszly-stan", background: true, shown: false),
+    Case(state: "waiting-permission"),
+    Case(state: "waiting-question"),
+    Case(state: "waiting-input"),
+    Case(state: "waiting-input", seen: true),
+    Case(state: "waiting-input", seen: true, background: true),
+    Case(state: "error", seen: true),
+    Case(state: "limit-reached", seen: true),
+    Case(state: "interrupted", seen: true),
+    Case(state: "resumable", seen: true),
+    Case(state: "running"),
+    Case(state: "starting"),
+    Case(state: "done"),
+    Case(state: "done", background: true),
+    Case(state: "przyszly-stan"),
   ]
 
-  @Test("ranga uwagi i pracy (≤ 2) zostaje, cisza znika; rozwinięty pokazuje wszystkich", arguments: cases)
+  @Test("a collapsed card hides every agent whatever its state (the header's aggregate carries it); expanded shows all",
+        arguments: cases)
   func matrix(_ c: Case) throws {
     let state = try listed([agent("s", "p", state: c.state, extra: (c.seen ? seen : "") + (c.background ? background : ""))])
     let session = try #require(state.sessions["s"])
-    #expect(state.treeShows(session, collapsed: true) == c.shown)
+    #expect(!state.treeShows(session, collapsed: true))
     #expect(state.treeShows(session, collapsed: false))
-    #expect(shown(state, collapsed("p")) == (c.shown ? ["s"] : []))
+    #expect(shown(state, collapsed("p")) == [])
     #expect(shown(state, CollapsedProjects()) == ["s"])
     let header = try #require(headers(state, collapsed("p")).first)
-    #expect(header.collapsed && header.shown == (c.shown ? 1 : 0) && header.total == 1)
-  }
-
-  @Test("nieodebrany wynik trzymany po odczycie stoi do pełnego stanu albo zejścia apki w tło")
-  func heldUnread() throws {
-    let unread = agent("A", "p")
-    let read = agent("A", "p", extra: seen)
-    let quiet = agent("B", "p", extra: seen)
-    var state = try listed([unread, quiet])
-    #expect(shown(state, collapsed("p")) == ["A"])
-    play(&state, [try Frames.sessionChanged(read)], at: at)
-    #expect(state.sessions["A"]?.listRank == 3)
-    #expect(shown(state, collapsed("p")) == ["A"], "odczyt nie chowa wiersza pod okiem")
-    play(&state, [try Frames.snapshot([read, quiet])], at: at)
-    #expect(shown(state, collapsed("p")) == [], "pełny stan: obejrzany wraca do ciszy")
-
-    state = try listed([unread, quiet])
-    play(&state, [try Frames.sessionChanged(read)], at: at)
-    state.apply(.list(.appBackgrounded), now: at)
-    #expect(shown(state, collapsed("p")) == [], "tło apki")
-  }
-
-  @Test("dane nieświeże (sesja `stale`, lista z pamięci podręcznej) nie rozwijają zwiniętego projektu")
-  func staleFollowsRank() throws {
-    var state = try listed([
-      agent("odebrany", "p", extra: seen + #","stale":true"#),
-      agent("czeka", "p", state: "waiting-permission", extra: #","stale":true"#),
-    ])
-    #expect(shown(state, collapsed("p")) == ["czeka"])
-    state.listCache.staleSince = at
-    #expect(state.listStale)
-    #expect(shown(state, collapsed("p")) == ["czeka"], "reguła idzie za rangą, nie za wyciszeniem wiersza")
+    #expect(header.collapsed && header.shown == 0 && header.total == 1)
   }
 }
 
@@ -249,11 +220,13 @@ struct ProjectTreeHeldOpenTests {
       agent("C", "q", created: "2026-10-03T07:20:00.000Z", extra: seen),
       agent("D", "q", state: "waiting-permission", created: "2026-10-03T07:30:00.000Z"),
     ])
-    let memory = collapsed("p", "q")
+    let memory = collapsed("p")
     state.apply(.list(.selected("A")), now: at)
     let before = state.projectTree(collapsed: memory).map(\.id)
-    #expect(before == [.project("/Users/demo/p"), .session("A"), .session("B"), .project("/Users/demo/q"), .session("D")])
-    for tap in ["B", "D", "A", "D"] {
+    #expect(before == [
+      .project("/Users/demo/p"), .session("A"), .project("/Users/demo/q"), .session("C"), .session("D"),
+    ])
+    for tap in ["C", "D", "A", "D"] {
       state.apply(.list(.selected(tap)), now: at)
       #expect(state.projectTree(collapsed: memory).map(\.id) == before, "tap w \(tap)")
     }

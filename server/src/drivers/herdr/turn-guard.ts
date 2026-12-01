@@ -11,7 +11,8 @@ import type { BlockedLeftoverClear, DriverEvent } from '../types.ts';
 import type { HerdrAgentStatus, HerdrClient } from '../../herdr/types.ts';
 import type { FollowEvent } from '../../herdr/jsonl-follow.ts';
 import type { SlashCommand } from '../../herdr/commands/index.ts';
-import { STALLED_PROMPT_MESSAGE, composerRegionState, quietCommandMessage } from './commands.ts';
+import { STALLED_PROMPT_MESSAGE, quietCommandMessage } from './commands.ts';
+import { composerRegionState } from '../../herdr/dialogs/screen/composer.ts';
 
 /** Driver dependencies the turn guard reads; the same fields as in the driver's deps. */
 export interface TurnGuardDeps {

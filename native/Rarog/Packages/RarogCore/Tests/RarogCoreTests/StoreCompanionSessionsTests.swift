@@ -70,6 +70,37 @@ struct StoreCompanionSessionsTests {
     #expect(!offered(nil), "no answer from the server yet")
   }
 
+  @Test("the loop: offered only with the mode offered, `companionLoop` and the capability `companion-loop`; `loopOn` follows")
+  func loopAvailability() throws {
+    func state(_ info: VersionInfo?) -> AppState {
+      var state = AppState(clientBuild: 7)
+      state.capabilities = info.map(Capabilities.init)
+      return state
+    }
+    func loop(_ edit: (inout [String: Any]) -> Void = { _ in }) throws -> VersionInfo {
+      try version { object in
+        object["companionLoop"] = true
+        object["capabilities"] = ((object["capabilities"] as? [String]) ?? []) + ["companion-loop"]
+        edit(&object)
+      }
+    }
+    let on = state(try loop())
+    #expect(on.companionLoopOffered(sonioxAllowed: true) && on.loopOn(sonioxAllowed: true, loopAllowed: true), "all present")
+    let cases: [(String, AppState, Bool)] = [
+      ("no companionLoop", state(try version()), true),
+      ("no capability", state(try loop { object in
+        object["capabilities"] = (object["capabilities"] as? [String])?.filter { $0 != "companion-loop" }
+      }), true),
+      ("mode off", state(try loop { $0.removeValue(forKey: "companionSessions") }), true),
+      ("build without Soniox", on, false),
+      ("no answer from the server yet", state(nil), true),
+    ]
+    for (label, state, sonioxAllowed) in cases {
+      #expect(!state.companionLoopOffered(sonioxAllowed: sonioxAllowed), "\(label)")
+      #expect(!state.loopOn(sonioxAllowed: sonioxAllowed, loopAllowed: true), "\(label)")
+    }
+  }
+
   // MARK: Catalog
 
   @Test("catalog: the rows of the server's answer; every call is a new request")

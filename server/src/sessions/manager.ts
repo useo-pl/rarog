@@ -69,17 +69,21 @@ import {
   RESTART_WAITING_AGENT_MESSAGE, RESUME_WITHOUT_ULTRACODE_MESSAGE, SENDABLE_STATES,
   STREAMING_STATES, TURN_END_STATES, ULTRACODE_CLI_UNKNOWN_MESSAGE, WORKING_STATES,
   cwdDeniedSentence, herdrLaunchFailedDetail, inTurn,
-  closeTurnTally, dropTurnTally, launchThrottledMessage, limitReachedDetail, noInputYet, pushStateDetail,
+  launchThrottledMessage, limitReachedDetail, pushStateDetail,
   restartFailedDetail, restartLaunchingDetail,
-  startsTurn, tallyOnAttach, tallyTurnInput, toolsDecideSilence, ultracodeCliTooOldMessage,
+  startsTurn, ultracodeCliTooOldMessage,
   uncertainLaunch,
 } from './state-sentences.ts';
+import {
+  closeTurnTally, dropTurnTally, noInputYet, tallyOnAttach, tallyTurnInput, toolsDecideSilence,
+} from './turn-tally.ts';
 import { DialogTimings } from './dialog-timing.ts';
 import { decideHerdrDialog } from './session-dialog.ts';
 import { applyDialogLive, denyUnderLock, pressDialogKey } from './live-dialog.ts';
 import { ClaimWindows } from './claim-window.ts';
 import * as seenMarks from './seen-marks.ts';
 import * as heldEcho from './held-echo.ts';
+import { emptyTurnEnd, lateCompactionBoundary } from './late-compaction.ts';
 import { localCommandMark } from './owner-turn.ts';
 import { type DiffMeasureClock, GIT_DIFF_FILE_LOG, GIT_DIFF_LIST_LOG, measureDiff } from './diff-measure.ts';
 import { heldActivity, holdActivity, stampState } from './activity-clocks.ts';
@@ -106,7 +110,7 @@ import { SessionTakeBack } from './session-take-back.ts';
 import { applyAgentStateEvent, applyHistoryEvent, applyInitEvent, sendEndedBy } from './driver-events.ts';
 import type { DriverEventsPort } from './driver-events.ts';
 import { applyUsage } from './context-usage.ts';
-import { applyConversationList, dropConversationLists } from './conversation-lists.ts';
+import { applyConversationList, dropConversationLists, quietAfterStateChange } from './conversation-lists.ts';
 import type { ConversationListsPort, StalledWaitListener } from './conversation-lists.ts';
 import type { ContextUsagePort } from './context-usage.ts';
 import { createSessionListReader } from '../session-list.ts';
@@ -162,7 +166,7 @@ import type {
 import type { Scheduler } from '../drivers/runtime.ts';
 import { cardShowsAll, permissionSemantics, toolInputText } from '../drivers/tool-text.ts';
 import {
-  onlyWaitingAgents, tasksBlockRestart, tasksHoldingDonePush, waitingOnOwnCommand,
+  onlyWaitingAgents, tasksBlockRestart, tasksHoldingDonePush,
 } from '../herdr/background/work.ts';
 import { permissionSubject, waitingFor } from './waiting-line.ts';
 import type { ConsentCardView } from '../herdr/dialogs/layer1/cards.ts';
@@ -2670,8 +2674,8 @@ class RarogManager implements Manager {
   }
 
   /** „Oznacz jako nieprzeczytane": the rule lives in {@link seenMarks.markUnseen}. */
-  markUnseen(id: string): void {
-    seenMarks.markUnseen(this.#require(id), this.#seenMarksDeps());
+  markUnseen(id: string, origin?: seenMarks.UnseenOrigin): void {
+    seenMarks.markUnseen(this.#require(id), this.#seenMarksDeps(), origin);
   }
 
   /** Manager configuration as seen-mark dependencies, read at call time. */
@@ -3645,7 +3649,7 @@ class RarogManager implements Manager {
      * `idle` w fałszywy odbiór, czyli dokładnie w objaw „karty nie widać wcale".
      */
     if (startsTurn(event)) seenMarks.clearReceipt(session);
-    seenMarks.carrySeenAcrossTurn(session, event, from, leavesTurn, resultSeen, this.#config.herdrDeps?.seen);
+    const carried = seenMarks.carrySeenAcrossTurn(session, event, from, leavesTurn, resultSeen, this.#seenMarksDeps());
     // Koniec pracy (result / zgoda / interrupt / limit / driver-exit) MUSI zgasić wskaźnik:
     // bez tego telefon zostaje z „uruchamia: Bash" nad sesją, która już nic nie robi.
     if (WORKING_STATES.includes(session.state) && !WORKING_STATES.includes(next)) {
@@ -3690,6 +3694,7 @@ class RarogManager implements Manager {
     this.#emitState(session);
     this.#emitSessionChanged(session);
     this.#note(session, event, resultSeen, session.turnInput, started);
+    quietAfterStateChange(session, from, this.#conversationLists);
     /*
      * PO `#note`: harmonogram ma dostać rachunek tury, która się właśnie skończyła, a następna
      * zaczyna od zera. Zerowanie stoi na KOŃCU tury, nie na jej starcie, bo kolejność „notka
@@ -3702,6 +3707,8 @@ class RarogManager implements Manager {
       // nie dojść z pliku: koniec tury czeka na niego chwilę (`#noteToolCalls`).
       session.quietTurnEnd = toolsDecideSilence(session.turnInput, event)
         ? { event, turn: session.turnInput, atMs: this.#now() } : undefined;
+      // An empty tally may still get its compaction boundary from the file (`late-compaction.ts`).
+      session.emptyTurnEnd = emptyTurnEnd(session.turnInput, event, started, carried, this.#now());
       closeTurnTally(session, started);
     }
     return true;
@@ -3715,7 +3722,7 @@ class RarogManager implements Manager {
    * WYŁĄCZNIE takie notki, bywa turą bez wyniku i nie daje „gotowe" (`noResultTurn` w `notify/policy.ts` — tam zapada
    * decyzja, tu jest samo liczenie). Rodzaj notki rozpoznaje `notice.ts` z rejestru `CLI_SHAPES`; tu tylko się go
    * czyta. A compaction boundary (`turn-input` of kind compaction) counts the same way; the sum is in
-   * `tallyTurnInput` (`state-sentences.ts`).
+   * `tallyTurnInput` (`turn-tally.ts`).
    *
    * Wołane z trzech miejsc, po jednym na drogę, którą wiadomość `user` wchodzi do rachunku: prompt z Raroga
    * (`sendMessage`), wiadomość z jsonl (prompt z terminala, notka harnessu) i wejście, którego strumień nie niesie jako
@@ -3725,8 +3732,15 @@ class RarogManager implements Manager {
    * podpiął się chwilę wcześniej.
    */
   #noteTurnInput(session: Session, notice?: TranscriptNotice, compaction = false): void {
+    const late = compaction ? lateCompactionBoundary(session, this.#now(), this.#seenMarksDeps()) : undefined;
+    if (late !== undefined) {
+      // The corrected turn is quiet because it had no tools: a tool call read after the boundary undoes it.
+      session.quietTurnEnd = late;
+      return this.#note(session, late.event, false, late.turn);
+    }
     // Wejście następnej tury: to, co przyjdzie po nim z pliku, należy już do niej.
     session.quietTurnEnd = undefined;
+    session.emptyTurnEnd = undefined;
     const turn = session.turnInput;
     if (turn !== undefined) session.turnInput = tallyTurnInput(turn, notice, compaction);
   }
@@ -3751,14 +3765,15 @@ class RarogManager implements Manager {
    * turze z pracą.
    */
   #noteToolCalls(session: Session, blocks: readonly InternalBlock[]): void {
-    const turn = session.turnInput;
-    if (turn === undefined) return;
     const calls = blocks.filter((block) => block.type === 'tool-call').length;
     if (calls === 0) return;
-    if (!noInputYet(turn)) {
+    session.emptyTurnEnd = undefined;
+    const turn = session.turnInput;
+    if (turn !== undefined && !noInputYet(turn)) {
       session.turnInput = { ...turn, toolCalls: turn.toolCalls + calls };
       return;
     }
+    // An incomplete tally counts nothing, but a quiet turn end corrected by a late compaction boundary leaves one.
     const quiet = session.quietTurnEnd;
     if (quiet === undefined || inTurn(session.state) || this.#now() - quiet.atMs > LATE_TOOL_CALL_MS) return;
     session.quietTurnEnd = undefined;
@@ -3796,10 +3811,7 @@ class RarogManager implements Manager {
     notifier.note({
       sessionId: session.id,
       event,
-      backgroundTasks: tasksHoldingDonePush(session.backgroundTasks),
-      // Subagent w postoju z żywą własną komendą wstrzymuje zaległe „gotowe" po turze z samym
-      // postojem; regułę trzyma `notify/policy.ts`.
-      ...(waitingOnOwnCommand(session.backgroundTasks) ? { waitingOnOwnCommand: true } : {}),
+      backgroundTasks: tasksHoldingDonePush(session.state, session.backgroundTasks),
       // Co wywołało turę: sam meldunek o postoju subagenta nie daje „gotowe". Rachunek
       // niepełny nie jedzie wcale — harmonogram zachowuje się wtedy jak przed tą regułą.
       ...(turnInput === undefined ? {} : { turnInput }),

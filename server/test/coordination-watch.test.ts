@@ -1,6 +1,7 @@
 /**
  * What makes the server read a coordinated project again: the watcher of `<main checkout>/.rarog/`
- * (`server/src/coordination/watch.ts`) and the git facts of a thread (`server/src/coordination/thread-git.ts`), read
+ * (`server/src/coordination/watch.ts`; any entry of `threads/` counts, and a failed watcher opens again after a delay
+ * that doubles from 1 s up to 60 s) and the git facts of a thread (`server/src/coordination/thread-git.ts`), read
  * again on an event of the thread's session, because a write in the worktree that moves neither `HEAD` nor the index
  * is not seen by the git watcher.
  */
@@ -112,11 +113,20 @@ describe('watcher of the coordinator directory', () => {
     watcher.close();
   });
 
-  it('the writer\'s temporary file, the marker, checks and an unnamed event of another file -> no event', () => {
+  it('the writer\'s temporary file in threads/ -> one event, as the rename that follows may go unreported', () => {
+    const { fake, changes, watcher, main } = setup();
+    watcher.watch(main);
+    fake.fire(path.join(main, '.rarog'), 'threads/.fix-checkout.md.0a1b2c3d.tmp');
+    vi.advanceTimersByTime(100);
+    expect(changes).toEqual([main]);
+    watcher.close();
+  });
+
+  it('the marker, checks and an unnamed event of another file -> no event', () => {
     const { fake, changes, watcher, main } = setup();
     watcher.watch(main);
     const data = path.join(main, '.rarog');
-    for (const name of ['threads/.fix-checkout.md.0a1b2c3d.tmp', 'coordinator.md', 'checks', 'merge-lock', 'init']) {
+    for (const name of ['coordinator.md', 'checks', 'merge-lock', 'init']) {
       fake.fire(data, name);
     }
     vi.advanceTimersByTime(1000);
@@ -171,6 +181,118 @@ describe('watcher of the coordinator directory', () => {
     expect(fake.live('/work/atlas/.rarog')).toBeDefined();
     expect(fake.live('/work/atlas')).toBeDefined();
     watcher.close();
+  });
+
+  it('an error of the main checkout watcher opens it again after 1 s, with one event at once for what it missed', () => {
+    const { fake, changes, watcher, main } = setup();
+    watcher.watch(main);
+    const first = fake.live(main);
+    first?.emitter.emit('error', Object.assign(new Error('lost'), { code: 'EMFILE' }));
+    expect(first).toMatchObject({ closed: true });
+    expect(fake.live(main)).toBeUndefined();
+    vi.advanceTimersByTime(100);
+    expect(changes).toEqual([main]);
+    vi.advanceTimersByTime(900);
+    const second = fake.live(main);
+    expect(second).toMatchObject({ recursive: false });
+    expect(second).not.toBe(first);
+    changes.length = 0;
+    fake.fire(main, '.rarog');
+    vi.advanceTimersByTime(100);
+    expect(changes).toEqual([main]);
+    watcher.close();
+  });
+
+  describe('a watcher that fails right after every open', () => {
+    /**
+     * An `fs.watch` whose watcher emits `error` on the next tick, for the first 50 opens (a cap, so that an endless
+     * reopen loop ends instead of starving the event loop); with `withEvent` it reports a change first. The fake time
+     * of every open is recorded.
+     */
+    function failing(gate: FolderGate = OFF_GATE, main = '/work/atlas'): {
+      opens: number[]; watcher: CoordinationWatcher; main: string; mode: { withEvent: boolean };
+    } {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const opens: number[] = [];
+      const mode = { withEvent: false };
+      const watchFn: CoordinationWatchFn = (_dir, _options, listener) => {
+        const emitter = new EventEmitter() as EventEmitter & { close(): void };
+        emitter.close = () => undefined;
+        opens.push(Date.now());
+        if (opens.length <= 50) {
+          process.nextTick(() => {
+            if (mode.withEvent) listener('rename', 'app.txt');
+            emitter.emit('error', new Error('dropped'));
+          });
+        }
+        return emitter as unknown as FSWatcher;
+      };
+      const watcher = new CoordinationWatcher({
+        onChange: () => undefined, watchFn, gate, debounceMs: 100, exists: () => false,
+      });
+      return { opens, watcher, main, mode };
+    }
+    /** Lets the errors queued on the next tick fire, then advances the fake time. */
+    const advance = async (ms: number): Promise<void> => {
+      await new Promise((resolve) => { setImmediate(resolve); });
+      await vi.advanceTimersByTimeAsync(ms);
+      await new Promise((resolve) => { setImmediate(resolve); });
+    };
+    const gaps = (opens: readonly number[]): number[] => opens.slice(1).map((at, i) => at - (opens[i] ?? at));
+
+    it('opens again after 1 s, then 2 s, 4 s, doubling up to 60 s', async () => {
+      const { opens, watcher, main } = failing();
+      watcher.watch(main);
+      await advance(10 * 60_000);
+      expect(gaps(opens)).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000, 60_000, 60_000,
+        60_000, 60_000, 60_000, 60_000]);
+      watcher.close();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('an event of a watcher starts the delay again at 1 s', async () => {
+      const { opens, watcher, main, mode } = failing();
+      watcher.watch(main);
+      await advance(7_000);
+      expect(gaps(opens)).toEqual([1_000, 2_000, 4_000]);
+      mode.withEvent = true;
+      await advance(8_000);
+      mode.withEvent = false;
+      await advance(1_000 + 2_000);
+      expect(gaps(opens)).toEqual([1_000, 2_000, 4_000, 8_000, 1_000, 2_000]);
+      watcher.close();
+    });
+
+    it('no reopen timer survives close, unwatch or a closed guarded folder', async () => {
+      const closed = failing();
+      closed.watcher.watch(closed.main);
+      await advance(0);
+      closed.watcher.close();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.useRealTimers();
+
+      const released = failing();
+      released.watcher.watch(released.main);
+      await advance(0);
+      released.watcher.unwatch(released.main);
+      expect(vi.getTimerCount()).toBe(0);
+      await advance(120_000);
+      expect(released.opens).toHaveLength(1);
+      released.watcher.close();
+      vi.useRealTimers();
+
+      const gate = new FakeGate('/Users/x/Documents', 'open');
+      const paused = failing(gate, '/Users/x/Documents/atlas');
+      paused.watcher.watch(paused.main);
+      await advance(200);
+      gate.set('denied');
+      expect(vi.getTimerCount()).toBe(0);
+      await advance(120_000);
+      expect(paused.opens).toHaveLength(1);
+      gate.set('open');
+      expect(paused.opens).toHaveLength(2);
+      paused.watcher.close();
+    });
   });
 
   it('.rarog removed and made again without an error: the parent event renews the watcher on the new directory', () => {

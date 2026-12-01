@@ -14,25 +14,27 @@ struct VoiceAgentConsentPage: View {
   let cancel: () -> Void
 
   var body: some View {
-    Form {
-      Section {
-        ForEach(content.paragraphs, id: \.self) { paragraph in
-          Text(paragraph)
-            .appFont(.callout)
-            .foregroundStyle(Color(uiColor: Palette.text))
-            .fixedSize(horizontal: false, vertical: true)
+    SettingsPageScroll {
+      ControlGroup {
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(content.paragraphs, id: \.self) { paragraph in
+            Text(paragraph)
+              .appFont(.callout)
+              .foregroundStyle(Color(uiColor: Palette.text))
+              .fixedSize(horizontal: false, vertical: true)
+          }
         }
+        .settingsRowPadding()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("\(identifier).text")
       }
-      .accessibilityIdentifier("\(identifier).text")
-      Section {
-        Button(content.accept, action: accept)
+      ControlGroup {
+        SettingsActionRow(title: content.accept, action: accept)
           .accessibilityIdentifier("\(identifier).accept")
-        Button(content.cancel, role: .cancel, action: cancel)
+        SettingsActionRow(title: content.cancel, quiet: true, action: cancel)
           .accessibilityIdentifier("\(identifier).cancel")
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(Color(uiColor: Palette.background))
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
     .accessibilityIdentifier(identifier)

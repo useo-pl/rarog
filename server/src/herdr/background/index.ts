@@ -80,17 +80,21 @@
 export { createBackgroundTasksTracker } from './reducer.ts';
 export type { BackgroundTasksTracker } from './reducer.ts';
 export { isTaskNotificationOrigin, noticeFromText } from './notice.ts';
+export { isArtifactUrl } from './notification.ts';
 export { isRunId } from './ids.ts';
 export { locateSatelliteDir } from './satellite.ts';
 export { createWorkflowRunReader, phaseCounts } from './workflow-run.ts';
 export type { WorkflowRunReader } from './workflow-run.ts';
 export { createAgentFileReader } from './agent-file.ts';
 export type { AgentFileReader } from './agent-file.ts';
+export { emptyCarry, takeLines } from './jsonl-lines.ts';
 export { scanMainFileBefore } from './main-scan.ts';
-export type { MainScanOptions, MainScanResult } from './main-scan.ts';
-export { artifactsSignature, createArtifactsTracker } from './artifacts.ts';
+export type { MainScanOptions, MainScanResult, ScannedFile } from './main-scan.ts';
+export { ARTIFACTS_MAX, artifactsSignature, createArtifactsTracker } from './artifacts.ts';
 export type { ArtifactFact, ArtifactsTracker } from './artifacts.ts';
-export { isPullRequestLinkEntry, pullRequestLinksSignature } from './pull-requests.ts';
+export {
+  LINKED_PULL_REQUESTS_MAX, isPullRequestLinkEntry, parsePullRequestUrl, pullRequestLinksSignature,
+} from './pull-requests.ts';
 export type { PullRequestLinks } from './pull-requests.ts';
 export { createScheduledTasksTracker } from './scheduled-tasks.ts';
 export type { ScheduledTasksTracker } from './scheduled-tasks.ts';

@@ -6,9 +6,9 @@ import Testing
 // Reguły „co jest pracą w tle" (`BackgroundTaskRules.swift`) w jednej tabeli: każdy kształt listy zadań
 // i odpowiedź każdej z trzech reguł pracy. Selektory, które o nie pytają, mają swoje testy (`SelectorTests`:
 // ranga i ton, `LiveActivityInputTests`: liczniki i „zajęty"); tu widać RÓŻNICE między regułami, bo
-// zmiana definicji pracy zaczyna się od tej tabeli. Subagent w postoju (`waitingSince`) i monitor
-// nie są pracą ani dla wiersza listy, ani dla licznika kafla. Lustro po stronie serwera:
-// `server/test/herdr-background-work.test.ts`.
+// zmiana definicji pracy zaczyna się od tej tabeli. A subagent in standby (`waitingSince`) on a known own command
+// (`ownCommandWait` from the server) is work for the list row and the tile counter, in a session after a turn; one
+// without it and a monitor are work for neither. Lustro po stronie serwera: `server/test/herdr-background-work.test.ts`.
 //
 // Pod tabelą stoją reguły, o które pytają modele `RarogUI`: `hasTasks` i `onlyWaitingAgents` nad listą
 // oraz `waitingAgent` i `workingAgent` nad jednym zadaniem. Co modele z odpowiedzi składają (kropka,
@@ -29,9 +29,15 @@ struct BackgroundTaskRulesTests {
 
   static func plain(_ kind: String) -> String { workflowTask("t-\(kind)", run: false, kind: kind) }
   static let closed = workflowTask("w-closed", agents: [true, true])
-  /// Subagent w postoju: rodzaj `agent` z `waitingSince` i własną komendą, na którą czeka.
+  /// A subagent in standby without a stage from the server: kind `agent` with `waitingSince`. The app never reads
+  /// `ownTasks` to decide, so a listed command without `ownCommandWait` leaves it not working.
   static let waiting = agentTask("a-wait", waitingSince: "2026-10-10T06:00:00.000Z", ownTask: "sleep 300")
   static let waitingToo = agentTask("a-wait-2", waitingSince: "2026-10-10T06:05:00.000Z")
+  /// A subagent in standby on a known own command: the server sent its stage.
+  static let waitingOnOwn = agentTask(
+    "a-own", waitingSince: "2026-10-10T06:00:00.000Z", ownTask: "sleep 300", wait: "short")
+  static let waitingStuck = agentTask(
+    "a-stuck", waitingSince: "2026-10-10T05:00:00.000Z", ownTask: "until false; do sleep 30; done", wait: "stuck")
 
   static let cases: [Case] = [
     Case(name: "brak pola", tasks: nil, keepsRowWorking: false, backgroundWork: false, openWorkflow: false),
@@ -68,7 +74,21 @@ struct BackgroundTaskRulesTests {
     Case(
       name: "zamknięty i otwarty workflow", tasks: [closed, workflowTask("w", agents: [false])],
       keepsRowWorking: true, backgroundWork: true, openWorkflow: true),
-    // Subagent w postoju nie jest pracą ani dla wiersza listy, ani dla kafla.
+    // A subagent in standby on its own command is work for the row and the tile, at any stage; the stuck wait's own
+    // tone and counter win over it in the selectors (`stuckWait`).
+    Case(
+      name: "subagent w postoju na własnej komendzie", tasks: [waitingOnOwn],
+      keepsRowWorking: true, backgroundWork: true, openWorkflow: false),
+    Case(
+      name: "subagent w postoju na własnej komendzie, `stuck`", tasks: [waitingStuck],
+      keepsRowWorking: true, backgroundWork: true, openWorkflow: false),
+    Case(
+      name: "subagent w postoju na własnej komendzie i monitor", tasks: [waitingOnOwn, plain("monitor")],
+      keepsRowWorking: true, backgroundWork: true, openWorkflow: false),
+    Case(
+      name: "dwóch subagentów w postoju, jeden na własnej komendzie", tasks: [waiting, waitingOnOwn],
+      keepsRowWorking: true, backgroundWork: true, openWorkflow: false),
+    // A subagent in standby without a stage is work neither for the list row nor for the tile.
     Case(
       name: "sam subagent w postoju", tasks: [waiting],
       keepsRowWorking: false, backgroundWork: false, openWorkflow: false),
@@ -104,8 +124,8 @@ struct BackgroundTaskRulesTests {
   func table(_ sample: Case) throws {
     let tasks = try Self.decode(sample.tasks)
     #expect((tasks == nil) == (sample.tasks == nil), "brak pola zostaje brakiem pola")
-    #expect(BackgroundTaskRules.tasksKeepRowWorking(tasks) == sample.keepsRowWorking, "wiersz listy")
-    #expect(BackgroundTaskRules.hasBackgroundWork(tasks) == sample.backgroundWork, "licznik „pracuje” kafla")
+    #expect(BackgroundTaskRules.tasksKeepRowWorking(.waitingInput, tasks) == sample.keepsRowWorking, "wiersz listy")
+    #expect(BackgroundTaskRules.hasBackgroundWork(.waitingInput, tasks) == sample.backgroundWork, "licznik „pracuje” kafla")
     #expect(BackgroundTaskRules.hasOpenWorkflow(tasks) == sample.openWorkflow, "zegar ciszy kafla")
     // Linia workflow wiersza listy: ta sama otwartość, przebiegi wypisane w kolejności listy.
     #expect(!BackgroundTaskRules.openWorkflows(tasks).isEmpty == sample.openWorkflow, "linia workflow wiersza")
@@ -123,23 +143,49 @@ struct BackgroundTaskRulesTests {
 
   /// Jedyne kształty z tabeli, przy których lista to sami czekający. Wypisane, nie wyliczone z innej
   /// reguły: inaczej test powtarzałby definicję zamiast ją sprawdzać.
-  static let onlyWaiting: Set<String> = ["sam subagent w postoju", "dwóch subagentów w postoju"]
+  static let onlyWaiting: Set<String> = [
+    "sam subagent w postoju", "dwóch subagentów w postoju", "subagent w postoju na własnej komendzie",
+    "subagent w postoju na własnej komendzie, `stuck`", "dwóch subagentów w postoju, jeden na własnej komendzie",
+  ]
+  /// The shapes of only waiting subagents where one waits on its own command: the row keeps working. Listed too.
+  static let waitingOnOwnOnly: Set<String> = [
+    "subagent w postoju na własnej komendzie", "subagent w postoju na własnej komendzie, `stuck`",
+    "dwóch subagentów w postoju, jeden na własnej komendzie",
+  ]
   /// Kształty z tabeli, przy których lista jest niepusta, a nic na niej nie pracuje, choć nie są to sami
   /// czekający subagenci: stoi na niej monitor. Też wypisane, nie wyliczone.
   static let watchingOnly: Set<String> = ["monitor", "subagent w postoju i monitor"]
 
-  @Test("pigułka liczy każde zadanie (`hasTasks`), a „sami czekający” to lista bez niczego, co pracuje", arguments: cases)
+  @Test("pigułka liczy każde zadanie (`hasTasks`); bez znaku pracy stoją sami czekający bez komendy i monitor", arguments: cases)
   func listed(_ sample: Case) throws {
     let tasks = try Self.decode(sample.tasks)
     let any = !(sample.tasks ?? []).isEmpty
     #expect(BackgroundTaskRules.hasTasks(tasks) == any, "pigułka i sekcja „w tle”")
     #expect(BackgroundTaskRules.onlyWaitingAgents(tasks) == Self.onlyWaiting.contains(sample.name), "zdanie linii etapu")
-    // Lista niepusta bez znaku pracy to sami czekający subagenci albo lista z monitorem, przy którym nic
-    // nie pracuje. Sami czekający zawsze są listą bez znaku pracy.
+    // A non-empty list without the work sign is only subagents in standby without an own command, or a list with a
+    // monitor next to which nothing works.
+    let idle = Self.onlyWaiting.subtracting(Self.waitingOnOwnOnly).union(Self.watchingOnly)
     #expect(
-      (Self.onlyWaiting.contains(sample.name) || Self.watchingOnly.contains(sample.name))
-        == (BackgroundTaskRules.hasTasks(tasks) && !BackgroundTaskRules.tasksKeepRowWorking(tasks)))
-    #expect(!BackgroundTaskRules.onlyWaitingAgents(tasks) || !BackgroundTaskRules.tasksKeepRowWorking(tasks))
+      idle.contains(sample.name)
+        == (BackgroundTaskRules.hasTasks(tasks) && !BackgroundTaskRules.tasksKeepRowWorking(.waitingInput, tasks)))
+  }
+
+  /// A phantom agent: a session that ended (`done`) or waits for a resume (`resumable`) keeps its waiting subagent on
+  /// the list, but nobody will come back; its wait is work for neither rule. Other tasks keep counting.
+  @Test("a wait on an own command: work after a turn and in a turn, no work for a phantom agent")
+  func phantomWait() throws {
+    let wait = try Self.decode([Self.waitingOnOwn])
+    let withCommand = try Self.decode([Self.waitingOnOwn, Self.plain("command")])
+    for state: SessionState in [.waitingInput, .running, .starting, .waitingPermission, .error] {
+      #expect(BackgroundTaskRules.tasksKeepRowWorking(state, wait), "\(state)")
+      #expect(BackgroundTaskRules.hasBackgroundWork(state, wait), "\(state)")
+    }
+    for state: SessionState in [.done, .resumable] {
+      #expect(!BackgroundTaskRules.tasksKeepRowWorking(state, wait), "\(state): phantom agent")
+      #expect(!BackgroundTaskRules.hasBackgroundWork(state, wait), "\(state): phantom agent")
+      #expect(BackgroundTaskRules.tasksKeepRowWorking(state, withCommand), "\(state): the command still works")
+      #expect(BackgroundTaskRules.hasBackgroundWork(state, withCommand), "\(state): the command still works")
+    }
   }
 
   @Test("jedno zadanie: czeka tylko subagent z `waitingSince`, pracuje tylko subagent bez niego")
@@ -158,14 +204,14 @@ struct BackgroundTaskRulesTests {
     let odd = #"{"id":"c","kind":"command","waitingSince":"2026-10-10T06:00:00.000Z"}"#
     let tasks = try Self.decode([odd])
     #expect(tasks?.first?.waitingSince != nil, "pole przeszło przez dekoder")
-    #expect(BackgroundTaskRules.tasksKeepRowWorking(tasks))
-    #expect(BackgroundTaskRules.hasBackgroundWork(tasks))
+    #expect(BackgroundTaskRules.tasksKeepRowWorking(.waitingInput, tasks))
+    #expect(BackgroundTaskRules.hasBackgroundWork(.waitingInput, tasks))
   }
 
   @Test("pusta lista znaczy to samo co brak pola")
   func emptyList() {
-    #expect(!BackgroundTaskRules.tasksKeepRowWorking([]))
-    #expect(!BackgroundTaskRules.hasBackgroundWork([]))
+    #expect(!BackgroundTaskRules.tasksKeepRowWorking(.waitingInput, []))
+    #expect(!BackgroundTaskRules.hasBackgroundWork(.waitingInput, []))
     #expect(!BackgroundTaskRules.hasOpenWorkflow([]))
     #expect(!BackgroundTaskRules.hasTasks([]))
     // Pusta lista to nie „sami czekający": nie ma kto czekać.
@@ -238,8 +284,8 @@ struct BackgroundTaskRulesTests {
     var differs = (rowOnly: false, workOnly: false)
     for sample in Self.cases {
       let tasks = try Self.decode(sample.tasks)
-      let row = BackgroundTaskRules.tasksKeepRowWorking(tasks)
-      let work = BackgroundTaskRules.hasBackgroundWork(tasks)
+      let row = BackgroundTaskRules.tasksKeepRowWorking(.waitingInput, tasks)
+      let work = BackgroundTaskRules.hasBackgroundWork(.waitingInput, tasks)
       let open = BackgroundTaskRules.hasOpenWorkflow(tasks)
       #expect(!open || work, "\(sample.name): otwarty workflow bez pracy kafla")
       #expect(!work || row, "\(sample.name): praca kafla bez wiersza przy pracy")

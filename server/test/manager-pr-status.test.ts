@@ -6,6 +6,8 @@
  * clock, with the port `bootstrap/pr-status.ts` builds:
  *
  * - facts from GitHub make a linked PR visible; a state change → `session-changed` only for the sessions that show it;
+ * - the review comes only from the tracker, never from the linked item; a review change alone → `session-changed`
+ *   only for the sessions that show the URL;
  * - no `gh`, not logged in, no client after a restart, no port (`RAROG_PR_STATUS=0`) → an empty list; facts already
  *   in memory count without a client;
  * - the same URL in two conversations: one facts query, a verdict per window;
@@ -16,7 +18,9 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { PullRequestState, ServerEvent, SessionPullRequest, SessionSummary } from '@rarog/shared';
+import type {
+  PullRequestReview, PullRequestState, ServerEvent, SessionPullRequest, SessionSummary,
+} from '@rarog/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createPrStatusLink } from '../src/bootstrap/pr-status.ts';
 import type { PrStatusLink } from '../src/bootstrap/pr-status.ts';
@@ -99,8 +103,8 @@ describe('visiblePullRequests: the owner\'s PRs of this conversation', () => {
       .toEqual(Array.from({ length: PULL_REQUESTS_MAX }, (_, n) => 124 - n));
   });
 
-  it('the title and the state come only from GitHub, never from the linked item', () => {
-    const item = { ...pr(URL_A), title: 'from the conversation', state: 'merged' as const };
+  it('the title, the state and the review come only from GitHub, never from the linked item', () => {
+    const item = { ...pr(URL_A), title: 'from the conversation', state: 'merged' as const, review: 'approved' as const };
     expect(verdict([item], { [URL_A]: facts(OWNER, 30) })).toEqual([pr(URL_A)]);
   });
 });
@@ -145,11 +149,12 @@ class ManualScheduler implements Scheduler {
 }
 
 /**
- * GitHub as a map the test changes: states, facts (author, creation time, title) and the login. A URL without facts
+ * GitHub as a map the test changes: states, reviews, facts (author, creation time, title) and the login. A URL without facts
  * answers an error (asked again later). Every read is recorded; `hold` keeps the next read open; `failure` fails it.
  */
 class TestSource implements PrStateSource {
   readonly states = new Map<string, PullRequestState | null>();
+  readonly reviews = new Map<string, PullRequestReview>();
   readonly prs = new Map<string, PrFacts>();
   viewer: string | null = OWNER;
   failure: Exclude<PrReadFailure, 'rate-limited'> | null = null;
@@ -167,6 +172,10 @@ class TestSource implements PrStateSource {
       });
       return {
         ok: true, states: new Map(prs.map((ref) => [ref.url, this.states.get(ref.url) ?? null])), titles: new Map(titles),
+        reviews: new Map(prs.flatMap((ref): [string, PullRequestReview][] => {
+          const review = this.reviews.get(ref.url);
+          return review === undefined ? [] : [[ref.url, review]];
+        })),
         facts: new Map(prs.map((ref) => {
           const known = this.prs.get(ref.url);
           return [ref.url, known === undefined || this.viewer === null ? { kind: 'error' } as const
@@ -299,6 +308,31 @@ describe('manager × PR list and status', () => {
     await scheduler.tick(OPEN_REFRESH_MS);
     expect(source.reads).toHaveLength(3);
     expect(frames).toEqual([]);
+  });
+
+  it('a review change alone sends `session-changed` with the review only to the sessions that show the URL', async () => {
+    const source = new TestSource();
+    source.prs.set(URL_A, facts(OWNER, 30));
+    source.prs.set(URL_B, facts(OWNER, 20));
+    source.states.set(URL_A, 'open');
+    source.states.set(URL_B, 'open');
+    const { manager, supervisor, scheduler, ids } = await withPanes(source, { 'w9:p1': ENGINE_1, 'w9:p2': ENGINE_2 });
+    // The conversation's own item carries a review; only the tracker's review may reach the card.
+    supervisor.driver('w9:p1').queue.push({
+      type: 'pull-requests', pullRequests: [{ ...pr(URL_A), review: 'approved' }], windowStart: WINDOW,
+    });
+    supervisor.driver('w9:p2').queue.push(linked([URL_B]));
+    await flush();
+    await scheduler.tick(NEW_URL_DELAY_MS * 2);
+    expect(manager.get(ids['w9:p1'] ?? '')?.pullRequests?.[0]).not.toHaveProperty('review');
+
+    const frames = record(manager);
+    source.reviews.set(URL_A, 'changes-requested');
+    await scheduler.tick(OPEN_REFRESH_MS);
+    expect(frames.map((summary) => summary.id)).toEqual([ids['w9:p1']]);
+    expect(frames[0]?.pullRequests?.map((one) => [one.url, one.state, one.review]))
+      .toEqual([[URL_A, 'open', 'changes-requested']]);
+    expect(manager.get(ids['w9:p2'] ?? '')?.pullRequests?.[0]).not.toHaveProperty('review');
   });
 
   it('a PR joining the list: its frame carries the known states of the others; a merged PR is never asked again', async () => {

@@ -18,7 +18,10 @@ struct SessionListSourceTests {
 
   @Test("wiersz bez gasnącej plamy przy zmianie rangi (czytałaby się jak zaznaczenie)")
   func noRankFlash() throws {
-    for file in ["Views/List/SessionRow.swift", "Views/List/SessionListView.swift"] {
+    for file in [
+      "Views/List/SessionRow.swift", "Views/List/StatusDot.swift", "Views/List/SessionListView.swift",
+      "Views/List/PlainListRow.swift",
+    ] {
       let code = try Self.code(file)
       #expect(!code.contains("RankFlash"), "\(file)")
       #expect(!code.contains("keyframeAnimator"), "\(file): animowane tło wiersza")
@@ -38,11 +41,17 @@ struct SessionListSourceTests {
     #expect(!code.contains(".ignoresSafeArea(.container, edges: .bottom)"), "the container alone lets the keyboard lift it")
   }
 
-  @Test("the list's bottom scroll edge under the footer card is soft: no hairline and opaque band beside a session")
-  func softBottomEdge() throws {
+  /// The header block and the footer draw their own edge while rows pass beneath (`ListEdgeSurface`). A system scroll
+  /// edge effect on top of that drew a second edge: a soft fade before the glass could show the rows, or a full-width
+  /// hairline and an opaque band beside a session (iPad).
+  @Test("no system scroll edge effect at either end of the list: the edge surfaces draw the one edge")
+  func noSystemEdgeEffects() throws {
     let code = try Self.code("Views/List/SessionListView.swift")
-    let edge = try #require(code.range(of: ".scrollEdgeEffectHidden(true, for: .bottom)"), "no bottom edge effect")
     let bar = try #require(code.range(of: ".safeAreaBar(edge: .bottom"), "footer bar")
-    #expect(edge.lowerBound < bar.lowerBound, "on the list, before the footer bar")
+    for edge in [".top", ".bottom"] {
+      let hidden = try #require(code.range(of: ".scrollEdgeEffectHidden(true, for: \(edge))"), "\(edge) edge effect")
+      #expect(hidden.lowerBound < bar.lowerBound, "\(edge): on the list, before the footer bar")
+    }
+    #expect(code.contains("ListEdgeSurface(place: .header"), "the header block's own surface")
   }
 }

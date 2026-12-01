@@ -21,7 +21,7 @@
 import { readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { ENGINE_SESSION_ID_PATTERN } from '../../../transcript-import.ts';
+import { ENGINE_SESSION_ID_PATTERN } from '../../../cli-store.ts';
 import { HOOK_ANSWER_TIMEOUT_S, HOOK_BUDGET_SOURCES } from '../../hook-config.ts';
 import type { HookBudgetSource } from '../../hook-config.ts';
 import {

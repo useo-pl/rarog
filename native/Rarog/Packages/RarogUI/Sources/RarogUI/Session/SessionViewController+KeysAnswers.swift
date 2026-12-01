@@ -97,7 +97,7 @@ extension SessionViewController {
 
   /// Fokus w polu tekstowym: klawisze należą do pisania.
   private var typingInTextField: Bool {
-    FirstResponder.current() is UITextInput
+    currentResponder() is UITextInput
   }
 }
 #endif

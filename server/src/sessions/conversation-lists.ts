@@ -2,15 +2,17 @@
  * Lists of the conversation on a session card: background tasks, artifacts, pull requests and scheduled tasks. The
  * driver pays each out whole (`background-tasks`, `artifacts`, `pull-requests`, `scheduled-tasks`); the manager passes those events here and drops the
  * lists when the card stops showing the conversation they came from. Functions over one session with a narrow
- * {@link ConversationListsPort}; what counts as work is asked of `herdr/background/work.ts`. This module does not
- * import `manager.ts`.
+ * {@link ConversationListsPort}; what counts as work is asked of `herdr/background/work.ts`. It also owns the edge of
+ * background silence for the owed `done` push, on a list swap and on a state change. This module does not import
+ * `manager.ts`.
  */
+import type { SessionState } from '@rarog/shared';
 import type { DriverEvent } from '../drivers/types.ts';
-import { agentsWoken, holdsOwedDone, stuckWaits } from '../herdr/background/work.ts';
+import { agentsWoken, stuckWaits, tasksHoldingDonePush } from '../herdr/background/work.ts';
 import type { StuckWaits } from '../herdr/background/work.ts';
 import type { SessionPrStatus } from './pr-status-link.ts';
 import type { Session } from './session.ts';
-import { noteSubagentWakes } from './state-sentences.ts';
+import { noteSubagentWakes } from './turn-tally.ts';
 
 /** The driver events that carry one of the lists. */
 export type ConversationListEvent = Extract<
@@ -52,7 +54,7 @@ export function applyConversationList(
     case 'background-tasks': {
       const tasks = event.tasks.length > 0 ? event.tasks : undefined;
       if (tasks === undefined && session.backgroundTasks === undefined) return;
-      const held = holdsOwedDone(session.backgroundTasks);
+      const held = tasksHoldingDonePush(session.state, session.backgroundTasks) > 0;
       const waits = stuckWaits(session.state, session.backgroundTasks, tasks);
       // A subagent woken from standby works in the main pane: a turn herdr reports for it alone has no result.
       noteSubagentWakes(session, agentsWoken(session.backgroundTasks, tasks));
@@ -69,7 +71,7 @@ export function applyConversationList(
        * nie na każdą ramkę: kolejna lista bez wstrzymania niczego nie zmienia. Czy uzbroić, decyduje
        * harmonogram (zaległość, stan sesji, obecność); tu tylko przejście, liczone w `work.ts`.
        */
-      if (held && !holdsOwedDone(tasks)) port.quiet(session.id);
+      if (held && tasksHoldingDonePush(session.state, tasks) === 0) port.quiet(session.id);
       return;
     }
 
@@ -104,6 +106,20 @@ export function applyConversationList(
       return;
     }
   }
+}
+
+/**
+ * Background silence on a state change: the list stopped holding the owed `done` because the session ended or waits
+ * for a resume, where a subagent waiting on its own command is a phantom (`herdr/background/work.ts`). Such a card gets
+ * no list after it, so the swap above never sees the drop. The same edge, once per transition: held under the state
+ * `from`, not under the new one. The manager calls it after the scheduler heard the transition, because `note`
+ * disarms a waiting push and `quiet` does nothing while one waits.
+ */
+export function quietAfterStateChange(
+  session: Session, from: SessionState, port: Pick<ConversationListsPort, 'quiet'>,
+): void {
+  const tasks = session.backgroundTasks;
+  if (tasksHoldingDonePush(from, tasks) > 0 && tasksHoldingDonePush(session.state, tasks) === 0) port.quiet(session.id);
 }
 
 /** Drops every list of the conversation from the card (another conversation, or the pane left the scope). */

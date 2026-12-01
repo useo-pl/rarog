@@ -1,5 +1,5 @@
 {
-  "version": "1.1.2-beta.3",
+  "version": "1.1.2-beta.4",
   "protocolVersion": 3,
   "serverStartId": "start-fixtures",
   "voiceEnabled": true,
@@ -19,7 +19,9 @@
     "push-e2e-v2",
     "companion",
     "companion-sessions",
+    "companion-loop",
     "coordination",
+    "closed-threads",
     "files",
     "file-index"
   ],

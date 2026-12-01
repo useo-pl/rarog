@@ -15,7 +15,7 @@
  *    wtedy, gdy człowiek zaglądał, czy przyszły.
  * 3. **Koniec tury ≠ koniec pracy.** Tura domknięta przy żywych subagentach albo workflow to
  *    cisza — agent oddał głos tylko po to, żeby czekać na własne tło. Co z listy zadań jest
- *    „żywe", liczy `herdr/background/work.ts` (subagent w postoju nie jest); tu wchodzi
+ *    „żywe", liczy `herdr/background/work.ts` (a subagent in standby only on a known own command); tu wchodzi
  *    gotowa liczba, przy uzbrojeniu i drugi raz tuż przed wysyłką.
  * 4. **Koniec tury, w której nic się nie skończyło, to cisza.** Tura wywołana samym meldunkiem
  *    o postoju subagenta nie daje „gotowe", tak samo tura po samym meldunku o końcu
@@ -24,12 +24,9 @@
  *    at all in which a subagent woke from standby: its work alone made the pane look busy.
  * 5. **Wynik, o którym nie było banera, zostaje zaległy.** Zasady 3 i 4 razem potrafiły zgubić
  *    wynik zwykłej tury na całą noc; zaległe „gotowe" wychodzi po pierwszej turze, po której
- *    w tle nic nie pracuje, także po turze bez wyniku ({@link leavesResult}). Po takiej
- *    turze czeka jednak dalej, dopóki subagent w postoju czeka na własną komendę
- *    ({@link doneOrSilence}): etap, którego wynik jest zaległy, jeszcze trwa. Wychodzi
- *    też przy ciszy w tle bez końca tury (`Notifier.quiet` w `index.ts`);
- *    przy wysyłce sprawdza wtedy te same warunki co po turze bez wyniku
- *    ({@link DecideInput.owedRelease}).
+ *    w tle nic nie pracuje, także po turze bez wyniku ({@link leavesResult}). Wychodzi
+ *    też przy ciszy w tle bez końca tury (`Notifier.quiet` w `index.ts`), with the same check before send as any
+ *    other "done".
  */
 import type { SessionState, ThreadMergeState } from '@rarog/shared';
 import type { SmEvent } from '../sessions/state-machine.ts';
@@ -112,7 +109,8 @@ export interface ClassifyInput {
   readonly event: SmEvent;
   /**
    * Ile zadań w tle (subagenci, workflow, `run_in_background`) PRACUJE w chwili przejścia —
-   * `tasksHoldingDonePush` z `herdr/background/work.ts`. Subagent w postoju się nie liczy.
+   * `tasksHoldingDonePush` z `herdr/background/work.ts`. A subagent in standby counts only while it waits on a known
+   * own command.
    */
   readonly backgroundTasks: number;
   /**
@@ -145,17 +143,11 @@ export interface ClassifyInput {
    * (`index.ts`); tu znosi tylko ciszę po turze bez wyniku ({@link noResultTurn}).
    */
   readonly doneOwed?: boolean;
-  /**
-   * Na liście zadań stoi subagent w postoju z żywą własną komendą: `waitingOnOwnCommand`
-   * z `herdr/background/work.ts`, liczone przez managera w chwili przejścia. Nieobecne = nie.
-   * Liczy się WYŁĄCZNIE dla zaległego „gotowe" po turze bez wyniku ({@link doneOrSilence}).
-   */
-  readonly waitingOnOwnCommand?: boolean;
 }
 
 /**
  * A turn WITHOUT A RESULT: a CLI report alone triggered it, or no input at all while a woken subagent worked, and
- * nothing ended. Four kinds, one rule for silence, the owed result and the check before send.
+ * nothing ended. Four kinds, one rule for silence and the owed result.
  *
  * - **Subagent standby**: a subagent stops because it waits on its own command. The CLI reports this to the
  *   main agent with a `user`-role entry; the main agent writes a sentence ("still waiting") and ends the turn.
@@ -292,34 +284,24 @@ export function classify(input: ClassifyInput): NotifyClass | null {
  * odpalił subagentów albo workflow, kończy turę i CZEKA — powiadomienie o końcu zadania obudzi
  * go ponownie, a każda taka tura to osobny koniec, choć workflow dalej liczy.
  *
- * Subagent w postoju pracą nie jest i w `backgroundTasks` go nie ma: sesja, której całe
- * tło tylko czeka, dostaje „gotowe" jak sesja bez tła.
+ * A subagent in standby on a known own command is work and counts in `backgroundTasks`; one without such a command
+ * does not, so a session whose whole background only waits gets `done` like a session without background.
  *
  * Drugi warunek: tura nie może być turą bez wyniku ({@link noResultTurn}: sam meldunek o postoju
  * subagenta, sam meldunek o artefakcie, po którym agent nie użył narzędzia, or a woken subagent's work
  * alone). Dotyczy tylko tej klasy: dialog i błąd w takiej turze stoją na człowieku jak każde inne. Wyjątek: „gotowe" zaległe
  * po wcześniejszej zwykłej turze (`doneOwed`, {@link leavesResult}) wychodzi także po turze bez
- * wyniku.
+ * wyniku. While a subagent in standby waits on its own command, the first condition already holds every "done",
+ * owed or not: the stage whose result is owed is still running.
  *
- * Trzeci warunek: zaległe
- * „gotowe" po turze bez wyniku czeka, dopóki subagent w postoju czeka na własną komendę
- * (`waitingOnOwnCommand`). Przebieg, który bez niego daje fałszywe „gotowe": tura z raportem
- * etapu kończy się startem subagenta następnego etapu (cisza, wynik zaległy), subagent staje
- * przy własnej komendzie (review, testy), a meldunek o postoju budzi głównego agenta, który
- * pisze „etap jeszcze trwa" i kończy turę. Zaległość zostaje zapalona; wychodzi po zwykłej
- * turze, np. po raporcie subagenta. Tura po prompcie człowieka albo po raporcie zostawia zwykły wynik,
- * także przy takim subagencie na liście.
- *
- * Przed wszystkimi trzema: start sesji ({@link ClassifyInput.afterStart})
+ * Przed oboma: start sesji ({@link ClassifyInput.afterStart})
  * to cisza, także przy zaległym „gotowe” — sesja wstała, a żadna tura się nie skończyła.
  * A test session ({@link ClassifyInput.testSession}) is silent too: its result is for the agent that started it.
  */
 function doneOrSilence(input: ClassifyInput): NotifyClass | null {
   if (input.afterStart === true || input.testSession === true) return null;
   if (input.backgroundTasks > 0) return null;
-  if (noResultTurn(input.turnInput) && (input.doneOwed !== true || input.waitingOnOwnCommand === true)) {
-    return null;
-  }
+  if (noResultTurn(input.turnInput) && input.doneOwed !== true) return null;
   return 'done';
 }
 
@@ -392,19 +374,6 @@ export interface DecideInput {
    * czyli wbrew regule „koniec tury ≠ koniec pracy". Liczy się WYŁĄCZNIE dla klasy `done`.
    */
   readonly backgroundTasks: number;
-  /**
-   * To „gotowe" wypuszcza SAM zaległy wynik, bez zwykłego końca tury: po turze bez wyniku
-   * ({@link noResultTurn}) albo przy ciszy w tle bez tury (`Notifier.quiet`).
-   * Pamięta to harmonogram przy uzbrojeniu. Nieobecne = zwykłe „gotowe".
-   */
-  readonly owedRelease?: boolean;
-  /**
-   * `waitingOnOwnCommand` z chwili SPRAWDZENIA: subagent w postoju ma żywą własną komendę.
-   * Gasi wyłącznie „gotowe" z {@link owedRelease}: komenda
-   * trafia na listę dopiero po odczycie pliku subagenta, który idzie co 5 s, więc w chwili końca
-   * tury mogło jej tam jeszcze nie być. Nieobecne = nie.
-   */
-  readonly waitingOnOwnCommand?: boolean;
 }
 
 /**
@@ -431,8 +400,8 @@ export function decide(input: DecideInput): Verdict {
   // zajrzał do panelu, jest dalej dialogiem, na który nikt nie odpowiedział.
   if (input.resultSeen && input.cls === 'done') return 'drop';
 
-  // Stan minął — zgoda rozstrzygnięta, błąd ponowiony, nowa tura ruszyła, w tle znów coś
-  // pracuje albo zaległe „gotowe" czeka na subagenta z własną komendą.
+  // Stan minął — zgoda rozstrzygnięta, błąd ponowiony, nowa tura ruszyła albo w tle znów coś
+  // pracuje.
   if (!stillHolds(input)) return 'drop';
 
   // Patrzysz w Raroga — na telefonie albo na iPadzie, wszystko jedno. Obecność jest liczona
@@ -446,7 +415,7 @@ export function decide(input: DecideInput): Verdict {
  * Czy „gotowe" skasowane przy sprawdzeniu ZOSTAJE zaległe ({@link leavesResult}).
  *
  * Zostaje, gdy powodem ciszy jest sprawa, która minęła bez udziału człowieka: w tle znów coś
- * pracuje albo zaległe „gotowe" ({@link DecideInput.owedRelease}) czeka na subagenta z własną komendą.
+ * pracuje (a subagent in standby on its own command counts there).
  * Znika, gdy człowiek wynik widział: ma otwarty transkrypt, odebrał wynik tury albo patrzy
  * w Raroga przy cichej sesji (lista pokazuje wtedy jej stan końcowy). Wołać wyłącznie dla
  * werdyktu `drop`.
@@ -466,11 +435,8 @@ export function doneStaysOwed(input: DecideInput): boolean {
  * - „skończone" gaśnie, gdy ruszyła kolejna tura; `done` (sesja zamknięta) je PRZEPUSZCZA,
  *   bo wynik ostatniej tury dalej czeka na odebranie. Gaśnie też, gdy w tle znów coś pracuje:
  *   to ten sam warunek co przy uzbrojeniu (`doneOrSilence`), sprawdzony drugi raz, bo zadanie
- *   w tle potrafi ruszyć bez żadnego zdarzenia sesji (subagent wybudzony z postoju).
- *   Zaległe „gotowe" wypuszczone bez zwykłego końca tury (turą bez wyniku albo ciszą w tle,
- *   {@link DecideInput.owedRelease}) gaśnie też, gdy subagent w postoju ma teraz żywą własną
- *   komendę — drugie sprawdzenie warunku z `doneOrSilence` i warunku ciszy
- *   (`holdsOwedDone` w `herdr/background/work.ts`). Blokujących i awaryjnych tło nie gasi: dialog
+ *   w tle potrafi ruszyć bez żadnego zdarzenia sesji (subagent wybudzony z postoju, or an own command of a
+ *   subagent in standby that reached the list after the turn end). Blokujących i awaryjnych tło nie gasi: dialog
  *   i błąd stoją niezależnie od niego.
  */
 function stillHolds(input: DecideInput): boolean {
@@ -481,8 +447,7 @@ function stillHolds(input: DecideInput): boolean {
     case 'failure':
       return state === 'error' || state === 'limit-reached' || state === 'interrupted';
     case 'done':
-      return (state === 'waiting-input' || state === 'done') && input.backgroundTasks === 0
-        && !(input.owedRelease === true && input.waitingOnOwnCommand === true);
+      return (state === 'waiting-input' || state === 'done') && input.backgroundTasks === 0;
   }
 }
 

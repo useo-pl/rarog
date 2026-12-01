@@ -103,6 +103,128 @@ final class InspectorFilesTests: XCTestCase {
     XCTAssertGreaterThan(UIPasteboard.general.changeCount, before, "the copy went to the clipboard")
   }
 
+  // MARK: - Header and controls
+
+  /// All | Changed stands on the header's row, to the right of the title and outside the title's fold button: a tap
+  /// on a segment must never fold the section.
+  func testModeSegmentStandsBesideTheTitleOutsideItsButton() throws {
+    let (window, _) = show(controlled(sectionCollapsed: false, toggle: {}))
+    defer { window.isHidden = true }
+    let title = try InboxScreenTests.frame("inspector.git.title", in: window)
+    let mode = try InboxScreenTests.frame("inspector.files.mode", in: window)
+    XCTAssertGreaterThanOrEqual(mode.minX, title.maxX - 0.5, "the segment is not inside the title button")
+    XCTAssertLessThan(abs(mode.midY - title.midY), 6, "the segment stands on the title's row: \(title) \(mode)")
+  }
+
+  /// A section folded on this device (a saved preference) still unfolds: the title is a button VoiceOver hears as
+  /// folded, and activating it calls the fold toggle. Folded, the segment and the field leave with the tree.
+  func testFoldedSectionUnfoldsThroughTheTitle() throws {
+    var toggles = 0
+    let (window, _) = show(controlled(sectionCollapsed: true, toggle: { toggles += 1 }))
+    defer { window.isHidden = true }
+    let title = try XCTUnwrap(InboxScreenTests.element("inspector.git.title", in: window))
+    XCTAssertEqual(title.accessibilityValue, "zwinięte")
+    XCTAssertTrue(title.accessibilityTraits.contains(.header), "the title stays a heading")
+    XCTAssertNil(InboxScreenTests.element("inspector.files.mode", in: window), "no segment under a folded header")
+    try InboxScreenTests.activate("inspector.git.title", in: window)
+    XCTAssertEqual(toggles, 1, "the title unfolds the section")
+  }
+
+  /// At the panel's narrowest (280 pt, 240 pt of content), Polish titles and the largest accessibility size, the
+  /// header stacks All | Changed under the title and the segment keeps to the content's width: both options stay
+  /// inside it, so neither is cut at the panel's edge, and each one still chooses its mode.
+  func testModeSegmentFitsTheNarrowPanelAtTheLargestAccessibilitySize() throws {
+    let modes = ModeRecorder()
+    let titles = FileTreeMode.allCases.map(UICopy.inspectorFilesMode)
+    let (window, _) = show(ModeHost(modes: modes) { self.controlled(mode: $0, setMode: $1) }, width: 280)
+    defer { window.isHidden = true }
+    window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+    AppFontTests.settle(window)
+    InboxScreenTests.spin()
+    func segments() -> [NSObject] {
+      InboxScreenTests.elements(in: window)
+        .filter { $0.accessibilityTraits.contains(.button) && titles.contains($0.accessibilityLabel ?? "") }
+        .sorted { $0.accessibilityFrame.minX < $1.accessibilityFrame.minX }
+    }
+    let mode = try InboxScreenTests.frame("inspector.files.mode", in: window)
+    let title = try InboxScreenTests.frame("inspector.git.title", in: window)
+    XCTAssertGreaterThanOrEqual(mode.minY, title.maxY - 0.5, "the segment under the title: \(title) \(mode)")
+    let content = CGRect(x: 20, y: 0, width: 240, height: window.bounds.height)
+    let buttons = segments()
+    XCTAssertEqual(buttons.map(\.accessibilityLabel), titles, "\(identifiers(window))")
+    for button in buttons {
+      let frame = button.accessibilityFrame
+      XCTAssertGreaterThanOrEqual(frame.minX, content.minX - 0.5, "\(button.accessibilityLabel ?? ""): \(frame)")
+      XCTAssertLessThanOrEqual(frame.maxX, content.maxX + 0.5, "\(button.accessibilityLabel ?? ""): \(frame)")
+    }
+    XCTAssertLessThanOrEqual(mode.maxX, content.maxX + 0.5, "the whole segment: \(mode)")
+    for (index, wanted) in [(1, FileTreeMode.changed), (0, .all)] {
+      let button = try XCTUnwrap(segments().dropFirst(index).first, "\(wanted)")
+      XCTAssertTrue(button.accessibilityActivate(), "\(wanted) activates")
+      InboxScreenTests.spin()
+      XCTAssertEqual(modes.calls.last, wanted, "the option chooses its mode")
+    }
+    XCTAssertEqual(modes.calls, [.changed, .all])
+  }
+
+  /// The modes the section chose, in order.
+  @MainActor
+  private final class ModeRecorder {
+    var calls: [FileTreeMode] = []
+  }
+
+  /// The section whose mode follows its own choice, as the store's does.
+  private struct ModeHost<Section: View>: View {
+    let modes: ModeRecorder
+    let section: @MainActor (FileTreeMode, @escaping (FileTreeMode) -> Void) -> Section
+    @State private var mode = FileTreeMode.all
+
+    var body: some View {
+      section(mode) { chosen in
+        modes.calls.append(chosen)
+        mode = chosen
+      }
+    }
+  }
+
+  /// The search capsule is `ctl` of the box in both themes, and the typed text and the placeholder read on it.
+  func testSearchCapsuleFillAndInkInBothThemes() {
+    for style in [UIUserInterfaceStyle.dark, .light] {
+      let traits = UITraitCollection(userInterfaceStyle: style)
+      let fill = InspectorFilesSearchField.fill.resolvedColor(with: traits)
+      XCTAssertEqual(fill, ControlGround.box.rest.resolvedColor(with: traits), "\(style): the box's `ctl`")
+      let text = Palette.text.resolvedColor(with: traits)
+      let placeholder = InspectorFilesSearchField.placeholderInk.resolvedColor(with: traits)
+      XCTAssertGreaterThanOrEqual(JumpToBottomBarTests.contrast(text, fill), 7, "\(style): typed text")
+      XCTAssertGreaterThanOrEqual(JumpToBottomBarTests.contrast(placeholder, fill), 4.5, "\(style): placeholder")
+    }
+  }
+
+  /// The section with its mode segment and search field.
+  private func controlled(sectionCollapsed: Bool, toggle: @escaping () -> Void) -> some View {
+    controlled(sectionCollapsed: sectionCollapsed, toggle: toggle, mode: .all, setMode: { _ in })
+  }
+
+  /// The unfolded section on `mode`, handing a chosen mode to `setMode`.
+  private func controlled(mode: FileTreeMode, setMode: @escaping (FileTreeMode) -> Void) -> some View {
+    controlled(sectionCollapsed: false, toggle: {}, mode: mode, setMode: setMode)
+  }
+
+  private func controlled(
+    sectionCollapsed: Bool, toggle: @escaping () -> Void, mode: FileTreeMode,
+    setMode: @escaping (FileTreeMode) -> Void
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      InspectorFilesSection(
+        content: content(), changes: changes(), sectionCollapsed: sectionCollapsed, toggleSection: toggle,
+        controls: InspectorFilesControls(
+          mode: mode, setMode: setMode, searchShown: !sectionCollapsed, text: "", setText: { _ in }, regex: false,
+          setRegex: { _ in }, emptyEscapeGoesOn: false, retry: {}),
+        actions: Recorder().actions)
+    }
+    .padding(.horizontal, 20)
+  }
+
   // MARK: - Panel and tree store
 
   /// The panel is rebuilt for each session: the new one opens the tree of its session, and the old one leaving
@@ -388,8 +510,8 @@ final class InspectorFilesTests: XCTestCase {
     return (window, holder)
   }
 
-  private func show(_ view: some View) -> (UIWindow, UIViewController) {
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 900))
+  private func show(_ view: some View, width: CGFloat = 360) -> (UIWindow, UIViewController) {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 900))
     window.overrideUserInterfaceStyle = .dark
     let host = UIHostingController(rootView: AnyView(view))
     window.rootViewController = host

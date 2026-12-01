@@ -1,10 +1,11 @@
 import CoreGraphics
 
-// Placement of the buttons at the end of a project header's first line. Owner: list and projects.
+// Placement of the circles at the trailing end of a project header. Owner: list and projects.
 
-/// Where the project header's buttons (pop-up terminal, Recent Sessions clock, note glyph; any of them may be absent)
-/// stand: one gap between every two glyphs, the smallest from `minGap` up that still gives each button a target of
-/// at least `minWidth` without overlapping its neighbour's. The targets touch, so the whole row reacts to a tap.
+/// Where the project header's buttons (pop-up terminal, Recent Sessions clock, note; any of them may be absent) stand:
+/// one gap between every two circles ("glyphs" below), the smallest from `minGap` up that still gives each button a
+/// target of at least `minWidth` without overlapping its neighbour's. The targets touch, so the whole row reacts to a
+/// tap.
 ///
 /// Measured from the last glyph's trailing edge (x = 0, the trailing edge of the header content). The last target
 /// reaches `trailingReach` past it, into the cell's trailing inset; the first target reaches left into the space
@@ -33,7 +34,7 @@ struct TreeHeaderButtonGeometry: Equatable {
   init(
     glyphWidths widths: [CGFloat],
     minWidth: CGFloat = SessionListMetrics.treeButtonWidth,
-    minGap: CGFloat = SessionListMetrics.treeButtonGap,
+    minGap: CGFloat = ProjectCardHeaderMetrics.buttonGap,
     trailingReach: CGFloat = SessionListMetrics.treeButtonReach
   ) {
     let count = widths.count
@@ -44,6 +45,12 @@ struct TreeHeaderButtonGeometry: Equatable {
       let after = CGFloat(count - 1 - index)
       let room = trailingReach + widths[(index + 1)...].reduce(0, +)
       gap = max(gap, minWidth - room / after)
+      // A glyph wider than `minWidth` further right pushes its own target left: the glyphs and gaps between glyph
+      // `index` and that one must still hold a target of `minWidth` for each of them.
+      for wide in (index + 2)..<max(count, index + 2) {
+        let between = widths[(index + 1)..<wide].reduce(0, +)
+        gap = max(gap, (minWidth * CGFloat(wide - index - 1) - between) / CGFloat(wide - index))
+      }
     }
     var trailing = [CGFloat](repeating: 0, count: count)
     for index in stride(from: count - 2, through: 0, by: -1) {

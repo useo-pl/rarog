@@ -49,6 +49,8 @@ struct SessionListView: View {
   /// The jump pills' count on the live collection (`ListJumpPillTracker`). Not private, so a UIKit test can hold it
   /// and tap a pill the way the button does; the app does not pass one.
   @State var jumpPill = ListJumpPillTracker()
+  /// Rows under the header block and under the footer (`ListEdgeState`): only the edge surfaces read it.
+  @State private var edges = ListEdgeFlags()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
   /// Hardware keyboard: only with it the active project's rows show their tab digits, like the strip's keys.
@@ -56,10 +58,10 @@ struct SessionListView: View {
   /// Renaming a session in place on its row (`SessionRenamer`).
   @State private var renamer = SessionRenamer()
 
-  /// Tło kolumny: bok iPada obok sesji (`--sidebar`) albo ekran listy w stosie (`--bg`).
-  private var columnFill: UIColor { besideDetail ? Palette.sidebar : Palette.background }
-  /// The band of the column's fill under the navigation bar: only where the system draws no scroll edge effect there.
-  private static let barFillOnMac = ProcessInfo.processInfo.isiOSAppOnMac
+  /// The list's own fill: the box beside a session (`ColumnBox`), the phone's list ground in the stack (`listPhone`).
+  private var columnFill: UIColor { besideDetail ? Palette.box : Palette.listPhone }
+  /// The ground of the controls over the list, the same as `columnFill`.
+  private var controlGround: ControlGround { besideDetail ? .box : .phoneList }
 
   var body: some View {
     let state = store.state
@@ -71,13 +73,18 @@ struct SessionListView: View {
     // głównym, apka stała (zmierzone na symulatorze iOS 27).
     .toolbar(removing: .sidebarToggle)
     // Własne tło zamiast systemowego stylu `.sidebar` (#E2E6F0 jasny, #1D2225 ciemny — granatowa kolumna obok
-    // czarnego szczegółu): obok sesji `--sidebar`, o stopień od transkryptu; w stosie (iPhone) `--bg`.
+    // czarnego szczegółu): obok sesji `box`, the box on the column ground; w stosie (iPhone) `listPhone`.
     .scrollContentBackground(.hidden)
     .background(Color(uiColor: columnFill))
-    // Wiersze 4 pt od lewej krawędzi kolumny i 8 pt od prawej (systemowe 16 pt). Z lewej 4 pt po to, żeby treść stała
-    // bliżej lewej krawędzi podświetlenia, które zostaje 8 pt od kolumny (`SessionListMetrics.plateEdge`, plama
-    // w `PlainListRow`).
-    .contentMargins(.leading, SessionListMetrics.listLeadingMargin, for: .scrollContent)
+    // Rows 4 pt from the list's leading edge and 8 pt from its trailing edge (the system's are 16 pt); beside a session
+    // the list is the box, so the margins count from the box's edges. 4 pt on the leading side keeps the content near
+    // the leading edge of the highlight, which stays 8 pt from the list's edge (`SessionListMetrics.plateEdge`, the
+    // plate in `PlainListRow`). Beside a session the list ignores the column's leading safe area, the box's screen
+    // inset (`layoutList`), so it starts at the window's edge and the leading margin adds that inset: cells start
+    // inside the box, where `.padding` on the column put them.
+    .contentMargins(
+      .leading, SessionListMetrics.listLeadingMargin + (besideDetail ? ControlMetrics.Box.screenInset : 0),
+      for: .scrollContent)
     .contentMargins(.trailing, SessionListMetrics.listTrailingMargin, for: .scrollContent)
     // Pierwszy wiersz tuż pod paskiem: w stosie (iPhone) styl `.sidebar` dawał nad nim 35 pt pustki.
     .contentMargins(.top, 4, for: .scrollContent)
@@ -109,45 +116,51 @@ struct SessionListView: View {
           slots: state.bannerSlots(in: .list, global: memory, transcript: transcriptLink.connection(for: state.viewedSessionId)),
           pushPrompt: state.pushPromptVisible(in: .list, global: memory, now: Date()) ? store : nil,
           deviceNotices: state.pairing.newDevices.isEmpty ? nil : store)
-        // The filter capsule and the Inbox circle float over the list: no background, so rows scroll beneath the
-        // glass, and a gap from the navigation bar above.
+        // The filter segments and the Inbox circle: flat controls on the list's ground, a gap from the navigation bar
+        // above.
         HStack(spacing: 8) {
-          ListFilterBar(store: store, navigation: navigation)
-          InboxButton(store: store, navigation: navigation)
+          ListFilterBar(store: store, navigation: navigation, ground: controlGround)
+          InboxButton(store: store, navigation: navigation, ground: controlGround)
         }
         .padding(.horizontal, ListFilterBar.glassEdge)
         .padding(.top, ListFilterBar.glassEdge)
         .padding(.bottom, ListFilterBar.trackInset)
       }
       .padding(.top, -ListFilterBar.rise)
-      // On a Mac the iOS app gets no scroll edge effect under the navigation bar, so rows would show sharp behind
-      // "AGENTS (N)" and the window's title bar. There the column's fill covers everything above this inset: a
-      // zero-height line at its top whose background extends up through the top safe area.
-      .background(alignment: .top) {
-        if Self.barFillOnMac {
-          Color.clear
-            .frame(height: 0)
-            .background(Color(uiColor: columnFill), ignoresSafeAreaEdges: .top)
-        }
-      }
+      // The header block (the navigation bar's band and this inset) has its own surface, solid at rest and glass
+      // while rows pass beneath; it reaches up through the top safe area. On a Mac the iOS app gets no scroll edge
+      // effect at all, and the same surface keeps rows from showing sharp behind "AGENTS (N)" and the title bar.
+      .background { ListEdgeSurface(place: .header, edges: edges, phone: !besideDetail).ignoresSafeArea(edges: .top) }
     }
-    // The footer bar is docked over the list: `safeAreaBar` instead of `safeAreaInset`, without a background,
-    // so the list scrolls under the translucent bar and its last row still scrolls above it. No bottom scroll edge effect: the
-    // soft one faded the rows before the card's translucency could show them, and the automatic one turned hard in
-    // the list column beside an open session (a full-width hairline over the card, an opaque band under it; iPad).
+    // The system's top edge effect is hidden, so there is one edge under the header block, not two.
+    .scrollEdgeEffectHidden(true, for: .top)
+    // The footer bar is docked over the list: `safeAreaBar` instead of `safeAreaInset`, so the list scrolls under the
+    // bar, which turns to glass while rows pass beneath, and its last row still scrolls above it. No bottom scroll
+    // edge effect: the bar draws its own edge, the soft effect faded the rows before the glass could show them, and
+    // the automatic one turned hard beside an open session (a full-width hairline, an opaque band under it; iPad).
     .scrollEdgeEffectHidden(true, for: .bottom)
     .safeAreaBar(edge: .bottom, spacing: 0) {
       ListFooter(
-        store: store, stacked: !besideDetail, bottomGap: ListFooterMetrics.bottomGap(safeBottom: column.safeBottom))
+        store: store, stacked: !besideDetail,
+        bottomGap: ListFooterMetrics.barBottomGap(safeBottom: column.safeBottom, stacked: !besideDetail),
+        edges: edges)
     }
     // The footer reaches the bottom edge of the screen and keeps its own distance from it (from the home indicator):
     // standing above the whole safe area, it looked suspended. The keyboard does not lift it
     // either: SwiftUI counts the iPadOS shortcut bar of a hardware keyboard as the keyboard, and the card jumped up
     // whenever that pill showed. An on-screen keyboard covers it.
     .ignoresSafeArea(edges: .bottom)
+    // Beside a session the list, its filter row, pills and footer stand in the box, one screen inset from the
+    // window's leading edge and flush with the detail column; the navigation bar above keeps the column's width.
+    // The inset is safe area: the filter row, pills and footer keep clear of it, while the list itself ignores it and
+    // carries the inset in its leading content margin (above). Where the project note's popover opens is set at the
+    // card header (`ProjectTreeList`), not here.
+    .modifier(ColumnBox(enabled: besideDetail))
+    .safeAreaPadding(.leading, besideDetail ? ControlMetrics.Box.screenInset : 0)
     .background {
-      // Tło kolumny także pod paskiem klawiatury iPadOS (bez tego pod stopką stoi jaśniejszy pas).
-      Color(uiColor: columnFill).ignoresSafeArea()
+      // Tło kolumny także pod paskiem klawiatury iPadOS (bez tego pod stopką stoi jaśniejszy pas); beside a session
+      // the column ground around the box, the detail column's own.
+      Color(uiColor: Palette.background).ignoresSafeArea()
       // Pomiar bez klawiatury: odstęp stopki liczy się od wskaźnika home, nie od klawiatury.
       Color.clear
         .onGeometryChange(for: ListColumnGeometry.self) { proxy in
@@ -184,9 +197,12 @@ struct SessionListView: View {
     let _ = returnScroll.body(ids: treeIds, besideDetail: besideDetail, navigation: navigation, anchor: treeAnchor) {
       [navigation, store] in navigation.lastVisitedSession(store.state)
     }
-    // The pills count the same rows the collection gets; the skeleton and the empty list have none.
+    // The pills count the same rows the collection gets, coordinated as the tree draws them (a folded coordinator
+    // counts its threads); the skeleton and the empty list have none.
+    let pillRows = treeIds.isEmpty
+      ? [] : rows.coordinated(state, expanded: navigation.expandedCoordinators).map(ListJumpPill.Row.init)
     let _ = jumpPill.body(
-      rows: treeIds.isEmpty ? [] : rows.map(ListJumpPill.Row.init), hidden: navigation.listHidden,
+      rows: pillRows, hidden: navigation.listHidden,
       filter: navigation.listFilter, anchor: treeAnchor)
     List(selection: treeSelection(rows)) {
       if !state.sessionsLoaded {
@@ -203,6 +219,21 @@ struct SessionListView: View {
           ) { id in Task { await navigation.close(id, store: store) } }
         }
       }
+    }
+    // Beside a session the column's leading safe area is the box's screen inset (`body`), not room the rows should
+    // keep clear of. Taken by the list, it became part of each cell's safe area: a cell overlapping it pushed its
+    // content in by the overlap, off the tree's insets, and a swiped cell no longer came back to the place its card's
+    // stand-in waits at. The leading content margin carries the inset instead. In the stack (phone) the list keeps
+    // the safe area, a landscape notch included.
+    .ignoresSafeArea(.container, edges: besideDetail ? .leading : [])
+    // The edge surfaces flip only when rows start or stop passing under an edge, not on every scrolled frame.
+    .onScrollGeometryChange(for: ListEdgeState.self) { geometry in
+      ListEdgeState(ListJumpPill.Viewport(
+        offset: geometry.contentOffset.y, boundsHeight: geometry.containerSize.height,
+        contentHeight: geometry.contentSize.height, insetTop: geometry.contentInsets.top,
+        insetBottom: geometry.contentInsets.bottom))
+    } action: { [edges] _, state in
+      edges.update(state)
     }
     // Kolekcja ma już nowe wiersze (`onChange` przychodzi po `performBatchUpdates`): od nich liczy się następny odczyt.
     .onChange(of: treeIds, initial: true) { _, ids in
@@ -263,8 +294,8 @@ struct SessionListView: View {
         }
       case let .session(id)?:
         selection.wrappedValue = id
-      case .emptyFilter?:
-        // The filter's sentence row is not a target.
+      case .emptyFilter?, .terminals?:
+        // The filter's sentence row is not a target; the terminals row opens its menu with its own button.
         break
       case nil:
         selection.wrappedValue = nil
@@ -284,117 +315,6 @@ struct SessionListView: View {
       }
       navigation.selectSession(next)
     })
-  }
-}
-
-/// Wiersz agenta bez tła i bez kreski pod spodem. W stosie (iPhone, wąskie okno) styl `.sidebar` rysował zaokrągloną
-/// kartę za wierszami
-/// i kreski między nimi.
-///
-/// The selection plate is drawn here, like `.session-card--current` in the PWA: an achromatic rectangle with a 12 pt
-/// radius like the app's standalone blocks. Beside the detail it marks the session open there (`surface2`); in the
-/// stack it marks the last opened session and the agent row under a finger (`stackedPlate`, see
-/// `ListRowHighlight`). The system capsule was sometimes blue on a device (a focused list), and a gray status
-/// line disappeared on it. The row's own background replaces the system selection background.
-///
-/// Fokus klawiatury: systemowe halo komórki zdejmuje `ListCellFocusBridge` (rysowało niebieską
-/// obwódkę wokół klikniętego agenta). Fokus na zaznaczonym wierszu wskazuje tło `surface2`, a na innym wierszu
-/// — pierścień w atramencie tekstu, 2 pt jak `--focus-ring` w PWA, na tym samym prostokącie 12 pt co tło.
-///
-/// Wskaźnik: wiersz pod kursorem dostaje plamę zaznaczenia w połowie krycia
-/// (`HoverTokens.agentRowAlpha`). Stan przychodzi od komórki
-/// (`ListCellFocusBridge`), nie z treści wiersza: plama obejmuje wcięcia. Zaznaczenie wygrywa, pierścień fokusu
-/// i `selectionFollowsFocus = false` bez zmian. A finger lights the full plate only on an agent row of the stacked
-/// list, while the UIKit cell is highlighted.
-///
-/// Plama zaczyna się 8 pt od lewej krawędzi kolumny (`leadingInset`), choć komórka i treść już od 4 pt.
-/// Drzewo dokłada w tle komórki oddech nad nagłówkiem (`topInset` — plama i pierścień
-/// zaczynają się pod nim) i plamę agenta za prowadnicą (`leadingInset`). Samej prowadnicy w tle nie ma: tło
-/// istniejących komórek lista odświeża z opóźnieniem, więc kreskę rysuje treść wiersza (`ProjectTreeGuide`).
-struct PlainListRow: ViewModifier {
-  let highlighted: Bool
-  /// Oddech nad wierszem: część komórki, której plama nie obejmuje (nagłówek projektu, nie pierwszy na liście).
-  var topInset: CGFloat = 0
-  /// Lewy pas komórki bez plamy: zwykle `rowPlateInset` (plama 8 pt od kolumny, przy marginesie listy 4 pt), w wierszu
-  /// agenta w drzewie więcej — prowadnica stoi w tym pasie, nie pod plamą.
-  var leadingInset: CGFloat = SessionListMetrics.rowPlateInset
-  /// Kotwica drzewa (`TreeListAnchor`): most komórki zgłasza jej kolekcję. Tylko wiersze drzewa; szkielet i pusta
-  /// lista — `nil`.
-  var anchor: TreeListAnchor?
-  /// Plate colour: `surface2` beside the detail, `stackedPlate` in the stack (the column there is `background`).
-  var plate: UIColor = Palette.surface2
-  /// The row shows the plate while its cell is highlighted under a finger (stacked list, agent rows). The state comes
-  /// from the UIKit cell (`ListCellFocusBridge`), so it waits for the collection's touch delay and goes out when the
-  /// list starts to scroll.
-  var pressFeedback = false
-  @State private var focused = false
-  @State private var hovered = false
-  @State private var pressed = false
-
-  /// Grubość pierścienia fokusu (PWA: `--focus-ring: 2px solid var(--text)`).
-  static let focusRingWidth: CGFloat = 2
-
-  func body(content: Content) -> some View {
-    content
-      .background(
-        ListCellFocusBridge(
-          onFocusChange: { focused = $0 }, onHoverChange: { hovered = $0 },
-          onPressChange: pressFeedback ? { pressed = $0 } : nil, anchor: anchor)
-          .accessibilityHidden(true))
-      .listRowSeparator(.hidden)
-      .listRowBackground(
-        ListRowBackground(
-          highlighted: highlighted,
-          hovered: hovered,
-          focusRing: ListRowHighlight.showsFocusRing(focused: focused, highlighted: highlighted),
-          topInset: topInset, leadingInset: leadingInset,
-          plate: plate, pressed: pressFeedback && pressed)
-      )
-  }
-}
-
-/// Tło wiersza listy: plama zaznaczenia `surface2` (pod wskaźnikiem w połowie krycia) i pierścień fokusu
-/// klawiatury, achromatycznie. Plama zostawia po 1 pt u góry i u dołu wiersza, więc plamy sąsiednich wierszy
-/// (zaznaczony i ten pod wskaźnikiem) dzielą 2 pt przerwy zamiast się stykać.
-struct ListRowBackground: View {
-  let highlighted: Bool
-  var hovered = false
-  let focusRing: Bool
-  /// Oddech nad plamą (nagłówek projektu w drzewie): plama i pierścień zaczynają się pod nim.
-  var topInset: CGFloat = 0
-  /// Pas z lewej bez plamy i pierścienia (wiersz agenta w drzewie: plama zaczyna się za prowadnicą).
-  var leadingInset: CGFloat = 0
-  /// Plate colour (`PlainListRow.plate`).
-  var plate: UIColor = Palette.surface2
-  /// A finger is down on the row (stacked list): the full plate, a background change only, never geometry.
-  var pressed = false
-
-  /// Pół przerwy między plamami sąsiednich wierszy.
-  static let verticalInset: CGFloat = 1
-
-  var body: some View {
-    plateShape
-      .padding(.top, Self.verticalInset + topInset)
-      .padding(.bottom, Self.verticalInset)
-      .padding(.leading, leadingInset)
-      .accessibilityHidden(true)
-  }
-
-  private var plateShape: some View {
-    RoundedRectangle.block
-      .fill(fill)
-      .overlay {
-        if focusRing {
-          RoundedRectangle.block.strokeBorder(Color(uiColor: Palette.text), lineWidth: PlainListRow.focusRingWidth)
-        }
-      }
-  }
-
-  /// The selection and the finger give the full plate; the pointer gives half of `surface2` in either column
-  /// (`HoverTokens.agentRow`).
-  private var fill: Color {
-    if highlighted || pressed { return Color(uiColor: plate) }
-    return hovered ? Color(uiColor: Palette.surface2).opacity(HoverTokens.agentRowAlpha) : .clear
   }
 }
 

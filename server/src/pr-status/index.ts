@@ -3,12 +3,13 @@
  * author, creation time and title of the PRs that conversations link, read from GitHub with the user's `gh` login
  * while a client is connected. The entry of the directory; callers import only from here.
  *
- * - `source.ts`: PR reference from an address, the read result (state, title and facts per address, `gh` login), the
- *   source contract, the fixed-map source;
+ * - `source.ts`: PR reference from an address, the read result (state, title, review and facts per address, `gh`
+ *   login), the source contract, the fixed-map source;
  * - `gh.ts`: the `gh` source (program lookup, closed environment, batched query on stdin, output reader, title
- *   sanitiser) and the login check of `rarog doctor`;
+ *   sanitiser, review rule) and the login check of `rarog doctor`;
  * - `facts.ts`: the facts memory, the `gh` login and the one-time verification queue of linked URLs;
- * - `tracker.ts`: the URL → state map, the rhythm of every read, pauses after failures and the change callback.
+ * - `tracker.ts`: the URL → state and review map, the rhythm of every read, pauses after failures and the change
+ *   callback.
  */
 export type { PrFacts } from './facts.ts';
 export {

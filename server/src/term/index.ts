@@ -29,10 +29,10 @@ import { createHerdrBackend } from './herdr-backend.ts';
 import type { TermHerdrSpawn } from './herdr-backend.ts';
 import { matchTermId, shouldReap } from './lifecycle.ts';
 import { TermRegistry } from './registry.ts';
-import type { TermHistoryResult, TermOpenResult, TermSlotRequest } from './registry.ts';
+import type { TermHistoryResult, TermListEntry, TermOpenResult, TermSlotRequest } from './registry.ts';
 import { createTermUpgradeHandler } from './ws.ts';
 
-export type { TermHistoryResult, TermOpenResult, TermSlotRequest } from './registry.ts';
+export type { TermHistoryResult, TermListEntry, TermOpenResult, TermSlotRequest } from './registry.ts';
 
 /** Fraza linii taktu odzyskiwania o odświeżonych tokenach paneli (panel ops właściciela ma jej kopię w fixture). */
 export const TERM_TOKENS_REFRESHED_LOG = 'term: tokens refreshed';
@@ -49,9 +49,14 @@ export interface TermFeature {
   /**
    * `GET /api/term` — lista terminali dla sidebaru: id, cwd, czy strumień żyje, numer taba,
    * nazwa procesu z cache'u backendu (`''` = jeszcze nieznana) i ROLA (panele popupowe —
-   * `lazygit` i `popup` — mają `slot: 0`).
+   * `lazygit` i `popup` — mają `slot: 0`), plus `name` when the user gave the terminal one.
    */
-  list(): { id: string; cwd: string; live: boolean; slot: number; proc: string; role: TermRole }[];
+  list(): TermListEntry[];
+  /**
+   * `PATCH /api/term/:id` — sets (or with `null` clears) the name the user gives the terminal; the name comes
+   * already trimmed and validated. `false` = no such terminal.
+   */
+  rename(id: string, name: string | null): boolean;
   /** `DELETE /api/term/:id` — zabicie TEJ jednej trwałej powłoki. */
   close(id: string): boolean;
   /**
@@ -228,7 +233,10 @@ async function adoptSurvivors(
     if (identity === null) continue;
     if (!validateProjectCwd(real, config.projectRoots).ok) continue;
     const role: TermRole = identity.role;
-    const opened = registry.open(real, identity.slot === 0 ? 1 : identity.slot, role, { adopt: true });
+    const opened = registry.open(real, identity.slot === 0 ? 1 : identity.slot, role, {
+      adopt: true,
+      ...(session.name === undefined ? {} : { name: session.name }),
+    });
     if (opened.ok) {
       adopted += 1;
       log.info(
@@ -407,6 +415,7 @@ export async function createTermFeature(
     ready,
     open: (cwd, slot, role) => registry.open(cwd, slot, role),
     list: () => registry.list(),
+    rename: (id, name) => registry.rename(id, name),
     close: (id) => registry.close(id),
     history: async (id, lines) => await registry.history(id, lines),
     handleUpgrade: (req, socket, head) => { upgrade.handleUpgrade(req, socket, head); },

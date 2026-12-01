@@ -26,18 +26,11 @@ enum RealtimeClientEvent {
   /// open. The server answers `input_audio_buffer.cleared`, which the conversation reads as `.other`.
   static func clearAudio() -> String { encode(["type": "input_audio_buffer.clear"]) }
 
-  /// Element rozmowy z nowymi turami sesji: wiadomość systemowa, żeby model nie wziął jej za wypowiedź rozmówcy.
-  static func sessionUpdateItem(_ text: String) -> String {
+  /// A tool result with the client's id (`RealtimeConversation+Items.swift`).
+  static func functionOutput(callId: String, id: String, output: String) -> String {
     encode([
       "type": "conversation.item.create",
-      "item": ["type": "message", "role": "system", "content": [["type": "input_text", "text": text]]] as [String: Any],
-    ])
-  }
-
-  static func functionOutput(callId: String, output: String) -> String {
-    encode([
-      "type": "conversation.item.create",
-      "item": ["type": "function_call_output", "call_id": callId, "output": output],
+      "item": ["type": "function_call_output", "id": id, "call_id": callId, "output": output],
     ])
   }
 
@@ -135,8 +128,12 @@ enum RealtimeServerEvent: Sendable, Equatable {
   case textDone(responseId: String, itemId: String)
   /// An assistant message item joined the conversation after `previousId` (`nil`: the event names none).
   case assistantItemAdded(itemId: String, previousId: String?)
-  /// Początek elementu wywołania: nazwa narzędzia, gdy `arguments.done` jej nie niesie.
-  case functionCallAdded(callId: String, name: String)
+  /// A system item or a tool result joined the conversation (`RealtimeConversation+Items.swift`); `callId`: the call
+  /// the echo of a result names.
+  case itemAdded(id: String, kind: RealtimeConversation.ItemKind, callId: String?)
+  /// The start of a tool call's item: its id (`nil`: the event names none) and the tool's name, when
+  /// `arguments.done` does not carry it.
+  case functionCallAdded(itemId: String?, callId: String, name: String)
   case functionCall(responseId: String, callId: String, name: String, arguments: String)
   /// End of a response; `usage` is `nil` when the event carries none.
   case responseDone(id: String, status: String, error: RealtimeServerError?, usage: RealtimeUsage?)
@@ -172,15 +169,23 @@ enum RealtimeServerEvent: Sendable, Equatable {
       guard let responseId = string("response_id"), let itemId = string("item_id") else { return nil }
       return .textDone(responseId: responseId, itemId: itemId)
     case "conversation.item.added", "conversation.item.created":
-      guard let item = object["item"] as? [String: Any], item["type"] as? String == "message",
-        item["role"] as? String == "assistant", let id = item["id"] as? String
-      else { return .other(type) }
-      return .assistantItemAdded(itemId: id, previousId: string("previous_item_id"))
+      guard let item = object["item"] as? [String: Any], let id = item["id"] as? String else { return .other(type) }
+      switch (item["type"] as? String, item["role"] as? String) {
+      case ("message", "assistant"):
+        return .assistantItemAdded(itemId: id, previousId: string("previous_item_id"))
+      // The items a host may delete come from `added` alone, so a server that also sent `created` reports them once.
+      case ("message", "system") where type == "conversation.item.added":
+        return .itemAdded(id: id, kind: .system, callId: nil)
+      case ("function_call_output", _) where type == "conversation.item.added":
+        return .itemAdded(id: id, kind: .functionOutput, callId: item["call_id"] as? String)
+      default:
+        return .other(type)
+      }
     case "response.output_item.added":
       guard let item = object["item"] as? [String: Any], item["type"] as? String == "function_call",
         let callId = item["call_id"] as? String
       else { return .other(type) }
-      return .functionCallAdded(callId: callId, name: item["name"] as? String ?? "")
+      return .functionCallAdded(itemId: item["id"] as? String, callId: callId, name: item["name"] as? String ?? "")
     case "response.function_call_arguments.done":
       guard let responseId = string("response_id"), let callId = string("call_id") else { return nil }
       return .functionCall(

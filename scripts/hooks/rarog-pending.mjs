@@ -155,7 +155,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** The same pattern as `ENGINE_SESSION_ID_PATTERN` on the server side (transcript-import.ts). */
+/** The same pattern as `ENGINE_SESSION_ID_PATTERN` on the server side (cli-store.ts). */
 const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 /** The only tool we take `PreToolUse` for: see the header. */

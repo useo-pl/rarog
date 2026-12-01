@@ -58,6 +58,10 @@ describe('możliwości serwera (`capabilities`)', () => {
     expect(new Set(SERVER_CAPABILITIES).size).toBe(SERVER_CAPABILITIES.length);
   });
 
+  it('`companion-loop` is always announced, whatever the configuration: `companionLoop` says whether it is on', () => {
+    expect(serverCapabilities({ inbox: false, files: false })).toContain('companion-loop');
+  });
+
   it('`coordination` is announced: the app shows the coordinator switch and the branch changes only with it', () => {
     expect(serverCapabilities({ inbox: false })).toContain('coordination');
   });
