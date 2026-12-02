@@ -1,7 +1,8 @@
 # Claude Code session artifacts
 
-An artifact is a claude.ai page that a Claude Code session published with the `Artifact` tool. This document covers
-how Rarog builds a session's artifact list, when an artifact counts as deleted, and what the app shows.
+An artifact is a claude.ai page that a Claude Code session published with the `Artifact` tool or through the artifact
+MCP server (tools `mcp__claude-artifacts__*`). This document covers how Rarog builds a session's artifact list, when an
+artifact counts as deleted, and what the app shows.
 
 **In short.** Rarog never asks claude.ai anything. It builds the list from the session's transcript file
 (`<uuid>.jsonl`) out of two facts: the publish result (URL, title, time) and the task notification that ends the
@@ -20,6 +21,9 @@ of the file once.
 
 - **A publish** is the `Artifact` tool result: a `toolUseResult` object at the top level of a `user` entry, next to
   the `tool_result` block, like a background task start (`background-tasks.md`, "Sources").
+- **A publish through the MCP server** is the result entry of an artifact MCP tool that created or changed a page:
+  the CLI writes the server's result metadata in `mcpMeta` at the top level of the same `user` entry (CLI 2.1.334,
+  "CLI shapes").
 - **A deletion** is a harness notice, an entry that Claude Code itself inserts into the conversation (`origin.kind:
   task-notification`, text `<task-notification>`), read by the parser of task notifications (`notification.ts`).
 - Only the session's main file counts (a subagent entry, `isSidechain: true`, is dropped), only a Claude session
@@ -30,13 +34,25 @@ of the file once.
 
 The literals live in the `CLI_SHAPES` registry (`server/src/herdr/background/cli-shapes.ts`), shared by background
 tasks and artifacts. The `artifactPublish` and `artifactWatch` entries carry CLI version 2.1.301: the newest version
-in the transcript files the fixtures come from ("After a Claude Code update"). A shape seen only in files from an
+in the transcript files the fixtures come from ("After a Claude Code update"). The `artifactMcp` entry carries CLI
+version 2.1.334, the version of the transcript files its shapes were measured on. A shape seen only in files from an
 older CLI version names that version below.
 
 - **`artifactPublish`:** the result has `url` in the form `https://claude.ai/artifact/<id>` and `title`. A new page
   and a republish carry `updated` (`false` or `true`); a create from a type (`type_url`) carries
   `created_from_type: true` without `updated`. An asset upload (`asset: true`), `read`, `list` and `quickstart` have
   other result fields. An error is a `toolUseResult` string and a `tool_result` block with `is_error: true`.
+- **`artifactMcp`:** the result entry of an artifact MCP tool. Its `toolUseResult` and its `tool_result` content are
+  lists of text blocks; the first block is JSON text for the model. `mcpMeta` holds the server's result metadata: a
+  call that created or changed a page carries the page `url` in the form `https://claude.ai/artifact/<id>` and, when
+  the server sends one, `title` (a create from a type does; a file publish or copy does not). `type.url` is the
+  address of the page type, another page in the same form. Some results carry `mcpCallNotReadOnly`, a string (values
+  seen: `declared`, `no_hint`). Across all MCP servers of the transcript files with `mcpMeta`, 7 of 3 070 MCP tool
+  results carry an artifact address in `mcpMeta.url`: all from `create_from_type` (1, with `title`), `publish_files`
+  (5) and `copy_file` (1), all on CLI 2.1.334 and all with `mcpCallNotReadOnly: "declared"`. The server's read tools
+  seen in the files (`guide`, `list_artifacts`, `read_file`) have `mcpMeta` without `url` and no mark. An MCP error
+  result is a `toolUseResult` string, a `tool_result` block with `is_error: true` and a string content, never with
+  the mark.
 - **`artifactWatch`:** a task notification without `<task-id>` and `<status>`, with `<task-type>` equal to
   `artifact-watch-lifecycle` and an `<event>` of the form `Watch on <url> ended — …`. Measured summary variants:
   `(artifact not found)` (deleted; in the measurement always with a URL that the same file published before the
@@ -58,30 +74,40 @@ older CLI version names that version below.
   digits); plus `created_from_type === true` or a boolean `updated`, at least one `tool_result` block and none with
   `is_error`. Recognition goes by shape, not by tool name, because the call sits in another entry, often before the
   tail window.
+- **Publish through the MCP server:** a `user` entry outside a subagent, with a timestamp, at least one `tool_result`
+  block and none with `is_error`; `mcpCallNotReadOnly` is a non-empty string and `mcpMeta.url` is EXACTLY an artifact
+  URL (the same `isArtifactUrl`). The title is `mcpMeta.title` when present and not empty after cleaning; otherwise
+  the fact has no title. Also by shape: the call line carries no artifact URL, so the scan before the tail window
+  ("Lifecycle in the follower") would not keep it, while the result line does. The JSON text in the first block is
+  not read.
 - **Deletion:** only a harness notice (a `user` entry or a `queued_command` attachment with the `task-notification`
   origin, outside a subagent) with the `artifact-watch-lifecycle` type, the `(artifact not found)` variant at the end
   of the summary, and the URL from the last `<event>` that starts a line. The title in the summary is model text, so
   the variant phrase or `<event>…</event>` inside the title does not count.
-- **Dropped** (negative tests in `server/test/herdr-artifacts.test.ts`): results of `read`, `list`, `quickstart`,
-  asset uploads and errors; a URL in a `Bash`, `Read` or `WebFetch` result (it has `url` but no `updated`); a
-  subagent entry; a URL outside the grammar (with a port, a further path segment, a query, a fragment, user info,
-  another host). These are not a deletion: the `queue-operation` entry itself (of a separate-turn carrier only the
-  `user` entry after it counts; `queue-operation` also holds human prompts and agent reports, which can quote a
-  notification), a quoted notification in a human prompt, in a message from an agent (`peer`) or in a tool result,
-  another variant (also with the phrase "artifact not found" in the title), and "not found" without a URL.
+- **Dropped** (negative tests in `server/test/herdr-artifacts.test.ts` and `herdr-artifacts-mcp.test.ts`): results of
+  `read`, `list`, `quickstart`, asset uploads and errors; a URL in a `Bash`, `Read` or `WebFetch` result (it has `url`
+  but no `updated`); an MCP result without the mark (a read tool, even with the URL and title in its JSON text), an
+  MCP result with only `mcpMeta.type.url`, an MCP error; a subagent entry; a URL outside the grammar (with a port, a
+  further path segment, a query, a fragment, user info, another host). These are not a deletion: the `queue-operation`
+  entry itself (of a separate-turn carrier only the `user` entry after it counts; `queue-operation` also holds human
+  prompts and agent reports, which can quote a notification), a quoted notification in a human prompt, in a message
+  from an agent (`peer`) or in a tool result, another variant (also with the phrase "artifact not found" in the
+  title), and "not found" without a URL.
 
 ## The list
 
 `createArtifactsTracker()` in `artifacts.ts` keeps the title, the last publish time and a deleted flag per URL.
 
-- A publish sets the title and time and clears the deleted flag; the time never moves back. A deletion applies only
+- A publish sets the time and clears the deleted flag; the time never moves back. A publish with a title sets the
+  title; one without (an MCP file publish or copy) keeps the title the list already has for the URL, and a URL never
+  seen with a title shows the identifier from the URL until a publish with a title arrives. A deletion applies only
   to a URL this conversation published: a notification about another URL (the session only read that artifact)
   leaves the list unchanged.
 - Newest publish first (on equal time, the one further down the file), at most `ARTIFACTS_MAX = 20`. On overflow,
   the artifact with the oldest publish drops out.
 - The title has no control characters (`Cc`, U+2028, U+2029; `stripControlChars`), trimmed ends, at most 120 UTF-16
-  units without a split character (`clipUnits`, both in `server/src/text.ts`); an empty title becomes the identifier
-  from the URL.
+  units without a split character (`clipUnits`, both in `server/src/text.ts`); an empty `Artifact` title becomes the
+  identifier from the URL, an empty MCP title counts as no title.
 - Only the URL, title and time leave the result, never the file `path`, `capabilities`, `instructions` or file lists.
 - The list signature (`artifactsSignature`) covers the URL, title, time and deleted flag of each item; the item
   shape is in "Contract and version compatibility".
@@ -219,7 +245,11 @@ entries carry that version, and a guard ties them to fixtures from real transcri
 - **Comparison.** Recognition is checked two ways on the same transcript files: publishes counted independently from
   the `tool_use` input (`Artifact`, action `publish`, without `asset: true`, a result without `is_error`) versus
   publishes recognized by `artifacts.ts`, with the difference by `tool_use_id`. A difference means that the CLI and
-  the server disagree on a shape.
+  the server disagree on a shape. A second column does the same for the MCP server: publishes counted by tool name
+  (`create_from_type`, `publish_version`, `edit_version`, `publish_files`, `copy_file`, a result without `is_error`)
+  versus results recognized by shape, plus the `mcpMeta` keys and the mark per tool. A publishing tool whose result
+  the server misses shows as "only in calls"; a read, asset or delete tool the server counts, as "only in
+  recognition". `publish_version` and `edit_version` are on the list unmeasured.
 - **Fixtures** in `server/test/fixtures/herdr/artifacts/measured/`: `publikacje.jsonl` (a call and result pair for
   each shape) and `meldunki.jsonl` (a line for each carrier and variant), each also as a copy
   `<name>-<CLI version>.jsonl` (the newest CLI version that wrote any of its lines), plus `.ostatni-pomiar` (the
@@ -229,9 +259,13 @@ entries carry that version, and a guard ties them to fixtures from real transcri
   URL and title is the same placeholder URL and title; from the input only `action`, `asset` and the presence of
   `type_url` remain, from the result the values of `updated` and `created_from_type` and the names of all fields
   (`_klucze`); the write goes through the anonymizer (`scripts/anonymize-fixture.ts`).
+- **MCP fixture** in `server/test/fixtures/herdr/artifacts/mcp/`: `results.jsonl` and its copy
+  `results-2.1.334.jsonl`, synthetic lines written by hand in the measured shapes (one call and result pair for each
+  tool seen, three publishing and three read tools), with neutral values: one page URL, one page type URL, the title
+  `atlas` and placeholder text. The measurement script does not write it.
 - **Guard** `server/test/herdr-background-fixtures.test.ts` requires every `artifactPublish` and `artifactWatch`
   literal to appear in the fixtures where the code reads it, and the entry version to be the version in the name of
-  the copy that is byte-for-byte equal to the unversioned file.
+  the copy that is byte-for-byte equal to the unversioned file; the same for `artifactMcp` and `artifacts/mcp/`.
 - **A new shape or variant** (a new line in `publikacje.jsonl` or `meldunki.jsonl`) comes with a decision whether
   recognition counts it: a fix in `artifacts.ts`, a registry entry (version, date) and a literal rule in the guard.
 
@@ -247,13 +281,13 @@ Each section above names its server modules; the rest is here.
   `RarogUI/Model/InspectorSections.swift` (`ArtifactRow`, `ArtifactRows`), `RarogUI/Views/Inspector/InspectorPanel.swift`
   (`InspectorArtifactsSection`, `ArtifactRowView`), `RarogUI/Model/BrowserLinks.swift`, copy in
   `RarogUI/Copy/UICopy+Inspector.swift` and `UICopy+Transcript.swift`.
-- Server tests in `server/test/`: `herdr-artifacts.test.ts`, `herdr-main-scan.test.ts` (a differential test of both
-  sinks), `herdr-jsonl-follow-artifacts.test.ts`, `herdr-artifacts-integracja.test.ts` (the real follower, driver and
-  manager: publish, dimming, `/clear`, driver swap, leaving scope), `herdr-background-fixtures.test.ts`,
-  `herdr-background-boundary.test.ts`, `notify-policy.test.ts`, `notify-harmonogram.test.ts`, `manager-herdr.test.ts`,
-  `demo-control.test.ts`, `sse-fixtures-producenci.test.ts`. App tests: `ArtifactRowsTests.swift`,
-  `InspectorTests.swift` (`FinishedTasksTests`), `BrowserLinksTests.swift`, `InspectorUITests.swift`
-  (`testArtifactsSection`).
+- Server tests in `server/test/`: `herdr-artifacts.test.ts`, `herdr-artifacts-mcp.test.ts`, `herdr-main-scan.test.ts`
+  (a differential test of both sinks), `herdr-jsonl-follow-artifacts.test.ts`, `herdr-artifacts-integracja.test.ts`
+  (the real follower, driver and manager: publish, dimming, `/clear`, driver swap, leaving scope),
+  `herdr-background-fixtures.test.ts`, `herdr-background-boundary.test.ts`, `notify-policy.test.ts`,
+  `notify-harmonogram.test.ts`, `manager-herdr.test.ts`, `demo-control.test.ts`, `sse-fixtures-producenci.test.ts`.
+  App tests: `ArtifactRowsTests.swift`, `InspectorTests.swift` (`FinishedTasksTests`), `BrowserLinksTests.swift`,
+  `InspectorUITests.swift` (`testArtifactsSection`).
 
 ## Known gaps
 
@@ -262,7 +296,14 @@ Each section above names its server modules; the rest is here.
   measurement. If it arrived without the origin, the row would not be dimmed (the safe direction).
 - **Deletion by the session itself** (`Artifact` with `action: "delete"`): the result shape is unmeasured. If the
   watch then ends with a "not found" notification, the row dims on its own; if not, it stays ordinary.
-- **A title change on republish** is unmeasured; the list takes the title from the last publish.
+- **A title change on republish** is unmeasured; the list takes the title from the last publish that has one.
+- **Unmeasured MCP tools.** No result of `publish_version` or `edit_version` has occurred in the measurement: if
+  theirs carries no `mcpMeta.url`, they make no row. The rule counts any not-read-only MCP result with an artifact
+  URL in `mcpMeta.url`, so a tool that is not a page publish but carried one (`delete_artifact`, an asset upload, a
+  comment) would make a row, for a deleted page a row that opens nothing. The comparison of the measurement shows
+  both cases.
+- **Deletion of a page published through the MCP server** is unmeasured: no watch notification for such a page has
+  occurred, so its row is not dimmed.
 - **File truncation mid-line.** After a truncation the follower drops the unfinished last line (transcript, tasks
   and the artifact list; the scan after the reset does not take it either). If someone appended the rest of that
   line, a publish from it would return only on the next attach. The scenario is unmeasured: Claude Code appends whole
@@ -272,5 +313,9 @@ Each section above names its server modules; the rest is here.
 - **Blue row after the notification** ("Task notification and the `done` push"). Only the transcript file knows the
   agent's tools (a `tool_use` entry): a turn in which the agent used only a tool without such an entry would be quiet
   (`background-tasks.md`, "Known gaps").
-- **Out of scope:** subagent artifacts, Claude Docs documents (`mcp__claude_ai_Claude_Docs__*`), Codex, page content
-  previews and thumbnails. The server fetches nothing from claude.ai.
+- **Another MCP server with artifact URLs.** The MCP rule does not check which server answered. No result of the
+  Claude Docs server (`mcp__claude_ai_Claude_Docs__*`, whose documents also have `claude.ai/artifact/` links) carried
+  the mark and an artifact URL in `mcpMeta.url` in the measurement; one that did would be listed (unmeasured). The
+  comparison of the measurement counts such a result as "only in recognition" in the `Artifact` column.
+- **Out of scope:** subagent artifacts, Codex, page content previews and thumbnails. The server fetches nothing from
+  claude.ai.

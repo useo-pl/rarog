@@ -132,7 +132,7 @@ window with a `"custom-title"` needle when the window has none, and live growth.
 a replacement by another file (new `dev:ino`, any size) it scans the file again, and a newer scan cancels an older one;
 without an entry in the new content the label stays. `EnterWorktree` moves the file with the same inode, so that is not
 a replacement. The driver passes the event on as `title`
-with `source: 'custom-title'`, and the manager sets the label through `#setLabel` (cut to 28 characters by
+with `source: 'custom-title'`, and the manager sets the label through `#setLabel` (cut to 48 characters by
 `labelFromPrompt`), so the tab follows. A known name wins over the herdr terminal title and over the first-prompt
 label. A new conversation in the pane (`init` with another engine session ID after `/clear` or `/resume`) brings back
 the terminal title rule, and the label stays until that title changes. `/clear` keeps the name, because the CLI writes

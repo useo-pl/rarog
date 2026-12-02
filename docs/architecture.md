@@ -208,7 +208,7 @@ Consequences that recur throughout the code:
   in the same pane and stays Rarog's (a known limit).
 - **Tab label = card label.** The manager has ONE place where the label of a herdr session card appears or changes
   (`#setLabel`). Every card label goes through `normalizeSessionLabel` (`server/src/session-label.ts`: control
-  characters become a space, whitespace collapses; `labelFromPrompt` keeps 28 characters; an empty result becomes the
+  characters become a space, whitespace collapses; `labelFromPrompt` keeps 48 characters; an empty result becomes the
   directory name). On a change the manager calls `supervisor.syncTabLabel(key, session.label)`, and the tab gets
   EXACTLY the card text, delayed by 2 s per key (a series of changes = one rename). The tab gets `tab.rename` only when
   the occupant is a `claude` agent, the pane carries an `rc:` label, the tab has ONE pane, and its

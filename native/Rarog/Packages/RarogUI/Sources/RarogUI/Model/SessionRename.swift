@@ -11,9 +11,9 @@ import RarogCore
 /// session; Claude Code writes the name to its transcript and the server takes it as the card label.
 public enum SessionRename {
   /// Longest name the field takes, in UTF-16 units like the server: the server cuts a card label at this length.
-  public static let maxLength = 28
+  public static let maxLength = 48
   /// Words of a name the card keeps: the server builds the card label from at most this many words.
-  public static let maxWords = 5
+  public static let maxWords = 8
   /// How long the row shows the new name without the server's label before the old one comes back.
   public static let confirmWithin: Duration = .seconds(10)
 
@@ -89,6 +89,22 @@ public enum SessionRename {
     folded(name).split(separator: " ").prefix(maxWords).joined(separator: " ")
   }
 
+  /// The label a server from before the longer labels gives `name`; such a server is still compatible. It keeps up
+  /// to 5 words within 28 characters, dropping words from the end, and cuts a single longer word to 27 and "…".
+  static func olderServerLabel(_ name: String) -> String {
+    let length = 28
+    var words = Array(folded(name).split(separator: " ").prefix(5))
+    while words.count > 1 && words.joined(separator: " ").utf16.count > length { words.removeLast() }
+    let label = words.joined(separator: " ")
+    guard label.utf16.count > length else { return label }
+    var kept = ""
+    for character in label {
+      guard kept.utf16.count + String(character).utf16.count <= length - 1 else { break }
+      kept.append(character)
+    }
+    return kept.trimmingCharacters(in: .whitespaces) + "…"
+  }
+
   static func folded(_ text: String) -> String {
     text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
@@ -116,6 +132,8 @@ public final class SessionRenamer {
     let token: UUID
     /// The card label the new name gets, folded.
     let label: String
+    /// The label an older server gives the new name; it confirms the rename as well.
+    let olderLabel: String
     /// The session's label as last seen, folded; at Return the label the row had. The list hands over the label it
     /// already has when the row starts to wait, so only a change from this one confirms.
     var seen: String
@@ -159,7 +177,7 @@ public final class SessionRenamer {
     guard var waiting = pending[sessionId] else { return }
     let now = SessionRename.folded(label ?? "")
     guard now != waiting.seen else { return }
-    guard now == waiting.label else {
+    guard now == waiting.label || now == waiting.olderLabel else {
       waiting.seen = now
       pending[sessionId] = waiting
       return
@@ -192,7 +210,8 @@ public final class SessionRenamer {
     pending[sessionId]?.window.cancel()
     latest[sessionId] = token
     pending[sessionId] = Pending(
-      token: token, label: SessionRename.cardLabel(name), seen: SessionRename.folded(label() ?? ""), window: window)
+      token: token, label: SessionRename.cardLabel(name), olderLabel: SessionRename.olderServerLabel(name),
+      seen: SessionRename.folded(label() ?? ""), window: window)
     let outcome = await send(SessionRename.command(name))
     guard latest[sessionId] == token else { return }
     switch outcome {
@@ -213,7 +232,8 @@ public final class SessionRenamer {
   ) {
     guard let waiting = pending[sessionId], waiting.token == token else { return }
     pending[sessionId] = nil
-    if SessionRename.folded(label() ?? "") != waiting.label { notice(UICopy.renameTimedOut) }
+    let now = SessionRename.folded(label() ?? "")
+    if now != waiting.label && now != waiting.olderLabel { notice(UICopy.renameTimedOut) }
   }
 
   /// The send of the save `token` was refused: its name, if the row still shows it, goes at once.

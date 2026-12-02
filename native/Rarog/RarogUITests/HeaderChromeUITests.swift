@@ -18,6 +18,15 @@ final class HeaderChromeUITests: XCTestCase {
   /// Wspólne wcięcie treści ekranu sesji (tekst transkryptu).
   private static let inset: CGFloat = 16
 
+  /// Where the first tab's first ink stands from the column's edge. Beside the list: on the shared content inset. On
+  /// the phone the first tab's target starts in line with the system back button, on the navigation bar's margin
+  /// (`HeaderMetrics.phoneBarSideInset`: 20 pt from a 414 pt wide column, 16 pt below), and the ink stands the tab's
+  /// label inset (12 pt) after it.
+  private static func tabInkInset(column: CGRect) -> CGFloat {
+    guard UIDevice.current.userInterfaceIdiom == .phone else { return inset }
+    return (column.width >= 414 ? 20 : 16) + 12
+  }
+
   override func setUp() {
     continueAfterFailure = false
   }
@@ -39,7 +48,7 @@ final class HeaderChromeUITests: XCTestCase {
     let tabInk = try XCTUnwrap(
       shot.pixels.ink(in: Self.squareBand(first), background: shot.pixels.dominant(in: first), threshold: 6),
       "kwadracik pierwszej zakładki")
-    assertInset(tabInk.minX - column.minX, "pierwszy atrament pierwszej zakładki")
+    assertInset(tabInk.minX - column.minX, "pierwszy atrament pierwszej zakładki", at: Self.tabInkInset(column: column))
 
     // Bez znaku stanu przed etykietą. `demo-willow` czeka na zgodę: bursztyn stoi tylko w kwadraciku 12 pt od brzegu
     // celu — „!” za nim poszerzyłby bursztynowy pas o glif i odstęp.
@@ -178,7 +187,8 @@ final class HeaderChromeUITests: XCTestCase {
     print(String(format: "nagłówek: kwadracik od %.1f pt, %.1f pt szeroki", square.minX - tab.minX, square.width))
     XCTAssertEqual(square.minX - tab.minX, 12, accuracy: 1.5, "the square from the target's edge")
     XCTAssertEqual(square.width, 10, accuracy: 1, "a square, no digit tile")
-    assertInset(square.minX - shot.column.minX, "kwadracik bieżącej zakładki")
+    assertInset(
+      square.minX - shot.column.minX, "kwadracik bieżącej zakładki", at: Self.tabInkInset(column: shot.column))
 
     let chip = element(app, "tabs.siblings")
     let close = element(app, "header.close")
@@ -288,11 +298,13 @@ final class HeaderChromeUITests: XCTestCase {
     return CGRect(x: left, y: bar.frame.minY, width: bar.frame.maxX - left, height: bar.frame.height)
   }
 
-  private func assertInset(_ value: CGFloat, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+  private func assertInset(
+    _ value: CGFloat, _ what: String, at inset: CGFloat = HeaderChromeUITests.inset, file: StaticString = #filePath, line: UInt = #line
+  ) {
     print(String(format: "nagłówek: %@ na %.1f pt", what, value))
     // Atrament litery stoi do ~1,5 pt za ramką tekstu (prawy odstęp znaku), nigdy przed nią.
-    XCTAssertGreaterThanOrEqual(value, Self.inset - 0.5, "\(what): \(value) pt", file: file, line: line)
-    XCTAssertLessThanOrEqual(value, Self.inset + 1.5, "\(what): \(value) pt", file: file, line: line)
+    XCTAssertGreaterThanOrEqual(value, inset - 0.5, "\(what): \(value) pt", file: file, line: line)
+    XCTAssertLessThanOrEqual(value, inset + 1.5, "\(what): \(value) pt", file: file, line: line)
   }
 
   @MainActor

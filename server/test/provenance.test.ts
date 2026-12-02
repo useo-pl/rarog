@@ -193,8 +193,8 @@ describe('sanitizeTabLabel — etykieta taba = etykieta karty', () => {
   });
 
   it('bez osobnego limitu długości — tab dostaje DOKŁADNIE to, co karta', () => {
-    // Limit 28 znaków ma już `labelFromPrompt` (etykiety z promptu i tytułu); fallback z nazwy
-    // katalogu karta pokazuje cały, więc tab też. Osobne ucięcie rozjeżdżało kartę z tabem.
+    // `labelFromPrompt` already holds the length limit (labels from a prompt or a title); the card shows the
+    // directory-name fallback whole, so the tab does too. A cut of its own made the tab differ from the card.
     expect(sanitizeTabLabel('y'.repeat(103), 'atlas')).toBe('y'.repeat(103));
     expect(sanitizeTabLabel('', 'fjord-dashboard-settings-panel')).toBe('fjord-dashboard-settings-panel');
     // Pusty i fallback — wciąż niepusty napis (fasada odrzuciłaby pustą etykietę).

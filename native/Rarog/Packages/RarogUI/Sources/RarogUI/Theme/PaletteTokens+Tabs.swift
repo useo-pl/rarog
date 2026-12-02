@@ -75,6 +75,9 @@ public enum TabTokens {
   public static let menuRowPadding: CGFloat = 12
   public static let menuRowSpacing: CGFloat = 10
   public static let menuMinWidth: CGFloat = 264
+  /// The compact bar's scrolling row: an edge past which the row goes on fades over this width, and the current tab
+  /// comes into view clear of it (`TabBarScroll`).
+  public static let edgeFade: CGFloat = 24
 
   /// A chip's fill, label ink and rim, on the session column.
   public struct ChipLook: Sendable, Equatable {

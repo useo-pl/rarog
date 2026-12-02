@@ -6,18 +6,22 @@ import SwiftUI
 // Pasek zakładek projektu w nagłówku sesji i terminala. Właściciel: projekty
 // i zakładki.
 
-/// One row that never scrolls: the current session's tab (on a terminal the project's last session, kept so a tap goes
-/// back to it), the chip with the project's other sessions ("●● +N", `SiblingsChip`), a line, the terminals by slot
-/// (or one invitation), then the note and "+" with the menu "New Session / New Terminal" (`TabBarTerminals`). On a
-/// compact width, and on a regular one narrower than every item's smallest width (`TabBarMinimums`), the terminals
-/// other than the current one fold into their chip, which opens their menu. A session tab's state is the color of the square before its label (`TabStateSquare`, `TabTokens`); a terminal
-/// has its glyph and name. "You are here" is the plate under the current tab (a capsule with a flat rim) and its
-/// bright, bold label. The Cmd+1…9 digits stand in the rows of the project's window, which the chip and the current tab
-/// open; the numbering keeps the bar's order with every session (`RarogNavigation.stripTabs`). When the row runs out of
-/// room the labels truncate, the current session's last; a session kept beside the current terminal gives up its room
-/// like the terminals, so the current terminal keeps its label. A change of the current tab within the row (between
-/// terminals on the iPad, between a kept session and a terminal) moves the room for the "×" from the old tab to the new
-/// one (`TabCloseRoomMotion`); any other change switches at once.
+/// One row: the current session's tab (on a terminal the project's last session, kept so a tap goes back to it), the
+/// chip with the project's other sessions ("●● +N", `SiblingsChip`), a line, the terminals by slot (or one
+/// invitation), then the note and "+" with the menu "New Session / New Terminal" (`TabBarTerminals`). A session tab's
+/// state is the color of the square before its label (`TabStateSquare`, `TabTokens`); a terminal has its glyph and
+/// name. "You are here" is the plate under the current tab (a capsule with a flat rim) and its bright, bold label. The
+/// Cmd+1…9 digits stand in the rows of the project's window, which the chip and the current tab open; the numbering
+/// keeps the bar's order with every session (`RarogNavigation.stripTabs`).
+///
+/// On a compact width (the phone, a narrow window) the whole row scrolls sideways (`ProjectTabScrollRow`): every
+/// terminal stands as a tab, each label whole up to `TabBarTerminals.scrollingLabelLimit` characters, and the note and
+/// "+" scroll at its end. On a regular width the row never scrolls: narrower than every item's smallest width
+/// (`TabBarMinimums`) the terminals other than the current one fold into their chip, which opens their menu, and when
+/// the row runs out of room the labels truncate, the current session's last; a session kept beside the current
+/// terminal gives up its room like the terminals, so the current terminal keeps its label. On both, a change of the
+/// current tab within the row (between terminals, between a kept session and a terminal) moves the room for the "×"
+/// from the old tab to the new one (`TabCloseRoomMotion`); any other change switches at once.
 struct ProjectTabBar: View {
   let tabs: [ProjectTabModel]
   /// Zdanie blokady zakładania (`nil` = wolno; lista z pamięci podręcznej też blokuje) — „Nowa sesja"
@@ -52,8 +56,10 @@ struct ProjectTabBar: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// The tab identifiers of the last layout, so a change can tell a new current tab from a changed list.
   @State private var laidOutIds: [String] = []
-  /// A compact width (the phone, a narrow window) folds the terminals into their chip.
+  /// A compact width (the phone, a narrow window) scrolls the row sideways.
   @Environment(\.horizontalSizeClass) private var sizeClass
+  /// The current tab's frame in the scrolling row (compact width only).
+  @State private var currentFrame: TabBarCurrentFrame?
   /// The width offered to the bar (the session column's); 0 until the first layout.
   @State private var barWidth: CGFloat = 0
   /// The siblings chip as laid out: it never shrinks, and folding the terminals does not change it.
@@ -65,9 +71,12 @@ struct ProjectTabBar: View {
   /// The current tab's label at its smallest (`ProjectTabLabelFloor`); 0 until measured.
   @State private var currentLabelFloor: CGFloat = 0
 
+  /// The row scrolls sideways: a compact width.
+  private var scrolls: Bool { sizeClass == .compact }
+
   /// The row's tabs, the sessions behind the siblings chip and the folded terminals (`TabBarTerminals`).
   private var row: TabBarTerminals {
-    TabBarTerminals(tabs, compact: sizeClass == .compact, width: barWidth, minimums: minimums)
+    TabBarTerminals(tabs, compact: scrolls, width: barWidth, minimums: minimums)
   }
 
   /// The items' smallest widths: a tab's 44 pt target, down to which its frame gives up room (`ProjectTabBarTests`),
@@ -104,55 +113,35 @@ struct ProjectTabBar: View {
 
   var body: some View {
     let row = row
-    return HStack(spacing: Self.spacing) {
-      ForEach(row.tabs.filter { $0.kind == .session }) { tab in
-        tabButton(tab)
-          // The current session's label truncates last: the terminals give up their room first. A kept session (a
-          // terminal is current) has no such right: a long name of it would squeeze the current terminal's label.
-          .layoutPriority(tab.current ? 1 : 0)
-      }
-      if let chip = TabSiblingsChip(row.siblings) {
-        SiblingsChip(chip: chip, open: windowOpen, action: openWindow)
-          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { siblingsChipWidth = $0 }
-      }
-      if row.separator {
-        TabBarSeparator()
-      }
-      ForEach(row.tabs.filter { $0.kind != .session }) { tab in
-        tabButton(tab)
-      }
-      if !row.folded.isEmpty {
-        TerminalsChip(terminals: row.folded, select: select)
-          // The chip takes its room before the session's label: beside a long current tab the label truncates, not
-          // the count. Only a row too narrow for both still squeezes it, so "+" stays inside the column.
-          .layoutPriority(2)
-      }
-      // The note and "+" stand without the bar's gap: their glyphs are much narrower than their 44 pt targets, so the
-      // targets themselves give the air. With the 8 pt gap "+" would stand farther from the note than the note from
-      // the last tab (~39 against ~34 pt); without it both gaps between the glyphs are ~33 pt.
-      HStack(spacing: 0) {
-        if let note {
-          NoteTabButton(model: note, hardwareKeyboard: hardwareKeyboard, voice: voice)
+    return Group {
+      if scrolls {
+        ProjectTabScrollRow(
+          spacing: Self.spacing, sideInset: sideInset, currentId: currentId, animation: roomAnimation,
+          current: currentFrame.flatMap { $0.id == currentId ? $0 : nil }
+        ) {
+          items(row)
         }
-        addMenu
+      } else {
+        HStack(spacing: Self.spacing) {
+          items(row)
+          Spacer(minLength: 0)
+        }
+        // Only a change of the current tab within the same row moves it: other changes switch at once.
+        .animation(roomAnimation, value: currentId)
+        // Beside the list the first tab's content on the header's shared inset (16 pt); in the stack the scrolling
+        // row starts with the first tab's target in line with the system back button (`HeaderMetrics.tabBarSideInset`).
+        .padding(.horizontal, sideInset)
       }
-      .layoutPriority(2)
-      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
-      Spacer(minLength: 0)
     }
-    // Only a change of the current tab within the same row moves it: other changes switch at once.
-    .animation(roomAnimation, value: currentId)
     // Measured on the tabs as given, never on the row on screen, so the fold does not feed back into it.
     .background {
       if let current = tabs.first(where: \.closes) {
         ProjectTabLabelFloor(tab: current, showsMark: differentiateWithoutColor) { currentLabelFloor = $0 }
       }
     }
-    // Beside the list the first tab's content on the header's shared inset (16 pt); in the stack the first tab's
-    // target in line with the system back button (`HeaderMetrics.tabBarSideInset`).
-    .padding(.horizontal, sideInset)
     // The bar's width is the width offered to it: clamped on both sides, this frame reports that width also while the
-    // row's minimums run past it, so the measure never follows the row it decides (`TabBarTerminals`).
+    // row's minimums run past it, so the measure never follows the row it decides (`TabBarTerminals`). On a compact
+    // width it is the scrolling row's visible width, never the row's own, so a long row does not change the inset.
     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
     .onAppear { laidOutIds = tabIds }
@@ -170,14 +159,59 @@ struct ProjectTabBar: View {
     .accessibilityIdentifier("tabs.bar")
   }
 
+  /// The row's items in the bar's order: the session tabs, the siblings chip, the line, the terminals (or their chip
+  /// on a regular width), then the note and "+".
+  @ViewBuilder private func items(_ row: TabBarTerminals) -> some View {
+    ForEach(row.tabs.filter { $0.kind == .session }) { tab in
+      tabButton(tab)
+        // The current session's label truncates last: the terminals give up their room first. A kept session (a
+        // terminal is current) has no such right: a long name of it would squeeze the current terminal's label.
+        .layoutPriority(tab.current ? 1 : 0)
+    }
+    if let chip = TabSiblingsChip(row.siblings) {
+      SiblingsChip(chip: chip, open: windowOpen, action: openWindow)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { siblingsChipWidth = $0 }
+    }
+    if row.separator {
+      TabBarSeparator()
+    }
+    ForEach(row.tabs.filter { $0.kind != .session }) { tab in
+      tabButton(tab)
+    }
+    if !row.folded.isEmpty {
+      TerminalsChip(terminals: row.folded, select: select)
+        // The chip takes its room before the session's label: beside a long current tab the label truncates, not
+        // the count. Only a row too narrow for both still squeezes it, so "+" stays inside the column.
+        .layoutPriority(2)
+    }
+    // The note and "+" stand without the bar's gap: their glyphs are much narrower than their 44 pt targets, so the
+    // targets themselves give the air. With the 8 pt gap "+" would stand farther from the note than the note from
+    // the last tab (~39 against ~34 pt); without it both gaps between the glyphs are ~33 pt.
+    HStack(spacing: 0) {
+      if let note {
+        NoteTabButton(model: note, hardwareKeyboard: hardwareKeyboard, voice: voice)
+      }
+      addMenu
+    }
+    .layoutPriority(2)
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
+  }
+
   private func tabButton(_ tab: ProjectTabModel) -> some View {
     ProjectTabButton(
       tab: tab, select: { select(tab) },
       close: close.flatMap { $0.stands(in: tab) ? $0 : nil },
-      closePress: { if let close { closePress(close) } }, closeBlur: closeBlur)
+      closePress: { if let close { closePress(close) } }, closeBlur: closeBlur,
+      labelLimited: scrolls)
       .id(tab.id)
       // A tab that comes or goes does it at once; only the others' places follow in the animation.
       .transition(.identity)
+      // The scrolling row brings the current tab with its "×" into view (`ProjectTabScrollRow`).
+      .onGeometryChange(for: CGRect?.self) { proxy in
+        scrolls && tab.current ? proxy.frame(in: .named(TabBarCurrentFrame.space)) : nil
+      } action: { frame in
+        if let frame { currentFrame = TabBarCurrentFrame(id: tab.id, frame: frame) }
+      }
   }
 
   /// „+" jako menu („natywnie lepiej": zamiast ukrytego przytrzymania z PWA).
@@ -281,7 +315,6 @@ struct TerminalsChip: View {
         shown = false
         select(tab)
       }
-      .popoverGlass()
       .popoverSurface()
       .presentationCompactAdaptation(.popover)
     }

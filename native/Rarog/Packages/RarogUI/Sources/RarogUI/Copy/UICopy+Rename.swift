@@ -6,7 +6,7 @@ extension UICopy {
   public static var renameSession: String { L("list.rename") }
   /// VoiceOver label of the field that replaces the row.
   public static var renameFieldLabel: String { L("list.renameFieldLabel") }
-  /// Counter under the field: "12 / 28".
+  /// Counter under the field: characters typed and the limit, "12 / 48".
   public static func renameCounter(_ count: Int, limit: Int) -> String { L("list.renameCounter", count, limit) }
   /// Keys under the field with a hardware keyboard.
   public static var renameHint: String { L("list.renameHint") }

@@ -81,9 +81,8 @@ extension SessionViewController {
       select: { [weak self] seq in self?.dismiss(animated: true) { self?.jumpToPrompt(seq) } })
     let host = UIHostingController(rootView: list.textScaleHost(Fonts.scale))
     host.modalPresentationStyle = .popover
-    // Pełne tło zamiast szkła popovera, także pod strzałką (`PromptListView.background`).
-    host.view.backgroundColor = PromptListView.background
-    host.popoverPresentationController?.backgroundColor = PromptListView.background
+    // The app's glass instead of the system glass: the view and the platform clear, the list draws the glass.
+    host.clearPopoverGround()
     host.popoverPresentationController?.sourceView = turnChrome.promptBar
     host.popoverPresentationController?.permittedArrowDirections = [.up]
     // The popover as tall as the list (lazy, so from the number of rows), up to the popovers' shared ceiling. The row

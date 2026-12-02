@@ -31,12 +31,12 @@ final class UsageSheetUIKitTests: XCTestCase {
     XCTAssertEqual(sheet.modalPresentationStyle, .popover)
     XCTAssertTrue(
       sheet.popoverPresentationController?.sourceView === fixture.composer.sendButtonView, "dymek przy „Wyślij”")
-    XCTAssertEqual(sheet.view.backgroundColor, Palette.surface, "pełne tło zamiast szkła")
-    XCTAssertEqual(sheet.popoverPresentationController?.backgroundColor, Palette.surface, "tło pod strzałką")
+    XCTAssertEqual(sheet.view.backgroundColor, .clear, "the host's view under the sheet's glass")
+    XCTAssertEqual(sheet.popoverPresentationController?.backgroundColor, .clear, "the platform under the glass")
     XCTAssertTrue(sheet is UIHostingController<UsageSheet>, "arkusz „Limity”, nie dymek modelu")
     XCTAssertEqual(
       (sheet as? UIHostingController<UsageSheet>)?.rootView.ownSurface, true,
-      "host UIKit: pełne tło stawia sam arkusz (popover stopki stawia je w swojej treści)")
+      "UIKit host: the sheet draws the glass itself (the footer's popover sets it in its content)")
     XCTAssertEqual(fixture.composer.text, "", "pole się czyści")
     XCTAssertFalse(fixture.composer.commandSuggestionsOpen, "lista zamknięta")
     settle()

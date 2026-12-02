@@ -1941,7 +1941,7 @@ conversation.
 ## Session label
 
 `SessionSummary.title` = basename(cwd) is the project part of `project · session`; `label` is the session part. Rules
-in `server/src/session-label.ts`: `labelFromPrompt` takes up to 5 words that fit `MAX_LABEL_LENGTH` = 28 characters
+in `server/src/session-label.ts`: `labelFromPrompt` takes up to 8 words that fit `MAX_LABEL_LENGTH` = 48 characters
 (only a single long word is cut with an ellipsis). A session created from Rarog takes the label from its start prompt,
 or a numbered fallback until the first message; a pane found in herdr takes the conversation title (a `title` event,
 e.g. after `/rename`, moves it). `normalizeSessionLabel` cleans every label. The herdr tab label follows the card

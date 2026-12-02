@@ -8,7 +8,9 @@
  * `fixtures/herdr/artifacts/measured/` (wpisy `artifactPublish` i `artifactWatch`) pomiar samego magazynu CLI
  * (`docs/artifacts.md`, „After a Claude Code update”), z własną wersją w nazwie pliku. Fixtures of the session's
  * scheduled tasks in `fixtures/herdr/scheduled/measured/` (entry `scheduledTasks`) are hand excerpts of a live
- * measurement, one conversation per file, with their own version in the file name.
+ * measurement, one conversation per file, with their own version in the file name. Fixtures of the artifact MCP
+ * server in `fixtures/herdr/artifacts/mcp/` (entry `artifactMcp`) are synthetic lines in the shapes measured by hand
+ * on transcript files, with their own version in the file name.
  *
  * Trafienie liczy się TYLKO w miejscu, z którego kod ten literał czyta. Rejestr jest pełen słów
  * pospolitych (`status`, `message`, `task`): szukane po całym pliku trafiają zawsze i niczego
@@ -32,6 +34,7 @@ import type { CliShape } from '../src/herdr/background/cli-shapes.ts';
 const MEASURED_DIR = join(import.meta.dirname, 'fixtures/herdr/tasks/measured');
 const ARTIFACTS_DIR = join(import.meta.dirname, 'fixtures/herdr/artifacts/measured');
 const SCHEDULED_DIR = join(import.meta.dirname, 'fixtures/herdr/scheduled/measured');
+const ARTIFACTS_MCP_DIR = join(import.meta.dirname, 'fixtures/herdr/artifacts/mcp');
 const VERSIONED = /-(\d+(?:\.\d+)+)\.jsonl$/;
 
 /** Katalog fixture'ów z pomiaru: pliki bieżące i wersje, których archiwum równa się bieżącemu. */
@@ -67,11 +70,14 @@ function measuredDir(dir: string): MeasuredDir {
 const TASKS = measuredDir(MEASURED_DIR);
 const ARTIFACTS = measuredDir(ARTIFACTS_DIR);
 const SCHEDULED = measuredDir(SCHEDULED_DIR);
+const ARTIFACTS_MCP = measuredDir(ARTIFACTS_MCP_DIR);
 const FILES = TASKS.files;
 /** Wpisy rejestru, których pomiarem jest katalog artefaktów; reszta idzie za fixture'ami zadań. */
 const ARTIFACT_SHAPES: readonly string[] = ['artifactPublish', 'artifactWatch'];
 /** Registry entries measured by the scheduled tasks directory. */
 const SCHEDULED_SHAPES: readonly string[] = ['scheduledTasks'];
+/** Registry entries measured by the artifact MCP directory (synthetic lines in the measured shapes). */
+const ARTIFACT_MCP_SHAPES: readonly string[] = ['artifactMcp'];
 
 type Json = Record<string, unknown>;
 const record = (value: unknown): Json | null =>
@@ -208,6 +214,19 @@ const W = CLI_SHAPES.artifactWatch.literals;
 const watchEvents = ART_NOTICES.map((notice) => tag(notice, W.event));
 
 /*
+ * Artifact MCP server results: result entries paired with an `mcp__claude-artifacts__*` call inside the file — the
+ * entries `artifacts.ts` reads `mcpMeta` and `mcpCallNotReadOnly` from.
+ */
+const MCP_A = CLI_SHAPES.artifactMcp.literals;
+const ART_MCP_RESULTS: Json[] = ARTIFACTS_MCP.files.flatMap((name) => {
+  const lines = linesOf(name, ARTIFACTS_MCP_DIR);
+  const tools = new Map(lines.flatMap((entry) => blocks(entry)).filter((block) => block['type'] === 'tool_use')
+    .map((block) => [text(block['id']), text(block['name'])]));
+  return lines.filter((entry) => entry['type'] === 'user' && blocks(entry).some((block) =>
+    block['type'] === 'tool_result' && tools.get(text(block['tool_use_id']))?.startsWith('mcp__claude-artifacts__')));
+});
+
+/*
  * Scheduled tasks: calls paired with their results inside each file, run lines and carry attachments — the places
  * `scheduled-tasks.ts` reads. `api-request-blob` repeats calls and is not one of them.
  */
@@ -285,6 +304,10 @@ const MEASURED: Record<string, () => boolean> = {
   'artifactWatch.ended': () => watchEvents.some((event) => new RegExp(
     `^${literalSource(W.watchOn)} ${literalSource(P.urlPrefix)}[A-Za-z0-9]+ ${literalSource(W.ended)}(?![A-Za-z0-9])`,
   ).test(event)),
+  // Artifact MCP server: `artifacts/mcp/`.
+  'artifactMcp.meta': () => ART_MCP_RESULTS.some((entry) =>
+    text(record(entry[MCP_A.meta])?.[P.url]).startsWith(P.urlPrefix)),
+  'artifactMcp.notReadOnly': () => ART_MCP_RESULTS.some((entry) => text(entry[MCP_A.notReadOnly]) !== ''),
   // Scheduled tasks: `scheduled/measured/`.
   'scheduledTasks.createTool': () => cronCreated.length > 0,
   'scheduledTasks.deleteTool': () => CRON_RESULTS.some((item) =>
@@ -410,7 +433,7 @@ const LITERALS = SHAPES.flatMap(([shape, entry]) => Object.entries(entry.literal
 
 describe('rejestr kształtów CLI zadań w tle: pokrycie fixture’ami', () => {
   it('czyta zmierzone fixture’y (inaczej cały test byłby pusty)', () => {
-    for (const measured of [TASKS, ARTIFACTS, SCHEDULED]) {
+    for (const measured of [TASKS, ARTIFACTS, SCHEDULED, ARTIFACTS_MCP]) {
       expect(measured.files.length, measured.dir).toBeGreaterThan(0);
       // Archiwum nie wchodzi do pokrycia, ale każdy plik bieżący ma w nim bliźniaka.
       for (const name of measured.files) {
@@ -424,6 +447,7 @@ describe('rejestr kształtów CLI zadań w tle: pokrycie fixture’ami', () => {
     expect(ART_RESULTS.length).toBeGreaterThan(5);
     expect(ART_NOTICES.length).toBeGreaterThan(1);
     expect(CRON_RESULTS.length).toBeGreaterThan(10);
+    expect(ART_MCP_RESULTS.length).toBeGreaterThan(5);
   });
 
   it('każdy literał jest na dokładnie jednej liście: zmierzony albo poza pomiarem', () => {
@@ -453,15 +477,20 @@ describe('rejestr kształtów CLI zadań w tle: pokrycie fixture’ami', () => {
       const perScenario = measured.files.map((name) => measured.currentVersions(name.replace(/\.jsonl$/, '')));
       return (perScenario[0] ?? []).filter((version) => perScenario.every((list) => list.includes(version)));
     };
-    const versions = { tasks: currentOf(TASKS), artifacts: currentOf(ARTIFACTS), scheduled: currentOf(SCHEDULED) };
+    const versions = {
+      tasks: currentOf(TASKS), artifacts: currentOf(ARTIFACTS), scheduled: currentOf(SCHEDULED),
+      artifactMcp: currentOf(ARTIFACTS_MCP),
+    };
     expect(versions.tasks.length, 'żadna wersja CLI nie pokrywa wszystkich bieżących fixture’ów zadań').toBeGreaterThan(0);
     expect(versions.artifacts.length, 'żadna wersja CLI nie pokrywa fixture’ów artefaktów').toBeGreaterThan(0);
     expect(versions.scheduled.length, 'no CLI version covers the scheduled task fixtures').toBeGreaterThan(0);
+    expect(versions.artifactMcp.length, 'no CLI version covers the artifact MCP fixtures').toBeGreaterThan(0);
     for (const [shape, entry] of SHAPES) {
       const own = LITERALS.filter((literal) => literal.shape === shape);
       if (!own.every((literal) => literal.name in MEASURED)) continue;
       const current = ARTIFACT_SHAPES.includes(shape) ? versions.artifacts
-        : SCHEDULED_SHAPES.includes(shape) ? versions.scheduled : versions.tasks;
+        : SCHEDULED_SHAPES.includes(shape) ? versions.scheduled
+          : ARTIFACT_MCP_SHAPES.includes(shape) ? versions.artifactMcp : versions.tasks;
       expect(current, `${shape}: wersja „${entry.cli}" nie jest wersją bieżących fixture’ów`).toContain(entry.cli);
     }
   });

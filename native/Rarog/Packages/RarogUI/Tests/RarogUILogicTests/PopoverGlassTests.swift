@@ -2,25 +2,22 @@ import Foundation
 @testable import RarogUI
 import Testing
 
-// The glass of the background-tasks bubble: its inks keep 4.5:1 on the solid fill (Reduce Transparency) and on the
-// tinted glass over the brightest backdrop it can float over; the fill turns solid with Reduce Transparency; the
-// bubble is wider than the other popovers but keeps the accessibility width. Owner: header.
+// The glass every popover stands on: its inks keep 4.5:1 on the solid fill (Reduce Transparency) and on the tinted
+// glass over the worst blurred backdrop it can float over; the fill turns solid with Reduce Transparency; the
+// background bubble is wider than the other popovers but keeps the accessibility width. Owner: header.
 
 @Suite("popover glass: fill, contrast and width")
 struct PopoverGlassTests {
   private typealias RGB = TranscriptDim.RGB
 
-  /// Every ink the bubble draws text in: titles, finished titles, state lines, meta and the exit-code note.
+  /// Every ink a popover draws text in: titles and rows, secondary text, the state words, the exit-code note, the
+  /// git line's added and removed counts and its ahead and behind arrows.
   private let inks: [(String, PaletteTokens.Pair)] = [
     ("text", PaletteTokens.text), ("text2", PaletteTokens.text2), ("muted", PaletteTokens.muted),
-    ("muted2", PaletteTokens.muted2), ("err", PaletteTokens.err),
+    ("muted2", PaletteTokens.muted2), ("err", PaletteTokens.err), ("run", PaletteTokens.run),
+    ("wait", PaletteTokens.wait), ("new", PaletteTokens.new), ("ahead", PaletteTokens.ahead),
+    ("behind", PaletteTokens.behind),
   ]
-
-  /// Dark theme: the brightest blurred backdrop measured under a dark floating card over prose and code (the same
-  /// transcript the bubble floats over; `GlassCardContrastTests`).
-  private let brightestDarkBackdrop: UInt32 = 0x3D3D3D
-  /// Light theme: no measurement, so the darkest ink of the transcript unblurred (`text` light) stands for the worst.
-  private let darkestLightBackdrop: UInt32 = PaletteTokens.text.light
 
   private func ratio(_ ink: UInt32, on background: UInt32) -> Double {
     TranscriptDim.contrast(RGB(hex: ink), RGB(hex: background))
@@ -36,10 +33,8 @@ struct PopoverGlassTests {
 
   @Test("tinted glass over the worst backdrop: every ink ≥ 4.5:1 in both themes")
   func tintOverBackdrop() {
-    let dark = PaletteTokens.over(
-      PaletteTokens.popoverGlass.dark, alpha: PaletteTokens.popoverGlassAlpha.dark, on: brightestDarkBackdrop)
-    let light = PaletteTokens.over(
-      PaletteTokens.popoverGlass.light, alpha: PaletteTokens.popoverGlassAlpha.light, on: darkestLightBackdrop)
+    let dark = PaletteTokens.popoverGlassWorst.dark
+    let light = PaletteTokens.popoverGlassWorst.light
     for (name, ink) in inks {
       #expect(ratio(ink.dark, on: dark) >= 4.5, "\(name) dark on #\(String(dark, radix: 16))")
       #expect(ratio(ink.light, on: light) >= 4.5, "\(name) light on #\(String(light, radix: 16))")

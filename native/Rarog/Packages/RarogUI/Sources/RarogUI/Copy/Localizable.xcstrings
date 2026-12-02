@@ -16394,7 +16394,7 @@
       }
     },
     "list.renameCounter" : {
-      "comment" : "Counter under the rename field: characters typed and the limit (28). Narrow, under the field of a list row.",
+      "comment" : "Counter under the rename field: characters typed and the limit (48 for an agent, 40 for a terminal). Narrow, under the field of a list row.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

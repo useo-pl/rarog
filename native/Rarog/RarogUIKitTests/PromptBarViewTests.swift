@@ -105,10 +105,10 @@ final class PromptBarViewTests: XCTestCase {
     }
   }
 
-  /// Tap w pasek otwiera arkusz „Prompty w tej sesji” na pełnym tle `surface` — także pod strzałką popovera — zamiast
-  /// systemowego szkła, które nad ciemnym transkryptem wychodzi szarą plamą. Zrzut daje tylko
-  /// XCUITest (`FramesScreenshotUITests`, „prompty”): render warstwy okna testu popovera nie łapie.
-  func testPromptListSheetIsSolid() throws {
+  /// A tap on the bar opens "Prompts in This Session" on the app's glass: the host's view and the popover platform are
+  /// clear (no system glass, which over a dark transcript turns into a grey smear), and the list draws the glass.
+  /// Only XCUITest shows the glass (`GlassScreenshotUITests`): a layer render in this test does not catch the popover.
+  func testPromptListSheetClearsItsGround() throws {
     addTeardownBlock { @MainActor in TranscriptMemory.positions = TranscriptPositionMemory() }
     for theme in [UIUserInterfaceStyle.dark, .light] {
       let (controller, window) = try TranscriptProseWidthTests.sessionScreen(size: CGSize(width: 1_376, height: 1_032), theme: theme)
@@ -117,8 +117,8 @@ final class PromptBarViewTests: XCTestCase {
       bar.sendActions(for: .touchUpInside)
       SessionToastTests.spin(0.8)
       let sheet = try XCTUnwrap(controller.presentedViewController, "arkusz otwarty")
-      XCTAssertEqual(sheet.view.backgroundColor, PromptListView.background)
-      XCTAssertEqual(sheet.popoverPresentationController?.backgroundColor, PromptListView.background, "tło pod strzałką")
+      XCTAssertEqual(sheet.view.backgroundColor, .clear, "the host's view under the list's glass")
+      XCTAssertEqual(sheet.popoverPresentationController?.backgroundColor, .clear, "the platform under the glass")
       controller.dismiss(animated: false)
       SessionToastTests.spin(0.2)
     }

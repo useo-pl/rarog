@@ -335,18 +335,24 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
 
 ## Popovers
 
-> Popovers stand on the full `--surface`, except the background tasks popover and the folded terminals of the tab
-> bar, which float over what is under them on the app's own glass.
+> Every popover floats over what is under it on the app's own glass: the content behind shows through as blurred
+> shapes and colors, and every ink keeps 4.5:1.
 
-- **Glass:** the popover's content calls `.popoverGlass()`, and the enclosing `popoverSurface()` paints
-  `PopoverGlassFill`: the `popoverGlass` tint (`#141416` / `#FFFFFF`) at 0.8 / 0.92 over a system blur. Both
-  opacities keep every ink at 4.5:1 over the worst backdrop (`PopoverGlassTests`); the light one is the lowest that keeps
-  `--muted-2` there over the transcript's darkest ink. Reduce
-  Transparency gives the same color, opaque. The pinned footer covers the rows with the same glass, and the phone's
-  sheet bar is clear over it, so the glass stays one layer. The
-  platform under the glass is clear, so the popover is a rounded card without a visible arrow, also when it stays a
-  popover on the phone (the tab bar's folded terminals). A guard keeps `.popoverGlass()` to the background tasks
-  popover and the tab bar's folded terminals.
+- **Glass:** `popoverSurface()` paints `PopoverGlassFill`: the `popoverGlass` tint (`#141416` / `#FFFFFF`) at
+  0.65 / 0.6 over a system blur (`ultraThinMaterial`). In the dark theme the blur gives back at most `#464646`, measured
+  on the 13-inch iPad simulator over the empty column, the list and the transcript's prose and code; the tint turns
+  that into `#262627`, where `--muted-2` keeps 4.64:1. In the light theme the measured blur stays at `#EBEBEB` or
+  lighter; `#D2D2D2` stands in for darker content (code blocks, plates) and gives `#EDEDED`, `--muted-2` 4.51:1.
+  Every ink of a popover keeps 4.5:1 on both grounds (`PopoverGlassTests`, `popoverGlassBackdrop`). The blur spreads
+  each glyph over its line, so text behind reads as soft bands, never as letters; the system material itself washes
+  out most of the content, so the show-through stays faint. Reduce Transparency gives the same color, opaque. The pinned
+  footer covers the rows with the same glass, and the phone's sheet bar is clear over it, so the glass stays one
+  layer. The platform under the glass is clear, so the popover is a rounded card without a visible arrow, also when
+  it stays a popover on the phone (the tab bar's folded terminals). A popover presented from UIKit (the prompts
+  list, Usage) clears its own view and platform and draws the same glass in its root; the prompts popover still
+  shows a faint arrow at its bar.
+- **Controls on the glass** keep their opaque fills measured over `--surface` (`ctlSurface`, the "Model and Effort"
+  chips).
 - **Width:** 500 pt (`PopoverLayout.backgroundWidth`) within the shared 320–560 pt; 560 pt at accessibility text
   sizes.
 - **Rows:** in the popover the tasks hang on a steps axis, a 1.5 pt line in `--muted-2` at 40 % from one task's node

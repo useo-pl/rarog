@@ -16,16 +16,21 @@ extension ProjectTabBarTests {
   /// growing edge keeps its distance in every frame, so nothing is drawn over the plate and the "×" never stands
   /// outside it.
   func testCurrentPlateGrowsFromTheTabWithoutCoveringTheNextItem() throws {
-    for motion in try switchFrames(reduceMotion: false) {
+    // An iPad column and a phone column, whose row scrolls.
+    for motion in try [false, true].flatMap({ try switchFrames(reduceMotion: false, compact: $0) }) {
       let label = motion.name
       let frames = try XCTUnwrap(motion.changed, "\(label): the bar changed after the tap")
       let first = try XCTUnwrap(frames.first?.plate, "\(label): a plate in the first frame after the tap")
-      XCTAssertEqual(first.minX, motion.before.minX, accuracy: 1, "\(label): the plate starts at the tab's rect")
-      XCTAssertEqual(first.maxX, motion.before.maxX, accuracy: 1, "\(label): the plate starts at the tab's width")
       let last = try XCTUnwrap(frames.last?.plate, "\(label): a plate in the last frame")
-      XCTAssertEqual(last.minX, motion.after.minX, accuracy: 1, "\(label): the plate ends on the tab")
-      XCTAssertEqual(
-        last.maxX, motion.after.maxX + TabTokens.closeTarget, accuracy: 1, "\(label): the plate ends past its \"×\"")
+      // The tab's own frame comes from the accessibility tree, which the test process does not get inside the
+      // phone's scrolling row: there the frames alone speak.
+      if let before = motion.before, let after = motion.after {
+        XCTAssertEqual(first.minX, before.minX, accuracy: 1, "\(label): the plate starts at the tab's rect")
+        XCTAssertEqual(first.maxX, before.maxX, accuracy: 1, "\(label): the plate starts at the tab's width")
+        XCTAssertEqual(last.minX, after.minX, accuracy: 1, "\(label): the plate ends on the tab")
+        XCTAssertEqual(
+          last.maxX, after.maxX + TabTokens.closeTarget, accuracy: 1, "\(label): the plate ends past its \"×\"")
+      }
       XCTAssertTrue(
         frames.contains { ($0.plate?.width ?? 0) > first.width + 2 && ($0.plate?.width ?? 0) < last.width - 2 },
         "\(label): the plate grows over frames, not in one step")
@@ -47,22 +52,28 @@ extension ProjectTabBarTests {
   /// Under the system Reduce Motion the bar takes its new layout at once: the first frame after the tap already has
   /// the plate at its final rect.
   func testReduceMotionSwitchesThePlateAtOnce() throws {
-    for motion in try switchFrames(reduceMotion: true) {
+    for motion in try [false, true].flatMap({ try switchFrames(reduceMotion: true, compact: $0) }) {
       let frames = try XCTUnwrap(motion.changed, "\(motion.name): the bar changed after the tap")
       let first = try XCTUnwrap(frames.first?.plate, "\(motion.name): a plate in the first frame after the tap")
-      XCTAssertEqual(first.minX, motion.after.minX, accuracy: 1, "\(motion.name): the plate at once on the tab")
-      XCTAssertEqual(
-        first.maxX, motion.after.maxX + TabTokens.closeTarget, accuracy: 1, "\(motion.name): at once at its width")
+      let last = try XCTUnwrap(frames.last?.plate, "\(motion.name): a plate in the last frame")
+      XCTAssertEqual(first.minX, last.minX, accuracy: 1, "\(motion.name): the plate at once at its place")
+      XCTAssertEqual(first.maxX, last.maxX, accuracy: 1, "\(motion.name): the plate at once at its width")
+      if let after = motion.after {
+        XCTAssertEqual(first.minX, after.minX, accuracy: 1, "\(motion.name): the plate at once on the tab")
+        XCTAssertEqual(
+          first.maxX, after.maxX + TabTokens.closeTarget, accuracy: 1, "\(motion.name): at once at its width")
+      }
     }
   }
 
   // MARK: - Frames
 
-  /// One switch of the current tab: the tapped tab's frame before and after, and the frames drawn around the tap.
+  /// One switch of the current tab: the tapped tab's frame before and after (`nil` inside the phone's scrolling row),
+  /// and the frames drawn around the tap.
   struct TabSwitch {
     let name: String
-    let before: CGRect
-    let after: CGRect
+    let before: CGRect?
+    let after: CGRect?
     let frames: [AxisFrame]
     /// Which edge of the plate grows: the trailing one when the tab stays put and opens its room after its label.
     let growsTrailing: Bool
@@ -127,35 +138,41 @@ extension ProjectTabBarTests {
     }
   }
 
-  /// The bar on the terminal `a1` entered from the session `s1`, in an iPad session column beside the list: a tap on
-  /// the kept session, then one on the terminal, each drawn from the window on every display frame. With
+  /// The bar on the terminal `a1` entered from the session `s1`, in an iPad session column beside the list or, with
+  /// `compact`, in a phone column (the scrolling row, where the tap is the navigation call a tap makes): a tap on the
+  /// kept session, then one on the terminal, each drawn from the window on every display frame. With
   /// `RAROG_TABS_FRAMES_DIR` the frames are written there as PNG with their runs in `runs.txt`.
-  private func switchFrames(reduceMotion: Bool) throws -> [TabSwitch] {
+  private func switchFrames(reduceMotion: Bool, compact: Bool) throws -> [TabSwitch] {
     InboxScreenTests.enableAccessibility()
     let store = try Self.motionStore()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     navigation.detail = .session("s1")
     navigation.noteVisit(store.state)
     navigation.detail = .terminal("00000000000000a1")
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 820, height: 64))
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: compact ? 402 : 820, height: 64))
     window.overrideUserInterfaceStyle = .dark
-    window.rootViewController = UIHostingController(rootView: Color(uiColor: Palette.background)
+    // The bar at the window's top, as under the navigation bar: a phone's top safe area would push it down.
+    let host = UIHostingController(rootView: Color(uiColor: Palette.background)
       .modifier(HeaderTabsSlot(store: store, selection: nil, terminal: TerminalChrome()))
       .environment(navigation)
       .environment(\._accessibilityReduceMotion, reduceMotion)
-      .environment(\.horizontalSizeClass, .regular))
+      .environment(\.horizontalSizeClass, compact ? .compact : .regular))
+    host.safeAreaRegions = []
+    window.rootViewController = host
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     ProjectTreeListTests.spin()
 
     let dir = ProcessInfo.processInfo.environment["RAROG_TABS_FRAMES_DIR"].flatMap { $0.isEmpty ? nil : $0 }
-    let prefix = reduceMotion ? "reduce-" : ""
+    let prefix = (compact ? "phone-" : "") + (reduceMotion ? "reduce-" : "")
     var log: [String] = []
     var out: [TabSwitch] = []
-    for (name, target, trailing) in [
-      ("\(prefix)to-session", "tab.s1", true), ("\(prefix)to-terminal", "tab.term.00000000000000a1", false),
-    ] {
-      let before = try InboxScreenTests.frame(target, in: window)
+    let steps: [(String, String, ProjectTabRef, Bool)] = [
+      ("\(prefix)to-session", "tab.s1", .session("s1"), true),
+      ("\(prefix)to-terminal", "tab.term.00000000000000a1", .terminal("00000000000000a1"), false),
+    ]
+    for (name, target, ref, trailing) in steps {
+      let before = compact ? nil : try InboxScreenTests.frame(target, in: window)
       let bar = try InboxScreenTests.frame("tabs.bar", in: window)
       let grabber = FrameGrabber(window: window)
       grabber.start()
@@ -164,10 +181,14 @@ extension ProjectTabBarTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
       }
       XCTAssertGreaterThanOrEqual(grabber.images.count, 3, "\(name): frames drawn before the tap")
-      try InboxScreenTests.activate(target, in: window)
+      if compact {
+        XCTAssertTrue(navigation.openTab(ref, state: store.state), "\(name): the tab opens")
+      } else {
+        try InboxScreenTests.activate(target, in: window)
+      }
       RunLoop.main.run(until: Date().addingTimeInterval(0.45))
       grabber.stop()
-      let after = try InboxScreenTests.frame(target, in: window)
+      let after = compact ? nil : try InboxScreenTests.frame(target, in: window)
       let axis = bar.minY + HeaderMetrics.tabTarget / 2 + HeaderMetrics.tabLabelDrop
       var frames: [AxisFrame] = []
       for (index, image) in grabber.images.enumerated() {
@@ -179,7 +200,7 @@ extension ProjectTabBarTests {
           log.append("\(name) \(index): \(frame.summary)")
         }
       }
-      log.append("\(name): tab before \(before.minX)…\(before.maxX), after \(after.minX)…\(after.maxX)")
+      log.append("\(name): tab before \(String(describing: before)), after \(String(describing: after))")
       out.append(TabSwitch(name: name, before: before, after: after, frames: frames, growsTrailing: trailing))
     }
     if let dir {
@@ -190,7 +211,7 @@ extension ProjectTabBarTests {
 
   /// The runs of columns that differ from the bar's background on the row `y` (points), with the columns of the plate's
   /// fill and of the control fill in each (dark theme).
-  private static func axisFrame(_ pixels: RenderedPixels, y: CGFloat) -> AxisFrame {
+  static func axisFrame(_ pixels: RenderedPixels, y: CGFloat) -> AxisFrame {
     func near(_ a: UInt32, _ b: UInt32, _ tolerance: Int) -> Bool {
       [16, 8, 0].allSatisfy { shift in
         abs(Int(a >> UInt32(shift) & 0xFF) - Int(b >> UInt32(shift) & 0xFF)) <= tolerance

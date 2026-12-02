@@ -108,24 +108,6 @@ struct PaletteContrastTests {
     #expect(rule.dark >= 2 && rule.light >= 2, "kreska: \(rule)")
   }
 
-  @Test("popover na pełnym `surface`: tekst i `muted` ≥ 7:1, `muted2` i atramenty gita ≥ 4,5:1")
-  func popoverSurfaceInks() {
-    // Git, „w tle” i model stoją na `surface` (`popoverSurface`), nie na systemowym szkle, którego jasności nie
-    // da się policzyć z góry — każdy atrament paneli ma tu stały próg.
-    for ink in [PaletteTokens.text, PaletteTokens.muted] {
-      let ratio = contrast(ink, on: PaletteTokens.surface)
-      #expect(ratio.dark >= 7 && ratio.light >= 7, "\(ink): \(ratio)")
-    }
-    let inks = [
-      PaletteTokens.muted2, PaletteTokens.run, PaletteTokens.wait, PaletteTokens.err, PaletteTokens.new,
-      PaletteTokens.ahead, PaletteTokens.behind,
-    ]
-    for ink in inks {
-      let ratio = contrast(ink, on: PaletteTokens.surface)
-      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink): \(ratio)")
-    }
-  }
-
   @Test("strzałki ahead/behind i pola do wpisania trzymają AA tam, gdzie stoją")
   func syncArrowsAndInputsAA() {
     for ink in [PaletteTokens.ahead, PaletteTokens.behind] {
@@ -312,11 +294,7 @@ struct PaletteContrastTests {
   /// session's `muted`), the secondary text and the Cmd key, and the state word and the waiting line of every state.
   @Test("the project window's rows: title, secondary text and Cmd key, every state word ≥ 4.5:1 on glass, hover, plate")
   func projectWindowSelectedRow() {
-    let glass = PaletteTokens.Pair(
-      dark: PaletteTokens.over(
-        PaletteTokens.popoverGlass.dark, alpha: PaletteTokens.popoverGlassAlpha.dark, on: 0x3D3D3D),
-      light: PaletteTokens.over(
-        PaletteTokens.popoverGlass.light, alpha: PaletteTokens.popoverGlassAlpha.light, on: PaletteTokens.text.light))
+    let glass = PaletteTokens.popoverGlassWorst
     let grounds: [(name: String, ground: PaletteTokens.Pair, selected: Bool, hovered: Bool)] = [
       ("glass", glass, false, false),
       ("hover fill", PaletteTokens.neutral(PaletteTokens.hoverFillAlpha, on: glass), false, true),
@@ -553,9 +531,9 @@ struct PaletteContrastTests {
     #expect(step.dark >= 1.1 && step.light >= 1.1, "dotyk: \(step)")
   }
 
-  @Test("arkusz „Prompty w tej sesji”: na pełnym `surface` i bieżący wiersz na dymku — tekst ≥ 7:1, godzina ≥ 4,5:1")
+  @Test("\"Prompts in This Session\": on the popover glass and the current row's plate, text ≥ 7:1, time ≥ 4.5:1")
   func promptListSheet() {
-    for background in [PaletteTokens.surface, PaletteTokens.userPlate] {
+    for background in [PaletteTokens.popoverGlassWorst, PaletteTokens.userPlate] {
       let text = contrast(PaletteTokens.text, on: background)
       #expect(text.dark >= 7 && text.light >= 7, "tekst: \(text)")
       // Godzina `muted`: `muted2` na tle dymku ma w jasnym ~4,1:1 (na szkle godziny giną).
@@ -721,10 +699,10 @@ struct PaletteContrastTests {
   func presentationButtons() {
     let label = contrast(PaletteTokens.background, on: PaletteTokens.text)
     #expect(label.dark >= 7 && label.light >= 7, "„Uruchom”, „Zatwierdź”: \(label)")
-    // Wygaszona akcja główna to sam obrys z etykietą `muted2`: na `surface` (dymek modelu) i na tle arkusza
-    // formularza (`systemGroupedBackground`: jasny #F2F2F7, ciemny w arkuszu #1C1C1E).
+    // A disabled main action is an outline with a `muted2` label: on the popover glass (the model popover) and on the
+    // form sheet's ground (`systemGroupedBackground`: light #F2F2F7, dark in a sheet #1C1C1E).
     let form = PaletteTokens.Pair(dark: 0x1C1C1E, light: 0xF2F2F7)
-    for surface in [PaletteTokens.surface, form] {
+    for surface in [PaletteTokens.popoverGlassWorst, form] {
       let ratio = contrast(PaletteTokens.muted2, on: surface)
       #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "wygaszona etykieta: \(ratio)")
     }

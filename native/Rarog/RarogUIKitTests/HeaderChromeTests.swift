@@ -336,16 +336,21 @@ final class HeaderChromeTests: XCTestCase {
     navigation.post(
       "The server refused to close the pane: the session is still starting, so its pane is not ready yet. "
         + "Try again in a moment, or close the pane in the terminal.")
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 514, height: 600))
+    let phone = UIDevice.current.userInterfaceIdiom == .phone
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: phone ? 402 : 514, height: 600))
     window.overrideUserInterfaceStyle = .dark
-    window.rootViewController = UIHostingController(rootView: Color(uiColor: Palette.background)
+    // The bar at the window's top, as under the navigation bar: a phone's top safe area would push it down.
+    let host = UIHostingController(rootView: Color(uiColor: Palette.background)
       .modifier(HeaderTabsSlot(store: store, selection: session.id, terminal: TerminalChrome()))
-      .environment(navigation))
+      .environment(navigation)
+      .environment(\.horizontalSizeClass, phone ? .compact : .regular))
+    host.safeAreaRegions = []
+    window.rootViewController = host
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     ProjectTreeListTests.spin()
     let notice = try InboxScreenTests.frame("tabs.notice", in: window)
-    let close = try Self.closeRow("header.close", in: window)
+    let close = try Self.closeRow("header.close", in: window, phone: phone)
     try InboxScreenTests.snapshot(window, "naglowek-zdanie-pod-paskiem")
     XCTAssertGreaterThanOrEqual(notice.minY, close.maxY - 0.5, "the notice under the bar: \(notice), “×” \(close)")
   }
@@ -371,9 +376,13 @@ final class HeaderChromeTests: XCTestCase {
     let device = phone ? "iphone" : "ipad"
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: phone ? 402 : 514, height: 300))
     window.overrideUserInterfaceStyle = .dark
-    window.rootViewController = UIHostingController(rootView: Color(uiColor: Palette.background)
+    // The bar at the window's top, as under the navigation bar: a phone's top safe area would push it down.
+    let host = UIHostingController(rootView: Color(uiColor: Palette.background)
       .modifier(HeaderTabsSlot(store: store, selection: nil, terminal: chrome))
-      .environment(navigation))
+      .environment(navigation)
+      .environment(\.horizontalSizeClass, phone ? .compact : .regular))
+    host.safeAreaRegions = []
+    window.rootViewController = host
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     ProjectTreeListTests.spin()
@@ -384,7 +393,7 @@ final class HeaderChromeTests: XCTestCase {
     ProjectTreeListTests.spin()
     let card = try XCTUnwrap(InboxScreenTests.element("tabs.closeArmed", in: window), "the arming card")
     XCTAssertEqual(card.accessibilityLabel, UICopy.terminalCloseConfirmSpoken(.mac))
-    let close = try Self.closeRow("terminal.close", in: window)
+    let close = try Self.closeRow("terminal.close", in: window, phone: phone)
     XCTAssertGreaterThanOrEqual(card.accessibilityFrame.minY, close.maxY - 0.5, "the card under the bar: “×” \(close)")
     try InboxScreenTests.snapshot(window, "terminal-tab-close-armed-\(device)")
 
@@ -396,9 +405,21 @@ final class HeaderChromeTests: XCTestCase {
   // MARK: - Pomocnicze
 
   /// The frame of the current tab's "×" (`identifier`): as tall as the tab, so it spans the bar's row, and the card
-  /// under the bar must leave it clear.
-  private static func closeRow(_ identifier: String, in window: UIWindow) throws -> CGRect {
-    let close = try InboxScreenTests.frame(identifier, in: window)
+  /// under the bar must leave it clear. On the phone the bar's row scrolls, and the test process gets no accessibility
+  /// elements from inside a SwiftUI scroll view: there the "×" stands where the current tab's plate, which spans the
+  /// tab and its "×", is drawn on the label's axis, across the scrolling row's height.
+  private static func closeRow(_ identifier: String, in window: UIWindow, phone: Bool) throws -> CGRect {
+    let close: CGRect
+    if phone {
+      let scroll = try PhoneTabBar.scrollView(in: window)
+      let row = scroll.convert(scroll.bounds, to: window)
+      let plate = try PhoneTabBar.plate(in: window)
+      XCTAssertGreaterThanOrEqual(plate.minX, row.minX - 0.5, "the current tab in the bar's row: \(plate), \(row)")
+      XCTAssertLessThanOrEqual(plate.maxX, row.maxX + 0.5, "the current tab in the bar's row: \(plate), \(row)")
+      close = CGRect(x: plate.minX, y: row.minY, width: plate.width, height: row.height)
+    } else {
+      close = try InboxScreenTests.frame(identifier, in: window)
+    }
     XCTAssertGreaterThanOrEqual(close.height, 43.5, "the “×” spans the bar's row: \(close)")
     return close
   }

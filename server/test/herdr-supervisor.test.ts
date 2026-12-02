@@ -2658,7 +2658,7 @@ describe('etykieta taba w herdr idzie za etykietą karty', () => {
   it('etykieta karty idzie na tab CAŁA — bez znaków sterujących, bez osobnego ucięcia', async () => {
     const { s, launchClient, key } = await withTab();
 
-    // Nazwa katalogu jako fallback karty bywa dłuższa niż 28 znaków — karta pokazuje ją całą.
+    // The directory-name fallback of a card may be longer than the label limit; the card shows it whole.
     s.supervisor.syncTabLabel?.(key, 'fjord-dashboard-settings-panel');
     await fire(s);
     s.supervisor.syncTabLabel?.(key, 'zły\u001b[31m\u2028tytuł');

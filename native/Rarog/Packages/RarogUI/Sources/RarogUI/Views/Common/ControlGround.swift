@@ -16,7 +16,8 @@ enum ControlGround: Sendable {
   case column
   /// The phone's list (`listPhone`): its filter segments and Inbox circle.
   case phoneList
-  /// The full `surface` of a popover and of the phone sheet it turns into (`popoverSurface()`).
+  /// A popover and the phone sheet it turns into (`popoverSurface()`): the fills are measured over `surface` and
+  /// stand opaque on the popover's glass.
   case surface
 
   /// A control at rest.

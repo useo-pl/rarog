@@ -13,8 +13,8 @@ const LABEL_CONTROL_RE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/gu;
 
 /**
  * JEDNO czyszczenie etykiety karty: znaki sterujące → spacja,
- * białe znaki zwinięte do pojedynczej spacji, brzegi obcięte. BEZ limitu długości — 28 znaków
- * pilnuje `labelFromPrompt` dla etykiet z promptu i tytułu, a nazwę katalogu (fallback) karta
+ * białe znaki zwinięte do pojedynczej spacji, brzegi obcięte. BEZ limitu długości — limit
+ * (`MAX_LABEL_LENGTH`) pilnuje `labelFromPrompt` dla etykiet z promptu i tytułu, a nazwę katalogu (fallback) karta
  * pokazuje całą. Manager przepuszcza przez nią każdą etykietę karty
  * (`#setLabel`), a etykieta taba w herdr dostaje dokładnie ten napis. Pusty wynik = „nie ma
  * etykiety" — zastępczą nazwę wybiera wołający.
@@ -23,14 +23,17 @@ export function normalizeSessionLabel(raw: string): string {
   return raw.replace(LABEL_CONTROL_RE, ' ').replace(/\s+/gu, ' ').trim();
 }
 
-/** Ile znaków mieści się w członie sesji, zanim UI zacznie go przycinać wielokropkiem. */
-export const MAX_LABEL_LENGTH = 28;
+/**
+ * Longest card label from a prompt or a title, in UTF-16 units (`String.length`). The app's rename field mirrors
+ * this constant and the next one; its test reads both from this file, so keep the `const NAME = N;` shape.
+ */
+export const MAX_LABEL_LENGTH = 48;
 
-/** Ile słów promptu bierzemy do etykiety (spec: 3–5). */
-const MAX_LABEL_WORDS = 5;
+/** Most words of a prompt or title the card label keeps. */
+const MAX_LABEL_WORDS = 8;
 
 /**
- * Etykieta z pierwszego promptu: do 5 słów, przycięte do `MAX_LABEL_LENGTH`.
+ * Etykieta z pierwszego promptu: do `MAX_LABEL_WORDS` słów, przycięte do `MAX_LABEL_LENGTH`.
  *
  * Najpierw rezygnujemy z CAŁYCH słów (etykieta ma być czytelna, nie „napraw zapis nota…"),
  * a dopiero jednosłowny prompt dłuższy niż limit tniemy twardo z wielokropkiem.

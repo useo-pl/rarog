@@ -5,6 +5,8 @@
     "agent-records-agy-1.5.18.json": {"source":"ręcznie:zrzut","date":"2026-11-27","cli":"1.5.18","anonymizer":2},
     "agent-records-codex-0.171.0.json": {"source":"ręcznie:zrzut","date":"2026-11-27","cli":"0.171.0","anonymizer":2},
     "api-schema.json": {"source":"pomiar:schemat-api","date":"2026-11-10","cli":null,"anonymizer":null},
+    "artifacts/mcp/results-2.1.334.jsonl": {"source":"ręcznie:rekonstrukcja","date":"2026-12-02","cli":"2.1.334","anonymizer":null},
+    "artifacts/mcp/results.jsonl": {"source":"ręcznie:rekonstrukcja","date":"2026-12-02","cli":"2.1.334","anonymizer":null},
     "artifacts/measured/meldunki-2.1.301.jsonl": {"source":"pomiar:artefakty","date":"2026-10-16","cli":"2.1.301","anonymizer":null},
     "artifacts/measured/meldunki.jsonl": {"source":"pomiar:artefakty","date":"2026-10-16","cli":"2.1.301","anonymizer":null},
     "artifacts/measured/publikacje-2.1.301.jsonl": {"source":"pomiar:artefakty","date":"2026-10-16","cli":"2.1.301","anonymizer":null},

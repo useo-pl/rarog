@@ -79,11 +79,11 @@ struct TabTokensTests {
     #expect(keptPad.tabs.map(\.id) == ["s2", "term.a", "term.b"], "the kept session before the terminals")
     #expect(keptPad.siblings.map(\.id) == ["s1"] && keptPad.separator, "the chip without the kept session")
     let keptPhone = TabBarTerminals(kept, compact: true)
-    #expect(keptPhone.tabs.map(\.id) == ["s2", "term.a"] && keptPhone.folded.map(\.id) == ["term.b"])
+    #expect(keptPhone.tabs.map(\.id) == ["s2", "term.a", "term.b"] && keptPhone.folded.isEmpty)
   }
 
-  @Test("phone: the terminals fold into their chip, the current terminal and the invitation stay tabs; iPad folds none")
-  func phoneFoldsTerminals() {
+  @Test("phone: the row scrolls, so every terminal stays a tab and nothing folds into the terminals chip")
+  func phoneKeepsEveryTerminal() {
     let session = Self.row("s1", .session, current: true)
     let sibling = Self.row("s2", .session)
     let first = Self.row("term.a", .terminal)
@@ -91,29 +91,27 @@ struct TabTokensTests {
     let all = [session, sibling, first, second]
 
     let phone = TabBarTerminals(all, compact: true)
-    #expect(phone.tabs == [session], "the current session keeps the row")
+    #expect(phone.tabs == [session, first, second], "the current session, then every terminal in the bar's order")
     #expect(phone.siblings == [sibling])
-    #expect(phone.folded == [first, second], "both terminals behind their chip, in the bar's order")
-    #expect(phone.separator, "the separator before the terminals' chip")
+    #expect(phone.folded.isEmpty, "no terminals chip on a compact width")
+    #expect(phone.separator, "the separator before the terminals")
 
     let pad = TabBarTerminals(all, compact: false)
     #expect(pad.tabs == [session, first, second] && pad.folded.isEmpty, "no terminal folds on a regular width")
     #expect(pad.separator)
 
-    // A terminal picked from the chip's menu becomes the current tab: it leaves the chip and stands in the row, where
-    // its "×" stands, while the other terminal stays folded.
+    // A current terminal: every terminal still stands as a tab, the sessions behind the siblings chip.
     let picked = [Self.row("s1", .session), sibling, Self.row("term.a", .terminal, current: true), second]
-    let folded = TabBarTerminals(picked, compact: true)
-    #expect(folded.tabs.map(\.id) == ["term.a"])
-    #expect(folded.tabs.allSatisfy(\.current) && folded.folded == [second])
-    #expect(folded.siblings.map(\.id) == ["s1", "s2"] && folded.separator)
+    let onTerminal = TabBarTerminals(picked, compact: true)
+    #expect(onTerminal.tabs.map(\.id) == ["term.a", "term.b"] && onTerminal.folded.isEmpty)
+    #expect(onTerminal.siblings.map(\.id) == ["s1", "s2"] && onTerminal.separator)
 
     // No terminal yet: the invitation is a tab, no terminals' chip.
     let invite = TabBarTerminals([session, Self.row("terminal-invite", .invite(enabled: true))], compact: true)
     #expect(invite.folded.isEmpty && invite.tabs.map(\.id) == ["s1", "terminal-invite"] && invite.separator)
     // A project without a session (only "+" and the terminals): no separator before the first item.
     let alone = TabBarTerminals([first, second], compact: true)
-    #expect(alone.tabs.isEmpty && alone.folded == [first, second] && !alone.separator)
+    #expect(alone.tabs == [first, second] && alone.folded.isEmpty && !alone.separator)
     #expect(!TabBarTerminals([first], compact: false).separator)
   }
 
@@ -141,8 +139,8 @@ struct TabTokensTests {
     let wide = TabBarTerminals(all, compact: false, width: 1000, minimums: Self.targets)
     #expect(wide.folded.isEmpty && wide.tabs == [session] + terminals, "a wide column folds nothing")
     #expect(TabBarTerminals(all, compact: false, width: 0, minimums: Self.targets).folded.isEmpty, "not measured yet")
-    let phone = TabBarTerminals(all, compact: true, width: 1000, minimums: Self.targets)
-    #expect(phone.folded == terminals && phone.tabs == [session], "a compact width folds as before, whatever the width")
+    let phone = TabBarTerminals(all, compact: true, width: 300, minimums: Self.targets)
+    #expect(phone.folded.isEmpty && phone.tabs == [session] + terminals, "a compact width scrolls, whatever the width")
 
     // A current terminal keeps its tab with its "×" however narrow the bar; the others fold behind the chip.
     let onTerminal = [Self.row("s1", .session), Self.row("term.1", .terminal, current: true)] + terminals.dropFirst()
@@ -173,8 +171,7 @@ struct TabTokensTests {
     #expect(narrow.siblings.map(\.id) == ["s1", "s2"] && narrow.folded.map(\.id) == ["term.2", "term.3"])
     #expect(Self.targets.width(of: narrow) <= 342, "the row without the kept tab fits the column")
     let phone = TabBarTerminals(tabs, compact: true, width: 342, minimums: Self.targets)
-    #expect(phone.tabs.map(\.id) == ["term.1"], "a compact bar measured too narrow gives the kept tab up as well")
-    #expect(TabBarTerminals(tabs, compact: true).tabs.map(\.id) == ["s2", "term.1"], "not measured: the kept tab stays")
+    #expect(phone.tabs.map(\.id) == ["s2", "term.1", "term.2", "term.3"], "a compact bar scrolls: the kept tab stays")
   }
 
   /// The current tab's label shrinks to the parts that do not shrink: the state square and, under "Differentiate

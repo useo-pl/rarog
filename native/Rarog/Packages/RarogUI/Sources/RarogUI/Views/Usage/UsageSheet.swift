@@ -18,8 +18,8 @@ struct UsageSheet: View {
   let store: RarogStore
   /// Dymek stoi jako arkusz (wąska klasa prezentującego): wysokość daje detent, nie treść.
   var compact = false
-  /// Tło `popoverSurface()` stawia sam arkusz (host UIKit). Popover SwiftUI stawia je w swojej treści i podaje `false`
-  /// (strażnik `PopoverSurfaceSourceTests`).
+  /// The sheet draws the popover glass itself (`popoverHostGlass()`, the UIKit host). A SwiftUI popover sets its
+  /// `popoverSurface()` in its content and passes `false` (guard `PopoverSurfaceSourceTests`).
   var ownSurface = true
   let dismiss: () -> Void
   @State private var details: UsageDetailsPhase = .loading
@@ -123,12 +123,12 @@ struct UsageSheet: View {
   }
 }
 
-/// `popoverSurface()` tylko wtedy, gdy arkusz stawia tło sam (``UsageSheet/ownSurface``).
+/// `popoverHostGlass()` only when the sheet draws its ground itself (``UsageSheet/ownSurface``).
 private struct OwnSurface: ViewModifier {
   let enabled: Bool
 
   func body(content: Content) -> some View {
-    if enabled { content.popoverSurface() } else { content }
+    if enabled { content.popoverHostGlass() } else { content }
   }
 }
 #endif

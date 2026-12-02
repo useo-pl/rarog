@@ -20,13 +20,15 @@ final class SessionRenameFieldTests: XCTestCase {
     }
   }
 
-  func testTheFieldRefusesThe29thCharacter() {
-    let full = String(repeating: "a", count: SessionRename.maxLength)
-    let field = field(full)
+  func testTheFieldTakesTheLastCharacterAndRefusesOneMore() {
+    let oneShort = String(repeating: "a", count: SessionRename.maxLength - 1)
+    let field = field(oneShort)
+    type("b", at: NSRange(location: oneShort.utf16.count, length: 0), into: field)
+    XCTAssertEqual(field.text, oneShort + "b", "the last character the server keeps goes in")
     var changes: [String] = []
     field.onChange = { changes.append($0) }
-    type("b", at: NSRange(location: full.utf16.count, length: 0), into: field)
-    XCTAssertEqual(field.text, full)
+    type("c", at: NSRange(location: SessionRename.maxLength, length: 0), into: field)
+    XCTAssertEqual(field.text, oneShort + "b")
     XCTAssertEqual(changes, [], "a refused key changes nothing")
   }
 
@@ -36,7 +38,7 @@ final class SessionRenameFieldTests: XCTestCase {
     field.onChange = { changes.append($0) }
     type("a\nb", at: NSRange(location: 0, length: 0), into: field)
     XCTAssertEqual(field.text, "a b")
-    type(String(repeating: "c", count: 40), at: NSRange(location: 3, length: 0), into: field)
+    type(String(repeating: "c", count: SessionRename.maxLength), at: NSRange(location: 3, length: 0), into: field)
     XCTAssertEqual(field.text?.utf16.count, SessionRename.maxLength)
     XCTAssertEqual(changes.last, field.text, "the counter hears the trimmed text")
   }
@@ -52,14 +54,16 @@ final class SessionRenameFieldTests: XCTestCase {
   }
 
   func testAPasteIntoTheMiddleKeepsTheRestOfTheName() {
-    let field = field("abcdefghijklmnopqrstuvwxyz")
+    // Two short of full: of "XYZ" two characters fit, and the rest of the name stays after them.
+    let rest = String(repeating: "n", count: SessionRename.maxLength - 5)
+    let field = field("abc" + rest)
     var changes: [String] = []
     field.onChange = { changes.append($0) }
-    type("XYZ", at: NSRange(location: 13, length: 0), into: field)
-    XCTAssertEqual(field.text, "abcdefghijklmXYnopqrstuvwxyz")
-    XCTAssertEqual(changes, ["abcdefghijklmXYnopqrstuvwxyz"])
+    type("XYZ", at: NSRange(location: 3, length: 0), into: field)
+    XCTAssertEqual(field.text, "abcXY" + rest)
+    XCTAssertEqual(changes, ["abcXY" + rest])
     let caret = field.selectedTextRange.map { field.offset(from: field.beginningOfDocument, to: $0.start) }
-    XCTAssertEqual(caret, 15, "the caret stands after the inserted part")
+    XCTAssertEqual(caret, 5, "the caret stands after the inserted part")
   }
 
   /// A paste over a selection of a full field that keeps the text as it was still moves the caret after the kept

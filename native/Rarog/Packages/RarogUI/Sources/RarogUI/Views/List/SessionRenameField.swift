@@ -30,7 +30,7 @@ struct RenameFieldRules {
   }
 }
 
-/// The agent row as a field: the name in an accent outline, all of it selected, and under it the counter `n / 28`
+/// The agent row as a field: the name in an accent outline, all of it selected, and under it the counter `n / limit`
 /// and the keys. Return saves; Esc, losing focus and a tap elsewhere cancel. Without a hardware keyboard Cancel stands
 /// at the end of the field's line, because touch has no Esc. A terminal's row in a project card uses the one-line form
 /// (`oneLine`) with the terminal's rules (`RenameFieldRules.terminal`): the counter after the field and no keys line,

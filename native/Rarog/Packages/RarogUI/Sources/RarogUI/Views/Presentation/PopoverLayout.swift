@@ -167,7 +167,6 @@ private struct PopoverSizing: ViewModifier {
 private struct PopoverSheetChrome: ViewModifier {
   let title: String
   let fitsContent: Bool
-  @Environment(\.popoverGlass) private var glass
 
   func body(content: Content) -> some View {
     let chrome = Group {
@@ -185,9 +184,9 @@ private struct PopoverSheetChrome: ViewModifier {
       content
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        // Pasek stoi na tym samym tle co treść (`popoverSurface()`): pełnym, a w szklanym dymku przezroczystym,
-        // żeby szkło tła prezentacji było jedną warstwą.
-        .containerBackground(glass ? Color.clear : Color(uiColor: Palette.surface), for: .navigation)
+        // The bar stands on the content's glass (`popoverSurface()`): a clear container, so the glass of the
+        // presentation background is one layer.
+        .containerBackground(Color.clear, for: .navigation)
     }
     .tint(Color(uiColor: Palette.text))
   }
@@ -242,17 +241,8 @@ struct PopoverFooterRow: View {
       .accessibilityLabel(spoken ?? title)
       .accessibilityIdentifier(identifier)
     }
-    .background { PopoverFooterBackground() }
-  }
-}
-
-/// The footer is pinned over the scrolling rows, so it covers them with the bubble's own fill: the full
-/// `surface`, or the glass in a glass bubble.
-private struct PopoverFooterBackground: View {
-  @Environment(\.popoverGlass) private var glass
-
-  var body: some View {
-    if glass { PopoverGlassFill() } else { Color(uiColor: Palette.surface) }
+    // The footer is pinned over the scrolling rows, so it covers them with the bubble's own glass.
+    .background { PopoverGlassFill() }
   }
 }
 #endif

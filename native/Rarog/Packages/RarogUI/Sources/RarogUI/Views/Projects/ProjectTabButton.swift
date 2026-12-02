@@ -19,12 +19,15 @@ struct ProjectTabButton: View {
   var close: TabCloseModel?
   var closePress: () -> Void = {}
   var closeBlur: () -> Void = {}
+  /// The scrolling row of a compact width: the label stands whole up to its limit
+  /// (`TabBarTerminals.scrollingLabel`), the row's only truncation.
+  var labelLimited = false
   @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
   var body: some View {
     HStack(spacing: 0) {
       Button(action: select) {
-        ProjectTabLabel(tab: tab, showsMark: differentiateWithoutColor)
+        ProjectTabLabel(tab: tab, showsMark: differentiateWithoutColor, labelLimited: labelLimited)
       }
       .buttonStyle(TabPressStyle())
       .accessibilityLabel(tab.spoken)
@@ -73,11 +76,12 @@ struct ProjectTabLabel: View {
   /// na co dzień stan niesie kolor kafelka albo kwadracika, a czytnik słyszy go w zdaniu zakładki
   /// (`tab.spoken`).
   let showsMark: Bool
+  var labelLimited = false
   /// Wskaźnik nad zakładką (`TabPressStyle` przez `RarogHoverReader`).
   @Environment(\.rarogHovered) private var hovered
 
   var body: some View {
-    ProjectTabLabelContent(tab: tab, showsMark: showsMark, hovered: hovered)
+    ProjectTabLabelContent(tab: tab, showsMark: showsMark, hovered: hovered, labelLimited: labelLimited)
       // The frame gives up room down to the 44 pt target whatever its content, which past that runs out of the frame;
       // so the bar keeps room for the current tab's content (`ProjectTabLabelFloor`).
       .frame(minWidth: HeaderMetrics.tabTarget, minHeight: HeaderMetrics.tabTarget)
@@ -97,6 +101,8 @@ struct ProjectTabLabelContent: View {
   let tab: ProjectTabModel
   let showsMark: Bool
   var hovered = false
+  /// The label cut to `TabBarTerminals.scrollingLabelLimit` characters (the compact bar's scrolling row).
+  var labelLimited = false
 
   var body: some View {
     HStack(spacing: 4) {
@@ -124,7 +130,7 @@ struct ProjectTabLabelContent: View {
           .accessibilityHidden(true)
       }
       if tab.showsLabel {
-        Text(tab.label)
+        Text(labelLimited ? TabBarTerminals.scrollingLabel(tab.label) : tab.label)
           .appFont(.caption.monospaced().weight(tab.current ? .semibold : .regular))
           .foregroundStyle(Color(uiColor: ink))
           .lineLimit(1)

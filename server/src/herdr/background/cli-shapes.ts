@@ -411,6 +411,24 @@ export const CLI_SHAPES = {
     common: { ended: 'słowo pospolite: to samo słowo jest wartością dopisku meldunku agenta (`notification.ts`)' },
   },
   /**
+   * An artifact published through the artifact MCP server (tools `mcp__claude-artifacts__*`; `artifacts.ts`,
+   * description: `docs/artifacts.md`). The result entry holds the server's result metadata in `mcpMeta`: a call that
+   * created or changed a page carries the page `url`, and `title` when the server sends one (a create from a type
+   * does, a file publish or copy does not); `type.url` is the page type, another page in the same grammar. Some
+   * results carry `mcpCallNotReadOnly`, a string (values seen: `declared`, `no_hint`). Measured by hand on the
+   * transcript files of this account, keys only: of 3 070 MCP tool results from all servers in the files with
+   * `mcpMeta`, 7 carry an artifact address in `mcpMeta.url`, all calls of `create_from_type` (1, with `title`),
+   * `publish_files` (5) and `copy_file` (1), all on CLI 2.1.334 and all with `mcpCallNotReadOnly: "declared"`; the
+   * read results of the same server (`guide`, `list_artifacts`, `read_file`) carry neither, and no MCP error result
+   * carries the mark (its `toolUseResult` is a string). The address and title fields have the names of the built-in
+   * result fields (`artifactPublish.url`, `.title`). Fixture `artifacts/mcp/`.
+   */
+  artifactMcp: {
+    what: 'result of an artifact MCP tool that created or changed a page: page address and title in the result metadata',
+    literals: { meta: 'mcpMeta', notReadOnly: 'mcpCallNotReadOnly' },
+    cli: '2.1.334',
+  },
+  /**
    * The session's scheduled tasks (`scheduled-tasks.ts`). `CronCreate` input `{cron, prompt, recurring}` (`recurring`
    * may be the string `"true"`), result `{id, humanSchedule, recurring, durable, nextFireAt}` with a boolean
    * `recurring` and `nextFireAt` in epoch ms; `CronDelete` result `{id}`; `CronList` result `{jobs: [...]}`, a full

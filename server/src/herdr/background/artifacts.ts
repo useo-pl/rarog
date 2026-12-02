@@ -27,6 +27,13 @@
  *   meldunek. Nie treść wyniku narzędzia ani prompt bez pochodzenia: cytat nie jest meldunkiem.
  *   Usunięcie w trakcie tury przychodzi samym załącznikiem (zmierzone na wariancie „account changed”,
  *   CLI 2.1.291: `attachment.origin.kind` i `commandMode` równe `task-notification`).
+ * - **publish through the artifact MCP server** — a `user` entry outside a subagent, with a time, at least one
+ *   `tool_result` block and none with `is_error`, `mcpCallNotReadOnly` as a non-empty string and `mcpMeta.url`
+ *   EXACTLY an artifact address; the title is `mcpMeta.title` when present. By shape, for the same reason as the
+ *   built-in tool, and the shape needs no parsing of the text the model reads. The mark rejects the server's read
+ *   tools and `mcpMeta.url` its other writes measured so far (measurement: the `artifactMcp` registry entry); the
+ *   page type address (`mcpMeta.type.url`) never counts. A file publish carries no title, so its fact has
+ *   `title: null` and the list keeps the last known title of the address.
  *
  * Lista: adres → tytuł, chwila ostatniej publikacji i znacznik usunięcia. Publikacja ustawia tytuł
  * i czas, zdejmuje usunięcie; usunięcie dotyczy tylko adresu, który ta rozmowa opublikowała. Najnowsza
@@ -43,6 +50,7 @@ import { isTaskNotificationOrigin } from './notice.ts';
 import { isArtifactUrl, isTaskNotification, parseTaskNotification } from './notification.ts';
 
 const PUBLISH = CLI_SHAPES.artifactPublish.literals;
+const MCP = CLI_SHAPES.artifactMcp.literals;
 const WATCH = CLI_SHAPES.artifactWatch.literals;
 const CARRIERS = CLI_SHAPES.notificationCarriers.literals;
 const QUEUED = CLI_SHAPES.queuedPrompt.literals;
@@ -57,9 +65,12 @@ export const ARTIFACTS_MAX = 20;
 /** Ile jednostek UTF-16 tytułu jedzie na telefon — tyle co streszczenie zadania (`TASK_SUMMARY_MAX`). */
 export const ARTIFACT_TITLE_MAX = 120;
 
-/** Jeden fakt z jednego wpisu pliku rozmowy. */
+/**
+ * Jeden fakt z jednego wpisu pliku rozmowy. A published fact with `title: null` comes from a result that carries no
+ * title; the list then keeps the title it already knows for the address.
+ */
 export type ArtifactFact =
-  | { readonly kind: 'published'; readonly url: string; readonly title: string; readonly at: string }
+  | { readonly kind: 'published'; readonly url: string; readonly title: string | null; readonly at: string }
   | { readonly kind: 'gone'; readonly url: string };
 
 /** Obiekt, ale nie tablica — `toolUseResult` błędu jest napisem, a tablica obiektem wyniku nie jest. */
@@ -81,25 +92,52 @@ function blocksOf(entry: Record<string, unknown>): readonly Record<string, unkno
   });
 }
 
+/** Identyfikator z adresu — tytuł zastępczy, gdy tytułu nie ma. */
+function idOf(url: string): string {
+  return url.slice(url.lastIndexOf('/') + 1);
+}
+
 /** Tytuł do listy: bez znaków sterujących, bez białych brzegów, przycięty; pusty → identyfikator z adresu. */
 function cleanTitle(raw: string, url: string): string {
   const title = clipUnits(stripControlChars(raw).trim(), ARTIFACT_TITLE_MAX);
-  return title === '' ? url.slice(url.lastIndexOf('/') + 1) : title;
+  return title === '' ? idOf(url) : title;
 }
 
-/** Wynik publikacji we wpisie `user`; `null` = to nie jest publikacja. */
-function publishedOf(entry: Record<string, unknown>): ArtifactFact | null {
+/** A successful tool result entry with a time: the time or `null` (no result block, an error block, no time). */
+function resultTime(entry: Record<string, unknown>): string | null {
   const results = blocksOf(entry).filter((block) => block['type'] === 'tool_result');
   if (results.length === 0 || results.some((block) => block['is_error'] === true)) return null;
+  // Czas jest częścią wiersza listy („2 h temu · 14:05”); CLI pisze go w każdym wpisie.
+  const at = asText(entry['timestamp']);
+  return Number.isNaN(Date.parse(at)) ? null : at;
+}
+
+/** Wynik publikacji narzędziem `Artifact` we wpisie `user`; `null` = to nie jest publikacja. */
+function publishedOf(entry: Record<string, unknown>): ArtifactFact | null {
   const result = plainRecord(entry[TOOL_RESULT]);
   if (result === null) return null;
   const url = asText(result[PUBLISH.url]);
   if (!isArtifactUrl(url)) return null;
   if (result[PUBLISH.createdFromType] !== true && typeof result[PUBLISH.updated] !== 'boolean') return null;
-  // Czas jest częścią wiersza listy („2 h temu · 14:05”); CLI pisze go w każdym wpisie.
-  const at = asText(entry['timestamp']);
-  if (Number.isNaN(Date.parse(at))) return null;
+  const at = resultTime(entry);
+  if (at === null) return null;
   return { kind: 'published', url, title: cleanTitle(asText(result[PUBLISH.title]), url), at };
+}
+
+/**
+ * A page created or changed through the artifact MCP server; `null` = not one. The title is `null` when the result
+ * metadata has none or it is empty after cleaning, so a titleless file publish does not overwrite a known title.
+ */
+function mcpPublishedOf(entry: Record<string, unknown>): ArtifactFact | null {
+  if (asText(entry[MCP.notReadOnly]) === '') return null;
+  const meta = plainRecord(entry[MCP.meta]);
+  if (meta === null) return null;
+  const url = asText(meta[PUBLISH.url]);
+  if (!isArtifactUrl(url)) return null;
+  const at = resultTime(entry);
+  if (at === null) return null;
+  const title = clipUnits(stripControlChars(asText(meta[PUBLISH.title])).trim(), ARTIFACT_TITLE_MAX);
+  return { kind: 'published', url, title: title === '' ? null : title, at };
 }
 
 /**
@@ -141,7 +179,7 @@ function goneOf(entry: Record<string, unknown>): ArtifactFact | null {
 export function artifactFact(value: unknown): ArtifactFact | null {
   const entry = plainRecord(value);
   if (entry === null || entry['isSidechain'] === true) return null;
-  if (entry['type'] === 'user') return publishedOf(entry) ?? goneOf(entry);
+  if (entry['type'] === 'user') return publishedOf(entry) ?? mcpPublishedOf(entry) ?? goneOf(entry);
   return goneOf(entry);
 }
 
@@ -175,7 +213,8 @@ function newestFirst(a: Known, b: Known): number {
  *
  * Mapa adresów ma ten sam sufit co lista: po przekroczeniu wypada artefakt z najstarszą publikacją. Wynik
  * jest taki sam jak przy mapie bez sufitu — wypadnięty adres i tak stoi poza listą, a wraca na nią tylko
- * nową publikacją, która ustawia od nowa tytuł, czas i zdejmuje usunięcie.
+ * nową publikacją, która ustawia od nowa tytuł, czas i zdejmuje usunięcie. One exception: an evicted address that
+ * returns with a result without a title shows its identifier, not the title it had before eviction.
  */
 export function createArtifactsTracker(): ArtifactsTracker {
   const known = new Map<string, Known>();
@@ -191,7 +230,9 @@ export function createArtifactsTracker(): ArtifactsTracker {
     // Czas nie cofa się: ostatnia publikacja w pliku ma najpóźniejszy czas, a gdyby nie miała, wiersz
     // nie skacze w dół listy.
     const at = current === undefined || Date.parse(fact.at) > Date.parse(current.at) ? fact.at : current.at;
-    known.set(fact.url, { title: fact.title, at, gone: false, seq });
+    // A result without a title keeps the known one; an address never titled shows its identifier.
+    const title = fact.title ?? current?.title ?? idOf(fact.url);
+    known.set(fact.url, { title, at, gone: false, seq });
     if (known.size <= ARTIFACTS_MAX) return;
     const [oldest] = [...known.entries()].sort(([, a], [, b]) => newestFirst(b, a));
     if (oldest !== undefined) known.delete(oldest[0]);

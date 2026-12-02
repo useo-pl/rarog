@@ -240,8 +240,8 @@ final class PromptBarView: UIControl {
 /// The "Prompts in This Session" popover as a timeline: the newest on top, each prompt a dot on a vertical rail with
 /// its time above the text, the current one with a filled `ahead` dot on the bubble's background; a tap on a row jumps
 /// to the turn. The list starts at the top, so at the newest, without scrolling, and keyboard focus stands on the
-/// first row: the down arrow goes into the past. A full `surface` background, not the popover's glass (the system
-/// glass over a dark transcript turns into a grey smear and muted times get lost).
+/// first row: the down arrow goes into the past. The list stands on the app's popover glass (`popoverHostGlass()`),
+/// not the system glass (over a dark transcript a grey smear on which muted times get lost).
 struct PromptListView: View {
   /// Prompts from the oldest (`PromptBar.entries`).
   let entries: [PromptEntry]
@@ -250,8 +250,6 @@ struct PromptListView: View {
   let select: (Int) -> Void
   @FocusState private var focused: Int?
 
-  /// The popover's background: full, under the popover's arrow too (the session screen sets it on the controller).
-  static let background = Palette.surface
   /// The row's time: `muted`, not `muted2` as at the bubble: `muted2` on the current row's bubble background is ~4.2:1.
   static let clockInk = Palette.muted
   /// A row at the default text size: the time line, two lines of the prompt and the row's padding. The session screen
@@ -307,6 +305,7 @@ struct PromptListView: View {
     }
     .popoverSheetChrome(title: UICopy.promptsTitle)
     .frame(minWidth: PopoverLayout.minWidth, idealWidth: PopoverLayout.idealWidth)
+    .popoverHostGlass()
     .accessibilityIdentifier("prompts.sheet")
   }
 
@@ -331,8 +330,9 @@ struct PromptListView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       .padding(.horizontal, 12)
-      // The rail runs through the whole row height, from the dot up and down, so the rows join into one line; none
-      // above the newest and none below the oldest.
+      // The rail runs through the whole row height, from the dot's edge up and down, so the rows join into one
+      // line; none above the newest and none below the oldest. It stops at the dot, so the glass shows inside the
+      // ring.
       .backgroundPreferenceValue(TimelineDotKey.self) { anchor in
         GeometryReader { proxy in
           if let anchor {
@@ -340,10 +340,10 @@ struct PromptListView: View {
             Path { path in
               if railAbove {
                 path.move(to: CGPoint(x: center.x, y: 0))
-                path.addLine(to: center)
+                path.addLine(to: CGPoint(x: center.x, y: center.y - Self.dot / 2))
               }
               if railBelow {
-                path.move(to: center)
+                path.move(to: CGPoint(x: center.x, y: center.y + Self.dot / 2))
                 path.addLine(to: CGPoint(x: center.x, y: proxy.size.height))
               }
             }
@@ -371,7 +371,7 @@ struct PromptListView: View {
     .accessibilityIdentifier("prompts.row.\(entry.seq)")
   }
 
-  /// The dot on the rail: a ring on the popover's background, or for the current turn an `ahead` dot with a soft halo
+  /// The dot on the rail: a ring, or for the current turn an `ahead` dot with a soft halo
   /// of the same color.
   private func dot(current: Bool) -> some View {
     let ahead = Color(uiColor: Palette.ahead)
@@ -380,8 +380,7 @@ struct PromptListView: View {
         Circle().fill(ahead.opacity(0.45)).frame(width: Self.dot + 4, height: Self.dot + 4)
         Circle().fill(ahead).frame(width: Self.dot, height: Self.dot)
       } else {
-        Circle().fill(Color(uiColor: Self.background))
-          .overlay { Circle().strokeBorder(Color(uiColor: Palette.text).opacity(0.28), lineWidth: 2) }
+        Circle().strokeBorder(Color(uiColor: Palette.text).opacity(0.28), lineWidth: 2)
           .frame(width: Self.dot, height: Self.dot)
       }
     }

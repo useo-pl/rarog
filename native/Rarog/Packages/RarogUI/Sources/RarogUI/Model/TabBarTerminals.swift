@@ -1,17 +1,19 @@
 import CoreGraphics
 
 // What the project tab bar shows as tabs, which sessions stand behind the siblings chip and which terminals fold into
-// the terminals chip. Pure, tested on macOS (`TabTokensTests`); the view is `Views/Projects/ProjectTabBar`. Owner:
-// projects and tabs.
+// the terminals chip; on a compact width the scrolling row's label limit, faded edges and scroll to the current tab.
+// Pure, tested on macOS (`TabTokensTests`, `ProjectTabBarScrollTests`); the view is `Views/Projects/ProjectTabBar`.
+// Owner: projects and tabs.
 
 /// The bar's row: only the current session is a tab, the project's other sessions stand behind the siblings chip
-/// ("●● +N", `TabSiblingsChip`), so the bar never scrolls. On a terminal no session is current: the project's last
-/// session keeps its tab (`ProjectTabModel.kept`), so a tap goes back to it, and the other sessions stand behind the
-/// chip; when even the folded row does not fit the bar, the kept session goes behind the chip too. The project's terminals fold into the terminals chip ("terminal glyph N") on a compact
-/// width, and on a regular width when the bar is narrower than the row in which nothing folds
-/// (`TabBarMinimums`): the current terminal stays a tab, because its "×" stands in it, and the terminal invitation
-/// stays, because there is no terminal yet. The order of every list is the bar's order, the order Cmd+1…9 counts
-/// (`RarogNavigation.stripTabs`).
+/// ("●● +N", `TabSiblingsChip`). On a terminal no session is current: the project's last session keeps its tab
+/// (`ProjectTabModel.kept`), so a tap goes back to it, and the other sessions stand behind the chip. On a compact
+/// width the row scrolls sideways (`ProjectTabScrollRow`), so every terminal stays a tab and the kept session keeps
+/// its tab whatever the width. On a regular width the row never scrolls: the terminals fold into the terminals chip
+/// ("terminal glyph N") when the bar is narrower than the row in which nothing folds (`TabBarMinimums`), the current
+/// terminal staying a tab, because its "×" stands in it, and the terminal invitation staying, because there is no
+/// terminal yet; when even the folded row does not fit, the kept session goes behind the siblings chip too. The order
+/// of every list is the bar's order, the order Cmd+1…9 counts (`RarogNavigation.stripTabs`).
 struct TabBarTerminals: Equatable {
   /// The tabs in the bar's row: the current (or kept) session, then the terminals (and the invitation).
   let tabs: [ProjectTabModel]
@@ -20,13 +22,17 @@ struct TabBarTerminals: Equatable {
   /// The terminals behind the terminals chip; empty = no chip.
   let folded: [ProjectTabModel]
 
-  /// `width` is the bar's measured width and `minimums` its items' smallest widths; a width of 0 (not measured yet)
-  /// or no minimums fold nothing by width.
+  /// `compact`: the row scrolls, so nothing folds and nothing gives way. `width` is the bar's measured width and
+  /// `minimums` its items' smallest widths; a width of 0 (not measured yet) or no minimums fold nothing by width.
   init(_ all: [ProjectTabModel], compact: Bool, width: CGFloat = 0, minimums: TabBarMinimums? = nil) {
     let unfolded = TabBarTerminals(all, folding: false)
+    if compact {
+      self = unfolded
+      return
+    }
     // Measured on the row in which nothing folds, never on the row on screen, so the choice does not flip back.
     let narrow = minimums.map { width > 0 && $0.width(of: unfolded) > width } ?? false
-    let row = compact || narrow ? TabBarTerminals(all, folding: true) : unfolded
+    let row = narrow ? TabBarTerminals(all, folding: true) : unfolded
     // Nothing else folds, so a kept session's tab gives way when even the folded row runs past the bar: the session
     // goes back behind the siblings chip, still one tap away.
     if row.tabs.contains(where: \.kept), let minimums, width > 0, minimums.width(of: row) > width {
@@ -53,6 +59,66 @@ struct TabBarTerminals: Equatable {
     let terminals = tabs.contains { $0.kind != .session } || !folded.isEmpty
     return sessions && terminals
   }
+
+  /// The longest label a tab of the scrolling row shows, in characters. The label is mono, so the limit is a width
+  /// too: long enough for a session's name to read, short enough that two tabs still share a phone's bar.
+  static let scrollingLabelLimit = 24
+
+  /// A tab's label on the scrolling row: whole up to `scrollingLabelLimit` characters, past it the head and a tail
+  /// ellipsis in the same number of characters. The row gives every tab its whole width, so this is the only
+  /// truncation there and a label never shrinks to a bare ellipsis.
+  static func scrollingLabel(_ label: String) -> String {
+    guard label.count > scrollingLabelLimit else { return label }
+    return String(label.prefix(scrollingLabelLimit - 1)) + "…"
+  }
+}
+
+/// Where the compact bar's scrolling row stands: its offset, its width and the bar's visible width, in points. An
+/// edge fades only where the row goes on past it, and the current tab comes into view by the least scroll that puts
+/// it clear of the fade.
+struct TabBarScroll: Equatable {
+  let offset: CGFloat
+  let contentWidth: CGFloat
+  let viewport: CGFloat
+
+  static let zero = TabBarScroll(offset: 0, contentWidth: 0, viewport: 0)
+
+  /// The farthest offset: the row's end on the bar's trailing edge.
+  var maxOffset: CGFloat { max(0, contentWidth - viewport) }
+  /// The row goes on before the leading edge.
+  var fadesLeading: Bool { offset > Self.tolerance }
+  /// The row goes on past the trailing edge.
+  var fadesTrailing: Bool { offset < maxOffset - Self.tolerance }
+
+  /// The offset that brings the tab spanning `minX…maxX` (row coordinates) into view clear of a faded edge `fade`
+  /// wide, or `nil` when it already stands there. The least scroll: a tab before the view puts its start just after
+  /// the leading fade, a tab past it its end just before the trailing fade; a tab wider than the view keeps its start
+  /// in view. The offset never passes the row's ends, where no edge fades.
+  func reveal(minX: CGFloat, maxX: CGFloat, fade: CGFloat) -> CGFloat? {
+    let first = offset + (fadesLeading ? fade : 0)
+    let last = offset + viewport - (fadesTrailing ? fade : 0)
+    let target: CGFloat
+    if minX < first - Self.tolerance {
+      target = minX - fade
+    } else if maxX > last + Self.tolerance {
+      target = min(maxX - viewport + fade, minX - fade)
+    } else {
+      return nil
+    }
+    let clamped = min(max(0, target), maxOffset)
+    return abs(clamped - offset) > Self.tolerance ? clamped : nil
+  }
+
+  /// The unit anchor that scrolls the tab spanning `minX…maxX` to `offset`: a scroll to a view with a unit anchor `a`
+  /// lines up the point at `a` of the view with the point at `a` of the visible bar, so the offset is
+  /// `minX + a · (tab width − viewport)`. A tab as wide as the bar or wider takes its leading edge.
+  func anchor(minX: CGFloat, maxX: CGFloat, offset: CGFloat) -> CGFloat {
+    let room = viewport - (maxX - minX)
+    guard room > Self.tolerance else { return 0 }
+    return min(1, max(0, (minX - offset) / room))
+  }
+
+  private static let tolerance: CGFloat = 0.5
 }
 
 /// The smallest widths of the bar's items, in points: what each keeps when the row runs out of room and the labels

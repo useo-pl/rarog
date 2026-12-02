@@ -1,10 +1,12 @@
 import XCTest
 
 /// Pasek zakładek na iPhonie. W stosie (`compact`) wejście z listy wpycha ekran sesji, więc pasek powstaje od nowa.
-/// The bar never scrolls: only the current session is a tab, the project's other sessions stand behind the siblings
-/// chip, so the current tab with its "×", the chip and "+" are always whole on the screen, also with sessions added
-/// by "+". The demo has no live terminals, so the folding of the phone's terminals (a terminal picked from the
-/// ">_ N" chip becomes the current tab with its "×") is covered by `TabTokensTests.phoneFoldsTerminals`.
+/// The bar's row scrolls sideways on the phone; only the current session is a tab and the project's other sessions
+/// stand behind the siblings chip. The test finds the tabs, the chip and "+" inside that scrolling row through the
+/// accessibility tree, as VoiceOver does, and with the demo's short row the current tab with its "×", the chip and "+"
+/// stand whole on the screen, also with sessions added by "+". The demo has no live terminals: every terminal as a tab
+/// and the scroll to the current tab are covered by `TabTokensTests.phoneKeepsEveryTerminal` and
+/// `ProjectTabBarTests+Scroll.swift`.
 final class PhoneTabsUITests: XCTestCase {
   private let project = "demo-willow"
   private let first = "demo-willow-parser"
@@ -71,7 +73,7 @@ final class PhoneTabsUITests: XCTestCase {
     XCTAssertGreaterThanOrEqual(frame.minX, 0, "\(id): lewa krawędź na ekranie (\(frame))")
     XCTAssertTrue(chip.exists, "\(id): the project's other sessions behind the chip")
     XCTAssertGreaterThanOrEqual(chip.frame.minX, frame.maxX - 0.5, "\(id): the chip after the current tab")
-    XCTAssertLessThanOrEqual(add.maxX, width + 0.5, "\(id): “+” on the screen, the bar does not scroll")
+    XCTAssertLessThanOrEqual(add.maxX, width + 0.5, "\(id): “+” on the screen at the end of the demo's short row")
   }
 
   @MainActor

@@ -18,9 +18,8 @@ extension SessionViewController {
     host.modalPresentationStyle = .popover
     // Rozmiar dymka z treści (`popoverLayout`): szerokość 320/420/560 pt, wysokość zmierzona do sufitu.
     host.sizingOptions = [.preferredContentSize]
-    // Pełne tło zamiast szkła popovera, także pod strzałką (`PopoverSurface`).
-    host.view.backgroundColor = Palette.surface
-    host.popoverPresentationController?.backgroundColor = Palette.surface
+    // The app's glass instead of the system glass: the view and the platform clear, the sheet draws the glass.
+    host.clearPopoverGround()
     host.popoverPresentationController?.sourceView = composer.sendButtonView
     host.popoverPresentationController?.permittedArrowDirections = [.down, .up]
     if let sheet = host.popoverPresentationController?.adaptiveSheetPresentationController {

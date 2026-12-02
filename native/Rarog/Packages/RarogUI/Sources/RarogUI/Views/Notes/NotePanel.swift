@@ -91,7 +91,8 @@ struct NotePanelFooter: View {
   let hardwareKeyboard: Bool
   let edit: () -> Void
   let dictate: (() -> Void)?
-  var background: UIColor = Palette.surface
+  /// The footer's own fill on the project screen; in the popover (`nil`) the popover's glass.
+  var background: UIColor?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -127,7 +128,9 @@ struct NotePanelFooter: View {
       }
       .padding(.horizontal, PopoverLayout.contentInset)
     }
-    .background(Color(uiColor: background))
+    .background {
+      if let background { Color(uiColor: background) } else { PopoverGlassFill() }
+    }
   }
 }
 

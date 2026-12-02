@@ -500,11 +500,12 @@ repeating it.
   coming through", and the red card comes only from the global stream: one failure, one banner. A scene back from the
   background as inactive, whose streams wait for active, counts as a start. The card enters at its moment by itself,
   with no other change of state (`Views/BannerStack`).
-- **popover** (on iPad: git, background tasks, model, prompts): solid `--surface`, NOT the iOS system glass, because
-  over the dark transcript glass would drop `--muted-2` to 1.75–3.6:1 and hide `--surface-2` capsules. The color
-  covers the WHOLE popover platform, so iOS draws no arrow and the popover is a rounded rectangle at its control, like a
-  system menu ("Windows, popovers and forms in the native app"). The background tasks popover is the one exception:
-  it stands on the app's own darker glass (`docs/design-controls.md`, "Popovers").
+- **popover** (on iPad: git, background tasks, model, prompts, note, Usage): the app's own glass, a dark (light
+  theme: white) tint over a system blur, NOT the iOS system glass, because over the dark transcript the system glass
+  drops `--muted-2` to 1.75–3.6:1. The tint keeps every ink at 4.5:1 over the worst blurred backdrop, so the content
+  behind shows through only faintly, as soft shapes. The popover platform is clear, so iOS draws no arrow and the
+  popover is a rounded rectangle at its control, like a system menu ("Windows, popovers and forms in the native app";
+  values: `docs/design-controls.md`, "Popovers").
 - **header icon button** (`HeaderIconButton`): no background or outline, the glyph `--muted-2` → `--text` under a
   finger and the pointer, a 44 pt target. The session header draws its icons as filled circles instead
   (`docs/design-controls.md`, "Session header").
@@ -549,11 +550,12 @@ repeating it.
 ### Tab bar in the session header
 
 The bar navigates THIS project, so its 44 pt is a fixed cost of every session screen. Only the current session is a
-tab; the project's other sessions stand behind one chip after it, so the bar never scrolls and the terminals stand
-right next to the session. A session tab is its text and a state square before the label, a terminal tab its glyph
-and name; the current tab adds a plate and its "×". Numbers: `TabTokens`; views: `Views/Projects/ProjectTabBar.swift`,
+tab; the project's other sessions stand behind one chip after it, so the terminals stand right next to the session.
+A session tab is its text and a state square before the label, a terminal tab its glyph and name; the current tab adds
+a plate and its "×". Numbers: `TabTokens`; views: `Views/Projects/ProjectTabBar.swift`,
 `Views/Projects/ProjectTabButton.swift`, `Views/Projects/TabCloseRoom.swift`, `Views/Projects/TabCloseButton.swift`;
-what stands as a tab and what folds: `Model/TabBarTerminals.swift`, the chip: `TabSiblingsChip`
+the phone's scrolling row: `Views/Projects/ProjectTabScrollRow.swift`; what stands as a tab and what folds, the
+label limit and the scroll: `Model/TabBarTerminals.swift`, the chip: `TabSiblingsChip`
 (`Model/ProjectRows.swift`).
 
 - **The project's other sessions stand behind the siblings chip** ("●● +N"): a 28 pt capsule of the control fill
@@ -595,17 +597,22 @@ what stands as a tab and what folds: `Model/TabBarTerminals.swift`, the chip: `T
   after the terminals; the note glyph color says whether the note has content (VoiceOver hears it in the value), and
   an `--err` dot says there is text not saved on the device ("Project note"). + is a 22 pt circle of the control
   fill (`ctlColumn`) with a `--muted` glyph (`--text` under the pointer) in its 44 pt target.
-- **On a compact width the terminals fold into one chip** (`TabBarTerminals`), so the session keeps the row: the
-  terminal glyph and their count on a 28 pt capsule of the control fill (count in `--text-2`), after the line; it
-  takes its room before the session's label, so a long current tab truncates, not the count. A tap opens a popover of
-  those terminals under the chip on the app's glass (glyph and mono label per 44 pt row, `hoverFill` under the
-  pointer), the chip in the siblings chip's open look while it stands, and a pick opens the terminal as its tab would;
-  VoiceOver hears
-  "Terminals: N". The current terminal stays a tab, because its "×" stands in it, and so does the terminal invite.
-  On a regular width they fold only when the column is narrower than the row with every item at its smallest width.
-- **The bar does not scroll.** The current tab stands first and always whole on screen (`PhoneTabsUITests` on
-  iPhone). When the row runs out of room, the labels truncate: the terminals' first, the session's last; the note and
-  + keep their place.
+- **On a compact width the whole row scrolls sideways** (`Views/Projects/ProjectTabScrollRow.swift`), so names stay
+  readable: every terminal is a tab, and the note and + scroll at the row's end, nothing pinned. A label stands whole
+  up to 24 characters; a longer one keeps its head and a tail ellipsis in 24 characters, so no tab shrinks to a bare
+  "…". At the start the first tab stands on the bar's side inset. An edge past which the row goes on fades over
+  24 pt (`TabTokens.edgeFade`), with no scroll indicator. On appear, when the current tab changes and when the bar's
+  width changes (a rotation, a resized window), the row scrolls by the least amount that brings the current tab with
+  its "×" clear of the fade (animated after the first time, not under Reduce Motion), and not at all when it already
+  stands there; a scroll by the user stays where it is. Every tab stays reachable by VoiceOver.
+- **On a regular width the bar does not scroll.** The terminals fold into one chip (`TabBarTerminals`) only when the
+  column is narrower than the row with every item at its smallest width: the terminal glyph and their count on a
+  28 pt capsule of the control fill (count in `--text-2`), after the line; it takes its room before the session's
+  label, so a long current tab truncates, not the count. A tap opens a popover of those terminals under the chip on
+  the app's glass (glyph and mono label per 44 pt row, `hoverFill` under the pointer), the chip in the siblings chip's
+  open look while it stands, and a pick opens the terminal as its tab would; VoiceOver hears "Terminals: N". The
+  current terminal stays a tab, because its "×" stands in it, and so does the terminal invite. When the row runs out
+  of room, the labels truncate: the terminals' first, the session's last; the note and + keep their place.
 - **Each tab is its full-height box**, so the 44 pt target needs no extension; the content sits slightly below the
   middle (`HeaderMetrics.tabLabelDrop`), nearer the git line.
 - **The current tab carries its "×"**, so the close sits on the tab it closes: a session tab, and a terminal tab,
@@ -803,8 +810,8 @@ activity row card and the "1 of N" header of the decision dock ("Composer"). The
 turn to a system blur without a rim only while rows pass beneath them, solid otherwise ("Native app list: footer
 bar").
 Opacity and blur go together: without blur the transcript letters would pass sharply through the text. Everything else
-is solid: popovers, the session search and the command suggestions are `--surface` (see the popover type), windows
-are `--bg`, and the controls inside a glass card keep their own fills.
+is solid: the session search and the command suggestions are `--surface`, windows are `--bg`, and the controls
+inside a glass card keep their own fills. Popovers stand on the app's popover glass (see the popover type).
 
 The floating cards share one material, which comes from a contrast measurement, not from the system default: in
 the dark theme every ink on the message field card keeps 4.5:1 over `--bg` and over the text and code blocks
@@ -849,8 +856,8 @@ and the content surfaces:
 - Esc and Cmd+W close a window (otherwise Cmd+W would close the app scene), and a window gives the keyboard back to
   whoever held it.
 
-**Three surface backgrounds**, never side by side: a popover is `--surface` (the background tasks popover: the
-app's glass, `docs/design-controls.md`, "Popovers"), a window is content on `--bg` with an outline, a form is the
+**Three surface backgrounds**, never side by side: a popover is the app's glass (`docs/design-controls.md`,
+"Popovers"), a window is content on `--bg` with an outline, a form is the
 system greys, except Settings and New Session, which stand on the window ground (`docs/design-controls.md`,
 "Windows"). A custom element takes the background of its presentation.
 
@@ -865,7 +872,7 @@ outside (a notification, a vanishing session) closes a window, not a form.
 
 | Departure | Guideline | Reason |
 |---|---|---|
-| popovers on solid `--surface` | no presentation background | `--muted-2` on glass 1.75–3.6:1 |
+| popovers on the app's glass | no presentation background | `--muted-2` on glass 1.75–3.6:1 |
 | own window width | `.page` or `.form` | terminal, lazygit, history, diff columns |
 | own title view in the bar | standard components | project name, subtitle contrast |
 | no × on phone popovers | Cancel at the bar start | shortcut, tap outside, swipe down |
@@ -1405,12 +1412,12 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   are disabled while creating, and a start block does not disable New Session: the tap says the reason.
 - **Rename in place.** An agent row's context menu starts with Rename; a double click with a pointer (trackpad,
   mouse) does the same, while a finger tap still opens the session at once. The row turns into a field: an accent
-  outline (`--wait`), the whole name selected, and under it the counter `n / 28` and `↩ save · Esc cancel`. Without
+  outline (`--wait`), the whole name selected, and under it the counter `n / 48` and `↩ save · Esc cancel`. Without
   a hardware keyboard Cancel stands at the end of the field's line (a 44 pt target) and the hint reads
   `✓ save · tap outside to cancel`, because touch has no Esc. The field
-  takes at most 28 characters (UTF-16 units, as the server counts a label) and turns a pasted line break into a space.
+  takes at most 48 characters (UTF-16 units, as the server counts a label) and turns a pasted line break into a space.
   Return sends `/rename <name>` to the session the ordinary way of a message, so its bubble stays in the transcript,
-  and the row shows the new name at once, as the card will get it (at most five words). An empty name or the current
+  and the row shows the new name at once, as the card will get it (at most eight words). An empty name or the current
   one sends nothing; Esc, Cancel, losing focus, a tap elsewhere, opening another screen and the app going to the
   background cancel. Every opening of the field starts over, so Return, Cancel and the tap elsewhere
   act on the next rename of the same row as on the first. Without the server's label within 10 s, or after a

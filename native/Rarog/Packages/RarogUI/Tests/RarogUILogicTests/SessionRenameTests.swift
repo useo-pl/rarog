@@ -8,6 +8,12 @@ import Testing
 // Renaming a session in place on the list row: the field's rules, when the row offers the item, and the pending name
 // the row shows until the server's label arrives. Owner: list.
 
+/// `count` letters "a": edit cases sized from the field's limit, so they follow the server's label length.
+private func letters(_ count: Int) -> String { String(repeating: "a", count: count) }
+
+/// `count` short words "w0 w1 …": names sized from the card's word limit.
+private func cardWords(_ count: Int) -> String { (0..<count).map { "w\($0)" }.joined(separator: " ") }
+
 @MainActor
 @Suite("session rename on the list row")
 struct SessionRenameTests {
@@ -69,7 +75,7 @@ struct SessionRenameTests {
     }
   }
 
-  @Test("the field takes 28 characters and refuses the 29th; a pasted line break becomes a space")
+  @Test("the field takes the server's label length and refuses one more; a pasted line break becomes a space")
   func fieldLimit() {
     let full = String(repeating: "a", count: SessionRename.maxLength)
     #expect(SessionRename.fieldText(full) == full)
@@ -86,15 +92,16 @@ struct SessionRenameTests {
     "a keystroke or paste takes only the room left and keeps the text after it",
     arguments: [
       // A full field refuses a character typed at the start; the end of the name stays.
-      (String(repeating: "a", count: 28), 0, 0, "b", String(repeating: "a", count: 28), 0),
-      // A paste into the middle of a 26-character name: two characters fit, the rest of the name stays after them.
-      ("abcdefghijklmnopqrstuvwxyz", 13, 0, "XYZ", "abcdefghijklmXYnopqrstuvwxyz", 15),
+      (letters(SessionRename.maxLength), 0, 0, "b", letters(SessionRename.maxLength), 0),
+      // A paste into the middle of a name two short of full: two characters fit, the rest of the name stays after
+      // them.
+      ("abc" + letters(SessionRename.maxLength - 5), 3, 0, "XYZ", "abcXY" + letters(SessionRename.maxLength - 5), 5),
       // A selection makes room: the paste replaces it as far as the room goes.
-      (String(repeating: "a", count: 28), 0, 2, "xyz", "xy" + String(repeating: "a", count: 26), 2),
+      (letters(SessionRename.maxLength), 0, 2, "xyz", "xy" + letters(SessionRename.maxLength - 2), 2),
       // A pasted line break becomes a space.
       ("ad", 1, 0, "b\nc", "ab cd", 4),
       // A character outside the basic plane needs two units and is not cut in half.
-      (String(repeating: "a", count: 27), 0, 0, "🦊", String(repeating: "a", count: 27), 0),
+      (letters(SessionRename.maxLength - 1), 0, 0, "🦊", letters(SessionRename.maxLength - 1), 0),
     ] as [(String, Int, Int, String, String, Int)])
   func edit(text: String, location: Int, length: Int, replacement: String, result: String, caret: Int) {
     let edited = SessionRename.edit(text, replacing: NSRange(location: location, length: length), with: replacement)
@@ -112,7 +119,7 @@ struct SessionRenameTests {
 
   @Test("the row shows the name the card will get: words past the server's limit fall away")
   func cardLabel() {
-    #expect(SessionRename.cardLabel("a b c d e f") == "a b c d e")
+    #expect(SessionRename.cardLabel(cardWords(SessionRename.maxWords + 1)) == cardWords(SessionRename.maxWords))
     #expect(SessionRename.cardLabel("  a   b ") == "a b")
   }
 
@@ -276,8 +283,41 @@ struct SessionRenameTests {
     #expect(log.notices.isEmpty, "no sentence after the label came")
   }
 
+  /// A server from before the longer labels is still compatible and cuts the name at 28 characters and 5 words. Its
+  /// label confirms the rename: the name did change, so no sentence says it did not.
+  @Test(
+    "an older server's shorter label confirms the rename, at once and at the end of the window",
+    arguments: [
+      ("one two three four five six", "one two three four five"),
+      ("abcdefghij abcdefghij abcdefghij", "abcdefghij abcdefghij"),
+      (String(repeating: "x", count: 30), String(repeating: "x", count: 27) + "…"),
+    ])
+  func olderServerLabel(name: String, older: String) async {
+    for atOnce in [true, false] {
+      let waits = Waits()
+      let log = Log()
+      let renamer = renamer(waits)
+      var label: String? = "zapis notatek"
+      renamer.begin("s1", name: "zapis notatek")
+      let save = Task {
+        await renamer.save(
+          name, sessionId: "s1", send: { _ in .accepted(UUID()) },
+          label: { label }, notice: { log.notices.append($0) })
+      }
+      await settle { waits.count == 1 }
+      label = older
+      if atOnce {
+        renamer.labelChanged("s1", to: label)
+        #expect(renamer.pendingName("s1") == nil, "\(name): the older server's label ends the wait")
+      }
+      waits.release(0)
+      await save.value
+      #expect(log.notices.isEmpty, "\(name), at once \(atOnce): no sentence")
+    }
+  }
+
   /// The list hands a row's label to `labelChanged` as soon as the row starts to wait, with the label it already
-  /// has. A new name whose card label is the current one ("a b c d e" → "a b c d e f") must not read that as the
+  /// has. A new name whose card label is the current one (a word past the limit added) must not read that as the
   /// server's confirmation.
   @Test("a new name with the current card label: the label already there confirms nothing and a refusal says why")
   func sameCardLabelRefused() async {
@@ -285,17 +325,17 @@ struct SessionRenameTests {
     let sending = Waits()
     let log = Log()
     let renamer = renamer(waits)
-    let label: String? = "a b c d e"
-    renamer.begin("s1", name: "a b c d e")
+    let label: String? = cardWords(SessionRename.maxWords)
+    renamer.begin("s1", name: cardWords(SessionRename.maxWords))
     let save = Task {
       await renamer.save(
-        "a b c d e f", sessionId: "s1",
+        cardWords(SessionRename.maxWords + 1), sessionId: "s1",
         send: { _ in await sending.wait(.zero); return .refused(UUID(), code: nil, message: "Sesja zajęta.") },
         label: { label }, notice: { log.notices.append($0) })
     }
     await settle { sending.count == 1 && waits.count == 1 }
     renamer.labelChanged("s1", to: label)
-    #expect(renamer.pendingName("s1") == "a b c d e", "the row still waits")
+    #expect(renamer.pendingName("s1") == label, "the row still waits")
     sending.release(0)
     await save.value
     #expect(renamer.pendingName("s1") == nil)
@@ -307,16 +347,16 @@ struct SessionRenameTests {
     let waits = Waits()
     let log = Log()
     let renamer = renamer(waits)
-    let label: String? = "a b c d e"
-    renamer.begin("s1", name: "a b c d e")
+    let label: String? = cardWords(SessionRename.maxWords)
+    renamer.begin("s1", name: cardWords(SessionRename.maxWords))
     let save = Task {
       await renamer.save(
-        "a b c d e f", sessionId: "s1", send: { _ in .accepted(UUID()) },
+        cardWords(SessionRename.maxWords + 1), sessionId: "s1", send: { _ in .accepted(UUID()) },
         label: { label }, notice: { log.notices.append($0) })
     }
     await settle { waits.count == 1 }
     renamer.labelChanged("s1", to: label)
-    #expect(renamer.pendingName("s1") == "a b c d e", "the label already there ends no wait")
+    #expect(renamer.pendingName("s1") == label, "the label already there ends no wait")
     waits.release(0)
     await save.value
     #expect(renamer.pendingName("s1") == nil)

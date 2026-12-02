@@ -593,6 +593,12 @@ these fixtures or a test sample.
   shapes, `meldunki.jsonl` the carriers and variants of the artifact watch notification. Every URL and title is one
   placeholder; times are consecutive seconds from midnight UTC on 1 January 2026. Details: `docs/artifacts.md`,
   "After a Claude Code update".
+- **`artifacts/mcp/`** (CLI 2.1.334): `results.jsonl` holds synthetic lines written by hand in the result shapes of the
+  artifact MCP server measured on transcript files: a call and result pair for each tool seen (`create_from_type`,
+  `publish_files`, `copy_file`, `guide`, `list_artifacts`, `read_file`). Only key names, the places of `mcpMeta` and
+  `mcpCallNotReadOnly` and the block layout are measured; every value is neutral (one page URL, one page type URL,
+  the title `atlas`, placeholder text). Read by `server/test/herdr-artifacts-mcp.test.ts`; details:
+  `docs/artifacts.md`, "CLI shapes".
 - **`scheduled/measured/`** (CLI 2.1.329): the session's scheduled tasks, excerpts taken by hand from a live
   measurement in an own herdr tab, one file per conversation: `recurring-one-shot-compact` (a recurring and a one-shot
   task, their runs, `CronList`, `/compact`, then `--resume`), `after-clear` (the file `/clear` opens, starting with

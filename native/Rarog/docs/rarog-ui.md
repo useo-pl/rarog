@@ -333,17 +333,32 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     plate is one capsule under the whole tab (`TabCurrentPlate`), drawn on every tab and shown only on the current
     one, so on a change it lights up at once at the width the tab had before (where the pointer's hover plate stood) and
     grows with the room while the items after it slide in the same frames; the siblings chip slides as one piece
-    (a geometry group). Frame by frame: `ProjectTabBarTests+Motion.swift`. The row does not scroll:
+    (a geometry group). Frame by frame, on both widths: `ProjectTabBarTests+Motion.swift`.
     `Model/TabBarTerminals` keeps only the current session as a tab and puts the project's other sessions behind the
     siblings chip (`TabSiblingsChip` in `Model/ProjectRows`, view `SiblingsChip`). On a terminal the project's last
     session keeps its tab (`ProjectTabModel.kept`): `RarogNavigation.noteVisit` records the last session tab per
     project in `sessionTabMemory` (a terminal does not overwrite it, stored under `rarog.projectSessionTabs` in
     `NavigationPreferences.serverScoped`), and `keptSession` hands it to the bar only while that session still has a
-    tab in the project, and only while the folded row still fits the bar (otherwise the kept session goes behind the
-    siblings chip too); `HeaderTabsSlot` and Cmd+1…9 read the same `stripTabs`. On a compact width the terminals
-    other than the current one fold into a chip whose popover lists them on the app's glass (`TerminalsChip`); the
-    chip takes its room before the session's label, so a long current tab truncates, not the count. Under the pointer
-    both chips take the faint hover plate. The siblings chip and the
+    tab in the project, and on a regular width only while the folded row still fits the bar (otherwise the kept
+    session goes behind the siblings chip too); `HeaderTabsSlot` and Cmd+1…9 read the same `stripTabs`.
+    On a compact width (the phone, a narrow window) the whole row scrolls sideways (`ProjectTabScrollRow`): the
+    current or kept session tab, the siblings chip, the line, every terminal as a tab, then the note and "+" at the
+    row's end, nothing pinned. A tab's label there stands whole up to 24 characters and past that keeps its head and
+    a tail ellipsis in 24 characters (`TabBarTerminals.scrollingLabel`; the label is mono, so the cap is a width too,
+    and nothing else truncates it). The first tab stands at the bar's side inset at the start; an edge past which the
+    row goes on fades over `TabTokens.edgeFade` (a mask; no scroll indicator). On appear, when the current tab
+    changes and when the bar's visible width changes (a rotation, a resized window; the row's own width does not
+    count), the row scrolls by the least amount that brings the current tab with its "×" clear of the fade
+    (`TabBarScroll.reveal`, through `ScrollViewProxy.scrollTo` on the tab's identifier with the unit anchor
+    `TabBarScroll.anchor`), animated after the first time unless Reduce Motion, and not at all when it already stands
+    there; a scroll by the user stays where it is. The row is a plain stack, so tabs out of sight stay in the
+    accessibility tree (`PhoneTabsUITests`; the UIKit test process gets no elements from inside a SwiftUI scroll
+    view, so `ProjectTabBarTests+Scroll.swift` reads the current tab's plate from the pixels). On a regular width the
+    row never scrolls: the terminals other than the current one fold into a chip whose popover lists them on the
+    app's glass (`TerminalsChip`) when the column is
+    narrower than the row with every item at its smallest width (`TabBarMinimums`); the chip takes its room before
+    the session's label, so a long current tab truncates, not the count. Under the pointer both chips take the faint
+    hover plate. The siblings chip and the
     current tab open the window of the project's tabs through one call (`HeaderTabsSlot.openProjectWindow`). The
     numbering of Cmd+1…9 (`RarogNavigation.stripTabs`) keeps every session and terminal of the project; the bar
     draws no digit.
@@ -772,8 +787,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     on a view already on screen (`RarogUIKitTests/TextScaleOverrideTests`).
   - **Motion and transparency:** Reduce Motion keeps only the fade of the activity glyph's tick, stops the
     activity glyph's breath and label shimmer, the skeleton pulse and the tab bar slide; Reduce Transparency turns
-    glass into a plain `surface` (`Palette.glassFallback`), and the list's header block and footer bar over rows into
-    their glass color drawn solid (`Views/List/ListEdgeSurface`). The New Session footer is always opaque.
+    glass into a plain `surface` (`Palette.glassFallback`), a popover's glass into its tint drawn solid
+    (`PopoverGlassFill`), and the list's header block and footer bar over rows into their glass color drawn solid (`Views/List/ListEdgeSurface`). The New Session footer is always opaque.
   - **Temporarily unavailable controls** stay tappable and muted: a tap gives the reason, and VoiceOver hears it in the
     hint. A hard `.disabled` stays only for actions in progress (guard in `HeaderModelTests`).
 - **Decision card look:** the header is the shared `.eyebrow(...)` label (monospaced small caps, red for a risky

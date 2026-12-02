@@ -50,7 +50,6 @@ import { FIRST_CHECK_MS } from '../src/notify/policy.ts';
 import { Presence } from '../src/notify/presence.ts';
 import type { PushContent } from '../src/notify/content.ts';
 import { parseImportLine } from '../src/transcript-import.ts';
-import { MAX_LABEL_LENGTH, labelFromPrompt } from '../src/session-label.ts';
 import {
   ENGINE_SESSION, FakeSupervisor, PROJECT, flush, makeAgent, makeDeps,
 } from './helpers/manager-herdr-atrapy.ts';
@@ -2182,23 +2181,23 @@ describe('manager — sesje herdr', () => {
 
       await manager.sendMessage(created.sessionId, 'Napraw eksport CSV w panelu klienta');
 
-      expect(manager.get(created.sessionId)?.label).toBe('Napraw eksport CSV w panelu');
+      expect(manager.get(created.sessionId)?.label).toBe('Napraw eksport CSV w panelu klienta');
       expect(supervisor.tabLabelSyncs.at(-1))
-        .toEqual({ key: 'w0:new1', label: 'Napraw eksport CSV w panelu' });
+        .toEqual({ key: 'w0:new1', label: 'Napraw eksport CSV w panelu klienta' });
     });
 
     /*
-     * Karta i tab mają nieść TEN SAM napis. Bez tego karta trzyma surowe
-     * `session.label` (ESC zostaje), a tab dostaje osobno ucięte do 28 znaków.
+     * The card and the tab carry THE SAME text: neither cuts the directory-name fallback, even past the length
+     * limit of labels from a prompt or a title.
      */
-    it('fallback dłuższy niż 28 znaków — karta == tab, oba pełne', async () => {
+    it('a fallback longer than the label limit — card == tab, both whole', async () => {
       const { manager, supervisor, id } = await withOneAgent(makeAgent({
-        title: '', cwd: '/Users/u/Projects/fjord-dashboard-settings-panel',
+        title: '', cwd: '/Users/u/Projects/fjord-dashboard-settings-panel-and-the-billing-reports',
       }));
 
-      expect(manager.get(id)?.label).toBe('fjord-dashboard-settings-panel');
+      expect(manager.get(id)?.label).toBe('fjord-dashboard-settings-panel-and-the-billing-reports');
       expect(supervisor.tabLabelSyncs)
-        .toEqual([{ key: 'w9:p72', label: 'fjord-dashboard-settings-panel' }]);
+        .toEqual([{ key: 'w9:p72', label: 'fjord-dashboard-settings-panel-and-the-billing-reports' }]);
     });
 
     it('tytuł ze znakiem sterującym — karta == tab, bez ESC', async () => {
@@ -2331,15 +2330,16 @@ describe('manager — sesje herdr', () => {
       expect(manager.get(id)?.label).toBe('demo-eksport');
     });
 
-    it('długą nazwę przycina `labelFromPrompt` (28 znaków)', async () => {
+    it('a /rename name of 48 characters stays whole; a ninth word drops', async () => {
       const { manager, supervisor, id } = await withOneAgent();
+      const fits = 'monthly report export for the finance team today'; // 48 characters, 8 words
 
-      supervisor.driver('w9:p72').queue.push(customTitle('eksport raportów miesięcznych dla działu finansów'));
+      supervisor.driver('w9:p72').queue.push(customTitle(fits));
       await flush();
-
-      const label = manager.get(id)?.label ?? '';
-      expect(label).toBe(labelFromPrompt('eksport raportów miesięcznych dla działu finansów'));
-      expect(label.length).toBeLessThanOrEqual(MAX_LABEL_LENGTH);
+      expect(manager.get(id)?.label).toBe(fits);
+      supervisor.driver('w9:p72').queue.push(customTitle(`${fits.replace('today', 'now')} please`));
+      await flush();
+      expect(manager.get(id)?.label).toBe('monthly report export for the finance team now');
     });
   });
 

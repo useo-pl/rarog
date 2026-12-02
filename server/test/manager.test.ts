@@ -23,7 +23,7 @@ import {
 import type { HerdrMode, HerdrStatus, ServerEvent, SessionState } from '@rarog/shared';
 import { MAX_TURNS_DETAIL } from '../src/sessions/state-machine.ts';
 import {
-  BadRequestError, BadStateError, MAX_LABEL_LENGTH, NotFoundError, createManager, isKnownModel, labelFromPrompt,
+  BadRequestError, BadStateError, MAX_LABEL_LENGTH, NotFoundError, createManager, isKnownModel,
 } from '../src/sessions/manager.ts';
 import { INTERRUPT_DETAIL } from '../src/sessions/state-sentences.ts';
 import type {
@@ -2091,7 +2091,7 @@ describe('etykieta sesji (człon `sesja` w tytule)', () => {
     return created.sessionId;
   }
 
-  it('bierze pierwsze słowa promptu i mieści się w 28 znakach', async () => {
+  it('bierze pierwsze słowa promptu i mieści się w limicie długości', async () => {
     const manager = await build();
     const id = await make(
       manager, PROJECT, 'Popraw zapis notatek po restarcie i dopisz test regresji.',
@@ -2103,20 +2103,6 @@ describe('etykieta sesji (człon `sesja` w tytule)', () => {
     expect(label!.startsWith('Popraw zapis notatek')).toBe(true);
     // `title` to nadal projekt — label go nie zastępuje.
     expect(manager.get(id)?.title).toBe('willow');
-  });
-
-  it('nie tnie w środku słowa; jednosłowny gigant dostaje wielokropek', () => {
-    // Pięć słów mieści się w limicie — szóste („managera") już nie wchodzi.
-    expect(labelFromPrompt('Zrób refaktor modułu sesji i managera'))
-      .toBe('Zrób refaktor modułu sesji i');
-    // Tu piąte słowo przekroczyłoby 28 znaków, więc odpada CAŁE.
-    expect(labelFromPrompt('Zrób refaktor modułu sesji oraz managera'))
-      .toBe('Zrób refaktor modułu sesji');
-    expect(labelFromPrompt('   ')).toBeNull();
-    expect(labelFromPrompt('a\n\nb   c')).toBe('a b c');
-    const long = labelFromPrompt('x'.repeat(60));
-    expect(long).toHaveLength(MAX_LABEL_LENGTH);
-    expect(long!.endsWith('…')).toBe(true);
   });
 
   it('pusty prompt → `session N`, a ukrycie środkowej NIE przenumerowuje reszty', async () => {
@@ -2150,11 +2136,11 @@ describe('etykieta sesji (człon `sesja` w tytule)', () => {
     expect(manager.get(id)?.label).toBe('session 1');
 
     await manager.sendMessage(id, 'Napraw eksport CSV w panelu klienta');
-    expect(manager.get(id)?.label).toBe('Napraw eksport CSV w panelu');
+    expect(manager.get(id)?.label).toBe('Napraw eksport CSV w panelu klienta');
 
     await vi.advanceTimersByTimeAsync(20_000);
     await manager.sendMessage(id, 'A teraz zupełnie coś innego');
-    expect(manager.get(id)?.label).toBe('Napraw eksport CSV w panelu');
+    expect(manager.get(id)?.label).toBe('Napraw eksport CSV w panelu klienta');
   });
 
   it('sesja z promptem NIE zmienia etykiety po kolejnej wiadomości', async () => {

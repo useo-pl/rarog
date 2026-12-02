@@ -216,7 +216,9 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   the voice agent picked up between a fresh and a read one with `TEST_RUNNER_RAROG_LIST_SNAPSHOT_DIR=<dir>`, a phone
   picture with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`; `ProjectTabBarTests`, which draws the tab bar on every display
   frame while the current tab moves between the kept session and its terminal and writes the frames as PNG with their
-  runs along the label's axis with `TEST_RUNNER_RAROG_TABS_FRAMES_DIR=<dir>`; `VoiceAgentSessionsBarTests`, which
+  runs along the label's axis with `TEST_RUNNER_RAROG_TABS_FRAMES_DIR=<dir>` (these pictures come from
+  `CALayer.render(in:)`, which draws the rim of a continuous capsule, such as the current tab's plate, with short
+  vertical ticks at its ends that the screen does not show); `VoiceAgentSessionsBarTests`, which
   checks the lit circle in the list bar, in the session header and in the Inbox's header by its pixels (the state's
   tone, a bar in the background colour, on iPhone, in the iPad list column, in the session header with the list
   column hidden and on the Inbox at the root of the iPhone's stack), that the Inbox's circle ends the owner's
@@ -311,7 +313,7 @@ target added to the `Rarog` scheme is skipped by xcodebuild ("isn't a member of 
   removes the request, and ends at a `stop` file in the directory or after the limit (2400 s by default).
 
 **Screenshots to compare with the design mockups.** `SmokedGlassScreenshotUITests` takes one screen per method:
-15 for the 13-inch iPad in landscape (`test…`) and 7 for the phone in portrait (`testPhone…`), dark, with light
+16 for the 13-inch iPad in landscape (`test…`) and 7 for the phone in portrait (`testPhone…`), dark, with light
 variants of a few screens. Each writes `<screen>-<theme>.png` to `RAROG_SCREENSHOT_DIR` (`start-dark.png`,
 `phone-session-light.png`); without that variable, or on the other device, the method is skipped. The app runs in
 English (`language: .en`), while the demo content stays in Polish, because `ios-test.sh` starts it that way. Every

@@ -1,75 +1,60 @@
-// Pełne tło popoverów apki. Systemowe szkło iOS 26/27 (Liquid Glass) rozmywa to, co leży pod
-// popoverem: nad ciemnym transkryptem i listą agentów wychodziła szara plama z rozmytymi literami, drugorzędny
-// atrament (`muted2`: liczby `+a −b`, etykiety) tracił kontrast, a ciemne kapsuły (`surface2`, wygaszone
-// „Zatwierdź") znikały na jaśniejszym szkle (zrzuty iPada 13" w `GlassScreenshotUITests`). Popover z treścią
-// do czytania stoi więc na pełnym `Palette.surface`, jak karta: `muted2` trzyma na nim AA w obu motywach
-// (`PaletteContrastTests`). Na telefonie popover jest arkuszem i ten sam modyfikator daje mu to samo tło.
+// The ground of every popover of the app: the app's own glass (`PopoverGlassFill`), a tint over a system blur, so
+// the content under the popover shows through as blurred shapes and colours. The system glass (Liquid Glass) is not
+// used: over a dark transcript it turned into a grey smear whose brightness nobody controls, and secondary ink
+// (`muted2`) lost its contrast there. The app's tint is chosen so that every ink keeps 4.5:1 over the brightest
+// (dark theme) and darkest (light theme) blurred backdrop (`PopoverGlassTests`); Reduce Transparency draws the same
+// colour solid. On the phone a popover adapts to a sheet and the same modifier gives the sheet the same glass.
 //
-// The glass bubble: a popover content that floats for a moment over what is under it (the background-tasks bubble,
-// the terminals menu of a project card) asks for the app's own glass with `.popoverGlass()`: a dark tint over a system blur (`PopoverGlassFill`), dark
-// enough that every ink keeps 4.5:1 (`PopoverGlassTests`), a full color with Reduce Transparency. The content
-// tells the modifier through a preference, so the presenting code keeps one `.popoverSurface()` for every popover.
-//
-// Rogi i strzałka: `presentationBackground` maluje tylko obszar treści — zaokrąglony
-// prostokąt z czterema jednakowymi rogami. Platforma szkła pod spodem ma strzałkę i ciaśniejszy róg obok niej,
-// więc na iPadzie przy strzałce wystawało jaśniejsze szkło (zrzut: ciało #171717, strzałka i „ucho” w kolorze
-// szkła). Mostek `PopoverChrome` koloruje samą platformę popovera tym samym `surface`: strzałka i rogi mają kolor
-// treści z definicji. Telefon i wąskie okno (popover zaadaptowany do arkusza) zostają przy samym tle prezentacji.
-// A glass bubble clears the platform instead (no system glass under the app's glass, no second tint layer), so
-// it floats as a rounded card without a visible arrow.
-// Strażnik: `PopoverSurfaceSourceTests` (każdy `.popover(` w kodzie ma `.popoverSurface()`, a modyfikator — mostek).
-// Właściciel: nagłówek.
+// Corners and arrow: `presentationBackground` paints only the content area, a rounded rectangle with four equal
+// corners. The popover platform under it has an arrow and a tighter corner beside it, drawn in the system glass. The
+// `PopoverChrome` bridge clears that platform, so only the content's glass shows (one layer, not two) and the popover
+// floats as a rounded card without a visible arrow. A popover adapted to a sheet keeps the presentation background.
+// A hosting controller presented as a UIKit popover has no SwiftUI presentation: it clears its view and platform
+// (`clearPopoverGround()`) and its root draws the glass (`popoverHostGlass()`).
+// Guard: `PopoverSurfaceSourceTests` (every `.popover(` has `.popoverSurface()` in its content, every UIKit popover
+// clears its ground). Owner: header.
 
 #if os(iOS)
 import SwiftUI
 import UIKit
 
 extension View {
-  /// Tło prezentacji (popover iPada i arkusz, w który zmienia się na telefonie): pełne `Palette.surface` zamiast
-  /// systemowego szkła, a na iPadzie ten sam kolor na strzałce i rogach popovera; szkło apki, gdy treść o nie
-  /// prosi (`popoverGlass()`). Stawia się w domknięciu `.popover { … }`, na treści popovera.
+  /// The presentation background of a SwiftUI popover (an iPad popover, or the sheet it turns into on the phone):
+  /// the app's glass, and on the iPad a cleared popover platform. Applied inside `.popover { … }`, on its content.
   func popoverSurface() -> some View {
     modifier(PopoverSurfaceModifier())
   }
 
-  /// Asks the enclosing `popoverSurface()` for the app's glass instead of the full `surface`.
-  func popoverGlass() -> some View {
-    preference(key: PopoverGlassKey.self, value: true)
+  /// The root of a hosting controller presented as a UIKit popover (its view and platform cleared with
+  /// `clearPopoverGround()`): the app's glass under the whole content, and the bridge that clears the platform's
+  /// background effect.
+  func popoverHostGlass() -> some View {
+    background { PopoverGlassFill().ignoresSafeArea() }
+      .background(PopoverChrome())
   }
 }
 
-extension EnvironmentValues {
-  /// The popover stands on the glass (`popoverGlass()`): its pinned footer and the phone's bar take the same fill.
-  @Entry var popoverGlass: Bool = false
-}
-
-/// The content of a popover asks for the glass.
-private struct PopoverGlassKey: PreferenceKey {
-  static let defaultValue = false
-
-  static func reduce(value: inout Bool, nextValue: () -> Bool) {
-    value = value || nextValue()
+extension UIViewController {
+  /// A hosting controller presented as a UIKit popover stands on the app's glass: its view and the popover platform
+  /// are clear, and its SwiftUI root draws the glass (`popoverHostGlass()`). Call after setting the presentation
+  /// style.
+  func clearPopoverGround() {
+    view.backgroundColor = .clear
+    popoverPresentationController?.backgroundColor = .clear
+    if #available(iOS 26.1, *) { popoverPresentationController?.backgroundEffect = UIColorEffect(color: .clear) }
   }
 }
 
 private struct PopoverSurfaceModifier: ViewModifier {
-  @State private var glass = false
-
   func body(content: Content) -> some View {
     content
-      .environment(\.popoverGlass, glass)
-      .onPreferenceChange(PopoverGlassKey.self) { [$glass] wants in
-        if $glass.wrappedValue != wants { $glass.wrappedValue = wants }
-      }
-      .presentationBackground {
-        if glass { PopoverGlassFill() } else { Color(uiColor: Palette.surface) }
-      }
-      .background(PopoverChrome(glass: glass))
+      .presentationBackground { PopoverGlassFill() }
+      .background(PopoverChrome())
   }
 }
 
 /// The app's glass: the `popoverGlass` tint over a system blur; with Reduce Transparency the same color, opaque
-/// (`PopoverGlassMaterial`).
+/// (`PopoverGlassMaterial`). The pinned footers of a popover and the phone's bar stand on the same fill.
 struct PopoverGlassFill: View {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -85,25 +70,17 @@ struct PopoverGlassFill: View {
   }
 }
 
-/// Niewidoczny kontroler w treści popovera: przed pokazaniem (i raz jeszcze po nim, gdyby system przestawił
-/// platformę w trakcie prezentacji) bierze `popoverPresentationController` najbliższego przodka i daje mu kolor
-/// `surface`; od iOS 26.1 także efekt tła (`UIColorEffect`), który zastępuje szkło platformy. Only a popover that stays
-/// a popover (the regular width, or kept one in the compact width); one adapted to a sheet has the background of
-/// `presentationBackground`. A glass bubble gets a clear platform: only the content's glass shows.
+/// An invisible controller in the popover's content: before the popover shows (and once more after, in case the
+/// system resets the platform during the presentation) it takes the `popoverPresentationController` of the nearest
+/// ancestor and clears its color and, from iOS 26.1, its background effect (`UIColorEffect`), which replaces the
+/// platform's system glass. Only a popover that stays a popover (the regular width, or one kept a popover in the
+/// compact width); one adapted to a sheet has the background of `presentationBackground`.
 private struct PopoverChrome: UIViewControllerRepresentable {
-  let glass: Bool
-
   func makeUIViewController(context: Context) -> Controller { Controller() }
 
-  func updateUIViewController(_ controller: Controller, context: Context) {
-    guard controller.glass != glass else { return }
-    controller.glass = glass
-    controller.paint()
-  }
+  func updateUIViewController(_ controller: Controller, context: Context) {}
 
   final class Controller: UIViewController {
-    var glass = false
-
     override func loadView() {
       let view = UIView()
       view.isUserInteractionEnabled = false
@@ -123,16 +100,11 @@ private struct PopoverChrome: UIViewControllerRepresentable {
     }
 
     func paint() {
-      // Szerokość PREZENTUJĄCEGO: treść popovera na iPadzie bywa sama w wąskiej klasie, a o tym, czy popover
-      // zostaje popoverem (`presentationCompactAdaptation(.sheet)`), decyduje okno pod nim.
+      // The PRESENTING side's width: the popover's content on the iPad is sometimes compact on its own, while the
+      // window under it decides whether the popover stays one (`presentationCompactAdaptation(.sheet)`).
       guard let popover = popoverPresentationController, staysPopover(popover) else { return }
-      if glass {
-        popover.backgroundColor = .clear
-        if #available(iOS 26.1, *) { popover.backgroundEffect = UIColorEffect(color: .clear) }
-        return
-      }
-      if popover.backgroundColor != Palette.surface { popover.backgroundColor = Palette.surface }
-      if #available(iOS 26.1, *) { popover.backgroundEffect = UIColorEffect(color: Palette.surface) }
+      popover.backgroundColor = .clear
+      if #available(iOS 26.1, *) { popover.backgroundEffect = UIColorEffect(color: .clear) }
     }
 
     /// A popover in the regular width, or one kept a popover in the compact width

@@ -1,7 +1,7 @@
 import XCTest
 
 /// One screen per method to compare with the Smoked Glass mockups: the 13-inch iPad in landscape (`test…` without
-/// `Phone`) and the phone in portrait (`testPhone…`), dark, plus light variants of five screens. The app runs in
+/// `Phone`) and the phone in portrait (`testPhone…`), dark, plus light variants of six screens. The app runs in
 /// English like the mockups; the demo content stays in the language the demo server was started with, so the
 /// comparison is about layout. Each iPad session screen stands on the same base as the mockups: the list, an open
 /// session and the inspector; Settings and New Session open over it. The Background panel is the exception: its
@@ -112,6 +112,11 @@ final class SmokedGlassScreenshotUITests: XCTestCase {
     try shot(app, "ipad-project-window-dark")
   }
 
+  /// The commit popover of the status line over the session's transcript: the popover glass with the blurred
+  /// transcript text showing through.
+  @MainActor
+  func testIpadGitPopoverDark() async throws { try await ipadGitPopover("dark") }
+
   @MainActor
   func testSettingsDark() throws { try settings("dark") }
 
@@ -212,6 +217,9 @@ final class SmokedGlassScreenshotUITests: XCTestCase {
 
   @MainActor
   func testNewSessionLight() throws { try newSession("light") }
+
+  @MainActor
+  func testIpadGitPopoverLight() async throws { try await ipadGitPopover("light") }
 
   // MARK: - Phone
 
@@ -331,6 +339,22 @@ final class SmokedGlassScreenshotUITests: XCTestCase {
     }
     settle(1.5)
     try shot(app, name)
+  }
+
+  /// The base session with its git line (a `git-status` frame from the demo control) and the commit popover open.
+  /// No inspector: a standing inspector shows the changes itself, so the git line opens no popover.
+  @MainActor
+  private func ipadGitPopover(_ theme: String) async throws {
+    try requirePad()
+    let app = launch(port: try DemoServer.requirePort(), theme: theme)
+    openRunning(app)
+    let git = element(app, "header.git")
+    try await DemoControl(port: try DemoServer.requirePort()).emitGitStatus(sessionId: "demo-rarog") { git.exists }
+    XCTAssertTrue(git.waitForAppearance(timeout: 10), "the git line")
+    git.tap()
+    XCTAssertTrue(element(app, "header.git.panel").waitForAppearance(timeout: 10), "the commit popover")
+    settle(1.5)
+    try shot(app, "ipad-git-popover-\(theme)")
   }
 
   @MainActor
