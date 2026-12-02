@@ -12,7 +12,7 @@ import Synchronization
 ///
 /// A combination is refused (``Refusal``) and not saved when it has no ⌘, ⌥ or ⌃ (Shift alone does not count), its key
 /// is not a letter or a digit, the system owns it (``systemCombinations``), or another app shortcut that works at the
-/// same time already uses it (`AppShortcut.overlaps`, the tab digits ⌘1–9 of the menu included).
+/// same time already uses it (`AppShortcut.overlaps`, the menu's digits ⌘1–9 and ⌥⌘1–4 included).
 /// Owner: shortcuts.
 public final class AppShortcutSettings: Observable, Sendable {
   public static let shared = AppShortcutSettings(defaults: .standard)
@@ -46,9 +46,12 @@ public final class AppShortcutSettings: Observable, Sendable {
     AppShortcut.Combination(key: .character("z"), modifiers: [.shift, .command]),
   ]
 
-  /// ⌘1–9 pick a tab in the app's menu (`RarogCommands`), which works everywhere; they are not `AppShortcut` cases.
-  static let tabDigits: Set<AppShortcut.Combination> = Set((1...9).compactMap { digit in
+  /// The digit keys of the app's menu (`RarogCommands`), which works everywhere; they are not `AppShortcut` cases:
+  /// ⌘1–9 pick a tab, ⌥⌘1–4 the filter segment over the session list.
+  static let menuDigits: Set<AppShortcut.Combination> = Set((1...9).compactMap { digit in
     String(digit).first.map { command($0) }
+  } + (1...4).compactMap { digit in
+    String(digit).first.map { AppShortcut.Combination(key: .character($0), modifiers: [.option, .command]) }
   })
 
   private static func command(_ key: Character) -> AppShortcut.Combination {
@@ -144,7 +147,7 @@ public final class AppShortcutSettings: Observable, Sendable {
     guard case let .character(letter) = combination.key, letter.isASCII, letter.isLetter || letter.isNumber else {
       return .needsLetterOrDigit
     }
-    if Self.tabDigits.contains(combination) { return .taken }
+    if Self.menuDigits.contains(combination) { return .taken }
     let clash = AppShortcut.allCases.first { other in
       other != shortcut && !Self.configurable.contains(other) && other.overlaps(shortcut)
         && other.defaultCombination == combination

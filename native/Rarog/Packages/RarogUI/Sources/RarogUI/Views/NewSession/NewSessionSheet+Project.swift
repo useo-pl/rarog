@@ -109,7 +109,7 @@ extension NewSessionSheet {
           cwdError = nil
           browser.pick(cwd)
         } label: {
-          RecentChip(label: labels[index], pressed: pressed)
+          RecentChip(label: labels[index], pressed: pressed, ground: .window)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(UICopy.recentChipSpoken(cwd))

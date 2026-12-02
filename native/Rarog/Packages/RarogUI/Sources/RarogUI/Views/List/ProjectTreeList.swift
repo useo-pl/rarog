@@ -138,7 +138,7 @@ struct ProjectTreeRows: View {
         // An agent's connector and swipe watch over the whole cell (`ProjectTreeGuide`). A thread's branch connector
         // hangs on its status dot's centre (`TreeDotAnchor`), measured in the content.
         .overlayPreferenceValue(TreeDotAnchor.self, alignment: .topLeading) { dot in
-          if row.sessionId != nil {
+          if row.sessionId != nil || Self.unfoldedTerminalRow(row) {
             GeometryReader { proxy in
               // An agent's leading swipe actions stand next to its plate, not at the column edge
               // (`TreeSwipeActionsShift`); a header has no swipe actions.
@@ -170,6 +170,8 @@ struct ProjectTreeRows: View {
           rename: renameEntry(row, state: state),
           close: close,
           setRead: { id, read in store.setResultRead(id, read: read) }))
+        // A terminal's row: Rename and Close Terminal like an agent row's.
+        .modifier(terminalRowActions(row))
         // The first step of a fold hides the rows the fold takes from under the card (`startFold`).
         .opacity(navigation.pendingFold?.hidden.contains(row.id) == true ? 0 : 1)
     }
@@ -316,8 +318,8 @@ struct ProjectTreeRows: View {
   /// The selection plate of an agent row (`ListRowHighlight`): the session open beside the list, in the stack the last
   /// opened one; a header never.
   private func highlighted(_ row: ProjectTreeRow, selected: String?) -> Bool {
-    // An unfolded terminals row shows the selection over its cell.
-    if unfoldsTerminals(row) { return true }
+    // An unfolded terminals row shows the selection over its cell, and a terminal's row while the detail shows it.
+    if unfoldsTerminals(row) || showsOpenTerminal(row) { return true }
     guard let id = row.sessionId else { return false }
     let last = besideDetail ? nil : navigation.lastVisitedSession(store.state)
     return ListRowHighlight.isHighlighted(rowId: id, selectedId: selected, lastVisitedId: last, besideDetail: besideDetail)

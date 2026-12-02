@@ -103,6 +103,7 @@ import { type PrStatusPort, SessionPrStatus } from './pr-status-link.ts';
 import { HerdrLifecycle } from './herdr-lifecycle.ts';
 import { LaunchGate } from './launch-gate.ts';
 import { type CoordinatorStart, pluginDirsOf } from './coordinator-start.ts';
+import { PluginRecovery, type PluginRecoveryConfig } from './plugin-recovery.ts';
 import type { LaunchOptions, PromptDisplay } from './launch-gate.ts';
 import { SessionRestart, resumeUltracodeOf } from './session-restart.ts';
 import { inTemporaryDirectory } from './test-session.ts';
@@ -518,6 +519,8 @@ export interface ManagerConfig {
   readonly coordination?: SessionCoordination;
   /** The coordinator decision of a start (`bootstrap/coordinator-start.ts`); missing in the demo. */
   readonly coordinatorStart?: CoordinatorStart;
+  /** The plugin of panes found rather than started (`bootstrap/coordinator-start.ts`); missing = never recovered. */
+  readonly pluginRecovery?: PluginRecoveryConfig;
 }
 
 /** `ManagerApi` + rzeczy potrzebne procesowi i testom (router koduje przeciw `ManagerApi`). */
@@ -621,6 +624,8 @@ class RarogManager implements Manager {
   #disposed = false;
   /** CLI registry: release readings, both ticks and the registry signal of a card. */
   readonly #cli: CliRegistryState;
+  /** The `--plugin-dir` of found panes from their process arguments; `null` without its configuration. */
+  readonly #pluginRecovery: PluginRecovery | null;
 
   /**
    * Prompty startowe, które czekają na koniec dialogu startowego (zaufanie katalogu).
@@ -667,9 +672,12 @@ class RarogManager implements Manager {
     this.#config = config;
     this.#demo = demo;
     this.#now = config.now ?? (() => Date.now());
+    this.#pluginRecovery = config.pluginRecovery === undefined ? null
+      : new PluginRecovery(config.pluginRecovery, { cliPids: (conversation) => this.#cli.cliPidsOf(conversation) });
     this.#cli = new CliRegistryState(config, {
       sessions: this.#sessions, disposed: () => this.#disposed, now: () => this.#now(),
       emitSessionChanged: (session) => { this.#emitSessionChanged(session); },
+      readingTaken: () => { this.#pluginRecovery?.sweep(this.#sessions.values()); },
     });
     this.#interrupts = new InterruptWindows({
       sessions: this.#sessions, herdrBlocked: this.#herdrBlocked, now: () => this.#now(),
@@ -737,7 +745,8 @@ class RarogManager implements Manager {
       commandCatalog: (cwd, cliVersion, dirs) => this.#commandCatalog(cwd, cliVersion, dirs),
       checkSendable: (text, key, cwd, opts) => this.#checkSendable(text, key, cwd, opts),
       coordinator: (opts) => this.#config.coordinatorStart?.admit(opts, {
-        aliasFor: (id) => this.#config.herdrDeps?.aliasFor(id), sessions: () => this.#sessions.values(),
+        aliasFor: (id) => this.#config.herdrDeps?.aliasFor(id),
+        sessions: () => [...this.#sessions.values()].map((s) => ({ state: s.state, pluginDir: this.#pluginDirOf(s) })),
         cliPids: (conversation) => this.#cli.cliPidsOf(conversation),
       }) ?? null,
     });
@@ -2765,7 +2774,13 @@ class RarogManager implements Manager {
   }
 
   pluginDirOf(id: string): string | null {
-    return this.#sessions.get(id)?.pluginDir ?? null;
+    const session = this.#sessions.get(id);
+    return session === undefined ? null : this.#pluginDirOf(session) ?? null;
+  }
+
+  /** `Session.pluginDir`, or for a found pane the copy its live process runs from (`plugin-recovery.ts`). */
+  #pluginDirOf(session: Session): string | null | undefined {
+    return this.#pluginRecovery === null ? session.pluginDir : this.#pluginRecovery.pluginDirOf(session);
   }
 
   branchDiffPort(): BranchDiffPort {
@@ -3990,7 +4005,7 @@ class RarogManager implements Manager {
   #sessionCatalog(session: Session): CommandCatalog {
     return this.#commandCatalog(
       session.cwd, runningCliVersion(this.#cli.cliVersion.registry, session.engineSessionId) ?? null,
-      pluginDirsOf(session),
+      pluginDirsOf({ pluginDir: this.#pluginDirOf(session) }),
     );
   }
 

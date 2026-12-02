@@ -480,12 +480,15 @@ Behavior of the surfaces that the sections above do not describe:
   transcript's side margin from the safe area (16 pt in Standard spacing), as wide as its content up to min(column −
   2 × that margin, the bubble's cap); the "Prompts in This Session" popover is a timeline, newest first.
 - **Global shortcuts** (`Views/RarogCommands`): Cmd+1…9 for sessions and terminals, Cmd+L, Cmd+N, Cmd+Shift+N,
-  Cmd+F, Cmd+G, Cmd+B, Cmd+I, Cmd+S (the session search) and the text size Cmd+=, Cmd+- and Cmd+0, published as a scene
-  value (`focusedSceneValue`), so the tab number matches what the bar shows. Cmd+1…9 carries the tab id from the
-  moment the menu was drawn. Cmd+X is not a menu command (the system Cut takes it) but a screen shortcut. Each menu
-  shortcut but read ↔ unread accepts one call per 0.3 s (`acceptsPress`), because the menu, redrawn by the press's
-  own effect, can fire it twice in the same millisecond (Cmd+F would open the terminal window and close it at once);
-  the skipped call leaves a `client.log` line with the gap.
+  Cmd+F, Cmd+G, Cmd+B, Cmd+I, Cmd+S (the session search), Option+Cmd+1…4 (the filter segment over the list, in the
+  order the segments stand) and the text size Cmd+=, Cmd+- and Cmd+0, published as a scene value
+  (`focusedSceneValue`), so the tab number matches what the bar shows. Cmd+1…9 carries the tab id from the moment
+  the menu was drawn. Option+Cmd+1…4 take the path of a tap on the segment and work only while the list is on screen
+  and its segments take taps (`RarogNavigation.listFilterKeysWork`): not under a sheet, not with the list folded by
+  Cmd+B and not while a compact window's stack covers it with a screen. Cmd+X is not a menu command (the system Cut takes
+  it) but a screen shortcut. Each menu shortcut but read ↔ unread accepts one call per 0.3 s (`acceptsPress`),
+  because the menu, redrawn by the press's own effect, can fire it twice in the same millisecond (Cmd+F would open
+  the terminal window and close it at once); the skipped call leaves a `client.log` line with the gap.
 - **Changeable shortcuts** (`Model/AppShortcutSettings`, logic without UIKit; `Views/ShortcutSettings/`): the
   dictation and voice agent combinations chosen on the Settings pages of dictation and the voice agent
   (`ShortcutPageSection`), changed in the row (`ShortcutRowEditor`, the row's rules without UIKit;
@@ -547,7 +550,7 @@ Behavior of the surfaces that the sections above do not describe:
   caller passes the keyboard's own word on whether a Cmd is down: no Cmd or no keyboard hides it and forgets the
   keys, as do the app going inactive, the window losing key status and the keyboard disconnecting (`reset`).
   `ShortcutSheetContent` lists five groups of rows (label, one or two combinations from `AppShortcut`, or ⌘1–8,
-  ⌘9, ⌘C and ⌘V); a row whose feature is missing (`ShortcutSheetCapabilities`: notes, terminal, voice agent, iPad
+  ⌘9, ⌥⌘1–4, ⌘C and ⌘V); a row whose feature is missing (`ShortcutSheetCapabilities`: notes, terminal, voice agent, iPad
   in regular width) drops. The group of the focus place (`RarogNavigation.shortcutSheetPlace`: a form or another
   sheet → windows, the terminal window or a terminal on screen → terminal, a session → message and voice) stands
   apart under "You're here"; the rest fills three columns. `ShortcutSheetTrace` writes the trace lines and splits a

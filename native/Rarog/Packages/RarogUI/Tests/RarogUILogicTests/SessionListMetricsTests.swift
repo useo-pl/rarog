@@ -73,13 +73,14 @@ struct SessionListMetricsTests {
   /// they shrink to the compact size; three circles, or four in a phone's column, keep the full size. At the largest
   /// standard text size four full-size circles in a 340 pt column (a Mac) reached over the title's end, so they
   /// shrink. Beside a session the title stands one screen inset further in (`boxInset`), and the room counts from
-  /// there: three circles at the largest standard text size and four beside a one-digit count shrink in a 320 pt
-  /// column. Every target stays 44 pt wide or wider.
+  /// there, and full-size circles keep the full gear margin there: four beside "AGENTS (15)" shrink in a 340 pt
+  /// column too, and three at the largest standard text size and four beside a one-digit count in a 320 pt one.
+  /// Every target stays 44 pt wide or wider.
   @Test("list bar circles: full size while the title keeps its room, compact otherwise", arguments: [
     (CGFloat(320), false, title15, CGFloat(0), false), (320, true, title15, 0, true), (300, true, title15, 0, true),
     (402, true, title15, 0, false), (402, false, title15, 0, false), (340, true, title15, 0, false),
     (320, true, title9, 0, false), (340, true, title15Largest, 0, true), (320, false, title15Largest, 0, false),
-    (320, false, title15, inBox, false), (340, true, title15, inBox, false), (320, true, title9, inBox, true),
+    (320, false, title15, inBox, false), (340, true, title15, inBox, true), (320, true, title9, inBox, true),
     (320, false, title15Largest, inBox, true), (340, true, title15Largest, inBox, true),
   ])
   func headerCircle(column: CGFloat, voiceButton: Bool, title: CGFloat, boxInset: CGFloat, compact: Bool) {
@@ -87,10 +88,13 @@ struct SessionListMetricsTests {
       columnWidth: column, voiceButton: voiceButton, titleWidth: title, boxInset: boxInset)
     #expect(bar.circle == (compact ? SessionListMetrics.headerCircleCompact : ControlMetrics.Icon.large), "\(column)")
     #expect(SessionListMetrics.headerButtonWidth(circle: bar.circle) >= ControlMetrics.target, "\(column): target")
-    // Compact exactly where full-size circles at the least margin leave the title less than the slack.
+    // Compact exactly where full-size circles at their least margin leave the title less than the slack: the full
+    // margin beside a session, the least the gear's centre allows in the stack.
+    let leastMargin = boxInset > 0
+      ? SessionListMetrics.headerGearMargin
+      : SessionListMetrics.headerGearCentreMin - ControlMetrics.Icon.large / 2
     let least = SessionListMetrics.HeaderBar(
-      circle: ControlMetrics.Icon.large,
-      gearMargin: SessionListMetrics.headerGearCentreMin - ControlMetrics.Icon.large / 2, buttons: bar.buttons)
+      circle: ControlMetrics.Icon.large, gearMargin: leastMargin, buttons: bar.buttons)
     let room = least.firstTarget(columnWidth: column) - boxInset - SessionListMetrics.headerTitleInset - title
     #expect((room >= SessionListMetrics.headerTitleSlack) != compact, "\(column): full size exactly when it fits")
   }
@@ -128,8 +132,8 @@ struct SessionListMetricsTests {
       (320, false, title15Largest, 0, full, 7.5), (320, true, title9, 0, full, oneDigit),
       (320, true, title15, 0, compact, margin), (300, true, title15, 0, compact, 3.5),
       (340, true, title15Largest, 0, compact, 3.5), (320, true, title15Largest, 0, compact, 3.5),
-      // Beside a session the title ends one screen inset further in.
-      (320, false, title15, inBox, full, margin), (340, true, title15, inBox, full, 10.5),
+      // Beside a session the title ends one screen inset further in, and full-size circles keep the full margin.
+      (320, false, title15, inBox, full, margin), (340, true, title15, inBox, compact, margin),
       (320, false, title15Largest, inBox, compact, 11.5), (320, true, title9, inBox, compact, margin),
       (320, true, title15, inBox, compact, 6.5),
       (340, true, title15Largest, inBox, compact, 3.5), (320, true, title15Largest, inBox, compact, 3.5),
@@ -137,8 +141,10 @@ struct SessionListMetricsTests {
   }()
 
   /// The gear circle stands `headerGearMargin` from the list box's edge while the title fits with it; where it does
-  /// not, the margin gives way first, down to the least `headerGearCentreMin` allows, and the circles shrink only
-  /// after. The title's end counts from where the title stands: one screen inset further in beside a session. Four
+  /// not, in the stack the margin gives way first, down to the least `headerGearCentreMin` allows, and the circles
+  /// shrink only after. Beside a session the circles shrink first and only compact ones give the margin way, so the
+  /// gear stays in line with the Inbox circle wherever compact circles fit at the full margin. The title's end counts
+  /// from where the title stands: one screen inset further in beside a session. Four
   /// buttons at the largest standard text size in a 320 or 340 pt column end at compact circles at the least margin,
   /// the known overlaps that `titleAgainstTheMagnifier` pins.
   @Test("list bar: the gear's margin gives way before the circles", arguments: marginRows)

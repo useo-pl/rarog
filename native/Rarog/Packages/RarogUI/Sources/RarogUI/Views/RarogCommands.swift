@@ -79,6 +79,7 @@ public struct RarogCommands: Commands {
       // fly fires the command a second time. Without a standing result the command is silent.
       Button(UICopy.shortcutReadToggle) { shortcuts?.perform(.toggleRead) }
         .keyboardShortcut(AppShortcut.toggleRead.keyboardShortcut)
+      listFilterCommands(menu)
       Divider()
       // Okna terminala nad ekranem: ten sam skrót zamyka, drugi przełącza. Litery F i G
       // zostają apce także z fokusem w terminalu (`TerminalKeyMap.appLetters`).
@@ -93,6 +94,18 @@ public struct RarogCommands: Commands {
       Button(UICopy.noteShortcut) { shortcuts?.perform(.note) }
         .keyboardShortcut(AppShortcut.note.keyboardShortcut)
         .disabled(!menu.canNote)
+    }
+  }
+
+  /// The filter segments over the session list: Option+Cmd and the segment's position, in the order the segments
+  /// stand. Constant titles and no mark on the chosen segment: a menu changed by the press fires the command again.
+  @ViewBuilder private func listFilterCommands(_ menu: ShortcutMenu) -> some View {
+    Section(UICopy.listFilterGroup) {
+      ForEach(Array(ListFilter.allCases.enumerated()), id: \.element) { index, filter in
+        Button(UICopy.listFilterLabel(filter)) { shortcuts?.perform(.listFilter(filter)) }
+          .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.option, .command])
+          .disabled(!menu.canListFilter)
+      }
     }
   }
 

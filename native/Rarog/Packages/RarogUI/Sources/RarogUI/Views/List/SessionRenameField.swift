@@ -369,8 +369,11 @@ final class TapBeside: NSObject, UIGestureRecognizerDelegate {
 
 /// A double click with a pointer (trackpad, mouse) on an agent row opens its field. The recognizer sits on the list
 /// cell and takes pointer clicks only: a finger tap never waits for a second tap and opens the session at once, as
-/// before. It takes nothing from the list: a single click selects the row as always.
+/// before. It takes nothing from the list: a single click selects the row as always. With `touches` it takes a
+/// finger's double tap too (a terminal's row beside a screen, whose single tap opens the terminal and stays where it
+/// is), still holding no touch back.
 struct RenameDoubleClick: UIViewRepresentable {
+  var touches = false
   let open: () -> Void
 
   func makeUIView(context: Context) -> RenameDoubleClickView {
@@ -379,12 +382,17 @@ struct RenameDoubleClick: UIViewRepresentable {
 
   func updateUIView(_ view: RenameDoubleClickView, context: Context) {
     view.onDoubleClick = open
+    view.touches = touches
     view.attach()
   }
 }
 
 final class RenameDoubleClickView: UIView, UIGestureRecognizerDelegate {
   var onDoubleClick: (() -> Void)?
+  /// Fingers too, not only pointer clicks (`RenameDoubleClick.touches`).
+  var touches = false {
+    didSet { if let recognizer, touches != oldValue { Self.configure(recognizer, touches: touches) } }
+  }
   private(set) var recognizer: UITapGestureRecognizer?
 
   override init(frame: CGRect) {
@@ -423,7 +431,7 @@ final class RenameDoubleClickView: UIView, UIGestureRecognizerDelegate {
     if let recognizer, recognizer.view === cell { return }
     detach()
     let recognizer = UITapGestureRecognizer(target: self, action: #selector(clicked(_:)))
-    Self.configure(recognizer)
+    Self.configure(recognizer, touches: touches)
     recognizer.delegate = self
     cell.addGestureRecognizer(recognizer)
     self.recognizer = recognizer
@@ -434,10 +442,11 @@ final class RenameDoubleClickView: UIView, UIGestureRecognizerDelegate {
     recognizer = nil
   }
 
-  /// Two clicks of a pointer only; touches reach the list unchanged and undelayed.
-  static func configure(_ recognizer: UITapGestureRecognizer) {
+  /// Two clicks of a pointer, with `touches` also two taps of a finger; touches reach the list unchanged and undelayed.
+  static func configure(_ recognizer: UITapGestureRecognizer, touches: Bool = false) {
     recognizer.numberOfTapsRequired = 2
-    recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+    let types: [UITouch.TouchType] = touches ? [.direct, .indirectPointer] : [.indirectPointer]
+    recognizer.allowedTouchTypes = types.map { NSNumber(value: $0.rawValue) }
     recognizer.cancelsTouchesInView = false
     recognizer.delaysTouchesBegan = false
     recognizer.delaysTouchesEnded = false

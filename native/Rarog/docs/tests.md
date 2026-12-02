@@ -214,14 +214,17 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   phase's colour and writes the tile of each state with `TEST_RUNNER_RAROG_VOICE_LA_SNAPSHOT_DIR=<dir>`;
   `ListFilterBarTests`, which writes the stacked list under the Needs You segment and, in the light theme, a result
   the voice agent picked up between a fresh and a read one with `TEST_RUNNER_RAROG_LIST_SNAPSHOT_DIR=<dir>`, a phone
-  picture with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`; `VoiceAgentSessionsBarTests`, which checks the lit circle in the
-  list bar, in the session header and in the Inbox's header by its pixels (the state's tone, a bar in the background
-  colour, on iPhone, in the iPad list column, in the session header with the list column hidden and on the Inbox at
-  the root of the iPhone's stack), that the Inbox's circle ends the owner's conversation, that from the Inbox to a
-  session opened from a card and back one circle and one prompt card stand, that the end sentence stands in one line
-  above the session screen and the Inbox and a tap removes it, that the screen does not move while the conversation
-  only runs, and that a long title keeps the header's icon group with the circle out of the bar's overflow (an iPhone
-  test, skipped elsewhere: run it with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`), and writes the voice conversation
+  picture with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`; `ProjectTabBarTests`, which draws the tab bar on every display
+  frame while the current tab moves between the kept session and its terminal and writes the frames as PNG with their
+  runs along the label's axis with `TEST_RUNNER_RAROG_TABS_FRAMES_DIR=<dir>`; `VoiceAgentSessionsBarTests`, which
+  checks the lit circle in the list bar, in the session header and in the Inbox's header by its pixels (the state's
+  tone, a bar in the background colour, on iPhone, in the iPad list column, in the session header with the list
+  column hidden and on the Inbox at the root of the iPhone's stack), that the Inbox's circle ends the owner's
+  conversation, that from the Inbox to a session opened from a card and back one circle and one prompt card stand,
+  that the end sentence stands in one line above the session screen and the Inbox and a tap removes it, that the
+  screen does not move while the conversation only runs, and that a long title keeps the header's icon group with
+  the circle out of the bar's overflow (an iPhone test, skipped elsewhere: run it with
+  `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`), and writes the voice conversation
   across sessions (the lit circle in both themes, the iPad list column in each state, with a three-line and a
   1000-character waiting prompt, the mode's consent page, the session screen's header and the Inbox on iPhone running,
   with a waiting prompt and after the end, and on iPad with the list column hidden and with both columns; the iPhone

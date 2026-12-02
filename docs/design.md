@@ -731,8 +731,9 @@ them read-only with its sentence.
 toggles `plan` ↔ `auto` (`POST /api/sessions/:id/mode`). Success does NOT flip the pill: the list stream brings the
 new mode after the server reads the pane footer. `auto` has the amber tone (the pane does not ask for permissions),
 `plan` the `--new` tone. The MODEL pill opens the model and effort popover (`ModelSheet`; on a phone a sheet as tall as
-its content): Model and Effort are rows of the recent project chips of New Session (`Views/Common/RecentChip.swift`)
-that flow into further lines when they do not fit, and, for a model the server announces it for, Ultracode is a system
+its content): Model and Effort are rows of the recent project chips of New Session (`Views/Common/RecentChip.swift`,
+their fills computed over the popover's `--surface`; `docs/design-controls.md`, "Controls") that flow into further
+lines when they do not fit, and, for a model the server announces it for, Ultracode is a system
 segmented control Yes / No.
 A model without effort levels shows a sentence instead of the Effort chips. Without proof on the session card no
 Ultracode segment is selected; a session with ultracode ends the model pill text with that word.
@@ -1300,8 +1301,12 @@ Readability rules for the transcript and the list. They live on the client; the 
   stack 16 pt from the column's edge (`ListHeaderLine`). The bar measures it at the current text size and count
   (`ListHeaderTitle.width`) and keeps it 16 pt before the first button's target, counted from where the title stands
   (8 pt further in beside a session, where the box starts 8 pt in); the title line and the button group size their
-  circles from the same position. Where it does not fit, the gear's margin gives way first (a 44 pt circle down to
-  1.5 pt), and then the circles shrink to 40 pt (four circles in a 320 pt iPad column at the default text size).
+  circles from the same position. Beside a session the gear ends where the Inbox circle of the filter row under it
+  ends, 12 pt from the box's edge: where the title does not fit, the circles shrink to 40 pt first (four circles in
+  a 340 pt column at the default text size), and the gear's margin gives way only where 40 pt circles at 12 pt
+  still leave the title less than its 16 pt, down to 3.5 pt (four circles beside a two-digit count in a 320 pt
+  column: 6.5 pt). In the stack the gear's margin gives way first (a 44 pt circle down to 1.5 pt), and then the
+  circles shrink to 40 pt (four circles in a 320 pt column at the default text size).
   With four buttons at the largest standard text size the title still runs under the magnifier's target: by 14 pt
   in a 320 pt column in the stack, and beside a session by 22 pt in a 320 pt column and 2 pt in a 340 pt one. These
   overlaps are accepted: the circles keep their least size, gap and margin, and the column keeps its width. While
@@ -1423,19 +1428,29 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   the card's 0.36 s curve, and on a fold the rows go at once and the cards below slide up at the next display frame
   (the card's two-step fold); the card's bottom corners move to the last row with the motion. Unfolded, the row takes
   the control's on fill with the selection rim, the chevron turns down like a card's and the labels brighten to
-  `--muted`. Each terminal is a row one step deeper than the row's glyph: the glyph, the label in medium mono, under a
-  given name the process, and a 28 pt pencil circle. A tap on the row opens the terminal; the pencil turns the row
-  into the rename field of the list on one line (accent outline, the counter after it, Cancel without a hardware
-  keyboard, no keys line) with the server's limit for a terminal name. The field takes the row's place at the row's
+  `--muted`. Each terminal is a row one step deeper than the row's glyph: the glyph, the label in medium mono and,
+  under a given name, the process. A tap on the row opens the terminal, and the row of the terminal open in the
+  detail takes the selection plate of an open agent's row; opening another tab moves it. Beside a screen a double
+  tap or a double click on the row, and anywhere Rename in its context menu (touch and hold, secondary click), turns
+  the row into the rename field of the list on one line (accent outline, the counter after it, Cancel without a
+  hardware keyboard, no keys line) with the server's limit for a terminal name. The context menu also has Close
+  Terminal, and a swipe to the left shows it as the red pill of an agent row's close; both close the terminal at
+  once, the gesture being the confirmation, and the row leaves with the terminal. A terminal open in the detail is
+  left first, for the project's last session, and a close that fails says why on a sentence card. Until the
+  server answers, the terminal does not open again: a tap on its row does nothing, a second close sends nothing, and
+  a terminal opened meanwhile from its tab is left when the close lands. VoiceOver has
+  Rename and Close Terminal as actions of the row. The field takes the row's place at the row's
   height, so opening the field and closing it with Return or Esc never moves the cards below. Return stores the name
   and every label shows it at once; an empty name clears it, and a refusal keeps the old one with a sentence card. A
   first name or a cleared one adds or removes the process line under it, and the row's height changes with it. Under a
   line, Pop-Up Terminal (Cmd+F) and New Terminal (Shift+Cmd+N) act on the card's project, each a row with its shortcut
-  in mono at the trailing edge; the line belongs to the first of them, above its plate. The pointer lights the folded
+  in mono at the trailing edge, without a context menu or a swipe; the line belongs to the first of them, above its
+  plate, and runs inside the card with the same margin on both sides. The pointer lights the folded
   row as it lights an agent row, and the on fill of the unfolded row stands in the same place, a card row's plate over
   its cell; each terminal and each item takes the card's quiet pointer plate over its own cell like an agent row (New
-  Terminal none while it cannot act). The rows under the terminals row are no list selection, and VoiceOver hears the
-  project's terminals named once, on the first terminal's row.
+  Terminal none while it cannot act). The rows under the terminals row are no list selection (a terminal's plate
+  follows the detail, not the list), and VoiceOver hears the project's terminals named once, on the first terminal's
+  row.
 - **A sentence under the bar in the stack.** A sentence card (a refused start of a session or a terminal, a refused
   close, a rename that did not take) sits under the tab bar; when the list is on top of the stack it lands at the top
   of the list instead, so a refusal never vanishes without a word. VoiceOver hears it once (`RarogNavigation.post`);

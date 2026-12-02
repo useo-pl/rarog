@@ -12,7 +12,7 @@ import XCTest
 /// at once through `PATCH /api/term/<id>`. Collapsed, the card has no row and its terminals fold. SwiftUI builds no
 /// accessibility tree in this hostless test process, so the rows are read from the rows the list shows
 /// (`RarogNavigation.treeRows`) and the collection's cells; the terminals unfold as the row's button unfolds them
-/// (`ProjectTreeRows.toggleTerminals`), and the pencil is pressed through the navigation's state
+/// (`ProjectTreeRows.toggleTerminals`), and a rename begins through the navigation's state
 /// (`RarogNavigation.terminalMenu`). The phone's list on an iPhone, the sidebar beside a screen on an iPad. Pictures of
 /// the row and the unfolded terminals with `TEST_RUNNER_RAROG_LIST_SNAPSHOT_DIR`.
 @MainActor
@@ -28,6 +28,18 @@ final class TreeTerminalsRowTests: XCTestCase {
   /// The renames the transport received, in order.
   final class RenameLog: Sendable {
     let calls = Mutex<[(id: String, name: String?)]>([])
+  }
+
+  /// The terminal closes the transport received, in order; `refusal` answers them instead of a success, and `hold`, when
+  /// given, keeps each one waiting until the test releases it.
+  final class CloseLog: Sendable {
+    let ids = Mutex<[String]>([])
+    let refusal = Mutex<TransportError?>(nil)
+    let hold: CloseHold?
+
+    init(hold: CloseHold? = nil) {
+      self.hold = hold
+    }
   }
 
   @MainActor
@@ -115,8 +127,8 @@ final class TreeTerminalsRowTests: XCTestCase {
   static let unfolded: [ProjectTreeID] =
     [.terminal(named), .terminal(plain), .terminalWindow(project), .newTerminal(project)]
 
-  private func rig(_ log: RenameLog) throws -> Rig {
-    let transport = UIKitTransport(onRenameTerminal: { id, name throws(TransportError) in
+  private func rig(_ log: RenameLog, closes: CloseLog = CloseLog()) throws -> Rig {
+    var transport = UIKitTransport(onRenameTerminal: { id, name throws(TransportError) in
       log.calls.withLock { $0.append((id, name)) }
       let body = name.map { #"{"id":"\#(id)","name":"\#($0)"}"# } ?? #"{"id":"\#(id)"}"#
       do {
@@ -125,6 +137,11 @@ final class TreeTerminalsRowTests: XCTestCase {
         throw .invalidResponse("rename answer")
       }
     })
+    transport.onCloseTerminal = { id throws(TransportError) in
+      closes.ids.withLock { $0.append(id) }
+      if let hold = closes.hold { await hold.pause(id) }
+      if let refusal = closes.refusal.withLock({ $0 }) { throw refusal }
+    }
     let store = try ProjectTreeListTests.store(transport: transport)
     let version = #"{"version":"1.0.0","protocolVersion":3,"serverStartId":"test","termEnabled":true}"#
     store.dispatch(.versionProbed(try JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))))
@@ -291,7 +308,7 @@ final class TreeTerminalsRowTests: XCTestCase {
     XCTAssertEqual(rig.navigation.terminalMenu?.cwd, Self.project, "the terminals stay unfolded")
   }
 
-  /// The pencil of terminal `id` turns its row in the list into the field with the terminal's name (`expecting`);
+  /// A rename of terminal `id` turns its row in the list into the field with the terminal's name (`expecting`);
   /// `name` typed in its place and Return save it.
   private func saveName(_ name: String, of id: String, expecting: String, _ rig: Rig) throws {
     rig.navigation.terminalMenu?.beginRename(id)
@@ -306,7 +323,7 @@ final class TreeTerminalsRowTests: XCTestCase {
     XCTAssertTrue(try rig.fields().isEmpty, "the row is a row again (\(kept) in the collection)")
   }
 
-  /// The pencil turns a terminal's row into its field in a cell of the same height, and Return and Esc turn it back,
+  /// A rename turns a terminal's row into its field in a cell of the same height, and Return and Esc turn it back,
   /// so the card below never jumps: with and without a hardware keyboard (Cancel beside the field), for a terminal
   /// with a name (two lines: the name and its process) and one without. The field replaced the row with two lines
   /// (the field, then the counter and the keys) in one cell, without animation, so the cards below jumped at once.
@@ -403,29 +420,8 @@ final class TreeTerminalsRowTests: XCTestCase {
     let rig = try rig(RenameLog())
     defer { rig.window.isHidden = true }
     tapRow(rig)
-    struct Plate: Equatable {
-      let x: ClosedRange<Int>
-      let y: ClosedRange<Int>
-    }
     func plate(_ cell: UICollectionViewCell, column: CGFloat, _ label: String) throws -> (shown: Plate, cell: Plate) {
-      let pixels = try Self.pixels(cell)
-      let scale = pixels.scale
-      // The card's fill: 2 pt inside its leading edge, where no plate reaches.
-      let card = pixels.pixel(Int((TreeCardMetrics.leading + 2) * scale), pixels.height / 2)
-      let x = Int(CGFloat(pixels.width) * column)
-      let ys = (0..<pixels.height).filter { RenderedPixels.distance(pixels.pixel(x, $0), card) > 1 }
-      let top = try XCTUnwrap(ys.first, "\(label): a plate"), bottom = try XCTUnwrap(ys.last, label)
-      let middle = (top + bottom) / 2
-      let inside = Int((TreeCardMetrics.leading + 1) * scale)..<(pixels.width - Int(scale))
-      let xs = inside.filter { RenderedPixels.distance(pixels.pixel($0, middle), card) > 1 }
-      let shown = Plate(x: try XCTUnwrap(xs.first, label)...(try XCTUnwrap(xs.last, label)), y: top...bottom)
-      let slice = try XCTUnwrap(TreeCardSliceView.sliceView(in: cell)?.slice, "\(label): its slice")
-      let insets = TreeCardMetrics.plateInsets(slice)
-      func px(_ value: CGFloat) -> Int { Int((value * scale).rounded()) }
-      let expected = Plate(
-        x: px(max(ProjectTreeRows.agentPlateInset, insets.leading))...(pixels.width - px(insets.trailing) - 1),
-        y: px(insets.top)...(pixels.height - px(insets.bottom) - 1))
-      return (shown, expected)
+      try Self.plate(cell, column: column, label)
     }
     func near(_ a: ClosedRange<Int>, _ b: ClosedRange<Int>, _ scale: Int) -> Bool {
       abs(a.lowerBound - b.lowerBound) <= scale && abs(a.upperBound - b.upperBound) <= scale
@@ -445,6 +441,272 @@ final class TreeTerminalsRowTests: XCTestCase {
     XCTAssertTrue(near(pointer.shown.y, pointer.cell.y, scale), "pointer: top and bottom \(pointer)")
     XCTAssertTrue(near(pointer.shown.x, pointer.cell.x, scale), "pointer: sides \(pointer)")
     XCTAssertEqual(pointer.shown.x, selected.shown.x, "the same sides")
+  }
+
+  // MARK: - Like an agent row
+
+  /// The line above "Pop-Up Terminal" stands inside the card with one margin on both sides: from the card's leading
+  /// edge to the line's start as from the line's end to the card's trailing edge. The line started under the
+  /// terminals' labels, far deeper than it ended. Read on the rendered window item's cell along the line: the card's
+  /// edges against the column's ground, the line against the card's fill.
+  func testSeparatorHasEqualMarginsInsideCard() throws {
+    let rig = try rig(RenameLog())
+    defer { rig.window.isHidden = true }
+    tapRow(rig)
+    let pixels = try Self.pixels(try rig.cell(.terminalWindow(Self.project)))
+    let scale = pixels.scale
+    let width = pixels.width
+    let ground = pixels.pixel(0, pixels.height / 2)
+    func far(_ a: UInt32, _ b: UInt32) -> Bool { RenderedPixels.distance(a, b) > 1 }
+    // The line: the first pixel row of the band above the item where most of the width is neither fill nor ground.
+    let band = 0..<min(pixels.height, Int((TreeTerminalsMetrics.separatorBand * scale).rounded(.up)))
+    let lineY = try XCTUnwrap(band.first { y in
+      let fill = pixels.pixel(Int((TreeCardMetrics.leading + 2) * scale), y)
+      return (0..<width).filter { far(pixels.pixel($0, y), fill) && far(pixels.pixel($0, y), ground) }.count > width / 2
+    }, "the line in the band above the item")
+    let row = (0..<width).map { pixels.pixel($0, lineY) }
+    let cardStart = try XCTUnwrap(row.indices.first { far(row[$0], ground) }, "the card's leading edge")
+    let cardEnd = try XCTUnwrap(row.indices.last { far(row[$0], ground) }, "the card's trailing edge")
+    let fill = row[cardStart + Int(2 * scale)]
+    let inside = (cardStart + Int(scale))...(cardEnd - Int(scale))
+    let lineStart = try XCTUnwrap(inside.first { far(row[$0], fill) }, "the line's start")
+    let lineEnd = try XCTUnwrap(inside.last { far(row[$0], fill) }, "the line's end")
+    let leading = CGFloat(lineStart - cardStart) / scale, trailing = CGFloat(cardEnd - lineEnd) / scale
+    XCTAssertGreaterThan(leading, 1, "the line starts inside the card")
+    XCTAssertEqual(leading, trailing, accuracy: 0.5, "the same margin on both sides (\(leading) pt, \(trailing) pt)")
+  }
+
+  /// The colour inside a row's plate area, past the plate's leading corner and before any content, at the cell's
+  /// middle; the card's fill there when no plate stands.
+  private static func plateColour(_ cell: UICollectionViewCell) throws -> UInt32 {
+    let pixels = try Self.pixels(cell)
+    return pixels.pixel(Int((ProjectTreeRows.agentPlateInset + 3) * pixels.scale), pixels.height / 2)
+  }
+
+  private static func cardFill(_ cell: UICollectionViewCell) throws -> UInt32 {
+    let pixels = try Self.pixels(cell)
+    return pixels.pixel(Int((TreeCardMetrics.leading + 2) * pixels.scale), pixels.height / 2)
+  }
+
+  /// The terminal open in the detail shows the selection plate on its row, over the cell where a card row's plate
+  /// stands, in the colour an open agent's row gets; opening the other terminal moves the plate to its row, and
+  /// opening a session takes it off both. The rows of the unfolded terminals had no selection at all.
+  func testOpenTerminalRowShowsSelectionPlate() throws {
+    let rig = try rig(RenameLog())
+    defer { rig.window.isHidden = true }
+    tapRow(rig)
+    let entries = try XCTUnwrap(rig.terminals).model.entries
+    let actions = ProjectTreeRows.terminalActions(Self.project, navigation: rig.navigation, store: rig.store)
+    let scale = Int(rig.window.traitCollection.displayScale.rounded())
+    func near(_ a: ClosedRange<Int>, _ b: ClosedRange<Int>) -> Bool {
+      abs(a.lowerBound - b.lowerBound) <= scale && abs(a.upperBound - b.upperBound) <= scale
+    }
+    func lit(_ id: String) throws -> Bool {
+      let cell = try rig.cell(.terminal(id))
+      return RenderedPixels.distance(try Self.plateColour(cell), try Self.cardFill(cell)) > 1
+    }
+    actions.open(try XCTUnwrap(entries.last))
+    ProjectTreeListTests.spin()
+    XCTAssertEqual(rig.navigation.currentTab(rig.store.state), .terminal(Self.plain))
+    let plate = try Self.plate(try rig.cell(.terminal(Self.plain)), column: 0.6, "the open terminal's plate")
+    XCTAssertTrue(near(plate.shown.y, plate.cell.y), "top and bottom \(plate)")
+    XCTAssertTrue(near(plate.shown.x, plate.cell.x), "sides \(plate)")
+    XCTAssertTrue(try lit(Self.plain), "the open terminal's row")
+    XCTAssertFalse(try lit(Self.named), "the other terminal's row")
+    let terminalPlate = try Self.plateColour(try rig.cell(.terminal(Self.plain)))
+
+    actions.open(try XCTUnwrap(entries.first))
+    ProjectTreeListTests.spin()
+    XCTAssertTrue(try lit(Self.named), "the plate moves to the terminal opened now")
+    XCTAssertFalse(try lit(Self.plain), "and leaves the one before")
+
+    let session = "p1-a"
+    rig.navigation.open(.session(session), state: rig.store.state)
+    ProjectTreeListTests.spin()
+    XCTAssertFalse(try lit(Self.named), "a session open: no terminal row lit")
+    XCTAssertFalse(try lit(Self.plain))
+    let agentPlate = try Self.plateColour(try rig.cell(.session(session)))
+    XCTAssertLessThanOrEqual(RenderedPixels.distance(agentPlate, terminalPlate), 2, "the plate of an open agent's row")
+  }
+
+  /// Beside a screen, a double tap or a double click on a terminal's row opens its rename field, as a double click on
+  /// an agent row does: the recognizer on the row's cell takes fingers and pointer clicks and holds no touch back, so
+  /// a single tap still opens the terminal at once. In the stack the row has none: the first tap already covers the
+  /// list with the terminal.
+  func testDoubleTapOnTerminalRowStartsRename() throws {
+    let rig = try rig(RenameLog())
+    defer { rig.window.isHidden = true }
+    tapRow(rig)
+    let cell = try rig.cell(.terminal(Self.plain))
+    let clicks = ProjectTreeListTests.views(RenameDoubleClickView.self, in: cell)
+    guard UIDevice.current.userInterfaceIdiom == .pad else {
+      XCTAssertEqual(clicks.count, 0, "the stack: no double tap")
+      return
+    }
+    let view = try XCTUnwrap(clicks.first, "the row's double tap")
+    let recognizer = try XCTUnwrap(view.recognizer, "attached")
+    XCTAssertTrue(recognizer.view === cell, "on the row's cell")
+    XCTAssertEqual(recognizer.numberOfTapsRequired, 2)
+    XCTAssertEqual(
+      Set(recognizer.allowedTouchTypes.map(\.intValue)),
+      [UITouch.TouchType.direct.rawValue, UITouch.TouchType.indirectPointer.rawValue], "fingers and pointer clicks")
+    XCTAssertFalse(recognizer.cancelsTouchesInView)
+    XCTAssertFalse(recognizer.delaysTouchesBegan)
+    XCTAssertFalse(recognizer.delaysTouchesEnded)
+    XCTAssertTrue(try rig.fields().isEmpty)
+    // What the recognizer runs when the second tap ends.
+    view.onDoubleClick?()
+    ProjectTreeListTests.spin()
+    XCTAssertEqual(rig.navigation.terminalMenu?.renaming?.id, Self.plain, "the rename of that terminal")
+    XCTAssertEqual(try rig.fields().count, 1, "its row is the field")
+  }
+
+  /// A swipe to the left on a terminal's row shows the close as an agent row shows its close, and a tap on it closes
+  /// the terminal: one `DELETE /api/term/<id>`, and the row leaves the list with the terminal. "Pop-Up Terminal" and
+  /// "New Terminal" have no swipe.
+  func testSwipeLeftClosesTerminal() throws {
+    let closes = CloseLog()
+    let rig = try rig(RenameLog(), closes: closes)
+    defer { rig.window.isHidden = true }
+    tapRow(rig)
+    let swipe = try SwipeDriver(list: try rig.list())
+    func item(_ id: ProjectTreeID) throws -> Int { try XCTUnwrap(rig.rows.firstIndex { $0.id == id }, "\(id)") }
+    for id in [ProjectTreeID.terminalWindow(Self.project), .newTerminal(Self.project)] {
+      swipe.revealTrailing(try item(id))
+      ListSwipeCloseCrashTests.spin(0.5)
+      XCTAssertNil(swipe.revealedItem, "\(id): no swipe actions")
+    }
+    let row = try item(.terminal(Self.plain))
+    swipe.revealTrailing(row)
+    ListSwipeCloseCrashTests.spin(0.5)
+    XCTAssertEqual(swipe.revealedItem, row, "the terminal's close revealed")
+    try swipe.tapPrimary()
+    ListSwipeCloseCrashTests.spin(1)
+    XCTAssertEqual(closes.ids.withLock { $0 }, [Self.plain], "one close of that terminal")
+    XCTAssertNil(rig.store.state.terminals.entry(id: Self.plain), "the terminal left the list")
+    XCTAssertEqual(rig.unfolded, [.terminal(Self.named), .terminalWindow(Self.project), .newTerminal(Self.project)])
+    XCTAssertEqual(try rig.list().numberOfItems(inSection: 0), rig.rows.count, "the collection has the tree's rows")
+  }
+
+  /// The close of a terminal's row on the terminal open in the detail: the detail leaves the terminal before the
+  /// request, where the tab's "×" leaves it after its close, so no view of the route asks for the shell again, and
+  /// the row leaves with the terminal. A close that gets no answer keeps the terminal and its row and says so on a
+  /// sentence card.
+  func testCloseFromRowLeavesTheRouteAndSaysAFailure() throws {
+    let closes = CloseLog()
+    let rig = try rig(RenameLog(), closes: closes)
+    defer { rig.window.isHidden = true }
+    tapRow(rig)
+    let entries = try XCTUnwrap(rig.terminals).model.entries
+    let named = try XCTUnwrap(entries.first), plain = try XCTUnwrap(entries.last)
+    let actions = ProjectTreeRows.terminalActions(Self.project, navigation: rig.navigation, store: rig.store)
+
+    closes.refusal.withLock { $0 = .timedOut }
+    actions.open(named)
+    actions.close(named)
+    ListSwipeCloseCrashTests.spin(0.5)
+    XCTAssertEqual(closes.ids.withLock { $0 }, [Self.named])
+    XCTAssertNotNil(rig.store.state.terminals.entry(id: Self.named), "no answer: the terminal stays")
+    XCTAssertTrue(rig.unfolded.contains(.terminal(Self.named)), "and its row")
+    XCTAssertEqual(rig.navigation.notice?.text, UICopy.closeFailed, "a sentence card says the close did not go")
+
+    closes.refusal.withLock { $0 = nil }
+    actions.open(plain)
+    XCTAssertEqual(rig.navigation.currentTab(rig.store.state), .terminal(Self.plain))
+    actions.close(plain)
+    XCTAssertNotEqual(rig.navigation.currentTab(rig.store.state), .terminal(Self.plain), "the detail leaves at once")
+    ListSwipeCloseCrashTests.spin(0.5)
+    XCTAssertEqual(closes.ids.withLock { $0 }, [Self.named, Self.plain])
+    XCTAssertNil(rig.store.state.terminals.entry(id: Self.plain), "the terminal left the list")
+    XCTAssertFalse(rig.unfolded.contains(.terminal(Self.plain)), "and its row")
+  }
+
+  /// A close from a terminal's row holds that terminal until the answer: a tap on its row opens nothing and a second
+  /// close sends no second `DELETE`. A route on the terminal opened meanwhile another way (its tab) leaves it at the
+  /// answer, where the row's close leaves it before the request, so no view of the route asks for the shell again.
+  func testRouteOpenedDuringCloseLeavesAtTheAnswer() throws {
+    let hold = CloseHold()
+    let closes = CloseLog(hold: hold)
+    let rig = try rig(RenameLog(), closes: closes)
+    defer { rig.window.isHidden = true }
+    tapRow(rig)
+    let named = try XCTUnwrap(rig.terminals?.model.entries.first)
+    let actions = ProjectTreeRows.terminalActions(Self.project, navigation: rig.navigation, store: rig.store)
+    var tab: ProjectTabRef? { rig.navigation.currentTab(rig.store.state) }
+
+    actions.open(named)
+    actions.close(named)
+    ListSwipeCloseCrashTests.spin(0.5)
+    XCTAssertEqual(closes.ids.withLock { $0 }, [Self.named])
+    XCTAssertNotNil(rig.store.state.terminals.entry(id: Self.named), "the close is in flight: the terminal is listed")
+    XCTAssertNotEqual(tab, .terminal(Self.named), "the detail left the terminal before the request")
+    actions.open(named)
+    XCTAssertNotEqual(tab, .terminal(Self.named), "a tap on the row of the terminal being closed opens nothing")
+    actions.close(named)
+    ListSwipeCloseCrashTests.spin(0.5)
+    XCTAssertEqual(closes.ids.withLock { $0 }, [Self.named], "a second close sends nothing")
+
+    rig.navigation.open(.terminal(Self.named), state: rig.store.state)
+    XCTAssertEqual(tab, .terminal(Self.named), "its tab opens it")
+    Task { await hold.releaseAll() }
+    ListSwipeCloseCrashTests.spin(0.5)
+    XCTAssertNil(rig.store.state.terminals.entry(id: Self.named), "the terminal left the list")
+    XCTAssertEqual(
+      rig.navigation.detail,
+      rig.store.state.terminalExitSession(cwd: Self.project, closedTerminal: Self.named).map(RarogNavigation.Detail.session),
+      "the route opened during the close leaves the terminal at the answer")
+  }
+
+  /// A close answered after a logout and a new login moves nothing: a route on the terminal opened meanwhile stays and
+  /// no sentence card says the close failed.
+  func testCloseAnsweredForAnEndedLoginLeavesTheRoute() throws {
+    let hold = CloseHold()
+    let closes = CloseLog(hold: hold)
+    let rig = try rig(RenameLog(), closes: closes)
+    defer { rig.window.isHidden = true }
+    tapRow(rig)
+    let named = try XCTUnwrap(rig.terminals?.model.entries.first)
+    let actions = ProjectTreeRows.terminalActions(Self.project, navigation: rig.navigation, store: rig.store)
+    actions.close(named)
+    ListSwipeCloseCrashTests.spin(0.5)
+    XCTAssertEqual(closes.ids.withLock { $0 }, [Self.named])
+    rig.store.handleUnauthorized()
+    rig.store.enterLoggedIn()
+    rig.navigation.open(.terminal(Self.named), state: rig.store.state)
+    Task { await hold.releaseAll() }
+    ListSwipeCloseCrashTests.spin(0.5)
+    XCTAssertEqual(
+      rig.navigation.currentTab(rig.store.state), .terminal(Self.named), "the answer of the ended login moves no route")
+    XCTAssertNil(rig.navigation.notice, "and says nothing")
+  }
+
+  /// A plate's extent in a cell's pixels.
+  struct Plate: Equatable {
+    let x: ClosedRange<Int>
+    let y: ClosedRange<Int>
+  }
+
+  /// The plate drawn in `cell` (`shown`) and where a card row's plate stands in it (`cell`): its top and bottom read
+  /// along a column (`column`, a fraction of the width) through the row's empty stretch, its sides along the plate's
+  /// middle line, against the card's fill 2 pt inside its leading edge. Fails when the column finds no plate.
+  static func plate(_ cell: UICollectionViewCell, column: CGFloat, _ label: String) throws -> (shown: Plate, cell: Plate) {
+    let pixels = try Self.pixels(cell)
+    let scale = pixels.scale
+    let card = pixels.pixel(Int((TreeCardMetrics.leading + 2) * scale), pixels.height / 2)
+    let x = Int(CGFloat(pixels.width) * column)
+    let ys = (0..<pixels.height).filter { RenderedPixels.distance(pixels.pixel(x, $0), card) > 1 }
+    let top = try XCTUnwrap(ys.first, "\(label): a plate"), bottom = try XCTUnwrap(ys.last, label)
+    let middle = (top + bottom) / 2
+    let inside = Int((TreeCardMetrics.leading + 1) * scale)..<(pixels.width - Int(scale))
+    let xs = inside.filter { RenderedPixels.distance(pixels.pixel($0, middle), card) > 1 }
+    let shown = Plate(x: try XCTUnwrap(xs.first, label)...(try XCTUnwrap(xs.last, label)), y: top...bottom)
+    let slice = try XCTUnwrap(TreeCardSliceView.sliceView(in: cell)?.slice, "\(label): its slice")
+    let insets = TreeCardMetrics.plateInsets(slice)
+    func px(_ value: CGFloat) -> Int { Int((value * scale).rounded()) }
+    let expected = Plate(
+      x: px(max(ProjectTreeRows.agentPlateInset, insets.leading))...(pixels.width - px(insets.trailing) - 1),
+      y: px(insets.top)...(pixels.height - px(insets.bottom) - 1))
+    return (shown, expected)
   }
 
   // MARK: - Motion

@@ -225,6 +225,16 @@ struct VoiceAgentSessionsHostContextTests {
     #expect(RealtimeClientEvent.sessionUpdate(instructions: "x", tools: [], historyLimit: limit).contains("truncation"))
   }
 
+  @Test("the session settings of the loop carry no number with more than 16 decimal places, which OpenAI refuses")
+  func decimalPlaces() async throws {
+    let rig = await rig()
+    let content = rig.host.content()
+    let update = RealtimeClientEvent.sessionUpdate(
+      instructions: "x", tools: content.tools.map(\.schema), historyLimit: content.historyLimit)
+    #expect(update.contains(#""retention_ratio":0.8,"#))
+    #expect(update.firstMatch(of: /\.[0-9]{17,}/) == nil)
+  }
+
   @Test("through the conversation core: the session carries the limit, a second read deletes the first read's output")
   func throughTheCore() async throws {
     let backend = FakeVoiceAgentBackend()

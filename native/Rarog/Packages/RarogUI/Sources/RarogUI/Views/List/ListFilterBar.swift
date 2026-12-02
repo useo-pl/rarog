@@ -59,8 +59,9 @@ struct ListFilterBar: View {
   static let trackInset = ListFilterSegmentWidths.inset
   /// The plate's height; with the inset above and below the track and every target are 44 pt tall.
   static let plateHeight = ControlMetrics.Segment.regular.plate
-  /// The row's distance from the column's sides.
-  static let glassEdge: CGFloat = 12
+  /// The row's distance from the column's sides, the list bar's gear margin above it: the Inbox circle ends where
+  /// the gear ends.
+  static let glassEdge: CGFloat = SessionListMetrics.headerGearMargin
   /// The row's distance from the navigation bar above it.
   static let barGap: CGFloat = 8
   /// The air between the row and the header block's lower edge (its hairline over the rows).

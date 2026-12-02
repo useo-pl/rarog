@@ -41,9 +41,9 @@ struct PlanUsageModelTests {
     #expect(model.tone == .hot)
   }
 
-  @Test("progi: do 60 % spokojnie, 60–85 % uwaga, powyżej gorąco; procent zaokrąglony i przycięty")
+  @Test("thresholds: calm below 60 %, warn from 60 %, hot from 90 %; the percent rounded and clamped")
   func thresholds() {
-    #expect([59, 60, 85, 86].map(UsageTone.init(percent:)) == [.calm, .warn, .warn, .hot])
+    #expect([59, 60, 89, 90].map(UsageTone.init(percent:)) == [.calm, .warn, .warn, .hot])
     let odd = usage(#"{"fiveHour":{"percent":101.4},"weekly":{"percent":-3},"weeklyModel":{"percent":27.5}}"#)
     let model = PlanUsageModel.make(usageState([.loaded(odd)]), now: now, timeZone: utc)
     #expect(model.segments.map(\.percent) == [100, 0, 28])

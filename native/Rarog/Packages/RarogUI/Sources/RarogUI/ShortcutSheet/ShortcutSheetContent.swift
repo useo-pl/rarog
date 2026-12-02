@@ -3,8 +3,8 @@ import RarogContract
 
 // What the shortcut sheet lists: groups of rows (a label and one or two key combinations), the group that works where
 // the focus is ("You're here") and three columns for the rest. Pure logic without UIKit; the view only draws it.
-// Combinations come from `AppShortcut`; the only literal combinations (the tab digits, Copy and Paste) stand in
-// `ShortcutSheetCombo`. Owner: shortcuts.
+// Combinations come from `AppShortcut`; the only literal combinations (the tab and filter digits, Copy and Paste)
+// stand in `ShortcutSheetCombo`. Owner: shortcuts.
 
 /// Where the focus is when the sheet shows (``RarogNavigation/shortcutSheetPlace(_:)``).
 public enum ShortcutSheetPlace: Sendable, Hashable {
@@ -43,6 +43,8 @@ public enum ShortcutSheetCombo: Sendable, Hashable {
   case tabs
   /// ⌘9: the last tab.
   case lastTab
+  /// ⌥⌘1–4: the filter segments over the session list (`RarogCommands`).
+  case listFilter
   /// ⌘C and ⌘V in the terminal (system Copy and Paste).
   case copy
   case paste
@@ -53,6 +55,7 @@ public enum ShortcutSheetCombo: Sendable, Hashable {
     case let .app(shortcut): shortcut.glyphs
     case .tabs: "⌘1–8"
     case .lastTab: "⌘9"
+    case .listFilter: "⌥⌘1–4"
     case .copy: "⌘C"
     case .paste: "⌘V"
     }
@@ -69,8 +72,8 @@ public struct ShortcutSheetContent: Sendable, Equatable {
       case .sessionsAndProject:
         [.search, .newSession, .newTerminal, .previousProject, .toggleRead, .note]
       case .tabsAndView:
-        [.tabs, .lastTab, .closeTab, .toggleList, .toggleInspector, .popupShell, .popupLazygit, .textBigger,
-         .textSmaller, .textActualSize]
+        [.tabs, .lastTab, .closeTab, .toggleList, .listFilter, .toggleInspector, .popupShell, .popupLazygit,
+         .textBigger, .textSmaller, .textActualSize]
       case .messageAndVoice: [.send, .stop, .dictation, .voiceAgent]
       case .terminal: [.terminalHistory, .closeTerminal, .copy, .paste]
       case .windows: [.launchSession, .closeWindow]
@@ -81,7 +84,7 @@ public struct ShortcutSheetContent: Sendable, Equatable {
   /// One row of the sheet.
   public enum Item: Sendable, Hashable, CaseIterable {
     case search, newSession, newTerminal, previousProject, toggleRead, note
-    case tabs, lastTab, closeTab, toggleList, toggleInspector, popupShell, popupLazygit
+    case tabs, lastTab, closeTab, toggleList, listFilter, toggleInspector, popupShell, popupLazygit
     case textBigger, textSmaller, textActualSize
     case send, stop, dictation, voiceAgent
     case terminalHistory, closeTerminal, copy, paste
@@ -100,6 +103,7 @@ public struct ShortcutSheetContent: Sendable, Equatable {
       case .lastTab: [.lastTab]
       case .closeTab, .closeTerminal: [.app(.closeTab)]
       case .toggleList: [.app(.toggleList)]
+      case .listFilter: [.listFilter]
       case .toggleInspector: [.app(.toggleInspector)]
       case .popupShell: [.app(.popupShell)]
       case .popupLazygit: [.app(.popupLazygit)]
@@ -134,7 +138,7 @@ public struct ShortcutSheetContent: Sendable, Equatable {
         capabilities.terminal
       case .voiceAgent: capabilities.voiceAgent
       case .toggleList, .toggleInspector: capabilities.wideIPad
-      case .search, .newSession, .previousProject, .toggleRead, .tabs, .lastTab, .closeTab,
+      case .search, .newSession, .previousProject, .toggleRead, .tabs, .lastTab, .closeTab, .listFilter,
         .send, .stop, .dictation, .launchSession, .closeWindow, .textBigger, .textSmaller, .textActualSize:
         true
       }

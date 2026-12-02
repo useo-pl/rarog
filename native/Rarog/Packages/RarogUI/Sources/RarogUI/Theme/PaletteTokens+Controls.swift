@@ -87,8 +87,8 @@ extension PaletteTokens {
   // MARK: Controls
 
   /// A control at rest (round button, segment track, pill): `controlInk` at this opacity over the ground. It stands
-  /// off the box, the field card and the window by ≥ 1.2:1. The light theme needs more ink: black at 8 % gives
-  /// about 1.19:1 on white.
+  /// off the box, the field card, the window and the popover `surface` by ≥ 1.2:1. The light theme needs more ink:
+  /// black at 8 % gives about 1.19:1 on white.
   public static let ctlAlpha: Alpha = (0.08, 0.10)
   /// A selected control (round button, segment, plate). Only `text` and `text2` stand on it (≥ 7:1); `muted2` does not
   /// reach 4.5:1 there, so a selected control has `text` ink.
@@ -106,6 +106,15 @@ extension PaletteTokens {
   public static func segmentPlate(rest: Pair, ground: Pair) -> Pair {
     Pair(dark: neutral(ctlOnAlpha, on: rest).dark, light: ctlOn(on: ground).light)
   }
+
+  /// The chosen choice chip (`RecentChip`): `controlInk` at `chipPlateAlpha` laid over the chip's own rest fill, the
+  /// segment plate's relation in both themes but a stronger step. A chip stands alone on its ground, with no track
+  /// around it, so a segment plate's step would leave it barely apart from the resting chips beside it. Dark: the
+  /// strongest step that keeps `text` at 7:1 on the window; light: the opacity that gives the same step off the rest
+  /// fill (about 1.7:1). Only `text` stands on it.
+  public static let chipPlateAlpha: Alpha = (0.17, 0.22)
+  /// The chosen chip's plate over the chip's rest fill `rest`, opaque.
+  public static func chipPlate(rest: Pair) -> Pair { neutral(chipPlateAlpha, on: rest) }
 
   /// The chosen Auto segment of New Session: `wait` at 22 % over the window's track instead of the neutral plate, so
   /// the mode without permission prompts reads as a warning before Launch. Stored opaque, like the other plates.

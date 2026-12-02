@@ -182,6 +182,151 @@ struct StoreTerminalTests {
     #expect(store.state.terminals.entries.map(\.id) == [other])
   }
 
+  @Test("a close in flight: the terminal opened again connects neither before nor after the answer; a second close sends no second `DELETE`")
+  func reopenDuringClose() async throws {
+    let (store, transport, clock) = try await loggedInStore()
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entry(id: termId) != nil }
+    let entry = try #require(store.state.terminals.entry(id: termId))
+    let (session, _) = try await liveSession(store, transport, .existing(entry))
+    transport.terminal.hold("close")
+    transport.terminal.set { $0.list = .empty }
+    let first = Task { await store.closeTerminal(id: termId) }
+    await until("DELETE in flight") { transport.terminal.heldCount("close") == 1 }
+    #expect(session.phase == .idle)
+    // The entry is still listed, so a tap on its row or its tab builds a new screen of the same terminal.
+    let again = try #require(store.terminalSession(.existing(entry)))
+    again.start()
+    again.restart()
+    let second = Task { await store.closeTerminal(id: termId) }
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(again.phase == .idle)
+    #expect(transport.terminal.socketCalls.count == 1, "no socket to the terminal being closed")
+    transport.terminal.release("close")
+    #expect(await first.value == .closed)
+    #expect(await second.value == .closed)
+    #expect(transport.terminal.read(\.closes) == [termId], "one DELETE")
+    clock.advance(by: .seconds(30))
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(again.phase == .idle)
+    #expect(transport.terminal.opens.isEmpty, "no POST re-creates the closed shell")
+    #expect(transport.terminal.socketCalls.count == 1)
+  }
+
+  @Test("a start held by a close in flight connects when the server refuses the close: the shell lives")
+  func heldStartAfterRefusedClose() async throws {
+    let (store, transport, _) = try await loggedInStore()
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entry(id: termId) != nil }
+    let entry = try #require(store.state.terminals.entry(id: termId))
+    _ = try await liveSession(store, transport, .existing(entry))
+    transport.terminal.hold("close")
+    transport.terminal.set { $0.closeResult = .http(APIFailure(status: 409, code: "busy", message: "Busy.")) }
+    let close = Task { await store.closeTerminal(id: termId) }
+    await until("DELETE in flight") { transport.terminal.heldCount("close") == 1 }
+    let again = try #require(store.terminalSession(.existing(entry)))
+    again.start()
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(transport.terminal.socketCalls.count == 1, "held while the close is in flight")
+    transport.terminal.release("close")
+    #expect(await close.value == .failed("Busy."))
+    await until("the held start connects") { transport.terminal.socketCalls.count == 2 }
+    #expect(again.phase == .connecting)
+    again.stop()
+  }
+
+  @Test("a held start: the scene's trip to the background and back does not start it during the close; a close that fails in the background starts it on the return")
+  func heldStartAcrossBackground() async throws {
+    let (store, transport, _) = try await loggedInStore()
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entry(id: termId) != nil }
+    let entry = try #require(store.state.terminals.entry(id: termId))
+    _ = try await liveSession(store, transport, .existing(entry))
+    transport.terminal.hold("close")
+    transport.terminal.set { $0.closeResult = .http(APIFailure(status: 409, code: "busy", message: "Busy.")) }
+    let close = Task { await store.closeTerminal(id: termId) }
+    await until("DELETE in flight") { transport.terminal.heldCount("close") == 1 }
+    let again = try #require(store.terminalSession(.existing(entry)))
+    again.start()
+    store.setScenePhase(.background)
+    store.setScenePhase(.active)
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(transport.terminal.socketCalls.count == 1, "still held: the close is in flight")
+    store.setScenePhase(.background)
+    transport.terminal.release("close")
+    #expect(await close.value == .failed("Busy."))
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(transport.terminal.socketCalls.count == 1, "no socket in the background")
+    store.setScenePhase(.active)
+    await until("the held start connects on the return") { transport.terminal.socketCalls.count == 2 }
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(transport.terminal.socketCalls.count == 2)
+    again.stop()
+  }
+
+  @Test("a start held by a close that gets no answer does not go by itself, not at the answer and not on the scene's return: the view hears the close is unknown")
+  func heldStartAfterUnansweredClose() async throws {
+    let (store, transport, _) = try await loggedInStore()
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entry(id: termId) != nil }
+    let entry = try #require(store.state.terminals.entry(id: termId))
+    _ = try await liveSession(store, transport, .existing(entry))
+    // The server ends the shell, but its answer is lost.
+    transport.terminal.hold("close")
+    transport.terminal.set {
+      $0.closeResult = .timedOut
+      $0.list = .empty
+    }
+    let close = Task { await store.closeTerminal(id: termId) }
+    await until("DELETE in flight") { transport.terminal.heldCount("close") == 1 }
+    let again = try #require(store.terminalSession(.existing(entry)))
+    var events: [TerminalSessionEvent] = []
+    again.onEvent = { events.append($0) }
+    again.start()
+    transport.terminal.release("close")
+    #expect(await close.value == .failed(nil))
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(events == [.closeUnknown])
+    store.setScenePhase(.background)
+    store.setScenePhase(.active)
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(again.phase == .idle)
+    #expect(transport.terminal.opens.isEmpty, "no POST re-creates the shell the close may have ended")
+    #expect(transport.terminal.socketCalls.count == 1)
+  }
+
+  @Test("a close answered after a logout and a new login acts on nothing: the new login's close and its held start stay")
+  func staleCloseAnswerAfterRelogin() async throws {
+    let (store, transport, _) = try await loggedInStore()
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entry(id: termId) != nil }
+    let entry = try #require(store.state.terminals.entry(id: termId))
+    _ = try await liveSession(store, transport, .existing(entry))
+    transport.terminal.hold("close")
+    let early = Task { await store.closeTerminal(id: termId) }
+    await until("the first DELETE in flight") { transport.terminal.heldCount("close") == 1 }
+    store.handleUnauthorized()
+    store.enterLoggedIn()
+    let late = Task { await store.closeTerminal(id: termId) }
+    await until("the new login's DELETE in flight") { transport.terminal.heldCount("close") == 2 }
+    let again = try #require(store.terminalSession(.existing(entry)))
+    again.start()
+    #expect(again.heldStart)
+    transport.terminal.releaseOldest("close")
+    #expect(await early.value == .loggedOut)
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(again.heldStart, "the new login's held start stays held")
+    #expect(store.isClosingTerminal(termId), "the new login's close is still in flight")
+    #expect(transport.terminal.socketCalls.count == 1)
+    transport.terminal.release("close")
+    #expect(await late.value == .closed)
+  }
+
   @Test("rename: the stored name goes into the entry at once; a list sent before it does not bring the old one back")
   func renameAppliesAtOnce() async throws {
     let (store, transport, _) = try await loggedInStore()

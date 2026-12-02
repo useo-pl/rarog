@@ -167,6 +167,48 @@ extension RarogNavigation {
     detail = state.terminalExitSession(cwd: route.cwd, closedTerminal: closed ?? "").map(Detail.session)
   }
 
+  /// Close Terminal on a terminal's row in the list (its context menu, its swipe, a VoiceOver action): at once, the
+  /// gesture being the confirmation, as an agent row closes. The terminal on the route is left first, where the
+  /// screen's "×" leaves it after its close (``terminalClosed(screen:state:)``): a view of the route rebuilt during the
+  /// request would ask for the shell again by `POST`. The close itself goes through ``closeTerminal(_:store:)``; a
+  /// refusal or no answer says so on a sentence card. A terminal already being closed changes nothing.
+  public func closeListedTerminal(_ id: String, store: RarogStore) {
+    guard !store.isClosingTerminal(id) else { return }
+    let state = store.state
+    if currentTab(state) == .terminal(id) {
+      let cwd = terminalRoute(state)?.cwd ?? state.terminals.entry(id: id)?.cwd
+      detail = state.terminalExitSession(cwd: cwd, closedTerminal: id).map(Detail.session)
+    }
+    Task {
+      switch await closeTerminal(id, store: store) {
+      case .closed, .gone, .loggedOut: break
+      case let .failed(message): post(message ?? UICopy.closeFailed)
+      }
+    }
+  }
+
+  /// The close of terminal `id` from this app, the row's and the screen's "×" alike: the store stops the terminal's
+  /// sessions, sends `DELETE` and drops the entry (`RarogStore.closeTerminal`), and until the answer holds any opening
+  /// of it. A route on the terminal standing at the answer of a close or a 404 (one opened meanwhile, from its tab or
+  /// an agent's row) leaves it as the row's close leaves it, for the directory the terminal had before the request. An
+  /// answer for a login that has ended (`.loggedOut`) moves nothing.
+  @discardableResult
+  public func closeTerminal(_ id: String, store: RarogStore) async -> TerminalCloseOutcome {
+    let cwd = terminalCwd(id, state: store.state)
+    let outcome = await store.closeTerminal(id: id)
+    switch outcome {
+    case .closed, .gone:
+      let state = store.state
+      if currentTab(state) == .terminal(id) {
+        detail = state.terminalExitSession(cwd: cwd ?? terminalRoute(state)?.cwd, closedTerminal: id)
+          .map(Detail.session)
+      }
+    case .failed, .loggedOut:
+      break
+    }
+    return outcome
+  }
+
   // MARK: - Zakładanie
 
   /// Zaproszenie (slot 1) albo „Nowy terminal" / Cmd+Shift+N (`slot: next`). Odmowa mówi zdanie pod paskiem

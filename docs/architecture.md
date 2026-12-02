@@ -1442,7 +1442,8 @@ the start. Devices get card heads on the global stream and card text through rou
      the coordinator switch started there and when; ZERO content, `0o600` in a `0o700` directory, tmp+rename, at
      most 200 entries and 1 MiB (the oldest Launch goes first). Read once at start; a missing file is no coordinator,
      a broken one gives one log line and an empty registry, which the next Launch replaces. Which live session holds
-     the role lives in memory only.
+     the role lives in memory only; after a server restart a live coordinator gets it back once its process's
+     `--plugin-dir` is read (`coordinator.md`, "Launch and resume").
    - `open-projects.json`: the open projects (`server/src/projects/store.ts`; `implementation-spec.md`, "Open
      projects"), `{format: 1, projects: [{key, identity}]}`: per project the real path of its main checkout and the
      spelling of the first session that opened it; ZERO content, `0o600` in a `0o700` directory, tmp+rename, at most

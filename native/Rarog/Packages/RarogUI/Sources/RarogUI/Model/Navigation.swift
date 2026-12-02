@@ -97,6 +97,9 @@ public final class RarogNavigation {
 
   /// Zwinięcie listy (Cmd+B) — przeżywa obrót i ponowne uruchomienie.
   public private(set) var listCollapsed: Bool
+  /// The window's width is not compact, so the split view stands the list beside a screen instead of stacking them
+  /// (an iPad, also a large iPhone in landscape). The root view notes it (``noteListBesideDetail(_:)``).
+  public internal(set) var listBesideDetail = false
   /// Projekty, które człowiek sam zwinął w drzewie; reszta jest rozwinięta.
   public private(set) var collapsedProjects: CollapsedProjects
   /// Projects the human pinned in the tree on this device: they stand on top. Observed, so a pin redraws the list also

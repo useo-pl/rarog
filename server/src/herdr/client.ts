@@ -42,7 +42,7 @@ import {
 import type {
   HerdrAgentInfo, HerdrAgentRead, HerdrAgentStatus, HerdrClient, HerdrCreateTabResult,
   HerdrCreateWorkspaceResult, HerdrLaunchClient, HerdrLaunchProbeInfo,
-  HerdrPaneHistory, HerdrPaneInfo, HerdrPaneLayout, HerdrPaneProcessInfo, HerdrScreen,
+  HerdrPaneHistory, HerdrPaneInfo, HerdrPaneLayout, HerdrPaneProcessArgv, HerdrPaneProcessInfo, HerdrScreen,
   HerdrStartAgentResult, HerdrTabInfo, HerdrWorkspaceInfo,
 } from './types.ts';
 import { HerdrRemoteError } from './socket.ts';
@@ -198,7 +198,8 @@ const paneReadResultSchema = z.looseObject({
  *
  * Wymagane jest wyłącznie `pid` i `name` (tak samo jak w schemacie herdr); `argv0` bywa `null`,
  * a `foreground_processes` może nie przyjść w ogóle (panel bez procesu na pierwszym planie).
- * `argv`, `cmdline` i `cwd` przychodzą i są IGNOROWANE — patrz {@link HerdrPaneProcess}.
+ * `argv`, `cmdline` i `cwd` przychodzą i są IGNOROWANE — patrz {@link HerdrPaneProcess}. `argv` is read only by
+ * {@link readPaneProcessArgv}, with its own schema.
  */
 /**
  * Wpis panelu z `pane.list` z polem `scroll` (`PaneInfo.scroll`: `viewport_rows`, `offset_from_bottom`,
@@ -269,6 +270,17 @@ const paneProcessInfoResultSchema = z.looseObject({
     })).nullish(),
   }),
 });
+
+/**
+ * The same answer for {@link readPaneProcessArgv}: per process only `pid` and `argv`. `argv` is checked per entry, so
+ * an odd value makes that one entry `argv: null`, never the whole answer bad-shaped.
+ */
+const paneProcessArgvResultSchema = z.looseObject({
+  process_info: z.looseObject({
+    foreground_processes: z.array(z.looseObject({ pid: z.number(), argv: z.unknown().optional() })).nullish(),
+  }),
+});
+const argvSchema = z.array(z.string());
 
 /**
  * Wynik `workspace.create` / `tab.create`.
@@ -534,6 +546,25 @@ function mappedCaller(requester: HerdrRequester) {
       throw err;
     }
   };
+}
+
+/**
+ * `pane.process_info` of one pane for the coordinator plugin recovery (`sessions/plugin-recovery.ts`): the foreground
+ * processes with their pid and argv ({@link HerdrPaneProcessArgv}), in herdr's order. Not a member of the facades, so
+ * the console labels, the supervisor and the launcher never see argv. A herdr error or an answer of an unknown shape
+ * rejects; an empty pane id never touches the socket.
+ */
+export async function readPaneProcessArgv(
+  requester: HerdrRequester, paneId: string,
+): Promise<readonly HerdrPaneProcessArgv[]> {
+  if (paneId === '') throw new HerdrError(say('herdr.pane-id-missing', { method: 'pane.process_info' }));
+  const result = await mappedCaller(requester)('pane.process_info', { pane_id: paneId });
+  const parsed = paneProcessArgvResultSchema.safeParse(result);
+  if (!parsed.success) throw new HerdrError(say('herdr.response-bad-shape', { method: 'pane.process_info' }));
+  return (parsed.data.process_info.foreground_processes ?? []).map((proc) => {
+    const argv = argvSchema.safeParse(proc.argv);
+    return { pid: proc.pid, argv: argv.success ? argv.data : null };
+  });
 }
 
 /**

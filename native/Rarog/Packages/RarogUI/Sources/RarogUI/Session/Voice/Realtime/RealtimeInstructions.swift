@@ -26,8 +26,9 @@ enum RealtimeInstructions {
   /// fit under it, while a conversation that kept every read grew past 45,000 tokens in under three minutes.
   static let historyLimit = 20_000
   /// The share of ``historyLimit`` OpenAI keeps when it drops items, so it does not drop again at the next response
-  /// (every drop costs the cache of the conversation after it).
-  static let historyRetention = 0.8
+  /// (every drop costs the cache of the conversation after it). A decimal number, not a `Double`: the JSON writer
+  /// prints the double 0.8 with 17 decimal places, and OpenAI refuses a ratio with more than 16.
+  static let historyRetention = Decimal(sign: .plus, exponent: -1, significand: 8)
 
   /// Ciało `session` zdarzenia `session.update`. Modelu tu nie ma: wiąże go klucz krótki od serwera.
   /// Text output only and no output audio, because Soniox speaks the answers (`RealtimeConversation+Speech.swift`).
@@ -58,7 +59,7 @@ enum RealtimeInstructions {
     ]
     if let historyLimit {
       session["truncation"] = [
-        "type": "retention_ratio", "retention_ratio": historyRetention,
+        "type": "retention_ratio", "retention_ratio": historyRetention as NSDecimalNumber,
         "token_limits": ["post_instructions": historyLimit],
       ] as [String: Any]
     }

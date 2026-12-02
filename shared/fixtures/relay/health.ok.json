@@ -10,7 +10,7 @@
     "body": {
       "v": 1,
       "ok": true,
-      "version": "1.1.2-beta.5+fixture",
+      "version": "1.1.2-beta.6+fixture",
       "environments": [
         "development",
         "production"

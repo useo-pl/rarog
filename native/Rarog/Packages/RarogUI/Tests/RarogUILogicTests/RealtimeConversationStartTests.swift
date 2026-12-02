@@ -350,4 +350,18 @@ struct RealtimeConversationStartTests {
     h.conversation.setMuted(false)
     #expect(readyLines(h).count == 1)
   }
+
+  @Test("OpenAI refuses the session settings: the conversation ends as failed and the log names the code and field")
+  func settingsRefused() async {
+    let h = Harness()
+    h.conversation.start()
+    #expect(await eventually { !h.sockets.isEmpty })
+    h.socket.open()
+    h.socket.reply(
+      #"{"type":"error","error":{"type":"invalid_request_error","code":"decimal_max_decimal_places_exceeded","message":"x","param":"session.truncation.retention_ratio"}}"#)
+    #expect(h.conversation.phase == .ended(.failed))
+    let refused = RealtimeConversation.Diagnostic.settingsRefused(
+      code: "decimal_max_decimal_places_exceeded", param: "session.truncation.retention_ratio")
+    #expect(h.diagnostics.contains(refused))
+  }
 }

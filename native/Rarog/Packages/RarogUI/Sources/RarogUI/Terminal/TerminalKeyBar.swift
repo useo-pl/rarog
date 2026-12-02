@@ -160,11 +160,11 @@ public enum TerminalKeyBarMetrics {
 import UIKit
 
 /// Pasek klawiszy na dole ekranu terminala (nad klawiaturą ekranową przez `keyboardLayoutGuide` — to robi
-/// ekran). Klawisze wysyłające i akcje idą do `onKey`, pad do `onArrow`; „Wklej" to `UIPasteControl`
-/// (wklejka bez systemowego pytania o zgodę, zmierzone), którego celem jest powierzchnia terminala.
+/// ekran). Klawisze wysyłające i akcje idą do `onKey`, pad do `onArrow`.
 /// Tło paska = tło terminala: pasek czyta się jako część ekranu, nie osobna belka.
-/// „Wklej" to wyjątek od celu 44 pt: `UIPasteControl` rysuje tło na całej swojej powierzchni
-/// i przyjmuje dotyk tylko na niej, więc jej cel to widoczny klawisz (``TerminalPasteKeyCell``).
+/// "Paste" is a plain key that reads the clipboard in the screen, like "Paste" in "⋯", not a system
+/// `UIPasteControl`: on the phone that control can stop drawing and taking taps for the rest of the process
+/// (a new terminal gets a dead one too, only an app restart brings it back), and nothing in the app can see it.
 final class TerminalKeyBar: UIView {
   var onKey: ((TerminalBarKey) -> Void)?
   var onArrow: ((PadDirection) -> Void)? {
@@ -177,19 +177,8 @@ final class TerminalKeyBar: UIView {
   /// Podpowiedź „Historia (⌘Y)” po najechaniu kursorem: ten sam skrót działa z klawiatury sprzętowej.
   private var historyTip: ShortcutTipTracker?
   let pad = TerminalArrowPadView()
-  let pasteControl: UIPasteControl
 
-  /// - Parameter pasteTarget: odbiorca wklejki z `UIPasteControl` (powierzchnia terminala).
-  init(pasteTarget: (any UIPasteConfigurationSupporting)?) {
-    let configuration = UIPasteControl.Configuration()
-    configuration.displayMode = .iconOnly
-    configuration.roundCorners(Radius.inner)
-    // Tło nieprzezroczyste jak u klawiszy: przezroczystego system nie przyjmuje i rysuje czarne (na iPhonie
-    // czarny kwadrat na całym celu 44 pt, przy pustym schowku przygaszony).
-    configuration.baseBackgroundColor = Palette.surface2
-    configuration.baseForegroundColor = Palette.text
-    pasteControl = UIPasteControl(configuration: configuration)
-    pasteControl.target = pasteTarget
+  init() {
     super.init(frame: .zero)
     build()
     // A step on the flat path, where no trait change comes: the key glyphs take the new size.
@@ -227,11 +216,6 @@ final class TerminalKeyBar: UIView {
       case .pad:
         pad.accessibilityIdentifier = "terminal.key.pad"
         item = pad
-      case .paste:
-        pasteControl.accessibilityIdentifier = "terminal.key.paste"
-        pasteControl.accessibilityLabel = key.label
-        pasteControl.accessibilityHint = key.hint
-        item = TerminalPasteKeyCell(control: pasteControl, insets: Self.keyInsets)
       default:
         let button = makeButton(key)
         buttons[key] = button
@@ -297,27 +281,4 @@ final class TerminalKeyBar: UIView {
     bottom: TerminalKeyBarMetrics.keyInsetY, trailing: TerminalKeyBarMetrics.keyInsetX)
 }
 
-/// Komórka paska z „Wklej" wielkości widocznego klawisza (wcięcie jak u przycisków). Kontrolka na całej komórce
-/// z przezroczystym tłem rysuje się na czarno (system podmienia przezroczyste tło na iPhonie),
-/// a tapu z marginesu przekazanego przez `hitTest` system nie przyjmuje (zmierzone w XCUITest). Dlatego
-/// wygląd jak inne klawisze, cel „Wklej" = klawisz 36 pt zamiast 44 pt.
-final class TerminalPasteKeyCell: UIView {
-  let control: UIView
-
-  init(control: UIView, insets: NSDirectionalEdgeInsets) {
-    self.control = control
-    super.init(frame: .zero)
-    control.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(control)
-    NSLayoutConstraint.activate([
-      control.topAnchor.constraint(equalTo: topAnchor, constant: insets.top),
-      control.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -insets.bottom),
-      control.leadingAnchor.constraint(equalTo: leadingAnchor, constant: insets.leading),
-      control.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -insets.trailing),
-    ])
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) nieużywany") }
-}
 #endif

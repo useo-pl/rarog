@@ -78,6 +78,19 @@ extension RarogNavigation {
     if next != listFilterHeld { listFilterHeld = next }
   }
 
+  /// Whether Option+Cmd+1…4 choose a segment: the list is on screen (beside a screen in a window that is not compact,
+  /// unless folded with Cmd+B; alone on the stack of a compact window) and its segments take taps. A hidden list stays
+  /// as it is, so a key never hides sessions where the human cannot see it happen.
+  public func listFilterKeysWork(_ state: AppState) -> Bool {
+    let listOnScreen = detail == nil || (listBesideDetail && !listCollapsed)
+    return listOnScreen && state.listFilterReady
+  }
+
+  /// The root view's word on the window's width class (``listBesideDetail``). Writes only on a change.
+  public func noteListBesideDetail(_ beside: Bool) {
+    if listBesideDetail != beside { listBesideDetail = beside }
+  }
+
   /// Sessions of the segment the list just showed: they stay when they leave it (an agent finishes its work,
   /// a permission gets its answer) until the next release. Writes only on a change, so the list is not redrawn.
   public func noteListFilterShown(_ members: Set<String>) {

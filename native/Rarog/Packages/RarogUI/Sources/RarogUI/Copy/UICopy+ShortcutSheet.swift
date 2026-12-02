@@ -45,6 +45,7 @@ extension UICopy {
     case .lastTab: L("shortcuts.lastTab", language: language)
     case .closeTab: L("shortcuts.closeTab", language: language)
     case .toggleList: L("shortcutSheet.toggleList", language: language)
+    case .listFilter: L("shortcutSheet.listFilter", language: language)
     case .toggleInspector: L("shortcutSheet.toggleInspector", language: language)
     case .popupShell: L("terminal.shortcutPopupShell", language: language)
     case .popupLazygit: L("terminal.shortcutPopupLazygit", language: language)

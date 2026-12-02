@@ -50,10 +50,6 @@ extension UICopy {
     list(entries.map(terminalTabLabel), .comma)
   }
   public static func terminalMenuSpoken(_ project: String) -> String { L("terminal.menuSpoken", project) }
-  /// The pencil of a menu row: "Rename bench-logs".
-  public static func terminalRenameSpoken(_ entry: TerminalListEntry) -> String {
-    L("terminal.renameSpoken", terminalTabLabel(entry))
-  }
   public static var terminalRenameFieldLabel: String { L("terminal.renameFieldLabel") }
   /// Sentence card after a refused terminal rename: the server's reason, or a plain one without it.
   public static func terminalRenameRefused(_ reason: String?) -> String {

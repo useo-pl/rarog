@@ -170,6 +170,30 @@ struct NavigationTests {
     #expect(RarogNavigation(prefs: prefs).listCollapsed)
   }
 
+  @Test("Option+Cmd+1…4 choose a segment only while the list is on screen, takes taps and no sheet stands")
+  func listFilterKeys() {
+    let state = twoProjects()
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    #expect(navigation.listFilterKeysWork(state), "the list alone on screen")
+    #expect(navigation.shortcutMenu(state).canListFilter)
+    var loading = state
+    loading.sessionsLoaded = false
+    #expect(!navigation.listFilterKeysWork(loading), "segments disabled before the first list")
+
+    navigation.detail = .session("p1")
+    #expect(!navigation.listFilterKeysWork(state), "a compact window's stack covers the list with the session")
+    navigation.noteListBesideDetail(true)
+    #expect(navigation.listFilterKeysWork(state), "a window that is not compact shows the list beside the session")
+    navigation.toggleList()
+    #expect(!navigation.listFilterKeysWork(state), "the list folded with Cmd+B")
+    #expect(!navigation.shortcutMenu(state).canListFilter)
+    navigation.toggleList()
+
+    navigation.openNote(cwd: "/Users/demo/Projects/rarog")
+    #expect(!navigation.shortcutMenu(state).canListFilter, "silent under a sheet")
+    #expect(!navigation.accepts(.listFilter(.working)))
+  }
+
   @Test("„×”: pierwsze naciśnięcie uzbraja, drugie w 5 s potwierdza; po czasie i po zmianie ekranu od nowa")
   func closeArming() {
     var state = twoProjects()
@@ -230,7 +254,9 @@ struct NavigationTests {
   func shortcutMenu() {
     let state = twoProjects()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
-    #expect(navigation.shortcutMenu(state) == ShortcutMenu())
+    var listOnly = ShortcutMenu()
+    listOnly.canListFilter = true
+    #expect(navigation.shortcutMenu(state) == listOnly, "the list screen: only the filter keys")
     navigation.detail = .session("p1")
     navigation.noteVisit(state)
     navigation.detail = .session("v-new")

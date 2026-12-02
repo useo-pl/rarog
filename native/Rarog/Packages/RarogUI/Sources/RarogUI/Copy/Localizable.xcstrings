@@ -16358,7 +16358,7 @@
       }
     },
     "list.rename" : {
-      "comment" : "Context menu item of an agent row on the session list: turns the row into a field with the session name.",
+      "comment" : "Context menu item and VoiceOver action of an agent row and of a terminal row on the session list: turns the row into a field with its name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -26285,6 +26285,24 @@
         }
       }
     },
+    "shortcutSheet.listFilter" : {
+      "comment" : "Shortcut sheet row (held Cmd), next to the glyphs that pick the filter segments over the session list: All, Needs You, Working, Unread. Short, one line in a column.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session List Filter"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtr listy sesji"
+          }
+        }
+      }
+    },
     "shortcutSheet.or" : {
       "comment" : "Shortcut sheet (a panel of the app's shortcuts after Cmd is held alone for 1.5 s). Lowercase word between two key combinations of one row: Esc or ⌘W.",
       "extractionState" : "manual",
@@ -26700,7 +26718,7 @@
       }
     },
     "terminal.close" : {
-      "comment" : "Terminal › Nagłówek.",
+      "comment" : "Terminal › Nagłówek. Also the context menu item, swipe button and VoiceOver action of a terminal row on the session list.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -27849,24 +27867,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nazwa terminala się nie zmieniła. %@"
-          }
-        }
-      }
-    },
-    "terminal.renameSpoken" : {
-      "comment" : "List › Project card › Terminals menu. VoiceOver label of the pencil button in a terminal's menu row. Parameters: 1. the terminal's name or default label.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rename %@"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zmień nazwę: %@"
           }
         }
       }

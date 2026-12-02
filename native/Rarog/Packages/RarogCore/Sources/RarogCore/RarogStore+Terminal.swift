@@ -60,6 +60,10 @@ struct TerminalArea {
   /// list (`RarogStore+Projects`).
   var stoppedByClosing: [String: [WeakTerminalSession]] = [:]
   var resumeAfterList: Set<String> = []
+  /// Terminal closes in flight, by terminal id, with a number a logout cannot reuse: while an id stands here a
+  /// session of that terminal holds its start (``TerminalSession/holdsStart``) and a second close shares the first.
+  var closing: [String: (number: Int, task: Task<TerminalCloseOutcome, Never>)] = [:]
+  var closeCount = 0
 }
 
 /// Wynik zamknięcia terminala.
@@ -69,6 +73,9 @@ public enum TerminalCloseOutcome: Sendable, Equatable {
   case gone
   /// Zdanie serwera albo bramki; `nil` = sieć.
   case failed(String?)
+  /// The answer came for a login that has ended (a logout in between): it says nothing about the current one, so
+  /// nothing acts on it.
+  case loggedOut
 }
 
 /// Outcome of renaming a terminal.
@@ -120,6 +127,10 @@ extension RarogStore {
       if case .unauthorized = event { self?.handleUnauthorized(since: login) }
     }
     session.holdsRecreation = { [weak self] in self?.holdsTerminalRecreation ?? false }
+    session.holdsStart = { [weak self, weak session] in
+      guard let self, let id = session?.terminalId else { return false }
+      return isClosingTerminal(id)
+    }
     terminalArea.sessions.removeAll { $0.session == nil }
     terminalArea.sessions.append(WeakTerminalSession(session: session))
     return session
@@ -154,7 +165,8 @@ extension RarogStore {
       if areaPhase == .background {
         session.suspend()
       } else if loggedIn, areaPhase == .active {
-        session.resume()
+        // A start held by a close the server refused in the background goes now.
+        if session.heldStart, !isClosingTerminal(session.terminalId ?? "") { session.start() } else { session.resume() }
       }
     }
     guard loggedIn, areaPhase == .active, terminalArea.watching else {
@@ -181,6 +193,7 @@ extension RarogStore {
     terminalArea.sessions.removeAll()
     terminalArea.stoppedByClosing.removeAll()
     terminalArea.resumeAfterList.removeAll()
+    terminalArea.closing.removeAll()
     terminalArea.loop?.cancel()
     terminalArea.loop = nil
     terminalArea.read?.cancel()
@@ -243,33 +256,83 @@ extension RarogStore {
 
   /// `DELETE /api/term/<id>` — koniec powłoki w herdr. Sesje tego terminala stają PRZED żądaniem: żywa
   /// sesja z katalogiem odtworzyłaby go `POST`-em przy ponowieniu (nowy panel zamiast zamkniętego).
+  /// Until the answer the terminal is closing (``isClosingTerminal(_:)``): its entry is still listed, so a view may open
+  /// it again, but a session of it holds its start, since a socket attached now would be dropped by the close and its
+  /// retry would re-create the shell by `POST`. A second close of the same id sends nothing and returns the first
+  /// one's outcome. At the answer the id stops closing first. Only a refusal the server or the gate gave (the shell
+  /// lives) lets the held starts go; after a failure without an answer (the close may have ended the shell) they do not
+  /// go by themselves and their views hear the close is unknown (``TerminalSession/dropHeldStart()``); after a close
+  /// or a 404 they stop. An answer for an ended login touches nothing (`.loggedOut`).
   public func closeTerminal(id: String) async -> TerminalCloseOutcome {
+    if let running = terminalArea.closing[id] { return await running.task.value }
     guard let transport = terminalTransport else { return .failed(nil) }
     for session in liveTerminalSessions() where session.terminalId == id { session.stop() }
+    terminalArea.closeCount += 1
+    let number = terminalArea.closeCount
     let login = currentLogin
-    do throws(TransportError) {
-      try await transport.closeTerminal(id: id)
-    } catch {
-      guard isCurrentLogin(login) else { return .failed(nil) }
+    let task = Task { [weak self] () -> TerminalCloseOutcome in
+      let result: Result<Void, TransportError>
+      do throws(TransportError) {
+        try await transport.closeTerminal(id: id)
+        result = .success(())
+      } catch {
+        result = .failure(error)
+      }
+      return self?.finishClose(id, number: number, login: login, result) ?? .failed(nil)
+    }
+    terminalArea.closing[id] = (number, task)
+    return await task.value
+  }
+
+  private func finishClose(
+    _ id: String, number: Int, login: Int, _ result: Result<Void, TransportError>
+  ) -> TerminalCloseOutcome {
+    guard isCurrentLogin(login) else { return .loggedOut }
+    if terminalArea.closing[id]?.number == number { terminalArea.closing[id] = nil }
+    let (outcome, refused) = closeOutcome(id, login: login, result)
+    for session in liveTerminalSessions() where session.terminalId == id && session.heldStart {
+      switch outcome {
+      case .failed where refused:
+        // In the background the start waits for the scene's return (`syncTerminals`).
+        if areaPhase == .active { session.start() }
+      case .failed:
+        session.dropHeldStart()
+      case .closed, .gone, .loggedOut:
+        session.stop()
+      }
+    }
+    return outcome
+  }
+
+  /// The outcome of a current login's close, and whether the server or the gate answered with a refusal (the shell
+  /// certainly lives).
+  private func closeOutcome(
+    _ id: String, login: Int, _ result: Result<Void, TransportError>
+  ) -> (TerminalCloseOutcome, refused: Bool) {
+    switch result {
+    case .success:
+      forgetTerminal(id)
+      return (.closed, false)
+    case let .failure(error):
       switch error {
       case let .http(failure) where failure.status == 404:
         forgetTerminal(id)
-        return .gone
+        return (.gone, false)
       case .unauthorized:
         handleUnauthorized(since: login)
-        return .failed(nil)
+        return (.failed(nil), false)
       case let .http(failure), let .forbidden(failure), let .rateLimited(failure):
-        return .failed(failure.message)
+        return (.failed(failure.message), true)
       case let .refused(refusal):
-        return .failed(refusal.message)
+        return (.failed(refusal.message), true)
       case .offline, .timedOut, .invalidResponse, .cancelled:
-        return .failed(nil)
+        return (.failed(nil), false)
       }
     }
-    guard isCurrentLogin(login) else { return .closed }
-    forgetTerminal(id)
-    return .closed
   }
+
+  /// A `DELETE` of terminal `id` is in flight (``closeTerminal(id:)``): opening it again waits for the answer.
+  public func isClosingTerminal(_ id: String) -> Bool { terminalArea.closing[id] != nil }
 
   /// Wpis znika od razu, a odczyty listy wysłane przed zamknięciem tracą ważność; świeża lista idzie od razu.
   private func forgetTerminal(_ id: String) {

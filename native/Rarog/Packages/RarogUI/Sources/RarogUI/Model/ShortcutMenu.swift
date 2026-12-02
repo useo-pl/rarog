@@ -23,6 +23,9 @@ public enum RarogShortcut: Sendable, Equatable {
   case note
   /// Shift+Cmd+U: przeczytane ↔ nieprzeczytane wyniku sesji zaznaczonej na liście, jak w Mailu.
   case toggleRead
+  /// Option+Cmd+1…4: the filter segment over the session list, in the order the segments stand
+  /// (`ListFilter.allCases`); the same path as a tap on the segment.
+  case listFilter(ListFilter)
 }
 
 /// Cmd+X na ekranie sesji. Zaznaczenie w polu wiadomości z fokusem zostaje
@@ -73,6 +76,9 @@ public struct ShortcutMenu: Sendable, Equatable {
   public var inspectorVisible = false
   /// Cmd+J: serwer ma notatki, a na ekranie stoi projekt albo otwarty formularz notatki; nad innym formularzem milczy.
   public var canNote = false
+  /// Option+Cmd+1…4: the session list is on screen and its segments take taps
+  /// (``RarogNavigation/listFilterKeysWork(_:)``).
+  public var canListFilter = false
 
   public init() {}
 
@@ -117,6 +123,7 @@ extension RarogNavigation {
     menu.listHidden = listHidden
     menu.canToggleInspector = free && inspector.eligible && inspectorSession(state) != nil
     menu.inspectorVisible = inspectorVisible(state)
+    menu.canListFilter = free && listFilterKeysWork(state)
     menu.canNote = state.notesAvailable
       && (noteSheet != nil || (sheet?.isForm != true && (noteBubble ?? currentActionCwd(state)) != nil))
     return menu
@@ -154,7 +161,9 @@ extension RarogNavigation {
     // Notatka: nad formularzem notatki zamyka TĘ prezentację, nad oknem staje zamiast niego (`perform`).
     case .popup, .note: return true
     // Przeczytane ↔ nieprzeczytane zmieniałoby wiersz listy, którego pod arkuszem nie widać.
-    case .tab, .previousProject, .newSession, .newTerminal, .toggleList, .toggleInspector, .toggleRead: return false
+    // The filter would change rows of a list that is not seen under the sheet.
+    case .tab, .previousProject, .newSession, .newTerminal, .toggleList, .toggleInspector, .toggleRead, .listFilter:
+      return false
     }
   }
 
@@ -195,6 +204,10 @@ extension RarogNavigation {
       // Kierunek z wyniku w chwili naciśnięcia; bez stojącego wyniku skrót milczy.
       guard let sessionId = listSelection(state), let toggle = state.readToggle(sessionId) else { return }
       store.setResultRead(sessionId, read: toggle == .markRead)
+    case let .listFilter(filter):
+      // The menu draws less often than the state changes: the list may have gone since.
+      guard listFilterKeysWork(state) else { return }
+      selectListFilter(filter, state: state)
     }
   }
 

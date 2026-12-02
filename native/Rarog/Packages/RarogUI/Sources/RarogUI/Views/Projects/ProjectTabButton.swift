@@ -10,8 +10,8 @@ import SwiftUI
 /// current one on the plate, with a bright, bold label. The current session or terminal tab adds the "×"
 /// (`TabCloseButton`) after its selection button, in a room that every tab has and only the current one opens
 /// (`TabCloseRoom`). The plate is one capsule under the label and the "×", outside the button's no-animation look,
-/// so it grows with the room while it opens; the selection button keeps the tab's identifier, sentence and traits,
-/// so the "×" is an element of its own.
+/// drawn on every tab and shown on the current one, so it grows with the room while it opens; the selection button
+/// keeps the tab's identifier, sentence and traits, so the "×" is an element of its own.
 struct ProjectTabButton: View {
   let tab: ProjectTabModel
   let select: () -> Void
@@ -43,15 +43,14 @@ struct ProjectTabButton: View {
     // The "×" takes the tab's height, which the label sets (44 pt, more in large text).
     .fixedSize(horizontal: false, vertical: true)
     .background {
-      // The current tab's plate under the label and the "×": it comes and goes at once, so a new current tab does
-      // not light up slowly, and takes the tab's width as the room opens; the group moves it with the tab.
-      ZStack {
-        Color.clear
-        if tab.current {
-          TabCurrentPlate().transition(.identity)
-        }
-      }
-      .geometryGroup()
+      // The current tab's plate under the label and the "×". Every tab draws it, hidden on all but the current one,
+      // so on a change of the current tab the plate already has a frame there: it lights up at once at the tab's
+      // width before the change (where the pointer's hover plate stood) and grows with the room in the bar's
+      // animation, in step with the items after it. Only its opacity stays out of the animation, so a new current tab
+      // does not light up slowly. A plate inserted at the change has no frame to start from, so it would stand at its
+      // final width from the first frame, under the next item.
+      TabCurrentPlate()
+        .animation(nil) { $0.opacity(tab.current ? 1 : 0) }
     }
   }
 }

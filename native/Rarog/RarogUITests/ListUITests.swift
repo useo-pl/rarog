@@ -181,6 +181,42 @@ final class ListUITests: XCTestCase {
     XCTAssertFalse(app.sheets.firstMatch.exists, "bez arkusza z pytaniem")
   }
 
+  /// Option+Cmd+1…4 reach the app menu and choose the filter segment at that position, as a tap does: a key the
+  /// system kept for itself would leave the segment where it was.
+  @MainActor
+  func testOptionCommandDigitsChooseFilterSegment() throws {
+    guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("a hardware keyboard test on the iPad") }
+    let start = XCUIDevice.shared.orientation
+    let back: UIDeviceOrientation = start.isValidInterfaceOrientation ? start : .portrait
+    XCUIDevice.shared.orientation = .landscapeLeft
+    addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = back }
+    let port = try DemoServer.requirePort()
+    let app = DemoServer.launch(port: port, reset: true, environment: ["RAROG_UI_TEST_HW_KEYBOARD": "1"])
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    // The first shortcut of a new app process does not reach the app on a simulator that already got a key from
+    // XCUITest; any delivered key fixes it (`native/Rarog/docs/tests.md`, "Tests"). An idle right arrow on the list.
+    app.typeKey(XCUIKeyboardKey.rightArrow, modifierFlags: [])
+    let all = element(app, "list.filter.all")
+    let working = element(app, "list.filter.working")
+    XCTAssertTrue(all.waitForAppearance(timeout: 10) && all.isSelected, "the app starts on All")
+    app.typeKey("3", modifierFlags: [.option, .command])
+    XCTAssertTrue(
+      working.wait(for: \.isSelected, toEqual: true, timeout: 5), "Option+Cmd+3 chooses the third segment, Working")
+    app.typeKey("1", modifierFlags: [.option, .command])
+    XCTAssertTrue(all.wait(for: \.isSelected, toEqual: true, timeout: 5), "Option+Cmd+1 goes back to All")
+
+    // A session beside the list, the keyboard in its prompt field: the keys still reach the list.
+    let row = DemoServer.reveal(app, "demo-rarog")
+    XCTAssertTrue(row.waitForAppearance(timeout: 10), "row demo-rarog")
+    row.tap()
+    XCTAssertTrue(element(app, "composer.field").waitForAppearance(timeout: 10), "the session's prompt field")
+    app.typeKey("2", modifierFlags: [.option, .command])
+    XCTAssertTrue(
+      element(app, "list.filter.needsYou").wait(for: \.isSelected, toEqual: true, timeout: 5),
+      "Option+Cmd+2 beside a session chooses Needs You")
+  }
+
   private func shot(_ name: String) {
     let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     attachment.name = name

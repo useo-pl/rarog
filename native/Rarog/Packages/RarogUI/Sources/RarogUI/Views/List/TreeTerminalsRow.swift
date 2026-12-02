@@ -17,14 +17,10 @@ enum TreeTerminalsMetrics {
   /// Above and below a terminal's name and process.
   static let itemVertical: CGFloat = 8
   static let itemSpacing: CGFloat = 10
-  /// The pencil's circle; its target is the list's 44 pt.
-  static let renameCircle: CGFloat = 28
   /// Room above and below the line over the window and new-terminal items.
   static let separatorSpacing: CGFloat = 6
   /// The line and its room, at the top of the window item's row: the row's plate starts under it.
   static let separatorBand: CGFloat = 1 + 2 * separatorSpacing
-  /// How far the pencil's target reaches past its circle on each side: the circle ends where the row's chevron does.
-  static let renameReach: CGFloat = (ControlMetrics.target - renameCircle) / 2
 }
 
 /// The last line of an expanded project card: the terminal glyph, "2 terminals", the terminals' labels in mono on one
@@ -81,11 +77,12 @@ struct TreeTerminalsRow: View {
   }
 }
 
-/// What the unfolded rows do: per terminal open, rename, save and cancel the field; under the terminals the project's
-/// pop-up window (Cmd+F) and a new shell terminal (Shift+Cmd+N).
+/// What the unfolded rows do: per terminal open, rename, close, save and cancel the field; under the terminals the
+/// project's pop-up window (Cmd+F) and a new shell terminal (Shift+Cmd+N).
 struct TreeTerminalsActions {
   let open: (TerminalListEntry) -> Void
   let rename: (TerminalListEntry) -> Void
+  let close: (TerminalListEntry) -> Void
   let save: (TerminalListEntry, String) -> Void
   let cancel: () -> Void
   let window: () -> Void
@@ -110,13 +107,14 @@ struct TreeTerminalsGroup: ViewModifier {
   }
 }
 
-/// The line above "Terminal in a window", from under the terminals' labels to the content's trailing edge.
+/// The line above "Terminal in a window", inside the card with one margin on both sides: the row stands in the plate's
+/// width, so the line keeps the content's trailing inset at its leading end too.
 struct TreeTerminalsSeparator: View {
   var body: some View {
     Rectangle()
       .fill(Color(uiColor: Palette.border))
       .frame(height: 1)
-      .padding(.leading, TreeTerminalsRow.sectionLead)
+      .padding(.leading, TreeCardMetrics.contentTrailing)
       .padding(.trailing, TreeCardMetrics.contentTrailing)
       .padding(.vertical, TreeTerminalsMetrics.separatorSpacing)
       .accessibilityHidden(true)
@@ -153,71 +151,87 @@ struct TreeTerminalsItem: View {
 }
 
 /// One unfolded terminal: the glyph, its label in mono, under it the process when the label is a name the user gave,
-/// in a button that opens the terminal as a tap on its tab does, and a pencil that renames it.
+/// in a button that opens the terminal as a tap on its tab does. Rename and Close Terminal stand in the row's context
+/// menu and swipe (`TreeTerminalRowActions`), and a double tap beside a screen renames (`ProjectTreeRows.terminalRow`).
 struct TreeTerminalRow: View {
   let entry: TerminalListEntry
-  let ground: ControlGround
   let open: () -> Void
-  let rename: () -> Void
+  /// VoiceOver's actions of the row, as its context menu has them; `nil` = none.
+  var rename: (() -> Void)?
+  var close: (() -> Void)?
 
   var body: some View {
     let detail = ProjectTerminalsRowModel.detail(entry)
-    return HStack(spacing: 0) {
-      Button(action: open) {
-        HStack(alignment: .firstTextBaseline, spacing: TreeTerminalsMetrics.rowSpacing) {
-          Image(systemName: TreeTerminalButton.symbol)
-            .appFont(.caption2)
-            .foregroundStyle(Color(uiColor: Palette.muted))
-            .frame(width: TreeTerminalsMetrics.glyphWidth)
-          VStack(alignment: .leading, spacing: 1) {
-            Text(UICopy.terminalTabLabel(entry))
-              .appFont(.subheadline.monospaced().weight(.medium))
-              .foregroundStyle(Color(uiColor: Palette.text))
+    return Button(action: open) {
+      HStack(alignment: .firstTextBaseline, spacing: TreeTerminalsMetrics.rowSpacing) {
+        Image(systemName: TreeTerminalButton.symbol)
+          .appFont(.caption2)
+          .foregroundStyle(Color(uiColor: Palette.muted))
+          .frame(width: TreeTerminalsMetrics.glyphWidth)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(UICopy.terminalTabLabel(entry))
+            .appFont(.subheadline.monospaced().weight(.medium))
+            .foregroundStyle(Color(uiColor: Palette.text))
+            .lineLimit(1)
+          if let detail {
+            Text(detail)
+              .appFont(.caption.monospaced())
+              .foregroundStyle(Color(uiColor: Palette.muted))
               .lineLimit(1)
-            if let detail {
-              Text(detail)
-                .appFont(.caption.monospaced())
-                .foregroundStyle(Color(uiColor: Palette.muted))
-                .lineLimit(1)
-            }
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, TreeTerminalsMetrics.itemVertical)
-        .padding(.leading, TreeTerminalsRow.sectionLead)
-        .frame(minHeight: ControlMetrics.target)
-        .contentShape(Rectangle())
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel(UICopy.terminalTabSpoken(entry, current: false))
-      .accessibilityIdentifier("tree.terminals.open.\(entry.id)")
-      Button(action: rename) {
-        Image(systemName: "pencil")
-      }
-      .buttonStyle(RenameCircleStyle(ground: ground))
-      .accessibilityLabel(UICopy.terminalRenameSpoken(entry))
-      .accessibilityIdentifier("tree.terminals.rename.\(entry.id)")
-      .padding(.trailing, max(0, TreeCardMetrics.contentTrailing - TreeTerminalsMetrics.renameReach))
+      .padding(.vertical, TreeTerminalsMetrics.itemVertical)
+      .padding(.leading, TreeTerminalsRow.sectionLead)
+      .padding(.trailing, TreeCardMetrics.contentTrailing)
+      .frame(minHeight: ControlMetrics.target)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(UICopy.terminalTabSpoken(entry, current: false))
+    .accessibilityIdentifier("tree.terminals.open.\(entry.id)")
+    .accessibilityActions {
+      if let rename { Button(UICopy.renameSession, action: rename) }
+      if let close { Button(UICopy.terminalClose, action: close) }
     }
   }
 }
 
-/// The pencil: a 28 pt circle of the control fill on the card's ground with the ink of a round icon button
-/// (`RoundIconLook`), in a 44 pt target.
-private struct RenameCircleStyle: ButtonStyle {
-  let ground: ControlGround
+/// A terminal's row acts like an agent row (`RowActions`): a swipe to the left shows Close Terminal as a red pill with
+/// its icon only, and the context menu (touch and hold, secondary click) has Rename and Close Terminal; a close goes at
+/// once, the gesture being the confirmation. The pill takes no role: with `.destructive` UIKit deletes the row from the
+/// collection at the tap, before the terminal leaves the data (`RowActions.closeButton`), so the row leaves only with
+/// the list. `stands`: a terminal's row on a fresh list. The items come and go inside it (`nil` actions: the row being
+/// renamed, whose touch and hold belongs to the field's text), so a rename that begins keeps the row's view and the
+/// field in it: a new view would end the field's editing, which cancels the rename.
+struct TreeTerminalRowActions: ViewModifier {
+  let stands: Bool
+  let rename: (() -> Void)?
+  let close: (() -> Void)?
 
-  func makeBody(configuration: Configuration) -> some View {
-    RarogHoverReader { hovered in
-      let look = RoundIconLook.resolve(
-        ground: ground, selected: false, hovered: hovered, pressed: configuration.isPressed, enabled: true)
-      configuration.label
-        .appFont(.caption.weight(.medium))
-        .foregroundStyle(Color(uiColor: look.ink))
-        .frame(width: TreeTerminalsMetrics.renameCircle, height: TreeTerminalsMetrics.renameCircle)
-        .background(Circle().fill(Color(uiColor: look.fill)))
-        .frame(width: ControlMetrics.target, height: ControlMetrics.target)
-        .contentShape(Rectangle())
+  func body(content: Content) -> some View {
+    if stands {
+      content
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+          if let close {
+            Button(action: close) {
+              Label(UICopy.terminalClose, systemImage: "xmark")
+            }
+            .tint(Color(uiColor: .systemRed))
+            .labelStyle(.iconOnly)
+          }
+        }
+        .contextMenu {
+          if let rename, let close {
+            Button(UICopy.renameSession, systemImage: "pencil", action: rename)
+              .accessibilityIdentifier("tree.terminals.menu.rename")
+            Button(UICopy.terminalClose, systemImage: "xmark", role: .destructive, action: close)
+              .accessibilityIdentifier("tree.terminals.menu.close")
+          }
+        }
+    } else {
+      content
     }
   }
 }

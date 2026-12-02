@@ -16,6 +16,8 @@ enum ControlGround: Sendable {
   case column
   /// The phone's list (`listPhone`): its filter segments and Inbox circle.
   case phoneList
+  /// The full `surface` of a popover and of the phone sheet it turns into (`popoverSurface()`).
+  case surface
 
   /// A control at rest.
   var rest: UIColor {
@@ -25,6 +27,7 @@ enum ControlGround: Sendable {
     case .window: Palette.ctlWindow
     case .column: Palette.ctlColumn
     case .phoneList: Palette.ctlPhoneList
+    case .surface: Palette.ctlSurface
     }
   }
 
@@ -36,6 +39,7 @@ enum ControlGround: Sendable {
     case .window: Palette.ctlOnWindow
     case .column: Palette.ctlOnColumn
     case .phoneList: Palette.ctlOnPhoneList
+    case .surface: Palette.ctlOnSurface
     }
   }
 
@@ -47,6 +51,22 @@ enum ControlGround: Sendable {
     case .window: Palette.segmentPlateWindow
     case .column: Palette.segmentPlateColumn
     case .phoneList: Palette.segmentPlatePhoneList
+    case .surface: Palette.segmentPlateSurface
+    }
+  }
+
+  /// The chosen choice chip's plate over `rest` (`PaletteTokens.chipPlate`); only `text` stands on it.
+  var chipPlate: UIColor { Palette.dynamic(PaletteTokens.chipPlate(rest: restTokens)) }
+
+  /// The token pair behind `rest`.
+  private var restTokens: PaletteTokens.Pair {
+    switch self {
+    case .box: PaletteTokens.ctl(on: PaletteTokens.box)
+    case .field: PaletteTokens.ctlField
+    case .window: PaletteTokens.ctl(on: PaletteTokens.windowFill)
+    case .column: PaletteTokens.ctlColumn
+    case .phoneList: PaletteTokens.ctlPhoneList
+    case .surface: PaletteTokens.ctl(on: PaletteTokens.surface)
     }
   }
 }
@@ -63,6 +83,14 @@ extension Palette {
     PaletteTokens.segmentPlate(rest: PaletteTokens.ctlColumn, ground: PaletteTokens.background))
   static let segmentPlatePhoneList = dynamic(
     PaletteTokens.segmentPlate(rest: PaletteTokens.ctlPhoneList, ground: PaletteTokens.listPhone))
+  static let segmentPlateSurface = dynamic(
+    PaletteTokens.segmentPlate(rest: PaletteTokens.ctl(on: PaletteTokens.surface), ground: PaletteTokens.surface))
+  /// A control at rest and a selected control over the popover `surface`.
+  static let ctlSurface = dynamic(PaletteTokens.ctl(on: PaletteTokens.surface))
+  static let ctlOnSurface = dynamic(PaletteTokens.ctlOn(on: PaletteTokens.surface))
+  /// The rim of the chosen choice chip: the selection rim at its Increase Contrast step in every mode, so the lone
+  /// chosen chip keeps a clear edge without a track around it.
+  static let chipRim = selectionRim(PaletteTokens.selectedRimAlphaHigh)
   /// The chosen Auto segment of New Session on the window's track, and its label.
   static let autoSegmentPlateWindow = dynamic(PaletteTokens.autoSegmentPlateWindow)
   static let autoSegmentInk = dynamic(PaletteTokens.autoSegmentInk)

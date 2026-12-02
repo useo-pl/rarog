@@ -368,6 +368,9 @@ struct SiblingsChip: View {
       .accessibilityAddTraits(open ? .isSelected : [])
       .accessibilityIdentifier("tabs.siblings")
     }
+    // The chip slides as one piece when the current tab changes: without the group its count moved on its own path,
+    // ahead of the capsule, while it slid.
+    .geometryGroup()
   }
 }
 

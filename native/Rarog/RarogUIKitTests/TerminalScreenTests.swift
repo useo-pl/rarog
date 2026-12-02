@@ -182,7 +182,7 @@ final class TerminalScreenTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(barFrame.height, TerminalKeyBarMetrics.target)
     let surfaceFrame = h.surface.convert(h.surface.bounds, to: view)
     XCTAssertEqual(surfaceFrame.maxY, barFrame.minY, accuracy: 0.5, "powierzchnia kończy się na pasku")
-    for key in [TerminalBarKey.esc, .tab, .ctrl, .cmd, .copy, .history] {
+    for key in [TerminalBarKey.esc, .tab, .ctrl, .cmd, .copy, .paste, .history] {
       let button = try XCTUnwrap(bar.button(key))
       XCTAssertGreaterThanOrEqual(button.bounds.width, 44, "\(key)")
       XCTAssertGreaterThanOrEqual(button.bounds.height, 44, "\(key)")
@@ -194,15 +194,6 @@ final class TerminalScreenTests: XCTestCase {
         XCTAssertEqual(layer.cornerCurve, .continuous, "\(key)")
       }
     }
-    // „Wklej": kontrolka wielkości widocznego klawisza, w tle klawiszy — przezroczyste system rysuje na czarno na
-    // całej kontrolce. Komórka ma szerokość celu jak sąsiedzi.
-    let paste = bar.pasteControl
-    let cell = try XCTUnwrap(paste.superview as? TerminalPasteKeyCell)
-    XCTAssertGreaterThanOrEqual(cell.bounds.width, 44)
-    let tab = try XCTUnwrap(bar.button(.tab))
-    XCTAssertEqual(paste.bounds.height, tab.bounds.height - 2 * TerminalKeyBarMetrics.keyInsetY, accuracy: 0.5)
-    XCTAssertEqual(paste.bounds.width, cell.bounds.width - 2 * TerminalKeyBarMetrics.keyInsetX, accuracy: 0.5)
-    XCTAssertEqual(paste.configuration.baseBackgroundColor, Palette.surface2, "tło jak u klawiszy, nie przezroczyste")
 
     h.screen.hardwareKeyboard = { true }
     h.screen.updateKeyBar()
@@ -245,14 +236,16 @@ final class TerminalScreenTests: XCTestCase {
 
   // MARK: - Wklejka
 
-  /// Wklejka z powierzchni i z menu „⋯": ramki `pa` z SUROWYM tekstem, zero ramek `in`; uzbrojony Ctrl gaśnie.
+  /// Paste from the surface and from the bar's Paste key (the clipboard read in the screen, as from "⋯"): `pa`
+  /// frames with the RAW text, no `in` frames; an armed Ctrl goes off.
   func testPasteGoesAsPasteFramesNeverInput() async throws {
     let h = try harness()
     let socket = try await connect(h)
     h.screen.keyBar.button(.ctrl)?.sendActions(for: .primaryActionTriggered)
     h.surface.onPaste?("c")
     h.clipboard.text = "echo raz\r\necho dwa\n"
-    h.screen.handlePasteCommand()
+    let paste = try XCTUnwrap(h.screen.keyBar.button(.paste), "Paste is a plain bar key")
+    paste.sendActions(for: .primaryActionTriggered)
     await waitUntil { socket.sent.filter { if case .paste = $0 { true } else { false } }.count == 2 }
     let pastes = socket.sent.filter { if case .paste = $0 { true } else { false } }
     XCTAssertEqual(pastes, [.paste("c", end: true), .paste("echo raz\r\necho dwa\n", end: true)])

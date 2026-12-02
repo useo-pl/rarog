@@ -217,7 +217,7 @@ struct ModelSheet: View {
           pick(value)
           error = nil
         } label: {
-          RecentChip(label: text.label, pressed: pressed)
+          RecentChip(label: text.label, pressed: pressed, ground: .surface)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(pressed ? .isSelected : [])

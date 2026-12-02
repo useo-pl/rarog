@@ -16,12 +16,15 @@ public struct TerminalScreen: View {
   let onClose: () -> Void
   let onHistory: ((String) -> Void)?
   let onTerminalIdentified: ((String) -> Void)?
+  /// The close of the second "×" (``TerminalScreenViewController``); `nil` = the store's own.
+  let close: (@MainActor (String) async -> TerminalCloseOutcome)?
   @Environment(\.terminalSurfaceFactory) private var factory
   @Environment(\.terminalScreenParking) private var parking
 
   public init(
     store: RarogStore, target: TerminalTarget, chrome: TerminalChrome? = nil, onClose: @escaping () -> Void,
-    onHistory: ((String) -> Void)? = nil, onTerminalIdentified: ((String) -> Void)? = nil
+    onHistory: ((String) -> Void)? = nil, onTerminalIdentified: ((String) -> Void)? = nil,
+    close: (@MainActor (String) async -> TerminalCloseOutcome)? = nil
   ) {
     self.store = store
     self.target = target
@@ -29,13 +32,14 @@ public struct TerminalScreen: View {
     self.onClose = onClose
     self.onHistory = onHistory
     self.onTerminalIdentified = onTerminalIdentified
+    self.close = close
   }
 
   public var body: some View {
     if let factory {
       TerminalControllerHost(
         store: store, target: target, chrome: chrome, factory: factory, parking: parking, onClose: onClose,
-        onHistory: onHistory, onTerminalIdentified: onTerminalIdentified)
+        onHistory: onHistory, onTerminalIdentified: onTerminalIdentified, close: close)
     } else {
       Text(UICopy.terminalUnavailable)
         .appFont(.body)
@@ -56,13 +60,14 @@ struct TerminalControllerHost: UIViewControllerRepresentable {
   let onClose: () -> Void
   let onHistory: ((String) -> Void)?
   let onTerminalIdentified: ((String) -> Void)?
+  let close: (@MainActor (String) async -> TerminalCloseOutcome)?
   @Environment(SessionSearch.self) private var search: SessionSearch?
   /// Dymek „Skopiowano do schowka."; bez centrum — linia stanu.
   @Environment(ToastCenter.self) private var toasts: ToastCenter?
 
   func makeUIViewController(context: Context) -> UIViewController {
-    let holder = TerminalScreenHolder.make(target: target, parking: parking) { [store, target, factory] in
-      TerminalScreenViewController(store: store, target: target, factory: factory)
+    let holder = TerminalScreenHolder.make(target: target, parking: parking) { [store, target, factory, close] in
+      TerminalScreenViewController(store: store, target: target, factory: factory, close: close)
     }
     guard let holder, let screen = holder.heldScreen else {
       return UIHostingController(

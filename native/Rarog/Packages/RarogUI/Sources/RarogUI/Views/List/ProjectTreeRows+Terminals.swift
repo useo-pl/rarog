@@ -33,18 +33,54 @@ extension ProjectTreeRows {
     }
   }
 
-  /// One unfolded terminal's row, or its rename field while the pencil has turned it into one. The field stands over
+  /// The row is an unfolded terminal's: it has the swipe watch of an agent row (`ProjectTreeGuide`), which keeps the
+  /// card in place while the row swipes.
+  static func unfoldedTerminalRow(_ row: ProjectTreeRow) -> Bool {
+    if case .terminal = row { true } else { false }
+  }
+
+  /// A terminal's row takes the selection plate of an open agent's row while the detail shows that terminal.
+  func showsOpenTerminal(_ row: ProjectTreeRow) -> Bool {
+    guard case let .terminal(model) = row else { return false }
+    return navigation.currentTab(store.state) == .terminal(model.entry.id)
+  }
+
+  /// What a terminal's row offers like an agent row: Rename and Close Terminal (`terminalActions`); `nil` on the list
+  /// from the cache, for the row being renamed (a touch and hold in the field belongs to the text) and for any other
+  /// row.
+  func terminalRowOffer(_ row: ProjectTreeRow) -> (rename: () -> Void, close: () -> Void)? {
+    guard case let .terminal(model) = row, !store.state.listStale,
+          navigation.terminalMenu.map({ $0.cwd == model.cwd && $0.renaming?.id == model.entry.id }) != true
+    else { return nil }
+    let actions = Self.terminalActions(model.cwd, navigation: navigation, store: store)
+    return ({ actions.rename(model.entry) }, { actions.close(model.entry) })
+  }
+
+  /// The context menu and the swipe of a terminal's row (`TreeTerminalRowActions`); none for any other row.
+  func terminalRowActions(_ row: ProjectTreeRow) -> TreeTerminalRowActions {
+    let offer = terminalRowOffer(row)
+    return TreeTerminalRowActions(
+      stands: Self.unfoldedTerminalRow(row) && !store.state.listStale, rename: offer?.rename, close: offer?.close)
+  }
+
+  /// One unfolded terminal's row, or its rename field while a rename has turned it into one. The field stands over
   /// the row, which stays in the cell invisible, without touches and hidden from VoiceOver: the cell keeps the row's
-  /// height (one line, or two under a name the user gave), so the pencil, Return and Esc move no card below.
+  /// height (one line, or two under a name the user gave), so the rename, Return and Esc move no card below. Beside a
+  /// screen a double tap or a double click on the row renames; in the stack the first tap already covers the list with
+  /// the terminal, so the row has no double tap there.
   @ViewBuilder func terminalRow(_ model: ProjectTerminalRowModel) -> some View {
     let actions = Self.terminalActions(model.cwd, navigation: navigation, store: store)
     let entry = model.entry
     let renaming = navigation.terminalMenu.flatMap { menu in
       menu.cwd == model.cwd && menu.renaming?.id == entry.id ? menu.renaming : nil
     }
-    TreeTerminalRow(
-      entry: entry, ground: besideDetail ? .box : .phoneList, open: { actions.open(entry) },
-      rename: { actions.rename(entry) })
+    let offer = terminalRowOffer(.terminal(model))
+    TreeTerminalRow(entry: entry, open: { actions.open(entry) }, rename: offer?.rename, close: offer?.close)
+      .background {
+        if besideDetail, let offer {
+          RenameDoubleClick(touches: true, open: offer.rename).accessibilityHidden(true)
+        }
+      }
       .opacity(renaming == nil ? 1 : 0)
       .allowsHitTesting(renaming == nil)
       .accessibilityHidden(renaming != nil)
@@ -112,7 +148,9 @@ extension ProjectTreeRows {
     anchor.expect(navigation.treeRows(store.state, openCwd: nil, jumpCwd: nil).map(\.id))
   }
 
-  /// What the terminals' rows do. A terminal opens as a tap on its tab opens it, also from another project's card;
+  /// What the terminals' rows do. A terminal opens as a tap on its tab opens it, also from another project's card, but
+  /// not while its close is in flight (`RarogStore.isClosingTerminal`: the row stays until the answer), and closes at
+  /// once from its row (`RarogNavigation.closeListedTerminal`);
   /// "Terminal in a window" and "New terminal" are the actions of Cmd+F and Shift+Cmd+N for the card's project, with
   /// the gates of the header menu's "New terminal" (`newTabMenu`). None of them folds the terminals: they stay
   /// unfolded as the card stays expanded.
@@ -120,10 +158,12 @@ extension ProjectTreeRows {
   static func terminalActions(_ cwd: String, navigation: RarogNavigation, store: RarogStore) -> TreeTerminalsActions {
     TreeTerminalsActions(
       open: { entry in
+        guard !store.isClosingTerminal(entry.id) else { return }
         let tab = ProjectTabRef.terminal(entry.id)
         if tab != navigation.currentTab(store.state) { navigation.open(tab, state: store.state) }
       },
       rename: { navigation.terminalMenu?.beginRename($0.id) },
+      close: { navigation.closeListedTerminal($0.id, store: store) },
       save: { saveTerminalName($0, $1, navigation: navigation, store: store) },
       cancel: { navigation.terminalMenu?.endRename() },
       window: { navigation.togglePopup(.popup, in: cwd, state: store.state) },

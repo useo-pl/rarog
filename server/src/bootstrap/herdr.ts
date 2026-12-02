@@ -9,6 +9,7 @@ import type { HerdrSupervisor } from '../herdr/types.ts';
 import type { UploadImage } from '../herdr/uploads.ts';
 import type { Logger } from '../router.ts';
 import type { HerdrManagerDeps } from '../sessions/manager.ts';
+import type { PaneProcessesRead } from '../sessions/plugin-recovery.ts';
 
 /** Nadzorca + zależności managera — jedno i drugie powstaje razem albo wcale. */
 export interface HerdrRuntime {
@@ -17,6 +18,8 @@ export interface HerdrRuntime {
   /** Odczyt zdjęcia do miniatury; w demo z RAM pokazu (seedy i wysłane zdjęcia). */
   readUpload?: (cwd: string, name: string) => Promise<UploadImage | null>;
   scenarioPanels?: ScenarioPanels;
+  /** The foreground processes of one pane with their argv, for the coordinator plugin recovery; none in the demo. */
+  readPaneProcesses?: PaneProcessesRead;
   /** Sonda `/health`: żywy ping gniazda herdr; demo odpowiada `false` bez pytania. */
   probe(): Promise<boolean>;
   dispose(): void;

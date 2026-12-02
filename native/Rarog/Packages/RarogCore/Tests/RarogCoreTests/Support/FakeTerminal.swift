@@ -125,7 +125,7 @@ final class FakeTerminalBackend: TerminalTransporting, @unchecked Sendable {
     /// `PATCH` calls (id, name as given); the answer echoes the trimmed name unless ``renameResult`` fails.
     var renames: [(id: String, name: String?)] = []
     var renameResult: TransportError?
-    /// Wstrzymane wywołania po rodzaju (`gate`, `list`, `history`, `rename`) — test puszcza je ``release(_:)``.
+    /// Wstrzymane wywołania po rodzaju (`gate`, `list`, `history`, `rename`, `close`) — test puszcza je ``release(_:)``.
     var holds: Set<String> = []
     var held: [String: [CheckedContinuation<Void, Never>]] = [:]
     /// Kolejne wyniki bramki (w kolejności wywołań); pusta = ``inputRefusal``.
@@ -173,6 +173,15 @@ final class FakeTerminalBackend: TerminalTransporting, @unchecked Sendable {
   func releaseNewest(_ kind: String) {
     let waiter = lock.withLock { state -> CheckedContinuation<Void, Never>? in
       state.held[kind]?.popLast()
+    }
+    waiter?.resume()
+  }
+
+  /// Lets only the oldest held call of a kind go; the hold stays for the rest.
+  func releaseOldest(_ kind: String) {
+    let waiter = lock.withLock { state -> CheckedContinuation<Void, Never>? in
+      guard state.held[kind]?.isEmpty == false else { return nil }
+      return state.held[kind]?.removeFirst()
     }
     waiter?.resume()
   }
@@ -241,6 +250,7 @@ final class FakeTerminalBackend: TerminalTransporting, @unchecked Sendable {
       state.closes.append(id)
       return state.closeResult
     }
+    await pause("close")
     if let failure { throw failure }
   }
 

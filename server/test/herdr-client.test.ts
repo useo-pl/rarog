@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   createHerdrClient, createHerdrLaunchClient, normalizeAgentInfo,
-  parseAgentList, parsePaneIds, parsePaneList, parseWorkspaceList,
+  parseAgentList, parsePaneIds, parsePaneList, parseWorkspaceList, readPaneProcessArgv,
 } from '../src/herdr/client.ts';
 import { normalizeCodexTitle } from '../src/herdr/engines.ts';
 import {
@@ -890,6 +890,47 @@ describe('createHerdrLaunchClient — `pane.process_info` (nazwa procesu na etyk
     const fake = fakeRequester(() => answer([]));
     await expect(createHerdrLaunchClient(fake).readPaneProcess(''))
       .rejects.toBeInstanceOf(HerdrError);
+    expect(fake.calls).toEqual([]);
+  });
+});
+
+describe('readPaneProcessArgv — `pane.process_info` for the coordinator plugin recovery', () => {
+  const answer = (processes: readonly Record<string, unknown>[]): Record<string, unknown> => ({
+    type: 'pane_process_info', process_info: { pane_id: 'w9:p9', foreground_processes: processes },
+  });
+
+  it('gives each process its pid and argv array, and nothing else of the entry', async () => {
+    const fake = fakeRequester(() => answer([
+      { pid: 8315, name: 'node', argv0: 'node', argv: null, cmdline: 'node x', cwd: '/p' },
+      {
+        pid: 7565, name: '2.1.333', argv0: 'claude', cwd: '/p', cmdline: 'claude --resume X Explain --plugin-dir /r/1',
+        argv: ['claude', '--resume', 'X', 'Explain --plugin-dir /r/1'],
+      },
+      { pid: 7796, name: 'node' },
+    ]));
+    expect(await readPaneProcessArgv(fake, 'w9:p9')).toEqual([
+      { pid: 8315, argv: null },
+      { pid: 7565, argv: ['claude', '--resume', 'X', 'Explain --plugin-dir /r/1'] },
+      { pid: 7796, argv: null },
+    ]);
+    expect(fake.calls[0]?.method).toBe('pane.process_info');
+    expect(fake.calls[0]?.params).toEqual({ pane_id: 'w9:p9' });
+  });
+
+  it('an argv of an odd shape makes that one entry `argv: null`, not the answer bad-shaped', async () => {
+    const fake = fakeRequester(() => answer([{ pid: 1, name: 'x', argv: ['a', 2] }, { pid: 2, name: 'y', argv: 'a' }]));
+    expect(await readPaneProcessArgv(fake, 'w9:p9')).toEqual([{ pid: 1, argv: null }, { pid: 2, argv: null }]);
+  });
+
+  it('no foreground process is an empty list; an unknown shape is a `HerdrError`', async () => {
+    expect(await readPaneProcessArgv(fakeRequester(() => ({ process_info: {} })), 'w9:p9')).toEqual([]);
+    await expect(readPaneProcessArgv(fakeRequester(() => ({ type: 'pane_process_info' })), 'w9:p9'))
+      .rejects.toBeInstanceOf(HerdrError);
+  });
+
+  it('an empty pane id does not touch the socket', async () => {
+    const fake = fakeRequester(() => answer([]));
+    await expect(readPaneProcessArgv(fake, '')).rejects.toBeInstanceOf(HerdrError);
     expect(fake.calls).toEqual([]);
   });
 });

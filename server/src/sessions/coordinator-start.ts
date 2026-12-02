@@ -20,7 +20,7 @@ import { BadRequestError, BadStateError } from './errors.ts';
 export const COORDINATOR_SKILL_COMMAND = '/rarog:coordinator';
 
 /** A process whose state is one of these is gone, so it runs from no plugin copy. */
-const GONE: ReadonlySet<SessionState> = new Set(['done', 'resumable']);
+export const GONE: ReadonlySet<SessionState> = new Set(['done', 'resumable']);
 
 /**
  * First prompt of a coordinator start: the skill command with the user's prompt as its arguments. A prompt that
@@ -45,7 +45,10 @@ export function coordinatorLabel(text: string): string | null {
 /** What a session tells about its process for the copy cleanup. */
 export interface PluginCopyUser {
   readonly state: SessionState;
-  /** `Session.pluginDir`: the copy, `null` = started here without one, `undefined` = not known (a found pane). */
+  /**
+   * The copy the process runs from: `null` = none, `undefined` = not known (a found pane not read yet,
+   * `sessions/plugin-recovery.ts`).
+   */
   readonly pluginDir: string | null | undefined;
 }
 
@@ -56,7 +59,8 @@ export function pluginDirsOf(session: Pick<PluginCopyUser, 'pluginDir'>): readon
 
 /**
  * The `--plugin-dir` values of the live sessions, which the copy keeps; `null` while a live session's arguments are
- * not known (a pane found after a server restart may run a coordinator from an older copy), and then nothing goes.
+ * not known (a pane found after a server restart and not read yet, or whose read failed, may run a coordinator from an
+ * older copy), and then nothing goes.
  */
 export function pluginCopiesInUse(sessions: Iterable<PluginCopyUser>): ReadonlySet<string> | null {
   const dirs = new Set<string>();

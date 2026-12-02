@@ -176,7 +176,7 @@ public final class TerminalScreenViewController: UIViewController {
   let statusLabel = UILabel()
   let statusButton = UIButton(type: .system)
   let container = TerminalSurfaceContainer()
-  private(set) lazy var keyBar = TerminalKeyBar(pasteTarget: surface.view)
+  private(set) lazy var keyBar = TerminalKeyBar()
   private let stack = UIStackView()
   /// Nakładka pasa: nad stosem, pod linią stanu; ukryta, dopóki ``paintsEdges`` jest wyłączone.
   let edgeFill = TerminalEdgeFill()
@@ -230,13 +230,17 @@ public final class TerminalScreenViewController: UIViewController {
     super.init(nibName: nil, bundle: nil)
   }
 
-  /// Ekran dla celu z magazynu; `nil` bez zalogowania albo bez transportu terminala.
-  public convenience init?(store: RarogStore, target: TerminalTarget, factory: TerminalSurfaceFactory) {
+  /// Ekran dla celu z magazynu; `nil` bez zalogowania albo bez transportu terminala. `close` is the second "×"'s close
+  /// (the route's goes through the navigation, which leaves a route reopened during it); `nil` = the store's own.
+  public convenience init?(
+    store: RarogStore, target: TerminalTarget, factory: TerminalSurfaceFactory,
+    close: (@MainActor (String) async -> TerminalCloseOutcome)? = nil
+  ) {
     guard let session = store.terminalSession(target) else { return nil }
     let surface = factory(.standard(idiom: UIDevice.current.userInterfaceIdiom))
     self.init(
       session: session, surface: surface,
-      close: { [weak store] id in await store?.closeTerminal(id: id) ?? .failed(nil) })
+      close: close ?? { [weak store] id in await store?.closeTerminal(id: id) ?? .failed(nil) })
     trace = { [weak store] line in store?.trace(line) }
     machine = { [weak store] in store?.state.serverMachine ?? ServerMachine(nil) }
   }
@@ -562,6 +566,11 @@ public final class TerminalScreenViewController: UIViewController {
       discardFirstScreen()  // id raportuje obserwacja; ekran z okna należy do starego terminala
     case .unauthorized:
       break  // 401 wylogowuje magazyn
+    case .closeUnknown:
+      // The start this screen made waited for a close of its terminal that got no answer: the same line and
+      // Try Again as after this screen's own close without an answer.
+      closeUnknown = true
+      renderStatus()
     }
   }
 
@@ -652,7 +661,7 @@ public final class TerminalScreenViewController: UIViewController {
     if let sentence = UICopy.terminalPasteOutcome(session.paste(text)) { showNotice(sentence) }
   }
 
-  /// „Wklej" z menu „⋯" i Cmd+V poza powierzchnią: schowek czytany tutaj.
+  /// „Wklej" z paska klawiszy, z menu „⋯" i Cmd+V poza powierzchnią: schowek czytany tutaj.
   func handlePasteCommand() {
     guard let text = clipboard.read(), !text.isEmpty else {
       showNotice(UICopy.terminalPasteEmpty)
@@ -884,8 +893,9 @@ public final class TerminalScreenViewController: UIViewController {
       // z nią z powrotem.
       showNotice(message)
       reconnectAfterRefusedClose()
-    case .failed(nil):
-      // Bez odpowiedzi `DELETE` mógł dojść, a `POST` przy łączeniu założyłby wtedy NOWĄ powłokę w tym slocie.
+    case .failed(nil), .loggedOut:
+      // Bez odpowiedzi `DELETE` mógł dojść, a `POST` przy łączeniu założyłby wtedy NOWĄ powłokę w tym slocie. An answer
+      // for an ended login says nothing either.
       closeUnknown = true
       renderStatus()
     }

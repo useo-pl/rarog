@@ -26,7 +26,15 @@ struct ControlsContrastTests {
       ("field card", PaletteTokens.glassCard, PaletteTokens.ctlField, PaletteTokens.ctlOnField),
       ("column", PaletteTokens.background, PaletteTokens.ctlColumn, PaletteTokens.ctlOnColumn),
       ("phone list", PaletteTokens.listPhone, PaletteTokens.ctlPhoneList, PaletteTokens.ctlOnPhoneList),
+      // The full `surface` of a popover and of the phone sheet it turns into (the "Model and Effort" chips).
+      ("popover", PaletteTokens.surface, PaletteTokens.ctl(on: PaletteTokens.surface),
+       PaletteTokens.ctlOn(on: PaletteTokens.surface)),
     ]
+
+  /// The grounds a choice chip (`RecentChip`) stands on: the New Session window and the "Model and Effort" popover.
+  private static let chipGrounds: [(name: String, ground: PaletteTokens.Pair)] = [
+    ("window", PaletteTokens.windowFill), ("popover", PaletteTokens.surface),
+  ]
 
   // Increase Contrast: `background`, `text`, `text2` and the control fills have one value per theme (no `high` pair,
   // `Palette.dynamic(_:)`), so the rows below hold unchanged under it.
@@ -81,6 +89,24 @@ struct ControlsContrastTests {
       #expect(ink.dark >= 7 && ink.light >= 7, "\(name): \(ink)")
       let step = contrast(plate, on: rest)
       #expect(step.dark >= 1.3 && step.light >= 1.1, "\(name): plate on track \(step)")
+    }
+  }
+
+  /// A chip stands alone on its ground, with no track around it, so the chosen one needs a stronger step off the
+  /// resting chips than a segment plate off its track. The resting chip carries `text2`, the chosen one `text`.
+  @Test("a choice chip: `text2` >= 4.5:1 at rest, `text` >= 7:1 when chosen, the chosen plate >= 1.6:1 off the rest")
+  func choiceChip() {
+    for (name, ground) in Self.chipGrounds {
+      let rest = PaletteTokens.ctl(on: ground)
+      let plate = PaletteTokens.chipPlate(rest: rest)
+      let restInk = contrast(PaletteTokens.text2, on: rest)
+      #expect(restInk.dark >= 4.5 && restInk.light >= 4.5, "\(name): text2 at rest \(restInk)")
+      let chosenInk = contrast(PaletteTokens.text, on: plate)
+      #expect(chosenInk.dark >= 7 && chosenInk.light >= 7, "\(name): text when chosen \(chosenInk)")
+      let step = contrast(plate, on: rest)
+      let segment = contrast(PaletteTokens.segmentPlate(rest: rest, ground: ground), on: rest)
+      #expect(step.dark >= 1.6 && step.light >= 1.6, "\(name): chosen plate off the rest \(step)")
+      #expect(step.dark > segment.dark && step.light > segment.light, "\(name): \(step) vs segment \(segment)")
     }
   }
 

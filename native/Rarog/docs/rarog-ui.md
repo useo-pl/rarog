@@ -292,8 +292,17 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     New Terminal view rebuilt BEFORE the first reply does not ask for `next` again (`claimsOpening`); it says it is
     unknown whether the terminal was created and offers Try Again. A Codex entry with `termId` draws its terminal with
     the same identity as its tab. Navigation remembers the directory of a terminal `GET /api/term` does not list yet
-    (`terminalCwds`). The screen's "×" (`terminalClosed`) goes back to the project's last active session, then another
-    session, then the list (`AppState.terminalExitSession`).
+    (`terminalCwds`). The screen's "×" closes through `RarogNavigation.closeTerminal` and (`terminalClosed`) goes back
+    to the project's last active session, then another session, then the list (`AppState.terminalExitSession`).
+    While a close is in flight (`RarogStore.isClosingTerminal`; the store keeps one task per id, and a second close
+    awaits it with no second `DELETE`) a session of that terminal holds a start or restart (`TerminalSession.holdsStart`,
+    checked before the automaton, since even a socket without `POST` would be dropped by the close and its retry would
+    re-create the shell). At the answer the id stops closing first. A refusal from the server or the gate (the shell
+    lives) starts the held sessions (on the scene's return when it came in the background); a failure without an answer
+    starts nothing, since the close may have ended the shell, and the screen shows the close-unknown line with Try
+    Again (`TerminalSessionEvent.closeUnknown`); a close or a 404 stops them, and `RarogNavigation.closeTerminal`
+    leaves a route on the terminal opened meanwhile, as the row's close leaves it. An answer that comes after a logout
+    is `.loggedOut`: it touches no session of the new login, moves no route and posts no card.
   - **Tab bar** (`projectTabModels`): sessions oldest first, then terminals by slot with a
     glyph and the terminal's label (`UICopy.terminalTabLabel`: the name the user gave it, whole, else the process, at
     most 12 characters), without a state tone; Codex with `termId` has no tab of its own. The bar, the Cmd+1…9
@@ -321,7 +330,10 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     current tab; the bar animates its width on a change of the current tab within the same list
     (`TabCloseRoomMotion`, compared with the identifiers of the last layout; a jump when the list changes too and
     with Reduce Motion). The tab's content sits in geometry groups, so it moves with the tab and switches at once; the
-    plate is one capsule under the whole tab (`TabCurrentPlate`), so it grows with the room. The row does not scroll:
+    plate is one capsule under the whole tab (`TabCurrentPlate`), drawn on every tab and shown only on the current
+    one, so on a change it lights up at once at the width the tab had before (where the pointer's hover plate stood) and
+    grows with the room while the items after it slide in the same frames; the siblings chip slides as one piece
+    (a geometry group). Frame by frame: `ProjectTabBarTests+Motion.swift`. The row does not scroll:
     `Model/TabBarTerminals` keeps only the current session as a tab and puts the project's other sessions behind the
     siblings chip (`TabSiblingsChip` in `Model/ProjectRows`, view `SiblingsChip`). On a terminal the project's last
     session keeps its tab (`ProjectTabModel.kept`): `RarogNavigation.noteVisit` records the last session tab per
@@ -371,7 +383,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   sight (see "Size").
   "⋯" (Copy, Paste, Select Output) stands in the navigation bar's icon group and "×" in the current tab (`TerminalChrome`
   for `HeaderSessionSlot` and `HeaderTabsSlot`; in the icon group only without a tab bar). Keys draw at 36 pt in a
-  44 pt target (Paste is a `UIPasteControl`, which takes touches only on itself). The status line overlaps the top of
+  44 pt target. The status line overlaps the top of
   the surface, so connection messages do not change the grid; otherwise every connection and gesture would give two
   SIGWINCH in the pane.
   - **Surface:** the `TerminalSurface` protocol (`SwiftTermSurface` from `RarogTerminal`), created from a target
@@ -399,7 +411,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     sentence and Try Again without reconnecting, because a `POST` would create a new shell if the `DELETE` did arrive.
   - **Input:** one input path (`sendInput`: armed modifiers of the bar → `in` frames) and a separate paste path
     (`paste` → `pa` frames). The surface NEVER wraps a paste and never guesses mode 2004; SwiftTerm's `paste(_:)` is
-    overridden, and the edit menu, Cmd+V, `UIPasteControl` and a text drop hand over the raw clipboard text.
+    overridden, and the edit menu, Cmd+V, the bar's Paste key and a text drop hand over the raw clipboard text.
   - **Size:** `ResizeSettler` (pure logic) lets through the last size after 250 ms of quiet, within 1…1000 and on an
     active scene. Surface focus on a live socket marks the next settled `rs` as forced and restarts the quiet: the
     on-screen keyboard that comes up after the tap extends it, so ONE `rs` with `force` goes out, with the grid after
@@ -485,7 +497,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     (`onCopied`, wired by the tab and the Cmd+F/Cmd+G window to `ToastCenter.confirmation`). An empty screen still
     reports in the status line, and so does a screen whose host has no toast center.
   - **Status line** (`TerminalStatus`) states each state in a sentence and offers Restart or Try Again only by gesture;
-    every `err` is the server's sentence. Paste from the "⋯" menu reads the clipboard in code, so iOS may ask.
+    every `err` is the server's sentence. Paste from the bar and from the "⋯" menu reads the clipboard in code
+    (`handlePasteCommand`), so iOS may ask. The bar's Paste is a plain key, not a system `UIPasteControl`: on the
+    phone that control could stop drawing and taking taps until the app restarted, in new terminals too.
   - **Font** (`TerminalFontSize`): Menlo 13 pt on the iPad and 11 pt on the phone, with the Symbols Nerd Font Mono
     cascade (see "External dependencies"), at the system's text size. The app's text size moves it like body text:
     points = 13 or 11 × body(effective category) / body(system's category), rounded to a whole point
@@ -917,7 +931,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   A combination is refused with one sentence under the row and not saved when it lacks ⌘, ⌥ or ⌃ (Shift alone does
   not count), its key is not a letter or a digit, the system owns it (`AppShortcutSettings.systemCombinations`: ⌘M,
   ⌘H, ⌘Q, ⌘Tab, ⌘Space, ⌘, and the text editing ⌘A, ⌘C, ⌘V, ⌘Z, ⇧⌘Z), or another app shortcut that works at the same
-  time uses it (`AppShortcut.overlaps`, the menu's ⌘1–9 and ⌘0 included; dictation and the voice agent exclude each
+  time uses it (`AppShortcut.overlaps`, the menu's ⌘1–9, ⌥⌘1–4 and ⌘0 included; dictation and the voice agent exclude each
   other). ⌘= and ⌘- of the text size are refused as not a letter or a digit. ⌘S belongs to the session search, and
   its refusal sentence names the search (`AppShortcutSettings.Refusal.takenBySearch`); ⇧⌘S stays free.
   A stored value a rule refuses today reads as the default (a stored ⌘S too). When that default is the stored value
@@ -1113,7 +1127,20 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   whose terminal leaves the list ends (`keep`); each new edit gets its own number (`SessionRenameField.edit`). A
   terminal's row stands one step deeper than the row's glyph and shows the glyph, the label in mono and, under a name
   the user gave, the process (`tree.terminals.open.<id>`); a tap opens the terminal as its tab does and leaves the
-  terminals unfolded, and the 28 pt pencil on the card's ground in a 44 pt target (`tree.terminals.rename.<id>`) turns
+  terminals unfolded. The row of the terminal the detail shows (`currentTab` is `.terminal(id)`) takes the card row's
+  selection plate an open agent's row takes (`ProjectTreeRows.highlighted`), so another tab moves it; the row is still
+  no list selection. A terminal's row behaves like an agent row (`ProjectTreeRows.terminalRowActions`): beside a
+  screen a double tap or a double click (`RenameDoubleClick` with `touches`, fingers too, holding no touch back) and,
+  in the context menu, Rename (`UICopy.renameSession`) open the rename; the menu's Close Terminal
+  (`UICopy.terminalClose`, destructive role) and the trailing swipe's red pill (icon only, no role, as an agent's
+  close: the row leaves only with the list) close the terminal at once (`RarogNavigation.closeListedTerminal`), and
+  VoiceOver has both as actions of the row. A close of the terminal on the route first leaves it as the tab's "×"
+  does (`AppState.terminalExitSession`), so no view of the route asks for the shell again by `POST`; then
+  `RarogStore.closeTerminal` stops the terminal's sessions, sends `DELETE /api/term/<id>` and drops the entry, and a
+  refusal or no answer posts a sentence card (the server's reason, else `UICopy.closeFailed`). Until the answer a tap
+  on the row opens nothing and a second close does nothing (`RarogStore.isClosingTerminal`). The row's swipe watch
+  (`ProjectTreeGuide`) keeps the card slice in place during the swipe, as for an agent. A stale list and a row being
+  renamed have none of these. The rename turns
   the row into the one-line form of `SessionRenameField` (`oneLine`: the field, its counter after it and, without a
   hardware keyboard, Cancel in its 44 pt target, without the keys line) with the terminal's rules
   (`RenameFieldRules.terminal`, `Model/TerminalRename`: at most `TerminalName.maxChars` Unicode scalars, counted as
@@ -1126,10 +1153,12 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   terminal's row, the tab bar and the terminal's VoiceOver label show it, and a refusal leaves the old name and posts
   a sentence card (`RarogNavigation.post`). Of two renames of one terminal in flight together only the one sent last
   sets the name, in whatever order the answers come. Under a line, which belongs to the Pop-Up Terminal row above its
-  plate (`ProjectTreeRows.plateTop`), stand Pop-Up Terminal with Cmd+F (`tree.terminals.window`) and New Terminal with
+  plate (`ProjectTreeRows.plateTop`) and runs inside the card with the same margin on both sides
+  (`TreeCardMetrics.contentTrailing` inside the plate), stand Pop-Up Terminal with Cmd+F (`tree.terminals.window`) and New Terminal with
   Shift+Cmd+N (`tree.terminals.new`) for the card's project (`ProjectTreeRows.terminalActions`): the window opens at
   once (`togglePopup(_:in:state:)`); New Terminal calls `openTerminal(.next, in:state:)` and is disabled as the header
-  menu's item is (no terminal on the server, a create in progress). Neither folds the terminals.
+  menu's item is (no terminal on the server, a create in progress). Neither folds the terminals, and neither has a
+  context menu or a swipe.
 - **Banner strip (`Views/BannerStack`, columns and order in `Model/BannerSlots`):** cards, never a modal; an empty
   strip takes no height. An app banner is one line with a dot: red when something does not arrive or the version
   blocks changes, gray for information and the connecting card. The macOS folder banner
@@ -1150,7 +1179,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
 - **Filter segments over the list (`Views/List/ListFilterBar`, `Model/Navigation+ListFilter`):** one row under the
   navigation bar and the banners (a notice about the app comes first), in the list's top inset: All · Needs You ·
   Working · Unread, each a glyph with its count (`ListFilterBar.glyph`: a list, a question bubble, a bolt and a check
-  mark); the word is what VoiceOver says and the pointer's tip (`pointerTip`). Under the
+  mark); the word is what VoiceOver says and the pointer's tip (`pointerTip`). Option+Cmd+1…4 choose the segments
+  in this order from the app menu while the list is on screen (`RarogCommands`). Under the
   pointer a segment gets the hover fill without a rim (`Palette.hoverFill`) and its glyph lights to `--text`. A session belongs
   to a segment by its dot (`AppState.listFilterContains`): Needs You is waiting or failed; Working is working, also a working background
   task; Unread is a fresh result whose dot pulses (`AppState.freshResult`). So the segments never overlap, a result

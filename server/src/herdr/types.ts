@@ -675,7 +675,7 @@ export interface HerdrPaneLayout {
  * Kształt jest WĄSKI z premedytacją: herdr oddaje przy każdym procesie także `argv`, `cmdline`
  * i `cwd`, a to bywa CAŁA linia polecenia (`psql "postgres://user:hasło@host"`). Rarog potrzebuje
  * jednego słowa na etykietę taba, więc fasada wpuszcza do serwera wyłącznie `pid`, `name`
- * i `argv0` — reszta nie ma prawa istnieć poza gniazdem.
+ * i `argv0`. The only other read of this answer is {@link HerdrPaneProcessArgv}, for one path.
  */
 export interface HerdrPaneProcess {
   readonly pid: number;
@@ -683,6 +683,18 @@ export interface HerdrPaneProcess {
   readonly name: string;
   /** `argv[0]` procesu; pusty string, gdy herdr go nie zna (pole jest nullowalne). */
   readonly argv0: string;
+}
+
+/**
+ * One foreground process of a pane for the coordinator plugin recovery (`readPaneProcessArgv` in `client.ts`): its pid
+ * and its argv as herdr gives it, one element per argument, or `null` when herdr gives no array of strings. The only
+ * path where argv enters the server: the recovery (`sessions/plugin-recovery.ts`) compares the one value after
+ * `--plugin-dir` with the server's own copy root, keeps only the matched copy directory, and logs, writes to disk
+ * and sends nothing of argv. `name`, `argv0`, `cmdline` and `cwd` do not enter this way.
+ */
+export interface HerdrPaneProcessArgv {
+  readonly pid: number;
+  readonly argv: readonly string[] | null;
 }
 
 /**

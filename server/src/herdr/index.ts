@@ -19,7 +19,7 @@ export type {
 
 export {
   createHerdrClient, createHerdrLaunchClient, normalizeAgentInfo,
-  normalizePaneInfo, parseAgentList, parsePaneList,
+  normalizePaneInfo, parseAgentList, parsePaneList, readPaneProcessArgv,
 } from './client.ts';
 export type { HerdrRequester } from './client.ts';
 

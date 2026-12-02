@@ -1,14 +1,16 @@
 /**
- * Server start: the coordinator registry opened once, the plugin fact the coordination overlay asks, and the
- * coordinator decision the session manager takes at every start (`sessions/coordinator-start.ts`). The overlay and the
- * decision share the one registry, so the role a start confirms is the role a summary shows. The demo gets none.
+ * Server start: the coordinator registry opened once, the plugin fact the coordination overlay asks, the coordinator
+ * decision the session manager takes at every start (`sessions/coordinator-start.ts`) and the plugin of panes found
+ * after a server start (`sessions/plugin-recovery.ts`). The overlay and the decision share the one registry, so the
+ * role a start confirms is the role a summary shows. The demo gets none.
  */
 import type { RarogConfig } from '../config.ts';
 import { openCoordinatorRegistry, type CoordinatorRegistry } from '../coordination/registry.ts';
 import type { SessionCoordination } from '../coordination/summary.ts';
-import { ensurePluginCopy } from '../herdr/plugin-copy.ts';
+import { ensurePluginCopy, pluginCopyRoot } from '../herdr/plugin-copy.ts';
 import { CoordinatorStart } from '../sessions/coordinator-start.ts';
 import type { ManagerApi } from '../sessions/manager-api.ts';
+import type { PaneProcessesRead, PluginRecoveryConfig } from '../sessions/plugin-recovery.ts';
 
 /** The registry of this start, or `null` in the demo. */
 export function openCoordinators(
@@ -19,8 +21,8 @@ export function openCoordinators(
 
 /**
  * Whether a session's process runs with the coordinator plugin: a fact the server produced when it started the
- * process (`ManagerApi.pluginDirOf`), never a client's word. The manager exists after the overlay, so it is read late;
- * before it exists no session has the plugin.
+ * process, or read from the argv of the pane's own process for a pane it found (`ManagerApi.pluginDirOf`), never a
+ * client's word. The manager exists after the overlay, so it is read late; before it exists no session has the plugin.
  */
 export function pluginFact(manager: () => Pick<ManagerApi, 'pluginDirOf'> | null): (sessionId: string) => boolean {
   return (sessionId) => manager()?.pluginDirOf(sessionId) != null;
@@ -46,4 +48,20 @@ CoordinatorStart {
     roleChanged: (sessionId) => { deps.coordination.conversationChanged(sessionId); },
     log: deps.log,
   });
+}
+
+/**
+ * The plugin of panes found rather than started: copies under this data directory only, herdr `pane.process_info` of
+ * the pane for the argv (`readPaneProcessArgv`), and a recovered or lost plugin reaches the summaries the same way as
+ * a confirmed role.
+ */
+export function pluginRecoveryConfig(
+  config: Pick<RarogConfig, 'dataDir'>,
+  deps: Pick<CoordinatorStartDeps, 'coordination'> & { readonly readProcesses: PaneProcessesRead },
+): PluginRecoveryConfig {
+  return {
+    copyRoot: pluginCopyRoot(config.dataDir),
+    readProcesses: deps.readProcesses,
+    changed: (sessionId) => { deps.coordination.conversationChanged(sessionId); },
+  };
 }

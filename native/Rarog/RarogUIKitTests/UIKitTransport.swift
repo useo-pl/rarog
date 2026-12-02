@@ -41,6 +41,10 @@ struct UIKitTransport: RarogTransporting {
   var onBranchDiffFiles: (@Sendable (_ sessionId: String) async throws(TransportError) -> BranchDiffFileList)?
   var onClosedThreads: (@Sendable (_ sessionId: String) async throws(TransportError) -> ClosedThreadsResponse)?
   var onRenameTerminal: (@Sendable (_ id: String, _ name: String?) async throws(TransportError) -> TerminalRenameResponse)?
+  /// `DELETE /api/term/<id>`; without it the close refuses.
+  var onCloseTerminal: (@Sendable (_ id: String) async throws(TransportError) -> Void)?
+  /// `GET /api/term`; without it the read ends as cancelled, which leaves the store's terminal list as it is.
+  var onTerminals: (@Sendable () async throws(TransportError) -> TerminalList)?
 
   /// Every close waits in `hold` until the test releases it by its session id.
   static func holdingCloses(_ hold: CloseHold) -> UIKitTransport {
@@ -215,6 +219,29 @@ struct UIKitTransport: RarogTransporting {
   static func refusal(_ route: String) -> TransportError { .invalidResponse("unexpected call in a UIKit test: \(route)") }
 
   private func refused<T>(_ route: String = #function) throws(TransportError) -> T { throw Self.refusal(route) }
+}
+
+/// The terminal routes: a test gives the close and the list read it needs; a screen's routes refuse.
+extension UIKitTransport: TerminalTransporting {
+  func openTerminal(_ body: TerminalOpenBody) async throws(TransportError) -> TerminalOpenResponse {
+    throw Self.refusal(#function)
+  }
+  func terminals() async throws(TransportError) -> TerminalList {
+    guard let onTerminals else { throw .cancelled }
+    return try await onTerminals()
+  }
+  func terminalHistory(id: String, lines: Int) async throws(TransportError) -> TerminalHistory {
+    throw Self.refusal(#function)
+  }
+  func closeTerminal(id: String) async throws(TransportError) {
+    guard let onCloseTerminal else { throw Self.refusal(#function) }
+    try await onCloseTerminal(id)
+  }
+  func checkTerminalInput() async throws(MutationRefusal) {}
+  func terminalSocket(id: String, fresh: Bool, direct: Bool, grid: TerminalGrid?) throws(TransportError)
+    -> any TerminalSocketing {
+    throw Self.refusal(#function)
+  }
 }
 
 /// Held close requests: each waits until the test releases it by its session id.

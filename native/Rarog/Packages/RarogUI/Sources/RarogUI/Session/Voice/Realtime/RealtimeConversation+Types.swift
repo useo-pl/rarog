@@ -102,6 +102,8 @@ extension RealtimeConversation {
     case firstAudio(milliseconds: Int)
     /// Błąd serwera, który nie kończy rozmowy; sam kod.
     case serverError(code: String)
+    /// OpenAI refused `session.update` and the conversation ends: the error's code and the field it names.
+    case settingsRefused(code: String, param: String?)
     /// Instrukcje ponad limit: druga próba z połową budżetu.
     case instructionsRetry
     /// `session.created` z innym modelem niż ten, który serwer Raroga związał z kluczem krótkim. Model ustawia
@@ -174,6 +176,8 @@ extension RealtimeConversation {
       switch self {
       case let .firstAudio(milliseconds): "voice-agent: first audio \(milliseconds) ms"
       case let .serverError(code): "voice-agent: server error \(code)"
+      case let .settingsRefused(code, param):
+        "voice-agent: settings refused \(code) at \(String((param ?? "unknown").prefix(80)))"
       case .instructionsRetry: "voice-agent: instructions over the limit, retry with half the budget"
       case let .modelMismatch(expected, actual):
         "voice-agent: session model \(Self.name(actual)) differs from the key model \(Self.name(expected))"

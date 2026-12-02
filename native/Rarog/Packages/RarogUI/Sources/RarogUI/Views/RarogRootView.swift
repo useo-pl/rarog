@@ -336,6 +336,7 @@ struct MainSplitView: View {
     .onChange(of: InspectorLayout(width: detailWidth, eligible: inspectorEligible), initial: true) { _, layout in
       navigation.inspector.noteLayout(columnWidth: Double(layout.width), eligible: layout.eligible)
     }
+    .onChange(of: sizeClass != .compact, initial: true) { _, beside in navigation.noteListBesideDetail(beside) }
     .onChange(of: PanelPlacement.target(navigation: navigation, state: state), initial: true) { old, new in
       PanelMotion.move($panel, from: old, to: new, reduceMotion: reduceMotion)
     }

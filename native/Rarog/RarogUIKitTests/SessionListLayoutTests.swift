@@ -108,6 +108,39 @@ final class SessionListLayoutTests: XCTestCase {
     }
   }
 
+  /// Catches the Settings gear standing nearer the list box's edge than the Inbox circle right under it beside a
+  /// session (iPad): the full-size circles gave the gear's margin away to keep the title's slack, down to 2.5 pt in
+  /// a 332 pt column with four buttons beside "AGENTS (32)". Wherever compact circles keep the slack at the full
+  /// margin, the gear's circle ends where the filter row's Inbox circle ends: `ListFilterBar.glassEdge` before the
+  /// box's trailing edge, which is the column's. The gear's end follows the group's shift from where the iPad's bar
+  /// ends its item.
+  func testListBarGearEndsInLineWithTheInboxCircleBesideASession() {
+    let inset = ControlMetrics.Box.screenInset
+    let barInset = SessionListMetrics.headerBarTrailingInset
+    let compact = SessionListMetrics.headerCircleCompact
+    var checked: [String] = []
+    for count in [9, 15, 32] {
+      let title = ListHeaderTitle.width(count: count, typeSize: .large, flat: TextStyleScaling.isFlat)
+      for column: CGFloat in [320, 332, 340, 402, 460] {
+        for voiceButton in [false, true] {
+          let bar = SessionListMetrics.headerBar(
+            columnWidth: column, voiceButton: voiceButton, titleWidth: title, boxInset: inset)
+          let compactAtFullMargin = SessionListMetrics.HeaderBar(
+            circle: compact, gearMargin: ListFilterBar.glassEdge, buttons: bar.buttons)
+          let titleEnd = inset + SessionListMetrics.headerTitleInset + title + SessionListMetrics.headerTitleSlack
+          guard compactAtFullMargin.firstTarget(columnWidth: column) >= titleEnd else { continue }
+          let gearEnd = column - barInset + bar.shift(barInset: barInset) - SessionListMetrics.headerCircleGap / 2
+          let inboxEnd = column - ListFilterBar.glassEdge
+          XCTAssertEqual(
+            gearEnd, inboxEnd, accuracy: 1, "\(column) pt, \(count) sessions, voice \(voiceButton): \(bar)")
+          checked.append("\(Int(column))/\(count)/\(voiceButton)")
+        }
+      }
+    }
+    XCTAssertTrue(
+      checked.contains("332/32/true"), "a 332 pt column, 32 sessions and four buttons are checked: \(checked)")
+  }
+
   /// A black window of `width` pt with an empty root view, for hosting one view at a fixed frame.
   static func window(width: CGFloat) -> UIWindow {
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first

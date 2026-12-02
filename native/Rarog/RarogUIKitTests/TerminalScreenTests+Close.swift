@@ -1,4 +1,4 @@
-import RarogCore
+@testable import RarogCore
 @testable import RarogUI
 import UIKit
 import XCTest
@@ -101,5 +101,28 @@ extension TerminalScreenTests {
       XCTAssertEqual(chrome.closeState, armed, "\(outcome): the same arming, so the same card")
       XCTAssertTrue(b.wire.closed.isEmpty, "\(outcome): B not closed")
     }
+  }
+
+  /// The screen's start waited for a close of its terminal that got no answer (a close from the list, the terminal
+  /// opened again from its tab): the screen says the close is unknown and offers Try Again, the line of its own close
+  /// without an answer, and connects only on that gesture.
+  func testHeldStartAfterUnansweredCloseWaitsForGesture() async throws {
+    let h = try harness()
+    _ = try await connect(h)
+    h.session.stop()
+    h.session.holdsStart = { true }
+    h.session.start()
+    h.session.holdsStart = nil
+    h.session.dropHeldStart()
+    await eventually { h.screen.statusLabel.text == UICopy.terminalCloseUnknown }
+    XCTAssertEqual(h.screen.statusLabel.text, UICopy.terminalCloseUnknown)
+    XCTAssertEqual(h.screen.statusButton.title(for: .normal), UICopy.terminalRetry)
+    XCTAssertFalse(h.screen.statusButton.isHidden)
+    try await Task.sleep(for: .milliseconds(150))
+    XCTAssertEqual(h.wire.sockets.count, 1, "no connection by itself")
+
+    h.screen.statusButton.sendActions(for: .primaryActionTriggered)
+    await eventually { h.wire.sockets.count == 2 }
+    XCTAssertEqual(h.wire.sockets.count, 2, "the gesture connects")
   }
 }

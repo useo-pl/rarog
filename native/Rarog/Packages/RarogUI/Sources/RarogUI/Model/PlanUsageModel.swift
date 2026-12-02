@@ -13,12 +13,12 @@ public enum UsageWindowKind: Sendable, Equatable {
   case model(String)
 }
 
-/// Próg koloru segmentu: do 60 % spokojnie, 60–85 % uwaga, powyżej gorąco.
+/// The colour step of a percent: calm below 60 %, warn from 60 %, hot from 90 %.
 public enum UsageTone: Sendable, Equatable {
   case calm, warn, hot
 
   public init(percent: Int) {
-    self = percent > 85 ? .hot : percent >= 60 ? .warn : .calm
+    self = percent >= 90 ? .hot : percent >= 60 ? .warn : .calm
   }
 }
 

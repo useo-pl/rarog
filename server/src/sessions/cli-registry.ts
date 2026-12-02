@@ -28,6 +28,8 @@ export interface CliRegistryPort {
   readonly disposed: () => boolean;
   readonly now: () => number;
   readonly emitSessionChanged: (session: Session) => void;
+  /** A reading of the registry was taken by either tick (the plugin of found panes reads its processes then). */
+  readonly readingTaken?: () => void;
 }
 
 /** Readings of the CLI registry and the two ticks that refresh them; one instance per manager. */
@@ -140,6 +142,7 @@ export class CliRegistryState {
       );
       if (this.#port.disposed()) return;
       this.#noteCliRegistry(this.#cliVersion);
+      this.#port.readingTaken?.();
       for (const [id] of this.#cliShown) {
         if (!this.#port.sessions.has(id)) this.#cliShown.delete(id);
       }
@@ -167,6 +170,7 @@ export class CliRegistryState {
       );
       if (this.#port.disposed()) return;
       this.#noteCliRegistry(snapshot);
+      this.#port.readingTaken?.();
     } finally {
       this.#cliWaitingTickRunning = false;
     }

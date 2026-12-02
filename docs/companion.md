@@ -920,7 +920,11 @@ and both flags stop that too.
   (`interrupt_response: false`, the app decides the cut) and without input transcription (the app shows no
   captions), 24 kHz pcm16 input, and text output only, with no output audio and no OpenAI voice. A host may add a
   history limit (`Content.historyLimit`): `truncation` with `retention_ratio` 0.8 and
-  `token_limits.post_instructions`; only the conversation across sessions with the loop sets it. The instruction's
+  `token_limits.post_instructions`; only the conversation across sessions with the loop sets it. The ratio goes out
+  as a decimal number, because OpenAI refuses a number with more than 16 decimal places and the JSON writer prints
+  the double 0.8 with 17. When OpenAI refuses `session.update` for another reason than the instruction's length,
+  the conversation ends with "OpenAI did not accept the conversation settings." and the log line
+  `voice-agent: settings refused <code> at <field>` carries the error's code and the field it names. The instruction's
   speaking rules (`RealtimeInstructions.speakingRules`, shared with the Inbox card's role and the role across
   sessions) ask for short answers:
   small talk in at most one short sentence with no question back, an answer about the session in at most two, details

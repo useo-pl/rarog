@@ -106,7 +106,8 @@ struct DetailView: View {
 
 /// The terminal screen on the route: the `TerminalScreen` bridge with the screen identity from the navigation, so
 /// moving "New Terminal" onto its id makes no new controller (and no new shell), while another terminal does. "×"
-/// goes back to the project's session last active, History opens a sheet. "⋯" and "×" stand in the icon group of the
+/// closes through the navigation (`RarogNavigation.closeTerminal`) and goes back to the project's session last active,
+/// History opens a sheet. "⋯" and "×" stand in the icon group of the
 /// navigation bar (`chrome`, `HeaderSessionSlot`).
 struct TerminalRouteView: View {
   let store: RarogStore
@@ -132,7 +133,8 @@ struct TerminalRouteView: View {
       store: store, target: route.target, chrome: chrome,
       onClose: { navigation.terminalClosed(screen: key, state: store.state) },
       onHistory: { navigation.showTerminalHistory($0) },
-      onTerminalIdentified: { navigation.terminalIdentified($0, screen: key, state: store.state) })
+      onTerminalIdentified: { navigation.terminalIdentified($0, screen: key, state: store.state) },
+      close: { await navigation.closeTerminal($0, store: store) })
       .id(key)
       // Klawiaturę obsługuje `keyboardLayoutGuide` w UIKit — SwiftUI ma nie ściskać ekranu drugi raz.
       .ignoresSafeArea(.keyboard)

@@ -144,6 +144,9 @@ public enum TerminalSessionEvent: Sendable, Hashable {
   case retargeted(id: String)
   /// 401 przy otwieraniu — magazyn wylogowuje.
   case unauthorized
+  /// A start waited for a close of this terminal that got no answer: the shell may be gone and a `POST` would
+  /// re-create it, so the session connects only on a gesture (``RarogStore/closeTerminal(id:)``).
+  case closeUnknown
 }
 
 /// Los wejścia (pisanie, wklejka).
@@ -489,6 +492,20 @@ public final class TerminalSession {
   /// to a known id goes at once and can never create a shell, while a `POST` after its refusal could bring back a
   /// project closed on another device while the app slept.
   @ObservationIgnored var holdsRecreation: (() -> Bool)?
+  /// The store says this terminal's close is in flight (``RarogStore/isClosingTerminal(_:)``): a start or a restart
+  /// does nothing but mark ``heldStart``. Unlike ``holdsRecreation`` the gate stands before the automaton, since even a
+  /// socket without `POST` would be dropped by the close and its retry would re-create the shell.
+  @ObservationIgnored var holdsStart: (() -> Bool)?
+  /// A start or a restart came while ``holdsStart`` said so; the store starts the session if the close fails (on the
+  /// scene's return when it failed in the background). Any later explicit lifecycle call clears it.
+  @ObservationIgnored private(set) var heldStart = false
+
+  /// The store's answer for a start held by a close that got no answer: the start does not go, and the view hears
+  /// ``TerminalSessionEvent/closeUnknown``.
+  func dropHeldStart() {
+    heldStart = false
+    onEvent?(.closeUnknown)
+  }
 
   @ObservationIgnored private var machine: TerminalMachine
   @ObservationIgnored private let transport: any TerminalTransporting
@@ -563,6 +580,16 @@ public final class TerminalSession {
   private func lifecycle(
     _ event: TerminalMachine.Event, timing trigger: TerminalConnectTiming.Trigger? = nil, keepsProjectStop: Bool = false
   ) {
+    switch event {
+    case .start, .restart:
+      if holdsStart?() == true {
+        heldStart = true
+        return
+      }
+    default:
+      break
+    }
+    if !keepsProjectStop { heldStart = false }
     if !keepsProjectStop || phase != .idle { stoppedForProject = false }
     handle(event, timing: trigger)
   }

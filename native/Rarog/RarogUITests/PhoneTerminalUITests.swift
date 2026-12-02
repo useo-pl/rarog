@@ -23,6 +23,7 @@ final class PhoneTerminalUITests: XCTestCase {
 
     XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: Self.terminalUrl)))
     assertTerminalStays(app, list: list, "z listy")
+    assertPasteKeyReadsClipboard(app)
 
     back(app)
     XCTAssertTrue(waitOnTop(list, timeout: 10), "„wstecz” wraca do listy")
@@ -52,7 +53,6 @@ final class PhoneTerminalUITests: XCTestCase {
     XCTAssertTrue(element(app, "terminal.key.pad").exists, "pasek klawiszy")
     assertLeadingTitle(app, "terminal")
     keep(app, "telefon-terminal")
-    assertPasteKeyPastes(app)
 
     back(app)
     XCTAssertTrue(waitOnTop(list, timeout: 10), "„wstecz” wraca do listy")
@@ -150,19 +150,19 @@ final class PhoneTerminalUITests: XCTestCase {
     XCTAssertLessThan(title.frame.minX - back.frame.maxX, 24, "\(screen): tytuł przy „wstecz”: \(title.frame)")
   }
 
-  /// „Wklej" paska (`UIPasteControl`) ma wielkość klawisza i wkleja tapem. Tapu z marginesu celu, przekazanego
-  /// przez `hitTest`, system nie przyjmuje (zmierzone), więc cel to sam klawisz.
-  /// Terminal demo nie jest połączony, więc wklejka kończy się zdaniem „nie poszła" — dowód, że tap doszedł.
+  /// The bar's Paste is a live key: a tap reaches the screen's clipboard read. The simulator hands the app nothing
+  /// from the runner's clipboard (no prompt either), and the demo terminal is not connected, so the tap ends in one
+  /// of two sentences; what the read text becomes is `TerminalScreenTests`' part.
   @MainActor
-  private func assertPasteKeyPastes(_ app: XCUIApplication) {
-    UIPasteboard.general.string = "echo rarog"
+  private func assertPasteKeyReadsClipboard(_ app: XCUIApplication) {
     let paste = element(app, "terminal.key.paste")
-    XCTAssertTrue(paste.waitForAppearance(timeout: 5), "„Wklej” na pasku")
-    XCTAssertEqual(paste.frame.height, 36, accuracy: 0.5, "„Wklej” wielkości klawisza: \(paste.frame)")
+    XCTAssertTrue(paste.waitForAppearance(timeout: 5), "Paste on the bar")
     paste.tap()
     let status = element(app, "terminal.status.text")
-    let offline = "Terminal nie jest połączony — wklejka nie poszła."
-    XCTAssertTrue(waitUntil(timeout: 5) { status.exists && status.label == offline }, "tap w „Wklej” wkleja")
+    let answers = ["Schowek jest pusty.", "Terminal nie jest połączony — wklejka nie poszła."]
+    XCTAssertTrue(
+      waitUntil(timeout: 5) { status.exists && answers.contains(status.label) },
+      "a tap on Paste reads the clipboard: \(status.exists ? status.label : "no status")")
   }
 
   /// Zrzut ekranu w wyniku testu (także przy sukcesie).

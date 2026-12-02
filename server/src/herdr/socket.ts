@@ -56,16 +56,22 @@ export const READ_METHODS: ReadonlySet<string> = new Set([
    */
   'pane.read',
   /*
-   * `pane.process_info` — WYŁĄCZNIE nazwa procesu na etykietę taba terminala.
+   * `pane.process_info` — the foreground processes of one pane: pid, `name`, `argv0`, `argv`,
+   * `cmdline`, `cwd`. `argv` and `cmdline` can be a command line with a secret in an argument.
    *
-   * Oddaje `foreground_processes` panelu: pid, `name`, `argv0`, `argv`, `cmdline`, `cwd`. Rarog
-   * bierze z tego JEDNO SŁOWO (`argv0` gdy niepusty, inaczej `name`; lowercase, ≤12 znaków)
-   * i nic poza nim nie
-   * opuszcza serwera — `argv`/`cmdline` bywają linią polecenia z sekretem w argumencie, więc
-   * ich nie czytamy w ogóle. Bramka jak przy `pane.read`: odczyt idzie wyłącznie na panel,
-   * który w ŚWIEŻYM `pane.list` nosi token `rarog-term` TEGO terminala
-   * (`term/herdr-backend.ts`), i wyłącznie z cache'em TTL 5 s — nie pompa, jedna prośba na
-   * poll listy. ODCZYT, a nie mutacja: przy `RAROG_HERDR_SEND=0` etykieta ma dalej działać.
+   * Console tab label: Rarog takes ONE WORD (`argv0` when not empty, else `name`; lowercase,
+   * ≤ 12 characters), and nothing else leaves the server. The facade (`readPaneProcess`) lets in
+   * only `pid`, `name` and `argv0`. Gate as for `pane.read`: only a pane that carries the
+   * `rarog-term` token of THIS console in a FRESH `pane.list` (`term/herdr-backend.ts`), and only
+   * through a 5 s TTL cache — no pump, one request per list poll.
+   *
+   * Coordinator plugin recovery (`sessions/plugin-recovery.ts`): `argv` of an agent pane is read
+   * only for a session whose plugin directory is unknown (a pane found after a server start),
+   * once per pane, conversation and set of CLI registry pids, through `readPaneProcessArgv` alone.
+   * Only the value after `--plugin-dir` is compared with the server's own copy root; nothing of
+   * argv is logged, written to disk or sent, and only the matched copy directory stays in memory.
+   *
+   * A READ, not a mutation: with `RAROG_HERDR_SEND=0` both still work.
    */
   'pane.process_info',
   /*

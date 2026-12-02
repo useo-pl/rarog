@@ -566,8 +566,9 @@ export class Session {
   cliVersionAtLaunch: string | undefined;
   /**
    * `--plugin-dir` of the session's process: the coordinator plugin copy (`sessions/coordinator-start.ts`), `null` for
-   * a process this server started without it, `undefined` for a pane it found (its arguments are not known). A server
-   * field: not in `summary()` nor in the registry, so a server restart forgets it.
+   * a process this server started without it, `undefined` for a pane it found (the copy then comes from the process's
+   * arguments, `sessions/plugin-recovery.ts`). A server field: not in `summary()` nor in the registry, so a server
+   * restart forgets it.
    */
   readonly pluginDir: string | null | undefined;
   /**

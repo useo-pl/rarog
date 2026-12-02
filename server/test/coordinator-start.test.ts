@@ -12,7 +12,9 @@
  *   ordinary resume and a fork of the coordinator → no flag; the switch next to `resumeFrom` stores nothing.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +22,9 @@ import { MAX_HERDR_PROMPT_BYTES } from '@rarog/shared';
 import { say } from '@rarog/shared/sentences';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCoordination, wireCoordination } from '../src/bootstrap/coordination.ts';
-import { createCoordinatorStart, openCoordinators, pluginFact } from '../src/bootstrap/coordinator-start.ts';
+import {
+  createCoordinatorStart, openCoordinators, pluginFact, pluginRecoveryConfig,
+} from '../src/bootstrap/coordinator-start.ts';
 import type { CliVersionSnapshot } from '../src/cli-version.ts';
 import { COORDINATOR_REGISTRY_FILENAME, openCoordinatorRegistry } from '../src/coordination/registry.ts';
 import type { CoordinatorRegistry } from '../src/coordination/registry.ts';
@@ -38,6 +42,7 @@ import {
 import type { CoordinatorStartPort } from '../src/sessions/coordinator-start.ts';
 import { createManager } from '../src/sessions/manager.ts';
 import type { Manager, ManagerConfig } from '../src/sessions/manager.ts';
+import type { PaneProcessesRead } from '../src/sessions/plugin-recovery.ts';
 import {
   FakeHerdrDriver, FakeSupervisor, flush, makeAgent, makeDeps, type FakeDeps,
 } from './helpers/manager-herdr-atrapy.ts';
@@ -322,6 +327,10 @@ interface Harness {
   supervisor: ResumingSupervisor;
   deps: FakeDeps;
   registry: CoordinatorRegistry;
+  /** The projects the overlay's watcher was asked to watch, in order. */
+  watched: string[];
+  /** The projects the overlay's watcher was asked to stop watching, in order. */
+  unwatched: string[];
   /** Stops this server (the overlay, the manager, the supervisor); once. */
   stop: () => Promise<void>;
 }
@@ -335,9 +344,13 @@ afterEach(async () => {
 /** The manager with the overlay, the one registry and the decision as `index.ts` assembles them. */
 async function startManager(opts: {
   supervisor?: ResumingSupervisor; overrides?: Partial<ManagerConfig>;
+  /** herdr `pane.process_info` of a found pane; by default no foreground process, so nothing is recovered. */
+  readProcesses?: PaneProcessesRead;
 } = {}): Promise<Harness> {
   const log = (): void => undefined;
   let managerRef: Manager | null = null;
+  const watched: string[] = [];
+  const unwatched: string[] = [];
   const config = { demo: false, dataDir, herdrRoots: [root], gitEnvBase: {} };
   const registry = openCoordinators(config, log);
   if (registry === null) throw new Error('no registry outside the demo');
@@ -345,7 +358,9 @@ async function startManager(opts: {
     log, home: root,
     options: {
       registry, pluginOf: pluginFact(() => managerRef), run: spawnGitArgs(env(), 30_000),
-      watcher: () => ({ watch: () => undefined, unwatch: () => undefined, close: () => undefined }),
+      watcher: () => ({
+        watch: (dir) => { watched.push(dir); }, unwatch: (dir) => { unwatched.push(dir); }, close: () => undefined,
+      }),
     },
   });
   if (coordination === null) throw new Error('no coordination outside the demo');
@@ -361,6 +376,9 @@ async function startManager(opts: {
       commandCatalog: (cwd, cliVersion, pluginDirs) => catalogs.get(cwd, cliVersion, pluginDirs),
     },
     coordinatorStart: createCoordinatorStart(config, { registry, coordination, log, installRoot: REPO }),
+    pluginRecovery: pluginRecoveryConfig(config, {
+      coordination, readProcesses: opts.readProcesses ?? ((): Promise<[]> => Promise.resolve([])),
+    }),
     ...opts.overrides,
   });
   managerRef = manager;
@@ -375,7 +393,7 @@ async function startManager(opts: {
   };
   managers.push(stop);
   await manager.ready;
-  return { manager, supervisor, deps, registry, stop };
+  return { manager, supervisor, deps, registry, watched, unwatched, stop };
 }
 
 /** The conversation `coordinators.json` stores for the project. */
@@ -564,6 +582,138 @@ describe('coordinator start through the manager', () => {
       expect(second.supervisor.launches).toEqual([]);
       await second.registry.idle();
       expect(storedConversation()).toBe(conversation);
+    });
+
+  /** A coordinator launched and confirmed by a first server, which then stops: its conversation and plugin copy. */
+  async function coordinatorOfStoppedServer(): Promise<{ conversation: string; copy: string }> {
+    const first = await startManager();
+    const launched = await first.manager.create({ cwd: main, coordinator: true });
+    const copy = first.supervisor.launches[0]?.pluginDir ?? '';
+    first.supervisor.settleLaunch();
+    await vi.waitFor(() => {
+      expect(first.manager.get(launched.sessionId)?.coordination).toEqual({ role: 'coordinator', threads: 0 });
+    }, { timeout: 5_000, interval: 10 });
+    await first.registry.idle();
+    const conversation = storedConversation() ?? '';
+    await first.stop();
+    return { conversation, copy };
+  }
+
+  /**
+   * The next server, which finds the conversation's process in its pane `w9:p72` and in the CLI process registry
+   * (`reading`, by default one process of the conversation; the fast tick reads it every 20 ms).
+   */
+  async function serverFinding(
+    conversation: string, readProcesses: PaneProcessesRead,
+    reading: () => CliVersionSnapshot = () => cliReading([conversation]),
+  ): Promise<Harness> {
+    const second = await startManager({
+      supervisor: new ResumingSupervisor(OTHER), readProcesses,
+      overrides: {
+        cliVersionReader: () => Promise.resolve(reading()), cliWaiting: true, cliWaitingPollMs: 20,
+      },
+    });
+    second.supervisor.appear(makeAgent({ agentSessionId: conversation, cwd: main }));
+    return second;
+  }
+
+  const foundCard = (harness: Harness): string | undefined =>
+    harness.manager.list().find((session) => session.paneId === 'w9:p72')?.id;
+
+  /** The pane's foreground processes: a child process of the CLI without argv, and the CLI process `pid`. */
+  const paneWith = (pid: number, argv: readonly string[]): ReturnType<PaneProcessesRead> =>
+    Promise.resolve([{ pid: 9001, argv: null }, { pid, argv }]);
+
+  /** One process of `conversation` per pid, as the CLI process registry reports it. */
+  const processes = (conversation: string, pids: readonly number[]): CliVersionSnapshot => ({
+    installed: '2.1.283',
+    registry: new Map([[conversation, pids.map((pid) => ({ pid, version: '2.1.283', status: 'idle' as const }))]]),
+  });
+
+  it('after a server restart, the found pane of the stored conversation whose process runs from a plugin copy of an '
+    + 'older version holds the role again: the project is watched and the copy\'s skills are in its catalog',
+  async () => {
+    const { conversation, copy } = await coordinatorOfStoppedServer();
+    const older = path.join(dataDir, 'plugins', 'coordinator', '1.1.2-beta.4');
+    renameSync(copy, older);
+    const asked: string[] = [];
+    const second = await serverFinding(conversation, (paneId) => {
+      asked.push(paneId);
+      return paneWith(4242, [
+        'claude', '--resume', conversation, '--effort', 'high', '--permission-mode', 'auto', '--plugin-dir', older,
+      ]);
+    });
+
+    await vi.waitFor(() => {
+      expect(second.manager.list().find((session) => session.paneId === 'w9:p72')?.coordination)
+        .toEqual({ role: 'coordinator', threads: 0 });
+    }, { timeout: 5_000, interval: 10 });
+    const id = foundCard(second) ?? '';
+    expect(second.registry.coordinatorOf(main)).toBe(id);
+    expect(second.watched).toEqual([main]);
+    expect(second.manager.pluginDirOf(id)).toBe(older);
+    expect(second.manager.commands(id).commands.map((command) => command.name)).toContain('rarog:coordinator');
+    // One read of the pane for its one process of the conversation, however many summaries and ticks went by.
+    await flush(8);
+    expect(asked).toEqual(['w9:p72']);
+    // The recovery writes no registry entry.
+    await second.registry.idle();
+    expect(storedConversation()).toBe(conversation);
+  });
+
+  it('the same plugin argv on a conversation other than the stored one gives no role', async () => {
+    const { copy } = await coordinatorOfStoppedServer();
+    let read = false;
+    const second = await serverFinding(OTHER, () => {
+      read = true;
+      return paneWith(4242, ['claude', '--resume', OTHER, '--plugin-dir', copy]);
+    });
+    await vi.waitFor(() => { expect(read).toBe(true); }, { timeout: 5_000, interval: 10 });
+    await flush(8);
+    const id = foundCard(second) ?? '';
+    expect(second.manager.pluginDirOf(id)).toBe(copy);
+    expect(second.manager.get(id)?.coordination).toBeUndefined();
+    expect(second.registry.coordinatorOf(main)).toBeUndefined();
+    expect(second.watched).toEqual([]);
+  });
+
+  it('a herdr error on the pane read leaves the found pane an ordinary session', async () => {
+    const { conversation } = await coordinatorOfStoppedServer();
+    let read = false;
+    const second = await serverFinding(conversation, () => {
+      read = true;
+      return Promise.reject(new Error('herdr does not answer'));
+    });
+    await vi.waitFor(() => { expect(read).toBe(true); }, { timeout: 5_000, interval: 10 });
+    await flush(8);
+    const id = foundCard(second) ?? '';
+    expect(second.manager.pluginDirOf(id)).toBeNull();
+    expect(second.manager.get(id)?.coordination).toBeUndefined();
+    expect(second.registry.coordinatorOf(main)).toBeUndefined();
+    expect(second.watched).toEqual([]);
+  });
+
+  it('a found coordinator whose process the registry no longer lists loses the role and its project is unwatched',
+    async () => {
+      const { conversation, copy } = await coordinatorOfStoppedServer();
+      let pids: readonly number[] = [4242];
+      const second = await serverFinding(conversation, () => (pids.includes(4242)
+        ? paneWith(4242, ['claude', '--resume', conversation, '--plugin-dir', copy])
+        : paneWith(4243, ['claude', '--resume', conversation])), () => processes(conversation, pids));
+      await vi.waitFor(() => {
+        expect(second.manager.list().find((session) => session.paneId === 'w9:p72')?.coordination)
+          .toEqual({ role: 'coordinator', threads: 0 });
+      }, { timeout: 5_000, interval: 10 });
+      const id = foundCard(second) ?? '';
+
+      // No summary is asked meanwhile: the loss itself rebuilds it, and the overlay lets the project go.
+      pids = [4243, 4244];
+      await vi.waitFor(() => { expect(second.unwatched).toEqual([main]); }, { timeout: 5_000, interval: 10 });
+      pids = [4243];
+      await flush(8);
+      expect(second.manager.pluginDirOf(id)).toBeNull();
+      expect(second.manager.get(id)?.coordination).toBeUndefined();
+      expect(second.registry.coordinatorOf(main)).toBeUndefined();
     });
 
   it('a coordinator restart that resends a blocked prompt checks the joined start prompt before `/exit`', async () => {

@@ -432,6 +432,7 @@ final class RealtimeConversation {
       updatePhase()
     case .other:
       if configuring {
+        handlers.diagnostic(.settingsRefused(code: error.code ?? error.type ?? "unknown", param: error.param))
         end(.failed)
       } else {
         handlers.diagnostic(.serverError(code: error.code ?? error.type ?? "unknown"))

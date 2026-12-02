@@ -169,10 +169,11 @@ The modules in `server/src/coordination/` read a coordinated project; none of th
   overlay reads its project again: the main checkout known for its directory, the project its thread file was last
   found in, and the main checkout its path names in a thread worktree, so a worktree removed before the pane's end
   was seen still leads to the file. No coordinator in the registry is needed (after a server restart a live
-  coordinator is an ordinary session and its project is not watched). Every successful read of a project, the one on
-  a watcher event included, then forgets each card whose conversation is the `session` of a merged or abandoned
-  thread in it, when the card is closed (not `resumable`), has no driver, no card holds its pane key (neither its own
-  live pane nor a successor's) and no restart of it is in progress. The rule rests on a positive read only: a failed
+  coordinator holds no role and its project is not watched until its process is read, "Launch and resume" below).
+  Every successful read of a project, the one on a watcher event included, then forgets each card whose conversation
+  is the `session` of a merged or abandoned thread in it, when the card is closed (not `resumable`), has no driver,
+  no card holds its pane key (neither its own live pane nor a successor's) and no restart of it is in progress. The
+  rule rests on a positive read only: a failed
   read, no thread file, a damaged file or another conversation in the pane (`/clear`) keep the card.
 - **Summary overlay** (`summary.ts`, wired in `bootstrap/coordination.ts`; none in the demo, whose seeds carry fixed
   fields). Every summary the session manager builds gets its fields from memory, and the reads that fill the memory
@@ -182,8 +183,9 @@ The modules in `server/src/coordination/` read a coordinated project; none of th
   - The coordinator is the session the registry (`registry.ts`) gives the role, asked whenever the session's summary
     is built, its state changes or its pane runs another conversation (`/clear`, `/resume`). A new conversation drops
     the facts of the previous one, and the session and the threads of a coordinator it was get fresh summaries. A
-    closed session or one whose process is gone holds no role. The registry gives the role only to a process this
-    server started with the coordinator plugin (`ManagerApi.pluginDirOf`, "Launch and resume" below).
+    closed session or one whose process is gone holds no role. The registry gives the role only to a process with
+    the coordinator plugin: one this server started with it, or the process of a pane found after a server start
+    whose arguments name a plugin copy (`ManagerApi.pluginDirOf`, "Launch and resume" below).
   - The thread files of every project seen are read once, and again on each watcher event. The watcher runs for a
     project while it has a live coordinator. A project outside the work area (`RAROG_HERDR_ROOTS`), or in an excluded
     folder, is never read nor watched, even with a coordinator.
@@ -303,12 +305,12 @@ after its other checks and before the launch slot and the start prompt guard (`s
   fact is that path. A failed copy gets 409 with `session.coordinator-plugin-missing` and the code (`source`,
   `data-dir`, `write`); a copy path the argv rule rejects, `session.coordinator-plugin-path`. Copies of other versions
   go unless a live session runs from them; while a live pane's arguments are not known (a pane found after a server
-  start), every copy stays.
+  start and not read yet, or whose read failed), every copy stays.
 - **First prompt:** `/rarog:coordinator`, with the user's prompt as its arguments, so the skill's rules come from the
   copy just loaded. The send guard checks the joined text against the catalog with the copy, and the byte ceiling
   counts it whole. The card's label comes from the user's words. A restart that resends a blocked prompt runs the
-  same check before `/exit` (`LaunchGate.startPrompt`), joined with the skill command for a session that runs from a
-  plugin copy (`Session.pluginDir`).
+  same check before `/exit` (`LaunchGate.startPrompt`), joined with the skill command for a session this server started
+  from a plugin copy (`Session.pluginDir`).
 
 A resume of the conversation the registry keeps for the project (from the list, "Resume" of the card, a restart)
 starts with `--plugin-dir` and the skill command again, unless another start of the project is in progress or another
@@ -316,15 +318,42 @@ session holds the role. A resume into a new card, whose id exists only once its 
 way. Any other resume and every fork start without the plugin; `coordinator: true` next to `resumeFrom` changes
 nothing, so a resume cannot make a conversation the coordinator.
 
+After a server restart the server has no `Session.pluginDir` for the panes it finds, so it reads the plugin from the
+pane's own process (`server/src/sessions/plugin-recovery.ts`). It asks herdr `pane.process_info` of the session's pane
+(`readPaneProcessArgv`), which gives each foreground process with its argv as an array, one element per argument. The
+pane's process is the one foreground process whose pid the CLI process registry (`CliRegistryState.cliPidsOf`) lists
+for the session's conversation (herdr and the registry give the same pid for a Claude Code process, measured on
+2.1.333). Its argv after the program must be one the server itself builds for a Claude Code start (`assertAllowedArgs`
+in `server/src/herdr/argv.ts`: its closed set of flags, each value in its own element), so a prompt, `--` or a flag
+the server never writes gives none. Its plugin directory is the value of `--plugin-dir` when it equals
+`<dataDir>/plugins/coordinator/<version>` with a copy name as `<version>` (`isVersionName`), whichever version it is
+and whether or not the directory is still there; another root, more segments, `..` or a flag with no value give none.
+The argv array keeps argument boundaries, so the flag's text inside another argument, after `--` or as the value of
+another flag is never taken for the flag; the joined command line of `ps` cannot tell the two apart. The read starts
+when the pane's summary is built and after each reading of the CLI process registry, once per pane, conversation and
+set of registry pids. Every change of the pane's plugin directory (a copy found, lost or swapped for another) builds
+the pane's summary again, so the registry gives the role back if the pane runs the stored conversation and the project
+is watched again, or withdraws the role and the project is let go. The recovered directory also feeds the pane's
+command catalog and the copy cleanup. Nothing of it goes to `coordinators.json`, and no start changes. The answer
+holds while the registry lists its process; a failed reading of the registry keeps it, and a reading that lists the
+conversation without that process makes it unknown and asks the pane again. No matching process, two matching
+processes, a process without argv and a herdr error are unknown; the pane is asked again after 30 s
+(`PLUGIN_RECOVERY_RETRY_MS`), at the next registry reading or summary, or at once when the registry lists another set
+of processes.
+
 Limits:
 
-- The server remembers which process got the plugin only in memory, so after a server restart a live coordinator is
-  an ordinary session until it is closed and resumed from the list. Meanwhile a Launch with the switch in its project
-  gets `session.coordinator-live` while the process registry lists that process, and the stored conversation stays;
-  without a registry reading the Launch passes and its conversation replaces the stored one.
-- The same found pane has no known plugin directory (`Session.pluginDir` is not known), so a restart of it that
-  resends a blocked prompt checks the bare prompt before `/exit`; the text joined with the skill command is checked
-  only by the start of the new process.
+- After a server restart a live coordinator is an ordinary session until the process registry is read and its pane
+  with it (the slow reading runs every 30 s, the fast one every 1.5 s with `RAROG_CLI_WAITING=1`). It stays one while
+  herdr does not answer for its pane (asked again every 30 s), when the registry does not list its process (its registry file is gone or not
+  readable yet), or when it runs from a plugin directory outside the data directory; closing it and resuming it from
+  the list gives the role back. Meanwhile a Launch with the switch in its project gets `session.coordinator-live`
+  while the process registry lists that process, and the stored conversation stays; without a registry reading the
+  Launch passes and its conversation replaces the stored one.
+- A found pane has no `Session.pluginDir`, so a restart of it that resends a blocked prompt checks the bare prompt
+  before `/exit`, even when its process runs from a plugin copy; the text joined with the skill command is checked
+  only by the start of the new process. The recovered directory is not used there, because it may be gone from disk
+  and the start makes a fresh copy.
 - The plugin copy is made by the start of the new process, so a copy that fails during a restart of the coordinator
   is refused only after `/exit`: the old process is gone, and the card is resumable with the reason.
 - A coordinator that sends a thread back within a few seconds of its process start may not be in the process

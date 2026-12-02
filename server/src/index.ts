@@ -47,7 +47,9 @@ import { buildRouter, configureHttpServer } from './bootstrap/http.ts';
 import {
   coordinationFollower, createClosedThreads, createCoordination, wireClosedThreadsArchive, wireCoordination,
 } from './bootstrap/coordination.ts';
-import { createCoordinatorStart, openCoordinators, pluginFact } from './bootstrap/coordinator-start.ts';
+import {
+  createCoordinatorStart, openCoordinators, pluginFact, pluginRecoveryConfig,
+} from './bootstrap/coordinator-start.ts';
 import { assembleInbox } from './bootstrap/inbox.ts';
 import { startServerIroh } from './bootstrap/iroh.ts';
 import { loadSdk, managerConfig } from './bootstrap/manager.ts';
@@ -387,9 +389,12 @@ async function loadHerdr(
     });
     // Restored messages of a pane that does not attach after the first resync (and a grace) are not sent.
     promptStore.expireUnclaimedAfter(supervisor.ready);
+    // The coordinator plugin recovery reads a found pane's argv on its own socket; nothing else gets that read.
+    const argvSocket = herdr.createHerdrSocket({ socketPath: config.herdrSocket, sendEnabled: config.herdrSend });
     return {
       supervisor,
       probe: () => supervisor.ping(),
+      readPaneProcesses: (paneId: string) => herdr.readPaneProcessArgv(argvSocket, paneId),
       // Miniatury zdjęć z `.rarog-uploads/`: jedyna droga odczytu tego katalogu.
       readUpload: uploadsModule.readUploadWithinRoots(uploads, config.herdrRoots),
       deps: {
@@ -465,7 +470,7 @@ async function loadHerdr(
         sweepUploads: (roots: readonly string[]) => uploads.sweepAll(roots),
       },
       // The paste queue file stays as it is for the next start: the store closes before the drivers go.
-      dispose: () => { promptStore.close(); supervisor.dispose(); },
+      dispose: () => { promptStore.close(); supervisor.dispose(); argvSocket.dispose(); },
     };
   } catch (err: unknown) {
     log.error(
@@ -697,6 +702,10 @@ async function main(): Promise<void> {
     ...(coordination === null || coordinators === null ? {} : {
       coordinatorStart: createCoordinatorStart(config, {
         registry: coordinators, coordination, log: (line) => { log.info(line); },
+      }),
+      // The plugin of a coordinator pane found after this start, from the argv of the pane's own process.
+      ...(herdr?.readPaneProcesses === undefined ? {} : {
+        pluginRecovery: pluginRecoveryConfig(config, { coordination, readProcesses: herdr.readPaneProcesses }),
       }),
     }),
   });

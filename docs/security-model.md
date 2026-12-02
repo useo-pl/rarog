@@ -569,7 +569,9 @@ send a digit: "Starting sessions from the phone" below.
      goes with `tab.close` ("Starting sessions from the phone", rule 7). Three READS of a console pane share the
      console gate: `pane.read`,
      `pane.process_info` and `pane.layout` (point 10 of "Emergency console"). They are reads on purpose: with
-     `RAROG_HERDR_SEND=0` Rarog still sees its own shell, and they change nothing.
+     `RAROG_HERDR_SEND=0` Rarog still sees its own shell, and they change nothing. `pane.process_info` also reads an
+     agent pane for one purpose, the coordinator plugin of a pane found after a server start (point 10 of "Emergency
+     console").
    - **`workspace.list` is a READ** (labels and checkout paths, `worktree.checkout_path`/`repo_root`) for choosing
      where to open the tab of a new session or console, because `pane.cwd` drifts with every `cd`. The facade lets in
      only the id, the label and the two paths. It adds no power: a wrong choice puts a Rarog tab into another
@@ -867,7 +869,8 @@ send a digit: "Starting sessions from the phone" below.
     `tailscale status --json --peers=false` (the tailnet name), `claude agents --json` (the recent sessions list and
     the two-writer gate: Rarog does not start `claude --resume` on a conversation a live `claude` process still
     writes, because two processes would write one transcript), `/usr/sbin/sysctl -n kern.memorystatus_level`
-    (Mac load), `claude -p` with the isolation flags of `server/src/companion/cli-literals.ts` (the voice agent,
+    (Mac load), `/bin/ps` with fixed columns (process facts of the consent channel),
+    `claude -p` with the isolation flags of `server/src/companion/cli-literals.ts` (the voice agent,
     started only from `server/src/companion/cli.ts`; "Voice agent: questions about a session through `claude -p`")
     and `node` from `process.execPath` with a fixed `-e` source that creates one directory
     (`server/src/fs-mkdir-child.ts`; "Creating a directory from the New Session form").
@@ -1361,16 +1364,24 @@ describe where this power ends.
       else's scrollback. One read per tap, no pump, no SSE; `server.log` gets only the pane address and line count
       (tests with a fake logger in `term-herdr-backend.test.ts` and `term-router.test.ts`). Copying to the clipboard is
       an explicit EXPORT on a gesture.
-    - **`pane.process_info` reads the PROCESS NAME and nothing else** (console tab labels). Only `pid`, `name` and
-      `argv0` enter the server; `argv`, `cmdline` and `cwd` are cut when the client facade MAPS the response
-      (`readPaneProcess` in `herdr/client.ts`; the schema is loose, so the mapping is the boundary), because a command
-      line can hold a whole secret. The pill gets ONE WORD (`argv0` or `name`, `basename`, lowercase, ≤ 12 characters;
-      `zsh` on an error). Same ownership gate, called ONLY from a cache with a 5 s TTL. Two other callers read only
+    - **`pane.process_info` reads the PROCESS NAME, and argv for one purpose only** (console tab labels, the
+      coordinator plugin). Through the facades only `pid`, `name` and `argv0` enter the server; `argv`, `cmdline` and
+      `cwd` are cut when the client facade MAPS the response (`readPaneProcess` in `herdr/client.ts`; the schema is
+      loose, so the mapping is the boundary), because a command line can hold a whole secret. The pill gets ONE WORD
+      (`argv0` or `name`, `basename`, lowercase, ≤ 12 characters; `zsh` on an error). Same ownership gate, called ONLY
+      from a cache with a 5 s TTL. Two other callers read only
       panes Rarog created itself: the supervisor's `closeShellTab` (session restart, below) and the launcher, once,
       after a failed wait for readiness (session id mismatch or timeout), on the pane it has just created. The
       launcher writes `pid name argv0` of each process (each control character shown as `?`) into ONE `server.log`
       line next to the last `agent.get` reading; nothing else from the answer leaves that line, and a failed read prints
-      `foreground: unknown`.
+      `foreground: unknown`. The one reader of `argv` is the coordinator plugin recovery
+      (`server/src/sessions/plugin-recovery.ts`), through `readPaneProcessArgv` in `herdr/client.ts` (not a facade
+      member) on its own socket. It reads an AGENT pane, only for a session whose plugin directory is unknown (a pane
+      found after a server start), once per pane, conversation and set of process registry pids. It uses the one
+      foreground process whose pid the process registry lists for the session's conversation and compares only the
+      value after `--plugin-dir` with the server's own copy root. Nothing of `argv` is logged, written to disk or sent;
+      only the matched copy directory stays in memory. Pane ids are positional and a card keeps the id it was found
+      with, so the pid match is the proof that the process is the session's; without it the answer stays unknown.
     - **`pane.layout` reads the tab GEOMETRY and nothing else:** pane ids and rectangle sizes, one read per controller
       release after the grace period, capped at 1 s, to size OUR pane through our controller (`terminal.resize`).
     - **Socket read-only mode has one source, and the 409 knows it.** The source is `RAROG_HERDR_SEND=0`: `refusal()`

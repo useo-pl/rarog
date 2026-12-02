@@ -62,15 +62,23 @@ Both are stored opaque over their ground, one color per ground: `ctlBox` and `ct
 `ctlOnField` over `glassCard` (the field card and the decision cards), `ctlWindow` and `ctlOnWindow` over `windowFill`,
 `ctlColumn` and `ctlOnColumn` over `--bg` (the session column: the header's circles and the status line's pills),
 `ctlPhoneList` and `ctlOnPhoneList` over `listPhone` (the phone list's filter segments and Inbox circle; ink 9 % like
-`ctlColumn`, because the column's opaque fill stands off the lighter `listPhone` by only 1.19:1).
+`ctlColumn`, because the column's opaque fill stands off the lighter `listPhone` by only 1.19:1), `ctlSurface` and
+`ctlOnSurface` over `--surface` (a popover and the phone sheet it turns into: the "Model and Effort" chips).
 `ctlGroup` is `ctl` over `groupFill` (the round tile of a Settings row); it has no selected color, because nothing
 selected stands on a group.
 
-- **A control at rest stands off its ground by at least 1.2:1** on the box, the field card, the window and the
-  column, in both themes. The light theme needs more ink, because black at 8 % gives about 1.19:1 on white. The dark
-  column is darker than the box, so `ctlColumn` takes ink 9 % there (`ctlColumnAlpha`); 8 % gives 1.188:1.
+- **A control at rest stands off its ground by at least 1.2:1** on the box, the field card, the window, the
+  column, the phone list and the popover, in both themes. The light theme needs more ink, because black at 8 %
+  gives about 1.19:1 on white. The dark column is darker than the box, so `ctlColumn` takes ink 9 % there
+  (`ctlColumnAlpha`); 8 % gives 1.188:1.
 - **A selected control carries `--text` ink.** `--text` and `--text-2` keep at least 7:1 on `ctlOn` on every ground;
   `--muted-2` does not reach 4.5:1 there.
+- **The chosen choice chip stands on `chipPlate`**: ink 17 % / 22 % (`chipPlateAlpha`) over the chip's own `ctl`,
+  the segment plate's relation in both themes but a stronger step, because no track surrounds a lone chip. Dark:
+  the strongest step that keeps `--text` at 7:1 on the window; light: a step of the same size off the rest fill.
+  On the popover `#2A2A2A` at rest and `#4E4E4E` chosen (light `#E6E6E6` and `#B3B3B3`); on the window `#2E2E30`
+  and `#525253` (light `#DADADE` and `#AAAAAD`). The chosen plate stands at least 1.6:1 off the resting chips,
+  `--text` keeps 7:1 on it and `--text-2` 4.5:1 on a resting chip.
 - **On a window group** `ctlGroup` stands off `groupFill` by at least 1.2:1, and a `--text-2` glyph keeps 4.5:1 on
   it. The window's close glyph, `--muted` on `windowFill`, keeps 4.5:1.
 
@@ -388,8 +396,9 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
   44 pt target, monospaced `footnote` in `--text-2`, a 1 pt `ctlLine` outline and no fill, so it reads as a menu
   beside the filled controls. `ctlLine` is `controlInk` at 12 % / 15 % (`PaletteTokens.ctlLineAlpha`), stronger than
   `--border` and at least 1.2:1 on the window; under Increase Contrast it takes the high `--border` step.
-- **Choice pill** (`Views/Common/RecentChip.swift`): monospaced `--text-2` on its ground's `ctl`, 32 pt with a 44 pt
-  target; the chosen pill stands on the segment plate of its ground, like a chosen segment, with the selected rim and
+- **Choice pill** (`Views/Common/RecentChip.swift`): monospaced `--text-2` on the `ctl` of the ground it stands on
+  (`window` here, `surface` in the "Model and Effort" popover), 32 pt with a 44 pt target; the chosen pill stands on
+  `chipPlate` with a flat rim at the Increase Contrast step of the selection rim (`chipRim`, ink 20 % / 22 %) and
   `--text` ink. The recent project pills flow into further
   lines, and More… ends them as a pill without a fill and with the same `ctlLine` outline.
 - **Directory browser:** the filter field with Up and New Directory beside it as small round buttons, the path under

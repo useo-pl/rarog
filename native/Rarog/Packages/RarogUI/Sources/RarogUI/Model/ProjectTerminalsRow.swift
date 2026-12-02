@@ -94,7 +94,7 @@ public struct TerminalMenuState: Sendable, Equatable {
     return nil
   }
 
-  /// The pencil of a terminal row: the row turns into the rename field.
+  /// Rename on a terminal row (its context menu, a double tap): the row turns into the rename field.
   public mutating func beginRename(_ id: String) {
     edits += 1
     renaming = TerminalRenameEdit(id: id, edit: edits)

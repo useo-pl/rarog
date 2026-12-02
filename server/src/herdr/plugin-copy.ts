@@ -38,7 +38,8 @@ const OLD_PREFIX = '.old-';
 /** A version directory name: the `version` alphabet of `package.json` (`version.ts`), never `.` or `..`. */
 const VERSION_NAME = /^[0-9A-Za-z.+-]{1,64}$/;
 
-const isVersionName = (name: string): boolean => VERSION_NAME.test(name) && name !== '.' && name !== '..';
+/** Whether a directory name under the copy root is a version copy (`.` and `..` never are). */
+export const isVersionName = (name: string): boolean => VERSION_NAME.test(name) && name !== '.' && name !== '..';
 
 interface PluginFile {
   /** Path relative to the plugin root, `/`-separated. */

@@ -375,9 +375,11 @@ export interface ManagerApi {
    */
   branchDiffPort(): BranchDiffPort;
   /**
-   * The `--plugin-dir` this server gave the session's process: the coordinator plugin copy
-   * (`sessions/coordinator-start.ts`); `null` without one, for a pane found rather than started, and for an unknown id.
-   * The coordination overlay gives the coordinator role only to a session with one.
+   * The `--plugin-dir` of the session's process: the coordinator plugin copy this server gave it
+   * (`sessions/coordinator-start.ts`), or for a pane found rather than started, the copy under this server's data
+   * directory that the argv of the pane's own process names (`sessions/plugin-recovery.ts`); `null` without one,
+   * while a found pane is not read, and for an unknown id. The coordination overlay gives the coordinator role only to a
+   * session with one.
    */
   pluginDirOf(id: string): string | null;
   /**
