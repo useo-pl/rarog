@@ -136,6 +136,8 @@ enum AppEnvironment {
     // Zwinięcie listy (Cmd+B, przycisk, system w pionie): test, który zwinął listę i padł przed jej rozwinięciem,
     // zostawiałby ją zwiniętą następnym klasom (`testListToggleKeepsPlace` po panelu).
     UserDefaults.standard.removeObject(forKey: NavigationPreferences.listCollapsed)
+    // The Active only mode: a test that turned it on and failed would leave the next classes without idle sessions.
+    UserDefaults.standard.removeObject(forKey: NavigationPreferences.listHidesIdle)
     // Wybór dyktowania: następne stuknięcie mikrofonu otwiera ekran „Dyktowanie”, jak na nowym urządzeniu.
     DictationTestMode.reset(defaults: .standard)
     // Agent głosowy: bez zgody i z domyślnym głosem.

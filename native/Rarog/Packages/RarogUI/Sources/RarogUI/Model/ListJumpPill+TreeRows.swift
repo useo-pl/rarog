@@ -19,7 +19,7 @@ extension ListJumpPill.Row {
         id: .session(session.id), tone: session.status.tone, name: session.treeTitle,
         threads: coordinator?.folded == true ? coordinator?.groups : nil, isThread: session.isThread)
     case .emptyFilter: self.init(id: .emptyFilter, tone: nil, name: "")
-    case .terminals, .terminal, .terminalWindow, .newTerminal: self.init(id: row.id, tone: nil, name: "")
+    case .terminals, .terminal, .terminalWindow, .newTerminal, .idleHidden: self.init(id: row.id, tone: nil, name: "")
     }
   }
 }

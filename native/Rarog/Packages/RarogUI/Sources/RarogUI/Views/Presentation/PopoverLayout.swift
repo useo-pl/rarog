@@ -24,6 +24,14 @@ public enum PopoverLayout {
   public static let maxWidth: CGFloat = 560
   /// Sufit wysokości dymka na iPadzie.
   public static let ceiling: CGFloat = 600
+  /// The height ceiling of a popover that opens downward into `room` pt (from its source to the bottom of the safe
+  /// area): the iPad's ceiling where it fits, otherwise the room less a content inset, so the popover stays inside
+  /// the window instead of the system moving it above the window's top. Never below one touch target.
+  public static func ceiling(room: CGFloat) -> CGFloat {
+    let room = room.isFinite ? room : 0
+    return max(min(ceiling, room - contentInset), minHeight)
+  }
+
   /// Wcięcie treści dymka od krawędzi.
   public static let contentInset: CGFloat = 20
   /// Najniższy dymek: jeden cel dotyku.
@@ -91,7 +99,8 @@ extension View {
   }
 
   /// Reads the popover's own safe-area insets for `popoverContentPadding` in its content. Stands on the popover's
-  /// outermost scrolling view, outside a pinned footer (`safeAreaInset`), whose height is not the popover's inset.
+  /// outermost view, outside a pinned footer (`popoverFooter`), so it reads the popover's insets and not a part of
+  /// them.
   func popoverSafeAreaReader() -> some View {
     modifier(PopoverSafeAreaReader())
   }
@@ -241,8 +250,18 @@ struct PopoverFooterRow: View {
       .accessibilityLabel(spoken ?? title)
       .accessibilityIdentifier(identifier)
     }
-    // The footer is pinned over the scrolling rows, so it covers them with the bubble's own glass.
-    .background { PopoverGlassFill() }
+  }
+}
+
+extension View {
+  /// A footer row (`PopoverFooterRow`, the note's footer) pinned under the popover's scrolling content: the rows end
+  /// at the footer's line instead of scrolling under it, so the footer needs no ground of its own and the popover's
+  /// glass stays one layer.
+  func popoverFooter<Footer: View>(@ViewBuilder _ footer: () -> Footer) -> some View {
+    VStack(spacing: 0) {
+      self
+      footer()
+    }
   }
 }
 #endif

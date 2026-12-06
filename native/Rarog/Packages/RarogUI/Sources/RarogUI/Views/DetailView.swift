@@ -19,13 +19,15 @@ struct DetailView: View {
   /// Pamięć strumienia transkryptu: baner nie mruga przy każdej próbie ponownego połączenia. The root keeps it, next
   /// to the global memory, because the list column reads it too.
   let transcriptLink: TranscriptConnectionMemory
-  @Environment(\.horizontalSizeClass) private var sizeClass
   /// „⋯" i „×" ekranu terminala w grupie ikon paska nawigacji.
   @State private var terminalChrome = TerminalChrome()
+  /// The message field's keyboard on demand, for the strip of a folded phone.
+  @State private var keyboardChrome = ComposerKeyboardChrome()
 
-  /// Kolumnę listy widać obok: nie zwinięta (Cmd+B) i okno nie jest wąskie (wtedy podział zwija się do stosu).
+  /// The list's column stands beside this column (not collapsed with Cmd+B, not a stack, not a drawer over it): it
+  /// carries the app's banners then, and this column only the session's.
   private var listVisible: Bool {
-    !navigation.listHidden && sizeClass != .compact
+    navigation.listBeside
   }
 
   var body: some View {
@@ -61,6 +63,8 @@ struct DetailView: View {
     .inspectorSheet(store: store, navigation: navigation) { [transcriptLink] id in
       inspectorGitStale(store.state, id, transcriptLink: transcriptLink)
     }
+    // The session screen publishes its field's keyboard here; the header's strip reads it (`HeaderStripItems`).
+    .environment(keyboardChrome)
   }
 
   @ViewBuilder
@@ -87,7 +91,7 @@ struct DetailView: View {
         // Sesja założona przed chwilą z tego urządzenia: 202 bywa szybsze niż ramka listy.
         LaunchingSessionView()
       } else if state.transcriptPhase(for: id) == .unknownSession {
-        UnknownSessionView { navigation.detail = nil }
+        UnknownSessionView { navigation.leaveUnknownRoute() }
       } else {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       }
@@ -95,7 +99,7 @@ struct DetailView: View {
       ProjectEmptyView(cwd: cwd, store: store, navigation: navigation)
     case .terminal, .openingTerminal:
       // Trasa bez celu (id spoza kształtu `TERM_ID_RE`, katalog odrzucony) — nigdy ślepy zaułek.
-      UnknownSessionView(text: UICopy.terminalMissing) { navigation.detail = nil }
+      UnknownSessionView(text: UICopy.terminalMissing) { navigation.leaveUnknownRoute() }
     case .inbox:
       InboxScreen(store: store, drafts: drafts)
     case nil:

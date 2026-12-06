@@ -105,8 +105,14 @@ public enum InspectorToggle: Sendable, Equatable {
 @Observable
 public final class RarogInspector {
   public private(set) var open: Bool
-  /// iPad w zwykłej szerokości — panel w ogóle wchodzi w grę.
+  /// A regular width, on any device: the panel beside the transcript can stand at all.
   public private(set) var eligible = false
+  /// The device is a phone: the panel never stands beside the transcript there; it opens over the session as a drawer
+  /// or a sheet (`RarogNavigation.inspectorPresentation(phone:)`).
+  public private(set) var phone = false
+  /// The window is at a compact height (a large phone in landscape). A phone there keeps the panel as a sheet, as an
+  /// ordinary phone does.
+  public private(set) var compactHeight = false
   /// Szerokość kolumny szczegółu z ostatniego pomiaru (pt).
   public private(set) var columnWidth: Double = 0
   /// Otwarty panel stoi w kolumnie: stanął od 920 pt i trzyma się do 880 pt. Zamknięty — nigdy (zamknięcie zeruje
@@ -227,13 +233,18 @@ public final class RarogInspector {
 
   /// Panel, który nie stoi, może stanąć: kolumna ma co najmniej 920 pt.
   public var canOpen: Bool {
-    InspectorModel.fits(columnWidth: columnWidth, eligible: eligible, standing: false)
+    InspectorModel.fits(columnWidth: columnWidth, eligible: columnAllowed, standing: false)
   }
+
+  /// The panel may stand beside the transcript at all: a regular width, never on a phone.
+  private var columnAllowed: Bool { eligible && !phone }
 
   /// Pomiar kolumny szczegółu (`MainSplitView`: the split view's width less the list beside it, so the value does
   /// not change when the panel stands): szerokość i to, czy panel w ogóle wchodzi w grę.
-  public func noteLayout(columnWidth: Double, eligible: Bool) {
+  public func noteLayout(columnWidth: Double, eligible: Bool, phone: Bool = false, compactHeight: Bool = false) {
     if self.eligible != eligible { self.eligible = eligible }
+    if self.phone != phone { self.phone = phone }
+    if self.compactHeight != compactHeight { self.compactHeight = compactHeight }
     if self.columnWidth != columnWidth { self.columnWidth = columnWidth }
     settle()
   }
@@ -259,8 +270,11 @@ public final class RarogInspector {
 
   /// Stojący panel trzyma się do 880 pt, niestojący (także zamknięty przed chwilą) staje od 920 pt.
   private func settle() {
-    let next = open && InspectorModel.fits(columnWidth: columnWidth, eligible: eligible, standing: standing)
+    let next = open
+      && InspectorModel.fits(columnWidth: columnWidth, eligible: columnAllowed, standing: standing)
     if next != standing { standing = next }
+    // A standing panel takes the phone's sheet down for good, so the sheet does not come back when the panel goes.
+    if standing, sheet != nil { sheet = nil }
   }
 }
 
@@ -294,7 +308,13 @@ extension RarogNavigation {
       return .closed
     }
     guard inspector.eligible, inspectorSession(state) != nil else { return .unavailable }
+    // A phone at a regular width: the drawer (or the sheet), as its header button opens it. An open one closes.
+    if inspectorSheetMode(phone: inspector.phone) || inspectorSheetSession(state) != nil {
+      toggleInspectorSheet(state)
+      return inspectorSheetSession(state) == nil ? .closed : .opened
+    }
     guard inspector.canOpen else { return .noRoom }
+    closeInspectorSheet()
     inspector.setOpen(true)
     return .opened
   }

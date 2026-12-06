@@ -175,6 +175,60 @@ final class CommandSuggestionsKeysTests: XCTestCase {
       true, "pasek nad listą w kolejności warstw")
   }
 
+  /// A tall field in a low window (a phone in landscape with the keyboard up): the text scrolls inside the card, the
+  /// card stays under the header, and the foot with its control row ends above the keyboard guide. The hidden
+  /// suggestions list must not hold the card under the header either. A taller window gives the field its lines back.
+  func testTallFieldInLowWindowKeepsControlRowAboveKeyboard() throws {
+    let fixture = try Fixture(state: "waiting-input", height: 260)
+    defer { fixture.close() }
+    // The session header's band over the screen, as the app's header gives it.
+    fixture.controller.additionalSafeAreaInsets.top = 50
+    let field = fixture.composer.textView
+    field.insertText((1...9).map { "line \($0)" }.joined(separator: "\n"))
+    fixture.settle()
+    XCTAssertTrue(fixture.composer.suggestionsView.isHidden, "no list for plain text")
+
+    let view = try XCTUnwrap(fixture.controller.view)
+    let guideTop = view.convert(view.keyboardLayoutGuide.layoutFrame, to: nil).minY
+    let foot = try XCTUnwrap(fixture.controller.footStack)
+    let footFrame = foot.convert(foot.bounds, to: nil)
+    XCTAssertLessThanOrEqual(footFrame.maxY, guideTop + 0.5, "foot ends above the keyboard guide: \(footFrame), guide at \(guideTop)")
+    let bar = fixture.composer.actionBar
+    let buttons = Self.shownControls(in: bar)
+    XCTAssertFalse(buttons.isEmpty, "the control row has buttons")
+    for button in buttons {
+      let frame = button.convert(button.bounds, to: nil)
+      XCTAssertLessThanOrEqual(frame.maxY, guideTop + 0.5, "\(type(of: button)) above the keyboard guide: \(frame)")
+      XCTAssertGreaterThan(frame.height, 0, "\(type(of: button)) not squashed: \(frame)")
+    }
+
+    // The text fills the room: the card reaches 8 pt under the header (as the list does), no closer and no lower.
+    let card = try XCTUnwrap(field.superview)
+    let safeTop = view.convert(view.safeAreaLayoutGuide.layoutFrame, to: nil).minY
+    XCTAssertEqual(card.convert(card.bounds, to: nil).minY, safeTop + 8, accuracy: 0.5, "card 8 pt under the header")
+    // The field's own height rule holds: the room comes from a ceiling, not from Auto Layout breaking a required
+    // constraint, which may break the foot's pin to the keyboard instead.
+    let height = try XCTUnwrap(fixture.composer.textHeight)
+    XCTAssertEqual(field.bounds.height, height.constant, accuracy: 0.5, "the field's height rule is not broken")
+    XCTAssertGreaterThanOrEqual(field.bounds.height, 44 - 0.5, "at least one line of the field shows")
+    XCTAssertTrue(field.isScrollEnabled, "the text scrolls inside the field")
+    XCTAssertGreaterThan(field.contentSize.height, field.bounds.height + 0.5, "the text is taller than the field")
+    let squeezed = field.bounds.height
+
+    fixture.window.frame.size.height = 874
+    fixture.settle()
+    XCTAssertGreaterThan(field.bounds.height, squeezed + 10, "room again: the field grows back")
+  }
+
+  /// Buttons of a row that show on screen: not hidden, with an alpha, with a size.
+  static func shownControls(in root: UIView) -> [UIControl] {
+    root.subviews.flatMap { view -> [UIControl] in
+      guard !view.isHidden, view.alpha > 0.01 else { return [] }
+      if let control = view as? UIControl, view.bounds.width > 0, view.bounds.height > 0 { return [control] }
+      return shownControls(in: view)
+    }
+  }
+
   // MARK: - Ekran i klawisze
 
   typealias Key = CommandSuggestions.Key
@@ -266,6 +320,15 @@ final class CommandSuggestionsKeysTests: XCTestCase {
       let action = try XCTUnwrap(command.action)
       XCTAssertTrue(composer.textView.canPerformAction(action, withSender: command), "\(key) przyjęty przez pole")
       composer.textView.perform(action, with: command)
+      controller.view.layoutIfNeeded()
+    }
+
+    /// Layout passes until the screen stands: a pass may change the field's height and ask for one more.
+    func settle() {
+      for _ in 0..<3 {
+        controller.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+      }
       controller.view.layoutIfNeeded()
     }
 

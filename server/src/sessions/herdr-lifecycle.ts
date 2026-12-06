@@ -15,7 +15,6 @@ import type { HerdrAgent, HerdrAgentStatus, HerdrLifecycleEvent, HerdrSupervisor
 import * as seenMarks from './seen-marks.ts';
 import type { SeenMarkStore } from './seen-marks.ts';
 import type { SessionGit } from './session-git.ts';
-import type { SessionPrStatus } from './pr-status-link.ts';
 import { Session } from './session.ts';
 import {
   HERDR_RECOVERY_GONE_MS, HERDR_RESTORE_MATCH_MS, HERDR_RESTORE_QUIET_MAX_MS, HERDR_UNKNOWN_DETAIL,
@@ -43,12 +42,15 @@ export interface HerdrLifecyclePort {
   /** `HerdrAgent.key` → Rarog session id; the manager owns it and reads it on many paths. */
   readonly herdrByKey: Map<string, string>;
   readonly git: Pick<SessionGit, 'watch' | 'unwatch' | 'requestGitStatus'>;
-  /** PR status tracker side: a card added or replaced under the same id tells the tracker its (new) PR list. */
-  readonly prStatus: Pick<SessionPrStatus, 'sync'>;
+  /**
+   * Puts a card into the session map under its pane key, in this order: the session map (a card replacing an object
+   * under the same id gets a transcript snapshot for its open streams), the PR status tracker (the new card's list
+   * replaces the previous card's), `herdrByKey`, and with `indexWriter` the index of jsonl writers.
+   */
+  readonly placeCard: (session: Session, key: string, indexWriter: boolean) => void;
   readonly disposed: () => boolean;
   readonly now: () => number;
   readonly setLabel: (session: Session, raw: string) => void;
-  readonly indexEngineSession: (session: Session) => void;
   readonly emitState: (session: Session) => void;
   readonly emitSessionChanged: (session: Session) => void;
   readonly markStale: (session: Session) => void;
@@ -289,14 +291,11 @@ export class HerdrLifecycle {
      */
     const previous = this.#port.sessions.get(session.id);
     if (previous !== undefined) this.#port.git.unwatch(previous);
-    this.#port.sessions.set(session.id, session);
     // A card replaced under the same id (a gone Claude card, then a Codex pane on the same key) must not leave the
     // previous card's PR URLs in the tracker: the new card's list replaces them.
-    this.#port.prStatus.sync(session);
-    this.#port.herdrByKey.set(agent.key, session.id);
     // Indeks PISARZY pliku jsonl — karta Codexa nie wchodzi do niego nigdy: nie ma
     // pliku, do którego mogłaby pisać, a zajęty uuid blokowałby wznowienie cudzej sesji.
-    if (!codex) this.#port.indexEngineSession(session);
+    this.#port.placeCard(session, agent.key, !codex);
     this.#armRestoreQuiet(session, agent.agentSessionId);
 
     // Karta ma być na liście NATYCHMIAST — historia dojdzie, gdy zwolni się slot podpięcia.

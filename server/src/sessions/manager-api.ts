@@ -403,6 +403,12 @@ export interface ManagerApi {
   eventsSince(id: string, seq: number | null)
     : { tooOld: boolean; events: { seq: number | null; event: ServerEvent }[] };
   onEvent(cb: (scope: 'global' | string, seq: number | null, ev: ServerEvent) => void): void;
+  /**
+   * Listener of a transcript reset: a new process stands under a card id that had another before, and its numbering
+   * began again, so the open session streams of the id need a `transcript-snapshot` of the transcript as it is at the
+   * call. Missing = the manager never replaces a card.
+   */
+  onTranscriptReset?(cb: (sessionId: string) => void): void;
   projects(): { path: string; name: string }[];
   /**
    * Stan integracji herdr do ramki `sessions-snapshot`.

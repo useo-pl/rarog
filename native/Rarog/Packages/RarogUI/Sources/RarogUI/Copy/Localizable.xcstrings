@@ -5095,6 +5095,24 @@
         }
       }
     },
+    "composer.deleteBackward" : {
+      "comment" : "VoiceOver label of the Delete button in the floating row over the message field; removes the character before the cursor or the selection, like Backspace.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuń"
+          }
+        }
+      }
+    },
     "composer.discard" : {
       "comment" : "Pole wiadomości › Pole wiadomości.",
       "extractionState" : "manual",
@@ -6027,6 +6045,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Przerwij turę"
+          }
+        }
+      }
+    },
+    "composer.showKeyboard" : {
+      "comment" : "Message field and the folded phone's side strip: the button that brings up the on-screen keyboard while the field has a cursor without it. VoiceOver label; the strip shows it as the item's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show keyboard"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokaż klawiaturę"
           }
         }
       }
@@ -14859,6 +14895,168 @@
         }
       }
     },
+    "list.drawer.badge.finished.spoken" : {
+      "comment" : "Session header, the list toggle while the list is a closed drawer: VoiceOver part after \"Show list\", the sessions with a fresh result you have not opened (the blue dot). Parts are joined with a comma, so lowercase. Plural by parameter 1 (the number of sessions).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld finished"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld finished"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skończone"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skończonych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skończona"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld skończonych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "list.drawer.badge.waiting.spoken" : {
+      "comment" : "Session header, the list toggle while the list is a closed drawer: VoiceOver part after \"Show list\", the sessions waiting for you: a decision, stuck or failed (the amber dot). Parts are joined with a comma, so lowercase. Plural by parameter 1 (the number of sessions).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld waiting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld waiting"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czekają"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld czeka"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "list.drawer.badge.working.spoken" : {
+      "comment" : "Session header, the list toggle while the list is a closed drawer: VoiceOver part after \"Show list\", the sessions working now (the green dot). Parts are joined with a comma, so lowercase. Plural by parameter 1 (the number of sessions).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld working"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld working"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracują"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pracuje"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "list.empty" : {
       "comment" : "Lista sesji i stopka limitów › Lista.",
       "extractionState" : "manual",
@@ -14891,6 +15089,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wszystkie"
+          }
+        }
+      }
+    },
+    "list.filter.empty.active" : {
+      "comment" : "Session list › First row while idle sessions are hidden and no other session is listed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No active sessions."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brak czynnych sesji."
           }
         }
       }
@@ -15071,6 +15287,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "długo czeka na zadanie w tle"
+          }
+        }
+      }
+    },
+    "list.idleHidden.count" : {
+      "comment" : "Session list › Last row while idle sessions are hidden › Number of hidden idle sessions, before the Show action; also the VoiceOver label of the row. Plural by parameter 1.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld idle hidden"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld idle hidden"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynne ukryte"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynnych ukrytych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynna ukryta"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bezczynnych ukrytych"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "list.idleHidden.hint" : {
+      "comment" : "Session list › Last row while idle sessions are hidden › VoiceOver hint.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows all sessions."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokazuje wszystkie sesje."
+          }
+        }
+      }
+    },
+    "list.idleHidden.show" : {
+      "comment" : "Session list › Last row while idle sessions are hidden › The action after the count; shows all sessions again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokaż"
           }
         }
       }
@@ -16249,6 +16555,78 @@
         }
       }
     },
+    "list.mode.active" : {
+      "comment" : "Session list › Menu under the header › Option that hides idle sessions. Parameter 1: number of sessions it keeps.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active Only · %lld"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tylko aktywne · %lld"
+          }
+        }
+      }
+    },
+    "list.mode.activeSubtitle" : {
+      "comment" : "Session list › Menu under the header › Second line under the Active Only option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idle sessions hidden"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bezczynne ukryte"
+          }
+        }
+      }
+    },
+    "list.mode.all" : {
+      "comment" : "Session list › Menu under the header › Option that lists every session. Parameter 1: number of all sessions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Sessions · %lld"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wszystkie sesje · %lld"
+          }
+        }
+      }
+    },
+    "list.mode.toggle" : {
+      "comment" : "App menu › Filter section and the keyboard shortcut sheet › Command that turns hiding idle sessions on or off; the title never changes with the state.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle Active Only"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przełącz tylko aktywne"
+          }
+        }
+      }
+    },
     "list.ordinalSpoken" : {
       "comment" : "Lista sesji i stopka limitów › Lista. Numer kolejnej sesji w tym samym projekcie dla czytnika („numer 2”; na ekranie `#2`). Parametry: 1. ordinal (liczba).",
       "extractionState" : "manual",
@@ -16875,6 +17253,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agenci"
+          }
+        }
+      }
+    },
+    "list.titleActive" : {
+      "comment" : "Session list › Header in the bar while the list hides idle sessions, in capitals. Parameter 1: number of sessions still listed. Keep it short: the bar is narrow on the iPad.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active (%lld)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktywne (%lld)"
+          }
+        }
+      }
+    },
+    "list.titleActiveSpoken" : {
+      "comment" : "Session list › Header in the bar while the list hides idle sessions, VoiceOver label. Parameter 1: sessions still listed; parameter 2: all sessions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active, %1$lld of %2$lld"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktywne, %1$lld z %2$lld"
           }
         }
       }

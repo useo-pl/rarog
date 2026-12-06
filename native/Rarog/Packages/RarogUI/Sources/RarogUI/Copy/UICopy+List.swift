@@ -123,7 +123,19 @@ extension UICopy {
   public static var staleSpoken: String { L("list.staleSpoken") }
 
   /// „Agenci (N)".
-  public static func listTitle(count: Int) -> String { L("list.titleCount", count) }
+  public static func listTitle(count: Int, language: CopyLanguage = .current) -> String {
+    L("list.titleCount", language: language, count)
+  }
+
+  /// The header while the list hides idle sessions: the sessions it still lists.
+  public static func listActiveTitle(count: Int, language: CopyLanguage = .current) -> String {
+    L("list.titleActive", language: language, count)
+  }
+
+  /// VoiceOver label of the header while the list hides idle sessions: the sessions listed of all of them.
+  public static func listActiveTitleSpoken(active: Int, total: Int) -> String {
+    L("list.titleActiveSpoken", active, total)
+  }
 
   /// „TS · nazwa": dwa znaki mówią, czego dotyczy goła nazwa w rogu nagłówka.
   public static func tailnetLabel(_ name: String) -> String {
@@ -320,13 +332,47 @@ extension UICopy {
   /// VoiceOver label of the filter row.
   public static var listFilterGroup: String { L("list.filter.group") }
 
-  /// The first row of a segment no session belongs to; All has none (an empty list says `listEmpty`).
+  /// The first row of a segment no session belongs to. Under All the row stands only while the list hides idle
+  /// sessions and none other is listed (an empty list says `listEmpty`).
   public static func listFilterEmpty(_ filter: ListFilter) -> String? {
     switch filter {
-    case .all: nil
+    case .all: L("list.filter.empty.active")
     case .needsYou: L("list.filter.empty.needsYou")
     case .working: L("list.filter.empty.working")
     case .unread: L("list.filter.empty.unread")
+    }
+  }
+
+  // MARK: Active only mode
+
+  /// The header menu's option that lists every session, with their number.
+  public static func listModeAll(count: Int) -> String { L("list.mode.all", count) }
+  /// The header menu's option that hides idle sessions, with the number it keeps.
+  public static func listModeActive(count: Int) -> String { L("list.mode.active", count) }
+  /// The second line under the Active Only option.
+  public static var listModeActiveSubtitle: String { L("list.mode.activeSubtitle") }
+  /// The app menu's command that turns the Active only mode on or off (Option+Cmd+0); a constant title.
+  public static var listModeToggle: String { L("list.mode.toggle") }
+
+  /// The list's last row while it hides idle sessions: how many it hides.
+  public static func listIdleHidden(count: Int) -> String { L("list.idleHidden.count", count) }
+  /// The action after the count of hidden idle sessions.
+  public static var listIdleHiddenShow: String { L("list.idleHidden.show") }
+  /// VoiceOver hint of the row of hidden idle sessions.
+  public static var listIdleHiddenHint: String { L("list.idleHidden.hint") }
+
+  /// VoiceOver value of the list toggle over a closed drawer: the badge's counts in its order, zeros left out, joined
+  /// with the catalog's comma ("2 finished, 1 waiting, 3 working"); "" = no badge.
+  static func listToggleBadgeSpoken(_ parts: [ListToggleBadge.Part], language: CopyLanguage = .current) -> String {
+    UICopy.list(parts.map { listToggleBadgePartSpoken($0, language: language) }, .comma, language: language)
+  }
+
+  /// One count of the list toggle's badge for VoiceOver, with the noun's plural form.
+  static func listToggleBadgePartSpoken(_ part: ListToggleBadge.Part, language: CopyLanguage = .current) -> String {
+    switch part.kind {
+    case .finished: L("list.drawer.badge.finished.spoken", language: language, part.count)
+    case .waiting: L("list.drawer.badge.waiting.spoken", language: language, part.count)
+    case .working: L("list.drawer.badge.working.spoken", language: language, part.count)
     }
   }
 }

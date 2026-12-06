@@ -14,9 +14,10 @@ import SwiftUI
 /// Cmd+1…9 digits stand in the rows of the project's window, which the chip and the current tab open; the numbering
 /// keeps the bar's order with every session (`RarogNavigation.stripTabs`).
 ///
-/// On a compact width (the phone, a narrow window) the whole row scrolls sideways (`ProjectTabScrollRow`): every
+/// On a compact width (the phone, a narrow window) and on a phone at any width (`TabBarTerminals.scrolls`) the whole
+/// row scrolls sideways (`ProjectTabScrollRow`): every
 /// terminal stands as a tab, each label whole up to `TabBarTerminals.scrollingLabelLimit` characters, and the note and
-/// "+" scroll at its end. On a regular width the row never scrolls: narrower than every item's smallest width
+/// "+" scroll at its end. On an iPad at a regular width the row never scrolls: narrower than every item's smallest width
 /// (`TabBarMinimums`) the terminals other than the current one fold into their chip, which opens their menu, and when
 /// the row runs out of room the labels truncate, the current session's last; a session kept beside the current
 /// terminal gives up its room like the terminals, so the current terminal keeps its label. On both, a change of the
@@ -71,8 +72,10 @@ struct ProjectTabBar: View {
   /// The current tab's label at its smallest (`ProjectTabLabelFloor`); 0 until measured.
   @State private var currentLabelFloor: CGFloat = 0
 
-  /// The row scrolls sideways: a compact width.
-  private var scrolls: Bool { sizeClass == .compact }
+  /// The row scrolls sideways: a compact width, or a phone at any width.
+  private var scrolls: Bool {
+    TabBarTerminals.scrolls(compactWidth: sizeClass == .compact, phone: PopoverLayout.sheetBar)
+  }
 
   /// The row's tabs, the sessions behind the siblings chip and the folded terminals (`TabBarTerminals`).
   private var row: TabBarTerminals {

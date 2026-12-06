@@ -589,15 +589,14 @@ struct LiveActivityBoard: View {
   }
 }
 
-/// Pierścień: tor i łuk od góry zgodnie z ruchem wskazówek. Domyślnie postęp całości pierwszego przebiegu na
-/// zwiniętej wyspie (zawsze ciemnej); limity planu podają własny kolor, tor i rozmiar.
+/// Ring: a track and an arc from the top, clockwise; the plan limit in a corner of the expanded island.
 struct LiveActivityRing: View {
   let progress: Double
-  var fill = LiveActivityPalette.color(LiveActivityPalette.runPair, island: true)
-  var track = Color.white.opacity(0.2)
-  var lineWidth: CGFloat = 2.5
-  var size: CGFloat = 16
-  var inset: CGFloat = 1
+  let fill: Color
+  let track: Color
+  let lineWidth: CGFloat
+  let size: CGFloat
+  let inset: CGFloat
 
   var body: some View {
     ZStack {
@@ -610,72 +609,6 @@ struct LiveActivityRing: View {
     // `size` to średnica osi łuku; połowa grubości wystaje poza ramkę — mieści ją `inset` wołającego.
     .frame(width: size, height: size)
     .padding(inset)
-  }
-}
-
-/// Lewa część wyspy zwiniętej: czekające, a przy przebiegach workflow — czekające i pracujące obok siebie
-/// (prawą stronę zajmuje wtedy pierścień postępu).
-public struct LiveActivityCompactLeading: View {
-  let presentation: LiveActivityPresentation
-
-  public init(presentation: LiveActivityPresentation) {
-    self.presentation = presentation
-  }
-
-  public var body: some View {
-    HStack(spacing: 8) {
-      number(presentation.waiting, .waiting)
-      if presentation.ring != nil { number(presentation.working, .working) }
-    }
-    .font(.system(.body, design: .rounded, weight: .bold).monospacedDigit())
-    .dynamicTypeSize(...LiveActivityPresentation.islandMaxTypeSize)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(presentation.spoken)
-  }
-
-  private func number(_ value: Int, _ counter: LiveActivityPalette.Counter) -> some View {
-    Text(verbatim: String(value)).foregroundStyle(LiveActivityPalette.counter(value, counter, island: true))
-  }
-}
-
-/// Prawa część wyspy zwiniętej: pierścień postępu pierwszego przebiegu, a bez przebiegów — pracujące.
-public struct LiveActivityCompactTrailing: View {
-  let presentation: LiveActivityPresentation
-
-  public init(presentation: LiveActivityPresentation) {
-    self.presentation = presentation
-  }
-
-  public var body: some View {
-    Group {
-      if let ring = presentation.ring {
-        LiveActivityRing(progress: ring)
-      } else {
-        Text(verbatim: String(presentation.working))
-          .font(.system(.body, design: .rounded, weight: .bold).monospacedDigit())
-          .foregroundStyle(LiveActivityPalette.counter(presentation.working, .working, island: true))
-      }
-    }
-    .dynamicTypeSize(...LiveActivityPresentation.islandMaxTypeSize)
-    .accessibilityHidden(true)
-  }
-}
-
-/// Wyspa minimalna (dzielona z inną aktywnością): czekające, a bez nich pracujące; cisza — przygaszone zero.
-public struct LiveActivityMinimal: View {
-  let presentation: LiveActivityPresentation
-
-  public init(presentation: LiveActivityPresentation) {
-    self.presentation = presentation
-  }
-
-  public var body: some View {
-    Text(verbatim: String(presentation.count))
-      .font(.system(.body, design: .rounded, weight: .bold).monospacedDigit())
-      .foregroundStyle(
-        LiveActivityPalette.counter(presentation.count, presentation.tone == .waiting ? .waiting : .working, island: true))
-      .dynamicTypeSize(...LiveActivityPresentation.islandMaxTypeSize)
-      .accessibilityLabel(presentation.spoken)
   }
 }
 

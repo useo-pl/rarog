@@ -1,4 +1,5 @@
 import CoreGraphics
+import RarogContract
 @testable import RarogUI
 import Testing
 
@@ -188,5 +189,81 @@ struct SessionListMetricsTests {
     let bar = SessionListMetrics.headerBar(columnWidth: 0, voiceButton: true, titleWidth: Self.title15, boxInset: 0)
     #expect(bar.circle == ControlMetrics.Icon.large)
     #expect(bar.gearMargin == SessionListMetrics.headerGearMargin)
+  }
+
+  // MARK: Active only mode
+
+  /// The chevron after the title at the default and the largest standard text size, measured on an iPad with iOS 27
+  /// (`ListHeaderTitle.chevronWidth`, guarded against the drawn chevron by `SessionListLayoutTests`).
+  static let chevron: CGFloat = 10.5
+  static let chevronLargest: CGFloat = 16.5
+
+  /// The width of a title in the monospaced eyebrow face: the measured "AGENTS (15)" per character.
+  static func width(_ title: String, largest: Bool) -> CGFloat {
+    (largest ? title15Largest : title15) / 11 * CGFloat(title.count)
+  }
+
+  /// Every column, button count, text size, box inset, language and digit count: the bar sizes its circles by the
+  /// wider of "AGENTS (N)" and the mode's title, so the mode's title overlaps the magnifier no more than "AGENTS (N)"
+  /// does today plus what it is wider, and where the chevron stands, the title, the gap and the chevron keep the full
+  /// slack before the first target.
+  @Test("Active only header: overlaps grow at most by the wider title, the chevron only where it keeps the slack", arguments: [
+    CGFloat(320), 340, 402,
+  ])
+  func activeHeaderOverlaps(column: CGFloat) {
+    for voiceButton in [false, true] {
+      for largest in [false, true] {
+        for boxInset in [CGFloat(0), Self.inBox] {
+          for language in [CopyLanguage.en, .pl] {
+            for (active, total) in [(1, 9), (5, 13), (12, 15), (99, 120), (100, 999)] {
+              let agents = Self.width(UICopy.listTitle(count: total, language: language), largest: largest)
+              let mode = Self.width(UICopy.listActiveTitle(count: active, language: language), largest: largest)
+              let sizing = max(agents, mode)
+              let today = SessionListMetrics.headerBar(
+                columnWidth: column, voiceButton: voiceButton, titleWidth: agents, boxInset: boxInset
+              ).firstTarget(columnWidth: column)
+              let first = SessionListMetrics.headerBar(
+                columnWidth: column, voiceButton: voiceButton, titleWidth: sizing, boxInset: boxInset
+              ).firstTarget(columnWidth: column)
+              func end(_ title: CGFloat) -> CGFloat { boxInset + SessionListMetrics.headerTitleInset + title }
+              let row = "\(column) voice \(voiceButton) largest \(largest) box \(boxInset) \(language) \(active)/\(total)"
+              #expect(
+                end(mode) - first <= max(end(agents) - today, 0) + max(mode - agents, 0) + 0.01, "\(row)")
+              let chevron = largest ? Self.chevronLargest : Self.chevron
+              for (title, sized, target) in [(agents, agents, today), (mode, sizing, first)] {
+                let fits = SessionListMetrics.headerChevronFits(
+                  columnWidth: column, voiceButton: voiceButton, sizingWidth: sized, titleWidth: title,
+                  chevronWidth: chevron, boxInset: boxInset)
+                let room = target - (end(title) + SessionListMetrics.headerChevronGap + chevron)
+                #expect(fits == (room >= SessionListMetrics.headerTitleSlack), "\(row): chevron exactly where it fits")
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// Where the chevron stands beside "AGENTS (15)" and, in the mode, "ACTIVE (5)" on the same bar: a phone's bar
+  /// keeps room for it at every standard text size; a 320 pt iPad column beside three circles at the default size,
+  /// not beside four, nor at the largest size. The mode's shorter title gains it in a 340 pt column beside four.
+  @Test("list header chevron: where it stands", arguments: [
+    (CGFloat(402), true, false, CGFloat(0), false, true), (402, true, true, 0, false, true),
+    (402, false, true, 0, false, true), (320, false, false, 0, false, true), (320, false, false, inBox, false, true),
+    (320, true, false, 0, false, false), (320, true, false, inBox, false, false), (320, false, true, 0, false, false),
+    (340, true, true, inBox, false, false), (340, true, false, 0, false, false), (340, true, false, 0, true, true),
+  ])
+  func chevronFits(column: CGFloat, voiceButton: Bool, largest: Bool, boxInset: CGFloat, mode: Bool, fits: Bool) {
+    let agents = largest ? Self.title15Largest : Self.title15
+    #expect(SessionListMetrics.headerChevronFits(
+      columnWidth: column, voiceButton: voiceButton, sizingWidth: agents, titleWidth: mode ? agents * 10 / 11 : agents,
+      chevronWidth: largest ? Self.chevronLargest : Self.chevron, boxInset: boxInset) == fits)
+  }
+
+  @Test("list header chevron: none while the column is unmeasured")
+  func chevronUnmeasured() {
+    #expect(!SessionListMetrics.headerChevronFits(
+      columnWidth: 0, voiceButton: false, sizingWidth: Self.title15, titleWidth: Self.title15,
+      chevronWidth: Self.chevron, boxInset: 0))
   }
 }

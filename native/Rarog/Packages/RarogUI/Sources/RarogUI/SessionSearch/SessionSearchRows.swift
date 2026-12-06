@@ -131,10 +131,10 @@ public struct SessionSearchRow: Sendable, Equatable, Identifiable {
 }
 
 public enum SessionSearchRows {
-  /// The secondary text and the Cmd key of a row go `muted` where `muted2` falls under 4.5:1: on the selection, and in
-  /// the project's window also on the hover fill over the glass (`PaletteContrastTests`). Elsewhere `muted2`.
-  static func mutedSecondary(selected: Bool, hovered: Bool, project: Bool) -> Bool {
-    selected || (project && hovered)
+  /// The secondary text and the Cmd key of a row go `muted` on the selection plate and the hover fill over the glass,
+  /// where `muted2` falls under 4.5:1 (`PaletteContrastTests`). Elsewhere `muted2`.
+  static func mutedSecondary(selected: Bool, hovered: Bool) -> Bool {
+    selected || hovered
   }
 
   /// The window's name for VoiceOver: "Session Search", and the scope chip of a scoped window.

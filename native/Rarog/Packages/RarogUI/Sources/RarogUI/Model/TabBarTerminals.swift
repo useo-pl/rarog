@@ -60,6 +60,13 @@ struct TabBarTerminals: Equatable {
     return sessions && terminals
   }
 
+  /// The row scrolls sideways: at a compact width (the phone, a narrow iPad window), and on a phone at any width, so
+  /// an unfolded foldable or a phone in landscape keeps every label whole beside the list instead of squeezing the
+  /// tabs. An iPad at a regular width keeps the row that folds and truncates.
+  static func scrolls(compactWidth: Bool, phone: Bool) -> Bool {
+    compactWidth || phone
+  }
+
   /// The longest label a tab of the scrolling row shows, in characters. The label is mono, so the limit is a width
   /// too: long enough for a session's name to read, short enough that two tabs still share a phone's bar.
   static let scrollingLabelLimit = 24

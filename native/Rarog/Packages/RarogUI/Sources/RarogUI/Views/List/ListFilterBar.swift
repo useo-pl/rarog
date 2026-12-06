@@ -48,7 +48,7 @@ struct ListFilterBar: View {
     return FilterSegmentsLayout(available: width, selected: selected) {
       Capsule().fill(Color(uiColor: ground.segmentPlate)).selectedRim()
       ForEach(ListFilter.allCases, id: \.self) { filter in
-        segment(filter, count: state.listFilterCount(filter), ready: ready)
+        segment(filter, count: navigation.listFilterCount(filter, state: state), ready: ready)
       }
     }
     .background(Capsule().fill(Color(uiColor: ground.rest)))

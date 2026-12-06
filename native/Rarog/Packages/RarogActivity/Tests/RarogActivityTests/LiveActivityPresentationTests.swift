@@ -59,16 +59,16 @@ struct LiveActivityPresentationTests {
     #expect(zero.waitingWord == "czeka" && zero.workingWord == "pracuje" && zero.finishedWord == "skończyło")
   }
 
-  @Test("ton i liczba w Dynamic Island: czekające wygrywają z pracą, przebieg w tle to praca, cisza = 0")
-  func toneAndCount() throws {
-    #expect(try counts(2, 3).tone == .waiting && counts(2, 3).count == 2)
-    #expect(try counts(0, 3).tone == .working && counts(0, 3).count == 3)
-    #expect(try counts(0, 0, 2).tone == .quiet && counts(0, 0, 2).count == 0)
+  @Test("tone of the Dynamic Island mark: waiting beats work, a background run is work, silence is quiet")
+  func tone() throws {
+    #expect(try counts(2, 3).tone == .waiting)
+    #expect(try counts(0, 3).tone == .working)
+    #expect(try counts(0, 0, 2).tone == .quiet)
     let milling = try presentation(#"""
       {"waiting":0,"working":0,"finished":1,"workflows":[{"sessionId":"s","project":"p","name":"n","agents":2,
        "done":1,"segments":[50]}],"updatedEpoch":1}
       """#)
-    #expect(milling.tone == .working && milling.count == 0)
+    #expect(milling.tone == .working)
   }
 
   @Test("limity: „limit 5h”/„limit 7d” z procentem; brak okna = brak wiersza; progi 60 % i 90 %")
@@ -96,13 +96,11 @@ struct LiveActivityPresentationTests {
     #expect(planned.title == "rarog · audyt-ux" && planned.name == "audyt-ux")
     #expect(planned.progress == "faza 2/4 · Weryfikacja")
     #expect(planned.segments == [1, 0.6, 0, 0] && planned.current == 1)
-    #expect(abs(planned.overall - 0.4) < 1e-9, "postęp całości = średnia segmentów")
     let unplanned = full.workflows[1]
     #expect(unplanned.title == "atlas-web · review-changes" && unplanned.progress == "agenci 1/3")
-    #expect(unplanned.segments == [0.33] && unplanned.current == nil && unplanned.overall == 0.33)
-    #expect(full.ring == planned.overall, "pierścień zwiniętej wyspy = pierwszy przebieg")
+    #expect(unplanned.segments == [0.33] && unplanned.current == nil)
     #expect(full.more == "+1 workflow")
-    #expect(try counts(1, 0).workflows.isEmpty && counts(1, 0).ring == nil && counts(1, 0).more == nil)
+    #expect(try counts(1, 0).workflows.isEmpty && counts(1, 0).more == nil)
   }
 
   /// Przebieg z planem trzech faz, bieżąca faza druga; `states` wstawia test (`nil` = bez pola).
@@ -120,7 +118,6 @@ struct LiveActivityPresentationTests {
     let row = try #require(try presentation(Self.phased(#"["done","running","pending"]"#)).workflows.first)
     #expect(row.states == [.done, .running, .pending])
     #expect(row.segments == [1, 0.5, 0] && row.current == 1 && row.progress == "faza 2/3 · A2 Weryfikacja")
-    #expect(abs(row.overall - 0.5) < 1e-9, "pierścień zwiniętej wyspy dalej ze średniej procentów")
     let plain = try #require(try presentation(Self.phased(nil)).workflows.first)
     #expect(plain.states == nil && plain.segments == [1, 0.5, 0] && plain.current == 1)
     // Przebieg bez planu nie ma stanów (dekoder odrzuca `states` bez `phase`).
@@ -270,8 +267,8 @@ struct LiveActivityPresentationTests {
     var labels: Set<String> = []
     for child in Mirror(reflecting: presentation).children { if let label = child.label { labels.insert(label) } }
     #expect(labels == [
-      "tone", "waiting", "working", "finished", "waitingWord", "workingWord", "finishedWord", "count", "limits",
-      "workflows", "more", "mac", "macLine", "quietNote", "ring", "link", "spoken", "updatedAt",
+      "tone", "waiting", "working", "finished", "waitingWord", "workingWord", "finishedWord", "limits",
+      "workflows", "more", "mac", "macLine", "quietNote", "link", "spoken", "updatedAt",
     ])
     let words = ([presentation.spoken, presentation.macLine ?? "", presentation.more ?? ""]
       + presentation.workflows.flatMap { [$0.title, $0.progress] }).joined(separator: " ")

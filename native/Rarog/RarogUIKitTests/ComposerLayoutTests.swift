@@ -1,3 +1,5 @@
+import RarogContract
+@testable import RarogCore
 @testable import RarogUI
 import SwiftUI
 import UIKit
@@ -146,8 +148,8 @@ final class ComposerLayoutTests: XCTestCase {
   }
 
   /// The narrowest row: a 393 pt phone at the largest text size with the hide-keyboard button, the voice agent
-  /// button, the mic and Send, and the model pill with a long label shortened for the phone. The pills give way and
-  /// nothing in the row leaves the card.
+  /// button, the mic and Send, and the model pill with a long label. The pills step down their ladder and nothing in
+  /// the row leaves the card.
   func testCrowdedPhoneRowStaysInsideTheCard() throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
     window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
@@ -157,15 +159,9 @@ final class ComposerLayoutTests: XCTestCase {
     window.addSubview(composer)
     window.isHidden = false
     defer { window.isHidden = true }
-    let label = ModelPillModel.compact("Opus 5 (1M) · xhigh · ultracode")
-    XCTAssertEqual(label, "Opus · xhigh · ultracode", "the phone's pill drops the version and the window")
-    let pills = UIHostingController(rootView: HStack(spacing: 6) {
-      PillLabel(text: label, variant: .ctl(.field)).dynamicTypeSize(...PillLabel.barCeiling)
-      PillLabel(text: "auto", tone: .wait, variant: .ctl(.field)).dynamicTypeSize(...PillLabel.barCeiling)
-        .layoutPriority(1)
-    })
-    pills.view.backgroundColor = .clear
-    composer.installControls(pills.view)
+    let label = RowPillLabel()
+    label.text = "Opus 5 (1M) · xhigh · ultracode"
+    composer.installControls(ComposerPillsSlot(rootView: RowPills(label: label)))
     let buttons = VoiceButtons()
     composer.installVoice(mic: buttons.mic, status: UIView())
     buttons.render(available: true, recording: false, enabled: true)
@@ -210,42 +206,130 @@ final class ComposerLayoutTests: XCTestCase {
     }
   }
 
-  /// A wide iPad field whose model label arrives after the first layout (the session's model, the server's model
-  /// labels): the pills' host, sized from its content like the session screen's (`installComposerPills`), grows with
-  /// the label, so the model pill keeps its text and is not squeezed to a sliver beside the mode pill.
-  func testModelPillKeepsItsTextWhenTheLabelArrivesLate() throws {
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1_024, height: 768))
-    window.traitOverrides.userInterfaceIdiom = .pad
-    window.traitOverrides.horizontalSizeClass = .regular
-    let composer = ComposerView(frame: window.bounds)
-    window.addSubview(composer)
-    window.isHidden = false
-    defer { window.isHidden = true }
-    let label = LatePillLabel()
-    let host = UIHostingController(rootView: LatePills(label: label))
-    host.sizingOptions = [.intrinsicContentSize]
-    host.safeAreaRegions = []
-    host.view.backgroundColor = .clear
-    composer.installControls(host.view)
-    let settle = {
-      for _ in 0..<3 {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        composer.setNeedsLayout()
-        composer.layoutIfNeeded()
+  // MARK: - The pills' width
+
+  /// The row narrows for a moment (a fold, a rotation, a panel opening) and widens again with the same text: the
+  /// pills come back to their full width instead of keeping the width they were squeezed to. In a 150 pt row they
+  /// keep at least the last form of their ladder, the mode pill alone, so no capsule is cut or drawn empty. One size
+  /// class throughout, so the text never changes.
+  func testPillsReturnToTheirFullWidthAfterTheRowNarrowed() throws {
+    let lastRung = UIHostingController(rootView: PillLabel(text: "auto", tone: .wait, variant: .ctl(.field))
+      .dynamicTypeSize(...PillLabel.barCeiling)).sizeThatFits(in: CGSize(width: 400, height: 200)).width
+    for idiom in [UIUserInterfaceIdiom.phone, .pad] {
+      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1_000, height: 768))
+      window.traitOverrides.userInterfaceIdiom = idiom
+      window.traitOverrides.horizontalSizeClass = .regular
+      let composer = ComposerView(frame: window.bounds)
+      window.addSubview(composer)
+      window.isHidden = false
+      defer { window.isHidden = true }
+      let label = RowPillLabel()
+      label.text = "Opus 5.5 · high"
+      let slot = ComposerPillsSlot(rootView: RowPills(label: label))
+      composer.installControls(slot)
+      let (host, item): (UIView, UIView) = (slot.host.view, slot)
+      let layout = { (width: CGFloat) in
+        composer.frame.size.width = width
+        for _ in 0..<3 {
+          RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+          composer.setNeedsLayout()
+          composer.layoutIfNeeded()
+        }
+      }
+      layout(951)
+      let around = composer.bounds.width - composer.actionBar.bounds.width
+      for width in [951, 150 + around, 951] {
+        layout(width)
+        if width > 900 {
+          let needed = Self.fitting(host)
+          XCTAssertGreaterThanOrEqual(host.bounds.width, needed - 0.5, "\(idiom.rawValue), \(width) pt: the full width")
+        } else {
+          XCTAssertEqual(composer.actionBar.bounds.width, 150, accuracy: 0.5, "\(idiom.rawValue): a 150 pt row")
+          XCTAssertGreaterThanOrEqual(item.bounds.width, lastRung - 0.5, "\(idiom.rawValue), 150 pt row: the last rung")
+          XCTAssertGreaterThanOrEqual(host.bounds.width, lastRung - 0.5, "\(idiom.rawValue), 150 pt row: the content")
+        }
       }
     }
-    settle()
-    var widths: [String: CGFloat] = [:]
-    for text in ["", "Opus", "Opus 5 (1M) · xhigh · ultracode", "Fable 5.1 · high"] {
-      label.text = text
-      settle()
-      let needed = host.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44)).width
-      XCTAssertGreaterThanOrEqual(
-        host.view.bounds.width, needed - 0.5, "the pills' host is as wide as its content for \"\(text)\"")
-      widths[text] = host.view.bounds.width
+  }
+
+  /// A new label at a constant width (another model, effort and ultracode) reaches the row: the pills grow with it.
+  func testPillsFollowANewLabelAtTheSameWidth() throws {
+    let fixture = try Self.pillsFixture()
+    defer { fixture.close() }
+    Self.resize(fixture, 1_024)
+    let host = try Self.pillsHost(fixture)
+    let before = host.view.bounds.width
+    try Self.session(fixture.store, #""model":"claude-opus-5[1m]","effort":"xhigh","ultracode":true,"herdrMode":"auto""#)
+    Self.resize(fixture, 1_024)
+    let needed = Self.fitting(host.view)
+    XCTAssertGreaterThanOrEqual(host.view.bounds.width, needed - 0.5, "the pills as wide as the new label")
+    XCTAssertGreaterThan(host.view.bounds.width, before + 40, "the longer label made the pills wider")
+  }
+
+  /// The folded Duo's width (466 pt): both pills readable. Draws the composer for the eye
+  /// (`RAROG_SCREENSHOT_DIR`, the test's attachment).
+  func testFoldedWidthShowsBothPills() throws {
+    let fixture = try Self.pillsFixture()
+    defer { fixture.close() }
+    fixture.window.traitOverrides.userInterfaceIdiom = .phone
+    fixture.window.traitOverrides.horizontalSizeClass = .compact
+    Self.resize(fixture, 466)
+    let host = try Self.pillsHost(fixture)
+    XCTAssertGreaterThanOrEqual(host.view.bounds.width, Self.fitting(host.view) - 0.5, "466 pt: the full pair fits")
+    let composer = fixture.composer
+    let image = UIGraphicsImageRenderer(bounds: composer.convert(composer.bounds, to: fixture.window)).image {
+      fixture.window.layer.render(in: $0.cgContext)
     }
-    // The label change reached the pills: the long label's host is wider than the empty one's.
-    XCTAssertGreaterThan(widths["Opus 5 (1M) · xhigh · ultracode"] ?? 0, (widths[""] ?? 0) + 100, "\(widths)")
+    let attachment = XCTAttachment(image: image)
+    attachment.name = "composer-pills-466"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+    if let dir = ProcessInfo.processInfo.environment["RAROG_SCREENSHOT_DIR"], !dir.isEmpty {
+      let url = URL(fileURLWithPath: dir).appending(path: "composer-pills-466.png")
+      try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try XCTUnwrap(image.pngData(), "PNG").write(to: url)
+    }
+  }
+
+  /// The session screen with its pills (`installComposerPills`) for a session on Opus 5.5, effort high, mode auto.
+  private static func pillsFixture() throws -> CommandSuggestionsKeysTests.Fixture {
+    let fixture = try CommandSuggestionsKeysTests.Fixture(state: "waiting-input", pills: true)
+    fixture.controller.view.endEditing(true)
+    try session(fixture.store, #""model":"claude-opus-5-5","effort":"high","herdrMode":"auto""#)
+    resize(fixture, fixture.window.bounds.width)
+    return fixture
+  }
+
+  /// The list frame for session `s1` with the given extra fields.
+  private static func session(_ store: RarogStore, _ extra: String) throws {
+    let json = #"""
+      {"type":"sessions-snapshot","sessions":[{"id":"s1","cwd":"/Users/demo/project","title":"project",
+       "state":"waiting-input","stateSince":"2026-10-17T10:00:00.000Z","createdAt":"2026-10-17T10:00:00.000Z",
+       "lastActivityAt":"2026-10-17T10:00:00.000Z",\#(extra)}]}
+      """#
+    let event = try EventDecoder.decode(Data(json.utf8)).get().event
+    store.dispatch(.frame(event, source: .global, cursor: nil))
+  }
+
+  /// The window at the given width, laid out until SwiftUI and the row agree.
+  private static func resize(_ fixture: CommandSuggestionsKeysTests.Fixture, _ width: CGFloat) {
+    fixture.window.frame.size.width = width
+    for _ in 0..<4 {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+      fixture.controller.view.setNeedsLayout()
+      fixture.controller.view.layoutIfNeeded()
+    }
+  }
+
+  /// The hosting controller of the pills: the child of the session screen whose view stands in the composer row.
+  private static func pillsHost(_ fixture: CommandSuggestionsKeysTests.Fixture) throws -> UIViewController {
+    try XCTUnwrap(
+      fixture.controller.children.first { $0.view.isDescendant(of: fixture.composer.actionBar) }, "the pills' host")
+  }
+
+  /// The width the pills' SwiftUI content asks for with no limit.
+  private static func fitting(_ hostView: UIView) -> CGFloat {
+    hostView.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 200)).width
   }
 
   private static func views<T: UIView>(of type: T.Type, in view: UIView) -> [T] {
@@ -257,22 +341,27 @@ final class ComposerLayoutTests: XCTestCase {
   }
 }
 
-/// The model label of the late-label test: it changes after the pills are laid out.
+/// The model label of the pills below.
 @MainActor
 @Observable
-private final class LatePillLabel {
+private final class RowPillLabel {
   var text = ""
 }
 
-/// The composer's pills as `ComposerPills` lays them out: the model pill, then the mode pill that does not give way.
-private struct LatePills: View {
-  let label: LatePillLabel
+/// The composer's pills as `ComposerPills` lays them out: the model pill on its ladder, then the mode pill that does
+/// not give way.
+private struct RowPills: View {
+  let label: RowPillLabel
 
   var body: some View {
-    HStack(spacing: 6) {
-      PillLabel(text: label.text, variant: .ctl(.field)).dynamicTypeSize(...PillLabel.barCeiling)
+    let model = ModelPillModel(text: label.text, spoken: label.text, unknown: false)
+    HStack(spacing: 0) {
+      PillLadder(forms: model.ladder(modeShown: true)) { text in
+        PillLabel(text: text, variant: .ctl(.field)).padding(.trailing, ComposerPills.gap)
+      }
+      .dynamicTypeSize(...PillLabel.barCeiling)
       PillLabel(text: "auto", tone: .wait, variant: .ctl(.field)).dynamicTypeSize(...PillLabel.barCeiling)
-        .layoutPriority(1)
+        .fixedSize(horizontal: true, vertical: false).layoutPriority(1)
     }
   }
 }

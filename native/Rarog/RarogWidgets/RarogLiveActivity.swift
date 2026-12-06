@@ -12,9 +12,13 @@ import WidgetKit
 /// otwiera pierwszą sesję tego rodzaju (`Link`, ekran blokady i rozwinięta wyspa), tap w resztę kafla i w zwiniętą
 /// wyspę — listę agentów (`widgetURL`).
 ///
-/// Wyspa (wariant A): rozwinięta — limit 5 h i limit tygodniowy w górnych rogach, liczniki i przebiegi na
-/// dole; zwinięta — przy przebiegach czekające i pracujące z lewej, pierścień postępu pierwszego przebiegu
-/// z prawej, bez przebiegów czekające | pracujące; minimalna — czekające, a bez nich pracujące.
+/// Island: expanded, the 5-hour and weekly limits in the top corners and the counters and runs at the bottom.
+/// Compact and minimal show only the Rarog mark in the state tone (`LiveActivityIslandMark`), with an empty
+/// trailing side: ActivityKit has no Lock-Screen-only Live Activity, so while the phone is in use the activity keeps
+/// the island small; the numbers stay on the Lock Screen and in the expanded island. This is the smallest island
+/// only where the system fixes the compact pill's size: on a folded iPhone Duo it is 37 × 121 pt whatever it holds.
+/// On a standard island the content sets the width: on an iPhone 17 Pro the pill measures 166.3 pt with this layout,
+/// 154.3 pt with a 10 pt mark only and 139.3 pt with both sides empty (simulator measurements).
 struct RarogLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: RarogActivityAttributes.self) { context in
@@ -42,11 +46,11 @@ struct RarogLiveActivity: Widget {
             .padding(.horizontal, 6)
         }
       } compactLeading: {
-        LiveActivityCompactLeading(presentation: presentation)
+        LiveActivityIslandMark(presentation: presentation)
       } compactTrailing: {
-        LiveActivityCompactTrailing(presentation: presentation)
+        EmptyView()
       } minimal: {
-        LiveActivityMinimal(presentation: presentation)
+        LiveActivityIslandMark(presentation: presentation)
       }
       .widgetURL(presentation.link)
       .keylineTint(LiveActivityPalette.islandTone(presentation.tone))

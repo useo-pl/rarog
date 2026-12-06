@@ -10,6 +10,14 @@ import XCTest
 /// fold them into their chip instead of running past the column. Without the app host or the network.
 @MainActor
 final class ProjectTabBarTests: XCTestCase {
+  /// The row that folds and truncates stands on an iPad only: a phone's row scrolls at every width, a regular one too
+  /// (`TabBarTerminals.scrolls`), so these tests run on an iPad simulator.
+  func requireFoldingRow() throws {
+    guard UIDevice.current.userInterfaceIdiom == .pad else {
+      throw XCTSkip("the folding tab row is an iPad's; a phone's row scrolls at every width")
+    }
+  }
+
   /// The current session with a sibling and four live terminals of its project, in columns from 342 to 564 pt, at the
   /// default text size and at the largest accessibility size: "+" stays inside the column at every width, the
   /// terminals stand as tabs or behind their chip, never both; the narrow end folds them, the wide end keeps their tabs.
@@ -17,6 +25,7 @@ final class ProjectTabBarTests: XCTestCase {
   /// tab's label down to the parts that do not shrink; a wider floor would show here as "+" past the column just above
   /// the width where the bar folds.
   func testNarrowColumnFoldsTerminalsInsteadOfRunningPast() throws {
+    try requireFoldingRow()
     InboxScreenTests.enableAccessibility()
     for size in [DynamicTypeSize.large, .accessibility5] {
       let folded = try sweep(size).map(\.folded)
@@ -29,6 +38,7 @@ final class ProjectTabBarTests: XCTestCase {
   /// project's note: the state mark before the label does not shrink, so it counts in the current tab's smallest
   /// width, and "+" stays inside the column at every width around the one where the bar folds.
   func testStateMarkCountsInTheCurrentTabsSmallestWidth() throws {
+    try requireFoldingRow()
     InboxScreenTests.enableAccessibility()
     let wide: [CGFloat] = [1000]
     let plain = try sweep(.accessibility5, widths: wide, working: true, note: true)
@@ -48,6 +58,7 @@ final class ProjectTabBarTests: XCTestCase {
   /// the column, and the long name does not squeeze the current terminal under its 44 pt target. The phone's row
   /// scrolls instead (`ProjectTabBarTests+Scroll.swift`).
   func testKeptSessionTabBesideTheCurrentTerminal() throws {
+    try requireFoldingRow()
     InboxScreenTests.enableAccessibility()
     let long = "Architecture review of the session search window"
     for width: CGFloat in [342, 564] {

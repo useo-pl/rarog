@@ -45,7 +45,7 @@ struct NotePanel: View {
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
     }
     .scrollBounceBehavior(.basedOnSize)
-    .safeAreaInset(edge: .bottom, spacing: 0) {
+    .popoverFooter {
       NotePanelFooter(hardwareKeyboard: hardwareKeyboard, edit: edit, dictate: doc.editable ? dictate : nil)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
     }
@@ -91,7 +91,8 @@ struct NotePanelFooter: View {
   let hardwareKeyboard: Bool
   let edit: () -> Void
   let dictate: (() -> Void)?
-  /// The footer's own fill on the project screen; in the popover (`nil`) the popover's glass.
+  /// The footer's own fill on the project screen; in the popover (`nil`) none: it stands under the scrolling note on
+  /// the popover's glass (`popoverFooter`).
   var background: UIColor?
 
   var body: some View {
@@ -129,7 +130,7 @@ struct NotePanelFooter: View {
       .padding(.horizontal, PopoverLayout.contentInset)
     }
     .background {
-      if let background { Color(uiColor: background) } else { PopoverGlassFill() }
+      if let background { Color(uiColor: background) }
     }
   }
 }

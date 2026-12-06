@@ -88,11 +88,10 @@ struct LiveActivityBranchesTests {
 
   // MARK: Workflow rows
 
-  @Test("segments outside 0…100 are clamped, and the overall progress with them")
+  @Test("segments outside 0…100 are clamped")
   func segmentsClamp() {
     let row = LiveActivityPresentation.row(Self.workflow(segments: [-10, 150]))
     #expect(row.segments == [0.0, 1.0])
-    #expect(row.overall == 0.5)
   }
 
   @Test("phase title is trimmed of spaces and line breaks")
@@ -111,6 +110,5 @@ struct LiveActivityBranchesTests {
     #expect(beyond.current == nil)
     #expect(beyond.progress == "faza 5/2 · Za daleko")
     #expect(beyond.segments == [1.0, 0.0])
-    #expect(beyond.overall == 0.5)
   }
 }

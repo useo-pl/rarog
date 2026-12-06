@@ -30,4 +30,12 @@ struct PopoverLayoutTests {
   func neverNegative() {
     #expect(PopoverLayout.contentPadding(8, safeArea: 13) == 0)
   }
+
+  @Test("the height ceiling fits the room under the source, and never goes above the iPad's ceiling")
+  func ceilingFitsRoom() {
+    #expect(PopoverLayout.ceiling(room: 2000) == PopoverLayout.ceiling)
+    #expect(PopoverLayout.ceiling(room: 370) < 370, "a window about 440 pt high keeps the popover inside")
+    #expect(PopoverLayout.ceiling(room: 370) >= 300)
+    #expect(PopoverLayout.ceiling(room: 0) == PopoverLayout.minHeight)
+  }
 }

@@ -42,6 +42,9 @@ final class ContractReporter {
   /// ``foregroundTraceCap``: one per content the system hands the app, about 150 per device in the busiest hour, so a
   /// busy hour does not drop the return lines.
   static let liveActivityContentTraceCap = 240
+  /// Dictation level lines per ``traceWindow`` (``TraceBudget/dictationLevels``), apart from ``voiceAgentTraceCap``:
+  /// five lines per recording would otherwise spend the voice agent budget and drop its end lines and conversation.
+  static let dictationLevelsTraceCap = 150
   static let traceWindow: TimeInterval = 3600
   /// The server's ceiling for one `POST /api/client-log` body (`CLIENT_LOG_MAX_REQUEST_BYTES` in
   /// `server/src/client-log.ts`, read by the test): a bigger body is refused whole.
@@ -114,6 +117,7 @@ final class ContractReporter {
   private var connectivityTraces = TraceWindow()
   private var foregroundTraces = TraceWindow()
   private var liveActivityContentTraces = TraceWindow()
+  private var dictationLevelsTraces = TraceWindow()
 
   func record(_ lines: [String], owner: Owner = .current) {
     guard let stamp = stamp(owner) else { return }
@@ -138,6 +142,8 @@ final class ContractReporter {
       case .foreground: foregroundTraces.admit(cap: Self.foregroundTraceCap, window: Self.traceWindow, now: now)
       case .liveActivityContent:
         liveActivityContentTraces.admit(cap: Self.liveActivityContentTraceCap, window: Self.traceWindow, now: now)
+      case .dictationLevels:
+        dictationLevelsTraces.admit(cap: Self.dictationLevelsTraceCap, window: Self.traceWindow, now: now)
       }
     guard admitted else { return }
     append(line, stamp, deduplicated: false)
@@ -369,6 +375,8 @@ public enum TraceBudget: Sendable, Equatable {
   case foreground
   /// Live Activity content lines: ``ContractReporter/liveActivityContentTraceCap`` per hour.
   case liveActivityContent
+  /// Dictation level lines of a recording: ``ContractReporter/dictationLevelsTraceCap`` per hour.
+  case dictationLevels
 }
 
 /// Count of traces in the current window of one budget.

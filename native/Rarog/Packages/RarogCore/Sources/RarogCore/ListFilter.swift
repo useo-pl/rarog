@@ -1,8 +1,9 @@
 import Foundation
 import RarogContract
 
-// The filter segments over the session list: which sessions a segment holds and how many. The tree applies the
-// filter (`AppState.projectTree(collapsed:pinned:filter:held:expanded:)`); the segment row and its copy live in
+// The filter segments over the session list: which sessions a segment holds and how many, and which sessions the
+// Active only mode hides. The tree applies both
+// (`AppState.projectTree(collapsed:pinned:filter:held:expanded:hidesIdle:)`); the segment row and its copy live in
 // RarogUI. Owner: list.
 
 /// A segment of the list filter. The chosen segment and its held rows live in `RarogNavigation`, in memory only:
@@ -44,5 +45,29 @@ extension AppState {
   /// The sessions of the segment (their identifiers), for the held rows of the chosen segment.
   public func listFilterMembers(_ filter: ListFilter) -> Set<String> {
     Set(sessions.values.lazy.filter { self.listFilterContains(filter, $0) }.map(\.id))
+  }
+}
+
+// MARK: - Active only
+
+extension SessionSummary {
+  /// Whether the Active only mode of the list hides the session under All: its rank is a read result or done, and
+  /// it does not wait on a background task. The one difference from the quiet row (`listRank > 2`): a session that
+  /// waits on a background task has a quiet row too, but it is often the session in use, so the mode keeps it.
+  public var isListIdle: Bool { listRank > 2 && statusTone != .backgroundWait }
+}
+
+extension AppState {
+  /// How many sessions the Active only mode keeps (not ``SessionSummary/isListIdle``): all of them, also in
+  /// collapsed projects.
+  public var listActiveCount: Int { sessions.values.count { !$0.isListIdle } }
+
+  /// How many sessions the Active only mode hides (``SessionSummary/isListIdle``): all of them, also in collapsed
+  /// projects.
+  public var listIdleCount: Int { sessions.values.count(where: \.isListIdle) }
+
+  /// The sessions the Active only mode keeps (their identifiers), for the held rows of the mode.
+  public var listActiveMembers: Set<String> {
+    Set(sessions.values.lazy.filter { !$0.isListIdle }.map(\.id))
   }
 }

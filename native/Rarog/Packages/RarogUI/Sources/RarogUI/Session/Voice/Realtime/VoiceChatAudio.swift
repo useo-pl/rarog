@@ -8,8 +8,8 @@ import Foundation
 /// Sesja `.playAndRecord` w trybie `.voiceChat`, wyjście domyślnie na głośnik, przetwarzanie głosu na węzłach wejścia
 /// i wyjścia (usuwanie echa: agent nie słyszy sam siebie z głośnika). Wejście: podsłuch → `AVAudioConverter` do 24 kHz
 /// mono → PCM s16le. Wyjście: `AVAudioPlayerNode` z buforami 24 kHz. A second player node on the same mixer plays
-/// the cues (`cue(_:)`), outside the speech playback clock. Dyktowanie (`MicrophoneCapture`, 16 kHz,
-/// `.record`) zostaje osobno; obie drogi się wykluczają (pilnuje ekran).
+/// the cues (`cue(_:)`), outside the speech playback clock. Dictation (`MicrophoneCapture`, 16 kHz) opens the same
+/// voice processing on its own engine; the two exclude each other (the screen sees to it).
 ///
 /// Domknięcia wołane z wątków audio (podsłuch, koniec bufora) powstają w funkcjach `nonisolated`: domknięcie
 /// utworzone w metodzie głównego aktora dostaje w Swift 6 sprawdzenie izolacji i na wątku audio kończy proces
@@ -401,13 +401,9 @@ final class RealtimeInputPipeline: @unchecked Sendable {
     self.output = output
   }
 
-  /// Channel 0 only. On a Mac (the iPad app) the voice processing input has 5 or 7 discrete channels, each carrying
-  /// the processed voice, and a downmix of a discrete layout to mono gives silence; on iPhone and iPad the input is
-  /// already mono.
+  /// The voice processing input: channel 0 only (`MicrophoneConverter`).
   private static func converter(from input: AVAudioFormat, to output: AVAudioFormat) -> AVAudioConverter? {
-    let converter = AVAudioConverter(from: input, to: output)
-    if input.channelCount > 1 { converter?.channelMap = [0] }
-    return converter
+    MicrophoneConverter.make(from: input, to: output, voiceProcessing: true)
   }
 
   func process(_ buffer: AVAudioPCMBuffer) -> Data? {

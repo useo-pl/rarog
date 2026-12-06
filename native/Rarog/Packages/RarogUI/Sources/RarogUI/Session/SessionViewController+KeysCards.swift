@@ -48,6 +48,8 @@ extension SessionViewController {
     if action == #selector(escapeOnCard) {
       // Session search window open: Esc is its, the card underneath stays untouched.
       if searchAbsorbsEscape { return true }
+      // The panel's drawer over the screen: Esc closes it, the card underneath stays untouched.
+      if drawerAbsorbsEscape { return true }
       return (focusedCard().map(CardKeys.escapeDenies) ?? false) || PresentedSheet.top(over: view) != nil
         // Esc tuż po zamknięciu prezentacji Esc-em: ekran go bierze i połyka (nie idzie dalej do przerwania).
         || EscapeGrace.swallows()
@@ -68,6 +70,7 @@ extension SessionViewController {
       PresentedSheet.dismiss(sheet)
       return
     }
+    if takeEscapeForDrawer() { return }
     // Okno łaski: Esc tuż po zamknięciu prezentacji Esc-em karty nie odrzuca.
     guard !EscapeGrace.swallows() else { return }
     switch focusedCard() {
@@ -148,7 +151,7 @@ extension SessionViewController {
   /// właśnie trzyma (arkusz, inne okno), ani elementowi z fokusem klawiatury. Gdy kart już nie ma,
   /// a pole znów przyjmuje tekst, klawiatura wraca do pola (karta pytania: z klawiaturą sprzętową od razu się pisze).
   func claimKeyboardForCards() {
-    guard view.window?.isKeyWindow == true, TerminalKeyboard.isConnected() else { return }
+    guard view.window?.isKeyWindow == true, hardwareKeyboard() else { return }
     if hasFocusableCard {
       guard !isFirstResponder, currentResponder() == nil,
         UIFocusSystem.focusSystem(for: view)?.focusedItem == nil

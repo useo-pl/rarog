@@ -106,6 +106,7 @@ import { type CoordinatorStart, pluginDirsOf } from './coordinator-start.ts';
 import { PluginRecovery, type PluginRecoveryConfig } from './plugin-recovery.ts';
 import type { LaunchOptions, PromptDisplay } from './launch-gate.ts';
 import { SessionRestart, resumeUltracodeOf } from './session-restart.ts';
+import { TranscriptReset } from './transcript-reset.ts';
 import { inTemporaryDirectory } from './test-session.ts';
 import { SessionTakeBack } from './session-take-back.ts';
 import { applyAgentStateEvent, applyHistoryEvent, applyInitEvent, sendEndedBy } from './driver-events.ts';
@@ -651,6 +652,8 @@ class RarogManager implements Manager {
 
   /** Attach semaphore of herdr panes (5.10: 17 parallel history reads are a latency spike). */
   readonly #attach = new AttachSlots();
+  /** Snapshot for the open streams of a card whose session object was replaced under the same id. */
+  readonly #reset = new TranscriptReset();
   /** herdr pane lifecycle: pump, event dispatch, new panes, restore quiet, `herdr-status` banner. */
   readonly #herdrLifecycle: HerdrLifecycle;
   /** Launch checks and launch slots of new herdr sessions. */
@@ -720,11 +723,15 @@ class RarogManager implements Manager {
       sessions: this.#sessions,
       herdrByKey: this.#herdrByKey,
       git: this.#git,
-      prStatus: this.#prStatus,
+      placeCard: (session, key, indexWriter) => {
+        this.#reset.place(this.#sessions, session);
+        this.#prStatus.sync(session);
+        this.#herdrByKey.set(key, session.id);
+        if (indexWriter) this.#indexEngineSession(session);
+      },
       disposed: () => this.#disposed,
       now: () => this.#now(),
       setLabel: (session, raw) => { this.#setLabel(session, raw); },
-      indexEngineSession: (session) => { this.#indexEngineSession(session); },
       emitState: (session) => { this.#emitState(session); },
       emitSessionChanged: (session) => { this.#emitSessionChanged(session); },
       markStale: (session) => { this.#markStale(session); },
@@ -1029,7 +1036,7 @@ class RarogManager implements Manager {
     if (session === undefined) return { tooOld: true, events: [] };
     // Brak kursora: klient dostaje snapshot + live, nie replay.
     if (seq === null) return { tooOld: false, events: [] };
-    if (session.ring.tooOld(seq)) return { tooOld: true, events: [] };
+    if (session.ring.tooOld(seq) || this.#reset.stale(session, seq)) return { tooOld: true, events: [] };
     return {
       tooOld: false,
       events: session.ring.entriesSince(seq).map((entry) => ({
@@ -1041,6 +1048,10 @@ class RarogManager implements Manager {
 
   onEvent(cb: EventListener): void {
     this.#listeners.push(cb);
+  }
+
+  onTranscriptReset(cb: (sessionId: string) => void): void {
+    this.#reset.onReset(cb);
   }
 
   projects(): { path: string; name: string }[] {
@@ -1310,7 +1321,7 @@ class RarogManager implements Manager {
     // Etykieta karty → etykieta taba w herdr. Launcher założył tab z nazwą katalogu;
     // nadzorca przemianuje go, gdy panel dostanie etykietę pochodzenia.
     this.#setLabel(session, label);
-    this.#sessions.set(session.id, session);
+    this.#reset.place(this.#sessions, session);
     // A coordinator's role: confirmed when the process is ready and this card still stands, else released.
     coordinator?.started({ id: session.id, conversation: handle.agentSessionId, ready: handle.ready,
       current: () => this.#sessions.get(session.id) === session });
@@ -2306,6 +2317,7 @@ class RarogManager implements Manager {
     this.#herdrBlocked.delete(session.id);
     this.#timing.forget(session.id);
     this.#claimWindows.forget(session.id);
+    this.#reset.retire(session);
     this.#sessions.delete(session.id);
     if (ends) forgetConversation(session, this.#sessions, this.#config.consentForgotten);
     this.#prStatus.forget(session.id);
@@ -3034,6 +3046,7 @@ class RarogManager implements Manager {
         // Przycisk znika z karty ramką `session-changed` — ścieżka echa niżej jej nie zawsze daje.
         const buttonGone = ended.prompt && session.promptBlocked !== undefined;
         if (ended.prompt) session.promptBlocked = undefined;
+        this.#reset.liveMessage(session, event.role);
         if (event.echoToken !== undefined) {
           heldEcho.placeHeld(session, event.echoToken, this.#heldEcho);
           if (buttonGone) this.#emitSessionChanged(session);
@@ -3094,7 +3107,7 @@ class RarogManager implements Manager {
         return;
 
       case 'history':
-        applyHistoryEvent(session, event, this.#driverEvents);
+        this.#reset.history(session, () => { applyHistoryEvent(session, event, this.#driverEvents); });
         return;
 
       /*

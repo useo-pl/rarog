@@ -46,7 +46,7 @@ struct InspectorFilesContainer: View {
         mode: toggle ? mode : nil, setMode: { inspector.setFilesMode($0) }, searchShown: searchShown,
         text: query.text, setText: { [sessionId] in inspector.setSearchText($0, for: sessionId) },
         regex: query.regex, setRegex: { inspector.setSearchRegex($0) },
-        emptyEscapeGoesOn: placement == .sheet,
+        emptyEscapeGoesOn: placement != .column,
         retry: { [fileTree, sessionId] in fileTree.reloadFileIndex(sessionId) }),
       foldsInPlace: result != nil || (mode == .changed && source == .files),
       actions: actions.folding { [sessionId] directory in inspector.toggleResultFold(directory, in: sessionId) })

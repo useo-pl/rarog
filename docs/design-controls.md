@@ -283,9 +283,11 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
   Inbox; under the pointer the fill mixes in the text ink (`SendButton.hoverFill`). An empty Send is outlined and still
   enabled. Stop stands in Send's place in `--err` with a ■.
 - **Pills:** the model and mode pills are `PillLabel` `.ctl(.field)`. A pill that only explains on a tap (an unknown
-  model, a change that has to wait, the muted tone) dims to 60 % (`ComposerPills.quietOpacity`). In a compact width
-  the model pill drops the model's version: `Opus 5.5 · high` reads `Opus · high` (`ModelPillModel.compactText`);
-  a one-word name stays whole and VoiceOver hears the full text.
+  model, a change that has to wait, the muted tone) dims to 60 % (`ComposerPills.quietOpacity`). The model pill
+  steps down by the width the row offers, not by size class (`ModelPillModel.ladder(modeShown:)`): `Opus 5.5 · high`,
+  then `Opus 5.5`, then `Opus`, and last it steps aside so the mode pill stands alone; without a mode pill it stops
+  at `Opus`. The mode pill never shortens. A pill is never cut or drawn as an empty capsule, and VoiceOver and the
+  large content viewer always get the full text.
 
 ## Decision cards
 
@@ -322,8 +324,14 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
 
 - **Icons:** the list toggle, Pop-Up Terminal (glyph `terminal`), the right panel toggle and the terminal menu
   (glyph `ellipsis`). The right panel toggle is selected while the panel is open.
+- **List toggle badge:** over a closed list drawer the toggle carries a small capsule on its top right corner in the
+  column's control fill (`ctlColumn`) with a ring of the column's ground: up to three counts in bold monospaced
+  `caption`, `--text-2` digits, each after a 6 pt dot in its state colour: blue unread results, amber sessions that
+  need the owner, green working sessions, in that order. A zero hides its dot and number, "99+" above 99, and with
+  all three zero the toggle stays plain. The capsule grows to the right from the circle's middle, never over the
+  glyph, and the title moves aside by its overhang (`ListToggleBadge`).
 - **Spacing:** `HeaderMetrics.iconSpacing` 8 pt between the circles; the title keeps 10 pt from the list toggle
-  (`titleSpacing`).
+  (`titleSpacing`), or from the badge capsule where it overhangs the circle.
 - **Title:** the project name and path aligned to the leading edge on both devices: after the list toggle on the
   iPad, right after the back button on the phone (`HeaderLeadingTitle`). A coordinator's or a thread's role tag after
   the path is monospaced
@@ -335,24 +343,30 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
 
 ## Popovers
 
-> Every popover floats over what is under it on the app's own glass: the content behind shows through as blurred
-> shapes and colors, and every ink keeps 4.5:1.
+> Every popover, and the session search window, floats over what is under it on the app's own glass: the content
+> behind shows through as soft blurred bands, shapes and colors, and every ink keeps 4.5:1.
 
-- **Glass:** `popoverSurface()` paints `PopoverGlassFill`: the `popoverGlass` tint (`#141416` / `#FFFFFF`) at
-  0.65 / 0.6 over a system blur (`ultraThinMaterial`). In the dark theme the blur gives back at most `#464646`, measured
-  on the 13-inch iPad simulator over the empty column, the list and the transcript's prose and code; the tint turns
-  that into `#262627`, where `--muted-2` keeps 4.64:1. In the light theme the measured blur stays at `#EBEBEB` or
-  lighter; `#D2D2D2` stands in for darker content (code blocks, plates) and gives `#EDEDED`, `--muted-2` 4.51:1.
-  Every ink of a popover keeps 4.5:1 on both grounds (`PopoverGlassTests`, `popoverGlassBackdrop`). The blur spreads
-  each glyph over its line, so text behind reads as soft bands, never as letters; the system material itself washes
-  out most of the content, so the show-through stays faint. Reduce Transparency gives the same color, opaque. The pinned
-  footer covers the rows with the same glass, and the phone's sheet bar is clear over it, so the glass stays one
-  layer. The platform under the glass is clear, so the popover is a rounded card without a visible arrow, also when
-  it stays a popover on the phone (the tab bar's folded terminals). A popover presented from UIKit (the prompts
-  list, Usage) clears its own view and platform and draws the same glass in its root; the prompts popover still
-  shows a faint arrow at its bar.
+- **Glass:** `popoverSurface()` paints `PopoverGlassFill` under the popover's content, with a clear presentation
+  background: the `popoverGlass` tint (`#141416` / `#FFFFFF`) at 0.72 / 0.82 (`popoverGlassAlpha`) over a weakened
+  blur, the system's ultra-thin material held at 0.35 of its strength (`popoverGlassBlur`, `PopoverBlurView`: a
+  paused animator, rebuilt when the app comes back to the foreground, the theme changes or the view moves to
+  another window). The full material blurs the text behind into one flat grey, so nothing shows through; at 0.35
+  the lines of text behind melt into soft bands that still show. The contrast is computed over the worst blurred
+  backdrop, `#505050` in the dark theme and `#B4B4B4` in the light one (`popoverGlassBackdrop`), measured on the
+  13-inch iPad simulator over the list and the transcript's prose, headings and code with a weaker blur; a stronger
+  blur only brings the extremes closer to the middle. The tint turns them into `#252526` and `#F2F2F2`, where the
+  weakest ink, `--muted-2`, keeps 4.70:1 and 4.72:1 (`PopoverGlassTests`). Reduce Transparency gives the same color,
+  opaque. The glass stays one layer: a pinned footer row stands under the scrolling rows (`popoverFooter`), which
+  end at its line, so it needs no ground of its own, and the phone's sheet bar is clear over the glass. The system's popover
+  platform (with its arrow) is cleared, and under a SwiftUI popover also hidden, because the system keeps its own
+  blur there whatever the platform's color says (`PopoverChrome`); the popover is a rounded card without a visible
+  arrow, also when it stays a popover on the phone (the tab bar's folded terminals). A popover presented from UIKit
+  (the prompts list, Usage) clears its own view and platform before it is presented and draws the same glass in its
+  root; the prompts popover still shows a faint arrow at its bar. The session search window, an overlay and not a
+  presentation, takes the same glass with `floatingGlassCard`, its shadow masked to the outside of the window.
 - **Controls on the glass** keep their opaque fills measured over `--surface` (`ctlSurface`, the "Model and Effort"
-  chips).
+  chips), because a label stands on them and its contrast is measured on that fill. The session search's scope chip
+  takes the fill of a chosen control (`ctlOn` over `--surface`), which shows on the glass over any backdrop.
 - **Width:** 500 pt (`PopoverLayout.backgroundWidth`) within the shared 320–560 pt; 560 pt at accessibility text
   sizes.
 - **Rows:** in the popover the tasks hang on a steps axis, a 1.5 pt line in `--muted-2` at 40 % from one task's node

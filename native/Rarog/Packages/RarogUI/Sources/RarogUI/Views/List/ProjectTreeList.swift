@@ -21,6 +21,10 @@ struct ProjectTreeRows: View {
   let anchor: TreeListAnchor
   /// Hardware keyboard: the rename field's Return and Escape handling (`SessionRenameField`).
   var hardwareKeyboard = false
+  /// How far the cells run past the safe area on the trailing side: under a folded foldable's strip the list reaches
+  /// the screen's edge (`SessionListView.stripReach`), and every row's trailing inset grows by it, so the cards run
+  /// under the strip while the rows' content and the header's circles stay where the safe area ends.
+  var trailingReach: CGFloat = 0
   /// Renaming in place: which row is a field and the names waiting for the server (`SessionRenamer`).
   let renamer: SessionRenamer
   /// Zamknięcie sesji z akcji wiersza (`RowActions`): przesunięcie albo menu kontekstowe, bez pytania.
@@ -55,8 +59,15 @@ struct ProjectTreeRows: View {
   static let agentTrailingInset: CGFloat = TreeCardMetrics.plateTrailing + TreeCardMetrics.contentTrailing
 
   /// The cell insets: a header from the cell's edge (the chevron's target starts at it) under the gap between cards
-  /// (`ProjectTreeRowLayout.gapAbove`); an agent with its dot under the header's chevron.
-  static func insets(_ row: ProjectTreeRow, _ layout: ProjectTreeRowLayout) -> EdgeInsets {
+  /// (`ProjectTreeRowLayout.gapAbove`); an agent with its dot under the header's chevron. Every row's trailing inset
+  /// grows by `trailingReach` (the view's `trailingReach`).
+  static func insets(_ row: ProjectTreeRow, _ layout: ProjectTreeRowLayout, trailingReach: CGFloat) -> EdgeInsets {
+    var insets = insets(row, layout)
+    insets.trailing += trailingReach
+    return insets
+  }
+
+  private static func insets(_ row: ProjectTreeRow, _ layout: ProjectTreeRowLayout) -> EdgeInsets {
     if row.isHeader {
       return EdgeInsets(top: layout.gapAbove, leading: 0, bottom: 0, trailing: SessionListMetrics.rowSideInset)
     }
@@ -82,8 +93,10 @@ struct ProjectTreeRows: View {
         top: SessionListMetrics.rowVerticalInset, leading: ProjectTreeHeaderRow.chevronTarget + nameInkInset,
         bottom: SessionListMetrics.rowVerticalInset, trailing: SessionListMetrics.rowSideInset)
     }
+    // The count row's text stands under the gap its plate starts under (`ProjectTreeRowLayout.gapAbove`); for any
+    // other row here the gap is 0.
     return EdgeInsets(
-      top: SessionListMetrics.rowVerticalInset, leading: SessionListMetrics.rowSideInset + agentIndent,
+      top: layout.gapAbove + SessionListMetrics.rowVerticalInset, leading: SessionListMetrics.rowSideInset + agentIndent,
       bottom: SessionListMetrics.rowVerticalInset, trailing: agentTrailingInset)
   }
 
@@ -101,7 +114,7 @@ struct ProjectTreeRows: View {
     case .header: return TreeCardMetrics.plateLeading
     case let .session(model):
       return model.isThread ? CoordinatorRowMetrics.threadPlateInset : agentPlateInset
-    case .emptyFilter, .terminals, .terminal, .terminalWindow, .newTerminal: return agentPlateInset
+    case .emptyFilter, .terminals, .terminal, .terminalWindow, .newTerminal, .idleHidden: return agentPlateInset
     }
   }
 
@@ -125,7 +138,7 @@ struct ProjectTreeRows: View {
     let cardIDs = Self.cardIDs(rows)
     ForEach(rows) { row in
       let layout = layouts[row.id] ?? ProjectTreeRowLayout()
-      let insets = Self.insets(row, layout)
+      let insets = Self.insets(row, layout, trailingReach: trailingReach)
       let plateInset = Self.plateInset(row)
       let card = layout.card.map {
         TreeCardSlice(
@@ -264,6 +277,8 @@ struct ProjectTreeRows: View {
       terminalActionRow(action, window: true)
     case let .newTerminal(action):
       terminalActionRow(action, window: false)
+    case let .idleHidden(count):
+      IdleHiddenRow(count: count) { navigation.setListHidesIdle(false, state: store.state) }
     }
   }
 
@@ -428,6 +443,7 @@ struct ProjectTreeRows: View {
     for row in rows {
       if case let .header(header) = row { current = header.row.cwd }
       if case .emptyFilter = row { continue }
+      if case .idleHidden = row { continue }
       ids[row.id] = current
     }
     return ids

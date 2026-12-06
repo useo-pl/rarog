@@ -1,18 +1,21 @@
-// The ground of every popover of the app: the app's own glass (`PopoverGlassFill`), a tint over a system blur, so
-// the content under the popover shows through as blurred shapes and colours. The system glass (Liquid Glass) is not
-// used: over a dark transcript it turned into a grey smear whose brightness nobody controls, and secondary ink
-// (`muted2`) lost its contrast there. The app's tint is chosen so that every ink keeps 4.5:1 over the brightest
-// (dark theme) and darkest (light theme) blurred backdrop (`PopoverGlassTests`); Reduce Transparency draws the same
-// colour solid. On the phone a popover adapts to a sheet and the same modifier gives the sheet the same glass.
+// The ground of every popover of the app and of the session search window: the app's own glass
+// (`PopoverGlassFill`), a tint over a weaker blur (`PopoverBlurView`), so the content under the popover shows through
+// as soft blurred bands, shapes and colours. The system materials and Liquid Glass are not used: at full strength
+// they blur the text behind into one flat grey, and over a dark transcript their brightness is nobody's to control.
+// The tint keeps every ink at 4.5:1 over the brightest (dark theme) and darkest (light theme) blurred backdrop
+// (`PopoverGlassTests`); Reduce Transparency draws the same colour solid. On the phone a popover adapts to a sheet
+// and the same modifier gives the sheet the same glass.
 //
-// Corners and arrow: `presentationBackground` paints only the content area, a rounded rectangle with four equal
-// corners. The popover platform under it has an arrow and a tighter corner beside it, drawn in the system glass. The
-// `PopoverChrome` bridge clears that platform, so only the content's glass shows (one layer, not two) and the popover
-// floats as a rounded card without a visible arrow. A popover adapted to a sheet keeps the presentation background.
-// A hosting controller presented as a UIKit popover has no SwiftUI presentation: it clears its view and platform
-// (`clearPopoverGround()`) and its root draws the glass (`popoverHostGlass()`).
-// Guard: `PopoverSurfaceSourceTests` (every `.popover(` has `.popoverSurface()` in its content, every UIKit popover
-// clears its ground). Owner: header.
+// One layer: the glass stands under the popover's content and the presentation background is clear. Under a SwiftUI
+// popover the system keeps its own blur and Liquid Glass on the popover platform (with its arrow) even when the
+// platform's color and effect are cleared, so the `PopoverChrome` bridge clears them and hides that platform; the
+// popover floats as a rounded card without an arrow. A hosting controller presented as a UIKit popover clears its view
+// and platform before it is presented (`clearPopoverGround()`) and its root draws the glass (`popoverHostGlass()`).
+// A floating card that is not a presentation (the session search window) takes the same glass with
+// `floatingGlassCard`. Guards: `PopoverSurfaceSourceTests` (every `.popover(` has `.popoverSurface()` in its
+// content, every UIKit popover clears its ground, the session search window stands on the glass); on screen
+// `PopoverGlassUITests` (the stripes behind a SwiftUI popover, a UIKit popover and the floating card still show).
+// Owner: header.
 
 #if os(iOS)
 import SwiftUI
@@ -32,6 +35,26 @@ extension View {
     background { PopoverGlassFill().ignoresSafeArea() }
       .background(PopoverChrome())
   }
+
+  /// A floating card that is not a presentation (the session search window): the app's glass in `shape`, the
+  /// `border` line and a shadow outside the card, `deep` under the tab bar. The glass is translucent, so a shadow
+  /// under it would darken what shows through: the shadow is masked to the outside of the shape.
+  func floatingGlassCard<S: InsettableShape>(_ shape: S, deep: Bool) -> some View {
+    background { PopoverGlassFill() }
+      .clipShape(shape)
+      .overlay(shape.strokeBorder(Color(uiColor: Palette.border)))
+      .background {
+        shape.fill(.black)
+          .shadow(color: .black.opacity(deep ? 0.6 : 0.35), radius: 24, y: deep ? 18 : 8)
+          .mask {
+            Rectangle().padding(-80)
+              .overlay { shape.fill(.black).blendMode(.destinationOut) }
+              .compositingGroup()
+          }
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+  }
 }
 
 extension UIViewController {
@@ -48,7 +71,8 @@ extension UIViewController {
 private struct PopoverSurfaceModifier: ViewModifier {
   func body(content: Content) -> some View {
     content
-      .presentationBackground { PopoverGlassFill() }
+      .background { PopoverGlassFill().ignoresSafeArea() }
+      .presentationBackground(.clear)
       .background(PopoverChrome())
   }
 }
@@ -61,7 +85,7 @@ struct PopoverGlassFill: View {
   var body: some View {
     let material = PopoverGlassMaterial(reduceTransparency: reduceTransparency)
     ZStack {
-      if material.blur { Rectangle().fill(.ultraThinMaterial) }
+      if material.blur { PopoverBlur(fraction: PaletteTokens.popoverGlassBlur) }
       Color(
         uiColor: Palette.dynamic(
           dark: material.color.dark, light: material.color.light,
@@ -72,9 +96,10 @@ struct PopoverGlassFill: View {
 
 /// An invisible controller in the popover's content: before the popover shows (and once more after, in case the
 /// system resets the platform during the presentation) it takes the `popoverPresentationController` of the nearest
-/// ancestor and clears its color and, from iOS 26.1, its background effect (`UIColorEffect`), which replaces the
-/// platform's system glass. Only a popover that stays a popover (the regular width, or one kept a popover in the
-/// compact width); one adapted to a sheet has the background of `presentationBackground`.
+/// ancestor, clears its color and, from iOS 26.1, its background effect (`UIColorEffect`), and hides the platform
+/// beside the content, whose system blur and Liquid Glass stay on screen otherwise. Only a popover that stays a
+/// popover (the regular width, or one kept a popover in the compact width); a popover adapted to a sheet shows the
+/// content's glass on a clear sheet.
 private struct PopoverChrome: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> Controller { Controller() }
 
@@ -105,6 +130,21 @@ private struct PopoverChrome: UIViewControllerRepresentable {
       guard let popover = popoverPresentationController, staysPopover(popover) else { return }
       popover.backgroundColor = .clear
       if #available(iOS 26.1, *) { popover.backgroundEffect = UIColorEffect(color: .clear) }
+      hideSystemGround(popover)
+    }
+
+    /// Under a SwiftUI popover the system keeps its own full blur and Liquid Glass, whatever the platform's color and
+    /// effect say: a UIKit popover clears them before it is presented, a SwiftUI one cannot. The app's lighter blur
+    /// would then blur that flat grey, and nothing behind the popover would show. So everything in the popover view
+    /// beside the content's branch is hidden, up to the popover view itself; the dimming view beside the popover view,
+    /// which closes the popover on a tap outside, stays.
+    private func hideSystemGround(_ popover: UIPopoverPresentationController) {
+      guard let container = popover.containerView, var branch = popover.presentedViewController.viewIfLoaded
+      else { return }
+      while let parent = branch.superview, parent !== container {
+        for sibling in parent.subviews where sibling !== branch { sibling.isHidden = true }
+        branch = parent
+      }
     }
 
     /// A popover in the regular width, or one kept a popover in the compact width

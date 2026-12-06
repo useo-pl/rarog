@@ -117,6 +117,34 @@ final class SmokedGlassScreenshotUITests: XCTestCase {
   @MainActor
   func testIpadGitPopoverDark() async throws { try await ipadGitPopover("dark") }
 
+  /// The session search window centred over the session, opened by the list's magnifier: the popover glass with the
+  /// transcript showing through.
+  @MainActor
+  func testIpadSessionSearchDark() throws {
+    let app = try padBase("dark")
+    let magnifier = element(app, "list.search")
+    XCTAssertTrue(magnifier.waitForAppearance(timeout: 5), "the list's magnifier")
+    magnifier.tap()
+    XCTAssertTrue(element(app, "search.window").waitForAppearance(timeout: 5), "the session search window")
+    settle(1)
+    try shot(app, "ipad-session-search-dark")
+  }
+
+  /// The system menu of the tab bar's "+" over the transcript, to compare its glass with the app's popover glass.
+  @MainActor
+  func testIpadAddMenuDark() throws {
+    try requirePad()
+    let app = launch(port: try DemoServer.requirePort(), theme: "dark")
+    openRunning(app)
+    hideKeyboard(app)
+    let add = element(app, "tabs.add")
+    XCTAssertTrue(add.waitForAppearance(timeout: 5), "the tab bar's +")
+    add.tap()
+    XCTAssertTrue(element(app, "tabs.add.session").waitForAppearance(timeout: 5), "the + menu")
+    settle(1)
+    try shot(app, "ipad-add-menu-dark")
+  }
+
   @MainActor
   func testSettingsDark() throws { try settings("dark") }
 

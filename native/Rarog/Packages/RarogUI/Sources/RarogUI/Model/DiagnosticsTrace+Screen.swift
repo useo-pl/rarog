@@ -27,6 +27,7 @@ extension DiagnosticsTrace {
     case .note: AppShortcut.note.glyphs
     case .toggleRead: AppShortcut.toggleRead.glyphs
     case .listFilter: "⌥⌘digit"
+    case .listHidesIdle: "⌥⌘0"
     }
   }
 }

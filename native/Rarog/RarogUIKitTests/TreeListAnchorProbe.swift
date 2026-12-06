@@ -28,8 +28,11 @@ final class TreeAnchorHarness {
   var onEvent: ((TreeListAnchor.Event) -> Void)?
 
   /// - Parameter phone: okno telefonu (393×852) z listą w stosie, bez szczegółu obok (`besideDetail: false`).
+  /// - Parameter trailingInset: a trailing safe area added to the phone's window, as a folded foldable's strip gives.
+  /// - Parameter verticalBar: the window's vertical bar for the phone's list (`SessionListView.verticalBarOverride`).
   init(
     selected: String?, enabled: Bool = true, fixture: TreeAnchorFixture = TreeAnchorFixture(), phone: Bool = false,
+    trailingInset: CGFloat = 0, verticalBar: VerticalBarSide? = nil,
     transport: (any RarogTransporting)? = nil, prepare: (RarogStore, RarogNavigation) -> Void = { _, _ in }
   ) throws {
     let store = try fixture.store(transport: transport)
@@ -44,10 +47,13 @@ final class TreeAnchorHarness {
     let window = UIWindow(
       frame: phone ? CGRect(x: 0, y: 0, width: 393, height: 852) : CGRect(x: 0, y: 0, width: 1024, height: 768))
     if phone {
-      window.rootViewController = UIHostingController(rootView: NavigationStack {
+      let host = UIHostingController(rootView: NavigationStack {
         SessionListView(
-          store: store, navigation: navigation, memory: ConnectionMemory(), besideDetail: false, treeAnchor: anchor)
+          store: store, navigation: navigation, memory: ConnectionMemory(), besideDetail: false,
+          verticalBarOverride: verticalBar, treeAnchor: anchor)
       })
+      host.additionalSafeAreaInsets.right = trailingInset
+      window.rootViewController = host
     } else {
       window.rootViewController = UIHostingController(
         rootView: TreeAnchorHost(store: store, navigation: navigation, anchor: anchor))

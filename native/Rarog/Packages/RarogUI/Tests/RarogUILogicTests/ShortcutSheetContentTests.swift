@@ -95,6 +95,7 @@ struct ShortcutSheetContentTests {
     #expect(combos(.closeTerminal) == [AppShortcut.closeTab.glyphs])
     #expect(combos(.tabs) == ["⌘1–8"])
     #expect(combos(.lastTab) == ["⌘9"])
+    #expect(combos(.listFilter) == ["⌥⌘1–4"] && combos(.listHidesIdle) == ["⌥⌘0"])
     #expect(combos(.copy) == ["⌘C"] && combos(.paste) == ["⌘V"])
     #expect(combos(.textBigger) == ["⌘+"] && combos(.textSmaller) == ["⌘-"] && combos(.textActualSize) == ["⌘0"])
     #expect(rows.allSatisfy { (1...2).contains($0.combos.count) })

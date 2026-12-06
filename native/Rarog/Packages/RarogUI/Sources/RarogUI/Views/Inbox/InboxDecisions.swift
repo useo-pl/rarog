@@ -10,7 +10,9 @@ import SwiftUI
 // the full-input window, the two taps of a recognized dialog); this host keeps what the session screen keeps for its
 // cards (the sentence under a card, the full-input marks, the dialog card's arming, the live dialog card's sentence)
 // and holds the card in place before the request leaves. It also keeps the armed Merge of a ready thread's card
-// (`Model/InboxMerge`): the first tap arms it, a second within the window sends the Merge prompt. Owner: Inbox.
+// (`Model/InboxMerge`): the first tap arms it, a second within the window sends the Merge prompt. Only the cards'
+// buttons call the decisions and keys here, so each drops a tap during or right after a fold (`FoldTapGuard`).
+// Owner: Inbox.
 
 @MainActor
 @Observable
@@ -50,6 +52,7 @@ final class InboxDecisionHost {
   }
 
   func decide(_ card: PermissionCardModel, _ decision: PermissionDecision, store: RarogStore) {
+    guard FoldTapGuard.shared.allowsTap() else { return }
     // A card showing the live dialog card denies with Esc to the dialog, never through the permission route.
     if let live = card.live {
       if decision == .deny { pressLiveKey(live, .escape, store: store) }
@@ -119,6 +122,7 @@ final class InboxDecisionHost {
 
   /// Approving a recognized dialog takes two taps within the arming window, as on the session screen.
   func decideDialog(_ card: HerdrDialogCardModel, _ decision: PermissionDecision, store: RarogStore) {
+    guard FoldTapGuard.shared.allowsTap() else { return }
     // The live dialog card in place of this card: Deny is Esc to the dialog, and nothing else leaves from here.
     if let live = card.live {
       if decision == .deny { pressLiveKey(live, .escape, store: store) }
@@ -213,7 +217,7 @@ final class InboxDecisionHost {
   /// One key on the live card, as on the session screen; Enter and Esc hold the card in place before the request. The
   /// answer of a key whose occurrence the session no longer shows is dropped, sentence and speech alike.
   func pressLiveKey(_ card: LiveDialogCardModel, _ key: DialogLiveKey, store: RarogStore) {
-    guard card.enabled(key) else { return }
+    guard card.enabled(key), FoldTapGuard.shared.allowsTap() else { return }
     liveNotes[card.sessionId] = nil
     if key == .enter || key == .escape { store.holdInboxCard(card.sessionId) }
     Task {

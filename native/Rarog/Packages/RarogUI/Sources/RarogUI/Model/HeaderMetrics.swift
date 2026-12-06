@@ -37,6 +37,9 @@ enum HeaderMetrics {
   /// aligned to the leading edge. The toggle is a filled circle, so the title keeps a little more room from it than
   /// the circles keep from each other.
   static let titleSpacing: CGFloat = 10
+  /// The toggle and the title are separate bar items (the toggle keeps its place when the bar runs short), so the bar
+  /// puts its own item spacing between them; the title stands this much closer to keep ``titleSpacing``.
+  static let titleLeadingPull: CGFloat = barItemSpacing - titleSpacing
   /// Margines paska nawigacji od krawędzi kolumny, z każdej strony, i najmniejszy luz między tytułem a ikonami
   /// (iPad; telefon: ``phoneTitleMaxWidth(columnWidth:closeArmed:)``).
   static let barSideInset: CGFloat = contentInset
@@ -52,10 +55,13 @@ enum HeaderMetrics {
   /// Najszerszy tytuł (nazwa projektu i ścieżka) obok przycisku zwijania: szerokość kolumny bez przycisku,
   /// kompletu ikon prawego rogu (zawsze trzech, żeby tytuł nie skakał, gdy któraś znika), napisu
   /// uzbrojonego „×” i marginesów paska. Długi tytuł ucina się, zamiast wchodzić pod ikony. Kolumna jeszcze
-  /// niezmierzona (0) — bez limitu.
-  static func titleMaxWidth(columnWidth: CGFloat, toggle: Bool, closeArmed: Bool = false) -> CGFloat? {
+  /// niezmierzona (0) — bez limitu. `badgeOverhang`: how far the toggle's badge capsule stands past the circle
+  /// (`ListToggleBadge.overhang`); the title moves aside by that much, so its ceiling loses it too.
+  static func titleMaxWidth(
+    columnWidth: CGFloat, toggle: Bool, closeArmed: Bool = false, badgeOverhang: CGFloat = 0
+  ) -> CGFloat? {
     guard columnWidth > 0 else { return nil }
-    let leading = toggle ? iconTarget + titleSpacing : 0
+    let leading = toggle ? iconTarget + max(0, badgeOverhang) + titleSpacing : 0
     let armed = closeArmed ? armedCloseExtra : 0
     return max(0, columnWidth - 2 * barSideInset - leading - trailingIconsWidth - armed - titleTrailingGap)
   }
@@ -126,5 +132,27 @@ struct HeaderTrailingIcons: Equatable {
   /// Icons in the bar.
   var count: Int {
     [voiceSessions, popup, inspector, terminalMenu, terminalClose].filter { $0 }.count
+  }
+}
+
+/// Which items stand in the vertical bar of a folded phone (`HeaderStripItems`): the header's icons and, where the
+/// message field offers the keyboard on demand, its keyboard button last. With the system keyboard up the strip ends
+/// at the keyboard and has room for "<" and one item while the Live Activity's island shows, so only the keyboard
+/// button stands then; with the keyboard down every item stands on its own.
+struct HeaderStripSet: Equatable {
+  let popup: Bool
+  let inspector: Bool
+  /// The terminal's "⋯".
+  let terminalMenu: Bool
+  let keyboard: Bool
+
+  /// `keyboardOffered`: the session screen's field offers the keyboard on demand; `keyboardShown`: the system
+  /// keyboard covers the screen.
+  init(icons: HeaderTrailingIcons, keyboardOffered: Bool, keyboardShown: Bool) {
+    let keyboardOnly = keyboardOffered && keyboardShown
+    popup = icons.popup && !keyboardOnly
+    inspector = icons.inspector && !keyboardOnly
+    terminalMenu = icons.terminalMenu && !keyboardOnly
+    keyboard = keyboardOffered
   }
 }

@@ -184,4 +184,22 @@ enum SessionListMetrics {
     let reserve = headerTrailingMargin + buttons * headerButtonWidth(circle: circle)
     return max(0, columnWidth - reserve)
   }
+
+  /// The gap between the title and the chevron that says it opens a menu (`ListHeaderLine`).
+  static let headerChevronGap: CGFloat = 4
+
+  /// Whether the menu's chevron stands after the title: the title shown (`titleWidth`), the gap and the chevron still
+  /// keep `headerTitleSlack` before the first button's target. The bar sizes its circles and margin by the sizing
+  /// title alone (`sizingWidth`, `ListHeaderTitleText.sizing`; `headerBar`), so the chevron never moves a button and
+  /// never runs under one; where it does not fit, the title stands without it. Column unmeasured (0): no chevron.
+  static func headerChevronFits(
+    columnWidth: CGFloat, voiceButton: Bool, sizingWidth: CGFloat, titleWidth: CGFloat, chevronWidth: CGFloat,
+    boxInset: CGFloat
+  ) -> Bool {
+    guard columnWidth > 0 else { return false }
+    let bar = headerBar(
+      columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: sizingWidth, boxInset: boxInset)
+    let end = boxInset + headerTitleInset + titleWidth + headerChevronGap + chevronWidth + headerTitleSlack
+    return end <= bar.firstTarget(columnWidth: columnWidth)
+  }
 }

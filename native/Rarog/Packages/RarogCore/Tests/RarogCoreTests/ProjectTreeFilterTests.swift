@@ -206,3 +206,141 @@ struct ProjectTreeFilterRowsTests {
             "collapsed, the main checkout's header stands for its thread")
   }
 }
+
+// MARK: - Active only
+
+private let monitor = #","backgroundTasks":[{"id":"m","kind":"monitor","description":"log"}]"#
+
+private func active(
+  _ state: AppState, held: Set<String> = [], collapsed: CollapsedProjects = CollapsedProjects(),
+  filter: ListFilter = .all
+) -> [ProjectTreeNode] {
+  state.projectTree(collapsed: collapsed, filter: filter, held: held, hidesIdle: true)
+}
+
+private func openProjects(_ cwds: [String]) throws -> ServerEvent {
+  let items = cwds.map { #"{"key":"\#($0)"}"# }.joined(separator: ",")
+  return try Frames.decode(#"{"type":"open-projects","projects":[\#(items)]}"#)
+}
+
+/// The state with the terminal on and one shell terminal in `/Users/demo/<project>`.
+private func withTerminal(_ state: inout AppState, project: String) throws {
+  let version = #"{"version":"1.0.0","protocolVersion":3,"serverStartId":"s","termEnabled":true,"capabilities":[]}"#
+  state.apply(.versionProbed(try JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))), now: at)
+  let entry = #"{"id":"0000000000000001","cwd":"/Users/demo/\#(project)","live":true,"slot":1,"proc":"zsh","#
+    + #""role":"shell"}"#
+  state.apply(.terminals(.loaded([try JSONDecoder().decode(TerminalListEntry.self, from: Data(entry.utf8))], at: at)),
+              now: at)
+}
+
+@Suite("project tree: the Active only mode")
+struct ProjectTreeActiveOnlyTests {
+  @Test("idle is a read result or done without a wait on a background task; the counts cover every session")
+  func idleAndCounts() throws {
+    let state = try listed(
+      sevenStates()
+        + [
+          agent("H", "p", state: "waiting-input", minute: 8, extra: seen + monitor),
+          agent("J", "p", state: "done", minute: 9, extra: monitor),
+          agent("M", "p", state: "waiting-input", minute: 10, extra: #","markedUnseen":true"#),
+          agent("R", "q", state: "resumable", minute: 11),
+        ])
+    let idle = Set(state.sessions.values.filter(\.isListIdle).map(\.id))
+    #expect(idle == ["D", "F"])
+    let hourglass = try #require(state.sessions["H"])
+    #expect(hourglass.statusTone == .backgroundWait && hourglass.listRank == 3, "a quiet row the mode keeps")
+    #expect(try #require(state.sessions["J"]).listRank == 4)
+    #expect(state.listIdleCount == 2)
+    #expect(state.listActiveCount == 9)
+    #expect(state.listActiveMembers == Set(state.sessions.keys).subtracting(["D", "F"]))
+  }
+
+  @Test("idle rows go; a wait on a background task, a hand mark, a result, work, a decision, a failure stay")
+  func rows() throws {
+    let state = try listed(
+      sevenStates()
+        + [
+          agent("H", "p", state: "waiting-input", minute: 8, extra: seen + monitor),
+          agent("J", "p", state: "done", minute: 9, extra: monitor),
+          agent("M", "p", state: "waiting-input", minute: 10, extra: #","markedUnseen":true"#),
+          agent("R", "p", state: "resumable", minute: 11),
+        ])
+    #expect(sessionIds(active(state)) == ["A", "B", "C", "E", "G", "H", "J", "M", "R"])
+    let header = try #require(active(state).first.flatMap {
+      if case let .project(header) = $0.kind { return header }
+      return nil
+    })
+    #expect(header.shown == 9 && header.total == 11)
+  }
+
+  @Test("an idle row held or selected stands until the gesture")
+  func heldAndSelected() throws {
+    var state = try listed(sevenStates())
+    #expect(sessionIds(active(state, held: ["D"])) == ["A", "B", "C", "D", "E", "G"])
+    state.apply(.list(.selected("F")), now: at)
+    #expect(sessionIds(active(state)) == ["A", "B", "C", "E", "F", "G"])
+  }
+
+  @Test("a project with idle sessions only goes with its header; a card without sessions stays")
+  func idleProjectAndEmptyCard() throws {
+    var state = try listed(
+      sevenStates()
+        + [
+          agent("q1", "q", state: "waiting-input", minute: 8, extra: seen),
+          agent("q2", "q", state: "done", minute: 9),
+        ])
+    play(&state, [try openProjects(["/Users/demo/empty"])], at: at)
+    let ids = active(state).map(\.id)
+    #expect(!ids.contains(.project("/Users/demo/q")))
+    #expect(ids.contains(.project("/Users/demo/empty")), "a card without sessions stands as under All")
+  }
+
+  @Test("a project with a terminal keeps its header with idle sessions only")
+  func terminalProject() throws {
+    var state = try listed([
+      agent("q1", "q", state: "waiting-input", minute: 1, extra: seen),
+      agent("B", "p", state: "running", minute: 2),
+    ])
+    try withTerminal(&state, project: "q")
+    #expect(active(state).map(\.id) == [.project("/Users/demo/p"), .session("B"), .project("/Users/demo/q")])
+  }
+
+  @Test("a collapsed project with an active session stands as its header with the aggregate of all its agents")
+  func collapsedProject() throws {
+    let state = try listed(sevenStates() + [agent("q1", "q", state: "done", minute: 8)])
+    let nodes = active(state, collapsed: collapsed("p", "q"))
+    #expect(nodes.map(\.id) == [.project("/Users/demo/p")])
+    guard case let .project(header) = nodes.first?.kind else {
+      Issue.record("no header")
+      return
+    }
+    #expect(header.collapsed && header.shown == 0 && header.aggregate == ProjectCardAggregate(header.group.sessions))
+  }
+
+  @Test("no active session and no card: the mode's sentence alone")
+  func emptyMode() throws {
+    var state = try listed([
+      agent("D", "p", state: "waiting-input", minute: 1, extra: seen),
+      agent("F", "p", state: "done", minute: 2),
+    ])
+    let nodes = active(state)
+    #expect(nodes.map(\.id) == [.emptyFilter])
+    #expect(nodes.first?.kind == .emptyFilter(.all))
+    state.apply(.list(.selected("D")), now: at)
+    #expect(active(state).map(\.id) == [.project("/Users/demo/p"), .session("D")], "a standing row is a card")
+    #expect(try listed([]).projectTree(collapsed: CollapsedProjects(), hidesIdle: true).isEmpty, "nothing hidden")
+  }
+
+  @Test("another segment and the mode off give the rows of today")
+  func otherSegmentsUnchanged() throws {
+    var state = try listed(sevenStates() + [agent("q1", "q", state: "done", minute: 8, extra: seen)])
+    state.apply(.list(.selected("D")), now: at)
+    for memory in [CollapsedProjects(), collapsed("p"), collapsed("q")] {
+      for filter in ListFilter.allCases where filter != .all {
+        #expect(active(state, held: ["F"], collapsed: memory, filter: filter) == tree(state, filter, held: ["F"],
+                                                                                   collapsed: memory))
+      }
+      #expect(state.projectTree(collapsed: memory, held: ["F"]) == state.projectTree(collapsed: memory))
+    }
+  }
+}

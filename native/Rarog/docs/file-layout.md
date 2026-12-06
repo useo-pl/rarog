@@ -284,7 +284,18 @@ Behavior of the surfaces that the sections above do not describe:
   current tab's "×" and the arming card: `Model/TabClose`), the notice under the tab bar and the inspector. In the
   stack on the iPhone and in a narrow iPad window (`compact`) `MainSplitView` binds `preferredCompactColumn` to the
   route (`compactShowsDetail`), not to the list selection, because a terminal and a project without a session have no
-  row. While the Inbox stands there (`Navigation+Inbox`), the detail stack's root is the Inbox
+  row. The split view's own writes go through `Navigation+SplitWrites`: the stored list visibility (`listCollapsed`)
+  takes a visibility write only with a route on screen, while the app is active and at a regular width (the edge
+  gesture, also at a compact height), and the stack's Back clears the route only while the app is active and at a
+  compact width. The system flips the size classes for its background snapshot and a fold passes through a compact
+  width; each collapse to the stack writes the list as shown, so a hidden list would otherwise come back. Where the
+  list stands (stack, column, drawer: `Model/ListPlacement`) and the drawer's state with the readers' answers
+  (`listBeside`, `listOnScreen`, `listLooksBeside`) live in `Navigation+ListPlacement`; the drawer view is
+  `Views/List/ListDrawer`, the swipe from the left edge that pulls it out `Views/List/ListDrawerEdgeSwipe`, the
+  toggle's badge rule `ListToggleBadge` and its capsule `ListToggleBadgeCapsule` (`Views/Header/HeaderTitleSlot`).
+  `Views/SplitColumnProbe` applies the column's
+  visibility to the `UISplitViewController` when it disagrees with the navigation. While the
+  Inbox stands there (`Navigation+Inbox`), the detail stack's root is the Inbox
   (`Views/Inbox/InboxStackRoot`) and its path is `compactInboxPath`, so a session opened from a card is pushed above
   the Inbox; the list does not select that session, because a new list selection makes the collapsed split pop the
   detail stack. `RarogNavigation.post` announces the notice once. The visit history is `SessionHistory` (RarogCore):
@@ -299,18 +310,25 @@ Behavior of the surfaces that the sections above do not describe:
   spacing. The session and terminal "×" are not header buttons: they stand in the current tab
   (`Views/Projects/TabCloseButton`, the arming card under the bar `Views/Projects/CloseArmCard`); only a terminal
   without a known project directory, which has no tab bar, keeps its "×" in the icon group. The header
-  buttons are ONE toolbar item (an `HStack` every 2 pt), at most three (`HeaderTrailingIcons`): with four, or with
+  buttons are ONE toolbar item (an `HStack` every 2 pt), at most three (`HeaderTrailingIcons`); the list toggle at a
+  regular width is a leading item of its own with the highest visibility priority (`keepsVisible`, iOS 27), so a bar
+  that runs short (an unfolded foldable, whose status bar shares the row) moves the title and the icons to the
+  overflow first and the toggle stays. With four icons, or with
   a title wider than `HeaderMetrics.phoneTitleMaxWidth`, the system hides the group in an overflow menu that does
   not show it. The lit circle of a running voice conversation across sessions counts among them and stands first
   where the list header is off screen; where it would be a fourth, Pop-Up Terminal gives way.
   `Header/HeaderIconButton` is a style of its own, because the iOS 26/27 toolbar draws `Label` and `Image` itself
-  and ignores `.font`.
+  and ignores `.font`. Where the window has a vertical bar (`Header/VerticalBarProbe`), the icons are separate items
+  of that bar instead (`Header/HeaderStripItems`, the set from `HeaderStripSet` in `Model/HeaderMetrics.swift`, with
+  the message field's keyboard button), and the session screen's foot runs under it
+  (`Session/SessionViewController+VerticalBar`); `native/Rarog/docs/rarog-ui.md`, the "Vertical bar" item.
 - **Status line** (`SessionStatusBar`): the context ring and git on the left, the "N in background" and
   "↑ <release>" pills on the right; tapping git opens `GitDetailsPanel`, which fetches NOTHING (the rows come from the
   `git-status` frame through `GitChangesModel.rows(fresh:)`). With the inspector visible the background pill goes
   away and tapping git scrolls the panel to its changes. What a tap does is decided by `RarogNavigation.gitLineTap`
   and `backgroundPillTap` (`Model/InspectorSheet`): on iPhone (`PopoverLayout.sheetBar`, the device, not the width)
-  both open the inspector as a sheet, and the git popover is iPad only.
+  both open the panel over the session (`RarogNavigation.inspectorSheetMode(phone:)`): as a drawer at a regular
+  width and height, as a sheet otherwise (`inspectorPresentation(phone:)`).
 - **Per-file diff window (`Views/Header/DiffSheet`, `Model/DiffWindowModel`):** one scroll, a section per file; a
   section header is a sticky button (arrow, letter, path, balance; id `diff.file.<path>`), and the patch appears only
   after expanding. The window fetches the list (`sessionDiffFiles`) and the patch of EXPANDED files only
@@ -339,13 +357,25 @@ Behavior of the surfaces that the sections above do not describe:
   and button model `Model/WaitCheckMessage`; the guard in `RarogCore`: `WaitCheck`, `RarogStore+WaitCheck`,
   `Reducer+WaitCheck`, `Selectors+WaitCheck`). Without
   contact with the source (`WorkflowRunModel.frozen`) clocks stop and the panel says it shows the last known state.
-- **Inspector (iPad):** `Views/Inspector/InspectorPanel` next to a Claude session screen; rules in
-  `Model/Inspector` (`InspectorModel.fits`: a closed panel appears from a column of 920 pt, an open one stays down to
-  880 pt, whatever its width), Cmd+I and `InspectorToggleButton`. Width: 320 pt by default; dragging the handle on
-  its left hairline (`Views/Inspector/InspectorResizeHandle`, a 12 pt strip around the line, also adjustable with
-  VoiceOver in 40 pt steps) sets 280–560 pt live and saves the device preference `rarog.inspectorWidth` once, at the
-  end of the gesture (`RarogInspector.drag`, `endDrag`). The width shown is `InspectorModel.displayedWidth`: the
-  transcript keeps at least 560 pt, so a narrower column narrows the panel without changing the preference. Over
+- **Inspector (iPad; a phone opens it over the session):** `Views/Inspector/InspectorPanel` next to a Claude
+  session screen on the iPad; rules in `Model/Inspector` (`InspectorModel.fits`: a closed panel appears from a column
+  of 920 pt, an open one stays down to 880 pt, whatever its width), Cmd+I and `InspectorToggleButton`. The panel can
+  stand at a regular width (`MainSplitView.inspectorEligible`). A phone never stands it beside the transcript
+  (`RarogNavigation.inspectorSheetMode(phone:)`); `RarogNavigation.inspectorPresentation(phone:)` names its form.
+  At a regular width and height (an unfolded foldable, both orientations) it is a drawer over the dimmed session
+  from the trailing edge (`Views/Inspector/InspectorDrawer`, `InspectorPlacement.drawer`: the box at the panel's
+  default width, no width handle), opened by the button, Cmd+I, the status line, the background pill and a swipe
+  from the window's right edge, and the list stays as it is. Any other phone (also a large one in landscape at a
+  compact height) opens it as a sheet (`InspectorSheetHost`, a popover anchored at the session screen's top trailing
+  corner that the system shows as a sheet). The button and Cmd+I close an open drawer or sheet. At a regular width
+  the system sizes the sheet to the content, so the panel takes its default width and 600 pt of height or, in a
+  lower window, the session screen's height less 20 pt (`PopoverLayout.ceiling(room:)`).
+  Width: 320 pt by default; dragging
+  the handle on its left hairline (`Views/Inspector/InspectorResizeHandle`, a 12 pt strip around the line, also
+  adjustable with VoiceOver in 40 pt steps) sets 280–560 pt live and saves the device preference
+  `rarog.inspectorWidth` once, at the end of the gesture (`RarogInspector.drag`, `endDrag`). The width shown is
+  `InspectorModel.displayedWidth`: the transcript keeps at least 560 pt, so a narrower column narrows the panel
+  without changing the preference. Over
   the strip the iPad pointer is a vertical beam with arrows to both sides, and on a Mac a double arrow shape, since
   the Mac draws the beam as the text cursor (UIKit `UIPointerInteraction`; SwiftUI `PointerStyle` is unavailable on
   iOS). Content in one `ScrollView` with ONE anchor: background tasks, recently
@@ -381,17 +411,20 @@ Behavior of the surfaces that the sections above do not describe:
   when its first 8 KB are UTF-8 without NUL; plain text and source code, HTML, XML, JSON, RTF, calendar events,
   contacts, images and documents keep their extension. The title stays the real name. Over the limit, offline and
   refused, the app's bubble says so and the tree stays.
-  On iPhone the same view stands in a sheet (`InspectorPlacement.sheet`, `Views/Inspector/InspectorPanel+Sheet`):
+  On iPhone the same view stands in the drawer (`Views/Inspector/InspectorDrawer`) or in a sheet
+  (`InspectorPlacement.sheet`, `Views/Inspector/InspectorPanel+Sheet`):
   `RarogInspector.sheet` holds the session, `RarogNavigation.openInspectorSheet` sets its anchor (the header button
   goes through `toggleInspectorSheet`, at the top), and a change of
-  `detail` closes it; `DetailView` presents it, because it gets the transcript stream memory for the stale note
-  (`TranscriptConnectionMemory`, kept by `RarogRootView` next to the global one, because the list column reads it
-  for the connecting card too).
+  `detail` closes it; `DetailView` presents the sheet, because it gets the transcript stream memory for the stale
+  note (`TranscriptConnectionMemory`, kept by `RarogRootView` next to the global one, because the list column reads
+  it for the connecting card too), and `MainSplitView` draws the drawer over the split view.
 - **Model and mode pills** (`Session/ComposerPills`, rules in `Model/SessionPillsModel`): in the control row UNDER the
   field (`docs/design.md`, "Composer"). The model opens the `ModelSheet` popover: the choice remembers only fields
   touched by hand (`ModelDraft`), and the Apply reply goes only to the presentation it came from
   (`SheetPresentation`). The Ultracode row appears only for a model with `ModelChoice.ultracode`, and No sends an
-  explicit `false`. Mode: a tap toggles `plan` ↔ `auto`.
+  explicit `false`. Mode: a tap toggles `plan` ↔ `auto`. The row sizes the pills through a slot
+  (`ComposerPillsSlot`, hosting `ComposerPillsHost`, both in `Session/SessionViewController+Controls`), and the model
+  pill's ladder of forms (`ModelPillModel.ladder(modeShown:)`) is drawn by `PillLadder` in `Session/ComposerPills`.
 - **Toast** (`Model/ToastCenter`, in the environment from `RarogRootView`): one toast at a time; the 6 s timer and
   the queued VoiceOver announcement start in the center, not in the view. Four placements (`ToastPlacement`): on the
   session screen with a transcript the toast stands ABOVE THE PROMPT inside the screen
@@ -422,8 +455,9 @@ Behavior of the surfaces that the sections above do not describe:
   footer of New Session is `formFooterBar(edge:)` (`Views/Common/OpaqueBar.swift`), whose edge shows only while
   content scrolls under it (`Model/FormFooterEdge`, tested on macOS by `FormFooterEdgeTests`); the look is in
   `docs/design-controls.md`, "Windows". Popovers (`popoverLayout`) are 320/420/560 pt wide and up to 600 pt tall,
-  and stand on a plain `surface` (`popoverSurface()`, `PopoverChrome`), not on system glass, because glass over
-  the dark transcript gives a gray blur and lowers contrast (guard `PopoverSurfaceSourceTests`). One sheet at a time:
+  and stand on the app's own glass (`popoverSurface()`, `PopoverGlassFill`, `PopoverBlurView`, `PopoverChrome`),
+  not on system glass, because the system glass over the dark transcript gives a gray blur and lowers contrast
+  (guards `PopoverSurfaceSourceTests`, `PopoverGlassUITests`). One sheet at a time:
   windows and forms are one state `RarogNavigation.sheet` (`Model/AppSheet`) and one `.sheet(item:)` on the root
   (`Views/Presentation/SheetHost`); a window replaces a window, a form holds; a screen change closes a window, not a
   form; logout removes every sheet. `SheetKeyboardAnchor` takes the keyboard for a window and hands it back. A page
@@ -444,12 +478,25 @@ Behavior of the surfaces that the sections above do not describe:
   `native/Rarog/docs/app-target.md`, the "Settings" item, and its look in `docs/design-controls.md`, "Windows".
 - **Message field files:** `Session/ComposerView.swift` (the card, its layout and state), `ComposerTextView.swift`
   (the text view and its keys), `ComposerView+Suggestions.swift` (slash command suggestions),
-  `ComposerView+Attachments.swift` (the strip, its sources and the paper clip menu) and
-  `ComposerView+CardLines.swift` (the card's first and last lines: the activity row and the message line). The
+  `ComposerView+Attachments.swift` (the strip, its sources and the paper clip menu),
+  `ComposerView+CardLines.swift` (the card's first and last lines: the activity row and the message line) and
+  `ComposerView+Keyboard.swift` (the keyboard button in the control row and the keyboard on demand: the empty input
+  view and the request). The floating row under keyboard on demand is `Session/ComposerFloatingRow.swift` (Paste,
+  Delete with its repeat, Keyboard, and the paste control's target) with `ComposerView+FloatingRow.swift` (its
+  actions and when it shows); the paste of the pasteboard's items and Delete stand in `ComposerTextView.swift`. The session screen's side of the keyboard on demand (the rule's reading, its changes, the
+  "keyboard shown" signal from the keyboard layout guide) is `Session/SessionViewController+KeyboardOnDemand.swift`,
+  and `Session/ComposerKeyboardChrome.swift` carries the signal and the button's action to the header's strip. The
   dictation controls are `Session/Voice/VoiceButtons.swift` (the mic) and `Session/Voice/VoiceStatusView.swift` (the
   status row between the text and the control row) with `Session/Voice/VoiceWaveView.swift` (the recording's bars).
-- **Field controls** (`ComposerView`, `ComposerActionBar`): paperclip, pills, on the iPhone a hide keyboard button
-  while the field has focus, the dictation microphone, Send. There is no separate Stop: `SendButton` has the modes
+  `Session/DictationFirstPolicy.swift` holds the dictation-first rule (a phone without a hardware keyboard and
+  without VoiceOver), pure with its iOS reading below it; the message field's dictation reads it. Dictation at the
+  cursor stands without UIKit in `Session/Voice/DictationAnchor.swift` (the stretch one recording writes and the
+  rules for caret moves and edits) and `Session/Voice/DictationCursorBinding.swift` (the binding to the field, the
+  `DictationFieldBinding` protocol both field bindings follow, and the `DictationCursorTarget` that the message field
+  adopts in `ComposerDictation.swift`).
+- **Field controls** (`ComposerView`, `ComposerActionBar`): paperclip, pills, on the iPhone a keyboard button
+  while the field has focus (under the dictation-first rule it shows and hides the keyboard, elsewhere it hides it),
+  the dictation microphone, Send. There is no separate Stop: `SendButton` has the modes
   `.send` and `.stop(enabled:)`, `+Interrupt` sets the mode at every render, and a tap uses the mode from the moment of
   TOUCH (`SendButton.actionMode`), so a gesture started on Send never ends as Stop. Hardware Enter stays with
   `onSend`, so it never interrupts on an empty field.
@@ -481,9 +528,11 @@ Behavior of the surfaces that the sections above do not describe:
   2 × that margin, the bubble's cap); the "Prompts in This Session" popover is a timeline, newest first.
 - **Global shortcuts** (`Views/RarogCommands`): Cmd+1…9 for sessions and terminals, Cmd+L, Cmd+N, Cmd+Shift+N,
   Cmd+F, Cmd+G, Cmd+B, Cmd+I, Cmd+S (the session search), Option+Cmd+1…4 (the filter segment over the list, in the
-  order the segments stand) and the text size Cmd+=, Cmd+- and Cmd+0, published as a scene value
+  order the segments stand), Option+Cmd+0 (the list's Active only mode on or off) and the text size Cmd+=, Cmd+-
+  and Cmd+0, published as a scene value
   (`focusedSceneValue`), so the tab number matches what the bar shows. Cmd+1…9 carries the tab id from the moment
-  the menu was drawn. Option+Cmd+1…4 take the path of a tap on the segment and work only while the list is on screen
+  the menu was drawn. Option+Cmd+1…4 take the path of a tap on the segment, Option+Cmd+0 the path of the list
+  header's menu, and both work only while the list is on screen
   and its segments take taps (`RarogNavigation.listFilterKeysWork`): not under a sheet, not with the list folded by
   Cmd+B and not while a compact window's stack covers it with a screen. Cmd+X is not a menu command (the system Cut takes
   it) but a screen shortcut. Each menu shortcut but read ↔ unread accepts one call per 0.3 s (`acceptsPress`),
@@ -503,6 +552,9 @@ Behavior of the surfaces that the sections above do not describe:
   (`TextStyleScaling`), the SwiftUI font (`AppFont`, `.appFont(_:)`) and `@AppScaledMetric`; `.textScaleHost()`
   (`Views/TextScale/TextScaleHost.swift`, at the root and in `SheetHost`) puts the model's step on the views there.
   On an iPad and an iPhone each of them gives exactly the system's font or metric.
+- **Fold tap guard** (`Model/FoldTapGuard`, logic without UIKit, tested on macOS; `Views/FoldTapGuardScenes`, the
+  hinge and window size feed started in the app's `init`): the touch actions that send ask
+  `FoldTapGuard.shared.allowsTap()` first (`native/Rarog/docs/rarog-ui.md`, the "Fold tap guard" item).
 - **Transcript width** (`Model/TranscriptWidth`, logic without UIKit): Readable or Full Width stored per device, chosen
   in a section of the Text Size page and followed by the session screen (`native/Rarog/docs/rarog-ui.md`, the "Prose
   width" item).
@@ -550,8 +602,8 @@ Behavior of the surfaces that the sections above do not describe:
   caller passes the keyboard's own word on whether a Cmd is down: no Cmd or no keyboard hides it and forgets the
   keys, as do the app going inactive, the window losing key status and the keyboard disconnecting (`reset`).
   `ShortcutSheetContent` lists five groups of rows (label, one or two combinations from `AppShortcut`, or ⌘1–8,
-  ⌘9, ⌥⌘1–4, ⌘C and ⌘V); a row whose feature is missing (`ShortcutSheetCapabilities`: notes, terminal, voice agent, iPad
-  in regular width) drops. The group of the focus place (`RarogNavigation.shortcutSheetPlace`: a form or another
+  ⌘9, ⌥⌘1–4, ⌥⌘0, ⌘C and ⌘V); a row whose feature is missing (`ShortcutSheetCapabilities`: notes, terminal, voice
+  agent, iPad in regular width) drops. The group of the focus place (`RarogNavigation.shortcutSheetPlace`: a form or another
   sheet → windows, the terminal window or a terminal on screen → terminal, a session → message and voice) stands
   apart under "You're here"; the rest fills three columns. `ShortcutSheetTrace` writes the trace lines and splits a
   combination into key caps. In the app (UIKit): `HardwareKeys` holds the one `keyChangedHandler` subscription and

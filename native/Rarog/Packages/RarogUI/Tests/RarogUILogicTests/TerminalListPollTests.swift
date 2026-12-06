@@ -9,8 +9,7 @@ struct TerminalListPollTests {
   struct Case: Sendable, CustomTestStringConvertible {
     let label: String
     let detail: RarogNavigation.Detail?
-    let regularWidth: Bool
-    var listHidden = false
+    let listOnScreen: Bool
     var searchWindowShown = false
     let polls: Bool
 
@@ -18,25 +17,19 @@ struct TerminalListPollTests {
   }
 
   @Test(arguments: [
-    Case(label: "phone, Inbox: the list is hidden", detail: .inbox, regularWidth: false, polls: false),
-    Case(label: "phone, the list alone", detail: nil, regularWidth: false, polls: true),
-    Case(label: "phone, a project screen", detail: .project("/p"), regularWidth: false, polls: true),
-    Case(label: "iPad, Inbox beside the list", detail: .inbox, regularWidth: true, polls: true),
+    Case(label: "phone, Inbox: the list is hidden", detail: .inbox, listOnScreen: false, polls: false),
+    Case(label: "phone, the list alone", detail: nil, listOnScreen: true, polls: true),
+    Case(label: "phone, a project screen", detail: .project("/p"), listOnScreen: false, polls: true),
+    Case(label: "iPad, Inbox beside the list", detail: .inbox, listOnScreen: true, polls: true),
+    Case(label: "iPad, Inbox with the list collapsed", detail: .inbox, listOnScreen: false, polls: false),
+    Case(label: "iPad, a session screen", detail: .session("s"), listOnScreen: true, polls: true),
     Case(
-      label: "iPad, Inbox with the list collapsed", detail: .inbox, regularWidth: true, listHidden: true,
-      polls: false),
-    Case(label: "iPad, a session screen", detail: .session("s"), regularWidth: true, polls: true),
-    Case(
-      label: "phone, Inbox, search window open", detail: .inbox, regularWidth: false, searchWindowShown: true,
+      label: "phone, Inbox, search window open", detail: .inbox, listOnScreen: false, searchWindowShown: true,
       polls: true),
-    Case(
-      label: "iPad, Inbox with the list collapsed, search window open", detail: .inbox, regularWidth: true,
-      listHidden: true, searchWindowShown: true, polls: true),
   ])
   func condition(_ item: Case) {
     #expect(
       TerminalListPoll.watches(
-        detail: item.detail, regularWidth: item.regularWidth, listHidden: item.listHidden,
-        searchWindowShown: item.searchWindowShown) == item.polls)
+        detail: item.detail, listOnScreen: item.listOnScreen, searchWindowShown: item.searchWindowShown) == item.polls)
   }
 }

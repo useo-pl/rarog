@@ -155,8 +155,8 @@ struct InspectorPanel: View {
   }
 
   /// Column: the box (`ColumnBox`) in the width from `RarogInspector.boxWidth`, and the panel's own keyboard
-  /// measurement; its place and width handle stand in `MainSplitView`. Sheet: the container provides all of that
-  /// (`InspectorPanel+Sheet.swift`).
+  /// measurement; its place and width handle stand in `MainSplitView`. Drawer: the same box at the default width,
+  /// with no handle (`InspectorDrawer.swift`). Sheet: the container provides all of that (`InspectorPanel+Sheet.swift`).
   @ViewBuilder
   private func placed(_ scroll: some View) -> some View {
     switch placement {
@@ -164,6 +164,13 @@ struct InspectorPanel: View {
       scroll
         .safeAreaPadding(.bottom, keyboard)
         .frame(width: navigation.inspector.boxWidth)
+        .frame(maxHeight: .infinity)
+        .background { KeyboardProbe { keyboard = $0 } }
+        .modifier(ColumnBox())
+    case .drawer:
+      scroll
+        .safeAreaPadding(.bottom, keyboard)
+        .frame(width: InspectorModel.boxWidth(of: InspectorModel.defaultWidth))
         .frame(maxHeight: .infinity)
         .background { KeyboardProbe { keyboard = $0 } }
         .modifier(ColumnBox())

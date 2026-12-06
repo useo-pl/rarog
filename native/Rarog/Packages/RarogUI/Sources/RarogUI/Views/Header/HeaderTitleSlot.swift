@@ -25,6 +25,8 @@ struct HeaderTitleSlot: ViewModifier {
   @Environment(\.horizontalSizeClass) private var sizeClass
   /// Szerokość kolumny szczegółu (bez listy obok) — sufit tytułu.
   @State private var columnWidth: CGFloat = 0
+  /// How far the list toggle's badge capsule stands past the circle (`HeaderListToggle`), measured.
+  @State private var badgeOverhang: CGFloat = 0
 
   func body(content: Content) -> some View {
     let title = Self.title(
@@ -40,7 +42,8 @@ struct HeaderTitleSlot: ViewModifier {
     // element paska, odstęp systemu).
     let maxWidth =
       toggle
-      ? HeaderMetrics.titleMaxWidth(columnWidth: columnWidth, toggle: true, closeArmed: closeArmed)
+      ? HeaderMetrics.titleMaxWidth(
+        columnWidth: columnWidth, toggle: true, closeArmed: closeArmed, badgeOverhang: badgeOverhang)
       : HeaderMetrics.phoneTitleMaxWidth(columnWidth: columnWidth, closeArmed: closeArmed)
     content
       .navigationTitle(title.title)
@@ -53,13 +56,25 @@ struct HeaderTitleSlot: ViewModifier {
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
       .toolbar {
         if leading {
-          ToolbarItem(placement: .topBarLeading) {
-            HStack(spacing: HeaderMetrics.titleSpacing) {
-              if toggle { HeaderListToggle(navigation: navigation) }
-              HeaderLeadingTitle(
-                title: title.title, subtitle: title.subtitle, count: Self.count(store.state, detail: navigation.detail),
-                tag: Self.tag(store.state, detail: navigation.detail), maxWidth: maxWidth)
+          // The list toggle is an item of its own with the highest visibility priority: a bar too narrow for the
+          // title and the icons (an unfolded foldable, whose status bar shares the row) moves them to the overflow
+          // "⋯" first, which does not show custom views, and the toggle stays the way back to the list. The title
+          // keeps its 10 pt from the circle: the bar puts its own item spacing between the two items, and the title
+          // stands that much closer (`HeaderMetrics.titleLeadingPull`).
+          if toggle {
+            ToolbarItem(placement: .topBarLeading) {
+              HeaderListToggle(
+                navigation: navigation, counts: Self.badgeCounts(store.state),
+                overhang: { badgeOverhang = $0 })
             }
+              .keepsVisible()
+              .sharedBackgroundVisibility(.hidden)
+          }
+          ToolbarItem(placement: .topBarLeading) {
+            HeaderLeadingTitle(
+              title: title.title, subtitle: title.subtitle, count: Self.count(store.state, detail: navigation.detail),
+              tag: Self.tag(store.state, detail: navigation.detail), maxWidth: maxWidth)
+              .padding(.leading, toggle ? -HeaderMetrics.titleLeadingPull : 0)
           }
           // The circle and the title without the bar's glass capsule (like the icons of the right corner).
           .sharedBackgroundVisibility(.hidden)
@@ -102,6 +117,13 @@ struct HeaderTitleSlot: ViewModifier {
     return CoordinationHeaderTag.text(state, sessionId: id)
   }
 
+  /// The list toggle's badge counts: the list filter's Unread, Needs You and Working segments.
+  static func badgeCounts(_ state: AppState) -> ListToggleBadge.Counts {
+    ListToggleBadge.Counts(
+      finished: state.listFilterCount(.unread), waiting: state.listFilterCount(.needsYou),
+      working: state.listFilterCount(.working))
+  }
+
   /// The number next to the title: every card standing on the Inbox screen (not the button's count of cards that
   /// wait or carry an unread result). `0` = no number, also on every other screen.
   static func count(_ state: AppState, detail: RarogNavigation.Detail?) -> Int {
@@ -109,22 +131,100 @@ struct HeaderTitleSlot: ViewModifier {
   }
 }
 
+extension ToolbarContent {
+  /// The highest visibility priority where the system offers it (iOS 27): when the bar runs short, the system moves
+  /// every other item to its overflow first.
+  @ToolbarContentBuilder
+  func keepsVisible() -> some ToolbarContent {
+    if #available(iOS 27.0, *) {
+      visibilityPriority(.high)
+    } else {
+      self
+    }
+  }
+}
+
 /// Przycisk zwijania listy w lewym górnym rogu nagłówka sesji: ten sam stan co Cmd+B,
 /// widoczny przy liście rozwiniętej i zwiniętej. A filled circle like the icons of the right corner, target 44 pt.
+/// Over a closed drawer the circle carries the badge capsule of up to three counts (`ListToggleBadge`), read by
+/// VoiceOver after the label. The capsule hangs past the circle's trailing edge; the toggle takes that overhang as
+/// trailing room, so the title beside it moves aside, and reports it (`overhang`) for the title's ceiling.
 struct HeaderListToggle: View {
   let navigation: RarogNavigation
+  /// The list's filter counts (`AppState.listFilterCount`).
+  var counts = ListToggleBadge.Counts()
+  /// The capsule's overhang past the circle, measured; 0 = no capsule.
+  var overhang: (CGFloat) -> Void = { _ in }
+  @State private var capsuleWidth: CGFloat = 0
 
   var body: some View {
     let label = navigation.listHidden ? UICopy.shortcutShowList : UICopy.shortcutHideList
+    let parts = ListToggleBadge.parts(
+      counts, placement: navigation.listPlacement, listHidden: navigation.listHidden)
+    let circle = HeaderMetrics.iconTarget
+    let width = parts.isEmpty ? 0 : capsuleWidth
     Button {
       navigation.toggleList()
     } label: {
       Label(label, systemImage: "sidebar.left")
     }
     .buttonStyle(RoundIconButtonStyle(ground: .column))
+    .overlay(alignment: .topLeading) {
+      if !parts.isEmpty {
+        ListToggleBadgeCapsule(parts: parts)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { capsuleWidth = $0 }
+          .offset(x: ListToggleBadge.leading(width: capsuleWidth, circle: circle), y: -7)
+      }
+    }
     .shortcutTip(label, .toggleList)
     .accessibilityLabel(label)
+    .accessibilityValue(UICopy.listToggleBadgeSpoken(parts))
     .accessibilityIdentifier("header.listToggle")
+    .padding(.trailing, ListToggleBadge.overhang(width: width, circle: circle))
+    .onChange(of: ListToggleBadge.overhang(width: width, circle: circle), initial: true) { _, value in
+      overhang(value)
+    }
+  }
+}
+
+/// The grey capsule on the list toggle: each count after a dot in its state's colour (`Palette.tone`), digits in
+/// `text2` on the column's control fill, a ring of the column's ground between it and the circle under it. It takes no
+/// touches and VoiceOver reads the toggle's value instead. It grows with the text up to the header's ceiling
+/// (`xxLarge`), as the title beside it.
+struct ListToggleBadgeCapsule: View {
+  let parts: [ListToggleBadge.Part]
+
+  var body: some View {
+    HStack(spacing: 6) {
+      ForEach(parts, id: \.kind) { part in
+        HStack(spacing: 3) {
+          Circle()
+            .fill(Color(uiColor: Palette.tone(Self.tone(part.kind))))
+            .frame(width: 6, height: 6)
+          Text(verbatim: part.text)
+        }
+      }
+    }
+    .appFont(.caption.weight(.bold).monospacedDigit())
+    .foregroundStyle(Color(uiColor: Palette.text2))
+    .lineLimit(1)
+    .fixedSize()
+    .padding(.horizontal, 6)
+    .frame(minHeight: 18)
+    .background(Capsule().fill(Color(uiColor: Palette.ctlColumn)))
+    .background(Capsule().strokeBorder(Color(uiColor: Palette.background), lineWidth: 1.5).padding(-1.5))
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
+  /// The dot's tone: blue for an unread result, amber for a session that needs the owner, green for work.
+  static func tone(_ kind: ListToggleBadge.Kind) -> StatusTone {
+    switch kind {
+    case .finished: .unread
+    case .waiting: .waiting
+    case .working: .working
+    }
   }
 }
 

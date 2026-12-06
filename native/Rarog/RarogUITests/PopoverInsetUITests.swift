@@ -104,9 +104,10 @@ final class PopoverInsetUITests: XCTestCase {
   }
 
   /// The note popover from the "⋯" menu of the project header in the tree: the popover stands beside the sidebar and
-  /// keeps its own inset on the leading edge (33 pt against 20 at the trailing one on iPadOS 27.2). The content lays
-  /// out inside that inset rather than in a safe area it could take off, so the band stays, recorded as an expected
-  /// failure; the text and the Edit footer stay in line, and the top and bottom match the other popovers.
+  /// keeps its own inset on the leading edge (13 pt on iPadOS 27.2). The panel, the scrolling note with its footer
+  /// under it, lays out inside that inset and the glass reaches over it, so the panel's sides are even while the
+  /// glass shows a wider band on that edge; the text and the Edit footer stay in line, and the top and bottom match
+  /// the other popovers.
   @MainActor
   func testNoteTreePopoverInsetIsEven() async throws {
     try requirePad()
@@ -121,8 +122,7 @@ final class PopoverInsetUITests: XCTestCase {
       app, project: "data-loader", item: "note", label: "Notatka projektu, jest treść")
     XCTAssertTrue(note.waitForAppearance(timeout: 10), "Project Note in the header's \"⋯\" menu")
     note.tap()
-    try assertNotePopover(
-      app, "note-tree", sideBand: "the popover beside the tree keeps a 13 pt band on its leading edge")
+    try assertNotePopover(app, "note-tree")
   }
 
   /// The Limits popover at Send (`/usage`): the content as far from the top and the bottom as from the sides.
@@ -147,24 +147,22 @@ final class PopoverInsetUITests: XCTestCase {
   // MARK: - Helpers
 
   @MainActor
-  private func assertNotePopover(_ app: XCUIApplication, _ name: String, sideBand: String? = nil) throws {
+  private func assertNotePopover(_ app: XCUIApplication, _ name: String) throws {
     let panel = element(app, "note.panel")
     XCTAssertTrue(panel.waitForAppearance(timeout: 10), "note popover")
     XCTAssertTrue(element(app, "note.reader").waitForAppearance(timeout: 10), "note text")
     let footer = element(app, "note.panel.edit")
     XCTAssertTrue(footer.waitForAppearance(timeout: 10), "Edit")
-    assertInsets(app, name, panel: panel, top: .side, bottom: .flush, footer: footer, sideBand: sideBand)
+    assertInsets(app, name, panel: panel, top: .side, bottom: .flush, footer: footer)
   }
 
   /// Gaps between the popover's frame and its content once the popover stops growing. Top: the highest text. Sides:
   /// the outermost texts and icons. Bottom: the lowest text, icon, button or text view (a pinned footer row's button
   /// spans the footer). `footer`: the footer row's button; its label's leading gap is compared with the content's
-  /// above it. All gaps go into one message, so a failure reports every edge. `sideBand`: a known wider band on one
-  /// side, recorded as an expected failure of the side check.
+  /// above it. All gaps go into one message, so a failure reports every edge.
   @MainActor
   private func assertInsets(
-    _ app: XCUIApplication, _ name: String, panel: XCUIElement, top: Gap, bottom: Gap, footer: XCUIElement? = nil,
-    sideBand: String? = nil
+    _ app: XCUIApplication, _ name: String, panel: XCUIElement, top: Gap, bottom: Gap, footer: XCUIElement? = nil
   ) {
     DemoServer.waitUntilStill(panel)
     Thread.sleep(forTimeInterval: 0.8)
@@ -205,17 +203,13 @@ final class PopoverInsetUITests: XCTestCase {
     shot.name = "inset-\(name)"
     shot.lifetime = .keepAlways
     add(shot)
-    // Top and bottom against the narrower side: a side band (`sideBand`) widens only its own edge.
+    // Top and bottom against the narrower side.
     let reference = min(side, gaps.trailing)
     let even = top.holds(gaps.top, side: reference) && bottom.holds(gaps.bottom, side: reference)
       // The footer's symbol draws up to 2.5 pt inside its frame's edge; the fault is 13 pt.
       && footerSide.map { abs($0 - side) <= 3 } ?? true
     XCTAssertTrue(even, report)
-    let sides = { XCTAssertTrue(Gap.side.holds(gaps.trailing, side: side), "sides: \(report)") }
-    guard let sideBand else { return sides() }
-    // The last check: an expected failure that stops the async test hangs it until the time allowance.
-    continueAfterFailure = true
-    XCTExpectFailure(sideBand, failingBlock: sides)
+    XCTAssertTrue(Gap.side.holds(gaps.trailing, side: side), "sides: \(report)")
   }
 
   private func requirePad() throws {

@@ -16,6 +16,11 @@ import UIKit
 ///   instead of dictating; to dictate, the user ends the conversation first.
 /// - The dictation goes in at the caret of a focused field (at the end of an unfocused one), and the caret follows
 ///   the dictated words (`VoiceFieldText`, `voiceCaret`).
+/// - Under the dictation-first rule (`dictationFirst`, `DictationFirstPolicy`) the dictation stays at the cursor for
+///   the whole recording (`DictationCursorBinding`, `DictationAnchor`): a caret put elsewhere (also by the field
+///   taking focus) takes the next words there, an edit takes them at the caret, and each write replaces only the
+///   recording's own stretch of the field. A recording that already finishes keeps its place: its last words go
+///   where the caret last stood.
 /// - Pisanie w trakcie ustawia nowy punkt startu; kursor zostaje tam, gdzie człowiek poprawia. Tak samo
 ///   zmiana pola z kodu ekranu (tekst oddany po odmowie wysyłki, szkic, prompt po Esc) — inaczej
 ///   następny token nadpisałby ją wartością sprzed zmiany (`VoiceFieldBinding`).
@@ -38,7 +43,8 @@ import UIKit
 ///   app running, and once it stops nothing else does. An end without a finalization (a stream that failed for
 ///   good) takes it for the draft write alone.
 /// - Each recording ends with one `client.log` line, `dictation: ended <reason>`, never its text; a field that goes
-///   away with its screen mid-recording writes `hand-off`.
+///   away with its screen mid-recording writes `hand-off`. A recording with microphone frames adds its level lines
+///   (`DictationLevelTrace`): frame level percentiles, the microphone input and session, never audio.
 @MainActor
 final class ComposerDictation: DictationHost {
   /// A message-field recording lasts at most this many seconds, below the server's limit
@@ -65,7 +71,7 @@ final class ComposerDictation: DictationHost {
   /// Numer nagrania: widok od nagrywarki, której już nie ma, nie rusza ekranu.
   private var recording = 0
   /// Sklejenie z polem; `nil` = dyktowanie już nie pisze do pola (wysyłka, odejście).
-  private var field: VoiceFieldBinding?
+  private var field: (any DictationFieldBinding)?
   /// Ostatni stan ogłoszony czytnikowi — mówimy ZMIANĘ stanu, nie każde tyknięcie.
   private var spoken: VoiceView.Phase?
   private var warned = false
@@ -123,6 +129,11 @@ final class ComposerDictation: DictationHost {
   /// The mic (and ⌥⌘M) during a voice agent conversation: mute or unmute it (`SessionViewController+VoiceAgent`).
   var onConversationMic: (@MainActor () -> Void)?
 
+  /// Whether the dictation-first rule holds for this field now (`DictationFirstPolicy`), read at each recording's
+  /// start: the recording keeps the dictation at the cursor (`DictationCursorBinding`). The session screen gives its
+  /// reading (`SessionViewController.dictationFirst`); `false` keeps the caret of the start (`VoiceFieldBinding`).
+  var dictationFirst: @MainActor () -> Bool = { false }
+
   /// The screen's send of the field for a Send from outside the screens, with the login of the press, registered as
   /// the field's last send (`SessionViewController+Voice`); `nil` = no screen sends this field.
   var onLockScreenSend: (@MainActor (ComposerSendLogin) -> Task<ComposerSendResult, Never>?)?
@@ -167,6 +178,18 @@ final class ComposerDictation: DictationHost {
       replace?()
       self?.noticeReplace()
     }
+    let selection = composer.onSelectionChange
+    composer.onSelectionChange = { [weak self] in
+      selection?()
+      self?.noticeSelection()
+    }
+    // A field that takes focus during the recording shows its caret, and the next words go there; focus taken with
+    // the caret already in place reports no selection change.
+    observers.append(NotificationCenter.default.addObserver(
+      forName: UITextView.textDidBeginEditingNotification, object: composer.textView, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.noticeSelection() }
+    })
     let send = composer.onSend
     composer.onSend = { [weak self] in
       guard let self else {
@@ -302,7 +325,7 @@ final class ComposerDictation: DictationHost {
     DictationCenter.shared.claim(self)
     self.engine = engine
     ending = nil
-    field = VoiceFieldBinding(target: composer)
+    field = dictationFirst() ? DictationCursorBinding(target: composer) : VoiceFieldBinding(target: composer)
     spoken = nil
     warned = false
     recording += 1
@@ -378,6 +401,15 @@ final class ComposerDictation: DictationHost {
   /// liczy); poza nagraniem nic — to nie odpowiedź człowieka na komunikat.
   private func noticeReplace() {
     guard let recorder, recorder.active, field?.fieldChanged() == true else { return }
+    recorder.rebase()
+  }
+
+  /// The caret or the selection moved during the recording: at the cursor, a new place for the next words. A
+  /// recording that already finishes keeps its place, so its last words never wait for a new recognition.
+  private func noticeSelection() {
+    guard let recorder, recorder.active, recorder.view.phase != .finalizing, field?.selectionChanged() == true else {
+      return
+    }
     recorder.rebase()
   }
 
@@ -467,11 +499,14 @@ final class ComposerDictation: DictationHost {
   }
 
   /// One end line per recording of this field, on the voice agent budget: the app's 20 lines per hour would drop it
-  /// behind other lines during a long recording. Only the reason word, never the text.
+  /// behind other lines during a long recording. Only the reason word, never the text. The level lines of its frames and
+  /// microphone follow on a budget of their own, so they never drop an end line; every end passes here while the
+  /// recorder still holds them.
   private func traceEnd(_ reason: String) {
     guard engine != nil else { return }
     engine = nil
     store?.trace("dictation: ended \(reason)", budget: .voiceAgent)
+    for line in recorder?.levels.lines ?? [] { store?.trace(line, budget: .dictationLevels) }
   }
 
   private func finishBackgroundWork() {
@@ -523,8 +558,19 @@ final class ComposerDictation: DictationHost {
   }
 }
 
-extension ComposerView: VoiceTextTarget {
+extension ComposerView: DictationCursorTarget {
   var isComposing: Bool { textView.markedTextRange != nil }
+
+  var dictationSelection: NSRange { textView.selectedRange }
+
+  var dictationFocused: Bool { textView.isFirstResponder }
+
+  /// The recording's stretch only (`replaceText(in:with:)`); the selection follows `DictationAnchor`.
+  func replaceDictation(_ range: NSRange, with replacement: String, selection: NSRange) {
+    replaceText(in: range, with: replacement)
+    textView.selectedRange = selection
+    textView.scrollRangeToVisible(selection)
+  }
 
   /// The caret of a focused field; an unfocused field shows none, so the dictation goes at the end.
   var dictationCaret: Int? { textView.isFirstResponder ? textView.selectedRange.location : nil }

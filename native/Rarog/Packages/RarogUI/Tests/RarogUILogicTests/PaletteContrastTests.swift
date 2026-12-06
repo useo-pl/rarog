@@ -288,21 +288,16 @@ struct PaletteContrastTests {
     }
   }
 
-  /// The project's window stands on the popover glass: a row on the glass itself, under the pointer on the hover fill
-  /// (`hoverFill`) and selected on the "where you are" plate (`rowSelected`), each over the glass's worst backdrop
-  /// (`PopoverGlassTests`). Every text ink the row draws keeps 4.5:1 on its ground: the title (`text`, a quiet
-  /// session's `muted`), the secondary text and the Cmd key, and the state word and the waiting line of every state.
-  @Test("the project window's rows: title, secondary text and Cmd key, every state word ≥ 4.5:1 on glass, hover, plate")
-  func projectWindowSelectedRow() {
-    let glass = PaletteTokens.popoverGlassWorst
-    let grounds: [(name: String, ground: PaletteTokens.Pair, selected: Bool, hovered: Bool)] = [
-      ("glass", glass, false, false),
-      ("hover fill", PaletteTokens.neutral(PaletteTokens.hoverFillAlpha, on: glass), false, true),
-      ("selection plate", PaletteTokens.rowSelected(on: glass), true, false),
-    ]
+  /// The session search window (centred and under the tab bar) stands on the popover glass: a row on the glass
+  /// itself, under the pointer on the hover fill (`hoverFill`) and selected on the "where you are" plate
+  /// (`rowSelected`), each over the glass's worst backdrop (`PopoverGlassTests`). Every text ink the row draws keeps
+  /// 4.5:1 on its ground: the title (`text`, a quiet session's `muted`), the secondary text and the Cmd key, and the
+  /// state word and the waiting line of every state.
+  @Test("session search rows: title, secondary text and Cmd key, every state word ≥ 4.5:1 on glass, hover, plate")
+  func sessionSearchRowsOnGlass() {
     let tones: [StatusTone] = [.working, .waiting, .failed, .unread, .quiet, .backgroundWait]
-    for (name, ground, selected, hovered) in grounds {
-      let secondary = SessionSearchRows.mutedSecondary(selected: selected, hovered: hovered, project: true)
+    for (name, ground, selected, hovered) in sessionSearchGrounds {
+      let secondary = SessionSearchRows.mutedSecondary(selected: selected, hovered: hovered)
         ? PaletteTokens.muted : PaletteTokens.muted2
       let inks = [PaletteTokens.text, PaletteTokens.muted, secondary] + tones.map(PaletteTokens.projectWindowState)
       for ink in inks {
@@ -310,6 +305,17 @@ struct PaletteContrastTests {
         #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on the \(name): \(ratio)")
       }
     }
+  }
+
+  /// The grounds of a session search row: the popover glass over its worst backdrop, the hover fill and the
+  /// selection plate over it.
+  private var sessionSearchGrounds: [(name: String, ground: PaletteTokens.Pair, selected: Bool, hovered: Bool)] {
+    let glass = PaletteTokens.popoverGlassWorst
+    return [
+      ("glass", glass, false, false),
+      ("hover fill", PaletteTokens.neutral(PaletteTokens.hoverFillAlpha, on: glass), false, true),
+      ("selection plate", PaletteTokens.rowSelected(on: glass), true, false),
+    ]
   }
 
   /// Boki iPada: lista obok sesji i prawy panel stoją na `sidebar`, o stopień od transkryptu.
@@ -413,6 +419,16 @@ struct PaletteContrastTests {
     for ink in [PaletteTokens.muted, PaletteTokens.text2] {
       let ratio = contrast(ink, on: PaletteTokens.ctlColumn)
       #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on ctlColumn: \(ratio)")
+    }
+  }
+
+  /// The list toggle's badge capsule stands on the same control fill (`ctlColumn`): its digits in `text2` (the row
+  /// above), its dots in the state colours of the list's dots.
+  @Test("list toggle badge on `ctlColumn`: the unread, waiting and working dots ≥ 3:1")
+  func listToggleBadgeDots() {
+    for tone in [StatusTone.unread, .waiting, .working] {
+      let ratio = contrast(PaletteTokens.tone(tone), on: PaletteTokens.ctlColumn)
+      #expect(ratio.dark >= 3 && ratio.light >= 3, "\(tone) dot on ctlColumn: \(ratio)")
     }
   }
 
@@ -617,7 +633,7 @@ struct PaletteContrastTests {
     #expect(dimmedOnBlock(text.light, block: fill.light, column: column.light, alpha: light) >= TranscriptDim.minContrast)
   }
 
-  @Test("okno przełącznika sesji: na zaznaczonym wierszu tekst ≥ 7:1, `muted` i słowa stanów ≥ 4,5:1")
+  @Test("command suggestions' selection: text ≥ 7:1, `muted` and state words ≥ 4.5:1")
   func searchSelection() {
     let selection = PaletteTokens.searchSelection
     let text = contrast(PaletteTokens.text, on: selection)
@@ -631,19 +647,30 @@ struct PaletteContrastTests {
     // Dlatego nie `muted2` (tekst drugorzędny poza zaznaczeniem) ani `done` (słowo wiersza, który ucichł).
     #expect(contrast(PaletteTokens.muted2, on: selection).dark < 4.5)
     #expect(contrast(PaletteTokens.done, on: selection).dark < 4.5)
-    // Zaznaczenie widać na tle okna bez koloru akcentu.
+    // The selection shows on the window's ground without an accent colour.
     let step = contrast(selection, on: PaletteTokens.surface)
     #expect(step.dark >= 1.1 && step.light >= 1.1, "\(step)")
   }
 
-  @Test("session search: a matched part keeps the text ink ≥ 7:1 and its mark shows on the window and the selection")
+  /// The scope chip of the session search field stands on the popover glass in the fill of a chosen control: its
+  /// `text` label keeps 4.5:1 on it, and the chip shows on the glass over the worst backdrop.
+  @Test("session search scope chip: the label ≥ 4.5:1 on the chip, the chip shows on the popover glass")
+  func searchScopeChip() {
+    let chip = PaletteTokens.ctlOn(on: PaletteTokens.surface)
+    let label = contrast(PaletteTokens.text, on: chip)
+    #expect(label.dark >= 4.5 && label.light >= 4.5, "\(label)")
+    let step = contrast(chip, on: PaletteTokens.popoverGlassWorst)
+    #expect(step.dark >= 1.1 && step.light >= 1.1, "\(step)")
+  }
+
+  @Test("session search: a matched part keeps the text ink ≥ 7:1 and its mark shows on the glass, hover and plate")
   func searchMatch() {
     let mark = PaletteTokens.searchMatch
     let text = contrast(PaletteTokens.text, on: mark)
     #expect(text.dark >= 7 && text.light >= 7, "\(text)")
-    for ground in [PaletteTokens.surface, PaletteTokens.searchSelection] {
+    for (name, ground, _, _) in sessionSearchGrounds {
       let step = contrast(mark, on: ground)
-      #expect(step.dark >= 1.1 && step.light >= 1.1, "\(ground): \(step)")
+      #expect(step.dark >= 1.1 && step.light >= 1.1, "\(name): \(step)")
     }
   }
 
@@ -671,28 +698,6 @@ struct PaletteContrastTests {
   func shortcutSheet(ink: PaletteTokens.Pair, ground: PaletteTokens.Pair) {
     let ratio = contrast(ink, on: ground)
     #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on \(ground): \(ratio)")
-  }
-
-  @Test("okno przełącznika sesji: wiersz pod wskaźnikiem — `muted2` i słowa stanów ≥ 4,5:1, płytka słabsza od zaznaczenia")
-  func searchHover() {
-    let selection = PaletteTokens.searchSelection
-    let surface = PaletteTokens.surface
-    // Płytka zaznaczenia w połowie krycia nad `surface`, jak zakładka i wiersz agenta pod kursorem.
-    let hover = PaletteTokens.Pair(
-      dark: PaletteTokens.over(selection.dark, alpha: HoverTokens.agentRowAlpha, on: surface.dark),
-      light: PaletteTokens.over(selection.light, alpha: HoverTokens.agentRowAlpha, on: surface.light))
-    // Tekst wiersza pod wskaźnikiem się nie zmienia: drugorzędny zostaje w `muted2`.
-    let inks = [PaletteTokens.muted2, PaletteTokens.muted, PaletteTokens.wait, PaletteTokens.run, PaletteTokens.err,
-                PaletteTokens.new]
-    for ink in inks {
-      let ratio = contrast(ink, on: hover)
-      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink): \(ratio)")
-    }
-    // Płytkę widać, ale zaznaczenie zostaje wyraźniejsze.
-    let hoverStep = contrast(hover, on: surface)
-    let selectionStep = contrast(selection, on: surface)
-    #expect(hoverStep.dark > 1.04 && hoverStep.light > 1.04, "\(hoverStep)")
-    #expect(hoverStep.dark < selectionStep.dark && hoverStep.light < selectionStep.light)
   }
 
   @Test("akcja główna i wiersze wznowienia: napis na atramencie ≥ 7:1; wygaszona i obrysy czytelne na tle formularza")

@@ -143,6 +143,8 @@ final class VoiceRecorder {
   private var lastFrameAt: TimeInterval?
   /// The stream's connection streams (Soniox: its socket); `false` while it connects or reconnects.
   private var streaming = false
+  /// The frame levels and the microphone facts of the running or last recording; reset at start.
+  private var recorded = DictationLevelTrace()
 
   init(deps: Deps, handlers: Handlers) {
     self.deps = deps
@@ -153,6 +155,14 @@ final class VoiceRecorder {
 
   /// Mikrofon otwarty albo właśnie się otwiera.
   var active: Bool { view.active }
+
+  /// The level lines' data of the running or last recording (`DictationLevelTrace`): the levels before conversion come
+  /// from the microphone while it is held, and from the copy taken when it was released.
+  var levels: DictationLevelTrace {
+    var levels = recorded
+    if let tap = microphone?.tapLevels { levels.tap = tap }
+    return levels
+  }
 
   /// The running recording's microphone has opened: it records now, or finishes what it recorded. While the
   /// recording prepares (permission, the speech key, the microphone opening) it is active but not opened.
@@ -178,6 +188,7 @@ final class VoiceRecorder {
     readyTraced = false
     lastFrameAt = nil
     streaming = false
+    recorded = DictationLevelTrace()
     startGeneration += 1
     let generation = startGeneration
     emit(VoiceView(phase: .starting))
@@ -266,6 +277,8 @@ final class VoiceRecorder {
       return
     }
     self.microphone = microphone
+    // Copied now: the recorder lets go of the microphone before the recording's end line.
+    recorded.input = microphone.input
     startedAt = deps.scheduler.now
     lastVoiceAt = startedAt
     microphoneOpenedAt = startedAt
@@ -378,6 +391,7 @@ final class VoiceRecorder {
     tickTimer = nil
     guard let microphone else { return }
     if flush { await microphone.flush() }
+    keepTapLevels(of: microphone)
     guard self.microphone === microphone else { return }
     self.microphone = nil
     microphone.stop()
@@ -386,8 +400,15 @@ final class VoiceRecorder {
   private func shutdownNow() {
     tickTimer?.cancel()
     tickTimer = nil
+    if let microphone { keepTapLevels(of: microphone) }
     microphone?.stop()
     microphone = nil
+  }
+
+  /// The microphone forgets its levels when it stops: the recording keeps a copy, unless a newer recording took over.
+  private func keepTapLevels(of microphone: any VoiceMicrophone) {
+    guard self.microphone === microphone, let tap = microphone.tapLevels else { return }
+    recorded.tap = tap
   }
 
   private func finish(_ end: SonioxStream.End) {
@@ -430,6 +451,7 @@ final class VoiceRecorder {
 
   private func frame(_ frame: VoiceFrame) {
     lastFrameAt = deps.scheduler.now
+    recorded.add(frame)
     if frame.peak >= voiceSilencePeak { lastVoiceAt = deps.scheduler.now }
     stream?.sendAudio(frame.pcm)
     handlers.level(frame.peak)

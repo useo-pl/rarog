@@ -354,7 +354,7 @@ public enum ListJumpPill {
         let kept = rows[(index + 1)...].prefix { $0.isSession }.map(\.tone)
         let tally = Tally(Tally(folded), keeping: Array(kept))
         return tally.count > 0 ? tally : nil
-      case .emptyFilter:
+      case .emptyFilter, .idleHidden:
         inCollapsedCard = false
         return nil
       case .terminals, .terminal, .terminalWindow, .newTerminal:

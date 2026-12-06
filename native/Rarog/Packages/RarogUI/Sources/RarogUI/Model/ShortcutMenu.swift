@@ -26,6 +26,8 @@ public enum RarogShortcut: Sendable, Equatable {
   /// Option+Cmd+1…4: the filter segment over the session list, in the order the segments stand
   /// (`ListFilter.allCases`); the same path as a tap on the segment.
   case listFilter(ListFilter)
+  /// Option+Cmd+0: the session list's Active only mode on or off; the same path as the header's menu.
+  case listHidesIdle
 }
 
 /// Cmd+X na ekranie sesji. Zaznaczenie w polu wiadomości z fokusem zostaje
@@ -76,7 +78,7 @@ public struct ShortcutMenu: Sendable, Equatable {
   public var inspectorVisible = false
   /// Cmd+J: serwer ma notatki, a na ekranie stoi projekt albo otwarty formularz notatki; nad innym formularzem milczy.
   public var canNote = false
-  /// Option+Cmd+1…4: the session list is on screen and its segments take taps
+  /// Option+Cmd+1…4 and Option+Cmd+0: the session list is on screen and its segments take taps
   /// (``RarogNavigation/listFilterKeysWork(_:)``).
   public var canListFilter = false
 
@@ -162,7 +164,8 @@ extension RarogNavigation {
     case .popup, .note: return true
     // Przeczytane ↔ nieprzeczytane zmieniałoby wiersz listy, którego pod arkuszem nie widać.
     // The filter would change rows of a list that is not seen under the sheet.
-    case .tab, .previousProject, .newSession, .newTerminal, .toggleList, .toggleInspector, .toggleRead, .listFilter:
+    case .tab, .previousProject, .newSession, .newTerminal, .toggleList, .toggleInspector, .toggleRead, .listFilter,
+      .listHidesIdle:
       return false
     }
   }
@@ -208,6 +211,8 @@ extension RarogNavigation {
       // The menu draws less often than the state changes: the list may have gone since.
       guard listFilterKeysWork(state) else { return }
       selectListFilter(filter, state: state)
+    case .listHidesIdle:
+      toggleListHidesIdle(state)
     }
   }
 

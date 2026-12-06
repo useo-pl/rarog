@@ -2,9 +2,9 @@ import Foundation
 import Testing
 
 // Every popover stands on the app's glass, not on the system glass (a grey smear over a dark transcript, with no
-// control over its brightness). No render in tests shows the glass or the blur; the iPad screenshots do
-// (`GlassScreenshotUITests`). Here the source guard: a SwiftUI popover without `.popoverSurface()` in its CONTENT,
-// or a UIKit popover that keeps its ground, fails at once. Owner: header.
+// control over its brightness). No render in package tests shows the glass or the blur; `PopoverGlassUITests`
+// measures it on screen. Here the source guard: a SwiftUI popover without `.popoverSurface()` in its CONTENT, a
+// UIKit popover that keeps its ground, or a session search window on a solid ground, fails at once. Owner: header.
 
 @Suite("popovers: the app's glass instead of the system glass")
 struct PopoverSurfaceSourceTests {
@@ -103,6 +103,35 @@ struct PopoverSurfaceSourceTests {
     #expect(popovers >= 3, "znalezione popovery SwiftUI: \(popovers)")
   }
 
+  /// The session search window floats over the session like a popover without being one: both placements (centred
+  /// and under the tab bar) stand on the same glass through `floatingGlassCard`, never on a solid ground of their own.
+  @Test("the session search window stands on the popover glass in both placements")
+  func sessionSearchOnGlass() throws {
+    let code = try #require(Self.files().first { $0.name == "SessionSearch/SessionSearchOverlay.swift" }).code
+    #expect(code.contains(".floatingGlassCard("), "the window without the floating glass card")
+    #expect(!code.contains("Palette.surface"), "a solid ground in the session search window")
+  }
+
+  /// The glass is translucent, so a second glass over the first (a footer's own glass, a card's) shows as a darker,
+  /// blurrier band. The glass is drawn in one place, the popover's ground, and a pinned footer stands under the
+  /// scrolling rows (`popoverFooter`), not over them (`safeAreaInset`), where it would need a ground of its own.
+  @Test("one glass layer: `PopoverGlassFill` only in the popover's ground, footers pinned under the rows")
+  func oneGlassLayer() throws {
+    let files = try Self.files()
+    let fills = files.filter { $0.code.contains("PopoverGlassFill()") }.map(\.name)
+    #expect(fills == ["Views/Presentation/PopoverSurface.swift"], "the glass drawn in: \(fills)")
+    var footers = 0
+    // A popover's content reads the popover's insets (`popoverSafeAreaReader`); the project screen's note section
+    // draws the note's footer on its own ground.
+    let popovers = files.filter { $0.code.contains(".popoverSafeAreaReader()") }
+    for (name, code) in popovers where code.contains("PopoverFooterRow(") || code.contains("NotePanelFooter(") {
+      footers += 1
+      #expect(!code.contains(".safeAreaInset(edge: .bottom"), "\(name): a footer pinned over the scrolling rows")
+      #expect(code.contains(".popoverFooter {"), "\(name): a footer without `popoverFooter`")
+    }
+    #expect(footers >= 3, "popovers with a footer row: \(footers)")
+  }
+
   @Test("a UIKit popover (`modalPresentationStyle = .popover`) clears its ground, so its root's glass shows")
   func everyUIKitPopoverClearsItsGround() throws {
     var popovers = 0
@@ -115,11 +144,12 @@ struct PopoverSurfaceSourceTests {
     #expect(popovers >= 2, "UIKit popovers found: \(popovers)")
   }
 
-  @Test("modifier: the app's glass in the presentation background and a cleared platform, nothing solid")
+  @Test("modifier: the app's glass under the content, a clear presentation background and platform, nothing solid")
   func surfaceModifier() throws {
     let code = try #require(Self.files().first { $0.name == "Views/Presentation/PopoverSurface.swift" }).code
     #expect(code.contains("func popoverSurface()"))
-    #expect(code.contains(".presentationBackground { PopoverGlassFill() }"), "the glass of every popover")
+    #expect(code.contains(".background { PopoverGlassFill().ignoresSafeArea() }"), "the glass of every popover")
+    #expect(code.contains(".presentationBackground(.clear)"), "a presentation background over the glass")
     #expect(!code.contains("Palette.surface"), "a solid ground left in the popover modifier")
     // Corners: the content background alone leaves the system glass at the arrow and the tighter corner next to it.
     #expect(code.contains(".background(PopoverChrome())"), "modifier without the bridge to the platform")

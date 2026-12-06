@@ -472,13 +472,14 @@ export class FakeManager implements ManagerApi {
     return { sessionId: id };
   }
 
-  transcript(id: string): {
+  transcript(id: string, opts?: { peek?: boolean }): {
     messages: TranscriptMessage[];
     pendingPermissions: PermissionRequest[];
     pendingQuestions: QuestionRequest[];
     activity?: Activity;
   } {
-    this.record('transcript', id);
+    if (opts === undefined) this.record('transcript', id);
+    else this.record('transcript', id, opts);
     return this.transcriptResult;
   }
 
@@ -489,6 +490,17 @@ export class FakeManager implements ManagerApi {
 
   onEvent(cb: (scope: 'global' | string, seq: number | null, ev: ServerEvent) => void): void {
     this.listeners.push(cb);
+  }
+
+  private readonly resetListeners: ((sessionId: string) => void)[] = [];
+
+  onTranscriptReset(cb: (sessionId: string) => void): void {
+    this.resetListeners.push(cb);
+  }
+
+  /** Simulates a new process under an existing card id (restart, Resume). */
+  resetTranscript(sessionId: string): void {
+    for (const cb of this.resetListeners) cb(sessionId);
   }
 
   projects(): { path: string; name: string }[] {

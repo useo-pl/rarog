@@ -16,16 +16,20 @@ struct ComposerPills: View {
   let sessionId: String
   /// Dymek modelu z komendy apki `/model` albo `/effort` (`+AppCommands`).
   let modelSheetRequests: ModelSheetRequests
+  /// The gap between the model and the mode pill. The model pill's visible forms carry it, so a model pill that
+  /// stepped aside leaves none.
+  static let gap: CGFloat = 6
 
   var body: some View {
     // Codex: Rarog widzi sam stan — modelu i trybu nie ma czym ruszyć.
     if let session = store.state.sessions[sessionId], ModelPillModel.shows(session) {
-      HStack(spacing: 6) {
+      let modeShown = session.herdrMode != nil
+      HStack(spacing: 0) {
         if !ModelPillModel.hiddenForUITests(environment: ProcessInfo.processInfo.environment) {
-          ModelPill(store: store, session: session, requests: modelSheetRequests)
+          ModelPill(store: store, session: session, requests: modelSheetRequests, modeShown: modeShown)
         }
-        // Tryb nie ustępuje miejsca: przy ciasnym rzędzie skraca się nazwa modelu.
-        ModePill(store: store, session: session).layoutPriority(1)
+        // The mode never gives way: in a tight row the model pill steps down its ladder (`PillLadder`).
+        ModePill(store: store, session: session).fixedSize(horizontal: true, vertical: false).layoutPriority(1)
       }
       .task {
         // Etykiety modeli z listy serwera (aliasy); pigułka działa i bez niej — z identyfikatora.
@@ -51,8 +55,8 @@ final class ModelSheetRequests {
   }
 }
 
-/// In a compact width (the phone) the pill shows the model's family without its version (``ModelPillModel/compactText``);
-/// the spoken label stays full.
+/// The pill shows the first form of its ladder (``ModelPillModel/ladder(modeShown:)``) that fits the row: full, the
+/// model without its effort, the family, or nothing beside the mode pill. The spoken label stays full.
 /// Pigułka modelu otwiera arkusz „Model i effort". W turze i przed świeżym stanem sesji nie gaśnie:
 /// wygląda na wyciszoną, a tap otwiera arkusz z jednym zdaniem dlaczego (jak `aria-disabled` w PWA);
 /// to samo zdanie czytnik słyszy w podpowiedzi. Ten sam arkusz otwiera komenda apki
@@ -61,6 +65,8 @@ struct ModelPill: View {
   let store: RarogStore
   let session: SessionSummary
   let requests: ModelSheetRequests
+  /// The mode pill stands after this one: the gap before it, and the ladder may end with this pill stepping aside.
+  let modeShown: Bool
   /// Numer prezentacji arkusza: odpowiedź „Zatwierdź" dotyczy tylko arkusza, z którego wyszła.
   @State private var sheet = SheetPresentation()
   /// Klasa szerokości PREZENTUJĄCEGO: w wąskiej dymek modelu jest arkuszem, więc wysokość daje detent.
@@ -77,13 +83,14 @@ struct ModelPill: View {
     Button {
       sheet.open()
     } label: {
-      HStack(spacing: 4) {
-        if pill.switching { ProgressView().controlSize(.mini) }
-        let quiet = pill.unknown || reason != nil
-        // Open, the pill stands lit on the selected control fill, like the circles beside it with their panel open.
-        PillLabel(
-          text: sizeClass == .compact ? pill.compactText : pill.text, tone: quiet ? .muted : .neutral, variant: .ctl(.field),
-          open: sheet.current != nil)
+      let quiet = pill.unknown || reason != nil
+      PillLadder(forms: pill.ladder(modeShown: modeShown)) { text in
+        HStack(spacing: 4) {
+          if pill.switching { ProgressView().controlSize(.mini) }
+          // Open, the pill stands lit on the selected control fill, like the circles beside it with their panel open.
+          PillLabel(text: text, tone: quiet ? .muted : .neutral, variant: .ctl(.field), open: sheet.current != nil)
+        }
+        .padding(.trailing, modeShown ? ComposerPills.gap : 0)
       }
       .dynamicTypeSize(...PillLabel.barCeiling)
     }
@@ -106,6 +113,26 @@ struct ModelPill: View {
         .popoverSheetChrome(title: UICopy.modelSheetTitle, fitsContent: true)
         .popoverSurface()
         .presentationCompactAdaptation(.sheet)
+    }
+  }
+}
+
+/// The first of `forms` that fits the width the row offers; `nil` = nothing (the model pill steps aside for the mode
+/// pill). Each form keeps its full text (`fixedSize`), so a pill is never cut or drawn empty: the row's slot
+/// (`ComposerPillsSlot`) never offers less than the last form.
+struct PillLadder<Form: View>: View {
+  let forms: [String?]
+  @ViewBuilder let form: (String) -> Form
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      ForEach(Array(forms.enumerated()), id: \.offset) { _, text in
+        if let text {
+          form(text).fixedSize(horizontal: true, vertical: false)
+        } else {
+          Color.clear.frame(width: 0, height: 0)
+        }
+      }
     }
   }
 }

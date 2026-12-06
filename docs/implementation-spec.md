@@ -537,7 +537,11 @@ gates stand in "Gates on every route".
   from the ring buffer, or one `transcript-snapshot` when the tail holds at least 2 messages (log line `sse: replay <n>
   messages → snapshot <kB> kB (session <id>)`). A cursor outside the ring buffer, without a prefix or with another
   `serverStartId` gets `transcript-snapshot` plus live frames. A snapshot has no `id:`; the first live frame moves the
-  client's cursor.
+  client's cursor. A new process under the same card id (restart, Resume, a pane that comes back for its closed card)
+  numbers `seq` from 1 again: the open streams of the id get a `transcript-snapshot` right after the first portion of
+  its history (without a history: before the first message read from its conversation file; a server note or the
+  echo of a send from the app does not bring it), and after that a cursor at or below the last `seq` of the card
+  before, or the last `seq` given out until that snapshot, gets `transcript-snapshot` instead of a tail.
 - Stream headers: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-cache, no-transform`,
   `Connection: keep-alive`, `X-Accel-Buffering: no`; the body opens with `retry: 3000`, and a `ping` event (with a
   `: ping` comment) comes every 10 s (`hello.heartbeatMs`). Unless `RAROG_SSE_GZIP=0` (`docs/server-config.md`), the response also has

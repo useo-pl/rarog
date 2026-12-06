@@ -51,7 +51,8 @@ final class ComposerView: UIView, UITextViewDelegate {
   var hintShown: [NSLayoutConstraint] = []
   var hintHidden: NSLayoutConstraint!
   let strip = AttachmentStripView()
-  private var textHeight: NSLayoutConstraint!
+  /// The field's height; the screen reads it to tell the field from the rest of the foot (`placeFieldCeiling`).
+  private(set) var textHeight: NSLayoutConstraint!
   var textTopToActivity: NSLayoutConstraint!
   var textTopToStrip: NSLayoutConstraint!
   /// The card's side set by the screen (`SessionViewController.placeFootSides`); `nil` keeps the device's own
@@ -113,6 +114,23 @@ final class ComposerView: UIView, UITextViewDelegate {
     }
   }
 
+  /// Text from code in place of `range` only (dictation at the cursor, `DictationCursorBinding`): the rest of the
+  /// field, its scroll and its composed text stay as they are. Reported like the setter ``text``, through
+  /// `onReplace` with that range in ``lastEdit``.
+  func replaceText(in range: NSRange, with replacement: String) {
+    guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+      let end = textView.position(from: start, offset: range.length),
+      let textRange = textView.textRange(from: start, to: end)
+    else { return }
+    replacing = true
+    textView.replace(textRange, withText: replacement)
+    replacing = false
+    lastEdit = (range, replacement)
+    textChanged()
+    onReplace?()
+    lastEdit = nil
+  }
+
   /// Zapis z kodu (setter ``text``) w toku: edycja przez silnik pola zgłasza `textViewDidChange`, ale to nie
   /// jest pisanie człowieka (`onEdit`), tylko zmiana z kodu (`onReplace`).
   private var replacing = false
@@ -127,6 +145,18 @@ final class ComposerView: UIView, UITextViewDelegate {
 
   /// Lista podpowiedzi slash-komend nad kartą: widok w hierarchii pola, model w ``suggestions``.
   let suggestionsView = CommandSuggestionsView()
+  /// Paste, Delete and Keyboard over the card's trailing corner under keyboard on demand (`ComposerView+FloatingRow`).
+  /// The card's top stands under the row while it shows and at the field's top otherwise.
+  let floatingRow = ComposerFloatingRow()
+  var cardUnderRow: NSLayoutConstraint!
+  var cardAtTop: NSLayoutConstraint!
+  /// The list's floor under the header, set by the session screen and active only while the list shows: a hidden
+  /// list must not hold the card under the header (`SessionViewController+CommandSuggestions`).
+  var suggestionsFloor: NSLayoutConstraint?
+  /// The tallest the field may be in the room the screen leaves the foot (`placeFieldCeiling`); `nil` = 8 lines only.
+  var fieldCeiling: CGFloat? {
+    didSet { if fieldCeiling != oldValue { updateHeight() } }
+  }
   var suggestions = CommandSuggestions()
   /// Komendy sesji z magazynu (`SessionViewController+CommandSuggestions`); pusto = nic do podpowiedzenia.
   var commandChoices: [CommandChoice] = []
@@ -151,6 +181,16 @@ final class ComposerView: UIView, UITextViewDelegate {
 
   var isEditable: Bool = true {
     didSet { applyEditable() }
+  }
+
+  /// Keyboard on demand (`ComposerView+Keyboard`): whether the dictation-first rule holds now (the session screen
+  /// installs its reading; none = the rule is off), whether the person asked for the keyboard in this focus, the empty
+  /// input view that stands in for it, and whether the system keyboard shows (the screen's keyboard layout guide).
+  var keyboardOnDemandRule: (() -> Bool)?
+  var keyboardRequested = false
+  let noKeyboard = UIView()
+  var systemKeyboardShown = false {
+    didSet { if systemKeyboardShown != oldValue { applyKeyboardButtonLook() } }
   }
 
   /// Wysyłka przechodzi (``ComposerModel/sendable``). W starcie agenta pole przyjmuje tekst, a „Wyślij” stoi
@@ -231,7 +271,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     actionBar.sendButton.addAction(UIAction { [weak self] _ in self?.primaryTapped() }, for: .primaryActionTriggered)
     actionBar.attachButton.menu = attachMenu()
     actionBar.hideKeyboardButton.addAction(
-      UIAction { [weak self] _ in self?.textView.resignFirstResponder() }, for: .primaryActionTriggered)
+      UIAction { [weak self] _ in self?.toggleKeyboard() }, for: .primaryActionTriggered)
     strip.onRemove = { [weak self] id in self?.removeAttachment(id) }
     strip.isHidden = true
     textView.onPasteAttachments = { [weak self] providers in self?.pasteAttachments(providers) ?? false }
@@ -249,6 +289,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     barAccessory.axis = .vertical
     for view in [
       container, surface, activitySlot, textView, placeholder, actionBar, hintLabel, strip, barAccessory, suggestionsView,
+      floatingRow,
     ] as [UIView] {
       view.translatesAutoresizingMaskIntoConstraints = false
     }
@@ -260,6 +301,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     buildActivityRule()
     // Lista nad kartą, poza granicą pola (``point(inside:with:)``): unosi się nad transkryptem, układ stoi.
     addSubview(suggestionsView)
+    addSubview(floatingRow)
     container.addSubview(strip)
     container.addSubview(textView)
     container.addSubview(placeholder)
@@ -284,8 +326,12 @@ final class ComposerView: UIView, UITextViewDelegate {
       hintLabel.topAnchor.constraint(equalTo: actionBar.bottomAnchor, constant: 2),
       hintLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -10),
     ]
+    cardAtTop = container.topAnchor.constraint(equalTo: topAnchor)
+    cardUnderRow = container.topAnchor.constraint(equalTo: floatingRow.bottomAnchor, constant: ComposerFloatingRow.gap)
     NSLayoutConstraint.activate([
-      container.topAnchor.constraint(equalTo: topAnchor),
+      cardAtTop,
+      floatingRow.topAnchor.constraint(equalTo: topAnchor),
+      floatingRow.trailingAnchor.constraint(equalTo: container.trailingAnchor),
       container.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
       container.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
       container.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.bottomInset),
@@ -328,7 +374,8 @@ final class ComposerView: UIView, UITextViewDelegate {
       // The message line starts where the field's text starts (14 pt from the card's edge).
       hintLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
       hintLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
-      suggestionsView.bottomAnchor.constraint(equalTo: container.topAnchor, constant: -CommandSuggestionsView.gap),
+      // Over the floating row while it shows, so the list never covers Keyboard; over the card otherwise.
+      suggestionsView.bottomAnchor.constraint(equalTo: topAnchor, constant: -CommandSuggestionsView.gap),
       suggestionsView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
       suggestionsView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
     ])
@@ -344,6 +391,7 @@ final class ComposerView: UIView, UITextViewDelegate {
       self.applyCardSide()
     }
     applyCardSide()
+    installFloatingRow()
     applyEditable()
     Fonts.follow(self) { [weak self] in self?.applyFonts() }
   }
@@ -379,9 +427,18 @@ final class ComposerView: UIView, UITextViewDelegate {
 
   /// Lista podpowiedzi stoi nad granicą pola: dotyk w niej należy do pola (stopa ekranu pyta o to samo,
   /// `SessionFootStack`).
+  /// The band of the floating row beside its buttons belongs to the transcript under it (``passesTouch(at:with:)``).
   override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-    if super.point(inside: point, with: event) { return true }
-    return !suggestionsView.isHidden && suggestionsView.frame.contains(point)
+    if !suggestionsView.isHidden && suggestionsView.frame.contains(point) { return true }
+    if passesTouch(at: point, with: event) { return false }
+    return super.point(inside: point, with: event)
+  }
+
+  /// A point over the card in the floating row's band and off its buttons: the field does not take it, so a tap or a
+  /// scroll there reaches the transcript.
+  func passesTouch(at point: CGPoint, with event: UIEvent?) -> Bool {
+    guard !floatingRow.isHidden, point.y < container.frame.minY else { return false }
+    return !floatingRow.point(inside: convert(point, to: floatingRow), with: event)
   }
 
   override func layoutSubviews() {
@@ -418,7 +475,10 @@ final class ComposerView: UIView, UITextViewDelegate {
   /// Pasek ma załącznik albo właśnie go wczytuje — dla trybu przycisku to wpis.
   var hasAttachmentEntry: Bool { !attachments.isEmpty || isLoadingAttachments }
 
+  /// A tap on the button; dropped during or right after a fold (`FoldTapGuard`). Return from the keyboard goes to
+  /// `onSend` without this check.
   private func primaryTapped() {
+    guard FoldTapGuard.shared.allowsTap() else { return }
     let mode = actionBar.sendButton.actionMode
     if let onPrimaryAction {
       onPrimaryAction(mode)
@@ -475,6 +535,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     for item in [strip, textView, placeholder, barAccessory, actionBar] as [UIView] { item.alpha = isEditable ? 1 : 0.7 }
     if !isEditable, textView.isFirstResponder { textView.resignFirstResponder() }
     refreshSuggestions()
+    placeFloatingRow()
   }
 
   private func updateHeight() {
@@ -490,11 +551,15 @@ final class ComposerView: UIView, UITextViewDelegate {
       return
     }
     let fitting = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-    // Pole rośnie z tekstem do 8 linii, dalej przewija się w środku.
-    let ceiling = lineHeight * 8 + insets
+    // The field grows with its text to 8 lines and to the room the screen leaves it, then scrolls inside.
+    let ceiling = min(lineHeight * 8 + insets, fieldCeiling ?? .greatestFiniteMagnitude)
     let height = max(minimum, placeholderHeight(width: width), min(fitting, ceiling))
     if abs(textHeight.constant - height) > 0.5 { textHeight.constant = height }
-    textView.isScrollEnabled = fitting > ceiling
+    let scrolls = fitting > ceiling
+    guard scrolls != textView.isScrollEnabled else { return }
+    textView.isScrollEnabled = scrolls
+    // A field that just started scrolling keeps the caret in view.
+    if scrolls, textView.isFirstResponder { textView.scrollRangeToVisible(textView.selectedRange) }
   }
 
   /// Puste pole mieści całą podpowiedź: przy największym piśmie łamie się ona na kilka linii.
@@ -562,40 +627,22 @@ final class ComposerView: UIView, UITextViewDelegate {
     onSelectionChange?()
   }
 
+  /// The input view is chosen before the focus lands: a tap under keyboard on demand gives a caret and no keyboard.
+  func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+    applyKeyboardMode()
+    return true
+  }
+
   func textViewDidBeginEditing(_ textView: UITextView) {
     updateHideKeyboard()
     refreshSuggestions()
   }
 
   func textViewDidEndEditing(_ textView: UITextView) {
+    keyboardFocusEnded()
     updateHideKeyboard()
     // Pole właśnie oddało fokus — bez polegania na tym, kiedy UIKit przestawia `isFirstResponder`.
     refreshSuggestions(focused: false)
-  }
-
-  /// Przycisk zwinięcia klawiatury: tylko na iPhonie (iPad ma klawisz zwijania na klawiaturze ekranowej,
-  /// a przy sprzętowej nie ma czego zwijać) i tylko, gdy pole ma fokus. Stuknięcie odpala od razu — bez
-  /// czekania na podwójne stuknięcie, które opóźnia zwinięcie stuknięciem w tekst transkryptu (~0,3 s).
-  static func showsHideKeyboard(idiom: UIUserInterfaceIdiom, editing: Bool) -> Bool {
-    idiom == .phone && editing
-  }
-
-  /// Rząd bez wymiarów (ekran przed pierwszym układem: przy klawiaturze sprzętowej pole dostaje fokus już
-  /// w `viewDidAppear`) dostaje przycisk bez animacji. Blok animacji kończy się układem całego okna, więc pierwszy
-  /// układ ekranu sesji szedłby w tej animacji, a transkrypt dochodziłby do dna jej ścieżką zamiast od razu
-  /// (`settleAtBottom`; zmierzone na symulatorze iPhone'a).
-  private func updateHideKeyboard() {
-    let button = actionBar.hideKeyboardButton
-    let shown = Self.showsHideKeyboard(idiom: traitCollection.userInterfaceIdiom, editing: textView.isFirstResponder)
-    guard button.isHidden == shown else { return }
-    guard window != nil, actionBar.bounds.width > 0, !UIAccessibility.isReduceMotionEnabled else {
-      button.isHidden = !shown
-      return
-    }
-    UIView.animate(withDuration: 0.2) {
-      button.isHidden = !shown
-      self.actionBar.layoutIfNeeded()
-    }
   }
 }
 #endif

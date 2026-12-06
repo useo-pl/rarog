@@ -131,7 +131,7 @@ extension Array where Element == ProjectTreeRow {
       case let .header(header):
         close()
         open = header
-      case .emptyFilter:
+      case .emptyFilter, .idleHidden:
         close()
         open = nil
       case .session, .terminals, .terminal, .terminalWindow, .newTerminal:

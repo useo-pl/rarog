@@ -253,6 +253,61 @@ extension CoordinationTests {
     }
   }
 
+  @Suite("coordination: the coordinator and its threads in the Active only mode")
+  struct ActiveOnly {
+    private static let atlas = "/Users/demo/atlas"
+
+    private func expanded() -> ExpandedCoordinators {
+      var expanded = ExpandedCoordinators()
+      expanded.set(Self.atlas, expanded: true)
+      return expanded
+    }
+
+    private func tree(
+      _ state: AppState, held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators()
+    ) -> [String] {
+      sessionIds(state.projectTree(collapsed: CollapsedProjects(), held: held, expanded: expanded, hidesIdle: true))
+    }
+
+    @Test("collapsed, the coordinator is one row while it or a thread is active; expanded, a merged thread goes")
+    func activeThread() throws {
+      // Idle coordinator C; threads T (ready), S (running), Z (merged), Y (read result); an idle session O.
+      let state = try listed([
+        agent("C", state: "waiting-input", minute: 1, extra: coordinatorRole + seen),
+        agent("T", state: "waiting-input", minute: 2, extra: thread(merge: "ready") + seen),
+        agent("S", state: "running", minute: 3, extra: thread("Add search", merge: nil)),
+        agent("Z", state: "waiting-input", minute: 4, extra: thread("Old work", merge: "merged") + seen),
+        agent("Y", state: "waiting-input", minute: 5, extra: thread("Docs", merge: nil) + seen),
+        agent("O", state: "waiting-input", minute: 6, extra: seen),
+      ])
+      #expect(try #require(state.sessions["Z"]).isListIdle, "a merged thread is idle")
+      #expect(tree(state) == ["C"])
+      #expect(tree(state, expanded: expanded()) == ["C", "T", "S"], "the idle coordinator stands as context")
+    }
+
+    @Test("a coordinator and threads all idle go with the project; a held thread keeps its coordinator")
+    func allIdle() throws {
+      let state = try listed([
+        agent("C", state: "waiting-input", minute: 1, extra: coordinatorRole + seen),
+        agent("Z", state: "waiting-input", minute: 2, extra: thread("Old work", merge: "merged") + seen),
+        agent("Y", state: "waiting-input", minute: 3, extra: thread("Docs", merge: nil) + seen),
+      ])
+      #expect(tree(state).isEmpty)
+      #expect(tree(state, held: ["Y"]) == ["C"], "collapsed, the held thread stays folded under its coordinator")
+      #expect(tree(state, held: ["Y"], expanded: expanded()) == ["C", "Y"])
+    }
+
+    @Test("an active coordinator with idle threads stands alone, collapsed or expanded")
+    func activeCoordinator() throws {
+      let state = try listed([
+        agent("C", state: "running", minute: 1, extra: coordinatorRole),
+        agent("Y", state: "waiting-input", minute: 2, extra: thread("Docs", merge: nil) + seen),
+      ])
+      #expect(tree(state) == ["C"])
+      #expect(tree(state, expanded: expanded()) == ["C"])
+    }
+  }
+
   @Suite("coordination: the dot and the line of state dots of a collapsed coordinator")
   struct Aggregate {
     @Test("1 error, 2 dialogs, 1 ready, 1 merging, 1 merged: failed 1, waiting 3, working 1, idle 1; the dot is failed")

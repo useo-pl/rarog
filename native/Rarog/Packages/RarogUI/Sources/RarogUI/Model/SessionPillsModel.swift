@@ -118,8 +118,19 @@ public struct ModelPillModel: Sendable, Equatable {
     #endif
   }
 
-  /// The text in a narrow row (the phone): ``compact(_:)`` of ``text``. The spoken label stays full.
-  public var compactText: String { Self.compact(text) }
+  /// The forms the pill steps down through as the composer row narrows, widest first; the row shows the first that
+  /// fits. The full text, the model without its effort and ultracode (`Opus 5.5`), the model's family (`Opus`), and
+  /// last `nil`: the pill steps aside so the mode pill stands alone. Without a mode pill (`modeShown` false) the
+  /// ladder ends at the shortest model form, so the row never stands empty. Repeated forms collapse (`Fable 5.1`
+  /// has no effort to drop, `model?` nothing to shorten).
+  public func ladder(modeShown: Bool) -> [String?] {
+    let name = text.components(separatedBy: " · ").first ?? text
+    var forms: [String?] = []
+    for form in [text, name, Self.compact(name)] where forms.last != form {
+      forms.append(form)
+    }
+    return modeShown ? forms + [nil] : forms
+  }
 
   /// The pill's text without the model's version and context window: `Opus 5.5 · high` → `Opus · high`,
   /// `Opus 5 (1M) · xhigh · ultracode` → `Opus · xhigh · ultracode`. Only the model name (before the first ` · `)

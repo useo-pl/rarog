@@ -87,10 +87,17 @@ struct RarogApp: App {
     }
     // Sonda testów UI: pierwszy respondent, Esc łańcuchem respondentów, promień rogu prezentacji (`UITestProbe`).
     UITestProbe.installIfAsked()
+    // The popover glass over a backdrop the probe controls (`PopoverGlassUITests`).
+    PopoverGlassProbe.installIfAsked()
+    // An iPhone simulator laid out as an unfolded foldable phone (`UITestSizeClass`).
+    UITestSizeClass.installIfAsked()
     #endif
     PushInbox.shared.attach(store)
     // The app's text size (⌘+, ⌘-, ⌘0) goes on the scene as it connects, before the first frame.
     TextScaleScenes.start()
+    // On a foldable phone a tap during or right after a fold sends nothing (`FoldTapGuard`); the hinge and the window
+    // size come from each scene's first window.
+    FoldTapGuardScenes.start()
     _store = State(initialValue: store)
     _tunnel = State(initialValue: tunnel)
     _lockedPhone = State(initialValue: lockedPhone)

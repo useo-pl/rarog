@@ -182,11 +182,16 @@ struct NavigationTests {
 
     navigation.detail = .session("p1")
     #expect(!navigation.listFilterKeysWork(state), "a compact window's stack covers the list with the session")
-    navigation.noteListBesideDetail(true)
+    navigation.noteListPlacement(.column)
     #expect(navigation.listFilterKeysWork(state), "a window that is not compact shows the list beside the session")
     navigation.toggleList()
     #expect(!navigation.listFilterKeysWork(state), "the list folded with Cmd+B")
     #expect(!navigation.shortcutMenu(state).canListFilter)
+    navigation.toggleList()
+    navigation.noteListPlacement(.drawer)
+    #expect(!navigation.listFilterKeysWork(state), "the closed drawer")
+    navigation.toggleList()
+    #expect(navigation.listFilterKeysWork(state), "the open drawer over the session")
     navigation.toggleList()
 
     navigation.openNote(cwd: "/Users/demo/Projects/rarog")

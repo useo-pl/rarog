@@ -93,8 +93,13 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     silence (0/0/0, no runs) a line says the Live Activity goes away after 30 min of quiet. `isStale` swaps the usage
     line for a stale note with the time, and the Live Activity dims to 0.7.
   - **Dynamic Island:** expanded, the 5h and 7d limits in the top corners, the counters in one row and the runs at
-    the bottom; compact, waiting and working on the left and the first run's progress ring on the right (without runs,
-    waiting | working); minimal, the waiting count, or working without waiting sessions.
+    the bottom. Compact and minimal show only the Rarog mark (`LiveActivityIslandMark`: the app icon's outer wings and
+    head in one colour) in the state tone: amber when a session waits, green for work or a run, grey in silence; the
+    compact trailing side is empty. ActivityKit has no Lock-Screen-only Live Activity, so the activity keeps the
+    island small while the phone is in use. It is the smallest island only where the system fixes the compact pill's
+    size: on a folded iPhone Duo the pill is 37 × 121 pt whatever it holds. On a standard island the content sets the
+    width: on an iPhone 17 Pro the pill measures 166.3 pt with this layout, 154.3 pt with a 10 pt mark only and
+    139.3 pt with both sides empty (simulator measurements).
   - **Colors** from `PaletteTokens`: waiting `wait`, working and run bars `run`, finished `new`, usage from 60 % `wait`
     and from 90 % `err`, zero dimmed (`idleInk`). A run bar with phase states (`LiveActivityPalette.phase`): not
     started gray (white 0.28 on the dark Lock Screen, 0.26 on the Dynamic Island, black 0.20 in light mode), in

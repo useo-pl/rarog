@@ -121,6 +121,7 @@ extension RarogNavigation {
     if let detail, standsIn(scope, state: state) {
       switch outcome {
       case .closed:
+        routeCause = .projectClosed
         self.detail = nil
       case .loggedOut:
         break
@@ -128,6 +129,7 @@ extension RarogNavigation {
         if Self.ended(detail, outliving: Set(left), state: state) { self.detail = .project(scope.key) }
       case .notAllowed, .refused, .offline, .timedOut, .failed:
         if Self.gone(detail, state: state) {
+          routeCause = .projectClosed
           self.detail = state.visibleOpenProjectKeys.contains(scope.key) ? .project(scope.key) : nil
         }
       }

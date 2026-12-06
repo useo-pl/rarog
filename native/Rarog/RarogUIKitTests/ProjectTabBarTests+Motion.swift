@@ -16,6 +16,7 @@ extension ProjectTabBarTests {
   /// growing edge keeps its distance in every frame, so nothing is drawn over the plate and the "×" never stands
   /// outside it.
   func testCurrentPlateGrowsFromTheTabWithoutCoveringTheNextItem() throws {
+    try requireFoldingRow()
     // An iPad column and a phone column, whose row scrolls.
     for motion in try [false, true].flatMap({ try switchFrames(reduceMotion: false, compact: $0) }) {
       let label = motion.name
@@ -52,6 +53,7 @@ extension ProjectTabBarTests {
   /// Under the system Reduce Motion the bar takes its new layout at once: the first frame after the tap already has
   /// the plate at its final rect.
   func testReduceMotionSwitchesThePlateAtOnce() throws {
+    try requireFoldingRow()
     for motion in try [false, true].flatMap({ try switchFrames(reduceMotion: true, compact: $0) }) {
       let frames = try XCTUnwrap(motion.changed, "\(motion.name): the bar changed after the tap")
       let first = try XCTUnwrap(frames.first?.plate, "\(motion.name): a plate in the first frame after the tap")

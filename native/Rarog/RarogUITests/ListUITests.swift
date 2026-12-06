@@ -54,7 +54,8 @@ final class ListUITests: XCTestCase {
     let title = element(app, "list.title")
     XCTAssertTrue(title.waitForAppearance(timeout: 5), "„AGENCI (N)” w pasku listy")
     XCTAssertTrue(title.label.hasPrefix("Agenci ("), "czytnik słyszy zwykłą wielkość liter: \(title.label)")
-    XCTAssertTrue(title.elementType == .other || title.elementType == .staticText)
+    // The header is the button of its menu (the Active only mode); a plain text before it.
+    XCTAssertTrue([.button, .other, .staticText].contains(title.elementType), "\(title.elementType)")
     XCTAssertEqual(title.frame.midY, newSession.frame.midY, accuracy: 4, "jeden wiersz z „Nową sesją”")
     XCTAssertLessThan(title.frame.maxX, newSession.frame.minX, "tytuł po lewej")
     XCTAssertLessThan(bar.frame.height, 70, "bez dużego tytułu pod paskiem: \(bar.frame)")
@@ -179,6 +180,74 @@ final class ListUITests: XCTestCase {
     XCTAssertTrue(second.waitForDisappearance(timeout: 10), "pełne przesunięcie zamyka sesję: wiersz \(row)")
     XCTAssertFalse(app.popovers.firstMatch.exists, "bez dymka z pytaniem")
     XCTAssertFalse(app.sheets.firstMatch.exists, "bez arkusza z pytaniem")
+  }
+
+  /// The header opens the menu of the Active only mode: the option hides idle sessions, the header says how many stay
+  /// of all of them, and the list's last row counts the hidden ones and brings them back. With
+  /// `RAROG_SCREENSHOT_DIR` the test writes the list, the open menu and the mode with its last row there; on the iPad
+  /// also the mode beside an open session.
+  @MainActor
+  func testActiveOnlyModeFromTheHeaderMenu() async throws {
+    let port = try DemoServer.requirePort()
+    let control = DemoControl(port: port)
+    try await control.reset()
+    let idle = try await control.create("idle", label: "Idle row")
+    let app = DemoServer.launch(port: port)
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    DemoServer.hideKeyboard(app)
+    let phone = UIDevice.current.userInterfaceIdiom == .phone
+    let title = element(app, "list.title")
+    XCTAssertTrue(title.waitForAppearance(timeout: 5), "the list header")
+    XCTAssertTrue(title.label.hasPrefix("Agenci ("), "the default mode: \(title.label)")
+    sleep(1)
+    if phone { save("iphone-lista", app) }
+
+    title.tap()
+    let option = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tylko aktywne")).firstMatch
+    XCTAssertTrue(option.waitForAppearance(timeout: 5), "the Active Only option in the header menu")
+    sleep(1)
+    if phone { save("iphone-menu", app) }
+    option.tap()
+    XCTAssertTrue(wait("label BEGINSWITH 'Aktywne, '", title), "the mode's header: \(title.label)")
+    XCTAssertTrue(DemoServer.row(app, idle).waitForDisappearance(timeout: 5), "the idle session leaves the list")
+    let restore = DemoServer.revealElement(app, element(app, "list.idleHidden"))
+    XCTAssertTrue(restore.exists, "the count row of hidden idle sessions")
+    sleep(1)
+    if phone {
+      save("iphone-tylko-aktywne", app)
+    } else {
+      let open = app.descendants(matching: .any)
+        .matching(NSPredicate(format: "identifier BEGINSWITH 'session.' AND identifier != 'session.list'")).firstMatch
+      open.tap()
+      XCTAssertTrue(app.textViews["composer.field"].waitForAppearance(timeout: 10), "a session beside the list")
+      DemoServer.hideKeyboard(app)
+      sleep(2)
+      print("list beside a session: \(element(app, "session.list").frame)")
+      save("ipad-tylko-aktywne", app)
+    }
+
+    let back = DemoServer.revealElement(app, element(app, "list.idleHidden"))
+    XCTAssertTrue(back.exists, "the count row before the tap")
+    back.tap()
+    XCTAssertTrue(wait("label BEGINSWITH 'Agenci ('", title), "all sessions again: \(title.label)")
+    XCTAssertTrue(DemoServer.reveal(app, idle).exists, "the idle session is back")
+    XCTAssertFalse(element(app, "list.idleHidden").exists, "no count row without the mode")
+    app.terminate()
+    try await control.reset()
+  }
+
+  /// Writes the screen as `<name>.png` to `RAROG_SCREENSHOT_DIR`, when set.
+  @MainActor
+  private func save(_ name: String, _ app: XCUIApplication) {
+    guard let path = ProcessInfo.processInfo.environment["RAROG_SCREENSHOT_DIR"] else { return }
+    let url = URL(filePath: path, directoryHint: .isDirectory).appending(path: "\(name).png")
+    XCTAssertNoThrow(try app.screenshot().pngRepresentation.write(to: url), "screenshot \(name)")
+  }
+
+  private func wait(_ format: String, _ object: Any, timeout: TimeInterval = 10) -> Bool {
+    let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: object)
+    return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
   }
 
   /// Option+Cmd+1…4 reach the app menu and choose the filter segment at that position, as a tap does: a key the

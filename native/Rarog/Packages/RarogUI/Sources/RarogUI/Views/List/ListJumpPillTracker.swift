@@ -39,6 +39,7 @@ final class ListJumpPillTracker {
   @ObservationIgnored private(set) var applied: [ProjectTreeID] = []
   @ObservationIgnored private var hidden = false
   @ObservationIgnored private var filter = ListFilter.all
+  @ObservationIgnored private var hidesIdle = false
   /// The pills' tallest heights at the current text size (`tallest`), which the rule counts with; tests read them.
   @ObservationIgnored private(set) var heights =
     ListJumpPill.PillHeights(above: estimatedHeight, below: estimatedHeight)
@@ -55,13 +56,14 @@ final class ListJumpPillTracker {
   @ObservationIgnored private var scrolling = false
 
   /// List body: the tree rows the collection gets (`[]` for the skeleton and the empty list), the hidden column
-  /// (Cmd+B) and the segment. A row's state or name can change without any change to the collection, so the body
-  /// itself asks for a recount.
-  func body(rows: [ListJumpPill.Row], hidden: Bool, filter: ListFilter, anchor: TreeListAnchor) {
+  /// (Cmd+B), the segment and the Active only mode. A row's state or name can change without any change to the
+  /// collection, so the body itself asks for a recount. A new segment or mode drops a jump in flight.
+  func body(rows: [ListJumpPill.Row], hidden: Bool, filter: ListFilter, hidesIdle: Bool, anchor: TreeListAnchor) {
     self.rows = rows
     self.hidden = hidden
-    if filter != self.filter {
+    if filter != self.filter || hidesIdle != self.hidesIdle {
       self.filter = filter
+      self.hidesIdle = hidesIdle
       pending = nil
     }
     anchor.addRecipient(self) { [weak self] list in self?.adopt(list) }

@@ -15,7 +15,14 @@ extension SessionViewController {
       in: composer, store: store, sessionId: sessionId, persistDraft: { [weak self] in self?.persistDraftNow() },
       draftOnDisk: dictationEndWait())
     dictation.onLockScreenSend = { [weak self] login in self?.lockScreenSend(login) }
+    dictation.dictationFirst = { [weak self] in self?.dictationFirst ?? false }
     buildVoiceAgent()
+  }
+
+  /// The dictation-first rule for this screen now (`DictationFirstPolicy`), with the screen's hardware keyboard
+  /// reading (`hardwareKeyboard`, which tests replace).
+  var dictationFirst: Bool {
+    DictationFirstPolicy.applies(idiom: traitCollection.userInterfaceIdiom, hardwareKeyboard: hardwareKeyboard())
   }
 
   /// The field's send for a Send from outside the screens (`ComposerDictation.sendFromLockScreen`): the one send of

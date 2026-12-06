@@ -76,6 +76,9 @@ public enum ProjectTreeRow: Sendable, Equatable, Identifiable {
   case terminalWindow(ProjectTerminalActionRowModel)
   /// "New terminal", the last row of a card's unfolded terminals.
   case newTerminal(ProjectTerminalActionRowModel)
+  /// The last row under All in the Active only mode: how many idle sessions the mode hides
+  /// (`AppState.listIdleCount`) and the way back to all of them.
+  case idleHidden(Int)
 
   public var id: ProjectTreeID {
     switch self {
@@ -86,6 +89,7 @@ public enum ProjectTreeRow: Sendable, Equatable, Identifiable {
     case let .terminal(row): .terminal(row.entry.id)
     case let .terminalWindow(row): .terminalWindow(row.cwd)
     case let .newTerminal(row): .newTerminal(row.cwd)
+    case .idleHidden: .idleHidden
     }
   }
 
@@ -93,7 +97,7 @@ public enum ProjectTreeRow: Sendable, Equatable, Identifiable {
   public var isUnfoldedTerminal: Bool {
     switch self {
     case .terminal, .terminalWindow, .newTerminal: true
-    case .header, .session, .emptyFilter, .terminals: false
+    case .header, .session, .emptyFilter, .terminals, .idleHidden: false
     }
   }
 
@@ -143,7 +147,8 @@ public enum TreeCardRole: Sendable, Equatable {
 public struct ProjectTreeRowLayout: Sendable, Equatable {
   /// The row's slice of its project's card; `nil` for a row outside any card (the filter's sentence).
   public var card: TreeCardRole?
-  /// The gap above a header (the card, its plates and focus start under it); the list's first row and an agent — 0.
+  /// The gap above a header and above the Active only mode's count row (the card or the plate and focus start under
+  /// it); the list's first row and an agent — 0.
   public var gapAbove: CGFloat
   /// The row belongs to the active project: the one on screen, or in the stacked list the project of the last visited
   /// session (`ProjectTreeRows.activeCwd`). Its card is the active one (a brighter fill and a rim).
@@ -171,7 +176,7 @@ public struct ProjectTreeRowLayout: Sendable, Equatable {
         guard index + 1 < rows.count else { return false }
         switch rows[index + 1] {
         case .session, .terminals, .terminal, .terminalWindow, .newTerminal: return true
-        case .header, .emptyFilter: return false
+        case .header, .emptyFilter, .idleHidden: return false
         }
       }()
       switch rows[index] {
@@ -190,6 +195,14 @@ public struct ProjectTreeRowLayout: Sendable, Equatable {
         // The sentence belongs to no project: no card, no gap.
         active = false
         layouts.append(ProjectTreeRowLayout())
+      case .idleHidden:
+        // The Active only mode's last row belongs to no project, but its pointer and focus plate stand the gap
+        // between cards below the row above, as a header's does, so the plate never touches the card above.
+        active = false
+        let cardAbove = index > 0 && layouts[index - 1].card != nil
+        layouts.append(ProjectTreeRowLayout(
+          gapAbove: index > 0
+            ? SessionListMetrics.projectGap + (cardAbove ? SessionListMetrics.cardBottomPadding : 0) : 0))
       case .session, .terminals, .terminal, .terminalWindow, .newTerminal:
         layouts.append(ProjectTreeRowLayout(card: rowBelow ? .middle : .bottom, active: active))
       }
@@ -234,31 +247,35 @@ struct PendingFold: Equatable {
 extension AppState {
   /// Wiersze drzewa w kolejności rdzenia: nagłówki jak karta PROJEKTY, pod nimi widoczni agenci od najstarszego.
   /// `openCwd` i `jumpCwd` jak w `projectRows` („otwarty” i „cel Cmd+L” w etykiecie czytnika). `pinned`, `filter`,
-  /// `held` and `expanded` as in `projectTree(collapsed:pinned:filter:held:expanded:)`; the list passes them through
-  /// `RarogNavigation.treeRows`. Under All an expanded card ends with its terminals row (``withTerminalRows(_:)``),
-  /// and the card `terminalMenu` names has its terminals under that row (``unfoldingTerminals(_:)``); a filter segment
-  /// lists sessions only.
+  /// `held` and `expanded` as in `projectTree(collapsed:pinned:filter:held:expanded:hidesIdle:)`; the list passes
+  /// them through `RarogNavigation.treeRows`. Under All an expanded card ends with its terminals row
+  /// (``withTerminalRows(_:)``), and the card `terminalMenu` names has its terminals under that row
+  /// (``unfoldingTerminals(_:)``); a filter segment lists sessions only. `hidesIdle` as in `projectTree`; while it
+  /// hides idle sessions under All, the last row counts them (``ProjectTreeRow/idleHidden(_:)``).
   public func projectTreeRows(
     collapsed: CollapsedProjects, pinned: PinnedProjects = PinnedProjects(), openCwd: String?, jumpCwd: String?,
     filter: ListFilter = .all, held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators(),
-    terminalMenu: TerminalMenuState? = nil
+    terminalMenu: TerminalMenuState? = nil, hidesIdle: Bool = false
   ) -> [ProjectTreeRow] {
     let rows = treeNodeRows(
       collapsed: collapsed, pinned: pinned, openCwd: openCwd, jumpCwd: jumpCwd, filter: filter, held: held,
-      expanded: expanded)
-    return filter == .all ? rows.withTerminalRows(self).unfoldingTerminals(terminalMenu) : rows
+      expanded: expanded, hidesIdle: hidesIdle)
+    guard filter == .all else { return rows }
+    let all = rows.withTerminalRows(self).unfoldingTerminals(terminalMenu)
+    let idle = hidesIdle ? listIdleCount : 0
+    return idle > 0 ? all + [.idleHidden(idle)] : all
   }
 
   private func treeNodeRows(
     collapsed: CollapsedProjects, pinned: PinnedProjects, openCwd: String?, jumpCwd: String?,
-    filter: ListFilter, held: Set<String>, expanded: ExpandedCoordinators
+    filter: ListFilter, held: Set<String>, expanded: ExpandedCoordinators, hidesIdle: Bool
   ) -> [ProjectTreeRow] {
     let projects = Dictionary(
       projectRows(openCwd: openCwd, jumpCwd: jumpCwd).map { ($0.cwd, $0) },
       uniquingKeysWith: { first, _ in first })
     let ordinals = duplicateOrdinals
     return projectTree(
-      collapsed: collapsed, pinned: pinned, filter: filter, held: held, expanded: expanded
+      collapsed: collapsed, pinned: pinned, filter: filter, held: held, expanded: expanded, hidesIdle: hidesIdle
     ).compactMap { node in
       switch node.kind {
       case let .project(header):

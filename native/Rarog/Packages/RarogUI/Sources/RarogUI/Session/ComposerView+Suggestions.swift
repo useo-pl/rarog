@@ -41,6 +41,7 @@ extension ComposerView {
     suggestionsView.show(
       open ? suggestions.matches : [], selected: suggestions.selected,
       showsSelection: suggestionKeysUsed || GCKeyboard.coalesced != nil, reveal: reveal)
+    floatingRow.show(suggestions: open)
     guard suggestionsView.isHidden == open else { return }
     suggestionsView.isHidden = !open
     onSuggestionsShown?(open)

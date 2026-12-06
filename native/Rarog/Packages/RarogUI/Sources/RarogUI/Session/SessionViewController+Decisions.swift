@@ -11,9 +11,9 @@ extension SessionViewController {
   func permissionCardView(_ card: PermissionCardModel) -> some View {
     PermissionCardView(
       card: card,
-      decide: { [weak self] decision in self?.decide(card, decision) },
+      decide: { [weak self] decision in self?.cardTapped { self?.decide(card, decision) } },
       showFullInput: { [weak self] in self?.openFullInput(card) },
-      press: { [weak self] key in if let live = card.live { self?.pressLiveKey(live, key) } },
+      press: { [weak self] key in if let live = card.live { self?.cardTapped { self?.pressLiveKey(live, key) } } },
       showOperation: { [weak self] in if let live = card.live { self?.openLiveOperation(live) } })
   }
 
@@ -39,9 +39,17 @@ extension SessionViewController {
   func herdrDialogView(_ card: HerdrDialogCardModel) -> some View {
     HerdrDialogCardView(
       card: card,
-      decide: { [weak self] decision in self?.decideDialog(card, decision) },
-      press: { [weak self] key in if let live = card.live { self?.pressLiveKey(live, key) } },
+      decide: { [weak self] decision in self?.cardTapped { self?.decideDialog(card, decision) } },
+      press: { [weak self] key in if let live = card.live { self?.cardTapped { self?.pressLiveKey(live, key) } } },
       showOperation: { [weak self] in if let live = card.live { self?.openLiveOperation(live) } })
+  }
+
+  /// A tap on a decision button of a permission or dialog card (its decision or a key of the live dialog card): dropped
+  /// during or right after a fold (`FoldTapGuard`). The keyboard (Esc in `+KeysCards`) calls the decision directly
+  /// and is never dropped.
+  func cardTapped(_ action: () -> Void) {
+    guard FoldTapGuard.shared.allowsTap() else { return }
+    action()
   }
 
   func noticeView(_ text: String) -> some View {

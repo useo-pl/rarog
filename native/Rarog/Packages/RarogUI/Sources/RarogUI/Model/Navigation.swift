@@ -62,7 +62,14 @@ public final class RarogNavigation {
   /// może go skasować.
   public var detail: Detail? {
     didSet {
-      guard oldValue != detail else { return }
+      let cause = routeCause
+      routeCause = nil
+      guard oldValue != detail else {
+        // The screen already open picked again (its row in the drawer, a link) uncovers it as a new one does.
+        if !adopting, detail != nil, drawerOpen { setDrawerOpen(false, cause: .route) }
+        return
+      }
+      if detail == nil, let oldValue { changeTrace?(.routeEmptied(from: oldValue, cause: cause ?? .unnamed)) }
       screenChangedAt = Date()
       // Recorded here, at the change itself: on a system pop the list re-enters the window and lays out before any
       // SwiftUI `onChange` runs, and that layout is the last moment to scroll before the list appears.
@@ -72,6 +79,8 @@ public final class RarogNavigation {
         if sheet?.isWindow == true { sheet = nil }
         // Arkusz panelu na telefonie jest oknem tego ekranu: zmiana ekranu go zamyka.
         if inspector.sheet != nil { inspector.sheet = nil }
+        // A screen picked in the drawer (or opened from anywhere else) stands uncovered.
+        if drawerOpen { setDrawerOpen(false, cause: .route) }
         screenRevision += 1
       }
       if case .openingTerminal = detail {} else { openingOwners.removeAll() }
@@ -97,9 +106,12 @@ public final class RarogNavigation {
 
   /// Zwinięcie listy (Cmd+B) — przeżywa obrót i ponowne uruchomienie.
   public private(set) var listCollapsed: Bool
-  /// The window's width is not compact, so the split view stands the list beside a screen instead of stacking them
-  /// (an iPad, also a large iPhone in landscape). The root view notes it (``noteListBesideDetail(_:)``).
-  public internal(set) var listBesideDetail = false
+  /// Where the list stands for the window: a screen of the stack, a column beside the screen or a drawer over it. The
+  /// root view notes it (``noteListPlacement(_:)``, `Navigation+ListPlacement.swift`).
+  public internal(set) var listPlacement: ListPlacement = .stack
+  /// The drawer over the open screen is open (``ListPlacement/drawer`` only). In memory: a drawer starts closed, and
+  /// it never writes the stored ``listCollapsed``, which is the column's.
+  public internal(set) var drawerOpen = false
   /// Projekty, które człowiek sam zwinął w drzewie; reszta jest rozwinięta.
   public private(set) var collapsedProjects: CollapsedProjects
   /// Projects the human pinned in the tree on this device: they stand on top. Observed, so a pin redraws the list also
@@ -112,8 +124,11 @@ public final class RarogNavigation {
   /// would hide sessions without a trace (`Navigation+ListFilter.swift`).
   public internal(set) var listFilter: ListFilter = .all
   /// Rows shown under the current segment choice that stand after they leave the segment
-  /// (`AppState.projectTree(collapsed:pinned:filter:held:expanded:)`).
+  /// (`AppState.projectTree(collapsed:pinned:filter:held:expanded:hidesIdle:)`).
   public internal(set) var listFilterHeld: Set<String> = []
+  /// The Active only mode of the list: All without idle sessions. Kept across launches; its header and the last row
+  /// of the list say it is on (`Navigation+ListFilter.swift`).
+  public internal(set) var listHidesIdle: Bool
   /// Prawy panel sesji na iPadzie (`Model/Inspector.swift`).
   public let inspector: RarogInspector
   public private(set) var tabMemory: ProjectTabMemory
@@ -183,12 +198,17 @@ public final class RarogNavigation {
   /// Chwila ostatniej zmiany prawej kolumny — tylko do śladu zmian zaznaczenia listy.
   @ObservationIgnored public private(set) var screenChangedAt: Date?
 
-  @ObservationIgnored private let prefs: PreferenceStore
+  @ObservationIgnored let prefs: PreferenceStore
+  /// Where the route and list visibility changes go (`NavigationChangeTrace.swift`); the root view sets it.
+  @ObservationIgnored public var changeTrace: (@MainActor (NavigationChange) -> Void)?
+  /// The path of the next write of ``detail``, named by the writer just before it; the write clears it.
+  @ObservationIgnored var routeCause: RouteCause?
 
   public init(prefs: PreferenceStore = UserDefaults.standard) {
     self.prefs = prefs
     inspector = RarogInspector(prefs: prefs)
     listCollapsed = prefs.bool(forKey: NavigationPreferences.listCollapsed)
+    listHidesIdle = prefs.bool(forKey: NavigationPreferences.listHidesIdle)
     collapsedProjects = NavigationPreferences.load(
       CollapsedProjects.self, key: NavigationPreferences.collapsedProjects, from: prefs) ?? CollapsedProjects()
     pinnedProjects = NavigationPreferences.load(
@@ -226,7 +246,8 @@ public final class RarogNavigation {
   /// Tło kafla Live Activity (`rarog://list`) albo liczba, której sesji już nie ma: lista agentów. Na
   /// iPhonie stos schodzi do listy, na iPadzie zwinięta lista wraca obok, a prawa kolumna nie trzyma żadnej trasy.
   public func openList() {
-    setListCollapsed(false)
+    setListCollapsed(false, cause: .link)
+    routeCause = .link
     detail = nil
   }
 
@@ -235,6 +256,7 @@ public final class RarogNavigation {
     if let id {
       detail = .session(id)
     } else if selectedSessionId != nil {
+      routeCause = .listDeselect
       detail = nil
     }
   }
@@ -420,17 +442,28 @@ public final class RarogNavigation {
   /// „Wybierz sesję z listy obok." byłaby pułapką.
   public var canToggleList: Bool { detail != nil }
 
-  public var listHidden: Bool { listCollapsed && detail != nil }
+  /// No list beside or over the open screen: the column collapsed (Cmd+B) or the drawer closed. With no screen open
+  /// the list always stands.
+  public var listHidden: Bool {
+    guard detail != nil else { return false }
+    return listPlacement == .drawer ? !drawerOpen : listCollapsed
+  }
 
-  public func setListCollapsed(_ collapsed: Bool) {
+  public func setListCollapsed(_ collapsed: Bool, cause: ListCause = .unnamed) {
     guard collapsed != listCollapsed else { return }
     listCollapsed = collapsed
     prefs.set(collapsed, forKey: NavigationPreferences.listCollapsed)
+    changeTrace?(.listCollapsed(collapsed, cause: cause))
   }
 
+  /// The header's toggle, Cmd+B and the menu command: the column hides or shows (stored), the drawer opens or closes.
   public func toggleList() {
     guard canToggleList else { return }
-    setListCollapsed(!listCollapsed)
+    if listPlacement == .drawer {
+      setDrawerOpen(!drawerOpen, cause: .toggle)
+    } else {
+      setListCollapsed(!listCollapsed, cause: .toggle)
+    }
   }
 
   // MARK: - Drzewo projektów
@@ -475,6 +508,7 @@ public final class RarogNavigation {
   /// System zszedł w stosie do listy („wstecz", gest krawędzi): trasa szczegółu znika — każda, nie tylko sesja,
   /// inaczej następna zmiana stanu wepchnęłaby zostawiony terminal z powrotem na wierzch.
   public func compactReturnedToList() {
+    routeCause = .stackBack
     detail = inboxBehindSession ? .inbox : nil
   }
 
@@ -538,7 +572,10 @@ public final class RarogNavigation {
       let onScreen = selectedSessionId == sessionId || (hostTerminal != nil && currentTerminalId == hostTerminal)
       let gone = closing.union(closedPendingList)
       let target = returnTo.flatMap { store.state.sessions[$0] != nil && !gone.contains($0) ? $0 : nil }
-      if onScreen { detail = target.map(Detail.session) }
+      if onScreen {
+        routeCause = .sessionClosed
+        detail = target.map(Detail.session)
+      }
     } else if let message = UICopy.closeMessage(outcome) {
       post(message)
     }

@@ -252,8 +252,11 @@ final class ProjectTreeHeaderRowTests: XCTestCase {
 
   /// The phone list (stacked, without detail) of a server with the terminal on, so every header has its terminal
   /// circle.
-  static func harness(phone: Bool) throws -> TreeAnchorHarness {
-    try TreeAnchorHarness(selected: nil, phone: phone) { store, _ in
+  static func harness(
+    phone: Bool, trailingInset: CGFloat = 0, verticalBar: VerticalBarSide? = nil
+  ) throws -> TreeAnchorHarness {
+    try TreeAnchorHarness(selected: nil, phone: phone, trailingInset: trailingInset, verticalBar: verticalBar) {
+      store, _ in
       let version = #"{"version":"1.0.0","protocolVersion":3,"serverStartId":"test","termEnabled":true}"#
       // swiftlint:disable:next force_try
       store.dispatch(.versionProbed(try! JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))))

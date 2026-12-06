@@ -3,8 +3,8 @@ import RarogCore
 @testable import RarogUI
 import Testing
 
-/// The model pill in a narrow row (the phone): the model's family keeps its place and the version and the context
-/// window go, so the effort and ultracode stay readable. The spoken label stays full.
+/// The model name shortened to its family: the version and the context window go (the last model form of the
+/// composer row's ladder, `ModelPillLadderTests`).
 @Suite struct ModelPillCompactTests {
   @Test("the family and the effort stay, the version and the window go", arguments: [
     ("Opus 5.5 · high", "Opus · high"),
@@ -21,19 +21,5 @@ import Testing
   ])
   func keepsLabelsWithNothingToCut(text: String) {
     #expect(ModelPillModel.compact(text) == text)
-  }
-
-  @Test("the session's pill: the compact text drops the version, the spoken label keeps it")
-  func pillKeepsTheFullSpokenLabel() {
-    let pill = ModelPillModel.make(Sample.session(extra: #""model":"claude-opus-5-5","effort":"high""#), choices: [])
-    #expect(pill.text == "Opus 5.5 · high")
-    #expect(pill.compactText == "Opus · high")
-    #expect(pill.spoken == UICopy.modelEffortSpoken("Opus 5.5", effort: "high"))
-  }
-
-  @Test("the unknown model stays whole")
-  func unknownModelStaysWhole() {
-    let pill = ModelPillModel.make(nil, choices: [])
-    #expect(pill.compactText == pill.text)
   }
 }

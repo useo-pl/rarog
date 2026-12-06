@@ -242,7 +242,12 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   `RAROG_UI_TEST_VOICE_ASLEEP=1` posts the asleep tile on its first active scene, for a screenshot of the real tile on
   a simulator.
 - `RarogUITests` (XCUITest against the demo): `FlowUITests` (pair, list, transcript, send, decision cards),
-  `CardsUITests`, `HeaderUITests` (status line, git, the diff window, the model pill), `ProjectsUITests`,
+  `CardsUITests`, `HeaderUITests` (status line, git, the diff window, the model pill), `PopoverGlassUITests` (a
+  debug build launched with `RAROG_UI_TEST_GLASS_PROBE=swiftui` or `uikit` puts stripes at transcript line pitch, two
+  greys 80 levels apart, in a window of its own under a real SwiftUI or UIKit popover and the session search's
+  floating card, `PopoverGlassProbe`; the test reads the screenshot and asks each glass to keep at least 2 levels of
+  the stripes' swing, also after the app comes back from the background; with `RAROG_SCREENSHOT_DIR` it writes the
+  screenshots and the measured levels there), `ProjectsUITests`,
   `ProjectTreeUITests`, `QuestionUITests`, `MarkdownUITests`, `AttachmentUITests`, `VoiceUITests`,
   `CommandSuggestionsUITests`, `AccessibilityUITests`, `InspectorUITests`, `AboutUITests` (Settings → About: the
   version row and the Licenses page), `WindowsUITests` (the app gets a fake
@@ -251,7 +256,37 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   `LiveActivityUITests`, `EnglishSmokeUITests` (the app in English: pairing, the list, Settings, a permission card),
   `AcceptanceUITests` (drives the demo through `/api/demo/control`; `server/src/demo/control.ts` serves that route
   only in demo mode and only to a loopback connection with an allowed `http:` origin and the header
-  `X-Rarog-Demo-Token: demo`);
+  `X-Rarog-Demo-Token: demo`), `RegularPhoneUITests` (a phone at a regular width: a debug build launched with
+  `RAROG_UI_TEST_SIZE_CLASS=regular` gives every window regular size classes, so an iPhone simulator in landscape
+  lays out the app as an unfolded foldable phone does, which the simulator cannot unfold; the list toggle, the panel,
+  the background-tasks pill, the git line, the model pill and the note icon there, on
+  `RAROG_IOS_SIMULATOR="iPhone 17 Pro Max"`; while one of the model or note popovers stands, the app does not report
+  its animations complete and each XCUITest action waits 60 s, so that test has a 15-minute time allowance),
+  `ListDrawerUITests` (the list as a drawer on a phone in portrait with the same forced regular size classes: the
+  toggle and its badge, closing by a tap, a swipe or a picked session, and no system sidebar button beside the app's
+  toggle), `ListDrawerEdgeSwipeUITests` (the same drawer pulled from the left edge: a long swipe opens it, a short one
+  springs back, a leftward swipe on the dimmed session closes it, and a drag that starts away from the edge keeps the
+  transcript's scroll and selection) and `InspectorDrawerUITests` (the right panel as a drawer over the session in
+  both orientations: opening
+  from the button and the right edge, closing by a tap or a swipe, the list's drawer and another session taking it
+  down, a diff opened from it, the message field's keyboard taken while it is open and the field's focus given back
+  without the keyboard when it closes, its rows in reach with the keyboard up for its files search; the drawers' keys,
+  their dims in the
+  window's safe-area insets and their edge gates: `MainSplitViewTests`; the list toggle's badge capsule and the
+  title's room beside it at the largest text: `HeaderListToggleTests`);
+- keyboard on demand on a phone (`KeyboardOnDemandUITests`, with `RAROG_UI_TEST_NO_HW_KEYBOARD=1`, because the
+  simulator reports a hardware keyboard and the rule needs none): a tap gives a caret without the keyboard, the
+  floating row's Keyboard shows and hides it with the focus kept, Send, the background, another session, a `/`
+  draft and the list's drawer keep the field's rules; the input view itself, the hardware keyboard connected while
+  the field has focus and the iPad: `ComposerKeyboardOnDemandTests`; the strip's keyboard button on the folded `iPhone Duo`:
+  `HeaderSessionSlotUITests.testStripKeyboardItem` (screenshots `folded-strip-keyboard-down.png` and
+  `folded-strip-keyboard-up.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`);
+- the floating row over the message field (`ComposerFloatingRowUITests`, also with `RAROG_UI_TEST_NO_HW_KEYBOARD=1`):
+  Keyboard, Delete tapped and held, the system paste control with text, an address and an image written to the
+  pasteboard by the test runner (the simulator pastes without asking, but not while the system's paste announcement
+  from the previous paste shows, so the test waits it out), only Keyboard beside the suggestions, screenshots
+  `floating-row-<model>-*.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`; what Delete removes, undo, the hold's stop,
+  the paste routing and a denied paste (an item that fails to load): `ComposerFloatingRowTests`;
 - screenshots for visual review: `ScreenshotUITests`, `ListScreenshotUITests`, `FramesScreenshotUITests`,
   `PadFramesScreenshotUITests`, `FooterScreenshotUITests`, `AcceptanceScreenshotUITests`, `GlassScreenshotUITests`,
   `EnglishScreenshotUITests` (key screens in English; `RAROG_SCREENSHOT_PSEUDO=double` or
@@ -259,7 +294,9 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   (the coordinator scene of project atlas in English), `ProjectCloseUITests` (the Close Project alert and the card of
   an open project without agents, iPad through `scripts/zrzut-ipad.sh`, phone with `RAROG_IOS_SIMULATOR="iPhone 17
   Pro"`; the demo has no project close route, so the alert is cancelled), `SmokedGlassScreenshotUITests` (below), and the
-  screenshot-only tests `WorkflowPanelUITests.testScreens*` and `InspectorUITests.testScreens*`; each is skipped without
+  screenshot-only tests `WorkflowPanelUITests.testScreens*`, `InspectorUITests.testScreens*` and
+  `RegularPhoneUITests.testScreens*` (the phone's screens in portrait, also on the folded `iPhone Duo`, whose status
+  bar and Back stand in a strip beside the screen; landscape; the iPad in portrait); each is skipped without
   `RAROG_SCREENSHOT_DIR`.
   `ScreenshotUITests` and `ListScreenshotUITests` leave `<name>.request` in that directory and wait for
   `<name>.done`, which a script outside the repo writes after `xcrun simctl io <udid> screenshot`. Theme and text
@@ -313,7 +350,7 @@ target added to the `Rarog` scheme is skipped by xcodebuild ("isn't a member of 
   removes the request, and ends at a `stop` file in the directory or after the limit (2400 s by default).
 
 **Screenshots to compare with the design mockups.** `SmokedGlassScreenshotUITests` takes one screen per method:
-16 for the 13-inch iPad in landscape (`test…`) and 7 for the phone in portrait (`testPhone…`), dark, with light
+18 for the 13-inch iPad in landscape (`test…`) and 7 for the phone in portrait (`testPhone…`), dark, with light
 variants of a few screens. Each writes `<screen>-<theme>.png` to `RAROG_SCREENSHOT_DIR` (`start-dark.png`,
 `phone-session-light.png`); without that variable, or on the other device, the method is skipped. The app runs in
 English (`language: .en`), while the demo content stays in Polish, because `ios-test.sh` starts it that way. Every

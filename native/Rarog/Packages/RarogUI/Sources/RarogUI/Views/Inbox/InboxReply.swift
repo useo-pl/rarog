@@ -94,8 +94,10 @@ final class InboxReplyHost {
     dictation.fieldChanged(card.id, byPerson: true)
   }
 
-  /// ↑ of a card's field; during its recording ↑ waits for the last words and sends the whole text once.
+  /// ↑ of a card's field; during its recording ↑ waits for the last words and sends the whole text once. Only the ↑
+  /// button calls it: a tap during or right after a fold (`FoldTapGuard`) sends nothing and leaves a recording running.
   func send(_ card: InboxCardModel, store: RarogStore) {
+    guard FoldTapGuard.shared.allowsTap() else { return }
     dictation.send(card.id) { [weak self] in self?.sendField(card, store: store) }
   }
 

@@ -39,7 +39,7 @@ struct GitDetailsPanel: View {
     }
     .scrollBounceBehavior(.basedOnSize)
     // „Pokaż diff" to przejście do większego widoku — ten sam wiersz stopki co „Otwórz w panelu z prawej".
-    .safeAreaInset(edge: .bottom, spacing: 0) {
+    .popoverFooter {
       PopoverFooterRow(
         symbol: "plus.forwardslash.minus", title: UICopy.showDiff,
         spoken: available ? UICopy.showDiffSpoken : UICopy.diffDisabledSpoken, identifier: "header.git.diff"

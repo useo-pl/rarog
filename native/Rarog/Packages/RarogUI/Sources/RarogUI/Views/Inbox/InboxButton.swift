@@ -27,7 +27,7 @@ struct InboxButton: View {
       }
       .buttonStyle(RoundIconButtonStyle(size: .large, ground: ground, selected: active))
       .overlay(alignment: .topTrailing) {
-        if count > 0 { InboxBadge(count: count) }
+        if count > 0 { CountBadge(count: count) }
       }
       .pointerTip(UICopy.inboxTitle)
       .accessibilityLabel(UICopy.inboxTitle)
@@ -38,8 +38,8 @@ struct InboxButton: View {
 }
 
 /// The count over the circle's top right: an amber capsule with a dark digit (white in the light theme), reaching
-/// past the circle so the glyph stays clear.
-private struct InboxBadge: View {
+/// past the circle so the glyph stays clear. The Inbox button carries it.
+struct CountBadge: View {
   let count: Int
 
   var body: some View {

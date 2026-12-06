@@ -55,6 +55,17 @@ struct HeaderLeadingMetricsTests {
     #expect(HeaderMetrics.armedCloseExtra >= 56, "„Na pewno?” w xxxLarge ma ~100 pt przy celu 44 pt")
   }
 
+  // Catches: a title that moves aside by the badge capsule's overhang but keeps its full ceiling, so it runs under the
+  // icons of the right corner.
+  @Test("the list toggle's badge capsule: the title's ceiling loses its overhang")
+  func titleMaxWidthBadge() throws {
+    let plain = try #require(HeaderMetrics.titleMaxWidth(columnWidth: 669, toggle: true))
+    let badged = try #require(HeaderMetrics.titleMaxWidth(columnWidth: 669, toggle: true, badgeOverhang: 90))
+    #expect(plain - badged == 90)
+    #expect(HeaderMetrics.titleMaxWidth(columnWidth: 669, toggle: false, badgeOverhang: 90) ==
+      HeaderMetrics.titleMaxWidth(columnWidth: 669, toggle: false), "no toggle, no capsule")
+  }
+
   @Test("kolumna niezmierzona: bez sufitu; za wąska: zero, nigdy ujemnie")
   func titleMaxWidthEdges() {
     #expect(HeaderMetrics.titleMaxWidth(columnWidth: 0, toggle: true) == nil)

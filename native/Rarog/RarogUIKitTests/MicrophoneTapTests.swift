@@ -14,7 +14,7 @@ final class MicrophoneTapTests: XCTestCase {
     engine.attach(player)
     let format = engine.mainMixerNode.outputFormat(forBus: 0)
     engine.connect(player, to: engine.mainMixerNode, format: format)
-    let pipeline = try XCTUnwrap(AudioPipeline(input: format))
+    let pipeline = try XCTUnwrap(AudioPipeline(input: format, processing: .fallback))
     let delivered = expectation(description: "ramki z wątku audio")
     delivered.assertForOverFulfill = false
     MicrophoneCapture.installTap(on: engine.mainMixerNode, format: format, pipeline: pipeline) { frames in

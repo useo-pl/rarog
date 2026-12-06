@@ -26,10 +26,10 @@ extension SessionViewController {
   func installInterruptKeys() {
     composer.textView.canEscape = { [weak self] in
       guard let self else { return false }
-      return self.searchAbsorbsEscape || self.suggestionsTakeEscape || self.escapeInterrupts
+      return self.searchAbsorbsEscape || self.drawerAbsorbsEscape || self.suggestionsTakeEscape || self.escapeInterrupts
     }
     composer.textView.onEscape = { [weak self] in
-      guard let self, !self.takeEscapeForSearch() else { return }
+      guard let self, !self.takeEscapeForSearch(), !self.takeEscapeForDrawer() else { return }
       if self.suggestionsTakeEscape, self.composer.dismissCommandSuggestions() {
         EscapeGrace.closedByEscape()
         return
@@ -47,7 +47,7 @@ extension SessionViewController {
   /// `nil` = akcja nie należy do przerwania.
   func interruptKeyVerdict(_ action: Selector) -> Bool? {
     guard action == #selector(escapeInterrupt) else { return nil }
-    return searchAbsorbsEscape || escapeInterrupts
+    return searchAbsorbsEscape || drawerAbsorbsEscape || escapeInterrupts
   }
 
   private var escapeInterrupts: Bool {
@@ -74,6 +74,25 @@ extension SessionViewController {
     return true
   }
 
+  /// The right panel's drawer covers this screen (a phone at a regular width and height) with no window above it: Esc
+  /// closes the drawer and does nothing else. `inspector.sheet` is set only on a phone. A safety net, like the
+  /// search's: the drawer's own responder (`InspectorDrawerKeyResponder`) normally holds the keyboard and takes Esc
+  /// first.
+  var drawerAbsorbsEscape: Bool {
+    guard let navigation, !overlayPresented, navigation.inspectorSheetSession(store.state) == sessionId else {
+      return false
+    }
+    return navigation.inspectorPresentation(phone: true) == .drawer
+  }
+
+  /// Esc with the drawer over this screen closes it. `true` = Esc taken.
+  func takeEscapeForDrawer() -> Bool {
+    guard drawerAbsorbsEscape, let navigation else { return false }
+    EscapeGrace.closedByEscape()
+    navigation.closeInspectorSheet()
+    return true
+  }
+
   /// Fokus klawiatury stoi w transkrypcie — tam przyjmują go wyłącznie karty decyzji.
   private var transcriptHasFocus: Bool {
     guard let item = UIFocusSystem.focusSystem(for: view)?.focusedItem as? UIView else { return false }
@@ -88,7 +107,7 @@ extension SessionViewController {
   }
 
   @objc private func escapeInterrupt() {
-    if takeEscapeForSearch() { return }
+    if takeEscapeForSearch() || takeEscapeForDrawer() { return }
     guard escapeInterrupts else { return }
     interruptTurn(trigger: .escape)
   }

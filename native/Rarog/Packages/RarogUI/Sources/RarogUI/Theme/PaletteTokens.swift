@@ -107,22 +107,24 @@ public enum PaletteTokens {
   /// Krycie tła kodu w linii: biel w ciemnym, czerń w jasnym (przy 6 % / 5 % „mało się odznaczał”).
   public static let inlineCodeFillAlpha: (dark: Double, light: Double) = (0.13, 0.08)
 
-  /// The selected row of the session search: `text` ink at 9 % (dark) and 6 % (light) over `surface`, neutral,
+  /// The selected row of the command suggestions: `text` ink at 9 % (dark) and 6 % (light) over `surface`, neutral,
   /// without the accent. State words and `muted` keep 4.5:1 on it; `muted2` and the `done` colour do not, so secondary
   /// text in the selected row uses `muted` (`PaletteContrastTests`).
   public static let searchSelection = Pair(
     dark: over(text.dark, alpha: 0.09, on: surface.dark), light: over(text.light, alpha: 0.06, on: surface.light))
 
-  /// A part of a session search row that the query matched: the waiting ink at 20 % (dark) and 16 % (light) over
-  /// `surface`, under the `text` ink in bold. Opaque, so it looks the same on the selected row.
+  /// A part of a session search row that the query matched: the waiting ink at 20 % (dark) and 25 % (light) over
+  /// `surface`, under the `text` ink in bold. Opaque, so it looks the same on the popover glass the window stands on,
+  /// on the hover fill and on the selection plate, and shows on all three (`PaletteContrastTests`).
   public static let searchMatch = Pair(
-    dark: over(wait.dark, alpha: 0.20, on: surface.dark), light: over(wait.light, alpha: 0.16, on: surface.light))
+    dark: over(wait.dark, alpha: 0.20, on: surface.dark), light: over(wait.light, alpha: 0.25, on: surface.light))
 
-  /// A state word (and a waiting line) in the project's window, which stands on the popover glass (`popoverGlass`):
-  /// on the glass, on the hover fill and on the "where you are" plate (`rowSelected`) over it. Over the glass's worst
-  /// backdrop the light `wait` and `run` fall to 4.2:1 on the plate, so the light theme takes `projectWindowWait`
-  /// and `projectWindowRun`; a calm session's word goes `muted`, as `done` and the smoked green are too weak as text.
-  /// Every ink ≥ 4.5:1 on all three grounds in both themes (`PaletteContrastTests`).
+  /// A state word (and a waiting line) in the session search window (centred and under the tab bar), which stands on
+  /// the popover glass (`popoverGlass`): on the glass, on the hover fill and on the "where you are" plate
+  /// (`rowSelected`) over it. Over the glass's worst backdrop the light `wait` and `run` fall to 4.4:1 on the plate,
+  /// so the light theme takes `projectWindowWait` and `projectWindowRun`; a calm session's word goes `muted`, as
+  /// `done` and the smoked green are too weak as text. Every ink ≥ 4.5:1 on all three grounds in both themes
+  /// (`PaletteContrastTests`).
   public static func projectWindowState(_ tone: StatusTone) -> Pair {
     switch tone {
     case .working: projectWindowRun

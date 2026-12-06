@@ -45,7 +45,7 @@ struct ScreenTraceTests {
 struct ShortcutRepeatTests {
   @Test(
     "a second call of the same shortcut within 0.3 s is skipped, a separate press after 1 s is taken",
-    arguments: [RarogShortcut.previousProject, .popup(.popup), .popup(.lazygit), .note, .toggleList])
+    arguments: [RarogShortcut.previousProject, .popup(.popup), .popup(.lazygit), .note, .toggleList, .listHidesIdle])
   func repeatWindow(shortcut: RarogShortcut) {
     let navigation = RarogNavigation()
     let start = Date(timeIntervalSince1970: 1_000)

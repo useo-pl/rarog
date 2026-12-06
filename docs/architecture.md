@@ -342,7 +342,11 @@ server key to the secrets file before `config.json`. Authentication boundary and
   gets `transcript-snapshot` + live. The client sends the cursor back verbatim, so the prefix costs the client no
   code. A valid cursor gets the tail from the ring buffer only with 0–1 missed messages; from two on the server sends
   one `transcript-snapshot` frame, because a tail sent frame by frame arrives in bursts and scrolls the transcript
-  in the app in several jumps. The snapshot carries the same `seq`, so the app's rows stay.
+  in the app in several jumps. The snapshot carries the same `seq`, so the app's rows stay. A stream that stays
+  open while a new process starts under the same card id (restart, Resume, a pane that comes back) gets one more
+  `transcript-snapshot`, right after the history of the new process (without a history: before the first message
+  the server reads from its conversation file; a send from the app alone does not bring it): the new card numbers
+  from 1 again, and the rows the client holds belong to the card before.
 
 A heartbeat comment with a `ping` event every 10 s goes to every stream and keeps the reverse proxy and iOS alive;
 `hello` announces the interval as `heartbeatMs`. The app ends a stream that got no byte for 1.5 × that interval
@@ -1398,7 +1402,12 @@ the start. Devices get card heads on the global stream and card text through rou
    Nothing else assigns `state` by hand (the one exception: demo seeds).
 3. **Ring buffer in RAM** per session, the source of tail replay after `Last-Event-ID`. `seq` lives within one
    `serverStartId` and rides with it in the frame `id:`, so a cursor from another process ends in a snapshot. A new
-   card under the same id (restart, `resume()`) numbers from 1 again. The cap
+   card under the same id (restart, `resume()`, a pane that comes back for its closed card) numbers from 1 again.
+   Its open session streams get a `transcript-snapshot` right after the first portion of its history (without a
+   history: before the first message its driver reads that is not a server note; the server's own notes and the
+   echo of a send from the app do not bring it), and from then on a cursor that may come from
+   before that snapshot (at or below the last `seq` of the card before, or the last `seq` given out until the
+   snapshot) ends in a snapshot too (`sessions/transcript-reset.ts`). The cap
    is **twofold, items AND bytes**: 500 ring events and 500 transcript messages, plus `RING_MAX_BYTES` (4 MB)
    separately for the ring and for the message array that `transcript-snapshot` is built from; a single message over
    `MAX_MESSAGE_BYTES` (256 kB) is cut with an explicit marker, because one message can carry megabytes of base64.

@@ -47,8 +47,8 @@ struct NewSessionListButton: ViewModifier {
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
           ListBarGroup(
-            count: state.sessions.count, columnWidth: columnWidth, voiceButton: voiceButton, ground: ground,
-            boxInset: boxInset
+            title: navigation.listHeaderTitle(state).sizing, columnWidth: columnWidth, voiceButton: voiceButton,
+            ground: ground, boxInset: boxInset
           ) { circle in
             // The targets touch; the circles stand `SessionListMetrics.headerCircleGap` apart.
             HStack(spacing: 0) {
@@ -91,7 +91,8 @@ struct NewSessionListButton: ViewModifier {
 /// (`SessionListMetrics.headerBar`). The whole group, targets included, moves towards the trailing edge so the gear's
 /// circle stands the bar's gear margin from the edge of the list box.
 private struct ListBarGroup<Buttons: View>: View {
-  let count: Int
+  /// The title the bar sizes its circles by, as the header line does (`ListHeaderTitleText.sizing`).
+  let title: String
   let columnWidth: CGFloat
   let voiceButton: Bool
   let ground: ControlGround
@@ -102,7 +103,7 @@ private struct ListBarGroup<Buttons: View>: View {
   @Environment(\.textStyleFlat) private var flat
 
   var body: some View {
-    let titleWidth = ListHeaderTitle.width(count: count, typeSize: typeSize, flat: flat)
+    let titleWidth = ListHeaderTitle.width(text: title, typeSize: typeSize, flat: flat)
     let bar = SessionListMetrics.headerBar(
       columnWidth: columnWidth, voiceButton: voiceButton, titleWidth: titleWidth, boxInset: boxInset)
     group(ListBarCircle(diameter: bar.circle, ground: ground))

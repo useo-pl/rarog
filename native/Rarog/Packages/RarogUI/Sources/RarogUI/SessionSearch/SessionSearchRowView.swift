@@ -8,12 +8,13 @@ import SwiftUI
 // terminal: "project · slot") and, after them, the state word and the time, so a long state word ("working in the
 // background") never takes the name's room; a session that waits gets a third line with
 // what it waits for, in its state color. The matched parts come as runs (`SessionSearchRow.titleRuns`,
-// `detailRuns`), so the view only colors them. In the project's window under the tab bar (`Style.project`) the row
-// takes the look of the list's rows: the title in `text` at medium weight, the Cmd key of the tab at the end of the
-// first line, and the selection as the "where you are" plate (`rowSelected` with the flat `selectedRowRim`, block
-// radius), on which, as on the hover fill, the key and the secondary text go `muted`; the state words take the inks
-// that keep 4.5:1 on the glass (`PaletteTokens.projectWindowState`); the "you're here" pill shows only while the
-// selection stands on another row, since the plate marks the current row at the opening. Owner: shortcuts.
+// `detailRuns`), so the view only colors them. Both windows stand on the popover glass, so a row in either has the
+// selection as the "where you are" plate (`rowSelected` with the flat `selectedRowRim`, block radius) and the hover
+// fill under the pointer, on which the key and the secondary text go `muted`; the state words take the inks that keep
+// 4.5:1 on the glass and both plates (`PaletteTokens.projectWindowState`). In the project's window under the tab bar
+// (`Style.project`) the row also takes the look of the list's rows: the title in `text` at medium weight, the Cmd key
+// of the tab at the end of the first line, and the "you're here" pill only while the selection stands on another
+// row, since the plate marks the current row at the opening. Owner: shortcuts.
 
 struct SessionSearchRowView: View {
   /// The window the row stands in.
@@ -26,9 +27,7 @@ struct SessionSearchRowView: View {
 
   let item: SessionSearchRow
   let selected: Bool
-  /// The pointer over the row: the selection plate at half opacity (`HoverTokens.agentRowAlpha`), like a tab and an
-  /// agent row under the cursor; in the project's window the hover fill. The selection wins. `muted2` holds 4.5:1 on
-  /// the half plate, so the text stays; on the hover fill over the glass it does not, so there it goes `muted`.
+  /// The pointer over the row: the hover fill. The selection wins.
   var hovered = false
   var style = Style.search
   /// The Cmd digit of the row's tab (the bar on screen, with a hardware keyboard); `nil` = no key.
@@ -40,7 +39,7 @@ struct SessionSearchRowView: View {
 
   /// Where `muted2` does not hold 4.5:1 the secondary text goes `muted` (`SessionSearchRows.mutedSecondary`).
   private var secondary: Color {
-    let muted = SessionSearchRows.mutedSecondary(selected: selected, hovered: hovered, project: style == .project)
+    let muted = SessionSearchRows.mutedSecondary(selected: selected, hovered: hovered)
     return Color(uiColor: muted ? Palette.muted : Palette.muted2)
   }
 
@@ -143,12 +142,10 @@ struct SessionSearchRowView: View {
     .fixedSize()
   }
 
-  /// The state color of a word; a quiet session in `muted`, because `done` is too weak as text
-  /// (`PaletteContrastTests`). In the project's window the inks that keep 4.5:1 on its glass and plates
-  /// (`PaletteTokens.projectWindowState`).
+  /// The state color of a word: the inks that keep 4.5:1 on the glass and its plates, a quiet session in `muted`,
+  /// because `done` is too weak as text (`PaletteTokens.projectWindowState`, `PaletteContrastTests`).
   private func tone(_ row: SessionRowModel) -> Color {
-    if style == .project { return Color(uiColor: Palette.dynamic(PaletteTokens.projectWindowState(row.status.tone))) }
-    return Color(uiColor: row.status.tone == .quiet ? Palette.muted : Palette.tone(row.status.tone))
+    Color(uiColor: Palette.dynamic(PaletteTokens.projectWindowState(row.status.tone)))
   }
 
   /// Semibold in the search window; in the project's window medium like the list's rows, regular for a quiet session.
@@ -157,26 +154,14 @@ struct SessionSearchRowView: View {
     return item.session?.quiet == true ? .regular : .medium
   }
 
-  /// The search window: the `searchSelection` plate (half of it under the pointer) in the inner radius. The
-  /// project's window: the "where you are" plate with its flat rim in the block radius, the hover fill under the
-  /// pointer.
+  /// The "where you are" plate with its flat rim in the block radius, the hover fill under the pointer.
   @ViewBuilder private var rowPlate: some View {
-    switch style {
-    case .search:
-      RoundedRectangle.inner.fill(plate)
-    case .project:
-      if selected {
-        RoundedRectangle.block.fill(Color(uiColor: Palette.rowSelected))
-          .overlay(RoundedRectangle.block.strokeBorder(Color(uiColor: Palette.selectedRowRim)))
-      } else if hovered {
-        RoundedRectangle.block.fill(Color(uiColor: Palette.hoverFill))
-      }
+    if selected {
+      RoundedRectangle.block.fill(Color(uiColor: Palette.rowSelected))
+        .overlay(RoundedRectangle.block.strokeBorder(Color(uiColor: Palette.selectedRowRim)))
+    } else if hovered {
+      RoundedRectangle.block.fill(Color(uiColor: Palette.hoverFill))
     }
-  }
-
-  private var plate: Color {
-    if selected { return Color(uiColor: Palette.searchSelection) }
-    return hovered ? Color(uiColor: Palette.searchSelection).opacity(HoverTokens.agentRowAlpha) : .clear
   }
 
   /// The runs as one text: a matched part in the text ink, bold, on the match mark.

@@ -7,7 +7,8 @@ import UIKit
 /// 1. spinacz — załączniki (`attachButton`);
 /// 2. pigułki modelu i trybu — sterowanie sesją (`installControls`);
 /// 3. zwinięcie klawiatury — tylko iPhone z fokusem w polu (`hideKeyboardButton`, widoczność ustawia
-///    `ComposerView`); na końcu lewej grupy, więc pojawienie się nie przesuwa spinacza ani pigułek;
+///    `ComposerView`); na końcu lewej grupy, więc pojawienie się nie przesuwa spinacza ani pigułek; under keyboard
+///    on demand the floating row's Keyboard stands instead (`ComposerFloatingRow`);
 /// — odstęp —
 /// 4. voice agent conversation — only with the feature on in the app and on the server (`voiceAgentButton`, its
 ///    state set by `SessionViewController+VoiceAgent`);

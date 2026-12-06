@@ -168,6 +168,8 @@ extension UICopy {
 
   public static var attach: String { L("composer.attach") }
   static var hideKeyboard: String { L("composer.hideKeyboard") }
+  static var showKeyboard: String { L("composer.showKeyboard") }
+  static var deleteBackward: String { L("composer.deleteBackward") }
   public static var attachPhotos: String { L("composer.attachPhotos") }
   public static var attachFiles: String { L("composer.attachFiles") }
   static var attachmentsStrip: String { L("composer.attachmentsStrip") }

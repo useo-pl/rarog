@@ -67,7 +67,7 @@ struct BackgroundTasksPanel: View {
       }
       .scrollPosition(id: $anchor, anchor: .top)
       .scrollBounceBehavior(.basedOnSize)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
+      .popoverFooter {
         if let openInPanel {
           // Ten sam skrót co globalne Cmd+I, ale przy otwartym dymku robi to, co stopka: zamyka dymek i otwiera
           // panel na W TLE (globalna ścieżka zostawiłaby zapamiętaną kotwicę panelu).

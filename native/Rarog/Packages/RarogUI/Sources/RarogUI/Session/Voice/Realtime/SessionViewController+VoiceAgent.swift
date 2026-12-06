@@ -105,7 +105,12 @@ extension SessionViewController {
       guard self?.voiceAgentChrome.writingPrompt == false else { return }
       self?.voiceAgentFieldChanged(change)
     }
-    composer.onSelectionChange = { [weak self] in self?.writePendingVoiceAgentPrompt() }
+    // The dictation hears the field's selection too (dictation at the cursor): the handler before this one stays.
+    let selection = composer.onSelectionChange
+    composer.onSelectionChange = { [weak self] in
+      selection?()
+      self?.writePendingVoiceAgentPrompt()
+    }
     voiceAgentChrome.observers.append(
       NotificationCenter.default.addObserver(
         forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main

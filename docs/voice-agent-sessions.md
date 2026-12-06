@@ -600,7 +600,8 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
   `dictation-failed`, `refused` (`DictationEndTrace`), `live-activity` for an end through
   `DictationCenter.endFromLockScreen()` (the entry for an end button outside the app's screens, which no screen of
   the app calls), `live-activity-send` for an end through `DictationCenter.sendFromLockScreen()` (below), and
-  `ended` when none of these applies.
+  `ended` when none of these applies. A recording that got microphone frames follows it with its level lines
+  (`DictationLevelTrace`, format in `native/Rarog/docs/rarog-ui.md`).
   Tests: `DictationRouteTests` (the background cases) and `DictationEndTraceTests`.
 - **Send from outside the screens.** `DictationCenter.sendFromLockScreen()`, which the app target reaches through
   `AppMicrophone.sendFromLockScreen()`, is the entry for a Send button outside the app's screens; no screen of the
@@ -743,7 +744,8 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
   documentation says that with this background mode an app's audio continues
   when people switch to another app or lock the device (AVFoundation, "Configuring your app for media playback"),
   and that the `record` and `playAndRecord` audio session categories can record in the background (Human Interface
-  Guidelines, "Playing audio"). Dictation records in `record` (`MicrophoneCapture`), the conversation in
-  `playAndRecord` with the `voiceChat` mode (`VoiceChatAudio`), and the app activates its audio session only for a
+  Guidelines, "Playing audio"). The conversation records in `playAndRecord` with the `voiceChat` mode
+  (`VoiceChatAudio`), dictation in the same with voice processing and in `record` when the system refuses voice
+  processing (`MicrophoneCapture`), and the app activates its audio session only for a
   conversation or a dictation the user started. Whether the sockets, the timers and the server connection live on a
   locked phone is what the monitor's lines measure.

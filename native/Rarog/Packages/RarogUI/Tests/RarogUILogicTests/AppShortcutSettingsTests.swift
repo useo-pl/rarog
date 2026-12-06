@@ -63,7 +63,9 @@ struct AppShortcutSettingsTests {
       (Combination(key: .character("v"), modifiers: [.option, .command]), .taken),
       (Combination(key: .character("x"), modifiers: .command), .taken),
       (Combination(key: .character("1"), modifiers: .command), .taken),
-      // ⌥⌘1–4 choose the filter segment over the session list in the app menu; ⌥⌘5 stays free.
+      // ⌥⌘1–4 choose the filter segment over the session list in the app menu, ⌥⌘0 turns the Active only mode on
+      // or off; ⌥⌘5 stays free.
+      (Combination(key: .character("0"), modifiers: [.option, .command]), .taken),
       (Combination(key: .character("1"), modifiers: [.option, .command]), .taken),
       (Combination(key: .character("4"), modifiers: [.option, .command]), .taken),
       // ⌘W closes the note form, where dictation is registered too.

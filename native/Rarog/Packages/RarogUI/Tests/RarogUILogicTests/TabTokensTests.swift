@@ -49,6 +49,14 @@ struct TabTokensTests {
     return tab
   }
 
+  @Test("a phone's row scrolls at any width, beside the list too; an iPad's only at a compact width")
+  func scrollingRow() {
+    #expect(TabBarTerminals.scrolls(compactWidth: true, phone: true))
+    #expect(TabBarTerminals.scrolls(compactWidth: false, phone: true), "an unfolded foldable, a phone in landscape")
+    #expect(TabBarTerminals.scrolls(compactWidth: true, phone: false), "a narrow iPad window")
+    #expect(!TabBarTerminals.scrolls(compactWidth: false, phone: false), "an iPad at a regular width folds")
+  }
+
   @Test("only the current session is a tab: its siblings go behind the chip in the bar's order; one session, no chip")
   func siblingsFold() {
     let sessions = (1...5).map { Self.row("s\($0)", .session, current: $0 == 3) }

@@ -269,38 +269,47 @@ final class LiveActivityViewTests: XCTestCase {
     }
   }
 
-  /// Wyspa (zawsze ciemna): rozwinięta (limity w rogach, liczniki i przebiegi na dole), zwinięta (z przebiegami
-  /// — czekające i pracujące | pierścień; bez — czekające | pracujące) i minimalna — kolory ciemnego motywu.
+  /// Island (always dark): expanded (limits in the corners, counters and runs at the bottom); compact and minimal
+  /// show only the Rarog mark in the state tone, with no number and no ring, and an empty trailing side.
   func testIslandPiecesRender() throws {
-    for (state, label) in [(Self.full, "komplet"), (Self.start, "start"), (Self.quiet, "cisza")] {
+    let cases: [(LiveActivityContentState, String, UInt32)] = [
+      (Self.full, "komplet", LiveActivityPalette.waitPair.dark),
+      (Self.start, "start", LiveActivityPalette.waitPair.dark),
+      (Self.working, "praca", LiveActivityPalette.runPair.dark),
+      (Self.quiet, "cisza", LiveActivityPalette.quietPair.dark),
+    ]
+    for (state, label, tone) in cases {
       let presentation = LiveActivityPresentation(state, machine: .mac)
       let expanded = try render(expandedIsland(state, stale: false), "wyspa-rozwinieta-\(label)")
       XCTAssertLessThanOrEqual(expanded.height, 320, "\(label): wyspa ≤ 160 pt")
+      // The compact island as the system lays it out: the mark on the leading side of the pill, nothing trailing.
       let compact = try render(
         HStack {
-          LiveActivityCompactLeading(presentation: presentation)
+          LiveActivityIslandMark(presentation: presentation)
           Spacer()
-          LiveActivityCompactTrailing(presentation: presentation)
         }
         .padding(.leading, 14).padding(.trailing, 12).frame(width: 250, height: 37)
         .background(Capsule().fill(Color.black)),
         "wyspa-zwinieta-\(label)")
-      _ = try render(
-        LiveActivityMinimal(presentation: presentation).frame(width: 37, height: 37).background(Circle().fill(Color.black)),
+      let minimal = try render(
+        LiveActivityIslandMark(presentation: presentation).frame(width: 37, height: 37)
+          .background(Circle().fill(Color.black)),
         "wyspa-minimalna-\(label)")
+      for (bitmap, name) in [(compact, "compact"), (minimal, "minimal")] {
+        XCTAssertGreaterThan(Self.count(of: tone, in: bitmap), 20, "\(label), \(name): the mark in the state tone")
+        let others = [LiveActivityPalette.waitPair.dark, LiveActivityPalette.runPair.dark, LiveActivityPalette.newPair.dark]
+          .filter { $0 != tone }.map { Self.count(of: $0, in: bitmap) }.reduce(0, +)
+        XCTAssertEqual(others, 0, "\(label), \(name): one colour, no counters and no progress ring")
+      }
       switch label {
       case "komplet":
         XCTAssertGreaterThan(Self.count(of: LiveActivityPalette.waitPair.dark, in: expanded), 10, "bursztyn na wyspie")
         XCTAssertGreaterThan(Self.count(of: LiveActivityPalette.newPair.dark, in: expanded), 10, "niebieski na wyspie")
-        // Czekające (bursztyn) i pierścień postępu (zieleń) obok siebie.
-        XCTAssertGreaterThan(Self.count(of: LiveActivityPalette.waitPair.dark, in: compact), 10, "czekające zwinięte")
-        XCTAssertGreaterThan(Self.count(of: LiveActivityPalette.runPair.dark, in: compact), 10, "pracujące i pierścień")
-      case "start":
-        XCTAssertGreaterThan(Self.count(of: LiveActivityPalette.runPair.dark, in: compact), 10, "pracujące z prawej")
-        XCTAssertGreaterThan(Self.count(of: LiveActivityPalette.waitPair.dark, in: compact), 10, "czekające z lewej")
-      default:
+      case "cisza":
         XCTAssertEqual(Self.count(of: LiveActivityPalette.waitPair.dark, in: expanded), 0, "cisza bez bursztynu")
         XCTAssertEqual(Self.count(of: LiveActivityPalette.runPair.dark, in: expanded), 0, "cisza bez zieleni")
+      default:
+        break
       }
     }
   }

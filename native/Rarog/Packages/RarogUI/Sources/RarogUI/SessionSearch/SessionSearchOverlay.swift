@@ -5,7 +5,7 @@ import SwiftUI
 
 // The session search window: the search field (with the "in harbor" chip when scoped) over a vertical list of the
 // machine's rows (the tabs of every project; scoped, the tabs of one project). Opened by Cmd+S or the magnifier it is
-// centred across the app window with its top edge fixed, on full `surface` with the block radius; on the phone the
+// centred across the app window with its top edge fixed, on the popover glass with the block radius; on the phone the
 // field stands at the bottom above the keyboard and the rows run upward. Opened from the tab bar (the siblings chip,
 // the current tab) it is the project's window: it stands under the bar (`SessionSearchPlacement`), 340 pt wide, on
 // the popover glass with the popover radius, the field at the top on every device, the rows with their Cmd keys and
@@ -168,7 +168,7 @@ private struct SessionSearchWindow: View {
   let search: SessionSearch
   let link: SessionSearchFocusLink
   let fieldAtBottom: Bool
-  /// The project's window under the tab bar: the popover glass and radius, the rows in the project look.
+  /// The project's window under the tab bar: the popover radius, a deeper shadow, the rows in the project look.
   var anchored = false
   /// The Cmd digit of each row's tab (the bar on screen); a row without one shows no key.
   var keys: [ProjectTabRef: Int] = [:]
@@ -199,10 +199,7 @@ private struct SessionSearchWindow: View {
       // Key hints only with a hardware keyboard; without it a row is picked by a tap.
       if search.hasKeyboard { footer }
     }
-    .background { fill }
-    .clipShape(shape)
-    .overlay(shape.strokeBorder(Color(uiColor: Palette.border)))
-    .shadow(color: .black.opacity(anchored ? 0.6 : 0.35), radius: 24, y: anchored ? 18 : 8)
+    .floatingGlassCard(shape, deep: anchored)
     .accessibilityElement(children: .contain)
     .accessibilityLabel(SessionSearchRows.label(scope: machine.scope))
     .accessibilityAddTraits(.isModal)
@@ -213,11 +210,6 @@ private struct SessionSearchWindow: View {
     .onAppear { speak() }
     .onChange(of: machine.selectionSerial) { speak() }
     .onChange(of: rows.count) { _, count in announceCount(count) }
-  }
-
-  /// Full `surface` centred; the popover glass under the tab bar (a full color with Reduce Transparency).
-  @ViewBuilder private var fill: some View {
-    if anchored { PopoverGlassFill() } else { Color(uiColor: Palette.surface) }
   }
 
   private var hairline: some View {
@@ -240,7 +232,8 @@ private struct SessionSearchWindow: View {
           .truncationMode(.middle)
           .padding(.horizontal, 8)
           .padding(.vertical, 3)
-          .background(Color(uiColor: Palette.searchSelection), in: Capsule())
+          // The fill of a chosen control on the popover glass: it shows on the glass over any backdrop.
+          .background(Color(uiColor: ControlGround.surface.selected), in: Capsule())
           .accessibilityIdentifier("search.scope")
       }
       // The field's own height: a UIKit text field hugs loosely and would take the window's spare height.

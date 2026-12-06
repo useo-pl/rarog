@@ -8,8 +8,8 @@ import RarogContract
 /// command, permission tool, session label or working time (contract `LiveActivityContentState`), so the tile
 /// cannot show them: it says how many wait, not on what.
 public struct LiveActivityPresentation: Sendable, Equatable {
-  /// Kolor stanu kafla (obwódka wyspy, wyspa minimalna): bursztyn = coś czeka na decyzję, zieleń = praca
-  /// albo przebieg w tle, szarość = cisza.
+  /// State tone of the tile (the island's keyline and the Rarog mark of the compact and minimal island): amber
+  /// when something waits for a decision, green for work or a run in the background, grey in silence.
   public enum Tone: Sendable, Equatable {
     case waiting
     case working
@@ -58,8 +58,6 @@ public struct LiveActivityPresentation: Sendable, Equatable {
     /// Stan każdej fazy, po jednym na segment: pasek rysuje wtedy segmenty w kolorze stanu, bez
     /// wypełnienia i bez toru fazy bieżącej. `nil` (przebieg bez planu albo serwer bez pola) = pasek z procentów.
     public let states: [LiveActivityContentState.PhaseState]?
-    /// Postęp całości 0…1 (średnia segmentów) — pierścień zwiniętej wyspy.
-    public let overall: Double
     /// Zdanie dla VoiceOvera: „rarog, audyt-ux: faza 2 z 4, Weryfikacja", przy ``states`` ze stanem każdej fazy po
     /// numerze („…; faza 1 skończona, faza 2 w toku, faza 3 jeszcze nie ruszyła").
     let spoken: String
@@ -83,8 +81,6 @@ public struct LiveActivityPresentation: Sendable, Equatable {
   public let waitingWord: String
   public let workingWord: String
   public let finishedWord: String
-  /// Liczba w wyspie minimalnej: czekające, a bez nich pracujące; 0 = cisza.
-  public let count: Int
   /// Limity w stałej kolejności (5h, 7d), tylko okna obecne w stanie.
   public let limits: [Limit]
   /// Do dwóch przebiegów workflow (kolejność serwera: najstarszy pierwszy).
@@ -97,8 +93,6 @@ public struct LiveActivityPresentation: Sendable, Equatable {
   public let macLine: String?
   /// Zdanie ciszy (0 czeka, 0 pracuje, 0 skończyło, bez przebiegów) w miejscu workflow; poza ciszą `nil`.
   public let quietNote: String?
-  /// Postęp całości pierwszego przebiegu (pierścień zwiniętej wyspy); `nil` bez przebiegów.
-  public let ring: Double?
   /// Adres tapnięcia w tło kafla i w zwiniętą wyspę (`widgetURL`): lista agentów.
   /// Liczby mają własne adresy (``jumpLink(_:)``).
   public let link: URL
@@ -153,7 +147,6 @@ public struct LiveActivityPresentation: Sendable, Equatable {
     workingWord = L("liveActivity.workingWord", working)
     finishedWord = L("liveActivity.finishedWord", finished)
     tone = waiting > 0 ? .waiting : working > 0 || !workflows.isEmpty ? .working : .quiet
-    count = waiting > 0 ? waiting : working
     limits = Self.limits(state.limits)
     self.workflows = workflows
     more = state.moreWorkflows.flatMap { $0 > 0 ? L("liveActivity.moreWorkflows", $0) : nil }
@@ -162,7 +155,6 @@ public struct LiveActivityPresentation: Sendable, Equatable {
     macLine = mac.isEmpty ? nil : machine == .mac ? L("liveActivity.macLine", metrics) : L("liveActivity.macLine.vps", metrics)
     let quiet = waiting == 0 && working == 0 && finished == 0 && workflows.isEmpty
     quietNote = quiet ? Self.quietNoteText : nil
-    ring = workflows.first?.overall
     link = Self.listLink
     updatedAt = Date(timeIntervalSince1970: TimeInterval(state.updatedEpoch))
     spoken = Self.spoken(
@@ -252,8 +244,7 @@ public struct LiveActivityPresentation: Sendable, Equatable {
       }
     return WorkflowRow(
       title: L("liveActivity.row.title", workflow.project, workflow.name), name: workflow.name, progress: progress,
-      segments: segments, current: current, states: states,
-      overall: segments.isEmpty ? 0 : segments.reduce(0, +) / Double(segments.count), spoken: spoken)
+      segments: segments, current: current, states: states, spoken: spoken)
   }
 
   /// „faza 2 w toku” — stan fazy słowem dla czytnika (stan nie stoi samym kolorem paska).

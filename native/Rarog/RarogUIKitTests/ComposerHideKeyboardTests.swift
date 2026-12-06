@@ -8,9 +8,12 @@ import XCTest
 @MainActor
 final class ComposerHideKeyboardTests: XCTestCase {
   func testShownOnlyOnPhoneWhileEditing() {
-    XCTAssertTrue(ComposerView.showsHideKeyboard(idiom: .phone, editing: true), "iPhone z fokusem w polu")
-    XCTAssertFalse(ComposerView.showsHideKeyboard(idiom: .phone, editing: false), "iPhone bez fokusu")
-    XCTAssertFalse(ComposerView.showsHideKeyboard(idiom: .pad, editing: true), "iPad ma klawisz zwijania")
+    XCTAssertTrue(ComposerView.showsHideKeyboard(idiom: .phone, editing: true, onDemand: false), "iPhone, focus")
+    XCTAssertFalse(ComposerView.showsHideKeyboard(idiom: .phone, editing: false, onDemand: false), "iPhone, no focus")
+    XCTAssertFalse(ComposerView.showsHideKeyboard(idiom: .pad, editing: true, onDemand: false), "the iPad's own key")
+    XCTAssertFalse(
+      ComposerView.showsHideKeyboard(idiom: .phone, editing: true, onDemand: true),
+      "keyboard on demand: the floating row's Keyboard instead")
   }
 
   func testButtonHiddenAtRestAfterAttachAndAway() throws {

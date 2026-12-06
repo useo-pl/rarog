@@ -164,6 +164,7 @@ extension RarogNavigation {
     case let .session(id): state.hostTerminal(ofSession: id)
     default: nil
     }
+    routeCause = .terminalExit
     detail = state.terminalExitSession(cwd: route.cwd, closedTerminal: closed ?? "").map(Detail.session)
   }
 
@@ -177,6 +178,7 @@ extension RarogNavigation {
     let state = store.state
     if currentTab(state) == .terminal(id) {
       let cwd = terminalRoute(state)?.cwd ?? state.terminals.entry(id: id)?.cwd
+      routeCause = .terminalExit
       detail = state.terminalExitSession(cwd: cwd, closedTerminal: id).map(Detail.session)
     }
     Task {
@@ -200,6 +202,7 @@ extension RarogNavigation {
     case .closed, .gone:
       let state = store.state
       if currentTab(state) == .terminal(id) {
+        routeCause = .terminalExit
         detail = state.terminalExitSession(cwd: cwd ?? terminalRoute(state)?.cwd, closedTerminal: id)
           .map(Detail.session)
       }

@@ -431,6 +431,7 @@ export class SseHub {
     const token = {};
     this.subscription = token;
     this.manager.onEvent((scope, seq, ev) => { if (this.subscription === token) this.broadcast(scope, seq, ev); });
+    this.manager.onTranscriptReset?.((id) => { if (this.subscription === token) this.resetTranscript(id); });
     this.detachInbox = this.inbox?.onEvent((event) => { this.broadcastInbox(event); });
     const gate = this.folderGateOption ?? processFolderGate();
     if (gate.enabled) {
@@ -510,6 +511,17 @@ export class SseHub {
     // Dopiero PO wysłaniu ramki: `announceNewCwd` woła `broadcast` jeszcze raz (event `notes`),
     // a bit o katalogu nie ma prawa wyprzedzić sesji, która ten katalog wprowadziła.
     if (frame !== null && ready.type === 'session-changed') this.announceNewCwd(ready.session.cwd);
+  }
+
+  /**
+   * A new process under an open card id: each open stream of the id gets a `transcript-snapshot` of the card as it
+   * is now, which replaces the rows of the process before in the client. A frame the server starts is not an opening
+   * of the transcript, so it is read with `peek`.
+   */
+  resetTranscript(sessionId: string): void {
+    for (const client of [...this.clients.values()]) {
+      if (client.scope === sessionId) this.sendTranscriptSnapshot(client, sessionId, undefined, true);
+    }
   }
 
   /**
@@ -747,9 +759,9 @@ export class SseHub {
    * kompresji albo `null`, gdy kompresor zamknął się przed opróżnieniem bufora; bez kompresji nie jest wołane.
    */
   private sendTranscriptSnapshot(
-    client: SseClient, sessionId: string, onFlushed?: (packed: number | null) => void,
+    client: SseClient, sessionId: string, onFlushed?: (packed: number | null) => void, peek = false,
   ): string {
-    const t = this.manager.transcript(sessionId);
+    const t = peek ? this.manager.transcript(sessionId, { peek: true }) : this.manager.transcript(sessionId);
     const event: ServerEvent = {
       type: 'transcript-snapshot',
       sessionId,

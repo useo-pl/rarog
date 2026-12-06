@@ -45,14 +45,19 @@ final class SessionListLayoutTests: XCTestCase {
     let slot = CGRect(x: 16, y: 40, width: 78, height: 15)
     let window = Self.window(width: 320)
     defer { window.isHidden = true }
-    let host = UIHostingController(rootView: ListHeaderLine(count: 15, columnWidth: 320, boxInset: boxInset))
+    let title = UICopy.listTitle(count: 15)
+    let line = ListHeaderLine(
+      title: ListHeaderTitleText(shown: title, spoken: title, sizing: title),
+      mode: ListModeMenu(hidesIdle: false, total: 15, active: 15, choose: { _ in }),
+      columnWidth: 320, boxInset: boxInset)
+    let host = UIHostingController(rootView: line)
     host.view.backgroundColor = .black
     host.view.frame = slot
     window.rootViewController?.view.addSubview(host.view)
     ProjectTreeListTests.spin()
-    let title = ListHeaderTitle.width(count: 15, typeSize: .large, flat: TextStyleScaling.isFlat)
+    let width = ListHeaderTitle.width(count: 15, typeSize: .large, flat: TextStyleScaling.isFlat)
     XCTAssertGreaterThan(
-      SessionListMetrics.headerMinWidth(columnWidth: 320, voiceButton: false, titleWidth: title, boxInset: boxInset),
+      SessionListMetrics.headerMinWidth(columnWidth: 320, voiceButton: false, titleWidth: width, boxInset: boxInset),
       slot.width,
       "the slot is the narrower one")
 
@@ -79,6 +84,20 @@ final class SessionListLayoutTests: XCTestCase {
           rootView: ListHeaderTitle(count: 15).environment(\.dynamicTypeSize, size).environment(\.textStyleFlat, flat))
         let rendered = host.sizeThatFits(in: CGSize(width: 1_000, height: 200)).width
         let measured = ListHeaderTitle.width(count: 15, typeSize: size, flat: flat)
+        XCTAssertEqual(measured, rendered, accuracy: 0.5, "\(size), flat \(flat)")
+      }
+    }
+  }
+
+  /// Catches the bar placing the menu's chevron by a width other than the one drawn: the chevron fits only where the
+  /// title, the gap and the measured chevron keep the slack before the first target (`headerChevronFits`).
+  func testChevronWidthMatchesTheRenderedChevron() {
+    for flat in [false, true] {
+      for size: DynamicTypeSize in [.large, .xxxLarge] {
+        let host = UIHostingController(
+          rootView: ListHeaderTitle.Chevron().environment(\.dynamicTypeSize, size).environment(\.textStyleFlat, flat))
+        let rendered = host.sizeThatFits(in: CGSize(width: 1_000, height: 200)).width
+        let measured = ListHeaderTitle.chevronWidth(typeSize: size, flat: flat)
         XCTAssertEqual(measured, rendered, accuracy: 0.5, "\(size), flat \(flat)")
       }
     }

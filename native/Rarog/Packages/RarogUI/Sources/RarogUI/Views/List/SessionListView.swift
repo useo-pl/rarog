@@ -36,6 +36,9 @@ struct SessionListView: View {
   /// (`ListRowHighlight`). The root reads the window size: the `NavigationSplitView` side column always gets
   /// `compact` from the system.
   var besideDetail = true
+  /// The vertical bar as a UIKit test sets it, whose window has none and cannot be given one (the trait is the
+  /// system's); the app leaves it `nil` and the probe reads the window.
+  var verticalBarOverride: VerticalBarSide?
   /// The whole column and its bottom safe area (home indicator, without the keyboard): the footer card's distance
   /// from the screen edge.
   @State private var column = ListColumnGeometry()
@@ -57,6 +60,25 @@ struct SessionListView: View {
   @State private var hardwareKeyboard = TerminalKeyboard.isConnected()
   /// Renaming a session in place on its row (`SessionRenamer`).
   @State private var renamer = SessionRenamer()
+  /// The leading safe area the list ignores beside a session (`layoutList`), measured.
+  @State private var ignoredLeading: CGFloat = 0
+  /// The window's vertical bar (`VerticalBarProbe`): the strip of a folded foldable.
+  @State private var verticalBar = VerticalBarSide.none
+  /// The trailing safe area the list ignores under the strip (`layoutList`), measured.
+  @State private var ignoredTrailing: CGFloat = 0
+
+  /// The phone's list under a vertical bar on the trailing edge (the strip of a folded foldable) runs to the screen's
+  /// edge: the list ignores the trailing safe area, so its cells and the project cards in them end the list's margin
+  /// from the screen's edge, under the strip, and the strip's items float over the list. Beside a session (an
+  /// unfolded foldable, an iPad) and on a phone in landscape, which has a trailing safe area and no bar, the list
+  /// keeps the safe area.
+  private var runsUnderStrip: Bool { !besideDetail && (verticalBarOverride ?? verticalBar) == .trailing }
+  /// How far the cells reach past the safe area under the strip: the ignored safe area less the list's own trailing
+  /// margin, which the safe area used to cover. Each row's trailing inset grows by it, so the rows' content and the
+  /// project headers' circles stand where they stood inside the safe area.
+  private var stripReach: CGFloat {
+    runsUnderStrip ? max(0, ignoredTrailing - SessionListMetrics.listTrailingMargin) : 0
+  }
 
   /// The list's own fill: the box beside a session (`ColumnBox`), the phone's list ground in the stack (`listPhone`).
   private var columnFill: UIColor { besideDetail ? Palette.box : Palette.listPhone }
@@ -77,6 +99,9 @@ struct SessionListView: View {
     // Własne tło zamiast systemowego stylu `.sidebar` (#E2E6F0 jasny, #1D2225 ciemny — granatowa kolumna obok
     // czarnego szczegółu): obok sesji `box`, the box on the column ground; w stosie (iPhone) `listPhone`.
     .scrollContentBackground(.hidden)
+    // A style background reaches through the safe area on every edge, so in the stack the fill also covers the side
+    // safe area (a folded foldable's trailing strip, a phone in landscape) while the rows' content stays inside it;
+    // beside a session the box's mask (`ColumnBox`) keeps it in the box.
     .background(Color(uiColor: columnFill))
     // Rows 4 pt from the list's leading edge and 8 pt from its trailing edge (the system's are 16 pt); beside a session
     // the list is the box, so the margins count from the box's edges. 4 pt on the leading side keeps the content near
@@ -84,8 +109,11 @@ struct SessionListView: View {
     // plate in `PlainListRow`). Beside a session the list ignores the column's leading safe area, the box's screen
     // inset (`layoutList`), so it starts at the window's edge and the leading margin adds that inset: cells start
     // inside the box, where `.padding` on the column put them.
+    // In landscape a phone's leading safe area also holds the sensor housing: the margin then adds the whole inset
+    // the list ignores, never less than the box's screen inset, so the rows do not slide under the box's edge.
     .contentMargins(
-      .leading, SessionListMetrics.listLeadingMargin + (besideDetail ? ControlMetrics.Box.screenInset : 0),
+      .leading,
+      SessionListMetrics.listLeadingMargin + (besideDetail ? max(ignoredLeading, ControlMetrics.Box.screenInset) : 0),
       for: .scrollContent)
     .contentMargins(.trailing, SessionListMetrics.listTrailingMargin, for: .scrollContent)
     // Pierwszy wiersz tuż pod paskiem: w stosie (iPhone) styl `.sidebar` dawał nad nim 35 pt pustki.
@@ -132,7 +160,10 @@ struct SessionListView: View {
       // The header block (the navigation bar's band and this inset) has its own surface, solid at rest and glass
       // while rows pass beneath; it reaches up through the top safe area. On a Mac the iOS app gets no scroll edge
       // effect at all, and the same surface keeps rows from showing sharp behind "AGENTS (N)" and the title bar.
-      .background { ListEdgeSurface(place: .header, edges: edges, phone: !besideDetail).ignoresSafeArea(edges: .top) }
+      .background {
+        ListEdgeSurface(place: .header, edges: edges, phone: !besideDetail)
+          .ignoresSafeArea(edges: besideDetail ? .top : [.top, .horizontal])
+      }
     }
     // The system's top edge effect is hidden, so there is one edge under the header block, not two.
     .scrollEdgeEffectHidden(true, for: .top)
@@ -171,13 +202,21 @@ struct SessionListView: View {
         .ignoresSafeArea(.keyboard)
       // Systemowy przycisk zwijania listy wyłączony także w samym `UISplitViewController`.
       SplitDisplayModeProbe(store: store)
+      // The window's vertical bar: under a trailing strip the phone's list runs to the screen's edge
+      // (`runsUnderStrip`). Only the stack reads it.
+      if !besideDetail { VerticalBarProbe(side: $verticalBar).frame(width: 0, height: 0) }
     }
     .toolbar {
       // Jeden element na całą szerokość między krawędzią a przyciskami, tytuł po lewej.
       ToolbarItem(placement: .principal) {
-        // "AGENTS (N)" with the minimum width that keeps it at the leading edge.
+        // "AGENTS (N)" (or "ACTIVE (N)") with the minimum width that keeps it at the leading edge; a tap opens the
+        // menu of the Active only mode.
         ListHeaderLine(
-          count: state.sessions.count, columnWidth: column.width,
+          title: navigation.listHeaderTitle(state),
+          mode: ListModeMenu(
+            hidesIdle: navigation.listHidesIdle, total: state.sessions.count, active: state.listActiveCount,
+            choose: { [navigation, store] hides in navigation.setListHidesIdle(hides, state: store.state) }),
+          columnWidth: column.width,
           boxInset: besideDetail ? ControlMetrics.Box.screenInset : 0)
       }
       // Napisy, nie przyciski — bez szklanej kapsuły paska narzędzi.
@@ -187,11 +226,12 @@ struct SessionListView: View {
 
   /// Drzewo projektów: nagłówki i agenci w jednym `List`, zaznaczenie typowane (`ProjectTreeID`).
   @ViewBuilder private func layoutList(_ state: AppState) -> some View {
-    // Under the filter segment (`RarogNavigation.listFilter`): the same rows the collapse gesture announces.
+    // Under the filter segment (`RarogNavigation.listFilter`) and the Active only mode: the same rows the collapse
+    // gesture announces.
     let rows = navigation.treeRows(
       state, openCwd: navigation.currentProjectCwd(state), jumpCwd: navigation.previousProjectCwd(state))
-    // The segment's sessions as the list shows them now: they stay when they leave the segment (held rows).
-    let filterMembers = navigation.listFilter == .all ? [] : state.listFilterMembers(navigation.listFilter)
+    // The segment's (or the mode's) sessions as the list shows them now: they stay when they leave it (held rows).
+    let filterMembers = navigation.listHeldMembers(state)
     // Wiersze drzewa, które dostanie kolekcja: przy szkielecie i pustej liście kolekcja ma inne wiersze (pusto).
     let showsTree = rows.showsTree(state)
     let treeIds = showsTree ? rows.map(\.id) : []
@@ -208,10 +248,12 @@ struct SessionListView: View {
       ? [] : rows.coordinated(state, expanded: navigation.expandedCoordinators).map(ListJumpPill.Row.init)
     let _ = jumpPill.body(
       rows: pillRows, hidden: navigation.listHidden,
-      filter: navigation.listFilter, anchor: treeAnchor)
+      filter: navigation.listFilter, hidesIdle: navigation.listHidesIdle, anchor: treeAnchor)
     List(selection: treeSelection(rows)) {
       if !state.sessionsLoaded {
-        ForEach(0..<5, id: \.self) { _ in SkeletonRow().modifier(PlainListRow(highlighted: false)) }
+        ForEach(0..<5, id: \.self) { _ in
+          SkeletonRow().padding(.trailing, stripReach).modifier(PlainListRow(highlighted: false))
+        }
       } else {
         // Without sessions the tree stands only while an open project has a card; otherwise the list's own sentence,
         // also in place of the filter's sentence row.
@@ -220,7 +262,7 @@ struct SessionListView: View {
         } else {
           ProjectTreeRows(
             rows: rows, store: store, navigation: navigation, besideDetail: besideDetail, anchor: treeAnchor,
-            hardwareKeyboard: hardwareKeyboard, renamer: renamer
+            hardwareKeyboard: hardwareKeyboard, trailingReach: stripReach, renamer: renamer
           ) { id in Task { await navigation.close(id, store: store) } }
         }
       }
@@ -228,9 +270,18 @@ struct SessionListView: View {
     // Beside a session the column's leading safe area is the box's screen inset (`body`), not room the rows should
     // keep clear of. Taken by the list, it became part of each cell's safe area: a cell overlapping it pushed its
     // content in by the overlap, off the tree's insets, and a swiped cell no longer came back to the place its card's
-    // stand-in waits at. The leading content margin carries the inset instead. In the stack (phone) the list keeps
-    // the safe area, a landscape notch included.
-    .ignoresSafeArea(.container, edges: besideDetail ? .leading : [])
+    // stand-in waits at. The leading content margin carries the inset instead. Under a folded foldable's strip the
+    // phone's list ignores the trailing safe area the same way, and the rows' trailing insets carry it
+    // (`stripReach`). Elsewhere in the stack (phone) the list keeps the safe area, a landscape notch included.
+    .ignoresSafeArea(.container, edges: besideDetail ? .leading : runsUnderStrip ? .trailing : [])
+    // The leading safe area the list ignores beside a session: the box's screen inset, plus the sensor housing of a
+    // phone in landscape; and the trailing one it ignores under the strip: the strip's width. One modifier for both:
+    // with a second `onGeometryChange` on the list, `ProjectCardSliceTests.testFoldLeavesGapUnderCardClean` saw the
+    // gap under a folding card dirty in one frame of the fold (iPad simulator, iOS 27.2); keep them together.
+    .onGeometryChange(for: [CGFloat].self) { [$0.safeAreaInsets.leading, $0.safeAreaInsets.trailing] } action: {
+      ignoredLeading = $0[0]
+      ignoredTrailing = $0[1]
+    }
     // The edge surfaces flip only when rows start or stop passing under an edge, not on every scrolled frame.
     .onScrollGeometryChange(for: ListEdgeState.self) { geometry in
       ListEdgeState(ListJumpPill.Viewport(
@@ -251,9 +302,11 @@ struct SessionListView: View {
       for (id, label) in labels { renamer.labelChanged(id, to: label) }
     }
     .onReceive(HeaderTabsSlot.keyboardChanges) { _ in hardwareKeyboard = TerminalKeyboard.isConnected() }
-    // Another screen opening (a row, a notification, a shortcut) and the background end a rename field as Esc does:
-    // back on the list no field waits with a half-typed name, and nothing was sent.
+    // Another screen opening (a row, a notification, a shortcut), the drawer closing and the background end a rename
+    // field as Esc does: back on the list no field waits with a half-typed name, and nothing was sent. The closed
+    // drawer keeps the list, so a field left in it would keep the keyboard out of sight and Return would still save.
     .onChange(of: navigation.detail) { cancelRename() }
+    .onChange(of: navigation.drawerOpen) { _, open in if !open { cancelRename() } }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { hardwareKeyboard = TerminalKeyboard.isConnected() }
       if phase == .background {
@@ -272,6 +325,7 @@ struct SessionListView: View {
     Text(UICopy.listEmpty)
       .appFont(.body)
       .foregroundStyle(Color(uiColor: Palette.muted))
+      .padding(.trailing, stripReach)
       .modifier(PlainListRow(highlighted: false))
       .accessibilityIdentifier("list.empty")
   }
@@ -299,9 +353,9 @@ struct SessionListView: View {
         }
       case let .session(id)?:
         selection.wrappedValue = id
-      case .emptyFilter?, .terminals?, .terminal?, .terminalWindow?, .newTerminal?:
-        // The filter's sentence row is not a target; the terminals row and the rows it unfolds act with their own
-        // buttons.
+      case .emptyFilter?, .terminals?, .terminal?, .terminalWindow?, .newTerminal?, .idleHidden?:
+        // The filter's sentence row is not a target; the terminals row, the rows it unfolds and the Active only
+        // mode's count row act with their own buttons.
         break
       case nil:
         selection.wrappedValue = nil
@@ -405,11 +459,14 @@ struct RowActions: ViewModifier {
 /// `displayModeButtonVisibility = .never` wprost na `UISplitViewController`, za każdym razem, gdy widok wchodzi do
 /// okna, gdy zmienia się rozmiar okna i gdy lista się przerysowuje — tylko gdy wartość jest inna, więc nie dokłada
 /// przebiegów układu (pętla z `.sidebarToggle` na kolumnie, komentarz w `SessionListView.body`).
-/// `presentsWithGesture` zostaje: gest krawędzi dalej zwija listę.
+/// `presentsWithGesture` stays on beside a column: the edge gesture still hides and shows the list. Where the list is
+/// a drawer (`ListPlacement.drawer`), the split view stands at the screen alone with an empty side column, which
+/// carries this probe with the gesture off: the edge gesture would slide that empty column in.
 /// Przy pierwszym podziale jedna linia śladu (`client.log`): rozmiar okna, faza sceny, stan apki i to, czy system
 /// stawiał wtedy swój przycisk — z niej następne zgłoszenie powie, w jakim stanie apka wstała.
 struct SplitDisplayModeProbe: UIViewRepresentable {
   let store: RarogStore
+  var presentsWithGesture = true
 
   func makeUIView(context: Context) -> SplitDisplayModeProbeView {
     SplitDisplayModeProbeView()
@@ -418,6 +475,7 @@ struct SplitDisplayModeProbe: UIViewRepresentable {
   func updateUIView(_ view: SplitDisplayModeProbeView, context: Context) {
     view.trace = { [store] in store.trace($0) }
     view.scenePhase = context.environment.scenePhase
+    view.presentsWithGesture = presentsWithGesture
     view.apply()
   }
 }
@@ -425,6 +483,7 @@ struct SplitDisplayModeProbe: UIViewRepresentable {
 final class SplitDisplayModeProbeView: UIView {
   var trace: (@MainActor (String) -> Void)?
   var scenePhase: SwiftUI.ScenePhase = .active
+  var presentsWithGesture = true
   private var traced = false
 
   override init(frame: CGRect) {
@@ -454,6 +513,13 @@ final class SplitDisplayModeProbeView: UIView {
       trace(Self.summary(split: split, phase: scenePhase, app: UIApplication.shared.applicationState))
     }
     if split.displayModeButtonVisibility != .never { split.displayModeButtonVisibility = .never }
+    if split.presentsWithGesture != presentsWithGesture { split.presentsWithGesture = presentsWithGesture }
+    // The drawer's empty column (the gesture off) on screen: at a narrow regular width the split view lays its column
+    // over the screen and does not take SwiftUI's later `.detailOnly`, so the probe hides it itself. Its write goes
+    // through the `columns` binding, which ignores it there.
+    if !presentsWithGesture, !split.isCollapsed, split.displayMode != .secondaryOnly {
+      split.hide(.primary)
+    }
   }
 
   private var splitController: UISplitViewController? {

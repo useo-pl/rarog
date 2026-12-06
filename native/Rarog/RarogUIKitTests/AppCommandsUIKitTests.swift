@@ -28,6 +28,27 @@ final class AppCommandsUIKitTests: XCTestCase {
     XCTAssertTrue(fixture.store.state.outbox.isEmpty, "bez wpisu kolejki i bez echa")
   }
 
+  /// The row narrowed and widened again (a fold, a rotation): `/model` and `/effort` still open the model pill's
+  /// sheet, also while the row is narrow.
+  func testModelAndEffortOpenSheetAfterWidthChange() throws {
+    for (command, widths) in [("/model", [200.0, 951]), ("/effort", [951.0, 200])] {
+      let fixture = try Fixture(state: "waiting-input", pills: true)
+      defer { close(fixture) }
+      for width in widths {
+        fixture.window.frame.size.width = width
+        for _ in 0..<3 {
+          RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+          fixture.controller.view.layoutIfNeeded()
+        }
+      }
+      fixture.composer.textView.insertText(command)
+      try sendButton(fixture).sendActions(for: .primaryActionTriggered)
+      fixture.wait("\(command) after \(widths) pt opens the model sheet") { presented(fixture) != nil }
+      settle()
+      XCTAssertEqual(fixture.calls.read(\.sends), [], "\(command): nothing goes to the server")
+    }
+  }
+
   func testEffortWithHardwareReturnOpensModelSheet() throws {
     let fixture = try Fixture(state: "waiting-input", pills: true)
     defer { close(fixture) }

@@ -21,6 +21,8 @@ struct HeaderSessionSlot: ViewModifier {
   @Environment(RarogNavigation.self) private var navigation
   /// The voice conversation across sessions and its place (the root's `VoiceAgentSessionsBarSlot`).
   @Environment(\.voiceAgentSessionsFeed) private var voiceSessions
+  /// The window has a vertical bar (`VerticalBarProbe`): the icons stand there as separate items (`HeaderStripItems`).
+  @State private var verticalBar = VerticalBarSide.none
 
   func body(content: Content) -> some View {
     let state = store.state
@@ -35,8 +37,9 @@ struct HeaderSessionSlot: ViewModifier {
       inspector: navigation.inspectorButtonShown(state, phone: PopoverLayout.sheetBar),
       terminal: terminalButtons, closeInCorner: navigation.terminalCloseInCorner(state))
     content
+      .background { VerticalBarProbe(side: $verticalBar).frame(width: 0, height: 0) }
       .toolbar {
-        if icons.count > 0 {
+        if icons.count > 0 && verticalBar == .none {
           ToolbarItem(placement: .topBarTrailing) {
             HStack(spacing: HeaderMetrics.iconSpacing) {
               if let circle { VoiceAgentSessionsHeaderCircle(indicator: circle, navigation: navigation) }
@@ -52,6 +55,9 @@ struct HeaderSessionSlot: ViewModifier {
           .sharedBackgroundVisibility(.hidden)
         }
       }
+      // A window with a vertical bar (a folded foldable's strip): the icons as separate items that prefer it.
+      .modifier(HeaderStripItems(
+        shown: verticalBar != .none, icons: icons, circle: circle, store: store, terminal: terminal))
   }
 
   /// Przełącznik jak skrót: drugie tapnięcie nad tym samym projektem zamyka okno.
@@ -80,7 +86,19 @@ struct TerminalHeaderButtons: View {
   let machine: ServerMachine
 
   var body: some View {
-    Menu {
+    TerminalMenuButton(chrome: chrome, styled: true)
+    if closes { TerminalCornerClose(chrome: chrome, machine: machine) }
+  }
+}
+
+/// The terminal screen's "⋯" (Copy, Paste, History): a filled circle in the icon group (`styled`), the bar's own glyph
+/// as an item of a vertical bar (`HeaderStripItems`).
+struct TerminalMenuButton: View {
+  let chrome: TerminalChrome
+  let styled: Bool
+
+  var body: some View {
+    let menu = Menu {
       Button(UICopy.terminalCopy, systemImage: TerminalBarKey.copy.symbol) { chrome.copy() }
       Button(UICopy.terminalPaste, systemImage: TerminalBarKey.paste.symbol) { chrome.paste() }
       Button(UICopy.terminalSelectOutput, systemImage: TerminalBarKey.history.symbol) { chrome.history() }
@@ -88,32 +106,46 @@ struct TerminalHeaderButtons: View {
     } label: {
       Label(UICopy.terminalMoreSpoken, systemImage: "ellipsis")
     }
-    .menuStyle(.button)
-    .buttonStyle(RoundIconButtonStyle(ground: .column))
-    .help(UICopy.terminalMoreSpoken)
-    .accessibilityLabel(UICopy.terminalMoreSpoken)
-    .accessibilityIdentifier("terminal.menu")
-    if closes {
-      Button {
-        chrome.tapClose()
-      } label: {
-        switch chrome.close {
-        case .closing:
-          ProgressView().controlSize(.small)
-        case .armed:
-          Text(UICopy.terminalCloseConfirm)
-            .appFont(.subheadline.weight(.semibold))
-            .foregroundStyle(Color(uiColor: Palette.err))
-        case .idle:
-          Label(UICopy.terminalClose, systemImage: "xmark")
-        }
-      }
-      .buttonStyle(HeaderIconButtonStyle())
-      .disabled(chrome.close == .closing)
-      .shortcutTip(UICopy.terminalClose, .closeTab)
-      .accessibilityLabel(chrome.close == .armed ? UICopy.terminalCloseConfirmSpoken(machine) : UICopy.terminalClose)
-      .accessibilityIdentifier("terminal.close")
+    if styled {
+      menu
+        .menuStyle(.button)
+        .buttonStyle(RoundIconButtonStyle(ground: .column))
+        .help(UICopy.terminalMoreSpoken)
+        .accessibilityLabel(UICopy.terminalMoreSpoken)
+        .accessibilityIdentifier("terminal.menu")
+    } else {
+      menu.accessibilityIdentifier("terminal.menu")
     }
+  }
+}
+
+/// The terminal's "×" in the corner of a screen without a tab bar: the first press arms with "Sure?" in text, the
+/// second ends the shell on the server's machine.
+struct TerminalCornerClose: View {
+  let chrome: TerminalChrome
+  /// The server machine's word in the armed "×"'s label (``AppState/serverMachine``).
+  let machine: ServerMachine
+
+  var body: some View {
+    Button {
+      chrome.tapClose()
+    } label: {
+      switch chrome.close {
+      case .closing:
+        ProgressView().controlSize(.small)
+      case .armed:
+        Text(UICopy.terminalCloseConfirm)
+          .appFont(.subheadline.weight(.semibold))
+          .foregroundStyle(Color(uiColor: Palette.err))
+      case .idle:
+        Label(UICopy.terminalClose, systemImage: "xmark")
+      }
+    }
+    .buttonStyle(HeaderIconButtonStyle())
+    .disabled(chrome.close == .closing)
+    .shortcutTip(UICopy.terminalClose, .closeTab)
+    .accessibilityLabel(chrome.close == .armed ? UICopy.terminalCloseConfirmSpoken(machine) : UICopy.terminalClose)
+    .accessibilityIdentifier("terminal.close")
   }
 }
 #endif

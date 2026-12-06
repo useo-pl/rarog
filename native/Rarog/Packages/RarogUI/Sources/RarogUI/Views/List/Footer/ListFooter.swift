@@ -46,7 +46,10 @@ struct ListFooter: View {
       .padding(.horizontal, ListFooterMetrics.cardSide)
       .padding(.top, ListFooterMetrics.contentDrop)
       .padding(.bottom, bottomGap - ListFooterMetrics.contentDrop)
-      .background { ListEdgeSurface(place: .footer, edges: edges, phone: stacked) }
+      // In the stack the surface reaches the screen's side edges like the list's fill (`SessionListView`).
+      .background {
+        ListEdgeSurface(place: .footer, edges: edges, phone: stacked).ignoresSafeArea(edges: stacked ? .horizontal : [])
+      }
   }
 
   private func card(resets: [Date], mac: MacLoadModel) -> some View {

@@ -98,7 +98,8 @@ public struct RarogCommands: Commands {
   }
 
   /// The filter segments over the session list: Option+Cmd and the segment's position, in the order the segments
-  /// stand. Constant titles and no mark on the chosen segment: a menu changed by the press fires the command again.
+  /// stand, then Option+Cmd+0 for the Active only mode. Constant titles and no mark on the chosen segment or the
+  /// mode: a menu changed by the press fires the command again.
   @ViewBuilder private func listFilterCommands(_ menu: ShortcutMenu) -> some View {
     Section(UICopy.listFilterGroup) {
       ForEach(Array(ListFilter.allCases.enumerated()), id: \.element) { index, filter in
@@ -106,6 +107,9 @@ public struct RarogCommands: Commands {
           .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.option, .command])
           .disabled(!menu.canListFilter)
       }
+      Button(UICopy.listModeToggle) { shortcuts?.perform(.listHidesIdle) }
+        .keyboardShortcut("0", modifiers: [.option, .command])
+        .disabled(!menu.canListFilter)
     }
   }
 

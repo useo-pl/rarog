@@ -23,6 +23,9 @@ public enum ProjectTreeID: Sendable, Hashable {
   case terminalWindow(String)
   /// "New terminal", the last row of the unfolded terminals of the project in this directory (the list's own row).
   case newTerminal(String)
+  /// The last row under All in the Active only mode while it hides idle sessions: their count and the way back to
+  /// all sessions (the list's own row).
+  case idleHidden
 }
 
 /// Nagłówek projektu w drzewie: grupa (nazwa, ton licznika, git) i to, ilu jej agentów stoi pod nim.
@@ -46,7 +49,8 @@ public struct ProjectTreeNode: Sendable, Equatable, Identifiable {
     case project(ProjectTreeHeader)
     case session(SessionSummary)
     /// The first row under a filter segment no session belongs to: one sentence for the segment. It is a tree row,
-    /// so the collection's items stay the tree's rows (the anchor and the return scroll count them).
+    /// so the collection's items stay the tree's rows (the anchor and the return scroll count them). With
+    /// ``ListFilter/all`` it is the Active only mode with nothing on screen.
     case emptyFilter(ListFilter)
   }
 
@@ -90,12 +94,25 @@ extension AppState {
   /// stands over a project that belongs to the segment or has a visible row, so a collapsed card with agents of the
   /// segment stays as a header with its aggregate; its `shown` counts the filtered rows. A project without sessions
   /// belongs to no segment, so a filter hides it. When no session belongs to the segment, the tree starts with ``ProjectTreeNode/Kind/emptyFilter(_:)``.
+  ///
+  /// `hidesIdle` is the Active only mode and acts only under ``ListFilter/all``: the rows of All, less the idle ones
+  /// (``SessionSummary/isListIdle``) that are neither in `held` nor ``listSelection``. A collapsed coordinator is one
+  /// row, as under All, and stands while it or one of its threads stays. A header stands over a project with a row on
+  /// screen, a session that is not idle (a collapsed card keeps its aggregate), shell terminals
+  /// (``projectTerminals(_:)``, the list ends its card with them) or no sessions at all (an open project's card).
+  /// When nothing stands while sessions exist, the tree is ``ProjectTreeNode/Kind/emptyFilter(_:)`` of
+  /// ``ListFilter/all``, the mode's sentence.
   public func projectTree(
     collapsed: CollapsedProjects, pinned: PinnedProjects = PinnedProjects(), filter: ListFilter = .all,
-    held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators()
+    held: Set<String> = [], expanded: ExpandedCoordinators = ExpandedCoordinators(), hidesIdle: Bool = false
   ) -> [ProjectTreeNode] {
     var nodes: [ProjectTreeNode] = []
     var member = false
+    let hiding = filter == .all && hidesIdle
+    // Under Active only a row stands while the mode keeps it: not idle, held or selected.
+    func kept(_ session: SessionSummary) -> Bool {
+      !session.isListIdle || held.contains(session.id) || session.id == listSelection
+    }
     for group in projectGroups(pinned: pinned) {
       let folded = !group.sessions.isEmpty && collapsed.contains(group.cwd)
       let ordered = coordinationOrder(group.sessions)
@@ -103,9 +120,13 @@ extension AppState {
       let threadsFolded = folded || !expanded.contains(group.cwd)
       let projectMember = filter != .all && ordered.contains { listFilterContains(filter, $0) }
       if projectMember { member = true }
+      // A coordinator stands for its threads the mode keeps, also while they are folded under its row.
+      let keptCoordinators = hiding ? Set(ordered.compactMap { kept($0) ? parents[$0.id] : nil }) : []
       var standing = Set(ordered.filter { session in
         if filter == .all {
-          return treeShows(session, collapsed: folded, foldedThread: threadsFolded && parents[session.id] != nil)
+          guard treeShows(session, collapsed: folded, foldedThread: threadsFolded && parents[session.id] != nil)
+          else { return false }
+          return !hiding || kept(session) || keptCoordinators.contains(session.id)
         }
         guard treeShows(session, collapsed: folded) else { return false }
         return listFilterContains(filter, session) || held.contains(session.id) || session.id == listSelection
@@ -113,12 +134,18 @@ extension AppState {
       for (thread, parent) in parents where standing.contains(thread) { standing.insert(parent) }
       let shown = ordered.filter { standing.contains($0.id) }
       if filter != .all, shown.isEmpty, !projectMember { continue }
+      if hiding, shown.isEmpty, !group.sessions.isEmpty, ordered.allSatisfy(\.isListIdle),
+        projectTerminals(group.cwd).isEmpty
+      {
+        continue
+      }
       let header = ProjectTreeHeader(
         group: group, collapsed: folded, shown: shown.count, aggregate: ProjectCardAggregate(group.sessions))
       nodes.append(ProjectTreeNode(kind: .project(header)))
       nodes += shown.map { ProjectTreeNode(kind: .session($0)) }
     }
     if filter != .all, !member { nodes.insert(ProjectTreeNode(kind: .emptyFilter(filter)), at: 0) }
+    if hiding, nodes.isEmpty, !sessions.isEmpty { nodes.append(ProjectTreeNode(kind: .emptyFilter(.all))) }
     return nodes
   }
 

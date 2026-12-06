@@ -1,5 +1,4 @@
 #if os(iOS)
-import GameController
 import Observation
 import RarogContract
 import RarogCore
@@ -134,6 +133,12 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   /// Who holds focus on this screen (`+KeysCards`, `+KeysAnswers`). A test process without a host app has no
   /// responder chain reachable through `sendAction`, so tests replace this with a walk of their window.
   var currentResponder: @MainActor () -> UIResponder? = { FirstResponder.current() }
+  /// Whether a hardware keyboard is connected (`TerminalKeyboard`); tests give a fake.
+  var hardwareKeyboard: @MainActor () -> Bool = { TerminalKeyboard.isConnected() }
+  /// The header's reading of the field's keyboard (`+KeyboardOnDemand`); the host hands it over, tests may leave it.
+  var keyboardChrome: ComposerKeyboardChrome?
+  /// The field still owes the focus of this entry (`+EntryFocus`).
+  var entryFocusPending = false
   /// Stop, szkic, ekran bez wygaszania, „obejrzane", pasek promptu. Właściciel: `+Interrupt`.
   let turnChrome = TurnChrome()
   /// Stopa (pole albo karta stanu) nad klawiaturą i przy dolnej krawędzi ekranu. Właściciel: ten plik
@@ -141,6 +146,10 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   private var footAboveKeyboard: NSLayoutConstraint!
   private var footDown: NSLayoutConstraint!
   private var footAtRest: NSLayoutConstraint!
+  /// The foot's trailing edge: at the safe area's, or at the screen's under a trailing vertical bar
+  /// (`+VerticalBar`).
+  var footTrailingInSafeArea: NSLayoutConstraint!
+  var footTrailingAtEdge: NSLayoutConstraint!
   /// Linie paska skrótów już zapisane w `client.log` w tym procesie (pomiar na iPadzie).
   private static var shortcutBarTraced: Set<String> = []
 
@@ -180,6 +189,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     buildToast()
     buildCommandSuggestions()
     buildVoice()
+    // A tap in the field gives a caret; the keyboard comes on request (`+KeyboardOnDemand`).
+    installKeyboardOnDemand()
     // Zmiana motywu albo pisma przebudowuje komórki tylko przy REALNEJ różnicy wobec tego, z czym je
     // skonfigurowano; w tle (zrzuty przełącznika aplikacji w obu motywach) decyzja czeka na powrót (`+Look`).
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitUserInterfaceStyle.self]) {
@@ -196,13 +207,18 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     restoreDraft()
     installTurnControl()
     installDiagnostics()
+    installEntryFocus()
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    attachKeyboardChrome()
   }
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    // With a hardware keyboard typing starts at once; on touch the keyboard does not slide up. The Debug build's
-    // `RAROG_UI_TEST_NO_HW_KEYBOARD` stands for touch (`TerminalKeyboard`): the simulator always reports a keyboard.
-    if TerminalKeyboard.isConnected(), composer.isEditable { composer.textView.becomeFirstResponder() }
+    // With a hardware keyboard typing starts at once, also when the field or the keyboard comes later (`+EntryFocus`).
+    beginEntryFocus()
     // Przy stojącej decyzji pole jest wygaszone: klawisze (Tab na kartę, Esc) odbiera ekran (`+KeysCards`).
     claimKeyboardForCards()
     announceUnspokenDockCard()
@@ -211,13 +227,19 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    // Under a trailing vertical bar the foot runs to the screen's edge (`+VerticalBar`).
+    placeFootTrailing()
     placeFoot()
     // The foot's cards follow the transcript's side margin, which may grow with the width (`+Spacing`); before the
     // list's bottom inset, which reads the foot's top.
     placeFootSides()
     // Sufit karty w doku z wysokości ekranu i miejsca nad klawiaturą (`+Dock`).
     placeDockCeiling()
+    // A tall field scrolls in the room between the header and the foot's bottom (`+CommandSuggestions`).
+    placeFieldCeiling()
     traceShortcutBar()
+    // "Keyboard shown" from the keyboard layout guide for the keyboard button and the header (`+KeyboardOnDemand`).
+    publishKeyboard()
     // Bottom inset of the list from the top of the foot, before the pin goes back to the bottom (`+UnderFoot`).
     placeTranscriptInset()
     // A new list width lays the rows with a time out again (`+Cells`). Before the pin, so their changed heights
@@ -244,6 +266,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     announcementScope = UUID()
+    entryFocusPending = false
     leaveReading()
     leavePointerSelection()
     leaveTurnControl()
@@ -253,6 +276,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     super.viewDidDisappear(animated)
     // Po przejściu, nie przed nim: cofnięty gest powrotu nie kończy dyktowania (`+Voice`).
     leaveVoice()
+    detachKeyboardChrome()
   }
 
   // MARK: - Klawiatura
@@ -362,6 +386,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     // Stopa ciągnie w dół, aż zatrzyma ją klawiatura albo odstęp od krawędzi ekranu.
     footDown = foot.bottomAnchor.constraint(equalTo: guide.topAnchor)
     footDown.priority = .defaultHigh
+    footTrailingInSafeArea = foot.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
+    footTrailingAtEdge = foot.trailingAnchor.constraint(equalTo: view.trailingAnchor)
     NSLayoutConstraint.activate([
       footAboveKeyboard, footAtRest, footDown,
       collectionView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -370,7 +396,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
       // The list reaches the bottom of the screen and the foot stands over it; its inset covers the foot (`+UnderFoot`).
       collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       foot.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-      foot.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+      footTrailingInSafeArea,
     ])
   }
 
@@ -392,7 +418,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     // o ~50 pt. Pasek skrótów nie przesuwa układu.
     let slack = CGFloat(FootRest.guideSlack(
       rest: Double(rest), overlap: Double(overlap), guideHeight: Double(guideFrame.height),
-      hardwareKeyboard: GCKeyboard.coalesced != nil))
+      hardwareKeyboard: hardwareKeyboard()))
     if footAtRest.constant != rest { footAtRest.constant = rest }
     if footAboveKeyboard.constant != slack {
       footAboveKeyboard.constant = slack
@@ -409,7 +435,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
       let card = composer.textView.superview
     else { return }
     let frame = view.keyboardLayoutGuide.layoutFrame
-    guard FootRest.isShortcutBar(guideHeight: Double(frame.height), hardwareKeyboard: GCKeyboard.coalesced != nil)
+    guard FootRest.isShortcutBar(guideHeight: Double(frame.height), hardwareKeyboard: hardwareKeyboard())
     else { return }
     let edge = window.bounds.maxY
     let layout = DiagnosticsTrace.ShortcutBarLayout(
@@ -506,6 +532,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     renderCommandSuggestions(state)
     // Karta stanu zamiast pola, ratunek fokusu po zniknięciu karty, klawisze przy decyzji.
     renderCards(state)
+    // A field that turned editable after the entry (a list or transcript from the cache) takes the entry's focus.
+    retryEntryFocus()
     renderTurnControl(state)
     renderVoice(state)
     observeEntry(.renderEnd)

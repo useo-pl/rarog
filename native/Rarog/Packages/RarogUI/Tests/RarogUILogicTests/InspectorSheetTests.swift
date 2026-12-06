@@ -212,3 +212,68 @@ struct InspectorHeaderButtonTests {
     #expect(!narrow.inspectorButtonShown(state, phone: false), "wąskie okno iPada zostaje bez przycisku")
   }
 }
+
+/// A phone at a regular width (an unfolded foldable, a large phone in landscape) on session `s1`.
+@MainActor
+private func regularPhone(
+  columnWidth: Double, compactHeight: Bool = false, prefs: MemoryPreferences = MemoryPreferences()
+) -> RarogNavigation {
+  let navigation = RarogNavigation(prefs: prefs)
+  navigation.detail = .session("s1")
+  navigation.inspector.noteLayout(
+    columnWidth: columnWidth, eligible: true, phone: true, compactHeight: compactHeight)
+  return navigation
+}
+
+@MainActor
+@Suite("right panel on a phone at a regular width")
+struct InspectorRegularPhoneTests {
+  @Test("git line and the background pill open the panel over the session at any width, never the iPad's popovers")
+  func statusLineTaps() throws {
+    let state = sheetState()
+    let session = try #require(state.sessions["s1"])
+    for width in [669.0, 951.0] {
+      let navigation = regularPhone(columnWidth: width)
+      #expect(navigation.gitLineTap(state, session: session, isRepo: true, phone: true).opensSheet)
+      #expect(
+        navigation.backgroundPillTap(state, sessionId: "s1", phone: true)
+          == .panelSheet(anchor: InspectorModel.backgroundAnchor))
+    }
+  }
+
+  @Test("the presentation: the drawer at a regular width and height, the sheet at a compact width or height")
+  func presentationRule() {
+    #expect(phone().inspectorPresentation(phone: true) == .sheet, "an ordinary phone in portrait")
+    #expect(regularPhone(columnWidth: 669).inspectorPresentation(phone: true) == .drawer, "unfolded, portrait")
+    #expect(regularPhone(columnWidth: 951).inspectorPresentation(phone: true) == .drawer, "unfolded, landscape")
+    #expect(regularPhone(columnWidth: 2000).inspectorPresentation(phone: true) == .drawer, "never the column")
+    #expect(
+      regularPhone(columnWidth: 956, compactHeight: true).inspectorPresentation(phone: true) == .sheet,
+      "a large phone in landscape keeps the sheet")
+    #expect(pad().inspectorPresentation(phone: false) == .column)
+  }
+
+  @Test("a phone at a compact height: the button opens the sheet, and a saved open panel never stands beside it")
+  func compactHeightKeepsSheet() {
+    let state = sheetState()
+    let prefs = MemoryPreferences()
+    prefs.set(true, forKey: NavigationPreferences.inspectorOpen)
+    let navigation = regularPhone(columnWidth: 956, compactHeight: true, prefs: prefs)
+    #expect(!navigation.inspectorVisible(state))
+    navigation.pressInspectorButton(state, phone: true)
+    #expect(navigation.inspectorSheetSession(state) == "s1")
+    #expect(!navigation.inspectorVisible(state))
+    navigation.pressInspectorButton(state, phone: true)
+    #expect(navigation.inspectorSheetSession(state) == nil)
+  }
+
+  @Test("a phone at a compact width keeps the sheet for the button, and Cmd+I stays silent")
+  func compactPhoneUnchanged() {
+    let state = sheetState()
+    let navigation = phone()
+    #expect(navigation.inspectorSheetMode(phone: true))
+    #expect(navigation.toggleInspector(state) == .unavailable)
+    navigation.pressInspectorButton(state, phone: true)
+    #expect(navigation.inspectorSheetSession(state) == "s1")
+  }
+}

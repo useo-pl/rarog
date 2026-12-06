@@ -103,6 +103,50 @@ final class ComposerTextView: UITextView {
     insertFromCode(text)
   }
 
+  /// Paste of the pasteboard's items (the floating row's paste control, which hands items instead of calling
+  /// ``paste(_:)``), by the rules of ``paste(_:)``: attachments go to the strip; otherwise the text, before an
+  /// address, which goes in as text only without any; at the caret as it stands when the item has loaded. An item
+  /// that fails to load (the paste denied) changes nothing.
+  func pasteItems(_ itemProviders: [NSItemProvider]) {
+    if let onPasteAttachments, onPasteAttachments(itemProviders) { return }
+    if let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: String.self) }) {
+      _ = provider.loadObject(ofClass: String.self) { [weak self] text, _ in
+        guard let text else { return }
+        Task { @MainActor in self?.pasteText(text) }
+      }
+    } else if let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: URL.self) }) {
+      _ = provider.loadObject(ofClass: URL.self) { [weak self] url, _ in
+        guard let text = url?.absoluteString else { return }
+        Task { @MainActor in self?.pasteText(text) }
+      }
+    }
+  }
+
+  /// An item the field's paste takes: text, an address or an attachment. Its types only, never its content.
+  static func takesPaste(_ provider: NSItemProvider) -> Bool {
+    provider.canLoadObject(ofClass: String.self) || provider.canLoadObject(ofClass: URL.self)
+      || AttachmentCandidate.classify(provider) != nil
+  }
+
+  /// The floating row's Delete: what Backspace removes (the selection, else the character before the caret, a whole
+  /// emoji or flag), reported to the delegate first like ``insertFromCode(_:)`` and removed through
+  /// `deleteBackward()`, so the field's undo takes it back.
+  func deleteFromCode() {
+    guard isEditable else { return }
+    let current = (text ?? "") as NSString
+    var range = selectedRange
+    if let marked = markedTextRange {
+      range = NSRange(
+        location: offset(from: beginningOfDocument, to: marked.start), length: offset(from: marked.start, to: marked.end))
+    }
+    if range.length == 0 {
+      guard range.location > 0, range.location <= current.length else { return }
+      range = current.rangeOfComposedCharacterSequence(at: range.location - 1)
+    }
+    guard delegate?.textView?(self, shouldChangeTextIn: range, replacementText: "") ?? true else { return }
+    deleteBackward()
+  }
+
   /// An edit the field's own code makes (the paste above, Shift+Return, a picked command): `text` in place of the
   /// composed character (IME) or the selection, reported to the delegate first (`shouldChangeTextIn`) like an edit
   /// from the keyboard. `insertText` from code does not ask the delegate, and the voice conversation follows its

@@ -85,6 +85,24 @@ struct DiagnosticsTraceTests {
     #expect(!reporter.pending.contains("ordinary after"), "the shared budget stays spent")
   }
 
+  // Five level lines per recording on the voice agent budget would drop dictation end lines and conversation lines
+  // after about 40 recordings in an hour.
+  @Test("dictation level lines spend their own budget, never the voice agent one")
+  func dictationLevelsBudget() {
+    let reporter = ContractReporter()
+    for index in 0..<ContractReporter.dictationLevelsTraceCap + 5 {
+      reporter.recordTrace("dictation: levels \(index)", budget: .dictationLevels, now: now)
+    }
+    #expect(reporter.pending.filter { $0.hasPrefix("dictation: levels") }.count == ContractReporter.dictationLevelsTraceCap)
+    reporter.recordTrace("dictation: ended silence", budget: .voiceAgent, now: now)
+    #expect(reporter.pending.last == "dictation: ended silence")
+    for index in 0..<ContractReporter.voiceAgentTraceCap + 5 {
+      reporter.recordTrace("voice-agent: \(index)", budget: .voiceAgent, now: now)
+    }
+    reporter.recordTrace("dictation: levels after", budget: .dictationLevels, now: now)
+    #expect(!reporter.pending.contains("dictation: levels after"), "its own budget stays spent")
+  }
+
   @Test("the end line of a conversation passes after the voice agent budget is spent")
   func voiceAgentEndOutsideBudget() {
     let reporter = ContractReporter()

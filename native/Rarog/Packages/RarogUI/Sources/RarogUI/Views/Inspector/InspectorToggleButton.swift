@@ -2,11 +2,10 @@
 import RarogCore
 import SwiftUI
 
-/// Przycisk prawego panelu w grupie ikon nagłówka sesji: ten sam przełącznik co
-/// Cmd+I, a filled circle like its neighbours; with the panel open, the selected fill with its rim and the selected
-/// state for VoiceOver. Na iPadzie
-/// stoi tylko tam, gdzie panel się mieści (`inspectorAvailable`), więc tap zawsze przełącza; na telefonie otwiera
-/// i zamyka arkusz panelu (`toggleInspectorSheet`). Właściciel: panel.
+/// The right panel button in the session header's icon group: the same toggle as Cmd+I, a filled circle like its
+/// neighbours; with the panel open, the selected fill with its rim and the selected state for VoiceOver. On the iPad
+/// it stands only where the panel fits (`inspectorAvailable`), so a tap always toggles; on a phone it opens the panel
+/// beside the transcript where it fits and the panel's sheet otherwise (`pressInspectorButton`). Owner: panel.
 struct InspectorToggleButton: View {
   let store: RarogStore
   let navigation: RarogNavigation
@@ -15,7 +14,7 @@ struct InspectorToggleButton: View {
     let phone = PopoverLayout.sheetBar
     let open = navigation.inspectorButtonSelected(store.state, phone: phone)
     Button {
-      if phone { navigation.toggleInspectorSheet(store.state) } else { navigation.toggleInspector(store.state) }
+      navigation.pressInspectorButton(store.state, phone: phone)
     } label: {
       Label(UICopy.inspectorButton, systemImage: "sidebar.right")
     }

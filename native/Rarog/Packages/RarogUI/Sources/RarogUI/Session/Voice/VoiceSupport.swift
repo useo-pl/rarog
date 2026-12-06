@@ -135,6 +135,54 @@ protocol VoiceMicrophone: AnyObject {
   func flush() async
   /// Zwalnia mikrofon. Idempotentne.
   func stop()
+  /// The input the open microphone records from, for the level lines; `nil` before `start` and for a fake microphone.
+  var input: MicrophoneInput? { get }
+  /// The levels of the input before conversion so far; `nil` once stopped and for a fake microphone.
+  var tapLevels: MicrophoneTapLevels? { get }
+}
+
+extension VoiceMicrophone {
+  var input: MicrophoneInput? { nil }
+  var tapLevels: MicrophoneTapLevels? { nil }
+}
+
+/// The audio input a recording came from, read when the microphone opens: the route's port type and data source, the
+/// input node's format, the session's input channels and the route's other choices. Never the port's name or the
+/// device's name, which can carry a person's name.
+struct MicrophoneInput: Sendable, Equatable {
+  /// `AVAudioSession.Port` raw value, e.g. `MicrophoneBuiltIn`.
+  var port: String
+  /// The selected data source's name (e.g. `Bottom`); `nil` when the port has none selected.
+  var dataSource: String?
+  /// The input node's output format, which the converter gets.
+  var sampleRate: Double
+  var channels: Int
+  /// The input node's input format channel count.
+  var nodeInputChannels = 0
+  /// `AVAudioSession.inputNumberOfChannels`.
+  var sessionChannels = 0
+  /// The session's preferred input port type; `nil` = none set.
+  var preferredPort: String? = nil
+  /// The selected data source's polar pattern raw value; `nil` = none.
+  var polarPattern: String? = nil
+  /// The names of the port's data sources.
+  var sources: [String] = []
+  var session: AudioSessionFacts? = nil
+}
+
+/// The audio session and the device at microphone open: mode, input gain, model identifier, system version and whether
+/// voice processing runs.
+struct AudioSessionFacts: Sendable, Equatable {
+  /// `AVAudioSession.Mode` raw value.
+  var mode: String
+  var gain: Float
+  var gainSettable: Bool
+  /// The model identifier (`utsname.machine`, e.g. `iPhone18,3`), never the device's name.
+  var device: String
+  /// The iOS version.
+  var system: String
+  /// Voice processing on, or plain recording after the system refused it (`DictationAudioOpen`).
+  var processing: DictationProcessing
 }
 
 /// Wynik pobrania klucza w języku strumienia: zdania już złożone (`UICopy`).
@@ -248,5 +296,109 @@ enum DictationEndTrace {
     case .dictation: "dictation-failed"
     case .message: "refused"
     }
+  }
+}
+
+/// The level lines of a recording, each within the 200 characters of a trace line: how many frames and how many
+/// reached `voiceSilencePeak` with percentiles of each frame's peak, RMS and signed mean; the same for the first second
+/// against the rest; the microphone input and the session; the levels before conversion per channel. Peak about 3–4×
+/// the RMS is steady noise, a mean close to the peak a DC offset, a peak far above the RMS clicks, a loud first second
+/// a start transient. Never any audio or text; no lines for a recording without frames.
+struct DictationLevelTrace {
+  /// Set when the microphone opens; `nil` = a fake microphone, or none opened.
+  var input: MicrophoneInput?
+  /// The microphone's levels before conversion; `nil` = a fake microphone.
+  var tap: MicrophoneTapLevels?
+  /// Frames of the first second (100 ms each) in the time split.
+  static let firstSecondFrames = 10
+  private var peaks: [Float] = []
+  private var rms: [Float] = []
+  private var means: [Float] = []
+
+  /// Adds one microphone frame (`VoiceFrame.pcm`: s16le samples).
+  mutating func add(_ frame: VoiceFrame) {
+    var sum: Double = 0
+    var squares: Double = 0
+    let count = frame.pcm.count / 2
+    frame.pcm.withUnsafeBytes { bytes in
+      for index in 0..<count {
+        let value = Double(Int16(littleEndian: bytes.loadUnaligned(fromByteOffset: index * 2, as: Int16.self))) / 32768
+        sum += value
+        squares += value * value
+      }
+    }
+    peaks.append(frame.peak)
+    rms.append(count == 0 ? 0 : Float((squares / Double(count)).squareRoot()))
+    means.append(count == 0 ? 0 : Float(sum / Double(count)))
+  }
+
+  /// Every line of the recording, written together at its end; empty without frames.
+  var lines: [String] {
+    guard let line, let timeLine else { return [] }
+    return ([line, timeLine] + inputLines + [tap?.line].compactMap { $0 }).map(Self.fit)
+  }
+
+  /// The whole recording's levels.
+  var line: String? {
+    guard !peaks.isEmpty else { return nil }
+    let peak = peaks.sorted(), rms = rms.sorted(), mean = means.sorted()
+    let voiced = peaks.filter { $0 >= voiceSilencePeak }.count
+    let f = Self.format, p = Self.percentile
+    return "dictation: levels \(peaks.count) frames, \(voiced) voiced; "
+      + "peak p10 \(f(p(peak, 10))) p50 \(f(p(peak, 50))) p90 \(f(p(peak, 90))) max \(f(peak[peak.count - 1])); "
+      + "rms p50 \(f(p(rms, 50))) p90 \(f(p(rms, 90))); mean p50 \(f(p(mean, 50)))"
+  }
+
+  /// Peak and RMS p50 of the first second against the rest: a start transient or a gain ramp against a steady floor.
+  var timeLine: String? {
+    guard !peaks.isEmpty else { return nil }
+    let split = Self.firstSecondFrames
+    func part(_ peaks: ArraySlice<Float>, _ rms: ArraySlice<Float>) -> String {
+      guard !peaks.isEmpty else { return "peak p50 - rms p50 -" }
+      let f = Self.format, p = Self.percentile
+      return "peak p50 \(f(p(peaks.sorted(), 50))) rms p50 \(f(p(rms.sorted(), 50)))"
+    }
+    return "dictation: levels by time; first 1 s \(part(peaks.prefix(split), rms.prefix(split))); "
+      + "rest \(part(peaks.dropFirst(split), rms.dropFirst(split)))"
+  }
+
+  /// The input line (route and channels, the data sources last, as they are the part cut to fit) and the session line;
+  /// `dictation: input -` alone without the facts.
+  var inputLines: [String] {
+    guard let input else { return ["dictation: \(Self.inputPart(nil))"] }
+    let sources = input.sources.isEmpty ? "-" : input.sources.joined(separator: ",")
+    let route = "dictation: \(Self.inputPart(input)); node in \(input.nodeInputChannels) ch; "
+      + "session \(input.sessionChannels) ch; preferred \(input.preferredPort ?? "-"); "
+      + "polar \(input.polarPattern ?? "-"); sources \(sources)"
+    guard let session = input.session else { return [route] }
+    let gain = String(format: "%.2f", Double(session.gain))
+    return [
+      route,
+      "dictation: session mode \(session.mode); gain \(gain) settable \(session.gainSettable ? "yes" : "no"); "
+        + "device \(session.device) iOS \(session.system); \(session.processing.trace)",
+    ]
+  }
+
+  /// `input <port> <data source or -> <rate> Hz <channels> ch`, or `input -` without the facts.
+  static func inputPart(_ input: MicrophoneInput?) -> String {
+    guard let input else { return "input -" }
+    return "input \(input.port) \(input.dataSource ?? "-") \(Int(input.sampleRate.rounded())) Hz \(input.channels) ch"
+  }
+
+  /// `RarogStore.trace` keeps 200 characters of a line; a longer one ends in `…` here, so the cut is visible.
+  static func fit(_ line: String) -> String {
+    line.count <= 200 ? line : String(line.prefix(199)) + "…"
+  }
+
+  /// Nearest rank of an ascending, non-empty list, in integers (floating point would make 10 % of 30 frames rank 4).
+  static func percentile(_ sorted: [Float], _ percent: Int) -> Float {
+    let rank = max(1, (percent * sorted.count + 99) / 100)
+    return sorted[rank - 1]
+  }
+
+  /// Four decimals, the same in every app language; a mean that rounds to zero prints without a minus.
+  static func format(_ value: Float) -> String {
+    let text = String(format: "%.4f", Double(value))
+    return text == "-0.0000" ? "0.0000" : text
   }
 }

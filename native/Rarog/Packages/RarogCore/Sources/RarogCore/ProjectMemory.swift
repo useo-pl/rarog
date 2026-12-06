@@ -35,6 +35,8 @@ public enum NavigationPreferences {
   public static let projectSessionTabs = "rarog.projectSessionTabs"
   public static let projectHistory = "rarog.projectHistory"
   public static let listCollapsed = "rarog.listCollapsed"
+  /// The list's Active only mode (bool, off by default): idle sessions hidden under All. Changed only by the human.
+  public static let listHidesIdle = "rarog.listHidesIdle"
   /// Zapamiętany model i effort nowej sesji (``NewSessionDefaults``; pisze formularz nowej sesji).
   public static let newSession = "rarog.newSession"
   /// Projekty zwinięte w drzewie listy (``CollapsedProjects``).

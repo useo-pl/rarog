@@ -47,10 +47,10 @@ public final class AppShortcutSettings: Observable, Sendable {
   ]
 
   /// The digit keys of the app's menu (`RarogCommands`), which works everywhere; they are not `AppShortcut` cases:
-  /// ⌘1–9 pick a tab, ⌥⌘1–4 the filter segment over the session list.
+  /// ⌘1–9 pick a tab, ⌥⌘1–4 the filter segment over the session list, ⌥⌘0 turns its Active only mode on or off.
   static let menuDigits: Set<AppShortcut.Combination> = Set((1...9).compactMap { digit in
     String(digit).first.map { command($0) }
-  } + (1...4).compactMap { digit in
+  } + (0...4).compactMap { digit in
     String(digit).first.map { AppShortcut.Combination(key: .character($0), modifiers: [.option, .command]) }
   })
 

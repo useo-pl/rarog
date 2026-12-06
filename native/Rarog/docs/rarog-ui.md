@@ -6,6 +6,136 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   session list, pairing, banners and cards; UIKit where SwiftUI gives no control: the transcript and the message
   field. Files with UIKit or SwiftUI sit under `#if os(iOS)`; copy (`Copy/`), row models (`Model/`) and the markdown
   parser compile on macOS and have `swift test` tests (`RarogUILogicTests`).
+- **Side safe area:** in the phone's stack the list's fill (a style background, which reaches through the safe area
+  on its own) and its header and footer surfaces (`ignoresSafeArea` on the horizontal edges) cover the side safe
+  area, while the rows' content stays inside it. On a folded foldable (the `iPhone Duo` simulator, iOS 27.2) that
+  area is the trailing strip with the status bar (84 pt of a 466 pt window), so the list's ground, header and footer
+  run to the screen's edge under the clock, and so do the rows: under a vertical bar on the trailing edge
+  (`Views/Header/VerticalBarProbe`, read only in the stack) the phone's list ignores its trailing safe area, its
+  cells and the project cards in them end the list's trailing margin (8 pt) from the screen's edge, and every row's
+  trailing inset grows by the ignored inset less that margin (`SessionListView.stripReach`,
+  `ProjectTreeRows.trailingReach`; the skeleton and the empty sentence take it as padding), so the rows' content and
+  the project headers' three circles end where they end inside the safe area and the strip's items float over the
+  cards. A swiped agent row's trailing action stands at the cell's end, under the strip. A phone in landscape (a
+  trailing safe area, no bar) keeps the safe area. Off in the stack, `ColumnBox` keeps its mask for the view's
+  identity, and the mask ignores the horizontal safe area too, because a mask the size of the safe area would cut
+  every background of the list at the strip's edge, whatever the backgrounds ignore. Beside a session the list
+  ignores its leading safe area (the box's screen inset, plus the sensor housing of a phone in landscape) and its
+  leading content margin adds the measured inset back, so the rows start inside the box. One `onGeometryChange`
+  measures both ignored insets.
+- **Vertical bar (folded foldable):** where the window has a vertical bar (UIKit's `verticalBarEdge` trait, iOS 27.1,
+  read by `Views/Header/VerticalBarProbe`), the session header's icons stand in it, under the system back button,
+  instead of the navigation bar: Pop-Up Terminal, the right panel toggle and the terminal's "⋯" become separate
+  standard items with `axisBehavior(.verticalPreferred)` (`Views/Header/HeaderStripItems`), drawn by the bar like its
+  own back button, without the circles and the shortcut tips of the icon group. The lit circle of a voice
+  conversation and the terminal's corner "×" (its armed state is text) stay custom views in the navigation bar.
+  The actions, the terminal menu, the armed "×" and the panel's popover anchor (the screen's top trailing corner) are
+  the group's. Under a vertical bar on the trailing edge the session screen reaches under the strip
+  (`SessionScreen` ignores the trailing safe area) and, with the keyboard down, its foot runs to the screen's trailing
+  edge (`SessionViewController+VerticalBar`): the message field's card, its sides no longer counted from the safe
+  area, ends 8 pt from the screen's edge under the strip, below its buttons, and the rest of the foot's stack with it
+  (the activity card, the merge card, the state card and, in dock mode, the decision dock, whose hosts take no safe
+  area). The transcript's content (its list reaches under the strip with the screen), the quote bar and the header
+  keep the safe area's edge. With the keyboard up the foot stands at the height
+  of the strip's buttons, so it keeps the safe area's edge. A view laid out beside the strip can report no edge in its
+  own traits, so the edge is read from the window. Elsewhere the trait is unspecified and the header keeps its one
+  icon group. Where the session screen's message field has the keyboard on demand (the "Keyboard on demand" item
+  under "Message field"), its keyboard button stands last in the strip ("Show keyboard" / "Hide keyboard"). With the
+  system keyboard up the strip ends at the keyboard and, with the Live Activity's island shown, has room for the back
+  button and one item, so then only the keyboard button stands; with the keyboard down Pop-Up Terminal, the panel
+  toggle and the keyboard button stand as separate items (`HeaderStripSet`). The strip reads the screen through
+  `Session/ComposerKeyboardChrome`, which the detail column puts in the environment. Checked on the folded
+  `iPhone Duo` simulator (iOS 27.2), `HeaderSessionSlotUITests`; the strip with the island on a device only.
+- **Layout trace** (`Model/LayoutTrace`, `Views/LayoutTraceProbe`): after every layout change (a fold or unfold, a
+  rotation, the list shown or hidden; 0.5 s after the last one) `client.log` gets one line when the numbers differ
+  from the last line, on the foreground budget:
+  `layout: phone h=regular v=regular window=734x902 split=734 list=320 bar=414 status=0,0,734x54 safe=54,0,34,0`.
+  `split` is the width the split view itself measures (`MainSplitView`, inside the side safe area), the width the
+  layout rules read; `list` the list column's width beside the session, `hidden` or `stack`, and where the list is a
+  drawer `drawer320` (the open drawer's width), `hidden` (closed) or `full` (no screen open); `bar` the width of the
+  session column's navigation bar
+  (`?` without one); `status` the status bar frame; `safe` the window's safe area as top, leading, bottom, trailing.
+  Whole points, no content.
+- **List placement** (`Model/ListPlacement`, `Model/Navigation+ListPlacement`, `Views/List/ListDrawer`): the list is
+  a screen of the stack at a compact width, a column beside the screen, or a drawer. A phone at regular width and
+  height whose split view is narrower than the narrowest transcript plus the narrowest list column (560 + 280 =
+  840 pt; an unfolded foldable in portrait, a simulator phone with forced regular size classes) gets the drawer; a
+  phone at a compact height, a wider phone window and the iPad keep the column. Where the list is a drawer the split
+  view stands at the screen alone (`.detailOnly`, its own column empty, with the system's button and edge gesture
+  off; the column's probe hides the column itself, because at that width the split view lays its column over the
+  screen and ignores the `.detailOnly` SwiftUI writes after that) and `MainSplitView` draws the list over it: on the whole window
+  while no screen is open (the stack's look), off the leading edge while a screen is open (closed), and in its box at
+  the column's ideal width over the dimmed session when the header's toggle, Cmd+B or the menu opens it. A tap or a
+  leftward swipe on the session beside it, VoiceOver's escape gesture, a screen picked or opened and the window
+  leaving the drawer close it. A swipe from the left edge of the window pulls the closed drawer out under the finger
+  (`Views/List/ListDrawerEdgeSwipe`, a `UIScreenEdgePanGestureRecognizer` on the window in the pattern of the right
+  panel's edge swipe): lifted after 40 pt (`ListDrawerPull`) it opens the drawer (`DrawerCause.edge`), shorter it
+  springs back; under Reduce Motion the drawer does not follow the finger and opens once the swipe reaches 40 pt. The
+  swipe is on only while a screen is open with the drawer closed and no right panel drawer, sheet or popup stands; it
+  does not begin while a controller is presented in the window or the session search window stands
+  (`InspectorDrawer.edgeBlocked`), nor while the right edge's swipe is under way. Such a controller or the search
+  window coming up during the swipe cancels it: the drawer springs back and the lift opens nothing. The dim beside the
+  open drawer takes touches in the window's safe-area insets too. The drawer's
+  state lives in memory and never writes the column's stored `listCollapsed`, so the column's choice survives a
+  rotation; a screen always opens with the drawer closed. The list keeps one identity across those states, so it
+  keeps its scroll. Readers ask the navigation, not the size class: `listBeside` (the column takes width beside the
+  screen: the panel's room, the detail's app banners), `listOnScreen` (alone, beside or the open drawer: list filter
+  keys, the terminal list poll) and `listLooksBeside` (the box and the open session's highlight, also in the open
+  drawer). Over a closed drawer the toggle carries a grey capsule on its top trailing corner (`ListToggleBadge`,
+  `ListToggleBadgeCapsule`): the list filter's Unread, Needs You and Working counts, in that order, each after a dot
+  in its state's colour (blue, amber, green); a zero hides its dot and number, a count above 99 reads "99+", and with
+  all three at zero the toggle stays plain. The capsule hangs past the circle's trailing edge; the toggle takes that
+  overhang as trailing room, so the title moves aside, and reports it for the title's ceiling
+  (`HeaderMetrics.titleMaxWidth`, `badgeOverhang`). VoiceOver reads the shown counts after the label ("2 finished,
+  1 waiting, 3 working"). The drawer is the app's own, because at that width the system's
+  column picks an overlay or a squeezed column on its own, and the session header does not fit beside it. Where the
+  list is a column, its visibility reaches the split view through `Views/SplitColumnProbe` too, which hides or shows
+  the column on the `UISplitViewController` when it disagrees with the navigation, since in a hosted window a split
+  view already laid out did not take a new visibility from SwiftUI.
+- **Right panel on a phone** (`Model/InspectorSheet`, `Views/Inspector/InspectorDrawer`): a phone never stands the
+  panel beside the transcript. At a regular width and height (an unfolded foldable, both orientations;
+  `RarogNavigation.inspectorPresentation(phone:) == .drawer`) the panel is a drawer over the session from the
+  trailing edge: the panel's box at its default width (`InspectorPlacement.drawer`, no width handle), full height,
+  over a dimmed session that keeps its width; it covers the header's panel button, and the list stays as it is
+  (column or drawer). The box slides in from beyond the screen's trailing edge and leaves past it
+  (`Motion.Move.surface`): it travels its width, the trailing safe area and its shadow (`InspectorDrawerMotion`), so
+  the curve's slow end runs off screen rather than beside a landscape phone's system strip; under Reduce Motion it
+  cross-fades, and the dim fades either way. The header's panel button, Cmd+I, the status line, the background pill
+  and a leftward swipe
+  from the right edge of the window open it (a `UIScreenEdgePanGestureRecognizer` on the window, on only while a
+  Claude session stands with no list drawer, sheet or popup in front; it neither begins nor opens the drawer while
+  a controller is presented in the window, such as the model pill's popover or the usage sheet, or the session search
+  window stands, `InspectorDrawer.edgeBlocked`, and it does not begin while the left edge's swipe is under way). A
+  tap or a rightward swipe on the dimmed session, Cmd+I, Esc and VoiceOver's escape gesture close it; the dim takes
+  touches in the window's safe-area insets too. The open drawer holds the keyboard (`InspectorDrawerKeyResponder`, the
+  session search's receiver pattern): Esc closes it, keys without Cmd stop there, so the covered message field and
+  cards take no keys, and the responder from before the drawer gets the keyboard back when it closes, only if it had
+  it; the session screen's Esc also closes the drawer
+  as a safety net (`SessionViewController.drawerAbsorbsEscape`). The open state is the phone's `inspector.sheet`: opening the list's drawer takes the panel's drawer
+  down and the reverse, and a session switch or another screen closes it. Any other phone (an ordinary one, also a
+  large one in landscape at a compact height) opens the panel as a sheet (`InspectorPanel+Sheet`). Where the list is
+  a drawer, the split view's display-mode probe (`SplitDisplayModeProbe`) stands on the detail column too, so a
+  launch straight onto a session shows only the app's list toggle.
+- **Right panel on the iPad** (`Views/RarogRootView.swift`, `PanelPlacement`, `PanelMotion`): the panel is a sibling
+  of the split view on the full height of the window, and the split view leaves it the panel's width as trailing
+  padding (`PanelPlacement.reserve`). Opening and closing move only the panel's box: it slides in from beyond the
+  trailing edge by its own width, fading in, and leaves the same way (`Motion.Move.surface`, 0.42 s). The padding
+  takes its new width at once, at the start of the move, so the session column, and with it the transcript, is laid
+  out once at its final width and its text does not re-wrap during the slide. Opening, the box slides over the ground
+  the column freed; closing, the column widens under the box, which stays over the column while it leaves
+  (`zIndex`). Under Reduce Motion the box cross-fades instead. A session switch with the panel open, a drag of its
+  edge and a new column width change the placement without animation.
+- **Navigation change trace** (`Model/NavigationChangeTrace`, `Views/NavigationChangeTraceHost`): what made the list
+  show again, on the foreground budget, each line with the window's size classes and the app state at that moment:
+  the right column emptied with the writer that did it
+  (`navigation: route session …8b1746 → none (stack back); h=regular v=regular, app inactive`; the causes are the
+  link, list deselect, stack back, session closed, project closed, terminal exit, unknown route, and `unnamed` for a
+  writer that does not name itself), a change of the stored list visibility with its cause (toggle, link, or the
+  split view's own visibility write), the split view's writes the root view does not take (a visibility with no
+  route or at a compact width, the stack's Back at a regular width, either while the app is not active, any visibility
+  while the list is a drawer), the drawer opened or closed with its cause (`navigation: drawer closed (outside)`;
+  toggle, edge, outside, route, placement, panel), and every change of the size classes, which the layout line can miss.
+  Opening or switching a session writes nothing. Short session ids only, no paths or titles.
 - **Copy lives in the catalog** `Copy/Localizable.xcstrings` (`docs/localization.md`); the `Copy/UICopy*.swift`
   registry is a facade (`static var x: String { L("area.key") }`, `L("area.key", a, b)`). Plurals are variants of one
   key, a sentence stands whole in the catalog, and a list goes through `UICopy.list(_:_:)` ("Plurals" and "Sentences
@@ -341,7 +471,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     `NavigationPreferences.serverScoped`), and `keptSession` hands it to the bar only while that session still has a
     tab in the project, and on a regular width only while the folded row still fits the bar (otherwise the kept
     session goes behind the siblings chip too); `HeaderTabsSlot` and Cmd+1…9 read the same `stripTabs`.
-    On a compact width (the phone, a narrow window) the whole row scrolls sideways (`ProjectTabScrollRow`): the
+    On a compact width (the phone, a narrow window) and on a phone at any width, beside the list too (an unfolded
+    foldable, a large phone in landscape; `TabBarTerminals.scrolls`), the whole row scrolls sideways
+    (`ProjectTabScrollRow`): the
     current or kept session tab, the siblings chip, the line, every terminal as a tab, then the note and "+" at the
     row's end, nothing pinned. A tab's label there stands whole up to 24 characters and past that keeps its head and
     a tail ellipsis in 24 characters (`TabBarTerminals.scrollingLabel`; the label is mono, so the cap is a width too,
@@ -578,6 +710,51 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     IME composition Enter belongs to the editor. The field clears after Send by an edit
     (`ComposerTextView.replace(all:)`), so Cmd+Z gives the sent text back. The shortcut bar gets no groups from the
     field (`ComposerShortcutsBarTests`). A refusal puts the text back into the field.
+  - **Keyboard on demand** (`ComposerView+Keyboard`, `SessionViewController+KeyboardOnDemand`): under the
+    dictation-first rule (`DictationFirstPolicy`: a phone without a hardware keyboard and without VoiceOver) the
+    field's input view is an empty view, so a tap gives the field focus, a caret, the selection handles and the edit
+    menu with no keyboard. Keyboard in the floating row (and in the strip of a folded phone) asks for the
+    system keyboard (`inputView = nil` and `reloadInputViews()`, with the system's show animation) and, pressed again,
+    swaps the empty view back; the field keeps its focus and caret both ways. The request lasts one focus: when the
+    field loses focus the empty view comes back, so focus from code never raises the keyboard. "Keyboard shown" comes
+    only from the screen's keyboard layout guide reaching into the view (`keyboardCoversScreen`), never from the input
+    view, since a sheet lowers the keyboard while the field keeps `inputView == nil`; the floating row and the strip
+    read it. What the keyboard does:
+    - Send: stays as it was, the field keeps its focus;
+    - a queue take-back, a card's keys: focus from code, no keyboard;
+    - another session (through the list or a tab): the new screen starts without focus and without the keyboard;
+    - the background and back: the system brings back what was shown;
+    - the right panel as a sheet (a narrow phone): the system lowers the keyboard and brings it back after the sheet;
+    - the right panel as a drawer: the drawer takes the keys, so the field loses focus and gets it back without the
+      keyboard;
+    - the list as a drawer: the keyboard goes down when it opens and stays down after it closes, the focus kept.
+    A hardware keyboard connected or VoiceOver turned on ends the rule at once, also with the field focused: the
+    field gets the system keyboard back, the floating row goes, and the control row's keyboard button (only with
+    focus) hides the keyboard by taking the focus away, as on the iPad. Tests: `ComposerKeyboardOnDemandTests`,
+    `KeyboardOnDemandUITests`, `HeaderStripSetTests`; the finger on a device (caret, handles, edit menu, no flash of
+    the keyboard on the first tap) is checked on the device only.
+  - **Floating row** (`ComposerFloatingRow`, `ComposerView+FloatingRow`): while keyboard on demand holds and the
+    field takes text (with or without focus, the keyboard down or up), three 44 pt buttons stand over the card's
+    trailing corner, 8 pt apart and 8 pt above the card: Paste, Delete and Keyboard. The row is part of the field's
+    height, so it rides the keyboard with the foot and the transcript's inset, the jump-to-bottom circle and a toast
+    stand over it; the control row then has no keyboard button. Beside the buttons the row's band passes a touch to
+    the transcript under it (`ComposerView.passesTouch(at:with:)`, read also by `SessionFootStack`). Paste is the
+    system paste control (`UIPasteControl`): it pastes without the pasteboard prompt and greys out when the pasteboard
+    holds nothing the field takes (by the items' types only, never their content). The
+    control hands the pasteboard's items to its own target (`ComposerPasteTarget`), not to the text view, so UIKit's
+    paste and drop on the text view stay as elsewhere; the target sends them the field's paste way
+    (`ComposerTextView.pasteItems(_:)`): attachments to the strip, text before an address, at the caret as it stands
+    when the item has loaded; an item that fails to load (a denied paste) changes nothing. This path adds no smart
+    space around the pasted text, unlike the edit menu's Paste. Delete removes what Backspace would (the selection,
+    else the character before the caret, a whole emoji or flag) through the text view's `deleteBackward()`, reported
+    to the delegate first, so undo takes it back and dictation at the cursor sees an edit at the caret; held, it
+    repeats after 0.5 s every 0.1 s and stops when the finger lifts or leaves, the row hides, the screen goes away or
+    the app leaves the foreground; VoiceOver's activation deletes once. Keyboard shows and hides the system keyboard
+    (filled blue while it shows). Paste and Delete on a field without focus give it focus first (no keyboard) and act
+    at its caret. While the command suggestions show, Paste and Delete hide, Keyboard stays, and the list stands over
+    the row. Tests: `ComposerFloatingRowTests`, `ComposerFloatingRowUITests`, and the dictation case in
+    `ComposerDictationTests`; the paste control's security checks and a denied paste on a device, and the feel of the
+    held Delete, are checked on the device only.
   - **Command text traits:** text starting with `/` goes without autocorrection, capitalization, spell checking and
     smart punctuation (`Session/ComposerTextTraits`), because iOS turns `--force` into `—force`; only a change of the
     set reloads a raised keyboard. The core gives the "this is a command" rule (`SlashCommandText`).
@@ -588,6 +765,11 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     keyboard edit (with undo). With a hardware keyboard ↑/↓, Tab and the first Return pick a command (a second Return
     sends); Esc with the list open only closes it (`EscapeInterruptRule.suggestionsOpen`). Tests:
     `CommandSuggestionsTests`, `CommandSuggestionsKeysTests`, `CommandSuggestionsUITests`.
+  - **Room for the field:** the field grows with its text to 8 lines and to the room the foot has, from its bottom
+    (on the keyboard or at rest) up to 8 pt under the header (`SessionViewController.placeFieldCeiling`,
+    `ComposerView.fieldCeiling`); past that the text scrolls inside the field, so the control row never ends under
+    the keyboard. The suggestions list's floor under the header (`ComposerView.suggestionsFloor`) holds only while
+    the list shows. Test: `CommandSuggestionsKeysTests`.
   - **Queue take-back** (`+QueueTakeBack`, `RarogStore.takeBackQueue`, `docs/dialogs.md`, "Taking the queue back"):
     while the session has a queued bubble or keeps a take-back without an answer (`AppState.canTakeBackQueue`), ↑ on
     an empty field without an open suggestion list, a tap on a queued bubble (`MessageContentView+TakeBack`: anywhere
@@ -675,10 +857,20 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     paperclip is a 32 pt filled circle; the voice agent button, the microphone (`RingButton.plated`, a `text2` icon at
     rest), and Send (`SendButton`, amber when filled) stand side by side, all 40 pt with a 44 pt target, 6 pt apart
     like the left-hand controls. Untoned circles take `RoundIconLook` on the `.field` ground (`RingButton.restyle`);
-    the model and mode pills are `PillLabel` `.ctl(.field)`, and the model pill shows `ModelPillModel.compactText` in
-    a compact size class and takes the open look (`open:`, the selected fill and rim) while its sheet stands. Rules:
+    the model and mode pills are `PillLabel` `.ctl(.field)`, and the model pill takes the open look (`open:`, the
+    selected fill and rim) while its sheet stands. The row owns the pills' width: their hosting controller
+    (`ComposerPillsHost`) sits in a slot (`ComposerPillsSlot`, `Session/SessionViewController+Controls`) whose
+    intrinsic width is the content's widest form, with a floor just below required at the narrowest form, so the row
+    squeezes the pills down to it but never further. The slot measures both again on every SwiftUI layout of the
+    pills, so a new label reaches the row and a row that narrowed for a moment (a fold, a rotation, a panel opening)
+    gives the pills their full width back. The model pill steps down a ladder by the width the row offers, not by
+    size class (`ModelPillModel.ladder(modeShown:)`, drawn by `PillLadder` in `Session/ComposerPills`): the full text
+    (`Opus 5.5 · high`, with ultracode when on), the model without effort (`Opus 5.5`), the family (`Opus`), and
+    last the model pill steps aside so the mode pill stands alone; a session without a mode ends the ladder at the
+    family, so the row never stands empty. The mode pill never shortens. Each form keeps its full text, so a pill is
+    never cut or drawn as an empty capsule; VoiceOver and the large content viewer always get the full label. Rules:
     `docs/design-controls.md`, "Message field". Tests: `ComposerCardTests`, `ComposerRowHoverTests`,
-    `ModelPillCompactTests`.
+    `ComposerLayoutTests`, `ModelPillLadderTests`, `ModelPillCompactTests`.
   - **Activity row placement** (`+FootActivity`): one `ActivityRowView`, reparented. With the field shown it is the
     field card's first line; with the field hidden (a decision, the state card, the grace period) it stands in the
     narrow glass card (`FootActivityCard`), which shows its glass only while the row has content. The row's clock,
@@ -737,18 +929,29 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   capsules. The curve is always continuous (`.block`, `.inner`, `.ghost` in SwiftUI, `CALayer.roundCorners(_:)` in
   UIKit). Blocks share one radius, because close radii side by side read as inconsistency. `CornerRadiusSourceTests`
   catches a radius outside the scale.
+- **Popover glass** (`Views/Presentation/PopoverSurface`, `PopoverBlurView`): `popoverSurface()` puts
+  `PopoverGlassFill` under the popover's content and clears the presentation background; `PopoverChrome` clears the
+  system platform and, under a SwiftUI popover, hides it beside the content, where the system keeps its own blur
+  whatever the platform's color says. A UIKit popover (prompts, Usage) calls `clearPopoverGround()` before it is
+  presented and draws `popoverHostGlass()` in its root; the session search window, an overlay, takes
+  `floatingGlassCard`. The blur is `systemUltraThinMaterial` held by a paused `UIViewPropertyAnimator` at
+  `PaletteTokens.popoverGlassBlur`; the view builds it again when the app becomes active, the theme changes or the
+  view moves to another window. The glass is drawn in one place, so a popover stands on one layer: a footer row
+  stands under the scrolling rows (`popoverFooter`), not over them. Values and contrast: `docs/design-controls.md`,
+  "Popovers". Tests: `PopoverGlassTests`, `PopoverSurfaceSourceTests`, `PopoverGlassUITests`.
 - **Popover content inset** (`Views/Presentation/PopoverLayout`): an iPad popover keeps a safe-area inset of its own
   on the edge toward its source (13 pt on iPadOS 27.2, which draws no arrow there), and its scroll view insets the
   content by it, so a full padding would stand 13 pt further from that edge than from the others. The content takes
   that inset off its padding (`PopoverLayout.contentPadding`, applied by `popoverContentPadding` with the insets read
-  by `popoverSafeAreaReader` on the scroll view); an inset above 20 pt (the keyboard) leaves the padding whole. On a
+  by `popoverSafeAreaReader` on the popover's outermost view); an inset above 20 pt (the keyboard) leaves the padding whole. On a
   side edge the content lays out inside the inset instead: the note popover beside the tree keeps 33 pt on its
   leading edge against 20 on the trailing one, the text and the Edit footer in line. Apart from that the model, git,
   note and Limits popovers keep 20 pt (`PopoverLayout.contentInset`) from every edge their content meets, and the
   background popover 16 pt over its header and 20 at the sides; the server update popover applies the same rule.
-  A pinned footer row (Diff, Edit, Open in Inspector) stands flush with the bottom edge, so the content's bottom
-  edge keeps its padding over it. A phone and the sheet of a narrowed iPad window keep the full padding. Tests:
-  `PopoverLayoutTests`, `PopoverInsetUITests`, `HeaderUITests.testModelWindowInsetIsEven`.
+  A pinned footer row (Diff, Edit, Open in Inspector) stands flush with the bottom edge, under the scrolling rows
+  (`popoverFooter`), so the content's bottom edge keeps its padding over it. A phone and the sheet of a narrowed
+  iPad window keep the full padding. Tests: `PopoverLayoutTests`, `PopoverInsetUITests`,
+  `HeaderUITests.testModelWindowInsetIsEven`.
 - **Pointer hover without system glass** (`Views/Common/Hover`): `RarogHoverReader`, `.rarogHover(.ink(rest:))`,
   `.rarogHover(.fill)` and `RarogHoverTracker` for UIKit; values in `Theme/PaletteTokens+Hover` (`HoverTokens`). Each
   element has its own response (a row gets the selection fill at half opacity, icons go ink → `text`, pills get the
@@ -810,6 +1013,17 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   (Full Keyboard Access). The default accessibility action allows only under VoiceOver and only without a hardware
   keyboard, because VO+Space arrives through the same action as a tap (`ApprovalGate`). Cost: VoiceOver with a
   keyboard, Voice Control and Switch Control allow by touch without VoiceOver or in the terminal.
+- **Fold tap guard (`Model/FoldTapGuard`, `Views/FoldTapGuardScenes`):** on a foldable phone the finger that folds or
+  unfolds the device can land on the screen, so the touch actions that send drop a tap while the hinge moves and for
+  600 ms after the hinge moved, reached its rest or the window changed size. Guarded: the message field's
+  Send/Stop button (`ComposerView.primaryTapped`), the decision buttons and live dialog keys of the session's
+  permission and dialog cards (`cardTapped`), the Inbox's card decisions and live dialog keys
+  (`InboxDecisionHost`) and the Inbox reply's ↑ (`InboxReplyHost.send`). Not guarded: Return and Esc from the
+  keyboard, the voice agent, question cards and the Inbox's Merge. The hinge comes from `UIHingeInteraction` (iOS
+  27.1) on each scene's first window and the size from the scene's geometry; a phone left half open takes taps once
+  the hinge stops (an angle change under 2° is no movement), and the angle at rest is ignored. The rule is on the
+  action's time, because SwiftUI buttons do not expose the touch start: a finger resting through a fold and lifted
+  after 600 ms acts. A device without a hinge, and every device before iOS 27.1, never drops a tap.
 - **Keyboard on cards (`+KeysCards`, `Model/CardKeys`):** keyboard focus lands only on cards with a decision and shows a
   `CardFocusRing`. Esc on a permission or dialog card is Deny, and on a card that shows the live dialog card it is Esc
   to the dialog (only while the live card takes Esc); on a question card it is no decision. Tab with a card
@@ -894,24 +1108,66 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `SystemDictationStream` (`Session/Voice/System/`, `SystemDictationTests`): `SFSpeechRecognizer` on the device when
   the language has a model there, otherwise on Apple's servers (`SystemDictationPolicy`); a new task after the
   one-minute task limit and after an edit of the field; it downloads no speech assets. `MicrophoneCapture` sends
-  16 kHz mono frames of 100 ms; `URLSessionVoiceSocket` is a separate URL session without cookies, straight to Soniox
-  in the EU. The microphone stands in every field that takes text; a tap follows `RarogStore.dictationRoute`: `ask`
-  opens the Dictation screen (`Views/Dictation/`; a sheet from the composer, a page in the note) without recording,
+  16 kHz mono frames of 100 ms for both routes, the composer, a note and an Inbox reply. It opens the microphone
+  with the system's voice processing, as the voice agent does (`DictationAudioOpen`): `playAndRecord` with
+  `defaultToSpeaker` and `allowBluetoothHFP`, mode `voiceChat`, voice processing on the engine's input and output
+  nodes, because a built-in microphone on some devices delivers a loud constant noise without it. On that path a
+  connected hands-free headset is dictation's input, as in the conversation. Any refusal on that path (category,
+  activation, voice processing, an input format without samples, an engine that does not start) falls back to
+  `record` with the `default` mode and no voice processing, which keeps the built-in microphone; an engine whose
+  voice processing does not turn off gives way to a new engine first. Only the fallback's own failure ends the start
+  with an error. With voice processing a multichannel input (the app on a Mac) takes channel 0 instead of a downmix
+  (`MicrophoneConverter`), and an engine configuration change on the same input port (the same port identity, not
+  just the same type) restarts the engine (`DictationRestarts`; more than 3 in 10 s end the recording). A headset
+  connected or gone during a recording is another port and ends it; without voice processing any configuration
+  change ends the recording, and once the recording takes its last frame a change restarts nothing. Both categories
+  silence other audio for the recording. `URLSessionVoiceSocket` is a separate URL session without cookies, straight
+  to Soniox in the EU. The microphone stands in every field that takes text; a tap follows
+  `RarogStore.dictationRoute`: `ask` opens the Dictation screen (`Views/Dictation/`; a sheet from the composer, a
+  page in the note) without recording,
   and the next tap records. A system recording writes one `client.log` line with the API, the path (on the device or
   Apple's servers) and the locale, never the text. During a voice agent conversation the composer microphone and the
   dictation shortcut mute the conversation instead of dictating (`docs/companion.md`, "Conversation").
   `VoiceFieldText` and `ComposerDictation` keep typed text and the dictation apart. In the message field the dictation
   goes in at the caret when the field has focus (at the end otherwise), the text after the caret stays after the
   dictated words and a caret at their end follows them (`voiceCaret`); typing before that text keeps it there, an
-  edit inside it sends the rest of the recording to the end. A note and an Inbox reply take the dictation at the
-  end. The background, a call and closing the screen end the recording with the text in the field, saved into the
-  persistent draft. The background keeps a
+  edit inside it sends the rest of the recording to the end. That holds on an iPad, with a hardware keyboard and with
+  VoiceOver; under the dictation-first rule (`DictationFirstPolicy`: a phone without a hardware keyboard and without
+  VoiceOver, read when a recording starts) the message field keeps the dictation at the cursor for the whole recording
+  instead (`DictationCursorBinding`, `DictationAnchor`): a caret moved elsewhere, also by the field taking focus during
+  the recording, ends the dictated stretch where it stands and takes the next words at the caret; an edit before the
+  stretch moves it, an edit touching it or after it takes the next words at the caret, never at the end. A selection
+  that is not empty waits: the stretch keeps its place, and a recording that ends meanwhile (Stop, Send, the microphone
+  taken, the background) puts its last words there; a recording that already finishes ignores caret moves. Each write
+  replaces only the stretch's range (`ComposerView.replaceText(in:with:)`), and the recording rebases only when the
+  stretch held words, so a dragged caret rebases once. A note and an Inbox reply take the dictation at the end. The
+  background, a call and closing the screen end the recording with the text in the field, saved into the persistent
+  draft. The background keeps a
   message-field recording whose microphone opened (`VoiceRecorder.microphoneOpened`) while its Live Activity tile
   stands on a phone, or until the screen locks on an iPad (`BackgroundRecording`), and its text keeps landing in the
   same field; a note's recording still ends (`docs/voice-agent-sessions.md`, "Locked phone"). Every message-field
   recording
   ends with one `client.log` line, `dictation: ended <reason>`, never its text (`DictationEndTrace` for a recording
-  that ends by itself). Send during a recording
+  that ends by itself). A recording that got microphone frames adds its level lines after it, each at most 200
+  characters, never audio (`DictationLevelTrace`), on a budget of their own of 150 lines per hour
+  (`TraceBudget.dictationLevels`), so they never drop an end line or a voice agent line:
+  - `dictation: levels <N> frames, <K> voiced; peak p10 … p50 … p90 … max …; rms p50 … p90 …; mean p50 …`: per-frame
+    peak, RMS and signed mean of the 16 kHz frames on a 0…1 scale; `voiced` counts frames at or above the silence
+    threshold;
+  - `dictation: levels by time; first 1 s peak p50 … rms p50 …; rest peak p50 … rms p50 …`: the first ten frames
+    against the others, `-` for a part without frames;
+  - `dictation: input <port type> <data source> <rate> Hz <channels> ch; node in <n> ch; session <n> ch; preferred
+    <port type>; polar <pattern>; sources <names>`: the audio route and the input node's formats at microphone open,
+    `-` where there is none; a list of data sources that does not fit ends in `…`; `dictation: input -` alone for a
+    fake microphone;
+  - `dictation: session mode <mode>; gain <gain> settable yes|no; device <model identifier> iOS <version>;
+    processing on|off (fallback)`: `processing on` when the microphone runs with voice processing, `processing off
+    (fallback)` when the system refused it and the recording runs in `record`;
+  - `dictation: tap <rate> Hz <channels> ch; rebuilds <n>; channels max/rms-p50 <max>/<rms> …`: the first tap
+    buffer's format, the converter rebuilds for another format, and per channel (at most four) the max peak and the
+    p50 of the buffers' RMS before the conversion to mono (`MicrophoneTapLevels`); no line for a fake microphone.
+
+  The lines never carry the port's name or the device's name. Send during a recording
   ends it like a second microphone tap, waits for the last words (at most the finalization wait above, plus up to
   3 s for a first connection that still holds the speech) and sends the whole text once; leaving the screen during
   that wait sends what the field holds then.
@@ -946,7 +1202,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   A combination is refused with one sentence under the row and not saved when it lacks ⌘, ⌥ or ⌃ (Shift alone does
   not count), its key is not a letter or a digit, the system owns it (`AppShortcutSettings.systemCombinations`: ⌘M,
   ⌘H, ⌘Q, ⌘Tab, ⌘Space, ⌘, and the text editing ⌘A, ⌘C, ⌘V, ⌘Z, ⇧⌘Z), or another app shortcut that works at the same
-  time uses it (`AppShortcut.overlaps`, the menu's ⌘1–9, ⌥⌘1–4 and ⌘0 included; dictation and the voice agent exclude each
+  time uses it (`AppShortcut.overlaps`, the menu's ⌘1–9, ⌥⌘0–4 and ⌘0 included; dictation and the voice agent exclude each
   other). ⌘= and ⌘- of the text size are refused as not a letter or a digit. ⌘S belongs to the session search, and
   its refusal sentence names the search (`AppShortcutSettings.Refusal.takenBySearch`); ⇧⌘S stays free.
   A stored value a rule refuses today reads as the default (a stored ⌘S too). When that default is the stored value
@@ -1099,9 +1355,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   number: the name, Return, `TapBeside` and the focus with all selected; the same number leaves the typing alone.
   Without a hardware keyboard (`TerminalKeyboard.isConnected`) a borderless Cancel button (`list.renameCancel`)
   stands at the end of the field's line and cancels like Esc; the hint is `SessionRename.hint(hardwareKeyboard:)`.
-  `SessionListView` cancels the field when `RarogNavigation.detail` changes and when the scene goes to the
-  background. Return decides the save before the first suspension (`Task.immediate` in `ProjectTreeRows`), so a
-  cancel right after it cannot drop the save. The pointer
+  `SessionListView` cancels the field when `RarogNavigation.detail` changes, when the drawer closes (`drawerOpen`)
+  and when the scene goes to the background. Return decides the save before the first suspension (`Task.immediate`
+  in `ProjectTreeRows`), so a cancel right after it cannot drop the save. The pointer
   double click is a two-tap `UITapGestureRecognizer` on the list cell limited to `.indirectPointer` that neither
   delays nor cancels touches (`RenameDoubleClickView`). A save goes through `RarogStore.send(text:to:)`. The
   confirmation window of `SessionRename.confirmWithin` starts at Return and ends the wait itself, however long the
@@ -1139,8 +1395,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   terminals stand unfolded, and which of them is being renamed, is one value, `RarogNavigation.terminalMenu`
   (`TerminalMenuState`): one card at a time (`toggled`), folded with its card (`folding`, from
   `ProjectTreeRows.toggle`, whose two-step fold hides the card's unfolded terminals with its agents), and a field
-  whose terminal leaves the list ends (`keep`); each new edit gets its own number (`SessionRenameField.edit`). A
-  terminal's row stands one step deeper than the row's glyph and shows the glyph, the label in mono and, under a name
+  whose terminal leaves the list ends (`keep`), as does one in a closing drawer (`setDrawerOpen`); each new edit gets
+  its own number (`SessionRenameField.edit`). A terminal's row stands one step deeper than the row's glyph and shows the glyph, the label in mono and, under a name
   the user gave, the process (`tree.terminals.open.<id>`); a tap opens the terminal as its tab does and leaves the
   terminals unfolded. The row of the terminal the detail shows (`currentTab` is `.terminal(id)`) takes the card row's
   selection plate an open agent's row takes (`ProjectTreeRows.highlighted`), so another tab moves it; the row is still
@@ -1195,7 +1451,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   navigation bar and the banners (a notice about the app comes first), in the list's top inset: All · Needs You ·
   Working · Unread, each a glyph with its count (`ListFilterBar.glyph`: a list, a question bubble, a bolt and a check
   mark); the word is what VoiceOver says and the pointer's tip (`pointerTip`). Option+Cmd+1…4 choose the segments
-  in this order from the app menu while the list is on screen (`RarogCommands`). Under the
+  in this order from the app menu while the list is on screen (`RarogCommands`); Option+Cmd+0 turns the Active only
+  mode (below) on or off under the same condition. Under the
   pointer a segment gets the hover fill without a rim (`Palette.hoverFill`) and its glyph lights to `--text`. A session belongs
   to a segment by its dot (`AppState.listFilterContains`): Needs You is waiting or failed; Working is working, also a working background
   task; Unread is a fresh result whose dot pulses (`AppState.freshResult`). So the segments never overlap, a result
@@ -1229,7 +1486,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   (`AppState.listFilterReady`): the segments stay tappable, so a segment chosen before the last session closed can
   go back to All, where the card stands. VoiceOver hears a "Filter" group and segments such as "Needs You, 4" with
   the selected trait. The filter is a parameter of the tree,
-  `AppState.projectTree(collapsed:pinned:filter:held:)`; `RarogNavigation.treeRows` gives the rows to the list and to
+  `AppState.projectTree(collapsed:pinned:filter:held:expanded:hidesIdle:)`; `RarogNavigation.treeRows` gives the rows to the list and to
   the anchor's announcement on a fold (`ProjectTreeRows.toggle`), so both see the same rows. Under a segment other than
   All an agent row stands when the unfiltered tree shows it and it belongs to the segment, is held, or is the
   selected session (`AppState.listSelection`; recently opened rows are not kept). Held rows are the segment's sessions
@@ -1240,6 +1497,23 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   row (`ProjectTreeRow.emptyFilter`, a tree row, so the collection's items stay the tree's rows), with any held or
   selected row under it; All on an empty list keeps the list's own sentence. The chosen segment and the held rows live
   in memory only: the app always starts on All, because a forgotten filter would hide sessions without a trace.
+- **Active only mode (`Views/List/ListHeader`, `Views/List/IdleHiddenRow`, `Model/Navigation+ListFilter`):** All
+  without idle sessions, chosen by the human and kept across launches (`RarogNavigation.listHidesIdle`,
+  `setListHidesIdle`). A session is idle when `SessionSummary.isListIdle`: its list rank is above 2 (a read result,
+  idle, done, a merged thread), except a wait on a background task, which stays as an active row, still quiet. Under
+  All the mode drops idle rows (`projectTree(…hidesIdle:)`); a held or selected idle row stands until a gesture
+  releases it (a mode switch, a segment choice or a tap on All, the app going to the background), as under a segment.
+  A collapsed coordinator stands as one row while it or a thread is not idle; a project with only idle sessions drops
+  with its header unless it has terminals, and a card without sessions stays. Other segments, their counts and rows
+  do not change; All's count becomes the active sessions (`AppState.listActiveCount`). Two traces keep the mode from
+  hiding sessions unseen. The list bar's title reads "ACTIVE (N)" instead of "AGENTS (N)" (the bar sizes its circles
+  and margins by the wider of the two, `ListHeaderTitleText.sizing`; VoiceOver hears "Active, 5 of 13"), and the list ends with a row
+  "N idle hidden · Show" (`ProjectTreeRow.idleHidden`, N = `AppState.listIdleCount`), one button that turns the mode
+  off, standing the gap between cards below the card above (`ProjectTreeRowLayout.gapAbove`), so its pointer plate
+  does not touch that card; with no active session the mode's sentence row stands above it. A tap on the title opens a system menu: "All
+  Sessions · N" and "Active Only · N" with the second line "Idle sessions hidden", the current one checked. A chevron
+  after the title says it opens a menu where it fits: the title, a 4 pt gap and the chevron keep the title's 16 pt
+  before the first button (`SessionListMetrics.headerChevronFits`); otherwise the title stands without it.
 - **Jump pill (`Model/ListJumpPill`, `Views/List/ListJumpPillTracker`, `Views/List/ListJumpPillView`):** a capsule at
   the bottom or top edge of the list says how many agents stand below or above the visible part (under the bar, the
   filter segments and the banners, above the footer card) that need the human or work: waiting, failed, with an
