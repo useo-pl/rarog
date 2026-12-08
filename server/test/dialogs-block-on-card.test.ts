@@ -88,7 +88,7 @@ function cardOf(action: Extract<DecideAction, { kind: 'screen-dialog' }>) {
 const UNTITLED = 'screen:1:f:30db357025d1';
 
 /**
- * Sześć ekranów bez opcji z cyframi, z blokiem dialogu: plik → tytuł bloku (pierwsza niepusta linia pod kreską).
+ * Osiem ekranów bez opcji z cyframi, z blokiem dialogu: plik → tytuł bloku (pierwsza niepusta linia pod kreską).
  * Tytuł to dane testu, nie mapa w kodzie. Dialog zaufania bez cyfr nie jest tu ekranem `unreadable`: pełny render
  * to znany dialog `trust` ścieżki strzałki (`TRUST_ARROW` niżej).
  */
@@ -97,6 +97,8 @@ const BLOCKS = [
   ['refusals/widok-status-2.1.310.txt', 'Settings  Status   Config   Usage   Stats'],
   ['refusals/widok-status-stechly-zrzut-2.1.310.txt', 'Settings  Status   Config   Usage   Stats'],
   ['dialog-automode-teach-2.1.258.txt', 'Teach auto mode about your environment?'],
+  ['dialog-session-account-2.1.337.txt', 'This session belongs to another account'],
+  ['dialog-session-account-copy-2.1.337.txt', 'Copy this session to newer.account@example.com?'],
   ['ekran-login-2.1.293.txt', 'Login'],
   // Suwak pickera `/effort` w panelu 26 kolumn (CLI 2.1.312): goła kreska `▔`, bez opcji z cyframi.
   ['measured/picker-effort-2.1.312-26kol.txt', 'Effort'],
@@ -115,7 +117,7 @@ describe('dialog zaufania bez cyfr: znany dialog `trust`, nie ekran `unreadable`
   }
 });
 
-describe('wycinek bloku na sześciu ekranach bez opcji', () => {
+describe('wycinek bloku na ośmiu ekranach bez opcji', () => {
   for (const [file, title] of BLOCKS) {
     it(`${file}: na karcie blok spod kreski, tytuł „${title}”, powód \`unreadable\``, () => {
       const screen = screenOf(file);

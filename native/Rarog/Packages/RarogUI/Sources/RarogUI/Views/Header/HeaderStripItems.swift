@@ -14,8 +14,7 @@ import SwiftUI
 /// of a running voice conversation, the terminal's corner "×", whose armed state is text) are custom views, which
 /// stand only in a horizontal bar, so they keep one group of their own in the navigation bar. The actions are the
 /// group's (`HeaderSessionSlot`); the strip's items carry no shortcut tip (`shortcutTip`), which adds a background
-/// view and a gesture around the button. Where the session screen's field offers the keyboard on demand, its keyboard
-/// button stands last; with the system keyboard up it stands alone (`HeaderStripSet`).
+/// view and a gesture around the button.
 struct HeaderStripItems: ViewModifier {
   /// The window has a vertical bar.
   let shown: Bool
@@ -24,29 +23,21 @@ struct HeaderStripItems: ViewModifier {
   let store: RarogStore
   let terminal: TerminalChrome
   @Environment(RarogNavigation.self) private var navigation
-  /// The session screen's field keyboard (`ComposerKeyboardChrome`); none outside the detail column.
-  @Environment(ComposerKeyboardChrome.self) private var keyboard: ComposerKeyboardChrome?
 
   func body(content: Content) -> some View {
-    let items = HeaderStripSet(
-      icons: icons, keyboardOffered: keyboard?.available ?? false, keyboardShown: keyboard?.shown ?? false)
     if #available(iOS 27.1, *) {
       content.toolbar {
         if shown {
-          if items.popup {
+          if icons.popup {
             ToolbarItem(placement: .topBarTrailing) { popupButton }
               .axisBehavior(.verticalPreferred)
           }
-          if items.inspector {
+          if icons.inspector {
             ToolbarItem(placement: .topBarTrailing) { inspectorButton }
               .axisBehavior(.verticalPreferred)
           }
-          if items.terminalMenu {
+          if icons.terminalMenu {
             ToolbarItem(placement: .topBarTrailing) { TerminalMenuButton(chrome: terminal, styled: false) }
-              .axisBehavior(.verticalPreferred)
-          }
-          if items.keyboard, let keyboard {
-            ToolbarItem(placement: .topBarTrailing) { keyboardButton(keyboard) }
               .axisBehavior(.verticalPreferred)
           }
           if circle != nil || icons.terminalClose {
@@ -87,21 +78,6 @@ struct HeaderStripItems: ViewModifier {
     }
     .accessibilityAddTraits(open ? .isSelected : [])
     .accessibilityIdentifier("header.inspector")
-  }
-
-  /// The message field's keyboard button (`ComposerView+Keyboard`): shows the system keyboard while it is down and
-  /// hides it while it is up; the field keeps its focus and caret.
-  private func keyboardButton(_ keyboard: ComposerKeyboardChrome) -> some View {
-    Button {
-      keyboard.toggle()
-    } label: {
-      if keyboard.shown {
-        Label(UICopy.hideKeyboard, systemImage: "keyboard.chevron.compact.down")
-      } else {
-        Label(UICopy.showKeyboard, systemImage: "keyboard")
-      }
-    }
-    .accessibilityIdentifier("header.keyboard")
   }
 }
 #endif

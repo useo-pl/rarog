@@ -4,11 +4,11 @@ import UniformTypeIdentifiers
 import XCTest
 
 /// The message field's floating row on a real `SessionViewController` (`ComposerFloatingRow`,
-/// `ComposerView+FloatingRow`): under keyboard on demand it stands over the card with Paste, Delete and Keyboard and
-/// the control row loses its keyboard button; outside the rule (the iPad, a hardware keyboard) the row is gone and the
-/// control row keeps its button. Delete removes what Backspace would and repeats while held; Paste routes the
-/// pasteboard's items like the field's own paste. The real paste control and the keyboard:
-/// `ComposerFloatingRowUITests`.
+/// `ComposerView+FloatingRow`): under keyboard on demand it stands over the card with Paste, Delete, Enter and
+/// Keyboard and the control row loses its keyboard button; outside the rule (the iPad, a hardware keyboard) the row is
+/// gone and the control row keeps its button. Delete removes what Backspace would and repeats while held; Enter
+/// inserts a line break and never sends; Paste routes the pasteboard's items like the field's own paste. The real
+/// pasteboard with its prompt and the keyboard: `ComposerFloatingRowUITests`.
 /// Owner: message field.
 @MainActor
 final class ComposerFloatingRowTests: XCTestCase {
@@ -28,7 +28,7 @@ final class ComposerFloatingRowTests: XCTestCase {
 
   private func row(_ fixture: Fixture) -> ComposerFloatingRow { fixture.composer.floatingRow }
 
-  /// Under the rule the row stands over the card's trailing corner with all three buttons, and the control row has no
+  /// Under the rule the row stands over the card's trailing corner with all four buttons, and the control row has no
   /// keyboard button; a hardware keyboard and the iPad take the row away and give the control row its button back.
   func testRowUnderTheRuleAndTheBarButtonOutsideIt() throws {
     let fixture = try screen()
@@ -36,7 +36,7 @@ final class ComposerFloatingRowTests: XCTestCase {
     let composer = fixture.composer
     XCTAssertTrue(composer.textView.isFirstResponder)
     XCTAssertFalse(row(fixture).isHidden, "the row under the rule")
-    for item in [row(fixture).paste, row(fixture).delete, row(fixture).keyboard] as [UIView] {
+    for item in [row(fixture).paste, row(fixture).delete, row(fixture).enter, row(fixture).keyboard] as [UIView] {
       XCTAssertFalse(item.isHidden)
       XCTAssertGreaterThanOrEqual(item.bounds.width, 44, "a 44 pt target")
       XCTAssertGreaterThanOrEqual(item.bounds.height, 44, "a 44 pt target")
@@ -81,6 +81,7 @@ final class ComposerFloatingRowTests: XCTestCase {
     XCTAssertFalse(row(fixture).isHidden, "the row stays")
     XCTAssertTrue(row(fixture).paste.isHidden, "Paste hides")
     XCTAssertTrue(row(fixture).delete.isHidden, "Delete hides")
+    XCTAssertTrue(row(fixture).enter.isHidden, "Enter hides")
     XCTAssertFalse(row(fixture).keyboard.isHidden, "Keyboard stays")
     let list = fixture.composer.suggestionsView
     let keyboard = row(fixture).keyboard
@@ -89,6 +90,7 @@ final class ComposerFloatingRowTests: XCTestCase {
     fixture.composer.text = ""
     XCTAssertFalse(row(fixture).paste.isHidden, "the list gone: Paste back")
     XCTAssertFalse(row(fixture).delete.isHidden, "and Delete")
+    XCTAssertFalse(row(fixture).enter.isHidden, "and Enter")
   }
 
   /// Keyboard asks for the system keyboard and gives it back, the focus and the caret kept; it names what it does.
@@ -178,27 +180,38 @@ final class ComposerFloatingRowTests: XCTestCase {
     XCTAssertEqual(fixture.composer.text.count, away, "no delete after the screen went away")
   }
 
-  /// Paste through the paste control's target: text, an address, text before an address, an image to the strip; an
-  /// item that fails to load changes nothing. The target takes text, addresses and attachments by their types.
+  /// Paste's tap pastes the pasteboard's items the field's paste way: text, an address, text before an address, an
+  /// image to the strip; an item that fails to load (a denied paste) and an empty pasteboard change nothing. A field
+  /// that takes no text never reads the pasteboard. The real pasteboard and its prompt: `ComposerFloatingRowUITests`.
   func testPasteRoutesItemsLikeTheFieldsPaste() throws {
     let fixture = try screen()
     defer { fixture.close() }
-    let target = row(fixture).pasteTarget
+    let row = row(fixture)
     let field = fixture.composer.textView
+    var items: [NSItemProvider] = []
+    var reads = 0
+    row.pasteboardItems = {
+      reads += 1
+      return items
+    }
+    let tap = { (next: [NSItemProvider]) in
+      items = next
+      row.paste.sendActions(for: .primaryActionTriggered)
+    }
 
     fixture.composer.text = "see "
     field.selectedRange = NSRange(location: 4, length: 0)
-    target.paste([NSItemProvider(object: "two words" as NSString)])
+    tap([NSItemProvider(object: "two words" as NSString)])
     fixture.wait("text at the caret") { fixture.composer.text == "see two words" }
 
     fixture.composer.text = ""
-    target.paste([NSItemProvider(object: try XCTUnwrap(URL(string: "https://example.com/a%20b")) as NSURL)])
+    tap([NSItemProvider(object: try XCTUnwrap(URL(string: "https://example.com/a%20b")) as NSURL)])
     fixture.wait("an address alone") { fixture.composer.text == "https://example.com/a%20b" }
 
     fixture.composer.text = ""
     let both = NSItemProvider(object: "https://example.com/a b" as NSString)
     both.registerObject(try XCTUnwrap(URL(string: "https://example.com/a%20b")) as NSURL, visibility: .all)
-    target.paste([both])
+    tap([both])
     fixture.wait("text before an address") { fixture.composer.text == "https://example.com/a b" }
 
     fixture.composer.text = "kept"
@@ -207,22 +220,97 @@ final class ComposerFloatingRowTests: XCTestCase {
       done(nil, CocoaError(.userCancelled))
       return nil
     }
-    XCTAssertTrue(target.canPaste([denied]), "a text item enables Paste")
-    target.paste([denied])
+    tap([denied])
     RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     XCTAssertEqual(fixture.composer.text, "kept", "a denied paste changes nothing")
 
-    let image = NSItemProvider(object: Self.image())
-    XCTAssertTrue(target.canPaste([image]), "an image enables Paste")
-    target.paste([image])
+    tap([])
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertEqual(fixture.composer.text, "kept", "an empty pasteboard changes nothing")
+
+    tap([NSItemProvider(object: Self.image())])
     fixture.wait("the image in the strip") { !fixture.composer.strip.isHidden }
     XCTAssertEqual(fixture.composer.text, "kept", "the text stays")
 
-    XCTAssertFalse(target.canPaste([]), "an empty pasteboard")
     fixture.composer.isEditable = false
-    target.paste([NSItemProvider(object: "x" as NSString)])
+    let before = reads
+    tap([NSItemProvider(object: "x" as NSString)])
     RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     XCTAssertEqual(fixture.composer.text, "kept", "a field that takes no text takes no paste")
+    XCTAssertEqual(reads, before, "and does not read the pasteboard")
+  }
+
+  /// The four buttons, Paste, Delete, Enter and Keyboard from left to right, draw circles of one width, narrower than
+  /// their touch targets, which stay at least 44 pt; the circles stand as far apart as the control row's buttons. At
+  /// the folded Duo's width (466 pt) it draws the screen for the
+  /// eye (`RAROG_SCREENSHOT_DIR`, the test's attachment).
+  func testFourEqualCirclesInTouchTargets() throws {
+    let fixture = try screen()
+    defer { fixture.close() }
+    fixture.window.frame.size.width = 466
+    fixture.composer.text = "first line\nsecond line"
+    // Long enough for the control row's keyboard button to finish its hide animation (0.2 s) before the drawing.
+    for _ in 0..<4 {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+      fixture.controller.view.setNeedsLayout()
+      fixture.controller.view.layoutIfNeeded()
+    }
+    try draw(fixture.window, name: "floating-row-four-466")
+    let row = row(fixture)
+    var widths: [CGFloat] = []
+    let buttons = [row.paste, row.delete, row.enter, row.keyboard]
+    let lefts = buttons.map { $0.convert($0.bounds, to: row).minX }
+    XCTAssertEqual(lefts, lefts.sorted(), "Paste, Delete, Enter, Keyboard from left to right")
+    for button in buttons {
+      let insets = try XCTUnwrap(button.configuration?.background.backgroundInsets, "\(button)")
+      let circle = button.bounds.width - insets.leading - insets.trailing
+      XCTAssertEqual(circle, button.bounds.height - insets.top - insets.bottom, "\(button): a circle")
+      XCTAssertGreaterThanOrEqual(button.bounds.width, 44, "\(button): a 44 pt target")
+      XCTAssertGreaterThanOrEqual(button.bounds.height, 44, "\(button): a 44 pt target")
+      widths.append(circle)
+    }
+    XCTAssertEqual(widths, [32, 32, 32, 32], "four 32 pt circles")
+    let circles = buttons.map { $0.convert($0.bounds, to: row).insetBy(dx: ComposerFloatingRow.inset, dy: 0) }
+    for (left, right) in zip(circles, circles.dropFirst()) {
+      XCTAssertEqual(right.minX - left.maxX, fixture.composer.actionBar.spacing, accuracy: 0.5, "the control row's gap")
+    }
+  }
+
+  /// Enter puts a line break in place of the caret or the selection, never sends, and names what it does.
+  func testEnterBreaksTheLineAndNeverSends() throws {
+    let fixture = try screen()
+    defer { fixture.close() }
+    let field = fixture.composer.textView
+    XCTAssertEqual(row(fixture).enter.accessibilityLabel, UICopy.newLine)
+    let cases: [(text: String, selection: NSRange, after: String, caret: Int)] = [
+      ("abc", NSRange(location: 2, length: 0), "ab\nc", 3),
+      ("abcd", NSRange(location: 1, length: 2), "a\nd", 2),
+    ]
+    for item in cases {
+      fixture.composer.text = item.text
+      field.selectedRange = item.selection
+      row(fixture).enter.sendActions(for: .primaryActionTriggered)
+      XCTAssertEqual(fixture.composer.text, item.after, "Enter in \(item.text)")
+      XCTAssertEqual(field.selectedRange, NSRange(location: item.caret, length: 0), "caret after the break")
+    }
+    // A send would reach the transport asynchronously.
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertEqual(fixture.calls.read(\.sendCalls), 0, "Enter never sends")
+    XCTAssertEqual(fixture.composer.text, "a\nd", "the text stays in the field")
+  }
+
+  /// Enter on a field without focus gives it focus with the keyboard still down and breaks the line at its caret.
+  func testEnterOnAnUnfocusedFieldKeepsTheKeyboardDown() throws {
+    let fixture = try screen()
+    defer { fixture.close() }
+    let field = fixture.composer.textView
+    fixture.composer.text = "abc"
+    field.selectedRange = NSRange(location: 3, length: 0)
+    field.resignFirstResponder()
+    row(fixture).enter.sendActions(for: .primaryActionTriggered)
+    XCTAssertTrue(field.isFirstResponder, "focus")
+    XCTAssertNotNil(field.inputView, "no keyboard")
+    XCTAssertEqual(fixture.composer.text, "abc\n")
   }
 
   /// The band of the row beside its buttons passes a touch to the transcript; the buttons take theirs.
@@ -241,6 +329,23 @@ final class ComposerFloatingRowTests: XCTestCase {
     XCTAssertFalse(hit === fixture.controller.footStack, "nor the foot")
   }
 
+  /// A touch 20 pt beside a button's centre, outside its drawn circle, reaches the button. That Paste then pastes:
+  /// `ComposerFloatingRowUITests`.
+  func testTouchBesideTheCircleReachesItsButton() throws {
+    let fixture = try screen()
+    defer { fixture.close() }
+    let view = fixture.controller.view!
+    let row = row(fixture)
+    for button in [row.paste, row.delete, row.enter, row.keyboard] as [UIControl] {
+      for offset in [CGVector(dx: -20, dy: 0), CGVector(dx: 0, dy: 20), CGVector(dx: 0, dy: -20)] {
+        let point = button.convert(
+          CGPoint(x: button.bounds.midX + offset.dx, y: button.bounds.midY + offset.dy), to: view)
+        let hit = try XCTUnwrap(view.hitTest(point, with: nil), "\(button) at \(offset)")
+        XCTAssertTrue(hit.isDescendant(of: button), "\(offset) beside the circle reaches \(button): \(hit)")
+      }
+    }
+  }
+
   /// Paste and Delete on a field without focus give it focus (no keyboard) and act at its caret.
   func testRowFocusesAnUnfocusedFieldWithoutTheKeyboard() throws {
     let fixture = try screen()
@@ -253,6 +358,19 @@ final class ComposerFloatingRowTests: XCTestCase {
     XCTAssertTrue(field.isFirstResponder, "focus")
     XCTAssertNotNil(field.inputView, "no keyboard")
     XCTAssertEqual(fixture.composer.text, "ab")
+  }
+
+  private func draw(_ window: UIWindow, name: String) throws {
+    let image = UIGraphicsImageRenderer(bounds: window.bounds).image { window.layer.render(in: $0.cgContext) }
+    let attachment = XCTAttachment(image: image)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+    if let dir = ProcessInfo.processInfo.environment["RAROG_SCREENSHOT_DIR"], !dir.isEmpty {
+      let url = URL(fileURLWithPath: dir).appending(path: "\(name).png")
+      try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try XCTUnwrap(image.pngData(), "PNG").write(to: url)
+    }
   }
 
   private static func image() -> UIImage {

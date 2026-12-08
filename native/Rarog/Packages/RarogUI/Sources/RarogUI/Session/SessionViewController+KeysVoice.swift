@@ -21,6 +21,8 @@ extension SessionViewController {
       modifierFlags: DictationShortcut.modifiers)
     toggle.discoverabilityTitle = UICopy.shortcutDictation
     toggle.wantsPriorityOverSystemBehavior = true
+    // A held shortcut is one press: its key repeat would stop the recording it just started.
+    toggle.repeatBehavior = .nonRepeatable
     return [toggle]
   }
 

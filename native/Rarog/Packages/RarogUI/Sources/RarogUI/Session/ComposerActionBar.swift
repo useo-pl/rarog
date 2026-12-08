@@ -31,12 +31,16 @@ final class ComposerActionBar: UIStackView {
   let voiceAgentButton = RingButton(type: .system)
   /// Odstęp między kontrolkami pola a akcjami — rośnie, gdy jest miejsce, i nie łapie dotyku.
   private let gap = UIView()
+  /// The paperclip's glyph in its 32 pt circle.
+  static let attachSymbol = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+  /// The keyboard glyph, smaller than the paperclip's because the symbol is wider.
+  static let keyboardSymbol = UIImage.SymbolConfiguration(pointSize: 12, weight: .medium)
 
   init() {
     super.init(frame: .zero)
     axis = .horizontal
     alignment = .center
-    spacing = 6
+    spacing = ControlMetrics.Icon.fieldSpacing
     buildSend()
     buildAttach()
     buildHideKeyboard()
@@ -82,7 +86,7 @@ final class ComposerActionBar: UIStackView {
   private func buildAttach() {
     var config = UIButton.Configuration.plain()
     config.image = UIImage(systemName: "paperclip")
-    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+    config.preferredSymbolConfigurationForImage = Self.attachSymbol
     config.cornerStyle = .capsule
     config.contentInsets = .zero
     attachButton.configuration = config
@@ -102,7 +106,7 @@ final class ComposerActionBar: UIStackView {
     var config = UIButton.Configuration.plain()
     config.image = UIImage(systemName: "keyboard.chevron.compact.down")
     // 12 pt: symbol klawiatury jest szerszy niż spinacz (15 pt) i przy 14 pt wygląda na za duży.
-    config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 12, weight: .medium)
+    config.preferredSymbolConfigurationForImage = Self.keyboardSymbol
     config.cornerStyle = .capsule
     config.contentInsets = .zero
     hideKeyboardButton.configuration = config

@@ -299,7 +299,8 @@ export interface AuditCaseShape {
   liveOutcome?: LiveVerifyOutcome;
   /**
    * For `live-key`: the engine session of the pane at the key, the one its transcript is named after (the line's
-   * `sessionId` is Rarog's), so the key can be tied to the call result it answered.
+   * `sessionId` is Rarog's), so the key can be tied to the call result it answered. For `report_session`: the session
+   * reported to herdr for the pane.
    */
   engineSessionId?: string;
 }
@@ -538,10 +539,16 @@ export interface HerdrAuditEvent extends AuditCaseShape {
    * `optionLabel`, the label under the cursor), `send_keys` for an arrow or Esc, both with the same `reqId`.
    * `live-verify` is the verify read after a key that went: `reqId`, `liveKey` and what the read saw (`liveOutcome`).
    * Neither carries screen text.
+   *
+   * `report_session` is the session follow's report to herdr (`herdr/session-follow.ts`): the session the pane's
+   * process runs (`engineSessionId`) and the one herdr held until then (`fromSessionId`). No key goes to the pane; the
+   * report changes which conversation herdr, the card and the send queue name for that pane.
    */
   method: 'prompt' | 'send_keys' | 'approve' | 'launch' | 'close_tab' | 'close_pane' | 'model_change'
   | 'answer-hook' | 'refuse' | 'degrade' | 'restart' | 'block-card' | 'layer2-episode' | 'layer2-verify'
-  | 'live-card' | 'live-key' | 'live-verify';
+  | 'live-card' | 'live-key' | 'live-verify' | 'report_session';
+  /** For `report_session`: the session herdr held for the pane before the report. */
+  fromSessionId?: string;
   /**
    * Dla `refuse` i `degrade`: dlaczego decyzja NIE wyszła albo karta nie ma przycisków.
    * Zamknięta lista — wpisy mają się sumować. Dla `restart`: który gest uruchomił sesję ponownie.
@@ -657,6 +664,8 @@ function toLine(event: HerdrAuditEvent, at: string, secrets: readonly string[]):
   if (event.reason !== undefined) entry['reason'] = event.reason;
   // Kształt przypadku: tożsamość karty, źródło, podpowód, liczby — bez treści.
   Object.assign(entry, auditShapeFields(event));
+  const fromSessionId = auditId(event.fromSessionId);
+  if (fromSessionId !== undefined) entry['fromSessionId'] = fromSessionId;
   if (event.command !== undefined) {
     entry['command'] = redactAuditText(event.command, secrets).slice(0, HERDR_AUDIT_COMMAND_HEAD);
   }

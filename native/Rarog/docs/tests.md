@@ -247,7 +247,8 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   greys 80 levels apart, in a window of its own under a real SwiftUI or UIKit popover and the session search's
   floating card, `PopoverGlassProbe`; the test reads the screenshot and asks each glass to keep at least 2 levels of
   the stripes' swing, also after the app comes back from the background; with `RAROG_SCREENSHOT_DIR` it writes the
-  screenshots and the measured levels there), `ProjectsUITests`,
+  screenshots and the measured levels there), `ProjectsUITests`, `ListStripItemsUITests` (the list bar's search, New
+  Session and Settings in the strip of the folded `iPhone Duo`, in the bar's row elsewhere, each opening its window),
   `ProjectTreeUITests`, `QuestionUITests`, `MarkdownUITests`, `AttachmentUITests`, `VoiceUITests`,
   `CommandSuggestionsUITests`, `AccessibilityUITests`, `InspectorUITests`, `AboutUITests` (Settings → About: the
   version row and the Licenses page), `WindowsUITests` (the app gets a fake
@@ -278,15 +279,21 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   simulator reports a hardware keyboard and the rule needs none): a tap gives a caret without the keyboard, the
   floating row's Keyboard shows and hides it with the focus kept, Send, the background, another session, a `/`
   draft and the list's drawer keep the field's rules; the input view itself, the hardware keyboard connected while
-  the field has focus and the iPad: `ComposerKeyboardOnDemandTests`; the strip's keyboard button on the folded `iPhone Duo`:
-  `HeaderSessionSlotUITests.testStripKeyboardItem` (screenshots `folded-strip-keyboard-down.png` and
-  `folded-strip-keyboard-up.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`);
+  the field has focus and the iPad: `ComposerKeyboardOnDemandTests`; the strip of the folded `iPhone Duo` without a
+  keyboard item, and the message field and its floating row ending before the strip with a tall draft:
+  `HeaderSessionSlotUITests.testStripHasNoKeyboardItem` and `testComposerEndsBeforeStrip` (screenshots
+  `folded-strip-keyboard-down.png`, `folded-strip-keyboard-up.png`, `folded-tall-draft.png` and
+  `folded-tall-draft-keyboard.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`);
 - the floating row over the message field (`ComposerFloatingRowUITests`, also with `RAROG_UI_TEST_NO_HW_KEYBOARD=1`):
-  Keyboard, Delete tapped and held, the system paste control with text, an address and an image written to the
-  pasteboard by the test runner (the simulator pastes without asking, but not while the system's paste announcement
-  from the previous paste shows, so the test waits it out), only Keyboard beside the suggestions, screenshots
+  Keyboard, Delete tapped and held, Paste tapped 20 pt beside its centre (its 44 pt target) pasting at the caret
+  text the app copied itself (the iOS 27.2 simulator refuses the app what the test runner writes to the pasteboard
+  and shows no "Allow Paste" prompt, so that read and the prompt are checked on the device), only Keyboard beside
+  the suggestions, screenshots
   `floating-row-<model>-*.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`; what Delete removes, undo, the hold's stop,
-  the paste routing and a denied paste (an item that fails to load): `ComposerFloatingRowTests`;
+  the paste routing of text, an address and an image, a denied paste (an item that fails to load), an empty
+  pasteboard, Enter's line break at the caret and over a selection with no send, also on a field without focus with
+  the keyboard kept down, and the four 32 pt circles in 44 pt targets in order, the control row's gap apart
+  (screenshot `floating-row-four-466.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`): `ComposerFloatingRowTests`;
 - screenshots for visual review: `ScreenshotUITests`, `ListScreenshotUITests`, `FramesScreenshotUITests`,
   `PadFramesScreenshotUITests`, `FooterScreenshotUITests`, `AcceptanceScreenshotUITests`, `GlassScreenshotUITests`,
   `EnglishScreenshotUITests` (key screens in English; `RAROG_SCREENSHOT_PSEUDO=double` or

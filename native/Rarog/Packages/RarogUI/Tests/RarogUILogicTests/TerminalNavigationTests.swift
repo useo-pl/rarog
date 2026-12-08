@@ -124,26 +124,27 @@ struct TerminalNavigationTests {
 
   // MARK: Numeracja
 
-  @Test("Cmd+1…8 numeruje sesje, potem terminale; Cmd+9 = ostatni terminal; okno terminala blokuje cyfry")
+  @Test("Cmd+1 the open session, Cmd+2… the terminals, Cmd+9 the last terminal; a terminal window silences the digits")
   func numbering() {
     let state = project()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     navigation.detail = .session("v-new")
     let menu = navigation.shortcutMenu(state)
-    #expect(menu.tabs.map(\.target) == [
-      .session("v-old"), .session("v-new"), .terminal(termA), .terminal(termB), .terminal(termCodex),
-    ])
-    #expect(menu.tabs.map(\.label) == ["parser dat", "zapis notatek", "terminal", "nvim", "codex"])
+    #expect(menu.tabs.map(\.number) == [1, 2, 3, 4])
+    #expect(menu.tabs.map(\.target) == [.session("v-new"), .terminal(termA), .terminal(termB), .terminal(termCodex)])
+    #expect(menu.tabs.map(\.label) == ["zapis notatek", "terminal", "nvim", "codex"], "v-old gets no digit")
     #expect(menu.lastTab == .terminal(termCodex) && menu.canTerminal && menu.canPopup)
     #expect(navigation.canTogglePopup(state), "przycisk nagłówka stoi tam, gdzie Cmd+F")
-    #expect(navigation.openTab(menu.tabs[3].target, state: state))
+    #expect(navigation.openTab(menu.tabs[2].target, state: state))
     #expect(navigation.detail == .terminal(termB))
     #expect(navigation.terminalRoute(state)?.target == .existing(entry(termB, slot: 2, proc: "nvim")))
+    let onTerminal = navigation.shortcutMenu(state)
+    #expect(onTerminal.tabs == menu.tabs, "on a terminal Cmd+1 is still the session it was entered from")
     navigation.togglePopup(.lazygit, state: state)
     #expect(navigation.shortcutMenu(state).tabs.isEmpty && navigation.shortcutMenu(state).lastTab == nil)
     #expect(navigation.popup != nil, "skrót cyfry przy otwartym oknie nic nie robi")
-    // Klawisze na zakładkach zostają pod oknem: znikające przesuwałyby pasek przy każdym otwarciu i zamknięciu.
-    #expect(ShortcutMenu.tabDigits(navigation.tabRefs(state), hardwareKeyboard: true)
+    // The keys in the window's rows stay under a terminal window: the numbering does not depend on a sheet.
+    #expect(navigation.tabNumbering(state).digits(hardwareKeyboard: true)
       == Dictionary(uniqueKeysWithValues: menu.tabs.map { ($0.target, $0.number) }))
     #expect(project(term: nil).terminalFeature == .unknown)
     navigation.closePopup()
@@ -355,7 +356,18 @@ struct TerminalNavigationTests {
     #expect(late.detail == .session("cx"), "katalog z listy, która dojechała po otwarciu")
   }
 
-  @Test("Cmd+1–9 i pasek z jednej listy: świeży terminal przed listą ma numer i jest Cmd+9")
+  @Test("Cmd+1 without a session opened here: the last active session with a tab, not the newest one")
+  func numberingLastActiveWithTab() {
+    var state = project()
+    // Codex in a terminal is the most active of the project, the older tab was active after the newer one.
+    state.sessions["v-old"] = Sample.session(
+      id: "v-old", title: "willow", label: "parser dat", state: "done", createdAgo: 9000, activityAgo: 40)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.detail = .terminal(termA)
+    #expect(navigation.shortcutMenu(state).tabs.first == .init(number: 1, label: "parser dat", target: .session("v-old")))
+  }
+
+  @Test("Cmd+1–9 and the bar from one list: a fresh terminal before the list has a number and is Cmd+9")
   func numberingIncludesFreshTerminal() {
     let state = project(terminals: [])
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -363,7 +375,8 @@ struct TerminalNavigationTests {
     navigation.openTerminal(.next, in: willow, state: state, token: token)
     navigation.terminalIdentified("00000000000000e5", screen: token.uuidString, state: state)
     let menu = navigation.shortcutMenu(state)
-    #expect(menu.tabs.map(\.target) == [.session("v-old"), .session("v-new"), .terminal("00000000000000e5")])
+    // No session was open on this device: Cmd+1 is the last active session with a tab (Codex in a terminal has none).
+    #expect(menu.tabs.map(\.target) == [.session("v-new"), .terminal("00000000000000e5")])
     #expect(menu.lastTab == .terminal("00000000000000e5"))
     navigation.openTab(.session("v-old"), state: state)
     #expect(!navigation.openTab(.terminal("00000000000000e5"), state: state), "poza trasą świeżego terminala go nie ma")

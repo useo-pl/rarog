@@ -245,8 +245,8 @@ describe('layer 2 golden file: header and corpus', () => {
 describe('layer 2 golden file against the truth manifest', () => {
   const layer2Screens = Object.keys(manifest).filter((name) => manifest[name]?.category === 'layer2');
 
-  it('coverage with terminal dialogs: 40 of 60 layer 2 screens with a decision card, 48 with Esc alone', () => {
-    expect(layer2Screens).toHaveLength(60);
+  it('coverage with terminal dialogs: 40 of 62 layer 2 screens with a decision card, 48 with Esc alone', () => {
+    expect(layer2Screens).toHaveLength(62);
     const kind = (name: string): Layer2Kind | null => produced.screens[name]?.layer2 ?? null;
     // Today's card with buttons (a known screen dialog, the trust step) counts as a decision card, as in the manifest.
     const decision = layer2Screens.filter((name) => kind(name) === 'choices' || kind(name) === 'existing');

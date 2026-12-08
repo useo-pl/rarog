@@ -1,28 +1,39 @@
 #if os(iOS)
 import UIKit
-import UniformTypeIdentifiers
 
-/// The floating row of the message field under the dictation-first rule (`DictationFirstPolicy`): three 44 pt buttons
-/// over the card's trailing corner, with the keyboard down as with it up. Paste is the system paste control, Delete
-/// removes what Backspace would and repeats while held, Keyboard shows and hides the system keyboard (filled blue
-/// while it shows). While the command suggestions show, only Keyboard stays. `ComposerView+FloatingRow` places the row
-/// and decides when it shows. Owner: message field.
+/// The floating row of the message field under the dictation-first rule (`DictationFirstPolicy`): four buttons over
+/// the card's trailing corner, with the keyboard down as with it up, each a ``circle`` wide filled circle in the
+/// field's control look (`RoundIconLook` on the card's ground, like the paperclip and the microphone) inside a 44 pt
+/// touch target. Paste reads the pasteboard on a tap (iOS may ask the person first) and hands it to the field's paste,
+/// Delete removes what Backspace would and repeats while held, Enter inserts a line break (it never sends), Keyboard
+/// shows and hides the system keyboard (filled blue while it shows). While the command suggestions show, only Keyboard
+/// stays. `ComposerView+FloatingRow` places
+/// the row and decides when it shows. Owner: message field.
 final class ComposerFloatingRow: UIView {
-  /// The system paste control: tapping it pastes without asking for the pasteboard. Its target routes what it
-  /// pastes like the field's own paste (``ComposerPasteTarget``).
-  let paste: UIPasteControl
+  let paste = UIButton(type: .system)
   let delete = DeleteKey(type: .system)
+  let enter = UIButton(type: .system)
   let keyboard = UIButton(type: .system)
-  let pasteTarget = ComposerPasteTarget()
+  var onPaste: (() -> Void)?
+  /// What Paste pastes, read only on its tap: the system pasteboard's items (iOS may ask the person first); tests hand
+  /// their own.
+  var pasteboardItems: () -> [NSItemProvider] = { UIPasteboard.general.itemProviders }
   /// Delete, once per press and then repeated while the finger stays on it.
   var onDelete: (() -> Void)?
+  var onEnter: (() -> Void)?
   var onKeyboard: (() -> Void)?
 
   /// The side of each button: the touch target.
   static let side: CGFloat = 44
-  static let spacing: CGFloat = 8
-  /// The gap between the row and the card under it.
-  static let gap: CGFloat = 8
+  /// The visible circle inside each target.
+  static let circle: CGFloat = 32
+  /// The target's band around the circle.
+  static let inset = (side - circle) / 2
+  /// The circles stand as far apart as the control row's buttons (`ControlMetrics.Icon.fieldSpacing`), so the 44 pt
+  /// targets overlap by the rest; the button on the right takes a touch in the overlap.
+  static let spacing: CGFloat = ControlMetrics.Icon.fieldSpacing - 2 * inset
+  /// The gap between the row and the card under it: the circles stand 8 pt over the card.
+  static let gap: CGFloat = 8 - inset
   /// Held Delete: the first repeat comes after `repeatDelay`, the next ones every `repeatInterval`, like Backspace on
   /// the system keyboard. Tests shorten them.
   var repeatDelay: TimeInterval = 0.5
@@ -31,25 +42,21 @@ final class ComposerFloatingRow: UIView {
   private let stack = UIStackView()
 
   override init(frame: CGRect) {
-    let config = UIPasteControl.Configuration()
-    config.displayMode = .iconOnly
-    config.cornerStyle = .capsule
-    paste = UIPasteControl(configuration: config)
     super.init(frame: frame)
-    paste.target = pasteTarget
-    paste.accessibilityIdentifier = "composer.floating.paste"
+    buildPaste()
     buildDelete()
+    buildEnter()
     buildKeyboard()
     stack.axis = .horizontal
     stack.alignment = .center
     stack.spacing = Self.spacing
     stack.translatesAutoresizingMaskIntoConstraints = false
     addSubview(stack)
-    for item in [paste, delete, keyboard] as [UIView] {
+    for item in [paste, delete, enter, keyboard] as [UIView] {
       item.translatesAutoresizingMaskIntoConstraints = false
       stack.addArrangedSubview(item)
       // Below required: a hidden arranged item gets the stack's own required zero width, so the suggestions'
-      // hiding of Paste and Delete never breaks a constraint.
+      // hiding of Paste, Delete and Enter never breaks a constraint.
       let width = item.widthAnchor.constraint(equalToConstant: Self.side)
       width.priority = .required - 1
       NSLayoutConstraint.activate([width, item.heightAnchor.constraint(equalToConstant: Self.side)])
@@ -78,7 +85,7 @@ final class ComposerFloatingRow: UIView {
 
   /// With the command suggestions showing only Keyboard stays.
   func show(suggestions: Bool) {
-    for item in [paste, delete] as [UIView] where item.isHidden != suggestions {
+    for item in [paste, delete, enter] as [UIView] where item.isHidden != suggestions {
       item.isHidden = suggestions
     }
     if suggestions { stopRepeat() }
@@ -87,16 +94,7 @@ final class ComposerFloatingRow: UIView {
   /// Keyboard names what it does and is filled blue while the system keyboard shows.
   func showKeyboard(shown: Bool) {
     let symbol = shown ? "keyboard.chevron.compact.down" : "keyboard"
-    var config: UIButton.Configuration = shown ? .prominentGlass() : .glass()
-    config.image = UIImage(systemName: symbol)
-    config.preferredSymbolConfigurationForImage = Self.symbol
-    config.cornerStyle = .capsule
-    config.contentInsets = .zero
-    if shown {
-      config.baseBackgroundColor = Palette.new
-      config.baseForegroundColor = Palette.onState
-    }
-    keyboard.configuration = config
+    style(keyboard, symbol: symbol, size: Self.keyboardSymbol, lit: shown)
     keyboard.accessibilityLabel = shown ? UICopy.hideKeyboard : UICopy.showKeyboard
     keyboard.accessibilityTraits = shown ? [.button, .selected] : .button
   }
@@ -113,15 +111,48 @@ final class ComposerFloatingRow: UIView {
   /// Delete is repeating now (a finger holds it).
   var repeating: Bool { repeatTimer != nil }
 
-  private static let symbol = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+  /// Two points under the control row's glyphs (paperclip 15 pt, keyboard 12 pt): at the control row's size the floating
+  /// glyphs nearly filled their 32 pt circles. Keyboard stays smaller because the symbol is wider.
+  private static let symbol = UIImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+  private static let keyboardSymbol = UIImage.SymbolConfiguration(pointSize: 11, weight: .medium)
+
+  /// The field's control circle at rest or under the finger.
+  private static func look(pressed: Bool, enabled: Bool) -> RoundIconLook {
+    RoundIconLook.resolve(ground: .field, selected: false, hovered: false, pressed: pressed, enabled: enabled)
+  }
+
+  /// A ``circle`` wide filled circle centred in the button's 44 pt bounds; `lit` fills it blue with the state ink
+  /// (Keyboard while the system keyboard shows).
+  private func style(_ button: UIButton, symbol: String, size: UIImage.SymbolConfiguration, lit: Bool = false) {
+    var config = UIButton.Configuration.plain()
+    config.image = UIImage(systemName: symbol)
+    config.preferredSymbolConfigurationForImage = size
+    config.contentInsets = .zero
+    config.cornerStyle = .fixed
+    config.background.backgroundInsets = NSDirectionalEdgeInsets(
+      top: Self.inset, leading: Self.inset, bottom: Self.inset, trailing: Self.inset)
+    config.background.cornerRadius = Self.circle / 2
+    button.configuration = config
+    button.configurationUpdateHandler = { button in
+      guard var config = button.configuration else { return }
+      let look = Self.look(pressed: button.isHighlighted, enabled: button.isEnabled)
+      config.baseForegroundColor = lit ? Palette.onState : look.ink
+      config.background.backgroundColor = lit ? Palette.new : look.fill
+      button.configuration = config
+    }
+    button.setNeedsUpdateConfiguration()
+  }
+
+  /// The terminal key bar's Paste symbol, so the app has one Paste glyph.
+  private func buildPaste() {
+    style(paste, symbol: TerminalBarKey.paste.symbol, size: Self.symbol)
+    paste.accessibilityLabel = UICopy.paste
+    paste.accessibilityIdentifier = "composer.floating.paste"
+    paste.addAction(UIAction { [weak self] _ in self?.onPaste?() }, for: .primaryActionTriggered)
+  }
 
   private func buildDelete() {
-    var config = UIButton.Configuration.glass()
-    config.image = UIImage(systemName: "delete.left")
-    config.preferredSymbolConfigurationForImage = Self.symbol
-    config.cornerStyle = .capsule
-    config.contentInsets = .zero
-    delete.configuration = config
+    style(delete, symbol: "delete.left", size: Self.symbol)
     delete.accessibilityLabel = UICopy.deleteBackward
     delete.accessibilityIdentifier = "composer.floating.delete"
     // A press deletes at once and starts the repeat; any end of the touch stops it.
@@ -130,6 +161,14 @@ final class ComposerFloatingRow: UIView {
     for event in [UIControl.Event.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit] {
       delete.addAction(UIAction { [weak self] _ in self?.stopRepeat() }, for: event)
     }
+  }
+
+  /// A line break at the caret, never a send: Send has its own button.
+  private func buildEnter() {
+    style(enter, symbol: "return", size: Self.symbol)
+    enter.accessibilityLabel = UICopy.newLine
+    enter.accessibilityIdentifier = "composer.floating.enter"
+    enter.addAction(UIAction { [weak self] _ in self?.onEnter?() }, for: .primaryActionTriggered)
   }
 
   private func buildKeyboard() {
@@ -182,33 +221,6 @@ final class DeleteKey: UIButton {
   override func accessibilityActivate() -> Bool {
     onActivate?()
     return true
-  }
-}
-
-/// The paste control's target: the control asks it whether the pasteboard holds something the field takes and hands
-/// it the pasteboard's items on a tap. The control never calls the field's `paste(_:)`, so the items go the field's
-/// paste way through ``onPaste`` (`ComposerTextView.pasteItems(_:)`): attachments to the strip, text before an
-/// address. A target of its own, not the text view: the text view keeps UIKit's paste and drop untouched elsewhere
-/// (the iPad, the edit menu). Owner: message field.
-final class ComposerPasteTarget: NSObject, UIPasteConfigurationSupporting {
-  var pasteConfiguration: UIPasteConfiguration? = UIPasteConfiguration(
-    acceptableTypeIdentifiers: [UTType.text, .url, .data, .package].map(\.identifier))
-  var onPaste: (([NSItemProvider]) -> Void)?
-  /// Whether the field takes text now.
-  var accepting: () -> Bool = { false }
-
-  /// Types only, never the content: reading it would ask the person for the pasteboard. Not the field's state: the
-  /// control asks again only when the pasteboard changes, so a field that starts taking text later would keep a grey
-  /// Paste; the row hides while the field takes none, and ``paste(_:)`` checks again.
-  @objc(canPasteItemProviders:)
-  func canPaste(_ itemProviders: [NSItemProvider]) -> Bool {
-    itemProviders.contains(where: ComposerTextView.takesPaste)
-  }
-
-  @objc(pasteItemProviders:)
-  func paste(_ itemProviders: [NSItemProvider]) {
-    guard accepting() else { return }
-    onPaste?(itemProviders)
   }
 }
 #endif

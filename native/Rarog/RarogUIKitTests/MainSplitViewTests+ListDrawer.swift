@@ -72,14 +72,14 @@ extension MainSplitViewTests {
     }
   }
 
-  /// Something that comes up in front of the session while the left edge's swipe is under way (Cmd+S's search window,
+  /// Something that comes up in front of the session while the left edge's swipe is under way (Cmd+K's search window,
   /// a popover) cancels the swipe: the pull goes back and the lift opens nothing under it.
   func testListEdgeSwipeCancelsWhenAPresentationComesUpMidSwipe() throws {
     let rig = try Rig(width: 669, height: 951)
     defer { rig.close() }
     rig.navigation.selectSession("a")
     rig.spin()
-    let view = try XCTUnwrap(listEdgeSwipe(rig)?.delegate as? ListDrawerEdgeSwipeView)
+    let view = try XCTUnwrap(listEdgeSwipe(rig)?.delegate as? DrawerEdgeSwipeView)
     view.handle(.began, travel: 2)
     view.handle(.changed, travel: 20)
     let cover = UIViewController()
@@ -95,7 +95,7 @@ extension MainSplitViewTests {
     var blocked = false
     var moves: [CGFloat] = []
     var ends: [CGFloat?] = []
-    let probe = ListDrawerEdgeSwipeView()
+    let probe = DrawerEdgeSwipeView(edge: .left)
     probe.blocked = { _ in blocked }
     probe.moved = { moves.append($0) }
     probe.ended = { ends.append($0) }
@@ -117,6 +117,47 @@ extension MainSplitViewTests {
     rig.spin()
     XCTAssertEqual(rig.navigation.listPlacement, .column)
     XCTAssertNil(listEdgeSwipe(rig))
+  }
+
+  /// The closed drawer waits wholly past the leading edge, also once the dim beside it has gone: the drawer's layer
+  /// shrank to the drawer's width without the dim, the overlay centred it, and the opaque box stood out into the
+  /// session from the left.
+  func testClosedListDrawerWaitsPastTheLeadingEdge() throws {
+    let rig = try Rig(width: 669, height: 951)
+    defer { rig.close() }
+    rig.navigation.selectSession("a")
+    rig.spin()
+    XCTAssertEqual(rig.navigation.listPlacement, .drawer)
+    let drawer = try XCTUnwrap(drawerStack(rig), "the drawer's stack")
+    XCTAssertLessThanOrEqual(frame(drawer, rig).maxX, 0, "closed from the start: past the leading edge")
+
+    rig.navigation.toggleList()
+    rig.spin()
+    XCTAssertTrue(rig.navigation.drawerOpen, "the drawer is open")
+    XCTAssertGreaterThan(frame(drawer, rig).maxX, 0, "open: the drawer stands on the screen")
+    XCTAssertEqual(frame(drawer, rig).minX, 0, accuracy: 1, "open: the drawer starts at the leading edge")
+
+    rig.navigation.toggleList()
+    rig.spin()
+    rig.spin()
+    XCTAssertFalse(rig.navigation.drawerOpen, "the drawer is closed")
+    XCTAssertLessThanOrEqual(frame(drawer, rig).maxX, 0, "closed again: past the leading edge")
+  }
+
+  /// The drawer's `NavigationStack`: the one navigation controller outside the split view.
+  private func drawerStack(_ rig: Rig) -> UIView? {
+    var controllers = rig.window.rootViewController.map { [$0] } ?? []
+    var found: [UINavigationController] = []
+    while let controller = controllers.popLast() {
+      if let stack = controller as? UINavigationController, stack.splitViewController == nil { found.append(stack) }
+      controllers.append(contentsOf: controller.children)
+    }
+    XCTAssertEqual(found.count, 1, "one stack outside the split view")
+    return found.first?.view
+  }
+
+  private func frame(_ view: UIView, _ rig: Rig) -> CGRect {
+    (view.layer.presentation() ?? view.layer).convert(view.layer.bounds, to: rig.window.layer)
   }
 
   private func listEdgeSwipe(_ rig: Rig) -> UIScreenEdgePanGestureRecognizer? {

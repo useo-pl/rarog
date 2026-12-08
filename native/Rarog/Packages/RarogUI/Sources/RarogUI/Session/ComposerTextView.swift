@@ -103,8 +103,7 @@ final class ComposerTextView: UITextView {
     insertFromCode(text)
   }
 
-  /// Paste of the pasteboard's items (the floating row's paste control, which hands items instead of calling
-  /// ``paste(_:)``), by the rules of ``paste(_:)``: attachments go to the strip; otherwise the text, before an
+  /// Paste of the pasteboard's items (the floating row's Paste), by the rules of ``paste(_:)``: attachments go to the strip; otherwise the text, before an
   /// address, which goes in as text only without any; at the caret as it stands when the item has loaded. An item
   /// that fails to load (the paste denied) changes nothing.
   func pasteItems(_ itemProviders: [NSItemProvider]) {
@@ -120,12 +119,6 @@ final class ComposerTextView: UITextView {
         Task { @MainActor in self?.pasteText(text) }
       }
     }
-  }
-
-  /// An item the field's paste takes: text, an address or an attachment. Its types only, never its content.
-  static func takesPaste(_ provider: NSItemProvider) -> Bool {
-    provider.canLoadObject(ofClass: String.self) || provider.canLoadObject(ofClass: URL.self)
-      || AttachmentCandidate.classify(provider) != nil
   }
 
   /// The floating row's Delete: what Backspace removes (the selection, else the character before the caret, a whole
@@ -147,10 +140,10 @@ final class ComposerTextView: UITextView {
     deleteBackward()
   }
 
-  /// An edit the field's own code makes (the paste above, Shift+Return, a picked command): `text` in place of the
-  /// composed character (IME) or the selection, reported to the delegate first (`shouldChangeTextIn`) like an edit
-  /// from the keyboard. `insertText` from code does not ask the delegate, and the voice conversation follows its
-  /// prompt by the reported range (`ComposerView.lastEdit`).
+  /// An edit the field's own code makes (the paste above, Shift+Return, the floating row's Enter, a picked command):
+  /// `text` in place of the composed character (IME) or the selection, reported to the delegate first
+  /// (`shouldChangeTextIn`) like an edit from the keyboard. `insertText` from code does not ask the delegate, and the
+  /// voice conversation follows its prompt by the reported range (`ComposerView.lastEdit`).
   func insertFromCode(_ text: String) {
     var range = selectedRange
     if let marked = markedTextRange {

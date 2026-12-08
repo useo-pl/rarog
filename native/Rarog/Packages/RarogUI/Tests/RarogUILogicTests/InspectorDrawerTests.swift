@@ -144,6 +144,82 @@ struct InspectorDrawerTests {
     }
   }
 
+  // Catches: a box that jumps to its place or off screen under the finger instead of following it from beyond the
+  // trailing edge, and a dim that does not deepen with it.
+  @Test("a swipe from the right edge brings the box in with the finger from beyond the trailing edge")
+  func pullFollowsTheFinger() {
+    let travel = CGFloat(InspectorDrawerMotion.travel(trailingSafeArea: 88))
+    #expect(InspectorDrawerMotion.pulled(inward: 0, travel: travel) == travel, "the swipe's start: off screen")
+    #expect(InspectorDrawerMotion.pulled(inward: -15, travel: travel) == travel, "never back past the start")
+    #expect(InspectorDrawerMotion.pulled(inward: travel / 2, travel: travel) == travel / 2, "halfway with the finger")
+    #expect(InspectorDrawerMotion.pulled(inward: travel + 60, travel: travel) == 0, "never past its place")
+
+    #expect(InspectorDrawerMotion.shade(offset: travel, travel: travel) == 0, "off screen: no dim")
+    #expect(InspectorDrawerMotion.shade(offset: travel / 2, travel: travel) == 0.5, "halfway: half the dim")
+    #expect(InspectorDrawerMotion.shade(offset: 0, travel: travel) == 1, "in place: the full dim")
+    #expect(InspectorDrawerMotion.shade(offset: 0, travel: 0) == 1, "before the first measurement: the full dim")
+  }
+
+  // Catches: a vertical scroll of the panel moving the drawer, a box that jumps by the drag's start distance when the
+  // drag takes its direction, and a lift that closes on a finger brought back.
+  @Test("a rightward drag on the open drawer pushes the box out with the finger; a vertical one leaves it")
+  func pushFollowsTheFinger() {
+    let travel = CGFloat(InspectorDrawerMotion.travel(trailingSafeArea: 0))
+    let opens = ListDrawerPull.opens
+
+    let scroll = InspectorDrawerPush(first: CGSize(width: 6, height: 20))
+    #expect(scroll.offset(CGSize(width: 200, height: 40), travel: travel) == nil, "a vertical drag scrolls the panel")
+    #expect(!scroll.closes(CGSize(width: 200, height: 40)), "and never closes the drawer")
+
+    let push = InspectorDrawerPush(first: CGSize(width: 20, height: 4))
+    #expect(push.offset(CGSize(width: 20, height: 4), travel: travel) == 0, "no jump when the drag takes its direction")
+    #expect(push.offset(CGSize(width: 80, height: 50), travel: travel) == 60, "the box follows the finger across")
+    #expect(push.offset(CGSize(width: -40, height: 0), travel: travel) == 0, "never further in than its place")
+    #expect(push.offset(CGSize(width: travel + 200, height: 0), travel: travel) == travel, "never past off screen")
+    #expect(push.closes(CGSize(width: 20 + opens, height: 0)), "lifted at the threshold: it closes")
+    #expect(!push.closes(CGSize(width: 20 + opens - 1, height: 0)), "shorter: it goes back")
+    #expect(!push.closes(CGSize(width: 30, height: 0)), "a finger brought back: it goes back")
+
+    let leftward = InspectorDrawerPush(first: CGSize(width: -20, height: 4))
+    #expect(leftward.offset(CGSize(width: -60, height: 0), travel: travel) == 0, "a leftward drag holds the box")
+  }
+
+  // Catches: under Reduce Motion the drag needing the first step's distance on top of the 40 pt (some 60 pt), though
+  // the box never moved by it.
+  @Test("under Reduce Motion the whole horizontal travel of a drag on the open drawer counts toward closing it")
+  func pushUnderReduceMotion() {
+    let opens = ListDrawerPull.opens
+    let push = InspectorDrawerPush(first: CGSize(width: 20, height: 4))
+    #expect(push.closes(CGSize(width: opens, height: 0), reduceMotion: true), "40 pt across: it closes")
+    #expect(!push.closes(CGSize(width: opens - 1, height: 0), reduceMotion: true), "shorter: it stays")
+    #expect(!push.closes(CGSize(width: opens, height: 0)), "with motion the box's travel from the first step counts")
+
+    let scroll = InspectorDrawerPush(first: CGSize(width: 6, height: 20))
+    #expect(!scroll.closes(CGSize(width: 200, height: 40), reduceMotion: true), "a vertical drag never closes it")
+    let leftward = InspectorDrawerPush(first: CGSize(width: -20, height: 4))
+    #expect(!leftward.closes(CGSize(width: -80, height: 0), reduceMotion: true), "nor does a leftward one")
+  }
+
+  // Catches: a drag across a file row of the open drawer ending as that row's tap, which opened the file's diff on a
+  // short drag and, on a long one, closed the drawer and opened the diff.
+  @Test("a drag across the drawer holds the rows' taps until a moment after the lift; a plain tap passes")
+  func tapGateHoldsDuringDrag() {
+    let gate = InspectorDrawerTapGate()
+    let lift = Date(timeIntervalSinceReferenceDate: 1000)
+    #expect(gate.passes(at: lift), "no drag: a tap opens the row")
+    gate.release(at: lift)
+    #expect(gate.passes(at: lift), "a lift without a drag holds nothing")
+
+    gate.hold()
+    #expect(!gate.passes(at: lift), "during the drag")
+    gate.release(at: lift)
+    #expect(!gate.passes(at: lift), "the row's tap that comes with the lift")
+    #expect(!gate.passes(at: lift.addingTimeInterval(InspectorDrawerTapGate.linger / 2)), "or just after it")
+    #expect(gate.passes(at: lift.addingTimeInterval(InspectorDrawerTapGate.linger)), "the next tap opens the row")
+    gate.release(at: lift.addingTimeInterval(5))
+    #expect(gate.passes(at: lift.addingTimeInterval(5)), "a second report of the same lift holds nothing")
+  }
+
   @Test("the iPad keeps its column and never opens the drawer")
   func padKeepsColumn() {
     let state = claudeState()

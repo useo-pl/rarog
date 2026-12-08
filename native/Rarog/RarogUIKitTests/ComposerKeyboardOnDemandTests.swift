@@ -50,8 +50,8 @@ final class ComposerKeyboardOnDemandTests: XCTestCase {
     XCTAssertEqual(field.selectedRange, NSRange(location: 4, length: 0), "caret kept")
   }
 
-  /// The button on a field without focus gives it focus with the keyboard (the strip of a folded phone stands also
-  /// while the field has none).
+  /// The button on a field without focus gives it focus with the keyboard (the floating row stands also while the
+  /// field has none).
   func testButtonOnAnUnfocusedFieldFocusesItWithTheKeyboard() throws {
     let fixture = try screen()
     defer { fixture.close() }
@@ -131,35 +131,5 @@ final class ComposerKeyboardOnDemandTests: XCTestCase {
     XCTAssertEqual(keyboardButton(fixture).accessibilityLabel, UICopy.showKeyboard)
     fixture.composer.systemKeyboardShown = true
     XCTAssertEqual(keyboardButton(fixture).accessibilityLabel, UICopy.hideKeyboard)
-  }
-
-  /// The header reads the screen's field (`ComposerKeyboardChrome`): offered under the rule, not with a hardware
-  /// keyboard; the strip's button acts on the attached screen; an old screen's detach leaves a new one alone.
-  func testChromeFollowsTheAttachedScreen() throws {
-    let fixture = try screen()
-    defer { fixture.close() }
-    let chrome = ComposerKeyboardChrome()
-    fixture.controller.keyboardChrome = chrome
-    fixture.controller.attachKeyboardChrome()
-    fixture.wait("offered") { chrome.available }
-    XCTAssertFalse(chrome.shown, "the test host shows no keyboard")
-
-    chrome.toggle()
-    XCTAssertTrue(field(fixture).isFirstResponder, "the strip's button focuses the field")
-    XCTAssertNil(field(fixture).inputView, "with the keyboard")
-
-    fixture.controller.hardwareKeyboard = { true }
-    fixture.controller.keyboardRuleChanged()
-    fixture.wait("not offered with a hardware keyboard") { !chrome.available }
-
-    let other = try screen()
-    defer { other.close() }
-    other.controller.keyboardChrome = chrome
-    other.controller.attachKeyboardChrome()
-    fixture.wait("the new screen's field") { chrome.available }
-    fixture.controller.detachKeyboardChrome()
-    XCTAssertTrue(chrome.available, "an old screen's detach leaves the new one")
-    other.controller.detachKeyboardChrome()
-    XCTAssertFalse(chrome.available, "detached")
   }
 }

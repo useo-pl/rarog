@@ -1,9 +1,9 @@
 import XCTest
 
 /// The message field's floating row on a phone without a hardware keyboard (`RAROG_UI_TEST_NO_HW_KEYBOARD`): Paste,
-/// Delete and Keyboard over the card, with the keyboard down and up; the control row has no keyboard button. Paste is
-/// the system paste control, which the simulator lets paste without asking while no paste announcement shows. The
-/// rules behind the row (what Delete removes, undo, the paste routing, a denied paste): `ComposerFloatingRowTests`.
+/// Delete, Enter and Keyboard over the card, with the keyboard down and up; the control row has no keyboard button.
+/// The rules behind the row (what Delete removes, undo, the paste routing of text, an address and an image, a denied
+/// paste, Enter's line break, the circles' size): `ComposerFloatingRowTests`.
 /// Screenshots go to `RAROG_SCREENSHOT_DIR` when it is set.
 final class ComposerFloatingRowUITests: XCTestCase {
   override func setUpWithError() throws {
@@ -24,7 +24,10 @@ final class ComposerFloatingRowUITests: XCTestCase {
     let paste = element(app, "composer.floating.paste")
     for item in [keyboard, delete, paste] {
       XCTAssertTrue(waitHittable(item), "\(item.identifier) stands")
+    }
+    for item in [keyboard, delete, paste] {
       XCTAssertGreaterThanOrEqual(item.frame.width, 44, "\(item.identifier): a 44 pt target")
+      XCTAssertGreaterThanOrEqual(item.frame.height, 44, "\(item.identifier): a 44 pt target")
     }
     XCTAssertFalse(element(app, "composer.hideKeyboard").isHittable, "no keyboard button in the control row")
     let card = element(app, "composer.card")
@@ -54,44 +57,42 @@ final class ComposerFloatingRowUITests: XCTestCase {
     app.terminate()
   }
 
-  /// Paste inserts text and an address at the caret and puts an image in the attachment strip; with the command
-  /// suggestions showing only Keyboard stays.
+  /// Paste reads the pasteboard and pastes at the caret, also on a tap 20 pt beside its centre (its 44 pt target);
+  /// the field keeps its focus. The text comes from the app's own Copy: the simulator hands the app nothing the test
+  /// runner put on the pasteboard and shows no prompt for it.
   @MainActor
-  func testPasteAndSuggestions() async throws {
+  func testPasteBesideTheCircle() async throws {
     let app = try await launchOnFreshSession()
     let field = app.textViews["composer.field"]
     field.tap()
     XCTAssertTrue(waitUntil { self.focused(field) }, "focus")
     let paste = element(app, "composer.floating.paste")
     XCTAssertTrue(waitHittable(paste), "Paste")
+    XCTAssertGreaterThanOrEqual(paste.frame.width, 44, "a 44 pt target")
+    XCTAssertGreaterThanOrEqual(paste.frame.height, 44, "a 44 pt target")
+    field.typeText("beside")
+    copyAll(app)
+    // The copied text stays selected: typing replaces it.
     field.typeText("see ")
-
-    UIPasteboard.general.string = "pasted text"
-    settle(2)
-    paste.tap()
-    XCTAssertTrue(waitValue(field, "see pasted text"), "text at the caret: \(field.value as? String ?? "")")
-    waitPasteAnnouncementGone()
-
-    UIPasteboard.general.url = URL(string: "https://example.com/path")
-    settle(2)
-    paste.tap()
-    let address = waitValue(field, "see pasted texthttps://example.com/path")
-    if !address { shot(app, "paste-missed") }
-    XCTAssertTrue(address, "an address at the caret: \(field.value as? String ?? "")")
+    XCTAssertTrue(waitValue(field, "see "), "the field before the paste: \(field.value as? String ?? "")")
+    // Leading side: Delete stands on the trailing one.
+    paste.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: -20, dy: 0)).tap()
+    let pasted = waitValue(field, "see beside")
+    shot(app, "paste-beside")
+    XCTAssertTrue(pasted, "a tap beside the circle pastes at the caret: \(field.value as? String ?? "")")
     XCTAssertTrue(focused(field), "the field keeps its focus after a paste")
-    waitPasteAnnouncementGone()
+    app.terminate()
+  }
 
-    UIPasteboard.general.image = Self.image()
-    settle(2)
-    paste.tap()
-    XCTAssertTrue(element(app, "composer.attachments").waitForAppearance(timeout: 10), "the image in the strip")
-    XCTAssertEqual(field.value as? String, "see pasted texthttps://example.com/path", "the text stays")
-    shot(app, "pasted-image")
-
-    // The row's Delete held, not `typeText` of delete keys: with the keyboard down the simulator drops part of a long
-    // run of them.
-    element(app, "composer.floating.delete").press(forDuration: 6)
-    XCTAssertTrue(waitValue(field, ""), "a held Delete empties the field: \(field.value as? String ?? "")")
+  /// With the command suggestions showing only Keyboard stays.
+  @MainActor
+  func testSuggestionsLeaveOnlyKeyboard() async throws {
+    let app = try await launchOnFreshSession()
+    let field = app.textViews["composer.field"]
+    field.tap()
+    XCTAssertTrue(waitUntil { self.focused(field) }, "focus")
+    let paste = element(app, "composer.floating.paste")
+    XCTAssertTrue(waitHittable(paste), "Paste")
     field.typeText("/c")
     XCTAssertTrue(app.scrollViews["commands.suggestions"].waitForAppearance(timeout: 10), "the suggestions")
     XCTAssertTrue(waitUntil { !paste.exists || !paste.isHittable }, "Paste hides")
@@ -120,22 +121,17 @@ final class ComposerFloatingRowUITests: XCTestCase {
     return app
   }
 
-  private static func image() -> UIImage {
-    UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { context in
-      UIColor.systemTeal.setFill()
-      context.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
-    }
-  }
-
-  /// The system's paste announcement (the banner naming the app that pasted) stands for about 3 s after a paste,
-  /// coming up to 1.5 s after it. A tap on the paste control while it shows is not authorized: the system asks for
-  /// permission, the simulator cannot show that prompt, and the paste never arrives. Waits for the banner to come (it
-  /// may not) and to go. XCTest has no public element type for it: SpringBoard's tree names it `BannerNotification`.
-  private func waitPasteAnnouncementGone() {
-    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    let showing = { springboard.debugDescription.contains("BannerNotification") }
-    _ = waitUntil(timeout: 3) { showing() }
-    XCTAssertTrue(waitUntil(timeout: 10) { !showing() }, "the paste announcement goes")
+  /// Selects the field's text and copies it in the app: an idle arrow first (the simulator may eat the first hardware
+  /// key), Cmd+A, then Cmd+C twice, since a lost Cmd+C leaves no trace here: in this test the runner's pasteboard
+  /// change count did not move after the keys, so the paste that follows is the check that the copy arrived.
+  @MainActor
+  private func copyAll(_ app: XCUIApplication) {
+    app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: [])
+    app.typeKey("a", modifierFlags: .command)
+    app.typeKey("c", modifierFlags: .command)
+    settle(1)
+    app.typeKey("c", modifierFlags: .command)
+    settle(1)
   }
 
   private func focused(_ field: XCUIElement) -> Bool {

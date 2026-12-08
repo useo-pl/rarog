@@ -96,7 +96,11 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   var ui = TranscriptUIState()
   /// Właściciel: `+Pinning` (gest); `+Send` przypina przy wysłaniu; `+Reading` — skok „na dół"
   /// i powrót do odpiętej sesji.
-  var pinned = true
+  var pinned = true {
+    didSet { if pinned != oldValue { moveTrace.pinFlipped(from: oldValue, to: pinned) } }
+  }
+  /// Diagnostic trace of moves the reader did not make. Owner: `+MoveTrace`.
+  let moveTrace = TranscriptMoveTrace()
   /// Pasek „na dół", przygaszenie, powrót na miejsce. Właściciel: `+Reading` i `+Pinning`.
   let readingChrome = ReadingChrome()
   /// The pointer selection across transcript rows. Owner: `+PointerSelection`, `+PointerAutoscroll`.
@@ -135,8 +139,6 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   var currentResponder: @MainActor () -> UIResponder? = { FirstResponder.current() }
   /// Whether a hardware keyboard is connected (`TerminalKeyboard`); tests give a fake.
   var hardwareKeyboard: @MainActor () -> Bool = { TerminalKeyboard.isConnected() }
-  /// The header's reading of the field's keyboard (`+KeyboardOnDemand`); the host hands it over, tests may leave it.
-  var keyboardChrome: ComposerKeyboardChrome?
   /// The field still owes the focus of this entry (`+EntryFocus`).
   var entryFocusPending = false
   /// Stop, szkic, ekran bez wygaszania, „obejrzane", pasek promptu. Właściciel: `+Interrupt`.
@@ -146,10 +148,6 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   private var footAboveKeyboard: NSLayoutConstraint!
   private var footDown: NSLayoutConstraint!
   private var footAtRest: NSLayoutConstraint!
-  /// The foot's trailing edge: at the safe area's, or at the screen's under a trailing vertical bar
-  /// (`+VerticalBar`).
-  var footTrailingInSafeArea: NSLayoutConstraint!
-  var footTrailingAtEdge: NSLayoutConstraint!
   /// Linie paska skrótów już zapisane w `client.log` w tym procesie (pomiar na iPadzie).
   private static var shortcutBarTraced: Set<String> = []
 
@@ -180,6 +178,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     super.viewDidLoad()
     view.backgroundColor = Palette.background
     buildCollection()
+    // Diagnostic trace of moves the reader did not make (`+MoveTrace`); before the first write of the pin.
+    installMoveTrace()
     buildComposer()
     layout()
     installDecisionDock()
@@ -210,11 +210,6 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     installEntryFocus()
   }
 
-  override func viewWillAppear(_ animated: Bool) {
-    super.viewWillAppear(animated)
-    attachKeyboardChrome()
-  }
-
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     // With a hardware keyboard typing starts at once, also when the field or the keyboard comes later (`+EntryFocus`).
@@ -227,8 +222,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    // Under a trailing vertical bar the foot runs to the screen's edge (`+VerticalBar`).
-    placeFootTrailing()
+    moveTrace.enter(.layout)
+    defer { moveTrace.leave() }
     placeFoot()
     // The foot's cards follow the transcript's side margin, which may grow with the width (`+Spacing`); before the
     // list's bottom inset, which reads the foot's top.
@@ -238,7 +233,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     // A tall field scrolls in the room between the header and the foot's bottom (`+CommandSuggestions`).
     placeFieldCeiling()
     traceShortcutBar()
-    // "Keyboard shown" from the keyboard layout guide for the keyboard button and the header (`+KeyboardOnDemand`).
+    // "Keyboard shown" from the keyboard layout guide for the floating row's Keyboard (`+KeyboardOnDemand`).
     publishKeyboard()
     // Bottom inset of the list from the top of the foot, before the pin goes back to the bottom (`+UnderFoot`).
     placeTranscriptInset()
@@ -270,13 +265,13 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     leaveReading()
     leavePointerSelection()
     leaveTurnControl()
+    moveTrace.flushNow()
   }
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     // Po przejściu, nie przed nim: cofnięty gest powrotu nie kończy dyktowania (`+Voice`).
     leaveVoice()
-    detachKeyboardChrome()
   }
 
   // MARK: - Klawiatura
@@ -351,8 +346,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     let foot = SessionFootStack(arrangedSubviews: [mergeCardSlot, activityCard, composer, decisionSlot, stateCardSlot])
     footStack = foot
     foot.axis = .vertical
-    // The density's extra side margin is a margin of the arrangement (`+Spacing`): the stack itself, the container of
-    // the soft scroll edge, keeps the full width. Its bottom stands under the bottom safe area at rest, so its margins
+    // The density's extra side margin is a margin of the arrangement (`+Spacing`): the stack itself keeps the full
+    // width. Its bottom stands under the bottom safe area at rest, so its margins
     // do not take the safe area in.
     foot.insetsLayoutMarginsFromSafeArea = false
     foot.directionalLayoutMargins = .zero
@@ -372,7 +367,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     }
     view.addSubview(collectionView)
     view.addSubview(foot)
-    // The foot floats over the transcript: glass cards, the system's soft scroll edge under them (`+UnderFoot`).
+    // The foot floats over the transcript: glass cards, the system's soft scroll edge under each (`+UnderFoot`).
     installScrollEdge()
     // The field card sets its own side from the column's edges (`ComposerView.cardSide(idiom:)`).
     let guide = view.keyboardLayoutGuide
@@ -386,8 +381,6 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     // Stopa ciągnie w dół, aż zatrzyma ją klawiatura albo odstęp od krawędzi ekranu.
     footDown = foot.bottomAnchor.constraint(equalTo: guide.topAnchor)
     footDown.priority = .defaultHigh
-    footTrailingInSafeArea = foot.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
-    footTrailingAtEdge = foot.trailingAnchor.constraint(equalTo: view.trailingAnchor)
     NSLayoutConstraint.activate([
       footAboveKeyboard, footAtRest, footDown,
       collectionView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -396,7 +389,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
       // The list reaches the bottom of the screen and the foot stands over it; its inset covers the foot (`+UnderFoot`).
       collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       foot.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-      footTrailingInSafeArea,
+      foot.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
     ])
   }
 
@@ -452,6 +445,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
 
   /// Obserwacja magazynu: każda zmiana stanu planuje JEDEN render (zmiany sklejają się w turze).
   private func trackAndRender() {
+    moveTrace.enter(.render)
+    defer { moveTrace.leave() }
     withObservationTracking {
       render()
     } onChange: { [weak self] in

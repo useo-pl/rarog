@@ -48,6 +48,19 @@ Consequences that recur throughout the code:
   file reader. Each drops its cache on that event (`relocated()` in `session-pulse.ts`, `background/workflow-run.ts`
   and `background/agent-file.ts`; all paths come from `background/satellite.ts`). Without that, the conversation
   would come from the new place while the activity line, the workflow layout and subagent state went silent.
+- **A pane's conversation id comes from herdr, and Rarog keeps herdr right when the process moves on.** herdr learns
+  a pane's engine session only from its own `SessionStart` hook. After `/branch`, or after the copy of a session onto
+  another account, the Claude Code process writes a new conversation X while herdr keeps the old id R (measured on
+  Claude Code 2.1.337 and herdr 0.9.5). The session follow (`herdr/session-follow.ts`) runs after every resync of
+  the supervisor: for a pane in the work area whose R has no live process in the CLI registry, it asks herdr for the
+  pane's foreground pids, takes the one session the registry names for them, and reports X to herdr with
+  `pane.report_agent_session` only when the head of X's transcript holds a record forked from R. The supervisor's
+  fresh `agent.get` then switches the card the usual way (`session-changed` in the "same pane, new id" branch), so
+  the card, the send queue and herdr itself name X. A switch of a pane's session id is guarded by the order the
+  supervisor asked its reads, not by `state_change_seq`, which herdr keeps across a session switch: a read asked
+  before the switch and answered after it does not switch the card back (status still follows `state_change_seq`).
+  Gates and the write itself: `docs/security-model.md`,
+  "herdr sessions: Rarog writes to a terminal it does not own", point 2.
 - **Follower emission is batched** (`herdr/jsonl-follow.ts`): ten jsonl lines within 10 ms make one batch, and state
   (usage, meta, pending, background tasks) gives one event per kind per batch. The activity indicator too: a batch
   emits only the one that closes it. The client clears activity on every message and overwrites it with each next

@@ -137,6 +137,9 @@ extension SessionViewController {
     else { return nil }
     // Also a cell laid out under the foot: the list runs under it (`+UnderFoot`).
     if collectionView.cellForItem(at: indexPath).map(isUncovered) != true {
+      // A key moved the focus to the card: the reader's move (`+MoveTrace`).
+      moveTrace.enter(.reader)
+      defer { moveTrace.leave() }
       collectionView.scrollToItem(at: indexPath, at: .bottom, animated: false)
       collectionView.layoutIfNeeded()
     }

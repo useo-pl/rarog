@@ -103,6 +103,19 @@ struct DiagnosticsTraceTests {
     #expect(!reporter.pending.contains("dictation: levels after"), "its own budget stays spent")
   }
 
+  // A streaming turn under a scrolled-up reader writes move lines every few seconds; on the shared 20 they would
+  // silence the navigation lines for the hour, and the reverse would drop the move lines the owner needs.
+  @Test("transcript move lines spend their own budget, never the shared one")
+  func transcriptMovesBudget() {
+    let reporter = ContractReporter()
+    for index in 0..<ContractReporter.transcriptMovesTraceCap + 5 {
+      reporter.recordTrace("transcript: moved \(index)", budget: .transcriptMoves, now: now)
+    }
+    #expect(reporter.pending.count == ContractReporter.transcriptMovesTraceCap)
+    reporter.recordTrace("ordinary after", now: now)
+    #expect(reporter.pending.last == "ordinary after", "the shared budget is untouched")
+  }
+
   @Test("the end line of a conversation passes after the voice agent budget is spent")
   func voiceAgentEndOutsideBudget() {
     let reporter = ContractReporter()

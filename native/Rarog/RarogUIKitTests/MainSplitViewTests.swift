@@ -243,11 +243,12 @@ final class MainSplitViewTests: XCTestCase {
     let app = AppActivity()
 
     /// `listHidden`: the app starts with the list hidden and session `a` open, as after a relaunch. `prefs`: the
-    /// device preferences, shared by a second rig as a relaunch.
+    /// device preferences, shared by a second rig as a relaunch. `reduceMotion`: the system's Reduce Motion.
     init(
       width: CGFloat, height: CGFloat, horizontal: UIUserInterfaceSizeClass = .regular,
       vertical: UIUserInterfaceSizeClass = .regular, listHidden: Bool = false, phone: Bool = true,
-      transport: UIKitTransport = UIKitTransport(), prefs: MemoryPreferences = MemoryPreferences()
+      transport: UIKitTransport = UIKitTransport(), prefs: MemoryPreferences = MemoryPreferences(),
+      reduceMotion: Bool = false
     ) throws {
       self.prefs = prefs
       if listHidden { prefs.set(true, forKey: NavigationPreferences.listCollapsed) }
@@ -272,7 +273,7 @@ final class MainSplitViewTests: XCTestCase {
         store: store, navigation: navigation, memory: ConnectionMemory(),
         transcriptLink: TranscriptConnectionMemory(), drafts: ComposerDrafts(), appIsActive: { app.active },
         phone: phone
-      ).environment(navigation).environment(ToastCenter()))
+      ).environment(navigation).environment(ToastCenter()).environment(\._accessibilityReduceMotion, reduceMotion))
       window.makeKeyAndVisible()
       spin()
       if listHidden { XCTAssertEqual(layout?.list, .hidden, "the list starts hidden") }

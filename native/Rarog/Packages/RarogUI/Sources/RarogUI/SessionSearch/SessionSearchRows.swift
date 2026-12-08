@@ -159,13 +159,13 @@ public enum SessionSearchRows {
   }
 
   /// The Cmd digit of every tab of the bar on screen, keyed by tab: the numbering of the command menu
-  /// (`ShortcutMenu.tabDigits` over `RarogNavigation.stripTabs`), so a row keeps its own key when a query re-ranks
+  /// (`RarogNavigation.tabNumbering`), so a row keeps its own key when a query re-ranks
   /// the rows, and a row of another project has none. Empty without a hardware keyboard.
   @MainActor
   public static func keys(
     _ navigation: RarogNavigation, state: AppState, hardwareKeyboard: Bool
   ) -> [ProjectTabRef: Int] {
-    ShortcutMenu.tabDigits(navigation.stripTabs(state).compactMap(\.target), hardwareKeyboard: hardwareKeyboard)
+    navigation.tabNumbering(state).digits(hardwareKeyboard: hardwareKeyboard)
   }
 
   /// A row's key: "⌘3", the glyphs of the command menu.

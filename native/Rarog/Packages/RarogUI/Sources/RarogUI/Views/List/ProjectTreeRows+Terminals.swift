@@ -8,18 +8,7 @@ import SwiftUI
 // terminal.
 
 extension ProjectTreeRows {
-  /// The row is a card's terminals row.
-  static func terminalsRow(_ row: ProjectTreeRow) -> Bool {
-    if case .terminals = row { true } else { false }
-  }
-
-  /// The row is a card's terminals row with its terminals unfolded under it.
-  func unfoldsTerminals(_ row: ProjectTreeRow) -> Bool {
-    guard case let .terminals(model) = row else { return false }
-    return navigation.terminalMenu?.cwd == model.cwd
-  }
-
-  /// The terminals row. Its terminals, unfolded, are rows of their own under it (`terminalRow`, `terminalActionRow`).
+  /// The terminals row. Its terminals, unfolded, are rows of their own under it (`terminalRow`, `newTerminalRow`).
   func terminalsRow(_ model: ProjectTerminalsRowModel) -> some View {
     TreeTerminalsRow(model: model, open: navigation.terminalMenu?.cwd == model.cwd) {
       Self.toggleTerminals(
@@ -37,12 +26,6 @@ extension ProjectTreeRows {
   /// card in place while the row swipes.
   static func unfoldedTerminalRow(_ row: ProjectTreeRow) -> Bool {
     if case .terminal = row { true } else { false }
-  }
-
-  /// A terminal's row takes the selection plate of an open agent's row while the detail shows that terminal.
-  func showsOpenTerminal(_ row: ProjectTreeRow) -> Bool {
-    guard case let .terminal(model) = row else { return false }
-    return navigation.currentTab(store.state) == .terminal(model.entry.id)
   }
 
   /// What a terminal's row offers like an agent row: Rename and Close Terminal (`terminalActions`); `nil` on the list
@@ -96,22 +79,14 @@ extension ProjectTreeRows {
       .modifier(TreeTerminalsGroup(project: model.project, named: model.leadsGroup))
   }
 
-  /// "Terminal in a window" (with the line above it) or "New terminal" under the unfolded terminals.
-  @ViewBuilder func terminalActionRow(_ model: ProjectTerminalActionRowModel, window: Bool) -> some View {
+  /// "New terminal" with the line above it, under the unfolded terminals.
+  func newTerminalRow(_ model: ProjectTerminalActionRowModel) -> some View {
     let actions = Self.terminalActions(model.cwd, navigation: navigation, store: store)
-    Group {
-      if window {
-        VStack(spacing: 0) {
-          TreeTerminalsSeparator()
-          TreeTerminalsItem(
-            title: UICopy.shortcutPopupShell, keys: AppShortcut.popupShell.glyphs, action: actions.window)
-            .accessibilityIdentifier("tree.terminals.window")
-        }
-      } else {
-        TreeTerminalsItem(title: UICopy.newTerminal, keys: AppShortcut.newTerminal.glyphs, action: actions.newTerminal)
-          .disabled(!actions.newTerminalEnabled)
-          .accessibilityIdentifier("tree.terminals.new")
-      }
+    return VStack(spacing: 0) {
+      TreeTerminalsSeparator()
+      TreeTerminalsItem(title: UICopy.newTerminal, keys: AppShortcut.newTerminal.glyphs, action: actions.newTerminal)
+        .disabled(!actions.newTerminalEnabled)
+        .accessibilityIdentifier("tree.terminals.new")
     }
     .modifier(TreeTerminalsGroup(project: model.project, named: false))
   }
@@ -150,10 +125,9 @@ extension ProjectTreeRows {
 
   /// What the terminals' rows do. A terminal opens as a tap on its tab opens it, also from another project's card, but
   /// not while its close is in flight (`RarogStore.isClosingTerminal`: the row stays until the answer), and closes at
-  /// once from its row (`RarogNavigation.closeListedTerminal`);
-  /// "Terminal in a window" and "New terminal" are the actions of Cmd+F and Shift+Cmd+N for the card's project, with
-  /// the gates of the header menu's "New terminal" (`newTabMenu`). None of them folds the terminals: they stay
-  /// unfolded as the card stays expanded.
+  /// once from its row (`RarogNavigation.closeListedTerminal`); "New terminal" is the action of Shift+Cmd+N for the
+  /// card's project, with the gates of the header menu's "New terminal" (`newTabMenu`). None of them folds the
+  /// terminals: they stay unfolded as the card stays expanded.
   @MainActor
   static func terminalActions(_ cwd: String, navigation: RarogNavigation, store: RarogStore) -> TreeTerminalsActions {
     TreeTerminalsActions(
@@ -166,7 +140,6 @@ extension ProjectTreeRows {
       close: { navigation.closeListedTerminal($0.id, store: store) },
       save: { saveTerminalName($0, $1, navigation: navigation, store: store) },
       cancel: { navigation.terminalMenu?.endRename() },
-      window: { navigation.togglePopup(.popup, in: cwd, state: store.state) },
       newTerminal: { navigation.openTerminal(.next, in: cwd, state: store.state) },
       newTerminalEnabled: !navigation.creating && store.state.terminalFeature == .on)
   }

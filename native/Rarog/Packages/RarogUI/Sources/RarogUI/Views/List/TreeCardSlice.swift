@@ -325,6 +325,9 @@ final class TreeCardSliceView: UIView {
       if withHeader || (header == nil && Self.hasHeader(of: slice.cardID, in: list)) { return true }
       if abs(left(cell)) < 0.5 { return true }
       if let header, header.cell.frame.maxY > cell.frame.minY + 0.5 { return true }
+      // A row that already has its new place while its header still waits for its own (an unfold above the card)
+      // waits too: the card would look like a row sliding under a header that stays.
+      if let header, Self.awaitsPlace(header.cell, in: list) { return true }
     }
     // A card that moves whole (a card above it folds or unfolds) opens no gap: the row moves with the cell above it in
     // its card. An underlay there would only trail the card by a frame and fill the gaps next to it.
@@ -428,6 +431,15 @@ final class TreeCardSliceView: UIView {
     if let by = y(basic.byValue) { return abs(by) >= 0.5 }
     guard let from = y(basic.fromValue), let to = y(basic.toValue) else { return true }
     return abs(from - to) >= 0.5
+  }
+
+  /// Whether an update of the list has not given `cell` its place yet: the list has no item for the cell for now, or
+  /// its layout puts the item somewhere other than where the cell stands.
+  private static func awaitsPlace(_ cell: UICollectionViewCell, in list: UIView) -> Bool {
+    guard let collection = list as? UICollectionView else { return false }
+    guard let path = collection.indexPath(for: cell) else { return true }
+    guard let target = collection.layoutAttributesForItem(at: path)?.frame else { return false }
+    return abs(target.minY - cell.frame.minY) >= 0.5
   }
 
   /// Whether card `cardID` has its header cell in `list`, wherever it stands.

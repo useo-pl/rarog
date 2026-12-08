@@ -114,7 +114,7 @@ final class ShortcutSheetUIKitTests: XCTestCase {
     XCTAssertTrue(rig.lines.contains { $0.contains("hidden at window, Cmd released") }, "\(rig.lines)")
   }
 
-  /// The open session search window (Cmd+S or a tap on the current tab) stops the sheet at the threshold, and
+  /// The open session search window (Cmd+K or a tap on the current tab) stops the sheet at the threshold, and
   /// stopping it while the sheet stands hides it at the next check.
   func testOpenSearchBlocks() throws {
     let window = window(root: UIViewController())
@@ -140,7 +140,7 @@ final class ShortcutSheetUIKitTests: XCTestCase {
     XCTAssertNil(ShortcutSheetPanel.visible, "the search window opened over the sheet hides it")
   }
 
-  /// Another key with Cmd (⌘S, ⌘1) hides a standing sheet; the app going inactive or the keyboard going away
+  /// Another key with Cmd (⌘K, ⌘1) hides a standing sheet; the app going inactive or the keyboard going away
   /// resets the hold, so a Cmd still held after the return does not show it again.
   func testOtherKeyAndResetHide() throws {
     let window = window(root: UIViewController())

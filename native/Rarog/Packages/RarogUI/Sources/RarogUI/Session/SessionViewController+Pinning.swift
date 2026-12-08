@@ -12,8 +12,10 @@ extension SessionViewController {
   static let transcriptBottomInset = CGFloat(FootRest.transcriptBreath)
 
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    // Diagnostic: a move nobody's finger made goes to `client.log` (`+MoveTrace`).
+    traceMove()
     // Przypięcie zmienia wyłącznie gest; treść rosnąca pod spodem go nie rusza.
-    if collectionView.isUserScrolling { pinned = distanceFromBottom() <= Self.pinThreshold }
+    if collectionView.isUserScrolling { setPinned(distanceFromBottom() <= Self.pinThreshold, by: .drag) }
     // Pigułkę „N nowych" gasi tylko linia, którą na ekran wprowadził gest (`+Reading`): ruch w cyklu
     // przeciągnięcia i wytracania, nie samo `isTracking` — palec oparty bez ruchu niczego nie przewija.
     if readingChrome.gesture { readingChrome.movedByGesture = true }
@@ -24,7 +26,8 @@ extension SessionViewController {
 
   func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
     readingChrome.gesture = false
-    pinned = distanceFromBottom() <= Self.pinThreshold
+    setPinned(distanceFromBottom() <= Self.pinThreshold, by: .flingEnd)
+    traceGestureEnd("fling")
     rememberPosition()
   }
 
@@ -60,7 +63,8 @@ extension SessionViewController {
   /// The end of a gesture that leaves the list still: the pin follows the place it ended at, and the place is kept.
   func endGestureOnList() {
     readingChrome.gesture = false
-    pinned = distanceFromBottom() <= Self.pinThreshold
+    setPinned(distanceFromBottom() <= Self.pinThreshold, by: .dragEnd)
+    traceGestureEnd("drag")
     rememberPosition()
   }
 
@@ -70,6 +74,8 @@ extension SessionViewController {
   }
 
   func scrollToBottom() {
+    moveTrace.enter(.bottom)
+    defer { moveTrace.leave() }
     let inset = collectionView.adjustedContentInset
     let bottom = max(-inset.top, collectionView.contentSize.height + inset.bottom - collectionView.bounds.height)
     if abs(collectionView.contentOffset.y - bottom) > 0.5 {
@@ -93,6 +99,8 @@ extension SessionViewController {
     guard !readingChrome.settling, !readingChrome.jumpAnimating, collectionView.window != nil,
       collectionView.bounds.height > 0
     else { return }
+    moveTrace.enter(.settle)
+    defer { moveTrace.leave() }
     guard UIView.inheritedAnimationDuration == 0 else {
       scrollToBottom()
       return
@@ -118,6 +126,8 @@ extension SessionViewController {
   /// klawiatura, Cmd+Tab) wraca na wiersz z ostatniego PRAWDZIWEGO gestu — nie liczy przypięcia
   /// z geometrii, która właśnie się zmieniła.
   func holdPositionOnLayout() {
+    moveTrace.enter(.hold)
+    defer { moveTrace.leave() }
     let size = collectionView.bounds.size
     let resized = readingChrome.layoutSize != .zero && readingChrome.layoutSize != size
     readingChrome.layoutSize = size
@@ -175,17 +185,19 @@ extension SessionViewController {
     // Miejsce wypadło na dnie (treść się skróciła albo mieści na ekranie): to jest przypięcie,
     // inaczej nowa treść przestałaby schodzić w dół bez żadnego paska, który by to mówił.
     if distanceFromBottom() <= Self.pinThreshold {
-      pinned = true
+      setPinned(true, by: .restore)
       TranscriptMemory.positions.remember(sessionId, nil)
     }
   }
 
   /// Wiersz zapamiętany, a gdy go nie ma — pierwszy późniejszy; bez żadnego: dno i przypięcie.
   private func scroll(to anchor: TranscriptAnchor) {
+    moveTrace.enter(.restore)
+    defer { moveTrace.leave() }
     let ids = dataSource.snapshot().itemIdentifiers
     let exact = ids.contains(anchor.rowId)
     guard let rowId = exact ? anchor.rowId : anchor.fallback(in: ids), let index = dataSource.indexPath(for: rowId) else {
-      pinned = true
+      setPinned(true, by: .restore)
       scrollToBottom()
       return
     }
@@ -199,6 +211,8 @@ extension SessionViewController {
   }
 
   func setClampedOffset(_ y: CGFloat) {
+    moveTrace.enter(.clamp)
+    defer { moveTrace.leave() }
     let inset = collectionView.adjustedContentInset
     let maxY = max(-inset.top, collectionView.contentSize.height + inset.bottom - collectionView.bounds.height)
     let target = min(max(y, -inset.top), maxY)

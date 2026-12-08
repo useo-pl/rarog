@@ -60,6 +60,15 @@ A block whose footer says "Enter to set as default" has no buttons (`sets-defaul
 there acts as Enter and saves the choice as the default for new sessions, which no label says. This is the `/model`
 picker (CLI 2.1.322 and 2.1.323).
 
+A block without digits whose choice is a list under the `❯` cursor has no buttons either (`cursor-list`), unless
+its footer names `←/→`: Enter acts on the row under the cursor and an arrow moves the cursor, while a footer label
+("Enter to confirm") names neither, so a button would choose a row it does not show. Such a dialog gets the live
+dialog card, which draws the cursor and sends Esc, ↑, ↓ and Enter (`docs/dialogs.md`, "Live dialog card"); other
+keys its footer names (Tab) stay in the terminal. Examples: the session account dialog ("This session belongs to
+another account", CLI 2.1.337) and its copy step. A cursor list whose footer names `←/→` keeps the buttons from its
+footer, because the live dialog card sends no left or right arrow: the auto mode teaching dialog (CLI 2.1.258, footer
+"←/→ to change usage · Enter to continue · Esc to cancel") gets ←, →, Enter and Esc.
+
 ## Occurrence
 
 The card id is the occurrence id `l2:<12 hex>`, random. The driver module
@@ -158,7 +167,7 @@ The entry carries no screen text and no key.
 
 - `server/test/dialogi-warstwa2-karty-korpusu.test.ts`: golden file `fixtures/herdr/karty-korpusu-warstwa2.json`,
   the card of every corpus screen with the flag on and the class from the truth manifest
-  (`fixtures/herdr/warstwa2-prawda.json`); 40 of 60 layer 2 screens get a decision card, 48 a card with Esc at least,
+  (`fixtures/herdr/warstwa2-prawda.json`); 40 of 62 layer 2 screens get a decision card, 48 a card with Esc at least,
   no screen gets fewer buttons than with the flag off. Refresh: `RAROG_FIXTURES_WRITE=1`.
 - `server/test/dialogi-warstwa2-karta.test.ts`: the pair of reads, `unstable`, occurrence ids and the episode line on
   a fake port.

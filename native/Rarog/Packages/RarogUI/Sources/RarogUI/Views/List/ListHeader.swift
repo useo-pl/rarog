@@ -123,6 +123,62 @@ struct ListHeaderLine: View {
   }
 }
 
+/// The list bar's one `.principal` item under a vertical bar on the trailing edge (a folded foldable): the filter
+/// segments and the Inbox circle (`ListFilterBar`, `InboxButton`) in place of "AGENTS (N)", whose menu stands first in
+/// the strip (`ListStripItems`), so the list's cards start one row higher. The row stands where it stands under the
+/// bar elsewhere: `ListFilterBar.glassEdge` from both sides of the column, so the Inbox circle ends where the gear ends
+/// on other phones. The bar's side margin there is not the column's (a folded iPhone Duo's bar keeps 20 pt beside a
+/// 382 pt column), so the line measures where the bar put its slot and moves the row back by the difference. Like the
+/// title it takes the whole slot (`LeadingInBarSlot`); where the voice conversation's button stays in the bar, the
+/// row ends the filter row's gap before that circle.
+struct ListFilterBarLine<Row: View>: View {
+  /// The list column's width (`ListColumnGeometry`); the stack's column starts at the window's leading edge.
+  let columnWidth: CGFloat
+  @ViewBuilder let row: Row
+  /// The slot's leading edge in the window, measured.
+  @State private var slotStart: CGFloat?
+  @Environment(\.voiceAgentSessionsFeed) private var feed
+  @Environment(VoiceAgentSessionsConversation.self) private var owner: VoiceAgentSessionsConversation?
+
+  /// The gap between the filter track and the next circle, Inbox's or the voice conversation's.
+  static var gap: CGFloat { 8 }
+
+  var body: some View {
+    let voiceButton = VoiceAgentSessionsListHeader.make(
+      content: feed?.content, action: owner.map(VoiceAgentSessionsListAction.of)
+    ).trailing != .none
+    let edge = ListFilterBar.glassEdge
+    let reserve = voiceButton ? ControlMetrics.Icon.large + Self.gap : 0
+    let width = max(0, columnWidth - 2 * edge - reserve)
+    // Until the slot is measured, the bar's usual phone margin.
+    let start = slotStart ?? HeaderMetrics.phoneBarSideInset(columnWidth: columnWidth)
+    LeadingInBarSlot {
+      row
+        .frame(width: width)
+        .offset(x: edge - start)
+        .frame(minWidth: max(0, width - 2 * start), idealWidth: 2_000, maxWidth: .infinity, alignment: .leading)
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { slotStart = $0 }
+  }
+}
+
+/// Keeps the list's navigation bar while the list scrolls where the filter row stands in it (`ListFilterBarLine`).
+/// Under a vertical bar the system minimizes the horizontal bar on a scroll down (iOS 27.2, the folded iPhone Duo
+/// simulator), which took the filter segments and Inbox off the screen with it. The behaviour is a value, not a
+/// branch on `enabled`: a branch would give the list a new identity when the layout changes (a fold or a turn) and
+/// throw its scroll position away.
+struct ListBarKeptOnScroll: ViewModifier {
+  let enabled: Bool
+
+  func body(content: Content) -> some View {
+    if #available(iOS 27.0, *) {
+      content.toolbarMinimizationBehavior(enabled ? .never : .automatic, for: .navigationBar)
+    } else {
+      content
+    }
+  }
+}
+
 /// The header menu's choice: the Active only mode on or off, the counts beside both options and the way to switch.
 struct ListModeMenu {
   let hidesIdle: Bool
@@ -131,6 +187,32 @@ struct ListModeMenu {
   /// The sessions the mode keeps (`AppState.listActiveCount`).
   let active: Int
   let choose: (Bool) -> Void
+
+  /// The choice and counts as the list shows them now.
+  @MainActor static func current(store: RarogStore, navigation: RarogNavigation) -> ListModeMenu {
+    let state = store.state
+    return ListModeMenu(
+      hidesIdle: navigation.listHidesIdle, total: state.sessions.count, active: state.listActiveCount,
+      choose: { [navigation, store] hides in navigation.setListHidesIdle(hides, state: store.state) })
+  }
+}
+
+/// The menu's two options: "All Sessions · N" and "Active Only · N" with its second line, the current choice checked.
+/// The title menu in the bar (`ListModeMenuButton`) and the strip's item (`ListStripItems`) show the same.
+struct ListModeMenuItems: View {
+  let mode: ListModeMenu
+
+  var body: some View {
+    // Two toggles as one choice: the menu checks the current one, and a toggle's second text is the option's
+    // subtitle (an inline picker drops it). Turning the current option off changes nothing.
+    Toggle(isOn: Binding(get: { !mode.hidesIdle }, set: { on in if on { mode.choose(false) } })) {
+      Text(UICopy.listModeAll(count: mode.total))
+    }
+    Toggle(isOn: Binding(get: { mode.hidesIdle }, set: { on in if on { mode.choose(true) } })) {
+      Text(UICopy.listModeActive(count: mode.active))
+      Text(UICopy.listModeActiveSubtitle)
+    }
+  }
 }
 
 /// The list bar's title as a system menu: "All Sessions · N" and "Active Only · N" with its second line, the
@@ -142,15 +224,7 @@ private struct ListModeMenuButton: View {
 
   var body: some View {
     Menu {
-      // Two toggles as one choice: the menu checks the current one, and a toggle's second text is the option's
-      // subtitle (an inline picker drops it). Turning the current option off changes nothing.
-      Toggle(isOn: Binding(get: { !mode.hidesIdle }, set: { on in if on { mode.choose(false) } })) {
-        Text(UICopy.listModeAll(count: mode.total))
-      }
-      Toggle(isOn: Binding(get: { mode.hidesIdle }, set: { on in if on { mode.choose(true) } })) {
-        Text(UICopy.listModeActive(count: mode.active))
-        Text(UICopy.listModeActiveSubtitle)
-      }
+      ListModeMenuItems(mode: mode)
     } label: {
       HStack(spacing: SessionListMetrics.headerChevronGap) {
         ListHeaderTitle(text: title.shown)

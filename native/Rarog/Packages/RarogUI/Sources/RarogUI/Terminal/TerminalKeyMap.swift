@@ -56,12 +56,13 @@ public enum TerminalKeyMap {
   public static let returnKey = "\r"
   public static let tab = "\t"
 
-  /// Cmd letters kept by the app and the system (the PWA's `[bcfglnvxy]`, plus S and U): B the list, C/V the
-  /// clipboard, F/G the terminal windows, L the previous project, N a new session or terminal, S the session search,
-  /// U read / unread (an agent in a Rarog terminal), X closing the tab (here: the terminal), Y the history. The cost
-  /// is Meta of these letters from the hardware keyboard (Meta-S is zsh's `spell-word`); the bar's "Cmd" pill sends
-  /// them on. Every other letter with Cmd is Meta for the shell.
-  public static let appLetters: Set<String> = ["b", "c", "f", "g", "l", "n", "s", "u", "v", "x", "y"]
+  /// Cmd letters kept by the app and the system (the PWA's `[bcfglnvxy]`, plus K, S and U): B the list, C/V the
+  /// clipboard, F/G the terminal windows, K the session search, L the previous project, N a new session or terminal,
+  /// U read / unread (an agent in a Rarog terminal), X closing the tab (here: the terminal), Y the history. S does
+  /// nothing: it stays out of the shell, so a hand used to Cmd+S does not send zsh's `spell-word` (Meta-S). The cost
+  /// is Meta of these letters from the hardware keyboard; the bar's "Cmd" pill sends them on. Every other letter with
+  /// Cmd is Meta for the shell.
+  public static let appLetters: Set<String> = ["b", "c", "f", "g", "k", "l", "n", "s", "u", "v", "x", "y"]
 
   /// Home/End w kodowaniu SS3 — tak je zna `xterm-256color` w panelu herdr i tablica zsh użytkownika (CSI
   /// `ESC[H`/`ESC[F` w zsh NIE działa, zmierzone); nvim rozumie oba.
@@ -71,8 +72,6 @@ public enum TerminalKeyMap {
   public static let pageUpBytes = "\u{1B}[5~"
   public static let pageDownBytes = "\u{1B}[6~"
   public static let backTabBytes = "\u{1B}[Z"
-  /// Ctrl+L: Cmd+K (clear screen).
-  public static let clearScreenBytes = "\u{0C}"
 
   /// Czy wejście do programu to sam klawisz Esc: bajt ESC albo Esc w protokole klawiatury kitty, którym SwiftTerm
   /// koduje klawisze, gdy program o to poprosi (`ESC[27u`, z modyfikatorami `ESC[27;9u`, z rodzajem zdarzenia —
@@ -86,7 +85,7 @@ public enum TerminalKeyMap {
   }
 
   /// Decyzja dla klawisza; `nil` = klawisz nie należy do terminala jako skrót (litera, Ctrl+…, Option+…
-  /// obsługuje SwiftTerm; Cmd+cyfra, Cmd+B/F/G/L/N/S apka; Cmd+Shift+strzałka system).
+  /// obsługuje SwiftTerm; Cmd+cyfra, Cmd+B/F/G/K/L/N/S apka; Cmd+Shift+strzałka system).
   public static func resolve(_ key: TerminalHardwareKey) -> TerminalKeyResolution? {
     if key.command { return resolveCommand(key) }
     guard !key.control, !key.option else { return nil }
@@ -125,9 +124,6 @@ public enum TerminalKeyMap {
       case "v": return .action(.paste)
       case "y": return .action(.history)
       case "x": return .action(.close)
-      // Cmd+K = clear screen, as in a Mac terminal: Ctrl+L, which zsh and bash bind to clear-screen (the typed line
-      // stays) and full-screen programs to a redraw. The text `clear⏎` would also be typed into nvim or Claude Code.
-      case "k": return .bytes(clearScreenBytes)
       default: break
       }
     }

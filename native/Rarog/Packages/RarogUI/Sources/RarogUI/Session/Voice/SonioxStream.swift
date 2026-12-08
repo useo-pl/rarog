@@ -68,6 +68,46 @@ struct SonioxConfigFrame: Encodable, Equatable {
   }
 }
 
+/// The app's dictation key fetches in flight and when the last one returned. The server gives one dictation key per
+/// `minMintInterval` to all of the app's recordings (message field, note, Inbox reply) and takes its slot while the
+/// request is in flight, so one value serves them all (`VoiceServices.current`): a recording started right after
+/// another one's key, or while that key is still on its way (a stop before it came), waits for it to return and then
+/// for the rest of the interval, instead of getting a 429.
+@MainActor
+final class SonioxKeyPace {
+  private var lastMintAt: TimeInterval?
+  private var inFlight = 0
+  private var idleWaiters: [@MainActor () -> Void] = []
+
+  nonisolated init() {}
+
+  /// A key fetch goes out now; `returned(at:)` closes it, also when its recording is gone.
+  func requested() {
+    inFlight += 1
+  }
+
+  /// A key fetch returned now, a key or a refusal.
+  func returned(at time: TimeInterval) {
+    lastMintAt = time
+    inFlight = max(0, inFlight - 1)
+    guard inFlight == 0 else { return }
+    let waiters = idleWaiters
+    idleWaiters = []
+    for waiter in waiters { waiter() }
+  }
+
+  /// Runs `work` once no key fetch is in flight: at once, or when the last one returns.
+  func whenIdle(_ work: @escaping @MainActor () -> Void) {
+    if inFlight == 0 { work() } else { idleWaiters.append(work) }
+  }
+
+  /// Seconds from the last returned fetch until the next may go out; 0 = now.
+  func wait(now: TimeInterval, interval: TimeInterval) -> TimeInterval {
+    guard let lastMintAt else { return 0 }
+    return max(0, interval - (now - lastMintAt))
+  }
+}
+
 @MainActor
 final class SonioxStream {
   enum State: Sendable, Equatable { case idle, connecting, streaming, reconnecting, failed }
@@ -123,10 +163,14 @@ final class SonioxStream {
   /// Ponowienia od ostatniej ramki wyniku. Otwarcie gniazda jej nie zeruje: zły klucz Soniox odrzuca ramką
   /// błędu tuż po otwarciu, więc dopiero ramka wyniku dowodzi, że połączenie działa.
   private var attempt = 0
-  /// Chwila ostatniego wyniku pobrania klucza — od niej liczy się odstęp kolejnej próby (`minMintInterval`).
-  private var lastMintAt: TimeInterval?
+  /// When the app's last key fetch returned, across recordings: the next fetch waits out `minMintInterval` from it.
+  private let pace: SonioxKeyPace
   private var keepaliveTimer: VoiceTimer?
   private var retryTimer: VoiceTimer?
+  /// The first fetch waits for another recording's key in flight and the interval since it; a stop does not end
+  /// that wait, the end of the stream does.
+  private var pacing = false
+  private var paceTimer: VoiceTimer?
   private var finalizeTimer: VoiceTimer?
   private var mintTask: Task<Void, Never>?
   private var lastSendAt: TimeInterval = 0
@@ -150,21 +194,42 @@ final class SonioxStream {
 
   init(
     mint: @escaping @MainActor () async -> VoiceMint, connect: @escaping VoiceSocketFactory,
-    scheduler: any VoiceScheduler, timing: VoiceTiming, handlers: Handlers
+    scheduler: any VoiceScheduler, timing: VoiceTiming, pace: SonioxKeyPace = SonioxKeyPace(), handlers: Handlers
   ) {
     self.mint = mint
     self.connect = connect
     self.scheduler = scheduler
     self.timing = timing
+    self.pace = pace
     self.handlers = handlers
   }
 
-  /// Otwiera strumień. Wołane raz; kolejne próby robi sam klient.
+  /// Otwiera strumień. Wołane raz; kolejne próby robi sam klient. A recording that starts while another one's key is
+  /// in flight, or within `minMintInterval` of it, fetches its key once both pass: the server's throttle would refuse
+  /// it sooner.
   func start() {
     stopped = false
     finishing = false
     attempt = 0
-    open(.connecting)
+    pacing = true
+    setState(.connecting)
+    pace.whenIdle { [weak self] in self?.openAfterPace() }
+  }
+
+  private func openAfterPace() {
+    guard pacing, !stopped else { return }
+    let wait = pace.wait(now: scheduler.now, interval: timing.minMintInterval)
+    guard wait > 0 else {
+      pacing = false
+      open(.connecting)
+      return
+    }
+    paceTimer = scheduler.schedule(after: wait) { [weak self] in
+      guard let self else { return }
+      self.paceTimer = nil
+      // Another fetch may have gone out meanwhile: wait for it as well.
+      self.pace.whenIdle { [weak self] in self?.openAfterPace() }
+    }
   }
 
   /// A PCM frame. Before the first connection streams it waits in the backlog. After that, outside `streaming` it is
@@ -197,12 +262,14 @@ final class SonioxStream {
       return
     }
     // Speech waits and nothing is connecting (between attempts): no new attempt starts after a stop.
-    guard mintTask != nil || socket != nil else {
+    guard mintTask != nil || socket != nil || pacing else {
       settle(.failed(.dropped))
       return
     }
     stopAwaitsResult = true
-    connectWaitTimer = scheduler.schedule(after: timing.stopConnectWait) { [weak self] in
+    // A first fetch still waiting for the key interval adds its wait: the connection has not even begun.
+    let paceLeft = pacing ? pace.wait(now: scheduler.now, interval: timing.minMintInterval) : 0
+    connectWaitTimer = scheduler.schedule(after: timing.stopConnectWait + paceLeft) { [weak self] in
       self?.connectWaitTimer = nil
       self?.settle(.failed(.dropped))
     }
@@ -286,14 +353,17 @@ final class SonioxStream {
     let generation = generation
     setState(next)
     keyRequestedAt = scheduler.now
+    // The pace learns of the fetch before it goes out and of its return even when this stream is gone by then:
+    // a cancelled recording's key still takes the server's slot.
+    let mint = self.mint, pace = self.pace, scheduler = self.scheduler
+    pace.requested()
     mintTask = Task { [weak self] in
-      guard let mint = self?.mint else { return }
       // NOWY klucz przy każdej próbie — `single_use` znaczy dokładnie to.
       let result = await mint()
-      guard let self else { return }
       // Odstęp od WYNIKU, nie od wysłania: serwer stawia znacznik dławika po przyjęciu żądania, czyli między
       // jednym a drugim, więc tak liczony odstęp nie trafi w dławik przy żadnym opóźnieniu sieci.
-      self.lastMintAt = self.scheduler.now
+      pace.returned(at: scheduler.now)
+      guard let self else { return }
       guard self.current(generation) else { return }
       self.mintTask = nil
       self.keyReceivedAt = self.scheduler.now
@@ -405,7 +475,7 @@ final class SonioxStream {
     // Rytm prób, ale najwcześniej `minMintInterval` od poprzedniego pobrania klucza: inaczej szybkie zerwanie
     // zaraz po otwarciu dostałoby od serwera 429 i skończyło nagranie przed budżetem prób.
     var delay = timing.reconnectDelays[attempt]
-    if let lastMintAt { delay = max(delay, timing.minMintInterval - (scheduler.now - lastMintAt)) }
+    delay = max(delay, pace.wait(now: scheduler.now, interval: timing.minMintInterval))
     attempt += 1
     setState(.reconnecting)
     retryTimer = scheduler.schedule(after: delay) { [weak self] in
@@ -437,10 +507,13 @@ final class SonioxStream {
     keepaliveTimer?.cancel()
     finalizeTimer?.cancel()
     connectWaitTimer?.cancel()
+    paceTimer?.cancel()
     retryTimer = nil
     keepaliveTimer = nil
     finalizeTimer = nil
     connectWaitTimer = nil
+    paceTimer = nil
+    pacing = false
     // Klucz w drodze nie jest już potrzebny: anulowanie zadania anuluje żądanie.
     mintTask?.cancel()
     mintTask = nil

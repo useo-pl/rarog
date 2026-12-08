@@ -17,18 +17,18 @@ enum TreeTerminalsMetrics {
   /// Above and below a terminal's name and process.
   static let itemVertical: CGFloat = 8
   static let itemSpacing: CGFloat = 10
-  /// Room above and below the line over the window and new-terminal items.
+  /// Room above and below the line over the new-terminal item.
   static let separatorSpacing: CGFloat = 6
-  /// The line and its room, at the top of the window item's row: the row's plate starts under it.
+  /// The line and its room, at the top of the new-terminal item's row: the row's plate starts under it.
   static let separatorBand: CGFloat = 1 + 2 * separatorSpacing
 }
 
 /// The last line of an expanded project card: the terminal glyph, "2 terminals", the terminals' labels in mono on one
 /// line, and a chevron at the trailing edge. Quieter than an agent row: no state dot. A tap unfolds the terminals
-/// under it as rows of the card (``TreeTerminalRow``, ``TreeTerminalsItem``); unfolded, the row takes the ground's
-/// selected fill with the lit rim, the chevron turns down like a card's, the labels brighten and the reader hears the
-/// row selected. The row draws no plate of its own: the cell's plate (`PlainListRow`) is the pointer's when folded and
-/// the selection's when unfolded, over the same cell.
+/// under it as rows of the card (``TreeTerminalRow``, ``TreeTerminalsItem``); unfolded, only the chevron turns down
+/// like a card's, and the reader hears expanded or collapsed as the value of a disclosure control. The row is never
+/// selected (`RarogNavigation.showsTerminalSelection`): the selection belongs to the row of the terminal on screen.
+/// The row draws no plate of its own: the cell's plate (`PlainListRow`) is the pointer's.
 struct TreeTerminalsRow: View {
   let model: ProjectTerminalsRowModel
   let open: Bool
@@ -54,7 +54,7 @@ struct TreeTerminalsRow: View {
           .fixedSize()
         Text(model.namesText)
           .appFont(.caption.monospaced())
-          .foregroundStyle(Color(uiColor: open ? Palette.muted : Palette.muted2))
+          .foregroundStyle(Color(uiColor: Palette.muted2))
           .lineLimit(1)
           .truncationMode(.tail)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -72,20 +72,20 @@ struct TreeTerminalsRow: View {
     .buttonStyle(.plain)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(model.spoken)
-    .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
+    .accessibilityValue(open ? UICopy.disclosureExpanded : UICopy.disclosureCollapsed)
+    .accessibilityAddTraits(.isButton)
     .accessibilityIdentifier("tree.terminals.\(model.project)")
   }
 }
 
-/// What the unfolded rows do: per terminal open, rename, close, save and cancel the field; under the terminals the
-/// project's pop-up window (Cmd+F) and a new shell terminal (Shift+Cmd+N).
+/// What the unfolded rows do: per terminal open, rename, close, save and cancel the field; under the terminals a new
+/// shell terminal (Shift+Cmd+N).
 struct TreeTerminalsActions {
   let open: (TerminalListEntry) -> Void
   let rename: (TerminalListEntry) -> Void
   let close: (TerminalListEntry) -> Void
   let save: (TerminalListEntry, String) -> Void
   let cancel: () -> Void
-  let window: () -> Void
   let newTerminal: () -> Void
   let newTerminalEnabled: Bool
 }
@@ -107,7 +107,7 @@ struct TreeTerminalsGroup: ViewModifier {
   }
 }
 
-/// The line above "Terminal in a window", inside the card with one margin on both sides: the row stands in the plate's
+/// The line above "New terminal", inside the card with one margin on both sides: the row stands in the plate's
 /// width, so the line keeps the content's trailing inset at its leading end too.
 struct TreeTerminalsSeparator: View {
   var body: some View {

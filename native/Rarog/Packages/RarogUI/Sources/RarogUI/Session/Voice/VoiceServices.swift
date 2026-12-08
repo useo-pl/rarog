@@ -20,6 +20,8 @@ struct VoiceServices {
   var open: @MainActor (URL) -> Void = { UIApplication.shared.open($0) }
   /// The microphone permission is already granted: the Soniox key fetch then starts while the microphone opens.
   var microphoneGranted: @MainActor () -> Bool = { MicrophoneCapture.permissionGranted }
+  /// The last key fetch of all recordings made from these services: `current` gives one to the whole app.
+  var keyPace = SonioxKeyPace()
 
   static let current: VoiceServices = {
     let scheduler = TaskVoiceScheduler()
@@ -59,7 +61,7 @@ struct VoiceServices {
     case .soniox:
       return VoiceRecorder.Deps(
         microphone: microphone, mint: mint, connect: connect, scheduler: scheduler, timing: timing,
-        microphoneGranted: microphoneGranted, trace: trace)
+        microphoneGranted: microphoneGranted, trace: trace, keyPace: keyPace)
     case .system:
       let speech = speech, language = language, scheduler = scheduler, timing = timing
       return VoiceRecorder.Deps(

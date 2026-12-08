@@ -329,12 +329,15 @@ struct FileTreeRowView: View {
   let foldsInPlace: Bool
   let actions: InspectorFilesActions
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// In the phone's drawer: a drag across the row that moves the drawer is not the row's tap.
+  @Environment(\.inspectorDrawerTapGate) private var tapGate
   @AppScaledMetric(relativeTo: .caption) private var dot = CGFloat(FileTreeMetrics.changeDot)
 
   var body: some View {
     switch row {
     case let .directory(directory):
       Button {
+        guard tapGate?.passes() != false else { return }
         if foldsInPlace { actions.fold(directory) } else { actions.perform(InspectorFiles.tap(row, source: source)) }
       } label: {
         HStack(spacing: FileTreeMetrics.chevronGap) {
@@ -383,6 +386,7 @@ struct FileTreeRowView: View {
       let menu = InspectorFiles.menu(file, source: source)
       let fileInk = InspectorFiles.ink(file)
       Button {
+        guard tapGate?.passes() != false else { return }
         actions.perform(InspectorFiles.tap(row, source: source))
       } label: {
         HStack(alignment: .firstTextBaseline, spacing: 0) {

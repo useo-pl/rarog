@@ -203,7 +203,7 @@ extension SessionViewController {
     composer.removeSent(attachments)
     transientHint = false
     applyComposerHint()
-    pinned = true
+    setPinned(true, by: .send)
     return Task { [weak self] in
       guard let self else { return .notSent }
       if let login, self.store.loginEpoch != login.epoch {
@@ -280,7 +280,7 @@ extension SessionViewController {
       if canAnnounce(in: announcementScope) { announcer.say(UICopy.staleAction) }
       return
     }
-    pinned = true
+    setPinned(true, by: .send)
     ui.retrying.insert(entry)
     scheduleRender()
     Task { [weak self] in

@@ -453,12 +453,12 @@ describe('request — framing i jedno żądanie na połączenie', () => {
 });
 
 describe('allow-lista metod', () => {
-  it('zawiera dokładnie dwadzieścia trzy metody', () => {
+  it('holds exactly twenty-four methods', () => {
     expect([...ALLOWED_METHODS].sort()).toEqual([
       'agent.focus', 'agent.get', 'agent.list', 'agent.prompt', 'agent.read', 'agent.send_keys',
       'agent.start', 'events.subscribe', 'pane.close', 'pane.layout', 'pane.list', 'pane.process_info',
-      'pane.read', 'pane.rename', 'pane.report_metadata', 'pane.send_input', 'ping', 'tab.close', 'tab.create',
-      'tab.get', 'tab.rename', 'workspace.create', 'workspace.list',
+      'pane.read', 'pane.rename', 'pane.report_agent_session', 'pane.report_metadata', 'pane.send_input', 'ping',
+      'tab.close', 'tab.create', 'tab.get', 'tab.rename', 'workspace.create', 'workspace.list',
     ]);
   });
 
@@ -480,7 +480,9 @@ describe('allow-lista metod', () => {
       // `pane.rename` i `tab.rename` są ZAPISAMI: etykieta panelu
       // to dowód pochodzenia, etykieta taba — to, co człowiek widzi w herdr. Przy
       // `RAROG_HERDR_SEND=0` ani jedna, ani druga nie ma prawa się zmienić.
-      'pane.rename', 'pane.report_metadata',
+      'pane.rename',
+      // `pane.report_agent_session` is a WRITE: it changes the session herdr holds for a pane (the session follow).
+      'pane.report_agent_session', 'pane.report_metadata',
       // `pane.send_input` weszło z wysyłką w trakcie tury i jest ZAPISEM: samo wklejenie
       // tekstu do panelu agenta (`HerdrClient.pasteText`). Przy `RAROG_HERDR_SEND=0` odpada razem z `agent.prompt`.
       'pane.send_input',

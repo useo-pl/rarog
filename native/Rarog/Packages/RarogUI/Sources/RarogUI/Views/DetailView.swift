@@ -21,8 +21,6 @@ struct DetailView: View {
   let transcriptLink: TranscriptConnectionMemory
   /// „⋯" i „×" ekranu terminala w grupie ikon paska nawigacji.
   @State private var terminalChrome = TerminalChrome()
-  /// The message field's keyboard on demand, for the strip of a folded phone.
-  @State private var keyboardChrome = ComposerKeyboardChrome()
 
   /// The list's column stands beside this column (not collapsed with Cmd+B, not a stack, not a drawer over it): it
   /// carries the app's banners then, and this column only the session's.
@@ -63,8 +61,6 @@ struct DetailView: View {
     .inspectorSheet(store: store, navigation: navigation) { [transcriptLink] id in
       inspectorGitStale(store.state, id, transcriptLink: transcriptLink)
     }
-    // The session screen publishes its field's keyboard here; the header's strip reads it (`HeaderStripItems`).
-    .environment(keyboardChrome)
   }
 
   @ViewBuilder

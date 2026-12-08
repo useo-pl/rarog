@@ -195,14 +195,6 @@ struct TerminalKeyMapTests {
     #expect(TerminalKeyMap.resolve(key("v", cmd: true)) == .action(.paste))
   }
 
-  @Test("Cmd+K czyści ekran bajtem Ctrl+L (jak `clear` w powłoce); Cmd+Shift+K zostaje Meta")
-  func clear() {
-    #expect(TerminalKeyMap.resolve(key("k", cmd: true)) == .bytes("\u{0C}"))
-    #expect(TerminalKeyMap.resolve(key("K", cmd: true)) == .bytes("\u{0C}"))
-    #expect(TerminalKeyMap.resolve(key("k", cmd: true, shift: true)) == .bytes(esc + "K"))
-    #expect(TerminalKeyMap.resolve(key("k", cmd: true, ctrl: true)) == nil)
-  }
-
   @Test("bez Cmd nie ma akcji — Ctrl+C zostaje SIGINT-em (bajt robi SwiftTerm)")
   func noCommand() {
     #expect(TerminalKeyMap.resolve(key("c")) == nil)
@@ -218,17 +210,18 @@ struct TerminalKeyMapTests {
     #expect(TerminalKeyMap.resolve(key("d", cmd: true, alt: true)) == nil)
   }
 
-  @Test("Cmd+litera → Meta z wielkością litery; poza [bcfglnsuvxy]")
+  @Test("Cmd+letter → Meta keeping the letter's case; outside [bcfgklnsuvxy]")
   func meta() {
     #expect(TerminalKeyMap.resolve(key("d", cmd: true)) == .bytes(esc + "d"))
     #expect(TerminalKeyMap.resolve(key("a", cmd: true)) == .bytes(esc + "a"))
     #expect(TerminalKeyMap.resolve(key("d", cmd: true, shift: true)) == .bytes(esc + "D"))
-    // Cmd+S opens the session search over the terminal too, so the shell loses Meta+s and Meta+S.
-    for letter in ["b", "f", "g", "l", "n", "s", "u"] {
+    // Cmd+K opens the session search over the terminal too: no clear screen (Ctrl+L) and no Meta+k for the shell.
+    // Cmd+S does nothing and sends nothing either.
+    for letter in ["b", "f", "g", "k", "l", "n", "s", "u"] {
       #expect(TerminalKeyMap.resolve(key(letter, cmd: true)) == nil, "Cmd+\(letter) zostaje apce")
       #expect(TerminalKeyMap.resolve(key(letter, cmd: true, shift: true)) == nil, "Cmd+Shift+\(letter) zostaje apce")
     }
-    #expect(TerminalKeyMap.appLetters == ["b", "c", "f", "g", "l", "n", "s", "u", "v", "x", "y"])
+    #expect(TerminalKeyMap.appLetters == ["b", "c", "f", "g", "k", "l", "n", "s", "u", "v", "x", "y"])
     #expect(TerminalKeyMap.resolve(key("ą", cmd: true)) == nil, "litera narodowa to nie Meta")
   }
 
@@ -286,9 +279,9 @@ struct TerminalKeyMapTests {
     #expect(commands.contains(key("x", cmd: true)))
     #expect(!commands.contains { $0.command && TerminalKeyMap.appLetters.subtracting(["x", "y"]).contains($0.input) })
     #expect(!commands.contains { $0.command && Int($0.input) != nil })
-    // 15 Meta letters (S and U stay with the app), each also with Shift, plus Esc, Return, Tab, Shift+Tab,
+    // 14 Meta letters (K, S and U stay with the app), each also with Shift, plus Esc, Return, Tab, Shift+Tab,
     // Cmd+., four arrows, Cmd+Y and Cmd+X.
-    #expect(commands.count == 15 * 2 + 11)
+    #expect(commands.count == 14 * 2 + 11)
   }
 }
 

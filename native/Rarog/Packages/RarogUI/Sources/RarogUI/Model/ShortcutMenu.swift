@@ -7,8 +7,8 @@ import RarogCore
 // its rows from `ShortcutSheetContent`. Owner: shortcuts.
 
 public enum RarogShortcut: Sendable, Equatable {
-  /// Cmd+1…8 (pozycja w pasku) i Cmd+9 (ostatnia zakładka): zakładka (sesja albo terminal), którą cyfra
-  /// wskazywała w chwili rysowania menu — nie numer liczony od nowa przy naciśnięciu.
+  /// Cmd+1 (the project's open session), Cmd+2…8 (a terminal) and Cmd+9 (the last terminal): the tab the digit
+  /// pointed at when the menu was drawn, not a number counted anew at the press.
   case tab(ProjectTabRef)
   case previousProject
   case newSession
@@ -57,10 +57,10 @@ public struct ShortcutMenu: Sendable, Equatable {
     public let target: ProjectTabRef
   }
 
-  /// Zakładki 1…8: najpierw sesje, potem terminale (bez paska albo przy otwartym arkuszu — pusto,
-  /// a skrót milczy).
+  /// Tabs 1…8: the open session, then the terminals (``Numbering``); empty without a bar or under a sheet, and the
+  /// shortcut is silent.
   public var tabs: [Tab] = []
-  /// Cmd+9 — ostatnia zakładka; `nil`, gdy paska nie ma.
+  /// Cmd+9: the last terminal; `nil` when the project has none or no bar stands.
   public var lastTab: ProjectTabRef?
   /// Nazwa projektu celu Cmd+L; `nil` = skrót milczy.
   public var previousProject: String?
@@ -84,20 +84,59 @@ public struct ShortcutMenu: Sendable, Equatable {
 
   public init() {}
 
-  /// The Cmd digit of each of the project's tabs in the bar's order (`RarogNavigation.stripTabs`): positions 1…8,
-  /// and 9 on the last tab when it stands past the eighth, the numbering of `tabs` and `lastTab`. The keys stand in
-  /// the rows of the project's window, not on the bar, which shows only the current tab. Empty without a hardware
-  /// keyboard: a digit without the Cmd key says nothing.
-  public static func tabDigits(_ strip: [ProjectTabRef], hardwareKeyboard: Bool) -> [ProjectTabRef: Int] {
-    guard hardwareKeyboard else { return [:] }
-    var digits: [ProjectTabRef: Int] = [:]
-    for (index, tab) in strip.prefix(8).enumerated() { digits[tab] = index + 1 }
-    if let last = strip.last, digits[last] == nil { digits[last] = 9 }
-    return digits
+  /// The Cmd digits of the project's tabs (`RarogNavigation.stripTabs`): Cmd+1 the project's open session
+  /// (`session`), Cmd+2…8 the terminals in the bar's order, Cmd+9 the last terminal. The project's other sessions get
+  /// no digit: the session search reaches them. `tabs` holds 1…8, `last` the target of Cmd+9 (also when that terminal
+  /// already has a digit of its own).
+  public struct Numbering: Sendable, Equatable {
+    public var tabs: [Tab] = []
+    public var last: ProjectTabRef?
+
+    public init(_ strip: [ProjectTabModel], session: ProjectTabRef?) {
+      if let session, let tab = strip.first(where: { $0.kind == .session && $0.target == session }) {
+        tabs.append(Tab(number: 1, label: tab.label, target: session))
+      }
+      let terminals = strip.compactMap { tab -> (String, ProjectTabRef)? in
+        guard case .terminal = tab.kind, let target = tab.target else { return nil }
+        return (tab.label, target)
+      }
+      tabs += terminals.prefix(7).enumerated().map { index, tab in
+        Tab(number: index + 2, label: tab.0, target: tab.1)
+      }
+      last = terminals.last?.1
+    }
+
+    /// The digit of each numbered tab, keyed by tab: the keys in the rows of the project's window (the bar shows only
+    /// the current tab). The last terminal past the seventh carries 9. Empty without a hardware keyboard: a digit
+    /// without the Cmd key says nothing.
+    public func digits(hardwareKeyboard: Bool) -> [ProjectTabRef: Int] {
+      guard hardwareKeyboard else { return [:] }
+      var digits = Dictionary(uniqueKeysWithValues: tabs.map { ($0.target, $0.number) })
+      if let last, digits[last] == nil { digits[last] = 9 }
+      return digits
+    }
   }
 }
 
 extension RarogNavigation {
+  /// Cmd+1…9 of the current project over the same list as the bar (`stripTabs`), so a digit points at what is seen,
+  /// also a fresh terminal the list does not know yet. Independent of a presented sheet: the session search window
+  /// shows the keys while the menu's digits are silent under it.
+  func tabNumbering(_ state: AppState) -> ShortcutMenu.Numbering {
+    let strip = stripTabs(state)
+    return ShortcutMenu.Numbering(strip, session: openSessionTab(strip, state: state))
+  }
+
+  /// The project's open session, the target of Cmd+1: the session on screen, else the one the bar keeps beside a
+  /// terminal (the last session this device stood on in the project), else the project's last active session among
+  /// those with a tab of their own: an agent inside a terminal has none, its terminal carries a digit already.
+  private func openSessionTab(_ strip: [ProjectTabModel], state: AppState) -> ProjectTabRef? {
+    let sessions = strip.filter { $0.kind == .session }
+    if let open = sessions.first(where: { $0.current || $0.kept }) { return open.target }
+    guard let cwd = currentProjectCwd(state), let last = AppState.lastActive(state.projectTabs(cwd)) else { return nil }
+    return sessions.contains(where: { $0.target == .session(last.id) }) ? .session(last.id) : nil
+  }
+
   public func shortcutMenu(_ state: AppState) -> ShortcutMenu {
     var menu = ShortcutMenu()
     // Pod arkuszem (oknem albo formularzem) milczą wszystkie skróty, które zmieniają ekran pod nim:
@@ -105,13 +144,10 @@ extension RarogNavigation {
     // widać. Działa tylko skrót okna — i tylko nad innym oknem, nie nad formularzem.
     let free = sheet == nil
     if currentProjectCwd(state) != nil {
-      // Ta sama lista co pasek (`stripTabs`): numer wskazuje to, co widać, także świeży terminal sprzed listy.
-      let tabs = stripTabs(state).compactMap { tab in tab.target.map { (tab.label, $0) } }
       if free {
-        menu.tabs = tabs.prefix(8).enumerated().map { index, tab in
-          ShortcutMenu.Tab(number: index + 1, label: tab.0, target: tab.1)
-        }
-        menu.lastTab = tabs.last?.1
+        let numbering = tabNumbering(state)
+        menu.tabs = numbering.tabs
+        menu.lastTab = numbering.last
       }
       menu.canNewSession = free
       menu.canTerminal = free && canTogglePopup(state)

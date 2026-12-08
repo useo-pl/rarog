@@ -26,14 +26,15 @@ struct ShortcutSheetContentTests {
     #expect(missing.isEmpty, "shortcuts without a row: \(missing)")
   }
 
-  @Test("the session search stands under ⌘S in every place, and no other row offers ⌘S")
+  @Test("the session search stands under ⌘K in every place, no other row offers ⌘K, and no row offers ⌘S")
   func searchShortcut() {
     for place in [ShortcutSheetPlace?.none, .session, .terminal, .window] {
       let content = Content(place: place, capabilities: ShortcutSheetCapabilities(), language: .en)
       let groups = [content.here].compactMap { $0 } + content.columns.flatMap { $0 }
-      let rows = groups.flatMap(\.rows).filter { $0.combos.contains("⌘S") }
+      let rows = groups.flatMap(\.rows).filter { $0.combos.contains("⌘K") }
       #expect(rows.map(\.item) == [.search], "\(String(describing: place))")
       #expect(rows.first?.label == "Search Sessions")
+      #expect(!groups.flatMap(\.rows).contains { $0.combos.contains("⌘S") }, "⌘S does nothing")
     }
   }
 
@@ -66,13 +67,14 @@ struct ShortcutSheetContentTests {
     let none = Content(place: .terminal, capabilities: ShortcutSheetCapabilities(), language: .en)
     let listed = Set(items(none))
     for item in [Content.Item.note, .newTerminal, .popupShell, .popupLazygit, .voiceAgent, .toggleList,
-                 .toggleInspector, .terminalHistory, .closeTerminal, .copy, .paste] {
+                 .toggleInspector, .terminalHistory, .closeTerminal, .copy, .paste, .terminalTabs, .lastTab] {
       #expect(!listed.contains(item), "\(item) without its capability")
     }
     #expect(none.here == nil, "the terminal group is empty without a terminal")
     #expect(!none.columns.joined().contains { $0.kind == .terminal })
     // Rows that only fall silent for a moment stay.
-    for item in [Content.Item.newSession, .previousProject, .closeTab, .send, .stop, .dictation, .closeWindow] {
+    for item in [Content.Item.newSession, .previousProject, .sessionTab, .closeTab, .send, .stop, .dictation,
+                 .closeWindow] {
       #expect(listed.contains(item), "\(item) stays")
     }
 
@@ -93,7 +95,7 @@ struct ShortcutSheetContentTests {
     #expect(combos(.newTerminal) == [AppShortcut.newTerminal.glyphs])
     #expect(combos(.closeWindow) == [AppShortcut.dismissSheet.glyphs, AppShortcut.closeSheet.glyphs])
     #expect(combos(.closeTerminal) == [AppShortcut.closeTab.glyphs])
-    #expect(combos(.tabs) == ["⌘1–8"])
+    #expect(combos(.sessionTab) == ["⌘1"] && combos(.terminalTabs) == ["⌘2–8"])
     #expect(combos(.lastTab) == ["⌘9"])
     #expect(combos(.listFilter) == ["⌥⌘1–4"] && combos(.listHidesIdle) == ["⌥⌘0"])
     #expect(combos(.copy) == ["⌘C"] && combos(.paste) == ["⌘V"])

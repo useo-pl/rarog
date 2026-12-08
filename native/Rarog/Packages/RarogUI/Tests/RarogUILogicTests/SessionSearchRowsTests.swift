@@ -83,7 +83,7 @@ struct SessionSearchRowsTests {
     let keys = SessionSearchRows.keys(nav, state: state, hardwareKeyboard: true)
     let menu = nav.shortcutMenu(state)
     #expect(keys == Dictionary(uniqueKeysWithValues: menu.tabs.map { ($0.target, $0.number) }))
-    #expect(opened(state, nav).rows.map { keys[$0] } == [1, 2, 3, 4, 5], "the scoped rows in the menu's order")
+    #expect(opened(state, nav).rows.map { keys[$0] } == [nil, 1, nil, 2, 3], "Cmd+1 the open session, then terminals")
     #expect(SessionSearchRows.keys(nav, state: state, hardwareKeyboard: false).isEmpty, "a digit without Cmd")  }
 
   @Test("the line before the terminals: in the bar's order only, after at least one session")

@@ -2468,7 +2468,12 @@ Soniox's response. Tests: `server/test/voice.test.ts`.
 the WebSocket protocol list and only with the `snx_temp_` prefix; the start frame has no `api_key`. It makes three
 attempts, each with a new key; the budget resets at the first result frame, an attempt waits at least 3 s after the
 previous key request returned (`VoiceTiming.minMintInterval`, the server throttle), and an error frame with
-`error_code` 429 ends the recording without a retry. `SystemDictationStream` (`Session/Voice/System/`) runs
+`error_code` 429 ends the recording without a retry. That wait spans recordings: the app keeps one time of the last
+key request and the requests in flight for all of them (`SonioxKeyPace`), so a recording started right after another
+one's key, or while that key is still on its way, shows "connecting" until it returns and 3 s pass, keeps its speech
+in the backlog, and then fetches its own key instead of ending on the throttle. The
+dictation shortcut does not repeat while held, so a long press does not stop the recording it started.
+`SystemDictationStream` (`Session/Voice/System/`) runs
 `SFSpeechRecognizer`: on the device when the language has an on-device model, otherwise on Apple's servers; a task
 ends after about a minute, so the stream opens a new task and keeps the committed text. After a pause the on-device
 recognizer returns a result without `isFinal` but with speech metadata (`speechRecognitionMetadata.speechDuration`

@@ -48,16 +48,15 @@ final class HeaderSessionSlotUITests: XCTestCase {
     XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "the panel's sheet closes")
   }
 
-  /// With the session's buttons in the strip and the keyboard down, the message field runs under the strip to the
-  /// screen's edge, and the transcript's texts end before the strip. With the keyboard up the field stands at the
-  /// strip buttons' height, so it ends before the strip; the strip's keyboard button brings it up. `demo-rarog` is
-  /// running, so the field stands (no decision dock or state card in its place).
+  /// Nothing of the session screen stands under the strip: with a draft of about twelve lines the message field's card
+  /// and its floating row end before the strip, with the keyboard down and up, and so do the transcript's texts.
+  /// `demo-rarog` is running, so the field stands (no decision dock or state card in its place). Screenshots
+  /// `folded-tall-draft.png` and `folded-tall-draft-keyboard.png` with `RAROG_SCREENSHOT_DIR`.
   @MainActor
-  func testComposerRunsUnderStrip() throws {
+  func testComposerEndsBeforeStrip() throws {
     try requireVerticalBar()
-    // The simulator reports a hardware keyboard while the folded Duo still shows the on-screen one, and with a
-    // hardware keyboard the session screen hands the keys back to the field after every render, so the keyboard could
-    // not go down: the test runs as a phone without one.
+    // The simulator reports a hardware keyboard while the folded Duo still shows the on-screen one; the floating row
+    // and the keyboard on demand stand only without one.
     let app = try launch(environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
     try requireStrip(app)
     DemoServer.openRow(app, "demo-rarog", project: "rarog")
@@ -66,46 +65,42 @@ final class HeaderSessionSlotUITests: XCTestCase {
     let popup = element(app, "header.terminalPopup")
     XCTAssertTrue(waitOnTop(popup, timeout: 5), "the strip's Pop-Up Terminal")
     let strip = popup.frame
+    let card = element(app, "composer.card")
+    let row = element(app, "composer.floating.keyboard")
 
-    // A fresh simulator explains swipe typing over the keyboard once.
-    sleep(2)
-    for label in ["Continue", "Kontynuuj"] where app.buttons[label].exists { app.buttons[label].tap() }
-    // The folded Duo's keyboard has no hide key: the composer's own button hides it, when it stands.
-    let hide = element(app, "composer.hideKeyboard")
-    if app.keyboards.firstMatch.exists, hide.exists, hide.isHittable { hide.tap() }
-    if !waitUntil(timeout: 5, { !app.keyboards.firstMatch.exists }) { keep(app, "folded-composer-keyboard-stays") }
-    XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard goes down")
-    XCTAssertTrue(
-      waitUntil(timeout: 5) { field.frame.maxX > strip.minX },
-      "the field runs under the strip: \(field.frame), \(strip)")
+    // A tap gives a caret and no keyboard; a long draft wraps to about twelve lines.
+    field.tap()
+    XCTAssertTrue(waitOnTop(row, timeout: 5), "the floating row")
+    field.typeText(Self.tallDraft)
+    XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard down")
+    XCTAssertTrue(waitUntil(timeout: 5) { card.frame.height > 200 }, "a tall card: \(card.frame)")
     sleep(1)
-    keep(app, "folded-composer")
-    // The rows' cells span the list, which reaches under the strip with the screen; their content keeps the safe
-    // area, so the texts, buttons and images on screen are what ends before the strip.
-    let content = try contentFrames(app.collectionViews["transcript"], above: field.frame.minY)
+    keep(app, "folded-tall-draft")
+    assertBeforeStrip([card, row], strip, "keyboard down")
+    // The rows' cells span the list; their content keeps the safe area, so the texts, buttons and images on screen
+    // are what ends before the strip.
+    let content = try contentFrames(app.collectionViews["transcript"], above: row.frame.minY)
     XCTAssertFalse(content.isEmpty, "the transcript shows content")
     for frame in content {
       XCTAssertLessThanOrEqual(frame.maxX, strip.minX, "transcript content ends before the strip: \(frame)")
     }
 
-    // A tap gives the field a caret only; the strip's keyboard button brings the keyboard.
-    field.tap()
-    let keyboard = element(app, "header.keyboard")
-    XCTAssertTrue(waitOnTop(keyboard, timeout: 5), "the strip's keyboard button")
-    keyboard.tap()
-    XCTAssertTrue(
-      waitUntil(timeout: 5) { app.keyboards.firstMatch.exists && field.frame.maxX <= strip.minX },
-      "with the keyboard up the field ends before the strip: \(field.frame), \(strip)")
+    row.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForAppearance(timeout: 5), "the floating row's Keyboard shows it")
+    // A fresh simulator explains swipe typing over the keyboard once.
+    sleep(2)
+    for label in ["Continue", "Kontynuuj"] where app.buttons[label].exists { app.buttons[label].tap() }
     sleep(1)
-    keep(app, "folded-composer-keyboard")
+    keep(app, "folded-tall-draft-keyboard")
+    assertBeforeStrip([card, row], strip, "keyboard up")
   }
 
-  /// The message field's keyboard button in the strip: with the keyboard down Pop-Up Terminal, the panel toggle and
-  /// the keyboard button stand as separate items; with the keyboard up only the keyboard button stands, and it brings
-  /// the keyboard down again with the field's focus kept. The strip both ways goes to `RAROG_SCREENSHOT_DIR` as
-  /// `folded-strip-keyboard-down.png` and `folded-strip-keyboard-up.png`.
+  /// The strip has no keyboard item: the floating row's Keyboard is the field's one keyboard control. Pop-Up Terminal
+  /// and the panel toggle stand in the strip with the keyboard down and up (the simulator shows no Live Activity
+  /// island, so they fit). The strip both ways goes to `RAROG_SCREENSHOT_DIR` as `folded-strip-keyboard-down.png` and
+  /// `folded-strip-keyboard-up.png`.
   @MainActor
-  func testStripKeyboardItem() throws {
+  func testStripHasNoKeyboardItem() throws {
     try requireVerticalBar()
     let app = try launch(environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
     try requireStrip(app)
@@ -114,32 +109,29 @@ final class HeaderSessionSlotUITests: XCTestCase {
     XCTAssertTrue(field.waitForAppearance(timeout: 15), "the message field")
     let popup = element(app, "header.terminalPopup")
     let inspector = element(app, "header.inspector")
-    let keyboard = element(app, "header.keyboard")
-    for button in [popup, inspector, keyboard] {
+    field.tap()
+    let keyboard = element(app, "composer.floating.keyboard")
+    XCTAssertTrue(waitOnTop(keyboard, timeout: 5), "the floating row's Keyboard")
+    for button in [popup, inspector] {
       XCTAssertTrue(waitOnTop(button, timeout: 5), "keyboard down: \(button.identifier) in the strip")
       assertInStrip(app, button)
     }
-    XCTAssertGreaterThan(keyboard.frame.minY, inspector.frame.maxY, "the keyboard button last")
+    XCTAssertFalse(element(app, "header.keyboard").exists, "keyboard down: no keyboard item in the strip")
     XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard down")
     sleep(1)
     keep(app, "folded-strip-keyboard-down")
 
     keyboard.tap()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForAppearance(timeout: 5), "the strip's button shows the keyboard")
-    // A fresh simulator explains swipe typing over the keyboard once.
+    XCTAssertTrue(app.keyboards.firstMatch.waitForAppearance(timeout: 5), "the floating row's Keyboard shows it")
     sleep(2)
     for label in ["Continue", "Kontynuuj"] where app.buttons[label].exists { app.buttons[label].tap() }
-    XCTAssertTrue(
-      waitUntil(timeout: 5) { !popup.exists && !inspector.exists }, "keyboard up: Pop-Up Terminal and the panel go")
-    XCTAssertTrue(waitOnTop(keyboard, timeout: 5), "keyboard up: the keyboard button stays")
+    for button in [popup, inspector] {
+      XCTAssertTrue(waitOnTop(button, timeout: 5), "keyboard up: \(button.identifier) stays in the strip")
+    }
+    XCTAssertFalse(element(app, "header.keyboard").exists, "keyboard up: no keyboard item in the strip")
     XCTAssertTrue(field.value(forKey: "hasKeyboardFocus") as? Bool ?? false, "the field has the focus")
     sleep(1)
     keep(app, "folded-strip-keyboard-up")
-
-    keyboard.tap()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForDisappearance(timeout: 5), "again: the keyboard goes down")
-    XCTAssertTrue(field.value(forKey: "hasKeyboardFocus") as? Bool ?? false, "the field keeps the focus")
-    XCTAssertTrue(waitOnTop(popup, timeout: 5) && waitOnTop(inspector, timeout: 5), "keyboard down: the items back")
   }
 
   /// The terminal screen's "⋯" stands in the strip and opens its menu; the corner "×" arms with its text in the
@@ -194,7 +186,7 @@ final class HeaderSessionSlotUITests: XCTestCase {
     guard let path = ProcessInfo.processInfo.environment["RAROG_SCREENSHOT_DIR"] else {
       throw XCTSkip("no RAROG_SCREENSHOT_DIR: the screenshot is for a comparison by hand")
     }
-    // Without a hardware keyboard the field takes no focus on entry, as in `testComposerRunsUnderStrip`.
+    // Without a hardware keyboard the field takes no focus on entry, as in `testComposerEndsBeforeStrip`.
     let app = try launch(environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
     DemoServer.openRow(app, "demo-rarog", project: "rarog")
     let field = app.textViews["composer.field"]
@@ -215,6 +207,23 @@ final class HeaderSessionSlotUITests: XCTestCase {
   }
 
   // MARK: - Helpers
+
+  /// A draft that wraps to about twelve lines in the folded Duo's field.
+  private static let tallDraft = Array(repeating: "a draft long enough to wrap over many lines", count: 11)
+    .joined(separator: " ")
+
+  /// Each element ends before the strip (its leading edge as the strip's button reports it).
+  @MainActor
+  private func assertBeforeStrip(
+    _ elements: [XCUIElement], _ strip: CGRect, _ state: String, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    for element in elements {
+      XCTAssertLessThanOrEqual(
+        element.frame.maxX, strip.minX,
+        "\(state): \(element.identifier) ends before the strip: \(element.frame), strip \(strip)",
+        file: file, line: line)
+    }
+  }
 
   /// The folded iPhone Duo is the one simulator with a vertical bar; XCUITest cannot fold or unfold it.
   @MainActor

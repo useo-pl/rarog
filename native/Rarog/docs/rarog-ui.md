@@ -22,7 +22,26 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   every background of the list at the strip's edge, whatever the backgrounds ignore. Beside a session the list
   ignores its leading safe area (the box's screen inset, plus the sensor housing of a phone in landscape) and its
   leading content margin adds the measured inset back, so the rows start inside the box. One `onGeometryChange`
-  measures both ignored insets.
+  measures both ignored insets. Under that strip the list's title menu, search, New Session and Settings stand in the
+  strip, top to bottom, instead of the navigation bar: separate standard items with `axisBehavior(.verticalPreferred)`
+  (`Views/List/ListStripItems`, switched by `NewSessionListButton` from its own `VerticalBarProbe`, only in the
+  stack). The title menu is a `Menu` with a `Label` (`line.3.horizontal.decrease`) with the options and counts of
+  "AGENTS (N)" (`ListModeMenuItems`), the title as its VoiceOver label and the title's identifier `list.title`; the
+  buttons keep the circles' actions, labels and identifiers, the open window as the selected trait instead of the
+  circle's fill, and no pointer tips; the strip draws its items itself and ignores an opacity, so a New Session the
+  server refuses does not dim there and only its hint says why. The navigation bar's row then holds the filter
+  segments and Inbox in the title's place (`ListFilterBarLine`, the `.principal` item; it measures where the bar put
+  its slot, 20 pt in on the folded Duo, and stands the row 12 pt from both sides of the column, as under the bar
+  elsewhere), and the row under the bar is gone, so the cards start one row higher; banners and
+  the voice conversation's sentence stand under the bar as before. Beside the strip the system minimizes the
+  navigation bar on a scroll down, which would take the filter row with it, so there the list's bar never minimizes
+  (`ListBarKeptOnScroll`, `toolbarMinimizationBehavior(.never, for: .navigationBar)`). The header block's surface
+  there is an overlay on the list from the screen's top edge down to the list's top content inset (the bar's bottom
+  edge, or the banners' under it), not the inset's background: an empty inset draws none. The bar keeps only the voice conversation's
+  circle where that mode is offered, after the filter row, whose minimum leaves room for it; otherwise it has no
+  trailing item. With the search's keyboard up the strip still holds the four. Elsewhere (a phone without a bar,
+  beside a session, an iPad) the bar keeps "AGENTS (N)" and its group of circles, the filter row under it. Checked on
+  the folded `iPhone Duo` simulator (iOS 27.2), `ListStripItemsUITests`.
 - **Vertical bar (folded foldable):** where the window has a vertical bar (UIKit's `verticalBarEdge` trait, iOS 27.1,
   read by `Views/Header/VerticalBarProbe`), the session header's icons stand in it, under the system back button,
   instead of the navigation bar: Pop-Up Terminal, the right panel toggle and the terminal's "⋯" become separate
@@ -30,21 +49,14 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   own back button, without the circles and the shortcut tips of the icon group. The lit circle of a voice
   conversation and the terminal's corner "×" (its armed state is text) stay custom views in the navigation bar.
   The actions, the terminal menu, the armed "×" and the panel's popover anchor (the screen's top trailing corner) are
-  the group's. Under a vertical bar on the trailing edge the session screen reaches under the strip
-  (`SessionScreen` ignores the trailing safe area) and, with the keyboard down, its foot runs to the screen's trailing
-  edge (`SessionViewController+VerticalBar`): the message field's card, its sides no longer counted from the safe
-  area, ends 8 pt from the screen's edge under the strip, below its buttons, and the rest of the foot's stack with it
-  (the activity card, the merge card, the state card and, in dock mode, the decision dock, whose hosts take no safe
-  area). The transcript's content (its list reaches under the strip with the screen), the quote bar and the header
-  keep the safe area's edge. With the keyboard up the foot stands at the height
-  of the strip's buttons, so it keeps the safe area's edge. A view laid out beside the strip can report no edge in its
-  own traits, so the edge is read from the window. Elsewhere the trait is unspecified and the header keeps its one
-  icon group. Where the session screen's message field has the keyboard on demand (the "Keyboard on demand" item
-  under "Message field"), its keyboard button stands last in the strip ("Show keyboard" / "Hide keyboard"). With the
-  system keyboard up the strip ends at the keyboard and, with the Live Activity's island shown, has room for the back
-  button and one item, so then only the keyboard button stands; with the keyboard down Pop-Up Terminal, the panel
-  toggle and the keyboard button stand as separate items (`HeaderStripSet`). The strip reads the screen through
-  `Session/ComposerKeyboardChrome`, which the detail column puts in the environment. Checked on the folded
+  the group's. Nothing of the session screen stands under the strip: the screen keeps the safe area, so the
+  transcript, the quote bar, the message field's card with its floating row and the rest of the foot end at the
+  strip's leading edge, at any height of the draft, with the keyboard down or up. A view laid out beside the strip
+  can report no edge in its own traits, so the edge is read from the window. Elsewhere the trait is unspecified and
+  the header keeps its one icon group. The strip has no keyboard item: the floating row's Keyboard (the "Floating
+  row" item under "Message field") is the field's one keyboard control. With the system keyboard up the strip keeps
+  its items; it then ends at the keyboard and, with the Live Activity's island shown, has room for the back button
+  and one item, and the system puts what does not fit in the bar's own overflow menu. Checked on the folded
   `iPhone Duo` simulator (iOS 27.2), `HeaderSessionSlotUITests`; the strip with the island on a device only.
 - **Layout trace** (`Model/LayoutTrace`, `Views/LayoutTraceProbe`): after every layout change (a fold or unfold, a
   rotation, the list shown or hidden; 0.5 s after the last one) `client.log` gets one line when the numbers differ
@@ -68,14 +80,15 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   the column's ideal width over the dimmed session when the header's toggle, Cmd+B or the menu opens it. A tap or a
   leftward swipe on the session beside it, VoiceOver's escape gesture, a screen picked or opened and the window
   leaving the drawer close it. A swipe from the left edge of the window pulls the closed drawer out under the finger
-  (`Views/List/ListDrawerEdgeSwipe`, a `UIScreenEdgePanGestureRecognizer` on the window in the pattern of the right
+  (`Views/Common/DrawerEdgeSwipe`, a `UIScreenEdgePanGestureRecognizer` on the window in the pattern of the right
   panel's edge swipe): lifted after 40 pt (`ListDrawerPull`) it opens the drawer (`DrawerCause.edge`), shorter it
   springs back; under Reduce Motion the drawer does not follow the finger and opens once the swipe reaches 40 pt. The
   swipe is on only while a screen is open with the drawer closed and no right panel drawer, sheet or popup stands; it
   does not begin while a controller is presented in the window or the session search window stands
   (`InspectorDrawer.edgeBlocked`), nor while the right edge's swipe is under way. Such a controller or the search
   window coming up during the swipe cancels it: the drawer springs back and the lift opens nothing. The dim beside the
-  open drawer takes touches in the window's safe-area insets too. The drawer's
+  open drawer takes touches in the window's safe-area insets too. Closing slides the whole drawer out, opaque, to past
+  the leading edge with its shadow, where it waits; under Reduce Motion it fades in place instead. The drawer's
   state lives in memory and never writes the column's stored `listCollapsed`, so the column's choice survives a
   rotation; a screen always opens with the drawer closed. The list keeps one identity across those states, so it
   keeps its scroll. Readers ask the navigation, not the size class: `listBeside` (the column takes width beside the
@@ -101,17 +114,33 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   (`Motion.Move.surface`): it travels its width, the trailing safe area and its shadow (`InspectorDrawerMotion`), so
   the curve's slow end runs off screen rather than beside a landscape phone's system strip; under Reduce Motion it
   cross-fades, and the dim fades either way. The header's panel button, Cmd+I, the status line, the background pill
-  and a leftward swipe
-  from the right edge of the window open it (a `UIScreenEdgePanGestureRecognizer` on the window, on only while a
-  Claude session stands with no list drawer, sheet or popup in front; it neither begins nor opens the drawer while
-  a controller is presented in the window, such as the model pill's popover or the usage sheet, or the session search
-  window stands, `InspectorDrawer.edgeBlocked`, and it does not begin while the left edge's swipe is under way). A
-  tap or a rightward swipe on the dimmed session, Cmd+I, Esc and VoiceOver's escape gesture close it; the dim takes
-  touches in the window's safe-area insets too. The open drawer holds the keyboard (`InspectorDrawerKeyResponder`, the
-  session search's receiver pattern): Esc closes it, keys without Cmd stop there, so the covered message field and
+  and a leftward swipe from the right edge of the window open it (`Views/Common/DrawerEdgeSwipe`, the list drawer's
+  recognizer on the right edge: a `UIScreenEdgePanGestureRecognizer` on the window, on only while a Claude session
+  stands with no list drawer, sheet or popup in front; it neither begins nor goes on while a controller is presented
+  in the window, such as the model pill's popover or the usage sheet, or the session search window stands,
+  `InspectorDrawer.edgeBlocked`, and it does not begin while the left edge's swipe is under way). A tap or a
+  rightward drag on the dimmed session or on the panel, Cmd+I, Esc and VoiceOver's escape gesture close it; the dim
+  takes touches in the window's safe-area insets too. The edge swipe and the rightward drag move the box under the
+  finger on the same path as the buttons' move, the dim following the share of the path the box has covered
+  (`InspectorDrawerMotion.pulled`, `shade`): the swipe brings the box in from beyond the trailing edge, the drag
+  pushes it out from its place. The drag takes its direction from its first step (`InspectorDrawerPush`): a mostly
+  vertical one is the panel's scroll and never moves the box, a horizontal one moves it from that step on; on the dim
+  the drag goes before the tap, so a short drag is not taken as a tap that closes the drawer. On the panel the drag
+  goes along with the rows' buttons, so once it takes the horizontal direction the rows' taps wait until a moment
+  after the lift (`InspectorDrawerTapGate`): a file or folder row and a link row do not open on that lift, which a
+  short drag inside the row and a long one carrying the row along with the box would otherwise do; a plain tap still
+  opens the row. On the lift the list drawer's rule decides (`ListDrawerPull`, 40 pt of travel, no velocity): at least
+  that far the drawer opens or closes, shorter, and on a finger brought back or a cancelled gesture, the box goes back
+  where it started; either way it settles with `Motion.Move.surface` from where it stands, and a box that closes goes
+  on past the screen's edge; a drawer closed from elsewhere while the finger holds its box (Cmd+I, the list's drawer,
+  another session) takes the box off screen at once. A box only pulled from the edge is not the open drawer yet: it
+  takes no touches and neither the keyboard nor VoiceOver's focus. Under Reduce Motion the box does not follow the
+  finger: the swipe opens the drawer once it reaches 40 pt, at a step or at the lift, and a horizontal drag of 40 pt,
+  counted from its start, closes it on the lift. The open drawer holds the keyboard (`InspectorDrawerKeyResponder`,
+  the session search's receiver pattern): Esc closes it, keys without Cmd stop there, so the covered message field and
   cards take no keys, and the responder from before the drawer gets the keyboard back when it closes, only if it had
-  it; the session screen's Esc also closes the drawer
-  as a safety net (`SessionViewController.drawerAbsorbsEscape`). The open state is the phone's `inspector.sheet`: opening the list's drawer takes the panel's drawer
+  it; the session screen's Esc also closes the drawer as a safety net (`SessionViewController.drawerAbsorbsEscape`).
+  The open state is the phone's `inspector.sheet`: opening the list's drawer takes the panel's drawer
   down and the reverse, and a session switch or another screen closes it. Any other phone (an ordinary one, also a
   large one in landscape at a compact height) opens the panel as a sheet (`InspectorPanel+Sheet`). Where the list is
   a drawer, the split view's display-mode probe (`SplitDisplayModeProbe`) stands on the detail column too, so a
@@ -357,7 +386,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   follows the margin too: in Relaxed the field card, the activity row's own card, the dock and the state card stand
   at the transcript's margin from the safe area, so their edges line up with the content and with a decision card.
   The foot stack's arrangement takes that margin less 10 pt (`SessionViewController.placeFootSides`), so the stack
-  itself, the container of the soft scroll edge, keeps the full width; each card keeps its own 10 pt
+  itself keeps the full width; each card keeps its own 10 pt
   (`ListFooterMetrics.cardSide`), the field card too while the margin is widened (`ComposerView.cardSideOverride`).
   Standard keeps every foot card at its own side. Relaxed also narrows the readable
   measure to 38 em (16 pt → 608 pt, about 82 characters of average text, near the 80 of WCAG 1.4.8): readable prose,
@@ -394,8 +423,13 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   (`FootActivityCard`), the field card, the decision dock and the state card. `adjustedContentInset.bottom` is the
   distance from the top of the foot stack (`footTop`: the field card, whose first line is the activity band open for a
   turn, or with the field hidden the narrow card's reserved band) to the bottom of the view plus 12 pt
-  (`transcriptBottomInset`, `FootRest.transcriptInset`); the scroll indicator gets the same inset. The foot carries
-  the system soft scroll edge over the transcript (`UIScrollEdgeElementContainerInteraction`, bottom edge). An inset
+  (`transcriptBottomInset`, `FootRest.transcriptInset`); the scroll indicator gets the same inset. Each foot card
+  carries the system soft scroll edge over the transcript (`UIScrollEdgeElementContainerInteraction`, bottom edge):
+  the narrow activity card, the field card (`ComposerView.card`) and the command suggestions over it, the dock and the
+  state card. The foot stack is no container of its own, because every control inside a container shapes the edge:
+  the field's floating row would raise it by the row's height across the whole width. So the edge starts at the field
+  card's top and the row's circles float over the transcript with no band behind them; the inset still ends above
+  the row. An inset
   change keeps the offset while it stays in the legal range, otherwise the offset comes down to the bottom. The Scroll
   to Bottom button and the toast hang 8 pt over `footTopAnchor`. Card choice and focus rescue use only the part
   above the foot (`uncoveredCells`). Tests: `TranscriptUnderFootTests`.
@@ -414,6 +448,16 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   - **Reading position** when unpinned (row plus offset, not pixels) lives in process memory
     (`TranscriptPositionMemory`, 32 sessions): a return to the session and a window size change go back to that row,
     and every manual content change updates it (`TranscriptReading.takeMoved()`).
+  - **Move trace** (`SessionViewController+MoveTrace`, diagnostic only): an offset change with no finger, fling or
+    pointer on the list and no reader action (Scroll to Bottom, the NEW line, a prompt, a card focus) writes
+    `transcript: moved y=<from>→<to> d=<delta> n=<moves> pin=<0|1> path=<paths> in=<layout|render|-> dh= ib= at= ab=
+    bh= dfb= unpin=<cause> end=<drag|fling>/<distance>/<pin>`. `path` names the screen's code that ran the move
+    (`bottom`, `settle`, `clamp`, `hold`, `keep`, `restore`), `none` = UIKit or the system; `dh`, `ib`, `at`, `ab`,
+    `bh` are the changes of content height, bottom inset, adjusted top and bottom inset and list height since the
+    last quiet point; `dfb` the distance from the bottom before the move. A pinned list following the bottom it stood
+    on writes nothing. A pin flip writes `transcript: pin <old>→<new> by=<cause> n= y= dfb=`. Lines 250 ms apart
+    coalesce, at most 30 a minute per screen (`drop=<n>` after the kind counts the rest) and 240 an hour
+    (`TraceBudget.transcriptMoves`); numbers only.
 - **Terminal navigation (`Model/Navigation+Terminal`):** the route `.terminal(id)` (a tab, a notification target with
   `termId`) and `.openingTerminal` (the invite = slot 1; New Terminal and Cmd+Shift+N = `slot: next`).
   - **Identity:** `terminalRoute(state)` gives the session target and the screen IDENTITY (the view's `.id`). The
@@ -436,7 +480,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   - **Tab bar** (`projectTabModels`): sessions oldest first, then terminals by slot with a
     glyph and the terminal's label (`UICopy.terminalTabLabel`: the name the user gave it, whole, else the process, at
     most 12 characters), without a state tone; Codex with `termId` has no tab of its own. The bar, the Cmd+1…9
-    numbering and taps use one list (`stripTabs`). A project without a terminal shows the invite
+    numbering and taps use one list (`stripTabs`): Cmd+1 is the project's open session, Cmd+2…8 the terminals in
+    this order, Cmd+9 the last terminal (`ShortcutMenu.Numbering`). A project without a terminal shows the invite
     (`tabs.terminal-invite`); with `termEnabled: false` it is dimmed and a tap explains that the server has the
     terminal off; without the version probe it is absent (`AppState.terminalFeature`). "+" is a menu with New Session
     and New Terminal; New Terminal states in a sentence that creating is blocked or all 4 slots are taken
@@ -492,8 +537,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     the session's label, so a long current tab truncates, not the count. Under the pointer both chips take the faint
     hover plate. The siblings chip and the
     current tab open the window of the project's tabs through one call (`HeaderTabsSlot.openProjectWindow`). The
-    numbering of Cmd+1…9 (`RarogNavigation.stripTabs`) keeps every session and terminal of the project; the bar
-    draws no digit.
+    numbering of Cmd+1…9 (`RarogNavigation.tabNumbering`) gives Cmd+1 to the open session (the one on screen, else
+    the kept one, else the project's last active one) and Cmd+2…9 to the terminals, whatever the chip folds; the
+    project's other sessions get no digit; the bar draws no digit.
     The bar's look: `docs/design.md`, "Tab bar in the session header".
   - **Windows Cmd+F (`popup`) and Cmd+G (`lazygit`):** `togglePopup` toggles the pair (role, project), one window at a
     time. A Cmd+F window whose `popup` pane the terminal list knows connects without `POST`
@@ -625,9 +671,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     over `GCKeyboard.coalesced`; in Debug `RAROG_UI_TEST_NO_HW_KEYBOARD=1` fakes its absence and
     `RAROG_UI_TEST_HW_KEYBOARD=1` its presence, because the simulator reports a hardware keyboard inconsistently).
   - **Hardware keys** (`TerminalSurfaceContainer`, map `TerminalKeyMap`): Cmd+. = Esc, Cmd+←/→ = Home/End in SS3,
-    Cmd+↑/↓ = PageUp/PageDown, Cmd+K = Ctrl+L (the shell clears the screen like `clear` and keeps the typed line),
-    Cmd+letter = Meta except the app's letters (`TerminalKeyMap.appLetters`; Cmd+S opens the session search, so the
-    shell gets Meta-S only from the bar's "Cmd" pill), Cmd+Y = Select Output, Cmd+X = the terminal's "×" (the first
+    Cmd+↑/↓ = PageUp/PageDown, Cmd+letter = Meta except the app's letters (`TerminalKeyMap.appLetters`; Cmd+K
+    opens the session search and Cmd+S does nothing, so the shell gets Meta-K and Meta-S only from the bar's "Cmd"
+    pill, and the screen clears with Ctrl+L or `clear`), Cmd+Y = Select Output, Cmd+X = the terminal's "×" (the first
     press arms, the second within 5 s closes the shell; off in the Cmd+F/Cmd+G window through `closesByKey`).
   - **Arrow repeat** (`TerminalKeyRepeat`): the surface, not SwiftTerm, repeats hardware arrows: the first at once,
     then every 33 ms after 300 ms, bytes 1:1 with SwiftTerm's non-kitty path (`TerminalKeyMap.arrowBytes`). The series
@@ -713,13 +759,13 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   - **Keyboard on demand** (`ComposerView+Keyboard`, `SessionViewController+KeyboardOnDemand`): under the
     dictation-first rule (`DictationFirstPolicy`: a phone without a hardware keyboard and without VoiceOver) the
     field's input view is an empty view, so a tap gives the field focus, a caret, the selection handles and the edit
-    menu with no keyboard. Keyboard in the floating row (and in the strip of a folded phone) asks for the
+    menu with no keyboard. Keyboard in the floating row asks for the
     system keyboard (`inputView = nil` and `reloadInputViews()`, with the system's show animation) and, pressed again,
     swaps the empty view back; the field keeps its focus and caret both ways. The request lasts one focus: when the
     field loses focus the empty view comes back, so focus from code never raises the keyboard. "Keyboard shown" comes
     only from the screen's keyboard layout guide reaching into the view (`keyboardCoversScreen`), never from the input
-    view, since a sheet lowers the keyboard while the field keeps `inputView == nil`; the floating row and the strip
-    read it. What the keyboard does:
+    view, since a sheet lowers the keyboard while the field keeps `inputView == nil`; the floating row
+    reads it. What the keyboard does:
     - Send: stays as it was, the field keeps its focus;
     - a queue take-back, a card's keys: focus from code, no keyboard;
     - another session (through the list or a tab): the new screen starts without focus and without the keyboard;
@@ -731,30 +777,39 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     A hardware keyboard connected or VoiceOver turned on ends the rule at once, also with the field focused: the
     field gets the system keyboard back, the floating row goes, and the control row's keyboard button (only with
     focus) hides the keyboard by taking the focus away, as on the iPad. Tests: `ComposerKeyboardOnDemandTests`,
-    `KeyboardOnDemandUITests`, `HeaderStripSetTests`; the finger on a device (caret, handles, edit menu, no flash of
+    `KeyboardOnDemandUITests`; the finger on a device (caret, handles, edit menu, no flash of
     the keyboard on the first tap) is checked on the device only.
   - **Floating row** (`ComposerFloatingRow`, `ComposerView+FloatingRow`): while keyboard on demand holds and the
-    field takes text (with or without focus, the keyboard down or up), three 44 pt buttons stand over the card's
-    trailing corner, 8 pt apart and 8 pt above the card: Paste, Delete and Keyboard. The row is part of the field's
-    height, so it rides the keyboard with the foot and the transcript's inset, the jump-to-bottom circle and a toast
-    stand over it; the control row then has no keyboard button. Beside the buttons the row's band passes a touch to
-    the transcript under it (`ComposerView.passesTouch(at:with:)`, read also by `SessionFootStack`). Paste is the
-    system paste control (`UIPasteControl`): it pastes without the pasteboard prompt and greys out when the pasteboard
-    holds nothing the field takes (by the items' types only, never their content). The
-    control hands the pasteboard's items to its own target (`ComposerPasteTarget`), not to the text view, so UIKit's
-    paste and drop on the text view stay as elsewhere; the target sends them the field's paste way
+    field takes text (with or without focus, the keyboard down or up), four buttons stand over the card's trailing
+    corner: Paste, Delete, Enter and Keyboard. Each is the same app button: a 32 pt filled circle in the field's control
+    look (the paperclip's and the microphone's fill and ink, `RoundIconLook` on the card's ground) centred in a 44 pt
+    touch target, with glyphs smaller than the control row's (13 pt against 15 pt, Keyboard 11 pt against 12 pt), so the
+    glyph sits inside the smaller circle with the same air as the paperclip. The circles stand the control row's gap apart
+    (`ControlMetrics.Icon.fieldSpacing`, 6 pt) and 8 pt above the card; the 44 pt targets overlap by 6 pt and the
+    button on the right takes a touch in the overlap. The row is
+    part of the field's height, so it rides the keyboard with the foot and the transcript's inset, the jump-to-bottom
+    circle and a toast stand over it; the control row then has no keyboard button. Beside the buttons the row's band
+    passes a touch to the transcript under it (`ComposerView.passesTouch(at:with:)`, read also by `SessionFootStack`).
+    Paste (the terminal key bar's Paste symbol, `TerminalBarKey.paste.symbol`) is a plain button, not the system
+    paste control: a tap reads the pasteboard's items in code (`ComposerFloatingRow.pasteboardItems`), so iOS may ask "Allow Paste" for content from another app unless
+    Settings → Rarog → Paste from Other Apps says Allow. It reads only when the field takes text and is not dimmed on
+    an empty pasteboard; an empty paste does nothing. The items go the field's paste way
     (`ComposerTextView.pasteItems(_:)`): attachments to the strip, text before an address, at the caret as it stands
     when the item has loaded; an item that fails to load (a denied paste) changes nothing. This path adds no smart
-    space around the pasted text, unlike the edit menu's Paste. Delete removes what Backspace would (the selection,
-    else the character before the caret, a whole emoji or flag) through the text view's `deleteBackward()`, reported
-    to the delegate first, so undo takes it back and dictation at the cursor sees an edit at the caret; held, it
-    repeats after 0.5 s every 0.1 s and stops when the finger lifts or leaves, the row hides, the screen goes away or
-    the app leaves the foreground; VoiceOver's activation deletes once. Keyboard shows and hides the system keyboard
-    (filled blue while it shows). Paste and Delete on a field without focus give it focus first (no keyboard) and act
-    at its caret. While the command suggestions show, Paste and Delete hide, Keyboard stays, and the list stands over
-    the row. Tests: `ComposerFloatingRowTests`, `ComposerFloatingRowUITests`, and the dictation case in
-    `ComposerDictationTests`; the paste control's security checks and a denied paste on a device, and the feel of the
-    held Delete, are checked on the device only.
+    space around the pasted text, unlike the edit menu's Paste. On the iOS 27.2 simulator the read of content another
+    app put on the pasteboard fails with no prompt ("Operation not authorized"); content the app copied itself pastes.
+    Delete removes what Backspace would (the selection, else the character before the caret, a whole emoji or flag)
+    through the text view's `deleteBackward()`, reported to the delegate first, so undo takes it back and dictation at
+    the cursor sees an edit at the caret; held, it repeats after 0.5 s every 0.1 s and stops when the finger lifts or
+    leaves, the row hides, the screen goes away or the app leaves the foreground; VoiceOver's activation deletes once.
+    Enter (SF Symbol `return`) inserts a line break at the caret, in place of a selection, through the field's own
+    edit path (`ComposerTextView.insertFromCode`); it never sends (the hardware Return's send is a key command, and
+    Send has its own button). Keyboard shows and hides the system keyboard (filled blue while it shows). Paste, Delete
+    and Enter on a field without focus give it focus first (no keyboard) and act at its caret. While the command
+    suggestions show, Paste, Delete and Enter hide, Keyboard stays, and the list stands over the row. Tests:
+    `ComposerFloatingRowTests`, `ComposerFloatingRowUITests`, and the dictation case in `ComposerDictationTests`; the
+    "Allow Paste" prompt and a paste from another app, and the feel of the held Delete, are checked on the device
+    only.
   - **Command text traits:** text starting with `/` goes without autocorrection, capitalization, spell checking and
     smart punctuation (`Session/ComposerTextTraits`), because iOS turns `--force` into `—force`; only a change of the
     set reloads a raised keyboard. The core gives the "this is a command" rule (`SlashCommandText`).
@@ -1172,9 +1227,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   3 s for a first connection that still holds the speech) and sends the whole text once; leaving the screen during
   that wait sends what the field holds then.
 - **Session search (`SessionSearch/`, matching and order in RarogCore `SessionSearch/`):** the look and the rules
-  stand in `docs/design.md`, "Session search". Cmd+S is a command of the scene's menu (`AppShortcut.search`,
+  stand in `docs/design.md`, "Session search". Cmd+K is a command of the scene's menu (`AppShortcut.search`,
   `RarogCommands`) that goes to the search before the rule that a menu shortcut closes the window, so a second
-  Cmd+S closes it instead of opening it again; in the terminal S is one of the app's letters (`TerminalKeyMap`).
+  Cmd+K closes it instead of opening it again; in the terminal K is one of the app's letters (`TerminalKeyMap`).
   The magnifier stands in the list's toolbar (`NewSessionListButton`), and a tap on the current tab opens the
   scoped window (`HeaderTabsSlot` → `SessionSearchHost.openScoped`). The window is an overlay of the root view over
   the whole app window, not a presentation. Its field is a `UITextField` (`SessionSearchTextField`), so the
@@ -1203,9 +1258,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   not count), its key is not a letter or a digit, the system owns it (`AppShortcutSettings.systemCombinations`: ⌘M,
   ⌘H, ⌘Q, ⌘Tab, ⌘Space, ⌘, and the text editing ⌘A, ⌘C, ⌘V, ⌘Z, ⇧⌘Z), or another app shortcut that works at the same
   time uses it (`AppShortcut.overlaps`, the menu's ⌘1–9, ⌥⌘0–4 and ⌘0 included; dictation and the voice agent exclude each
-  other). ⌘= and ⌘- of the text size are refused as not a letter or a digit. ⌘S belongs to the session search, and
-  its refusal sentence names the search (`AppShortcutSettings.Refusal.takenBySearch`); ⇧⌘S stays free.
-  A stored value a rule refuses today reads as the default (a stored ⌘S too). When that default is the stored value
+  other). ⌘= and ⌘- of the text size are refused as not a letter or a digit. ⌘K belongs to the session search, and
+  its refusal sentence names the search (`AppShortcutSettings.Refusal.takenBySearch`); ⇧⌘K and ⌘S stay free.
+  A stored value a rule refuses today reads as the default (a stored ⌘K too). When that default is the stored value
   of the other changeable shortcut, that one reads as its own default as well, so the two never share a combination.
   `AppShortcut.key` and `modifiers` read the setting, so the session screen's key commands, the note form's
   shortcut, the pointer tips, the shortcut sheet and the menu bar follow a save without their own code; SwiftUI draws
@@ -1373,37 +1428,39 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   segment and a server with the terminal off have none). The row stands in a 44 pt cell: the terminal glyph where an
   agent's dot stands, the count ("2 terminals", `text2`, semibold mono), the labels joined in slot order (`muted2`
   mono, truncated at the tail) and a chevron; VoiceOver hears the count and the labels as one button
-  (`tree.terminals.<project>`). A tap unfolds the project's terminals under the row as list rows of the card
-  (`ProjectTerminalsRowModel.unfolded`, inserted by `unfoldingTerminals` for `RarogNavigation.treeRows`): a row per
-  terminal (`ProjectTreeRow.terminal`), then Pop-Up Terminal (`terminalWindow`) and New Terminal (`newTerminal`), the
-  last of them the card's bottom slice; a second tap folds them, and a tap on another card's row moves them there. The
-  rows come and go like a card's agent rows (`ProjectTreeRows.toggleTerminals`): an unfold is one update on the card's
-  curve (`Motion` `.cardCollapse`), so the rows fade in while the cards below slide down; a fold, and the card that
-  gives its terminals up in a move, goes in the card fold's two steps (`ProjectTreeRows+Fold`,
+  (`tree.terminals.<project>`) with expanded or collapsed as its value (`UICopy.disclosureExpanded`,
+  `UICopy.disclosureCollapsed`), as other disclosure controls say it. A tap unfolds the project's terminals under the
+  row as list rows of the card (`ProjectTerminalsRowModel.unfolded`, inserted by `unfoldingTerminals` for
+  `RarogNavigation.treeRows`): a row per terminal (`ProjectTreeRow.terminal`), then New Terminal (`newTerminal`),
+  the card's bottom slice; a second tap folds them, and a tap on another card's row moves them there. The rows come
+  and go like a card's agent rows (`ProjectTreeRows.toggleTerminals`): an unfold is one update on the card's curve
+  (`Motion` `.cardCollapse`), so the rows fade in while the cards below slide down; a fold, and the card that gives its
+  terminals up in a move, goes in the card fold's two steps (`ProjectTreeRows+Fold`,
   `PendingFold.Change.terminals`, rows from `RarogNavigation.rowsFoldingAway(terminals:state:)`), and with Reduce
   Motion in one step without animation. The first step keeps only the card the tap unfolds (`nil` for a fold); the
   second reads the state as it is then (`TerminalMenuState.settled`), so it keeps a state that already names that
   card, with a rename or a `keep` made between the steps, and starts a fresh one otherwise. The gesture tells the
   anchor the rows it gives, as one card's chevron does. Each row is its own cell with its own plate (`PlainListRow` in
-  the card, like an agent row): unfolded, the terminals row takes the ground's selected fill with the selection rim
-  over its cell (`PlainListRow.controlSelection`) where the pointer's plate stands over the folded row, the chevron
-  turns down like a card's, the labels turn `muted` and VoiceOver hears the row selected; a terminal's row and an item
-  take the pointer's plate over their cells (New Terminal none while disabled, `PlainListRow.pointerPlate`). None of
-  these rows is a list selection. The first terminal's row is a VoiceOver container named after the project's
-  terminals (`UICopy.terminalMenuSpoken`, `ProjectTerminalRowModel.leadsGroup`), so the reader hears the name once, on
-  entering them, and not on every row; the other rows carry only their own labels and identifiers. Which card's
-  terminals stand unfolded, and which of them is being renamed, is one value, `RarogNavigation.terminalMenu`
+  the card, like an agent row): the terminals row is never selected, folded or unfolded
+  (`RarogNavigation.showsTerminalSelection`), so unfolded only its chevron turns down like a card's; it, a terminal's
+  row and New Terminal take the pointer's plate over their cells (New Terminal none while disabled,
+  `PlainListRow.pointerPlate`). None of these rows is a list selection. The first terminal's row is a VoiceOver
+  container named after the project's terminals (`UICopy.terminalMenuSpoken`, `ProjectTerminalRowModel.leadsGroup`), so
+  the reader hears the name once, on entering them, and not on every row; the other rows carry only their own labels and
+  identifiers. Which card's terminals stand unfolded, and which of them is being renamed, is one value,
+  `RarogNavigation.terminalMenu`
   (`TerminalMenuState`): one card at a time (`toggled`), folded with its card (`folding`, from
   `ProjectTreeRows.toggle`, whose two-step fold hides the card's unfolded terminals with its agents), and a field
   whose terminal leaves the list ends (`keep`), as does one in a closing drawer (`setDrawerOpen`); each new edit gets
   its own number (`SessionRenameField.edit`). A terminal's row stands one step deeper than the row's glyph and shows the glyph, the label in mono and, under a name
   the user gave, the process (`tree.terminals.open.<id>`); a tap opens the terminal as its tab does and leaves the
   terminals unfolded. The row of the terminal the detail shows (`currentTab` is `.terminal(id)`) takes the card row's
-  selection plate an open agent's row takes (`ProjectTreeRows.highlighted`), so another tab moves it; the row is still
-  no list selection. A terminal's row behaves like an agent row (`ProjectTreeRows.terminalRowActions`): beside a
-  screen a double tap or a double click (`RenameDoubleClick` with `touches`, fingers too, holding no touch back) and,
-  in the context menu, Rename (`UICopy.renameSession`) open the rename; the menu's Close Terminal
-  (`UICopy.terminalClose`, destructive role) and the trailing swipe's red pill (icon only, no role, as an agent's
+  selection plate an open agent's row takes (`RarogNavigation.showsTerminalSelection`, read by
+  `ProjectTreeRows.highlighted`), so another tab moves it; the row is still no list selection. A terminal's row
+  behaves like an agent row (`ProjectTreeRows.terminalRowActions`): beside a screen a double tap or a double click
+  (`RenameDoubleClick` with `touches`, fingers too, holding no touch back) and, in the context menu, Rename
+  (`UICopy.renameSession`) open the rename; the menu's Close Terminal (`UICopy.terminalClose`, destructive role) and the
+  trailing swipe's red pill (icon only, no role, as an agent's
   close: the row leaves only with the list) close the terminal at once (`RarogNavigation.closeListedTerminal`), and
   VoiceOver has both as actions of the row. A close of the terminal on the route first leaves it as the tab's "×"
   does (`AppState.terminalExitSession`), so no view of the route asks for the shell again by `POST`; then
@@ -1423,13 +1480,13 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `RarogStore.renameTerminal` (`PATCH /api/term/<id>`) puts the stored name on the list entry at once, so the row, the
   terminal's row, the tab bar and the terminal's VoiceOver label show it, and a refusal leaves the old name and posts
   a sentence card (`RarogNavigation.post`). Of two renames of one terminal in flight together only the one sent last
-  sets the name, in whatever order the answers come. Under a line, which belongs to the Pop-Up Terminal row above its
+  sets the name, in whatever order the answers come. Under a line, which belongs to the New Terminal row above its
   plate (`ProjectTreeRows.plateTop`) and runs inside the card with the same margin on both sides
-  (`TreeCardMetrics.contentTrailing` inside the plate), stand Pop-Up Terminal with Cmd+F (`tree.terminals.window`) and New Terminal with
-  Shift+Cmd+N (`tree.terminals.new`) for the card's project (`ProjectTreeRows.terminalActions`): the window opens at
-  once (`togglePopup(_:in:state:)`); New Terminal calls `openTerminal(.next, in:state:)` and is disabled as the header
-  menu's item is (no terminal on the server, a create in progress). Neither folds the terminals, and neither has a
-  context menu or a swipe.
+  (`TreeCardMetrics.contentTrailing` inside the plate), stands New Terminal with Shift+Cmd+N (`tree.terminals.new`)
+  for the card's project (`ProjectTreeRows.terminalActions`): it calls `openTerminal(.next, in:state:)`, is disabled
+  as the header menu's item is (no terminal on the server, a create in progress), does not fold the terminals and has
+  no context menu or swipe. The pop-up terminal has no row here: the card header's terminal button, Cmd+F and the
+  menu bar open it.
 - **Banner strip (`Views/BannerStack`, columns and order in `Model/BannerSlots`):** cards, never a modal; an empty
   strip takes no height. An app banner is one line with a dot: red when something does not arrive or the version
   blocks changes, gray for information and the connecting card. The macOS folder banner
@@ -1513,7 +1570,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   does not touch that card; with no active session the mode's sentence row stands above it. A tap on the title opens a system menu: "All
   Sessions · N" and "Active Only · N" with the second line "Idle sessions hidden", the current one checked. A chevron
   after the title says it opens a menu where it fits: the title, a 4 pt gap and the chevron keep the title's 16 pt
-  before the first button (`SessionListMetrics.headerChevronFits`); otherwise the title stands without it.
+  before the first button (`SessionListMetrics.headerChevronFits`); otherwise the title stands without it. On a
+  folded foldable the same menu is the first item of the vertical strip, labelled with the title
+  (`ListStripItems`).
 - **Jump pill (`Model/ListJumpPill`, `Views/List/ListJumpPillTracker`, `Views/List/ListJumpPillView`):** a capsule at
   the bottom or top edge of the list says how many agents stand below or above the visible part (under the bar, the
   filter segments and the banners, above the footer card) that need the human or work: waiting, failed, with an

@@ -97,9 +97,9 @@ extension SessionSearchUIKitTests {
     try XCTUnwrap(field.keyCommands?.first { $0.input == input && $0.modifierFlags.isEmpty })
   }
 
-  // MARK: - Cmd+S and the focus
+  // MARK: - Cmd+K and the focus
 
-  /// Cmd+S from the menu takes the caret from the message field at once (before the field is drawn), then the search
+  /// Cmd+K from the menu takes the caret from the message field at once (before the field is drawn), then the search
   /// field has it and typing filters. Esc on a text clears it and the window stays; Esc on the empty field closes the
   /// window and gives the caret back to the message field with its draft untouched.
   func testCommandSTakesFocusAndEscapeGivesItBack() throws {
@@ -131,14 +131,14 @@ extension SessionSearchUIKitTests {
     XCTAssertTrue(h.opened.tabs.isEmpty)
   }
 
-  /// A second Cmd+S through the scene's command path closes the window — not a close and a new opening — and gives
+  /// A second Cmd+K through the scene's command path closes the window — not a close and a new opening — and gives
   /// the caret back. Another menu shortcut closes the window too and does its own thing.
   func testSecondCommandSClosesWindow() throws {
     let h = try hosted()
     h.shortcuts.search()
     waitFor("the search field holds the caret") { h.field?.isFirstResponder == true }
     h.shortcuts.search()
-    XCTAssertFalse(h.search.windowShown, "the second Cmd+S closes")
+    XCTAssertFalse(h.search.windowShown, "the second Cmd+K closes")
     XCTAssertEqual(h.search.machine.opening, 1, "no second opening")
     waitFor("the caret back in the message field") { h.composer.isFirstResponder }
     XCTAssertEqual(h.composer.text, "szkic")
@@ -151,7 +151,7 @@ extension SessionSearchUIKitTests {
     XCTAssertEqual(h.search.machine.opening, 2)
   }
 
-  /// Anything presented: Cmd+S and the magnifier do not open the window, and the caret stays where it was.
+  /// Anything presented: Cmd+K and the magnifier do not open the window, and the caret stays where it was.
   func testWindowDoesNotOpenOverPresentedSheet() throws {
     let gate = WindowBox()
     let h = try hosted(blocked: { SessionSearchPresentationGate.isBlocked(gate.window) })
@@ -159,7 +159,7 @@ extension SessionSearchUIKitTests {
     h.screen.controller.present(UIViewController(), animated: false)
     XCTAssertTrue(SessionSearchPresentationGate.isBlocked(h.window), "a sheet stands")
     h.shortcuts.search()
-    XCTAssertFalse(h.search.windowShown, "Cmd+S is silent under the sheet")
+    XCTAssertFalse(h.search.windowShown, "Cmd+K is silent under the sheet")
     SessionSearchHost.openGlobal(
       search: h.search, store: h.screen.store, navigation: h.navigation, keyboard: false,
       blocked: { SessionSearchPresentationGate.isBlocked(h.window) })
@@ -370,7 +370,7 @@ extension SessionSearchUIKitTests {
   }
 
   /// Opened from the tab bar the window stands under the bar's anchor, 340 pt wide, with the field at the top on
-  /// every device; Esc closes it and gives the caret back to the message field. Cmd+S after it opens the window
+  /// every device; Esc closes it and gives the caret back to the message field. Cmd+K after it opens the window
   /// centred again (on the iPad; the phone keeps its field at the bottom).
   func testWindowFromTheBarStandsUnderItAndEscGivesCaretBack() throws {
     let h = try hosted()
@@ -401,7 +401,7 @@ extension SessionSearchUIKitTests {
     let centred = try settledFieldFrame(h)
     // The field ends 14 pt before the trailing edge of the centred window, min(560, width − 32) wide.
     let window = min(SessionSearchOverlay.maxWidth, h.window.bounds.width - 32)
-    XCTAssertEqual(centred.maxX, (h.window.bounds.width + window) / 2 - 14, accuracy: 3, "Cmd+S: centred again")
+    XCTAssertEqual(centred.maxX, (h.window.bounds.width + window) / 2 - 14, accuracy: 3, "Cmd+K: centred again")
   }
 
   /// The search field's frame in window coordinates once two readings across main-loop passes agree.

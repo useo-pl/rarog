@@ -67,7 +67,7 @@ extension RarogNavigation {
       case .idleHidden:
         // The Active only mode's last row belongs to no card: it ends the last one.
         closeCard()
-      case .session, .emptyFilter, .terminals, .terminal, .terminalWindow, .newTerminal:
+      case .session, .emptyFilter, .terminals, .terminal, .newTerminal:
         card?.append(row.id)
       }
     }

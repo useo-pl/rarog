@@ -97,6 +97,15 @@ const PAUSE = 'dialog-session-paused-2.1.309.txt';
 const EXIT = 'dialog-background-work-exit-2.1.309.txt';
 const RESUME = 'dialog-resume-summary-2.1.258.txt';
 
+/**
+ * Digitless dialogs whose choice is a list under the `❯` cursor (CLI 2.1.337): the session account dialog and its
+ * copy confirmation. Enter acts on the row under the cursor, which no footer label names.
+ */
+const CURSOR_LISTS = [
+  'dialog-session-account-2.1.337.txt',
+  'dialog-session-account-copy-2.1.337.txt',
+] as const;
+
 describe('readBlock: raw rows and the wrapped footer', () => {
   it('rows are every line under the top rule to the screen bottom, with the line index and the raw text', () => {
     const text = screenOf(RESUME);
@@ -187,6 +196,22 @@ describe('layer2Verdict on measured screens', () => {
 
   it('narrow picker with the `↓` indicator: `scroll`', () => {
     expect(verdictOf(screenOf(PICKER_NARROW))).toEqual({ kind: 'none', why: 'scroll' });
+  });
+
+  it.each(CURSOR_LISTS)('%s: a list under the `❯` cursor without digits: `cursor-list`, no footer keys', (name) => {
+    expect(verdictOf(screenOf(name))).toEqual({ kind: 'none', why: 'cursor-list' });
+  });
+
+  it('the auto mode teaching dialog: a list under the `❯` cursor whose footer names ←/→ keeps the footer keys', () => {
+    expect(choicesOf(verdictOf(screenOf('dialog-automode-teach-2.1.258.txt')))).toEqual([
+      key('← to change usage', 'left'), key('→ to change usage', 'right'), key('Enter to continue', 'enter'), ESC,
+    ]);
+  });
+
+  it('a digitless footer under body text without a cursor list keeps its keys', () => {
+    expect(choicesOf(verdictOf(screenOf('kontrolny/auto-bez-kontroli-bash-2.1.322.txt')))).toEqual([
+      key('Enter to stay in auto mode', 'enter'), ESC,
+    ]);
   });
 
   it('`/skills` with the list past the footer: `block-no-digits`', () => {
@@ -429,6 +454,22 @@ describe('layer2Verdict on synthetic blocks', () => {
     expect(verdictOf(text)).toEqual({ kind: 'none', why: 'terminal-dialog' });
   });
 
+  it('a digitless cursor list refuses under a footer without Enter too: `cursor-list`', () => {
+    const footer = '  ↑/↓ to navigate · Esc to close';
+    const text = ['─'.repeat(40), '  Pick one', '', '  ❯ First', '    Second', '', footer].join('\n');
+    expect(verdictOf(text)).toEqual({ kind: 'none', why: 'cursor-list' });
+  });
+
+  it('a digitless cursor list under a footer that names ←/→: buttons from the footer, ← and → among them', () => {
+    const footer = '  ←/→ to change · Enter to confirm · Esc to cancel';
+    const rows = ['─'.repeat(40), '  Pick one', '', '    Mode  ◀ Fast ▶', '  ❯ First', '    Second', '', footer];
+    const verdict = verdictOf(rows.join('\n'));
+    expect(verdict).toMatchObject({ kind: 'choices', proof: 'footer' });
+    expect(choicesOf(verdict)).toEqual([
+      key('← to change', 'left'), key('→ to change', 'right'), key('Enter to confirm', 'enter'), ESC,
+    ]);
+  });
+
   it('a digitless footer that names the same key twice: `label-ambiguous`', () => {
     const text = ['▔'.repeat(40), '  View', '  text', '', '  Esc to close · esc to close'].join('\n');
     expect(verdictOf(text)).toEqual({ kind: 'none', why: 'label-ambiguous' });
@@ -456,7 +497,7 @@ describe('`LAYER2_WHYS`: one closed list in three groups', () => {
   it('every reason the cases above produce is on the list', () => {
     for (const why of ['no-block', 'numbering', 'foreign-line', 'extra-below', 'frame', 'multi-select', 'submenu',
       'block-no-digits', 'label-ambiguous', 'class-not-dialog', 'class-unknown', 'terminal-dialog', 'too-many',
-      'label-cut', 'scroll', 'cut-bottom', 'rule-above', 'submit-unknown', 'sets-default'] as const) {
+      'label-cut', 'scroll', 'cut-bottom', 'rule-above', 'submit-unknown', 'sets-default', 'cursor-list'] as const) {
       expect(LAYER2_WHYS).toContain(why);
     }
     expect(new Set(LAYER2_WHYS).size).toBe(LAYER2_WHYS.length);

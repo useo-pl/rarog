@@ -367,6 +367,8 @@ describe('strażnik tabelaryczny bloku dialogu (test 8)', () => {
     'dialog-permission.txt': ['tool', 'Bash', title('Bash')],
     'dialog-resume-summary-2.1.258.txt': ['confirm', null, form],
     // Linia `⏺ Bash(…)` w scrollbacku nad pauzą nie jest nazwą dialogu.
+    'dialog-session-account-2.1.337.txt': null,
+    'dialog-session-account-copy-2.1.337.txt': null,
     'dialog-session-paused-2.1.309.txt': ['confirm', null, form],
     // Dialog zaufania bez numerów opcji: parser go nie czyta, więc nie dostaje przycisków wysyłających cyfry.
     'dialog-trust-2.1.293.txt': null,

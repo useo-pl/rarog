@@ -145,16 +145,16 @@ final class SessionSearchUIKitTests: XCTestCase {
   }
 
   /// With the window holding the keyboard, the arrows (with and without Cmd) and Tab belong to the window: the
-  /// selection moves, nothing reaches the field (no send, the draft stays, no suggestion key). S, Shift+S, Cmd+S and
-  /// Shift+Cmd+S are no keys of the window: no key command takes them and the selection stays.
+  /// selection moves, nothing reaches the field (no send, the draft stays, no suggestion key). K, Shift+K, Cmd+K and
+  /// Shift+Cmd+K are no keys of the window: no key command takes them and the selection stays.
   func testMoveKeysAndTabStayInWindow() throws {
     let f = try field()
     open(f)
     XCTAssertTrue(f.responder.isFirstResponder && f.search.holdsFocus)
     for modifiers in [UIKeyModifierFlags(), .shift, .command, [.command, .shift]] {
       f.clock.time += 0.2
-      XCTAssertNil(Self.keyTarget("s", modifiers, in: f.window), "S \(modifiers): no key command")
-      XCTAssertEqual(f.search.machine.selected, .session("cur"), "S \(modifiers): the selection stays")
+      XCTAssertNil(Self.keyTarget("k", modifiers, in: f.window), "K \(modifiers): no key command")
+      XCTAssertEqual(f.search.machine.selected, .session("cur"), "K \(modifiers): the selection stays")
     }
     let steps: [(String, UIKeyModifierFlags, ProjectTabRef?)] = [
       (UIKeyCommand.inputDownArrow, [], .session("a")), (UIKeyCommand.inputDownArrow, .command, .session("b")),

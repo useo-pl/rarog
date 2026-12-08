@@ -5455,6 +5455,24 @@
         }
       }
     },
+    "composer.newLine" : {
+      "comment" : "VoiceOver label of the Enter button in the floating row over the message field; inserts a line break at the cursor, never sends.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Line"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nowa linia"
+          }
+        }
+      }
+    },
     "composer.newLineCommand" : {
       "comment" : "Pole wiadomości › Pole wiadomości. Shift+Return w polu: tytuł skrótu w podglądzie skrótów klawiatury iPada (⌘ przytrzymane).",
       "extractionState" : "manual",
@@ -5487,6 +5505,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nie udało się zapisać wiadomości na urządzeniu — nie wysłano. Wiadomość wróciła do pola."
+          }
+        }
+      }
+    },
+    "composer.paste" : {
+      "comment" : "VoiceOver label of the Paste button in the floating row over the message field; pastes the clipboard at the cursor.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wklej"
           }
         }
       }
@@ -26753,20 +26789,38 @@
         }
       }
     },
-    "shortcutSheet.tabs" : {
-      "comment" : "Shortcut sheet (a panel of the app's shortcuts after Cmd is held alone for 1.5 s). Row of ⌘1–8: the tab at that position in the tab bar.",
+    "shortcutSheet.sessionTab" : {
+      "comment" : "Shortcut sheet (a panel of the app's shortcuts after Cmd is held alone for 1.5 s). Row of ⌘1: the project's open session (the one on screen or last opened). Short.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tabs 1–8"
+            "value" : "Open Session"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zakładki 1–8"
+            "value" : "Otwarta sesja"
+          }
+        }
+      }
+    },
+    "shortcutSheet.terminalTabs" : {
+      "comment" : "Shortcut sheet (a panel of the app's shortcuts after Cmd is held alone for 1.5 s). Row of ⌘2–8: the project's terminals in the tab bar's order. Short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminals 1–7"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminale 1–7"
           }
         }
       }
@@ -26897,20 +26951,20 @@
         }
       }
     },
-    "shortcuts.lastTab" : {
-      "comment" : "Skróty klawiszowe iPada (lista pod przytrzymanym ⌘).",
+    "shortcuts.lastTerminal" : {
+      "comment" : "Menu command (⌘9) in the iPadOS menu bar and its row in the shortcut sheet: opens the project's last terminal. Short, like the other menu commands.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Last Tab"
+            "value" : "Last Terminal"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ostatnia zakładka"
+            "value" : "Ostatni terminal"
           }
         }
       }

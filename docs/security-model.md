@@ -546,16 +546,50 @@ send a digit: "Starting sessions from the phone" below.
 2. **Socket method allow-list** (`server/src/herdr/socket.ts`), checked BEFORE any bytes are written. The list is
    `READ_METHODS ∪ MUTATING_METHODS`, and a test counts the set difference, so no method joins without an explicit
    read-or-write decision and none bypasses `RAROG_HERDR_SEND=0`. `subscribe()` passes the same gate
-   (`assertMethodAllowed`). Today the list has 23 methods: 11 reads (`ping`, `agent.list`, `agent.get`,
+   (`assertMethodAllowed`). Today the list has 24 methods: 11 reads (`ping`, `agent.list`, `agent.get`,
    `agent.read`, `events.subscribe`, `pane.list`, `pane.read`, `pane.process_info`, `pane.layout`, `tab.get`,
-   `workspace.list`) and 12 writes (`agent.prompt`, `agent.send_keys`, `agent.focus`, `workspace.create`,
+   `workspace.list`) and 13 writes (`agent.prompt`, `agent.send_keys`, `agent.focus`, `workspace.create`,
    `tab.create`, `agent.start`, `pane.report_metadata`, `tab.close`, `pane.close`, `pane.rename`, `tab.rename`,
-   `pane.send_input`). The principles:
+   `pane.send_input`, `pane.report_agent_session`). The principles:
    - **Outside the list by contract:** `server.stop`, `server.live_handoff`, `server.reload_config`, `agent.rename`,
      `agent.wait`, `pane.split`, `pane.move`, `pane.send_text`, `pane.send_keys`, `pane.input.set`,
      `workspace.close`, `session.snapshot`, `integration.*`, `plugin.*`, `worktree.*`, `layout.*`, `popup.*`,
      `notification.show`. `pane.send_text` and `pane.send_keys` would write into someone else's shell past every
-     gate in this document.
+     gate in this document. The one call that speaks under the source of herdr's own Claude integration
+     (`herdr:claude`) is `pane.report_agent_session`, below; the `integration.*` methods stay outside.
+   - **`pane.report_agent_session` tells herdr which conversation a pane's process runs** (the session follow,
+     `herdr/session-follow.ts`, through `reportAgentSession` in `herdr/client.ts`; not a facade member, so no driver
+     and no launcher can call it). It covers a Claude Code process that moved to a new conversation id herdr did not
+     learn from its own `SessionStart` hook: `/branch`, or the copy of a session onto another account (measured on
+     Claude Code 2.1.337 and herdr 0.9.5). Without it the card stays on the old conversation and the send queue
+     refuses the pane, because `agent.get` names the old id. The body is the one herdr's hook sends (`pane_id`,
+     `source: "herdr:claude"`, `agent: "claude"`, `seq` in nanoseconds, `agent_session_id`, `agent_session_path`,
+     `session_start_source: "resume"`), without `resume_argv`: herdr 0.9.5 changes a pane's session only under that
+     source and with a start of `startup`, `resume`, `compact` or `clear`, and answers `ok` either way. The CLI
+     process registry (`~/.claude/sessions/<pid>.json`), elsewhere only a nudge, triggers this write, so it never
+     goes out on the registry alone. The rules:
+     - only a `claude` pane in the work area (point 6), checked on the supervisor's entry before any read and on a
+       fresh `agent.get` before the write, so a `cd` out of the work area in between stops it;
+     - `pane.process_info` of the pane only while the registry lists no live process of the session herdr holds
+       (R); exactly one of the pane's foreground pids has to be in the registry, and its session is X. A failed
+       process read is asked again at the next pass; an answer that names not one session waits for a change in the
+       registry;
+     - the proof is X's transcript head: the first 64 KB, complete lines only, has to hold a record of X with
+       `forkedFrom.sessionId` equal to R (a symlink or a file that is not regular is no proof). After `/branch` the
+       first such record ends at about 23.9 KB, after an account copy at about 10.6 KB (Claude Code 2.1.337);
+       `--resume --fork-session` writes no `forkedFrom`, and herdr learns that id from its hook. A head without the
+       proof is read again at each pass and looked at again only when its size changed, so a record appended to
+       the head still counts;
+     - right before the write a fresh `agent.get` still shows R and a second registry reading still names X, and
+       only X, for the same pids: herdr keeps showing R also when the process went back to R (`/resume R`) after the
+       first reading. The report's `seq` is the time of that second reading. After the write a fresh `agent.get`
+       confirms X and the supervisor refreshes the pane, which switches the card. A report herdr skips or that fails
+       counts as an attempt, and after three attempts one log line says the follow gave up on that pane;
+     - every report attempt gets a `herdr-audit.log` line (`report_session`, point 8), also one that failed: herdr
+       may have applied a report whose answer never came.
+     It is a WRITE: `RAROG_HERDR_SEND=0` switches it off together with its registry reads, process reads and file
+     reads. A wrong report puts the pane, in herdr's view, on a conversation forked from the one it held; reporting
+     the right id or `claude --resume <id>` in the pane undoes it.
    - **`pane.send_input` is paste only.** Its only caller is `HerdrClient.pasteText`, which builds a body with
      `pane_id` and `text` and never `keys`, so herdr pastes the text (bracketed paste) and presses nothing. The
      driver calls it only for a message to a Claude pane during a turn, after a fresh `agent.get` shows the same
@@ -570,8 +604,8 @@ send a digit: "Starting sessions from the phone" below.
      console gate: `pane.read`,
      `pane.process_info` and `pane.layout` (point 10 of "Emergency console"). They are reads on purpose: with
      `RAROG_HERDR_SEND=0` Rarog still sees its own shell, and they change nothing. `pane.process_info` also reads an
-     agent pane for one purpose, the coordinator plugin of a pane found after a server start (point 10 of "Emergency
-     console").
+     agent pane for two purposes: the coordinator plugin of a pane found after a server start (point 10 of "Emergency
+     console"), and the session follow above, which takes only the pids.
    - **`workspace.list` is a READ** (labels and checkout paths, `worktree.checkout_path`/`repo_root`) for choosing
      where to open the tab of a new session or console, because `pane.cwd` drifts with every `cd`. The facade lets in
      only the id, the label and the two paths. It adds no power: a wrong choice puts a Rarog tab into another
@@ -743,12 +777,15 @@ send a digit: "Starting sessions from the phone" below.
    `KEY=value` keeps the name and masks the value). The full text never reaches the file. A `prompt` the voice agent
    sent (`source` of the message body) carries `"sender":"voice-agent"`; that is the only value that reaches the file,
    and a prompt without it is a message as any other (`docs/companion.md`, "Sending from the conversation"). The
-   closed union of methods has twelve values: `prompt`, `send_keys`, `approve`, `launch`, `close_tab`, `close_pane`
+   closed union of methods includes `prompt`, `send_keys`, `approve`, `launch`, `close_tab`, `close_pane`
    (Close Project's close of one pane in a shared tab), `model_change`, `restart`, `refuse`,
    `degrade` (a card without a decision), `answer-hook` (an `AskUserQuestion` answer delivered through the HOOK
-   CHANNEL, without a key) and `block-card` (a card built from the screen alone: block fingerprint, option count and
-   button verdict, no content; `docs/dialogs.md`, "Case shape in the log"). `refuse`, `degrade` and `block-card` are
-   the only methods where not one byte went to the pane; `refuse` and `degrade` carry a reason from a closed list
+   CHANNEL, without a key), `block-card` (a card built from the screen alone: block fingerprint, option count and
+   button verdict, no content; `docs/dialogs.md`, "Case shape in the log") and `report_session` (the session
+   follow's report to herdr, point 2: the reported session `engineSessionId` and the one herdr held
+   `fromSessionId`, each dropped when it is not in the id shape). `refuse`, `degrade` and `block-card` are
+   the only methods where not one byte went to the pane or to herdr; `report_session` changes what herdr holds for
+   the pane and sends the pane nothing; `refuse` and `degrade` carry a reason from a closed list
    (`REFUSE_REASONS` in `shared/src/protocol/dialog-live.ts`, plus `command-not-allowed` from `AUDIT_ONLY_REFUSE_REASONS` with
    only the first token of the message, redacted, at most 64 characters) and the SHAPE of the case (card and call
    ids, card source, numbers from the screen), without keys or content. Ids from the hook dump are untrusted: a
@@ -1246,8 +1283,9 @@ rules below keep the three powers, **start a process, close a pane, press a digi
       unread flag and `by: "voice-agent"` for the voice agent's receipt), LRU 200 each, zero content, and no
       `hidden` section, so the `cwd` and `title` of other projects' panes are not on disk.
 18. **There are FIVE killswitches, and they are disjoint:** `RAROG_HERDR_SEND=0` (no writes to panes, creation
-    included), `RAROG_HERDR_LAUNCH=0` (no new panes, the default), `RAROG_TERM=0` (no emergency console, the
-    default), `RAROG_PUSH=0` (no notifications) and `RAROG_NOTES=0` (no project notes; notes are ON by default).
+    included, and no report of a pane's conversation to herdr), `RAROG_HERDR_LAUNCH=0` (no new panes, the
+    default), `RAROG_TERM=0` (no emergency console, the default), `RAROG_PUSH=0` (no notifications) and
+    `RAROG_NOTES=0` (no project notes; notes are ON by default).
     Values and how to set them: `docs/server-config.md`, "Server environment: variables and flags".
     - The console depends on the first two: its shell lives in a herdr PANE, so `RAROG_HERDR_LAUNCH=0` or
       `RAROG_HERDR_SEND=0` block creating a console (point 1 of "Emergency console"). `RAROG_TERM=0` does not touch

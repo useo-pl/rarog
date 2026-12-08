@@ -19,8 +19,6 @@ public enum ProjectTreeID: Sendable, Hashable {
   case terminals(String)
   /// A terminal's row under its card's unfolded terminals row, by the terminal's id (the list's own row).
   case terminal(String)
-  /// "Terminal in a window" under the unfolded terminals of the project in this directory (the list's own row).
-  case terminalWindow(String)
   /// "New terminal", the last row of the unfolded terminals of the project in this directory (the list's own row).
   case newTerminal(String)
   /// The last row under All in the Active only mode while it hides idle sessions: their count and the way back to

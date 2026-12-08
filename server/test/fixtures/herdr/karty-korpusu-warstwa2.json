@@ -10,12 +10,12 @@
     "input": "decideCard: blockedSeq 1, answeredSeq -1, active null, decided null, canRetry false, hookAnswersEnabled true, layer2 true; then judgeLayer2; occurrence id l2:000000000000"
   },
   "summary": {
-    "screens": 410,
-    "cards": 410,
+    "screens": 412,
+    "cards": 412,
     "existing": 284,
     "choices": 26,
     "escOnly": 8,
-    "none": 92
+    "none": 94
   },
   "screens": {
     "composer-empty-2.1.258.ansi.txt": {
@@ -1210,6 +1210,32 @@
       "titleSha": null,
       "question": null,
       "card": "06ffcf458dae0fa142fbc93cd24f15dbe3b6ff7c64f023d588229b39fdf8de6e"
+    },
+    "dialog-session-account-2.1.337.txt": {
+      "class": "dialog",
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "cursor-list",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:f268a7cc35de",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "0ec3862d5ad8c747338fe191980aec1d9ab8728ce8d4a27491aa018f517dd5e9"
+    },
+    "dialog-session-account-copy-2.1.337.txt": {
+      "class": "dialog",
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "cursor-list",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:2a1f139914c2",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "4541b8557f7910b8eb1f20968c9296ce46e69818a9ea724df04c46b5f0708fdf"
     },
     "dialog-session-paused-2.1.309.txt": {
       "class": "dialog",

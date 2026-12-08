@@ -83,6 +83,8 @@ const USAGE_TAB_LATER = USAGE_TAB.replace('Total duration (wall): 11s', 'Total d
 const LAYER2_BLOCKS: readonly string[] = [
   'dialog-askuserquestion-linia-nazwy-luka-2.1.281.txt',
   'dialog-automode-teach-2.1.258.txt',
+  'dialog-session-account-2.1.337.txt',
+  'dialog-session-account-copy-2.1.337.txt',
   'ekran-login-2.1.293.txt',
   'kontrolny/auto-bez-kontroli-bash-2.1.322.txt',
   // Bash consent after Enter on "Auto mode can't check actions": the options No and Yes stand without digits.

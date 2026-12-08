@@ -32,7 +32,7 @@ public final class AppShortcutSettings: Observable, Sendable {
     case system
     /// Another app shortcut that works at the same time uses the combination.
     case taken
-    /// The session search uses the combination (⌘S): the sentence names the search, so the person knows what the
+    /// The session search uses the combination (⌘K): the sentence names the search, so the person knows what the
     /// key already does.
     case takenBySearch
   }

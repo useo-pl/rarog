@@ -232,6 +232,9 @@ describe('routeScreenOf: ekran jako wejście rozdzielacza', () => {
     'dialog-permission-unsandboxed.txt': 'block',
     'dialog-permission.txt': 'block',
     'dialog-resume-summary-2.1.258.txt': 'block',
+    // A choice under the `❯` cursor without digits: the screen readers see no dialog with a set of options.
+    'dialog-session-account-2.1.337.txt': 'none',
+    'dialog-session-account-copy-2.1.337.txt': 'none',
     'dialog-session-paused-2.1.309.txt': 'block',
     // Dialog zaufania bez numerów opcji: parser go nie czyta.
     'dialog-trust-2.1.293.txt': 'none',

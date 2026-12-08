@@ -3,7 +3,7 @@ import RarogCore
 @testable import RarogUI
 import Testing
 
-// The session search window: the machine over prepared entries (the tabs of all projects), opened global (Cmd+S, the
+// The session search window: the machine over prepared entries (the tabs of all projects), opened global (Cmd+K, the
 // magnifier) or scoped to the project on screen (a tap on the current tab). The matching itself is RarogCore's
 // (`SessionSearchTests`); here the window: which rows stand, which one is selected, what the keys do, how the set
 // lives while the window stands. Owner: shortcuts.
@@ -61,7 +61,7 @@ private func scoped(
 
 @Suite("session search: window machine")
 struct SessionSearchMachineTests {
-  @Test("Cmd+S over the most urgent tab on screen: it keeps its place first, the second row is selected")
+  @Test("Cmd+K over the most urgent tab on screen: it keeps its place first, the second row is selected")
   func globalSkipsCurrent() {
     var machine = SessionSearchMachine()
     #expect(
@@ -115,7 +115,7 @@ struct SessionSearchMachineTests {
     #expect(current.rows == [s("h1"), s("h2")] && current.selected == s("h2"), "a current row: selected as before")
   }
 
-  @Test("the place of the window: under the anchor for the opening from the bar, centred for Cmd+S")
+  @Test("the place of the window: under the anchor for the opening from the bar, centred for Cmd+K")
   func anchorPerOpening() {
     let bar = CGRect(x: 320, y: 60, width: 700, height: 44)
     var machine = SessionSearchMachine()
@@ -126,7 +126,7 @@ struct SessionSearchMachineTests {
     #expect(machine.anchor == bar, "a change of scope keeps it")
     _ = machine.cancel(.outside)
     _ = machine.openGlobal(keyboard: true, entries: world(), current: s("h2"))
-    #expect(machine.anchor == nil, "Cmd+S after it: centred")
+    #expect(machine.anchor == nil, "Cmd+K after it: centred")
     _ = machine.cancel(.outside)
     _ = machine.openScoped(keyboard: false, entries: world(), current: s("h2"))
     #expect(machine.anchor == nil, "a scoped opening without an anchor: centred")
@@ -231,7 +231,7 @@ struct SessionSearchMachineTests {
     #expect(scope.key(.confirm) == [.releaseFocus(restore: true), .watch(false)], "selected at the opening: current")
   }
 
-  @Test("a second Cmd+S closes the window and gives the focus back")
+  @Test("a second Cmd+K closes the window and gives the focus back")
   func secondCommand() {
     var machine = global()
     #expect(machine.openGlobal(keyboard: true, entries: world(), current: s("h1"))

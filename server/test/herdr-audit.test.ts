@@ -195,6 +195,22 @@ describe('createHerdrAuditLog', () => {
     expect((await readEntries(dataDir))[0]).toMatchObject({ method: 'close_tab', tabId: 'w9:t3' });
   });
 
+  it('a `report_session` line names the session reported for the pane and the one herdr held, nothing else', async () => {
+    const audit = createHerdrAuditLog({ dataDir });
+    const child = '9e8d7c6b-5a49-4382-a716-0f1e2d3c4b5a';
+    const parent = '5b0c1e2d-3f4a-4b5c-8d6e-7f8091a2b3c4';
+    audit.log({ ...baseEvent, method: 'report_session', engineSessionId: child, fromSessionId: parent });
+    audit.log({ ...baseEvent, method: 'report_session', engineSessionId: child, fromSessionId: 'not an id' });
+    await audit.flush();
+
+    const [first, second] = await readEntries(dataDir);
+    expect(first).toEqual({
+      ts: expect.any(String) as string, ...baseEvent, method: 'report_session', engineSessionId: child,
+      fromSessionId: parent,
+    });
+    expect(second).not.toHaveProperty('fromSessionId');
+  });
+
   it('pola decyzji nie pojawiają się we wpisach, które ich nie mają', async () => {
     const audit = createHerdrAuditLog({ dataDir });
     audit.log({ ...baseEvent, method: 'send_keys', keys: ['escape'] });

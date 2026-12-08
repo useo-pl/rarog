@@ -35,12 +35,19 @@ extension SessionViewController {
   }
 
   /// The system's soft scroll edge under the floating foot (Apple: controls over content): the transcript fades where
-  /// the foot's cards overlay its bottom edge. The foot is the container of those elements.
+  /// the foot's cards overlay its bottom edge. Each card is a container of its own, not the foot stack: every control
+  /// inside a container shapes the edge, so the field's floating row would raise it by the row's height across the
+  /// whole width. The row's circles float over the transcript without it; the command suggestions keep it.
   func installScrollEdge() {
-    let edge = UIScrollEdgeElementContainerInteraction()
-    edge.scrollView = collectionView
-    edge.edge = .bottom
-    footStack.addInteraction(edge)
+    let cards: [UIView] = [
+      mergeCardSlot, activityCard, composer.card, composer.suggestionsView, decisionSlot, stateCardSlot,
+    ]
+    for card in cards {
+      let edge = UIScrollEdgeElementContainerInteraction()
+      edge.scrollView = collectionView
+      edge.edge = .bottom
+      card.addInteraction(edge)
+    }
   }
 
   // MARK: - Uncovered area

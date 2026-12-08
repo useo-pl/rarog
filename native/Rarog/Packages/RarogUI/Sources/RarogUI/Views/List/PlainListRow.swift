@@ -51,9 +51,6 @@ struct PlainListRow: ViewModifier {
   var cellInsets = EdgeInsets()
   /// The pointer lights the row (a row that cannot act now has no pointer plate).
   var pointerPlate = true
-  /// The selection takes the control's on fill of this ground with the lit rim instead of the card's row plate (a
-  /// card's unfolded terminals row); the geometry stays the card row's.
-  var controlSelection: ControlGround?
   @State private var focused = false
   @State private var hovered = false
   @State private var pressed = false
@@ -109,9 +106,7 @@ struct PlainListRow: ViewModifier {
     let shape = RoundedRectangle(cornerRadius: Radius.cardRow, style: .continuous)
     let selected = highlighted || (pressFeedback && pressed)
     return Group {
-      if selected, let controlSelection {
-        shape.fill(Color(uiColor: controlSelection.selected)).overlay(shape.selectionRimStroke())
-      } else if selected {
+      if selected {
         TreeCardRowPlate(
           fill: Color(uiColor: TreeCardMetrics.plate(active: card.active, besideDetail: card.besideDetail)), rim: true)
       } else if hovered, pointerPlate {

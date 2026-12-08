@@ -262,6 +262,8 @@ struct PromptListView: View {
   /// The timeline column: the rail and the dot.
   private static let markWidth: CGFloat = 12
   private static let dot: CGFloat = 10
+  /// The space between two rows' plates: the current row's and the wash under the pointer.
+  private static let plateGap: CGFloat = 2
 
   var body: some View {
     let ordered = PromptBar.listOrder(entries)
@@ -326,14 +328,25 @@ struct PromptListView: View {
             .lineLimit(2)
             .multilineTextAlignment(.leading)
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 9 - Self.plateGap / 2)
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       .padding(.horizontal, 12)
+      .background {
+        if current {
+          RoundedRectangle(cornerRadius: Radius.block, style: .continuous).fill(Color(uiColor: Palette.userPlate))
+        }
+      }
+      // The pointer over another row: the shared delicate wash in the current row's shape; the current row keeps
+      // its plate.
+      .rarogHover(.fill, in: RoundedRectangle(cornerRadius: Radius.block, style: .continuous), enabled: !current)
+      // Half the gap above and below the plate and the wash, so a washed row beside the current one keeps apart from
+      // its plate; the rail below runs on through the gap.
+      .padding(.vertical, Self.plateGap / 2)
       // The rail runs through the whole row height, from the dot's edge up and down, so the rows join into one
       // line; none above the newest and none below the oldest. It stops at the dot, so the glass shows inside the
-      // ring.
-      .backgroundPreferenceValue(TimelineDotKey.self) { anchor in
+      // ring. Over the plate and the wash, which stand inside the row's gap.
+      .overlayPreferenceValue(TimelineDotKey.self) { anchor in
         GeometryReader { proxy in
           if let anchor {
             let center = proxy[anchor]
@@ -350,16 +363,9 @@ struct PromptListView: View {
             .stroke(Color(uiColor: Palette.text).opacity(0.12), lineWidth: 2)
           }
         }
-      }
-      .background {
-        if current {
-          RoundedRectangle(cornerRadius: Radius.block, style: .continuous).fill(Color(uiColor: Palette.userPlate))
-        }
+        .allowsHitTesting(false)
       }
       .contentShape(Rectangle())
-      // The pointer over another row: the shared delicate wash in the current row's shape; the current row keeps
-      // its plate.
-      .rarogHover(.fill, in: RoundedRectangle(cornerRadius: Radius.block, style: .continuous), enabled: !current)
     }
     .buttonStyle(.plain)
     .focused($focused, equals: entry.seq)

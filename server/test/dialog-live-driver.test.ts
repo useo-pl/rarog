@@ -41,9 +41,16 @@ const EXIT_PLAN = readFileSync(join(FIXTURES, 'measured', 'exitplanmode-bez-plan
 /** A subagent's `Bash` permission (CLI 2.1.302). */
 const SUBAGENT = screenOf('dialog-bash-subagent-naglowek-2.1.302.txt');
 
+/** Digitless dialogs whose choice is a list under the `❯` cursor: no footer key names the row under it. */
+const CURSOR_LISTS = [
+  'dialog-session-account-2.1.337.txt',
+  'dialog-session-account-copy-2.1.337.txt',
+] as const;
+
 const liveLines = (fx: Fixture) => fx.audit.filter((entry) => entry.method === 'live-card');
 const CARD_TYPES = new Set<DriverEvent['type']>(['screen-dialog', 'question-request', 'permission-request']);
-const lastCard = (fx: Fixture): DriverEvent | undefined => fx.events.filter((e) => CARD_TYPES.has(e.type)).at(-1);
+const cardsOf = (fx: Fixture): DriverEvent[] => fx.events.filter((e) => CARD_TYPES.has(e.type));
+const lastCard = (fx: Fixture): DriverEvent | undefined => cardsOf(fx).at(-1);
 
 /** The three shapes of today's card without buttons, and the card whose button the consent gate took. */
 const WITHOUT_BUTTONS: readonly [string, string, PaneOpts, (card: DriverEvent | undefined) => boolean][] = [
@@ -95,6 +102,16 @@ describe('live dialog card: which waiting pane carries the field', () => {
     expect(liveEvents(fx).every((event) => event.live === undefined)).toBe(true);
     expect(fieldOf(fx)).toBeUndefined();
   });
+
+  it.each(CURSOR_LISTS)('%s, a list under the `❯` cursor without digits: no layer 2 card, the field with Enter',
+    async (name) => {
+      const opts = { registry: WAITING_DIALOG, deps: { dialogLayer2: true } };
+      const { fx, advance } = await waitingOn(screenOf(name), opts);
+      await advance(STABILITY_GAP_MS * 2);
+      expect(lastCard(fx)?.type).toBe('screen-dialog');
+      expect(cardsOf(fx).some((event) => event.type === 'question-request')).toBe(false);
+      expect(fieldOf(fx)?.keys).toEqual(['escape', 'up', 'down', 'enter']);
+    });
 
   it('a subagent permission on top after a desk decision (today no card for it): the field', async () => {
     const { fx, advance } = await waitingOn(BASH, { entry: { name: 'Bash', input: BASH_INPUT } });

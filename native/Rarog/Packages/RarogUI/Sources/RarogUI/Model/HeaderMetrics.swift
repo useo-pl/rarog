@@ -134,25 +134,3 @@ struct HeaderTrailingIcons: Equatable {
     [voiceSessions, popup, inspector, terminalMenu, terminalClose].filter { $0 }.count
   }
 }
-
-/// Which items stand in the vertical bar of a folded phone (`HeaderStripItems`): the header's icons and, where the
-/// message field offers the keyboard on demand, its keyboard button last. With the system keyboard up the strip ends
-/// at the keyboard and has room for "<" and one item while the Live Activity's island shows, so only the keyboard
-/// button stands then; with the keyboard down every item stands on its own.
-struct HeaderStripSet: Equatable {
-  let popup: Bool
-  let inspector: Bool
-  /// The terminal's "⋯".
-  let terminalMenu: Bool
-  let keyboard: Bool
-
-  /// `keyboardOffered`: the session screen's field offers the keyboard on demand; `keyboardShown`: the system
-  /// keyboard covers the screen.
-  init(icons: HeaderTrailingIcons, keyboardOffered: Bool, keyboardShown: Bool) {
-    let keyboardOnly = keyboardOffered && keyboardShown
-    popup = icons.popup && !keyboardOnly
-    inspector = icons.inspector && !keyboardOnly
-    terminalMenu = icons.terminalMenu && !keyboardOnly
-    keyboard = keyboardOffered
-  }
-}

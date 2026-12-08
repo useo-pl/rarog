@@ -6,23 +6,30 @@ import UIKit
 // The row shows while keyboard on demand holds (`ComposerView+Keyboard`) and the field takes text, with or without
 // focus and with the keyboard down or up; the control row then has no keyboard button of its own. The row is part of
 // the field's height, over the card's trailing corner, so it rides the keyboard with the foot, and what stands over
-// the foot (the jump-to-bottom circle, a toast, the transcript's last line) stands over the row. Paste and Delete on a
-// field without focus give it focus first (no keyboard comes, the rule holds) and act at its caret.
+// the foot (the jump-to-bottom circle, a toast, the transcript's last line) stands over the row. Paste, Delete and
+// Enter on a field without focus give it focus first (no keyboard comes, the rule holds) and act at its caret.
 extension ComposerView {
   /// `build`: the row's actions.
   func installFloatingRow() {
     let row = floatingRow
     row.isHidden = true
-    row.pasteTarget.accepting = { [weak self] in self.map { $0.floatingRowShown && !$0.isHidden } ?? false }
-    row.pasteTarget.onPaste = { [weak self] providers in
-      guard let self else { return }
+    // The pasteboard is read only once the field takes the paste, so a refused paste never asks the person.
+    row.onPaste = { [weak self] in
+      guard let self, self.floatingRowShown, !self.isHidden else { return }
       self.focusForRow()
-      self.textView.pasteItems(providers)
+      self.textView.pasteItems(self.floatingRow.pasteboardItems())
     }
     row.onDelete = { [weak self] in
       guard let self else { return }
       self.focusForRow()
       self.textView.deleteFromCode()
+    }
+    // A plain line break through the field's own edit path: the delegate sees it like a typed one, and sending stays
+    // with Send and the hardware Return's key command.
+    row.onEnter = { [weak self] in
+      guard let self, self.floatingRowShown, !self.isHidden else { return }
+      self.focusForRow()
+      self.textView.insertFromCode("\n")
     }
     row.onKeyboard = { [weak self] in self?.toggleKeyboard() }
   }

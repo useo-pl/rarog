@@ -106,7 +106,7 @@ extension SessionViewController {
     beginEntryTrace()
     ui.reading = TranscriptReading(newMarker: visitMarker())
     if let anchor = TranscriptMemory.positions.recall(sessionId) {
-      pinned = false
+      setPinned(false, by: .memory)
       readingChrome.restore = anchor
     }
 
@@ -363,6 +363,8 @@ extension SessionViewController {
     guard let hold = readingChrome.hold else { return }
     readingChrome.hold = nil
     guard !pinned, let index = dataSource.indexPath(for: hold.rowId) else { return }
+    moveTrace.enter(.keep)
+    defer { moveTrace.leave() }
     for _ in 0..<Self.holdTurns {
       collectionView.layoutIfNeeded()
       guard let frame = collectionView.layoutAttributesForItem(at: index)?.frame else { return }
@@ -390,7 +392,9 @@ extension SessionViewController {
   /// `scrollViewDidEndScrollingAnimation` (`+Pinning`): układ zaplanowany w międzyczasie (choćby przestawienie
   /// dymka nad pasek) nie stawia listy na dnie bez animacji w pół drogi.
   func jumpToBottom() {
-    pinned = true
+    moveTrace.enter(.reader)
+    defer { moveTrace.leave() }
+    setPinned(true, by: .jump)
     cancelLineJump()
     takeOverFromGesture()
     TranscriptMemory.positions.remember(sessionId, nil)
@@ -537,7 +541,9 @@ extension SessionViewController {
     readingChrome.newPill.setShown(false, animated: false)
     ui.reading.newMarker.reachLine()
     guard let index = dataSource.indexPath(for: TranscriptRow.newMarker().id) else { return }
-    pinned = false
+    moveTrace.enter(.reader)
+    defer { moveTrace.leave() }
+    setPinned(false, by: .line)
     takeOverFromGesture()
     // Skok „na dół” w toku przestaje się liczyć: od teraz lista jedzie do linii.
     readingChrome.jumpAnimating = false
@@ -635,6 +641,8 @@ extension SessionViewController {
   /// po przerwie, który stoi między nimi.
   private func landOnLine() {
     guard let index = dataSource.indexPath(for: TranscriptRow.newMarker().id) else { return }
+    moveTrace.enter(.reader)
+    defer { moveTrace.leave() }
     collectionView.layoutIfNeeded()
     if let frame = collectionView.layoutAttributesForItem(at: index)?.frame {
       setClampedOffset(lineOffset(lineMinY: frame.minY))

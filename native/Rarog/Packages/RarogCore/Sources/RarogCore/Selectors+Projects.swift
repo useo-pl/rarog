@@ -294,7 +294,8 @@ extension AppState {
     }
   }
 
-  static func lastActive(_ list: [SessionSummary]) -> SessionSummary? {
+  /// The session of `list` with the latest activity (ties: the newer one).
+  public static func lastActive(_ list: [SessionSummary]) -> SessionSummary? {
     var best: (session: SessionSummary, at: Date, born: Date)?
     for session in list {
       let at = ISOTime.parse(session.lastActivityAt) ?? .distantPast

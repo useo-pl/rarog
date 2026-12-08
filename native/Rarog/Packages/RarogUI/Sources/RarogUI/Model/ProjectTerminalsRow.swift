@@ -20,13 +20,12 @@ public struct ProjectTerminalsRowModel: Sendable, Equatable {
   /// The row for the reader: the count and the names in one element.
   public var spoken: String { UICopy.list([countText, namesText], .comma) }
 
-  /// The rows the terminals row unfolds under itself, each a list row of the card: a row per terminal, then "Terminal
-  /// in a window" and "New terminal".
+  /// The rows the terminals row unfolds under itself, each a list row of the card: a row per terminal, then "New
+  /// terminal". The project's pop-up window has no row here: Cmd+F and the menu bar open it.
   public var unfolded: [ProjectTreeRow] {
-    let action = ProjectTerminalActionRowModel(cwd: cwd, project: project)
-    return entries.enumerated().map { index, entry in
+    entries.enumerated().map { index, entry in
       .terminal(ProjectTerminalRowModel(cwd: cwd, project: project, entry: entry, leadsGroup: index == 0))
-    } + [.terminalWindow(action), .newTerminal(action)]
+    } + [.newTerminal(ProjectTerminalActionRowModel(cwd: cwd, project: project))]
   }
 
   /// The quiet line under a terminal row's name: the process, only under a name the user gave (without one the name
@@ -47,7 +46,7 @@ public struct ProjectTerminalRowModel: Sendable, Equatable {
   public let leadsGroup: Bool
 }
 
-/// "Terminal in a window" or "New terminal" under a card's unfolded terminals: the card's project.
+/// "New terminal" under a card's unfolded terminals: the card's project.
 public struct ProjectTerminalActionRowModel: Sendable, Equatable {
   public let cwd: String
   public let project: String
@@ -113,6 +112,16 @@ public struct TerminalMenuState: Sendable, Equatable {
   }
 }
 
+extension RarogNavigation {
+  /// The selection plate among a card's terminals rows: a terminal's row while the detail shows that terminal. The
+  /// terminals row takes none, folded or unfolded: its chevron says it stands unfolded, and the selection belongs to
+  /// the terminal on screen, whose row stands under it.
+  func showsTerminalSelection(_ row: ProjectTreeRow, state: AppState) -> Bool {
+    guard case let .terminal(model) = row else { return false }
+    return currentTab(state) == .terminal(model.entry.id)
+  }
+}
+
 extension Array where Element == ProjectTreeRow {
   /// The same rows with a terminals row after the last row of every expanded project that has shell terminals. A
   /// collapsed card has none, and neither has a project without terminals or a server with the terminal off
@@ -134,7 +143,7 @@ extension Array where Element == ProjectTreeRow {
       case .emptyFilter, .idleHidden:
         close()
         open = nil
-      case .session, .terminals, .terminal, .terminalWindow, .newTerminal:
+      case .session, .terminals, .terminal, .newTerminal:
         break
       }
       out.append(row)

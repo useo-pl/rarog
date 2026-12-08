@@ -188,7 +188,144 @@ final class TranscriptSettleTests: XCTestCase {
     XCTAssertTrue(controller.pinned)
   }
 
+  // MARK: - Output arriving at the bottom
+
+  /// An unpinned reader stays still while the agent writes below: a turn that opens with activity and a reply, a tool
+  /// call, more calls folding into a series, a streamed reply growing and the same reply committed leave the top row
+  /// of the screen where it was, at any distance from the bottom. A pinned transcript follows each of them down.
+  func testOutputArrivingBelowKeepsUnpinnedReaderStill() throws {
+    TranscriptMemory.positions.remember("s1", nil)
+    defer { TranscriptMemory.positions.remember("s1", nil) }
+    let reply = "A new reply.\\n\\nA second paragraph, long enough to wrap over a few lines on a narrow screen."
+    let first = "A streamed reply, first sentence, long enough to wrap over two lines on a narrow screen. "
+    let second = (1...6).map { "\\n\\nParagraph \($0) of the streamed reply, long enough to wrap over a few lines." }.joined()
+    let tool = #"[{"type":"tool-call","toolName":"Shell","summary":"pnpm test","detail":"pnpm test","inputKind":"shell"}]"#
+    // Each arrival: its frames, the rows it must have brought and the rows it must have taken away.
+    let arrivals: [(String, [String], [String], [String])] = [
+      ("turn start", [
+        #"{"type":"activity","sessionId":"s1","kind":"tool","toolName":"Shell","summary":"pnpm test"}"#,
+        Self.message(41, #"[{"type":"text","text":"\#(reply)"}]"#),
+      ], ["m41.0"], []),
+      ("tool call", [Self.message(42, tool)], ["m42.0"], []),
+      ("series folds", [Self.message(43, tool), Self.message(44, tool)], ["r42", "m44.0"], ["m42.0", "m43.0"]),
+      ("streamed reply", [#"{"type":"delta","sessionId":"s1","text":"\#(first)"}"#], ["open"], []),
+      ("streamed reply grows", [#"{"type":"delta","sessionId":"s1","text":"\#(second)"}"#], ["open"], []),
+      ("streamed reply committed", [Self.message(45, #"[{"type":"text","text":"\#(first)\#(second)"}]"#)], ["m45.0"], ["open"]),
+    ]
+    for size in [DecisionDockTests.phone, DecisionDockTests.pad] {
+      let places: [(CGFloat, Bool)] = [(0, false), (60, false), (150, false), (300, false), (600, false), (150, true)]
+      for (distance, lifted) in places {
+        TranscriptMemory.positions.remember("s1", nil)
+        let label = "\(Int(size.width))pt \(distance == 0 ? "pinned" : "\(Int(distance))pt up")\(lifted ? " keyboard" : "")"
+        let fixture = try DecisionInTranscriptTests.make(size: size, messages: 40)
+        defer { fixture.window.isHidden = true }
+        let controller = fixture.controller
+        let list = controller.collectionView!
+        let lift = lifted ? TranscriptUnderFootTests.liftFoot(controller) : nil
+        defer { lift?.isActive = false }
+        Self.settle(fixture)
+        if distance > 0 {
+          list.setContentOffset(CGPoint(x: 0, y: list.contentOffset.y - distance), animated: false)
+          controller.endGestureOnList()
+          Self.settle(fixture)
+        }
+        XCTAssertEqual(controller.pinned, distance == 0, "\(label): pin after the gesture")
+        guard let (top, topY) = DecisionDockTests.topRow(controller) else {
+          XCTFail("\(label): no top row")
+          continue
+        }
+        let offset = list.contentOffset.y
+        for (index, (name, frames, brought, taken)) in arrivals.enumerated() {
+          let counters = controller.readingChrome.counters
+          if index == 0 { try DecisionDockTests.session(fixture, state: "running") }
+          for json in frames { try SessionToastTests.frame(fixture.store, json, source: .session("s1")) }
+          for _ in 0..<200 where controller.readingChrome.counters.renders == counters.renders { Self.spin(0.01) }
+          Self.settle(fixture)
+          let ids = Set(controller.dataSource.snapshot().itemIdentifiers)
+          XCTAssertTrue(ids.isSuperset(of: brought), "\(label) \(name): rows \(brought) shown")
+          XCTAssertTrue(ids.isDisjoint(with: taken), "\(label) \(name): rows \(taken) gone")
+          let after = controller.readingChrome.counters
+          let movers = "pinned \(controller.pinned), bottom scrolls +\(after.bottomScrolls - counters.bottomScrolls), "
+            + "settles +\(after.settles - counters.settles)"
+          if distance == 0 {
+            XCTAssertLessThanOrEqual(abs(controller.distanceFromBottom()), 0.5, "\(label) \(name): at the bottom")
+            continue
+          }
+          guard let y = DecisionDockTests.screenY(controller, top) else {
+            XCTFail("\(label) \(name): top row left the screen (offset moved by \(list.contentOffset.y - offset) pt; \(movers))")
+            continue
+          }
+          XCTAssertEqual(y, topY, accuracy: 0.5, "\(label) \(name): top row moved by \(y - topY) pt (\(movers))")
+          XCTAssertEqual(
+            list.contentOffset.y, offset, accuracy: 0.5,
+            "\(label) \(name): offset moved by \(list.contentOffset.y - offset) pt (\(movers))")
+          XCTAssertFalse(controller.pinned, "\(label) \(name): still unpinned")
+        }
+      }
+    }
+  }
+
+  /// The reader scrolled back inside a long reply that is still streaming: more text and the reply's commit (the
+  /// streamed row becomes the message's row) leave the screen where it was.
+  func testStreamedReplyGrowingUnderUnpinnedReaderKeepsScreen() throws {
+    TranscriptMemory.positions.remember("s1", nil)
+    defer { TranscriptMemory.positions.remember("s1", nil) }
+    let paragraph = "Paragraph of the streamed reply, long enough to wrap over a few lines on a narrow screen."
+    let head = (1...60).map { "\\n\\n\($0). \(paragraph)" }.joined()
+    let tail = (61...66).map { "\\n\\n\($0). \(paragraph)" }.joined()
+    for size in [DecisionDockTests.phone, DecisionDockTests.pad] {
+      TranscriptMemory.positions.remember("s1", nil)
+      let label = "\(Int(size.width))pt"
+      let fixture = try DecisionInTranscriptTests.make(size: size, messages: 10, state: "running")
+      defer { fixture.window.isHidden = true }
+      let controller = fixture.controller
+      let list = controller.collectionView!
+      try SessionToastTests.frame(fixture.store, #"{"type":"delta","sessionId":"s1","text":"Start.\#(head)"}"#, source: .session("s1"))
+      Self.settle(fixture)
+      XCTAssertLessThanOrEqual(abs(controller.distanceFromBottom()), 0.5, "\(label): pinned under the stream")
+      // The reader goes back to 200 pt under the top of the streamed reply.
+      let path = try XCTUnwrap(controller.dataSource.indexPath(for: "open"), "\(label): streamed row")
+      let reply = try XCTUnwrap(list.layoutAttributesForItem(at: path)?.frame, "\(label): streamed row frame")
+      list.setContentOffset(CGPoint(x: 0, y: reply.minY + 200 - list.adjustedContentInset.top), animated: false)
+      controller.endGestureOnList()
+      Self.settle(fixture)
+      XCTAssertFalse(controller.pinned, "\(label): unpinned inside the reply")
+      let top = list.contentOffset.y + list.adjustedContentInset.top
+      XCTAssertLessThan(
+        list.layoutAttributesForItem(at: path)?.frame.minY ?? .infinity, top, "\(label): the reply starts above the screen")
+      let offset = list.contentOffset.y
+      let steps: [(String, String, String)] = [
+        ("stream grows", #"{"type":"delta","sessionId":"s1","text":"\#(tail)"}"#, "open"),
+        ("reply committed", Self.message(11, #"[{"type":"text","text":"Start.\#(head)\#(tail)"}]"#), "m11.0"),
+      ]
+      for (name, json, row) in steps {
+        let renders = controller.readingChrome.counters.renders
+        try SessionToastTests.frame(fixture.store, json, source: .session("s1"))
+        for _ in 0..<200 where controller.readingChrome.counters.renders == renders { Self.spin(0.01) }
+        Self.settle(fixture)
+        XCTAssertNotNil(controller.dataSource.indexPath(for: row), "\(label) \(name): row \(row) shown")
+        XCTAssertEqual(
+          list.contentOffset.y, offset, accuracy: 0.5,
+          "\(label) \(name): offset moved by \(list.contentOffset.y - offset) pt (pinned \(controller.pinned))")
+        XCTAssertFalse(controller.pinned, "\(label) \(name): still unpinned")
+      }
+    }
+  }
+
   // MARK: - Pomocnicze
+
+  private static func message(_ seq: Int, _ blocks: String) -> String {
+    #"{"type":"message","sessionId":"s1","message":{"seq":\#(seq),"role":"assistant","at":"2026-10-06T10:00:00.000Z","blocks":\#(blocks)}}"#
+  }
+
+  /// The planned render and the screen's layout after a frame.
+  private static func settle(_ fixture: DecisionDockTests.Fixture) {
+    spin(0.1)
+    for _ in 0..<3 {
+      fixture.controller.view.setNeedsLayout()
+      fixture.controller.view.layoutIfNeeded()
+    }
+  }
 
   private static func resetPhase() {
     TranscriptAppPhase.isBackground = { UIApplication.shared.applicationState == .background }

@@ -327,6 +327,20 @@
       ],
       "note": "class not in a capture header or the control-set manifest; dialog of a REPL command"
     },
+    "dialog-session-account-2.1.337.txt": {
+      "category": "layer2",
+      "class": "dialog",
+      "today": "unreadable",
+      "v2": {"kind":"none","why":"cursor-list"},
+      "note": "session account dialog, reconstructed from a capture of CLI 2.1.337 (class dialog in its audit line). The choice is a list under the cursor without digits, so \"Enter to confirm\" would act on a row no footer label names (cursor-list)"
+    },
+    "dialog-session-account-copy-2.1.337.txt": {
+      "category": "layer2",
+      "class": "dialog",
+      "today": "unreadable",
+      "v2": {"kind":"none","why":"cursor-list"},
+      "note": "second step of the session account dialog, reconstructed from a capture of CLI 2.1.337 (class dialog in its audit line); a list under the cursor without digits (cursor-list)"
+    },
     "dialog-session-paused-2.1.309.txt": {
       "category": "layer2",
       "class": "dialog",

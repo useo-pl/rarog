@@ -357,7 +357,7 @@ public enum ListJumpPill {
       case .emptyFilter, .idleHidden:
         inCollapsedCard = false
         return nil
-      case .terminals, .terminal, .terminalWindow, .newTerminal:
+      case .terminals, .terminal, .newTerminal:
         return nil
       }
     }

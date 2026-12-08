@@ -40,9 +40,11 @@ public struct ShortcutSheetCapabilities: Sendable, Equatable {
 /// A key combination of a row.
 public enum ShortcutSheetCombo: Sendable, Hashable {
   case app(AppShortcut)
-  /// ⌘1–8: the tab at that position (`RarogCommands`).
-  case tabs
-  /// ⌘9: the last tab.
+  /// ⌘1: the project's open session (`RarogCommands`, `ShortcutMenu.Numbering`).
+  case sessionTab
+  /// ⌘2–8: the project's terminals in the bar's order.
+  case terminalTabs
+  /// ⌘9: the project's last terminal.
   case lastTab
   /// ⌥⌘1–4: the filter segments over the session list (`RarogCommands`).
   case listFilter
@@ -56,7 +58,8 @@ public enum ShortcutSheetCombo: Sendable, Hashable {
   public var glyphs: String {
     switch self {
     case let .app(shortcut): shortcut.glyphs
-    case .tabs: "⌘1–8"
+    case .sessionTab: "⌘1"
+    case .terminalTabs: "⌘2–8"
     case .lastTab: "⌘9"
     case .listFilter: "⌥⌘1–4"
     case .listHidesIdle: "⌥⌘0"
@@ -76,8 +79,8 @@ public struct ShortcutSheetContent: Sendable, Equatable {
       case .sessionsAndProject:
         [.search, .newSession, .newTerminal, .previousProject, .toggleRead, .note]
       case .tabsAndView:
-        [.tabs, .lastTab, .closeTab, .toggleList, .listFilter, .listHidesIdle, .toggleInspector, .popupShell,
-         .popupLazygit, .textBigger, .textSmaller, .textActualSize]
+        [.sessionTab, .terminalTabs, .lastTab, .closeTab, .toggleList, .listFilter, .listHidesIdle, .toggleInspector,
+         .popupShell, .popupLazygit, .textBigger, .textSmaller, .textActualSize]
       case .messageAndVoice: [.send, .stop, .dictation, .voiceAgent]
       case .terminal: [.terminalHistory, .closeTerminal, .copy, .paste]
       case .windows: [.launchSession, .closeWindow]
@@ -88,7 +91,8 @@ public struct ShortcutSheetContent: Sendable, Equatable {
   /// One row of the sheet.
   public enum Item: Sendable, Hashable, CaseIterable {
     case search, newSession, newTerminal, previousProject, toggleRead, note
-    case tabs, lastTab, closeTab, toggleList, listFilter, listHidesIdle, toggleInspector, popupShell, popupLazygit
+    case sessionTab, terminalTabs, lastTab, closeTab, toggleList, listFilter, listHidesIdle, toggleInspector, popupShell
+    case popupLazygit
     case textBigger, textSmaller, textActualSize
     case send, stop, dictation, voiceAgent
     case terminalHistory, closeTerminal, copy, paste
@@ -103,7 +107,8 @@ public struct ShortcutSheetContent: Sendable, Equatable {
       case .previousProject: [.app(.previousProject)]
       case .toggleRead: [.app(.toggleRead)]
       case .note: [.app(.note)]
-      case .tabs: [.tabs]
+      case .sessionTab: [.sessionTab]
+      case .terminalTabs: [.terminalTabs]
       case .lastTab: [.lastTab]
       case .closeTab, .closeTerminal: [.app(.closeTab)]
       case .toggleList: [.app(.toggleList)]
@@ -139,11 +144,12 @@ public struct ShortcutSheetContent: Sendable, Equatable {
     func offered(_ capabilities: ShortcutSheetCapabilities) -> Bool {
       switch self {
       case .note: capabilities.notes
-      case .newTerminal, .popupShell, .popupLazygit, .terminalHistory, .closeTerminal, .copy, .paste:
+      case .newTerminal, .popupShell, .popupLazygit, .terminalHistory, .closeTerminal, .copy, .paste, .terminalTabs,
+        .lastTab:
         capabilities.terminal
       case .voiceAgent: capabilities.voiceAgent
       case .toggleList, .toggleInspector: capabilities.wideIPad
-      case .search, .newSession, .previousProject, .toggleRead, .tabs, .lastTab, .closeTab, .listFilter, .listHidesIdle,
+      case .search, .newSession, .previousProject, .toggleRead, .sessionTab, .closeTab, .listFilter, .listHidesIdle,
         .send, .stop, .dictation, .launchSession, .closeWindow, .textBigger, .textSmaller, .textActualSize:
         true
       }

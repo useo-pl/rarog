@@ -60,6 +60,25 @@ struct ListPlacementTests {
     #expect(ListDrawerMetrics.width(window: narrow, ideal: 320) == narrow - ListDrawerMetrics.sessionStrip)
     #expect(ListDrawerMetrics.width(window: 10, ideal: 320) == 0)
   }
+
+  /// A drawer that faded as it slid lost its box's ground in the first frame of a close, and only its rows slid out,
+  /// translucent over the session.
+  @Test("the drawer slides out whole and fades only under Reduce Motion")
+  func closingDrawerStaysOpaque() {
+    #expect(ListDrawerMetrics.opacity(shown: false, pulled: false, reduceMotion: false) == 1)
+    #expect(ListDrawerMetrics.opacity(shown: true, pulled: false, reduceMotion: false) == 1)
+    #expect(ListDrawerMetrics.opacity(shown: false, pulled: true, reduceMotion: false) == 1)
+    #expect(ListDrawerMetrics.opacity(shown: true, pulled: false, reduceMotion: true) == 1)
+    #expect(ListDrawerMetrics.opacity(shown: false, pulled: false, reduceMotion: true) == 0)
+  }
+
+  @Test("the opaque closed drawer waits with its shadow past the leading edge")
+  func closedDrawerOffScreen() {
+    for width: CGFloat in [0, 276, 320, 460] {
+      let trailingEdge = ListDrawerMetrics.hiddenOffset(width: width) + width + ControlMetrics.Box.screenInset
+      #expect(trailingEdge + CGFloat(PaletteTokens.BoxRim.shadowBlur) <= 0)
+    }
+  }
 }
 
 @MainActor

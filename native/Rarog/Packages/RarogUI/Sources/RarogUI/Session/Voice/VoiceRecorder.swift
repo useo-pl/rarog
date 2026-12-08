@@ -103,6 +103,8 @@ final class VoiceRecorder {
     /// The host's cap on the recording's length, in seconds: the recording ends at the lower of it and the server's
     /// limit (`VoiceTiming.defaultMaxSession` when the server gives none or the route has no key). `nil`: no cap.
     var sessionCeiling: TimeInterval? = nil
+    /// The app's last key fetch, shared by all of its recordings (`SonioxKeyPace`).
+    var keyPace = SonioxKeyPace()
   }
 
   struct Handlers {
@@ -221,7 +223,8 @@ final class VoiceRecorder {
       })
     if let makeStream = deps.makeStream { return makeStream(handlers) }
     return SonioxStream(
-      mint: deps.mint, connect: deps.connect, scheduler: deps.scheduler, timing: deps.timing, handlers: handlers)
+      mint: deps.mint, connect: deps.connect, scheduler: deps.scheduler, timing: deps.timing, pace: deps.keyPace,
+      handlers: handlers)
   }
 
   /// Kolejność: `prepare()` strumienia → mikrofon → `start()` strumienia. Rezygnacja w trakcie którejkolwiek

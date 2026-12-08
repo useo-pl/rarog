@@ -130,6 +130,7 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/herdr/jsonl-follow.ts': 'claude-home',
   'server/src/herdr/plugin-copy.ts': 'data-dir', // also the plugin in the install tree
   'server/src/herdr/provenance.ts': 'work-area',
+  'server/src/herdr/session-follow.ts': 'claude-home',
   'server/src/herdr/session-pulse.ts': 'claude-home',
   'server/src/herdr/statusline.ts': 'claude-home',
   'server/src/herdr/transcript-path.ts': 'claude-home',

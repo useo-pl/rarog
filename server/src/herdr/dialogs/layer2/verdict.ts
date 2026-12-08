@@ -4,10 +4,11 @@
  * Pure function over the block from `readBlock` (raw `rows`), no I/O and no clock. Buttons come straight from the
  * literal block: one per numbered option, labelled with the whole option text (continuation lines joined with one
  * space, the gaps within a line kept), plus Esc when the footer names it; a block without digits gets one button per
- * footer segment that names a dialog key. A digit comes from the same line as its whole label, a key from the footer
- * segment that names it. A measured picker (`PICKER_SHAPES`) may have its own lines between the options and the
- * footer. When the block does not prove which key does what, the verdict is `none` with a reason from the closed list
- * `LAYER2_WHYS` (`card.ts`).
+ * footer segment that names a dialog key, unless its choice is a list under the `❯` cursor (Enter acts on the row
+ * under the cursor, which no footer label names) and its footer names no `←/→`. A digit comes from the same line as
+ * its whole label, a key from the footer segment that names it. A measured picker (`PICKER_SHAPES`) may have its own lines between the options and
+ * the footer. When the block does not prove which key does what, the verdict is `none` with a reason from the closed
+ * list `LAYER2_WHYS` (`card.ts`).
  *
  * It does not send keys, does not know the session and does not decide whether layer 2 runs at all (flag, engine,
  * cards that today's decision already gives buttons): the caller does. Rule: `docs/dialogs.md`, "Dialog block".
@@ -76,6 +77,7 @@ const SEGMENT_SEPARATOR = SCREEN_SIGNATURES.footerSegmentSeparator.pattern;
 const PAUSE_TITLE = SCREEN_SIGNATURES.sessionPausedTitle.pattern;
 const PAUSE_RETRY = SCREEN_SIGNATURES.sessionPausedRetryOption.pattern;
 const SETS_DEFAULT_FOOTER = SCREEN_SIGNATURES.footerSetsDefault.pattern;
+const DIGITLESS_FOCUS = SCREEN_SIGNATURES.digitlessFocusLine.pattern;
 
 /** Fewest and most options a card takes: one option is no choice, ten would need a two-key digit. */
 const MIN_OPTIONS = 2;
@@ -212,15 +214,25 @@ export function readOptions(block: Block): OptionReading {
   return { kind: 'options', options: labels, footer };
 }
 
-/** A block without digits: one button per footer segment that names a dialog key, end proof from the footer. */
+/**
+ * A block without digits: one button per footer segment that names a dialog key, end proof from the footer. A row
+ * above the footer that is a list item under the `❯` cursor (`❯ Continue`) refuses (`cursor-list`): Enter there acts
+ * on the row under the cursor and an arrow moves it, while the footer labels ("Enter to confirm") name neither, so
+ * the dialog is left to the live dialog card, which shows where the cursor stands. A cursor list whose footer names
+ * `←/→` keeps its footer buttons: the live dialog card sends no left or right arrow, so it would take keys the footer
+ * offers (the auto mode teaching dialog, `◀ Mixed ▶`).
+ */
 function digitlessVerdict(block: Block): Layer2Verdict {
   if (PAUSE_TITLE.test(block.title)) return none('terminal-dialog');
   const rows = block.rows.filter((row) => row.index > block.titleLine);
   const start = rows.findIndex((row) => KEY_LINE.test(row.text.trim()));
   if (start === -1) return none('block-no-digits');
   const footer = rows.slice(start).filter((row) => row.text.trim() !== '');
-  if (footer.some((row) => isRule(block.rows, row))) return none('extra-below');
   const choices = footerChoices(footer);
+  const sideKeys = choices !== 'cut' && choices.some((choice) => isKey(choice, 'left') || isKey(choice, 'right'));
+  const cursorList = rows.slice(0, start).some((row) => DIGITLESS_FOCUS.test(row.text.trim()));
+  if (cursorList && !sideKeys) return none('cursor-list');
+  if (footer.some((row) => isRule(block.rows, row))) return none('extra-below');
   if (choices === 'cut') return none('cut-bottom');
   if (choices.length === 0) return none('block-no-digits');
   if (ambiguous(choices)) return none('label-ambiguous');

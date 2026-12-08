@@ -7,7 +7,7 @@ import XCTest
 
 /// The message field card is glass: the activity row is its first line, in a band
 /// open for a turn, the message line (`composer.hint`) its last line, radius 26 pt, sides 8 pt (phone) or 16 pt (iPad), the transcript runs
-/// under it and the foot carries the system soft scroll edge. With the field hidden (decision, state card, grace) an
+/// under it and the card carries the system soft scroll edge. With the field hidden (decision, state card, grace) an
 /// activity row with content stands alone as a narrow card of the same material; the "1 of N" dock header stands on a
 /// surface too. Real `SessionViewController` in a window; helpers from `DecisionDockTests`. Owner: send.
 @MainActor
@@ -112,7 +112,7 @@ final class ComposerCardTests: XCTestCase {
   // MARK: - Material and shape
 
   /// The card is system Liquid Glass with the measured layer, radius 26 pt, 8 pt from the column's edges on the phone
-  /// and 16 pt on the iPad; the transcript shows around it (no opaque backdrop) and the foot carries the soft scroll
+  /// and 16 pt on the iPad; the transcript shows around it (no opaque backdrop) and the card carries the soft scroll
   /// edge of the list.
   func testCardIsGlassWithRadiusSidesAndScrollEdge() throws {
     for size in Self.sizes {
@@ -136,11 +136,19 @@ final class ComposerCardTests: XCTestCase {
       XCTAssertEqual(safe.maxX - frame.maxX, side, accuracy: 0.5, "\(size): \(side) pt from the right edge")
       XCTAssertNil(D.find(controller.view, id: "session.footBackdrop"), "\(size): no opaque band under the foot")
       XCTAssertEqual(controller.composer.backgroundColor ?? .clear, .clear, "\(size): the field view is clear")
-      let foot = try XCTUnwrap(controller.composer.superview, "foot stack")
-      let edge = foot.interactions.compactMap { $0 as? UIScrollEdgeElementContainerInteraction }.first
-      XCTAssertNotNil(edge, "\(size): the foot has the scroll edge interaction")
+      let edge = card.interactions.compactMap { $0 as? UIScrollEdgeElementContainerInteraction }.first
+      XCTAssertNotNil(edge, "\(size): the card has the scroll edge interaction")
       XCTAssertEqual(edge?.edge, .bottom, "\(size): bottom edge")
       XCTAssertTrue(edge?.scrollView === controller.collectionView, "\(size): of the transcript")
+      // Every control inside the edge's container shapes the edge: a container holding the floating row raised the
+      // soft edge by the row's height across the whole width, a band over the transcript behind the circles.
+      var ancestor: UIView? = controller.composer.floatingRow
+      while let view = ancestor {
+        XCTAssertFalse(
+          view.interactions.contains { $0 is UIScrollEdgeElementContainerInteraction },
+          "\(size): no scroll edge container holds the floating row (\(type(of: view)))")
+        ancestor = view.superview
+      }
     }
   }
 

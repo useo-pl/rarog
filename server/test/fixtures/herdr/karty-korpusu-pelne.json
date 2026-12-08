@@ -9,10 +9,10 @@
     "input": "decideCard: blockedSeq 1, answeredSeq -1, active null, decided null, canRetry false, hookAnswersEnabled true; karta bez przycisków przez screenDialogCard bez klasy CLI"
   },
   "summary": {
-    "screens": 404,
-    "cards": 404,
+    "screens": 406,
+    "cards": 406,
     "buttons": 276,
-    "noButtons": 128
+    "noButtons": 130
   },
   "screens": {
     "composer-empty-2.1.258.ansi.txt": {
@@ -1548,6 +1548,56 @@
       "screenPrint": "13682ff487fd78b6",
       "blockVisible": true,
       "card": "06ffcf458dae0fa142fbc93cd24f15dbe3b6ff7c64f023d588229b39fdf8de6e"
+    },
+    "dialog-session-account-2.1.337.txt": {
+      "action": "screen-dialog",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:f268a7cc35de",
+      "toolName": "dialog",
+      "knownDialog": null,
+      "dialogKind": null,
+      "options": [],
+      "reason": "unreadable",
+      "audit": "unreadable",
+      "diagnosis": {
+        "mismatchReason": null,
+        "headerVisible": null,
+        "optionCount": 0,
+        "dialogTitle": null
+      },
+      "excerpt": {
+        "sha256": "b493f943dd2eea0df8c5605185ed3015361c41a8d15e73edba59b2850f31bf45",
+        "lines": 12
+      },
+      "bodyPrint": null,
+      "screenPrint": null,
+      "blockVisible": false,
+      "card": "f54daed24bf58825785b7ae1b297d5c6fb64e4b7e69c0ad422ee3d769c621426"
+    },
+    "dialog-session-account-copy-2.1.337.txt": {
+      "action": "screen-dialog",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:2a1f139914c2",
+      "toolName": "dialog",
+      "knownDialog": null,
+      "dialogKind": null,
+      "options": [],
+      "reason": "unreadable",
+      "audit": "unreadable",
+      "diagnosis": {
+        "mismatchReason": null,
+        "headerVisible": null,
+        "optionCount": 0,
+        "dialogTitle": null
+      },
+      "excerpt": {
+        "sha256": "1bb49e8809ee7226325eb9be82324f772e253977eafc55ad3810a062f4ddb9c7",
+        "lines": 9
+      },
+      "bodyPrint": null,
+      "screenPrint": null,
+      "blockVisible": false,
+      "card": "8858bcaee9af68ffcf17583c4987b5920b13cb5768adb56bb7b510a2d1f91884"
     },
     "dialog-session-paused-2.1.309.txt": {
       "action": "card",

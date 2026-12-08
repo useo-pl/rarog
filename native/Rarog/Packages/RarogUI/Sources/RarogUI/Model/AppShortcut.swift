@@ -112,7 +112,7 @@ public enum AppShortcut: String, CaseIterable, Sendable {
     case .popupShell: .character("f")
     case .popupLazygit: .character("g")
     case .note: .character("j")
-    case .search: .character("s")
+    case .search: .character("k")
     case .textBigger: .character("=")
     case .textSmaller: .character("-")
     case .textActualSize: .character("0")

@@ -108,7 +108,9 @@ extension SessionViewController {
     guard let rowId = dataSource.snapshot().itemIdentifiers.first(where: { $0.hasPrefix(prefix) }),
       let index = dataSource.indexPath(for: rowId)
     else { return }
-    pinned = false
+    moveTrace.enter(.reader)
+    defer { moveTrace.leave() }
+    setPinned(false, by: .prompt)
     collectionView.layoutIfNeeded()
     collectionView.scrollToItem(at: index, at: .top, animated: false)
     collectionView.layoutIfNeeded()

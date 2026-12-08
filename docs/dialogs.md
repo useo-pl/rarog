@@ -503,7 +503,10 @@ the `/effort` slider):
 driver's log lines with `0` against constants stored in the test and checks the refresh through driver and manager.
 
 With `1` a block of class `dialog` whose options layer 2 reads gets a card with buttons instead of the card without
-buttons, and every episode of class `dialog` writes a `layer2-episode` line: `docs/dialog-card.md`.
+buttons, and every episode of class `dialog` writes a `layer2-episode` line: `docs/dialog-card.md`. A block without
+digits whose choice is a list under the `❯` cursor keeps the card without buttons (`cursor-list`) and gets the live
+dialog card, unless its footer names `←/→`: the live dialog card sends no left or right arrow, so such a block keeps
+the buttons from its footer.
 
 ## Live dialog card
 

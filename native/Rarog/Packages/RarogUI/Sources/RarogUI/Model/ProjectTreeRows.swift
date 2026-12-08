@@ -72,9 +72,7 @@ public enum ProjectTreeRow: Sendable, Equatable, Identifiable {
   case terminals(ProjectTerminalsRowModel)
   /// One terminal under its card's unfolded terminals row (``ProjectTerminalRowModel``).
   case terminal(ProjectTerminalRowModel)
-  /// "Terminal in a window" under a card's unfolded terminals, with the line above it.
-  case terminalWindow(ProjectTerminalActionRowModel)
-  /// "New terminal", the last row of a card's unfolded terminals.
+  /// "New terminal", the last row of a card's unfolded terminals, with the line above it.
   case newTerminal(ProjectTerminalActionRowModel)
   /// The last row under All in the Active only mode: how many idle sessions the mode hides
   /// (`AppState.listIdleCount`) and the way back to all of them.
@@ -87,16 +85,15 @@ public enum ProjectTreeRow: Sendable, Equatable, Identifiable {
     case .emptyFilter: .emptyFilter
     case let .terminals(row): .terminals(row.cwd)
     case let .terminal(row): .terminal(row.entry.id)
-    case let .terminalWindow(row): .terminalWindow(row.cwd)
     case let .newTerminal(row): .newTerminal(row.cwd)
     case .idleHidden: .idleHidden
     }
   }
 
-  /// A row the card's terminals row unfolds under itself: a terminal or one of the two actions under them.
+  /// A row the card's terminals row unfolds under itself: a terminal or "New terminal" under them.
   public var isUnfoldedTerminal: Bool {
     switch self {
-    case .terminal, .terminalWindow, .newTerminal: true
+    case .terminal, .newTerminal: true
     case .header, .session, .emptyFilter, .terminals, .idleHidden: false
     }
   }
@@ -175,7 +172,7 @@ public struct ProjectTreeRowLayout: Sendable, Equatable {
       let rowBelow: Bool = {
         guard index + 1 < rows.count else { return false }
         switch rows[index + 1] {
-        case .session, .terminals, .terminal, .terminalWindow, .newTerminal: return true
+        case .session, .terminals, .terminal, .newTerminal: return true
         case .header, .emptyFilter, .idleHidden: return false
         }
       }()
@@ -203,7 +200,7 @@ public struct ProjectTreeRowLayout: Sendable, Equatable {
         layouts.append(ProjectTreeRowLayout(
           gapAbove: index > 0
             ? SessionListMetrics.projectGap + (cardAbove ? SessionListMetrics.cardBottomPadding : 0) : 0))
-      case .session, .terminals, .terminal, .terminalWindow, .newTerminal:
+      case .session, .terminals, .terminal, .newTerminal:
         layouts.append(ProjectTreeRowLayout(card: rowBelow ? .middle : .bottom, active: active))
       }
     }

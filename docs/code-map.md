@@ -165,6 +165,7 @@ Files:
 - `server/src/herdr/mode-cycle.ts` — switching a pane's permission mode; the only place that knows `shift+tab`.
 - `server/src/herdr/audit.ts` — append-only log of everything Rarog sent to a pane, with refusal reasons.
 - `server/src/herdr/transcript-path.ts` — locating a session's transcript file by its UUID.
+- `server/src/herdr/session-follow.ts` — reports to herdr the conversation a pane's process moved to, on proof.
 - `server/src/herdr/jsonl-follow.ts` — transcript follower: the session's `.jsonl` file → event stream.
 - `server/src/herdr/history-steps.ts` — the history path of a transcript tail, shared by the follower and the driver.
 - `server/src/herdr/input-segments.ts` — a transcript tail split at every turn input: result class, card text, id.

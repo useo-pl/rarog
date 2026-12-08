@@ -15,6 +15,9 @@ import UIKit
 final class ComposerView: UIView, UITextViewDelegate {
   let textView = ComposerTextView(usingTextLayoutManager: true)
   private let container = UIView()
+  /// The card without the floating row over it: the soft scroll edge under the foot starts at its top
+  /// (`SessionViewController.installScrollEdge`).
+  var card: UIView { container }
   /// The card's material: glass with the measured layer, the `border` edge (`GlassSurfaceView`).
   private let surface = GlassSurfaceView(radius: ComposerView.cardRadius, castsShadow: true)
   /// The card's first line: the session screen puts the activity row here while the field shows (`installActivity`).
@@ -145,7 +148,8 @@ final class ComposerView: UIView, UITextViewDelegate {
 
   /// Lista podpowiedzi slash-komend nad kartą: widok w hierarchii pola, model w ``suggestions``.
   let suggestionsView = CommandSuggestionsView()
-  /// Paste, Delete and Keyboard over the card's trailing corner under keyboard on demand (`ComposerView+FloatingRow`).
+  /// Paste, Delete, Enter and Keyboard over the card's trailing corner under keyboard on demand
+  /// (`ComposerView+FloatingRow`).
   /// The card's top stands under the row while it shows and at the field's top otherwise.
   let floatingRow = ComposerFloatingRow()
   var cardUnderRow: NSLayoutConstraint!

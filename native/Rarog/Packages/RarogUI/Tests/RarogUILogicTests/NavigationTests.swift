@@ -69,91 +69,68 @@ struct NavigationTests {
     #expect(navigation.previousProjectCwd(gone) == "/Users/demo/Projects/willow", "projekt bez sesji pominięty")
   }
 
-  @Test("Cmd+1…8 pozycja, Cmd+9 ostatnia, numeracja od najstarszej; bez paska skrót milczy")
+  @Test("Cmd+1 is the session on screen, the project's other sessions get no digit; without a bar the key is silent")
   func digits() {
-    var state = twoProjects()
+    let state = twoProjects()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     #expect(navigation.shortcutMenu(state).tabs.isEmpty && navigation.shortcutMenu(state).lastTab == nil)
-    #expect(!navigation.openTab(.session("v-old"), state: state), "bez paska skrót milczy")
+    #expect(!navigation.openTab(.session("v-old"), state: state), "without a bar the key is silent")
     navigation.detail = .session("v-new")
-    #expect(navigation.tabRefs(state) == [.session("v-old"), .session("v-new")])
-    #expect(navigation.openTab(.session("v-old"), state: state))
-    #expect(navigation.detail == .session("v-old"))
-
-    for index in 0..<8 {
-      state.sessions["v\(index)"] = Sample.session(id: "v\(index)", title: "willow", createdAgo: 2000 - Double(index))
-    }
-    let menu = navigation.shortcutMenu(state)
-    #expect(menu.tabs.map(\.number) == Array(1...8), "dziewiąta i dalsze bez numeru")
-    #expect(menu.tabs.first?.target == .session("v-old") && menu.tabs.last?.target == .session("v5"))
-    #expect(menu.lastTab == .session("v7"), "Cmd+9 = ostatnia zakładka")
+    #expect(navigation.shortcutMenu(state).tabs == [.init(number: 1, label: "zapis notatek", target: .session("v-new"))])
+    #expect(navigation.shortcutMenu(state).lastTab == nil, "no terminal: Cmd+9 is silent")
+    navigation.detail = .session("v-old")
+    #expect(navigation.shortcutMenu(state).tabs == [.init(number: 1, label: "parser dat", target: .session("v-old"))])
   }
 
-  @Test("five sessions: the bar shows the current one and the chip, Cmd+3 still opens the third session")
-  func digitsBehindTheChip() throws {
-    var state = AppState(clientBuild: 1)
-    for index in 1...5 {
-      let session = Sample.session(id: "w\(index)", title: "willow", createdAgo: 9000 - Double(index) * 100)
-      state.sessions[session.id] = session
+  @Test("Cmd+1 the open session, Cmd+2…8 the terminals, 9 on the last terminal past the seventh; no keyboard, no keys")
+  func tabDigits() {
+    func tab(_ id: String, _ kind: ProjectTabModel.Kind, current: Bool = false) -> ProjectTabModel {
+      let target: ProjectTabRef = kind == .session ? .session(id) : .terminal(id)
+      return ProjectTabModel(
+        id: id, kind: kind, target: target, label: id, tone: .quiet, current: current, spoken: id)
     }
-    state.sessionsLoaded = true
-    let navigation = RarogNavigation(prefs: MemoryPreferences())
-    navigation.detail = .session("w5")
-    let bar = TabBarTerminals(navigation.stripTabs(state), compact: false)
-    #expect(bar.tabs.map(\.id) == ["w5"] && TabSiblingsChip(bar.siblings)?.count == 4, "the current tab and +4")
-    let third = try #require(navigation.shortcutMenu(state).tabs.first { $0.number == 3 })
-    #expect(third.target == .session("w3"), "the bar's order from before the fold")
-    #expect(navigation.openTab(third.target, state: state))
-    #expect(navigation.detail == .session("w3"))
+    let sessions = [tab("s1", .session), tab("s2", .session, current: true), tab("s3", .session)]
+    let nine = (1...9).map { tab("t\($0)", .terminal) }
+    let invite = ProjectTabModel(
+      id: "terminal-invite", kind: .invite(enabled: true), target: nil, label: "", tone: .quiet, current: false,
+      spoken: "")
+
+    let full = ShortcutMenu.Numbering(sessions + nine, session: .session("s2"))
+    #expect(full.tabs.map(\.number) == Array(1...8))
+    #expect(full.tabs.map(\.target) == [.session("s2")] + (1...7).map { .terminal("t\($0)") })
+    #expect(full.last == .terminal("t9"))
+    let digits = full.digits(hardwareKeyboard: true)
+    #expect(digits[.terminal("t9")] == 9 && digits[.terminal("t8")] == nil && digits.count == 9, "the eighth: no key")
+    #expect(digits[.session("s1")] == nil && digits[.session("s3")] == nil, "the other sessions: no digit")
+    #expect(full.digits(hardwareKeyboard: false).isEmpty, "a digit without the Cmd key says nothing")
+
+    let short = ShortcutMenu.Numbering(sessions + nine.prefix(2), session: .session("s2"))
+    #expect(short.digits(hardwareKeyboard: true) == [.session("s2"): 1, .terminal("t1"): 2, .terminal("t2"): 3],
+            "the last terminal keeps its own key, Cmd+9 leads to it too")
+    #expect(short.last == .terminal("t2"))
+    // The seventh terminal is Cmd+8; an eighth and last one is Cmd+9.
+    let eight = ShortcutMenu.Numbering(Array(nine.prefix(8)), session: nil)
+    #expect(eight.digits(hardwareKeyboard: true)[.terminal("t7")] == 8)
+    #expect(eight.digits(hardwareKeyboard: true)[.terminal("t8")] == 9)
+    #expect(eight.tabs.first?.number == 2, "no open session: the terminals still start at Cmd+2")
+    #expect(ShortcutMenu.Numbering([invite], session: nil).tabs.isEmpty, "a tab without a target gets no digit")
   }
 
-  @Test("klawisze na zakładkach: cyfry z menu skrótów, 9 na ostatniej za ósmą; bez klawiatury sprzętowej pusto")
-  func tabDigits() throws {
-    var state = twoProjects()
-    let navigation = RarogNavigation(prefs: MemoryPreferences())
-    navigation.detail = .session("v-new")
-    let short = ShortcutMenu.tabDigits(navigation.tabRefs(state), hardwareKeyboard: true)
-    #expect(short == [.session("v-old"): 1, .session("v-new"): 2], "krótki pasek: ostatnia nosi swoją pozycję, nie 9")
-
-    for index in 0..<8 {
-      state.sessions["v\(index)"] = Sample.session(id: "v\(index)", title: "willow", createdAgo: 2000 - Double(index))
-    }
-    let strip = navigation.tabRefs(state)
-    let digits = ShortcutMenu.tabDigits(strip, hardwareKeyboard: true)
-    let menu = navigation.shortcutMenu(state)
-    #expect(menu.tabs.count == 8)
-    for tab in menu.tabs { #expect(digits[tab.target] == tab.number, "ta sama cyfra co w menu: \(tab.label)") }
-    #expect(digits[try #require(menu.lastTab)] == 9, "ostatnia za ósmą dostaje 9")
-    #expect(digits[.session("v6")] == nil && digits.count == 9, "dziewiąta z dziesięciu bez klawisza")
-    #expect(ShortcutMenu.tabDigits(strip, hardwareKeyboard: false).isEmpty, "bez klawiatury sprzętowej bez klawiszy")
-
-    // Granica ósmej i dziewiątej: ósma z ośmiu nosi 8, dziewiąta z dziewięciu — 9 (ostatnia).
-    let nine = (1...9).map { ProjectTabRef.session("s\($0)") }
-    #expect(ShortcutMenu.tabDigits(Array(nine.prefix(8)), hardwareKeyboard: true)[.session("s8")] == 8)
-    let full = ShortcutMenu.tabDigits(nine, hardwareKeyboard: true)
-    #expect(full[.session("s8")] == 8 && full[.session("s9")] == 9 && full.count == 9)
-  }
-
-  @Test("Cmd+1…9 celuje w identyfikator z chwili rysowania: zamknięta zakładka i obcy projekt = brak działania")
+  @Test("Cmd+1…9 targets the id drawn in the menu: a closed tab and another project's tab do nothing")
   func digitsTargetDrawnId() {
-    var state = twoProjects()
-    state.sessions["v-mid"] = Sample.session(
-      id: "v-mid", title: "willow", label: "eksport", createdAgo: 5000, activityAgo: 500)
+    let state = twoProjects()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     navigation.detail = .session("v-new")
     let menu = navigation.shortcutMenu(state)
-    #expect(menu.tabs.map(\.label) == ["parser dat", "eksport", "zapis notatek"])
-    #expect(menu.tabs.map(\.target) == [.session("v-old"), .session("v-mid"), .session("v-new")])
-
-    // Między rysowaniem menu a naciśnięciem pierwsza zakładka znika: cyfry nie przesuwają celu.
+    navigation.detail = .session("v-old")
+    // Between the drawing and the press the drawn session closes: no jump, no neighbour in its place.
     var later = state
-    later.sessions["v-old"] = nil
-    #expect(navigation.openTab(menu.tabs[1].target, state: later))
-    #expect(navigation.detail == .session("v-mid"), "„Zakładka 2: eksport” prowadzi do eksportu")
-    #expect(!navigation.openTab(menu.tabs[0].target, state: later), "zamknięty cel = brak działania")
-    #expect(navigation.detail == .session("v-mid"), "nie sąsiadka zamkniętej")
-    #expect(!navigation.openTab(.session("p1"), state: later), "zakładka spoza bieżącego projektu = brak działania")
-    #expect(navigation.detail == .session("v-mid"))
+    later.sessions["v-new"] = nil
+    #expect(!navigation.openTab(menu.tabs[0].target, state: later), "a closed target does nothing")
+    #expect(navigation.detail == .session("v-old"))
+    #expect(!navigation.openTab(.session("p1"), state: later), "a tab outside the current project does nothing")
+    #expect(navigation.openTab(menu.tabs[0].target, state: state))
+    #expect(navigation.detail == .session("v-new"))
   }
 
   @Test("Cmd+B: tylko przy otwartym szczególe; stan przeżywa ponowne uruchomienie")
@@ -255,7 +232,7 @@ struct NavigationTests {
     #expect(navigation.notice == nil && spoken.count == 2)
   }
 
-  @Test("menu skrótów: zakładki z numerem i nazwą, ostatnia, cel Cmd+L z nazwy projektu")
+  @Test("shortcut menu: the open session with its number and name, the Cmd+L target by the project name")
   func shortcutMenu() {
     let state = twoProjects()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -267,11 +244,8 @@ struct NavigationTests {
     navigation.detail = .session("v-new")
     navigation.noteVisit(state)
     let menu = navigation.shortcutMenu(state)
-    #expect(menu.tabs == [
-      .init(number: 1, label: "parser dat", target: .session("v-old")),
-      .init(number: 2, label: "zapis notatek", target: .session("v-new")),
-    ])
-    #expect(menu.lastTab == .session("v-new") && menu.canNewSession && menu.canToggleList)
+    #expect(menu.tabs == [.init(number: 1, label: "zapis notatek", target: .session("v-new"))])
+    #expect(menu.lastTab == nil && menu.canNewSession && menu.canToggleList)
     #expect(menu.previousProject == "rarog")
     #expect(UICopy.shortcutPreviousProject(menu.previousProject) == "Poprzedni projekt: rarog")
   }

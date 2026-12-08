@@ -179,23 +179,33 @@ final class StreamHarness {
   var buffers: [VoiceBuffers] = []
   var states: [SonioxStream.State] = []
   var done: [SonioxStream.End] = []
+  /// The app's last key fetch, shared by `stream` and every `another` stream, as `VoiceServices.current` shares it.
+  let pace = SonioxKeyPace()
   var stream: SonioxStream!
 
   init() {
     mint = ThrottledMint(clock: clock)
-    stream = SonioxStream(
+    stream = another(
+      state: { [unowned self] in self.states.append($0) },
+      buffers: { [unowned self] in self.buffers.append($0) },
+      done: { [unowned self] in self.done.append($0) })
+  }
+
+  /// One more recording's stream on the same clock, key fetch, sockets and pace.
+  func another(
+    state: @escaping @MainActor (SonioxStream.State) -> Void = { _ in },
+    buffers: @escaping @MainActor (VoiceBuffers) -> Void = { _ in },
+    done: @escaping @MainActor (SonioxStream.End) -> Void = { _ in }
+  ) -> SonioxStream {
+    SonioxStream(
       mint: { [unowned self] in await self.mint() },
       connect: { [unowned self] url, protocols, events in
         let socket = MockSocket(url: url, protocols: protocols, events: events)
         self.sockets.append(socket)
         return socket
       },
-      scheduler: clock, timing: .production,
-      handlers: .init(
-        buffers: { [unowned self] in self.buffers.append($0) },
-        state: { [unowned self] in self.states.append($0) },
-        token: { _ in },
-        done: { [unowned self] in self.done.append($0) }))
+      scheduler: clock, timing: .production, pace: pace,
+      handlers: .init(buffers: buffers, state: state, token: { _ in }, done: done))
   }
 
   var mints: Int { mint.calls.count }

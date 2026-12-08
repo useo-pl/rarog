@@ -64,6 +64,9 @@ struct SessionListView: View {
   @State private var ignoredLeading: CGFloat = 0
   /// The window's vertical bar (`VerticalBarProbe`): the strip of a folded foldable.
   @State private var verticalBar = VerticalBarSide.none
+  /// The list's top content inset: where the filter row stands in the bar (`filtersInBar`), the header block's bottom
+  /// edge.
+  @State private var barBottom: CGFloat = 0
   /// The trailing safe area the list ignores under the strip (`layoutList`), measured.
   @State private var ignoredTrailing: CGFloat = 0
 
@@ -73,6 +76,10 @@ struct SessionListView: View {
   /// unfolded foldable, an iPad) and on a phone in landscape, which has a trailing safe area and no bar, the list
   /// keeps the safe area.
   private var runsUnderStrip: Bool { !besideDetail && (verticalBarOverride ?? verticalBar) == .trailing }
+  /// Under that strip the filter segments and Inbox stand in the navigation bar's row in place of "AGENTS (N)", whose
+  /// menu is the strip's first item (`ListStripItems`, switched by `NewSessionListButton` on the same window trait),
+  /// so the cards start one row higher.
+  private var filtersInBar: Bool { runsUnderStrip }
   /// How far the cells reach past the safe area under the strip: the ignored safe area less the list's own trailing
   /// margin, which the safe area used to cover. Each row's trailing inset grows by it, so the rows' content and the
   /// project headers' circles stand where they stood inside the safe area.
@@ -120,6 +127,17 @@ struct SessionListView: View {
     .contentMargins(.top, 4, for: .scrollContent)
     .environment(\.defaultMinListRowHeight, 44)
     .accessibilityIdentifier("session.list")
+    // With the filter row in the bar the inset under it is usually empty, and an empty inset draws no background, so
+    // the header block's surface stands here instead: from the screen's top edge down to the list's top content inset,
+    // the bar's bottom edge, or the banners' under it (measured: the inset's own surface stayed undrawn on the folded
+    // iPhone Duo simulator, iOS 27.2).
+    .overlay(alignment: .top) {
+      if filtersInBar {
+        ListEdgeSurface(place: .header, edges: edges, phone: true)
+          .frame(height: barBottom)
+          .ignoresSafeArea(edges: [.top, .horizontal])
+      }
+    }
     // The pills float over the list inside its safe area: under the filter segments and banners, over the footer card.
     .overlay(alignment: .top) { ListJumpPillView(tracker: jumpPill, direction: .above) }
     .overlay(alignment: .bottom) { ListJumpPillView(tracker: jumpPill, direction: .below) }
@@ -147,26 +165,30 @@ struct SessionListView: View {
           pushPrompt: state.pushPromptVisible(in: .list, global: memory, now: Date()) ? store : nil,
           deviceNotices: state.pairing.newDevices.isEmpty ? nil : store)
         // The filter segments and the Inbox circle: flat controls on the list's ground, a gap from the navigation bar
-        // above.
-        HStack(spacing: 8) {
-          ListFilterBar(store: store, navigation: navigation, ground: controlGround)
-          InboxButton(store: store, navigation: navigation, ground: controlGround)
+        // above. Under the strip they stand in the bar's row instead (`filtersInBar`).
+        if !filtersInBar {
+          filterRow
+            .padding(.horizontal, ListFilterBar.glassEdge)
+            .padding(.top, ListFilterBar.barGap)
+            .padding(.bottom, ListFilterBar.edgeGap)
         }
-        .padding(.horizontal, ListFilterBar.glassEdge)
-        .padding(.top, ListFilterBar.barGap)
-        .padding(.bottom, ListFilterBar.edgeGap)
       }
-      .padding(.top, -ListFilterBar.rise)
+      .padding(.top, filtersInBar ? 0 : -ListFilterBar.rise)
       // The header block (the navigation bar's band and this inset) has its own surface, solid at rest and glass
       // while rows pass beneath; it reaches up through the top safe area. On a Mac the iOS app gets no scroll edge
       // effect at all, and the same surface keeps rows from showing sharp behind "AGENTS (N)" and the title bar.
       .background {
-        ListEdgeSurface(place: .header, edges: edges, phone: !besideDetail)
-          .ignoresSafeArea(edges: besideDetail ? .top : [.top, .horizontal])
+        // With the filter row in the bar the list's overlay draws this surface (above).
+        if !filtersInBar {
+          ListEdgeSurface(place: .header, edges: edges, phone: !besideDetail)
+            .ignoresSafeArea(edges: besideDetail ? .top : [.top, .horizontal])
+        }
       }
     }
     // The system's top edge effect is hidden, so there is one edge under the header block, not two.
     .scrollEdgeEffectHidden(true, for: .top)
+    // With the filter row in the bar, the bar stays while the list scrolls.
+    .modifier(ListBarKeptOnScroll(enabled: filtersInBar))
     // The footer bar is docked over the list: `safeAreaBar` instead of `safeAreaInset`, so the list scrolls under the
     // bar, which turns to glass while rows pass beneath, and its last row still scrolls above it. No bottom scroll
     // edge effect: the bar draws its own edge, the soft effect faded the rows before the glass could show them, and
@@ -209,18 +231,29 @@ struct SessionListView: View {
     .toolbar {
       // Jeden element na całą szerokość między krawędzią a przyciskami, tytuł po lewej.
       ToolbarItem(placement: .principal) {
-        // "AGENTS (N)" (or "ACTIVE (N)") with the minimum width that keeps it at the leading edge; a tap opens the
-        // menu of the Active only mode.
-        ListHeaderLine(
-          title: navigation.listHeaderTitle(state),
-          mode: ListModeMenu(
-            hidesIdle: navigation.listHidesIdle, total: state.sessions.count, active: state.listActiveCount,
-            choose: { [navigation, store] hides in navigation.setListHidesIdle(hides, state: store.state) }),
-          columnWidth: column.width,
-          boxInset: besideDetail ? ControlMetrics.Box.screenInset : 0)
+        if filtersInBar {
+          // Under the strip the filter row; the menu of the Active only mode is the strip's first item.
+          ListFilterBarLine(columnWidth: column.width) { filterRow }
+        } else {
+          // "AGENTS (N)" (or "ACTIVE (N)") with the minimum width that keeps it at the leading edge; a tap opens the
+          // menu of the Active only mode.
+          ListHeaderLine(
+            title: navigation.listHeaderTitle(state),
+            mode: .current(store: store, navigation: navigation),
+            columnWidth: column.width,
+            boxInset: besideDetail ? ControlMetrics.Box.screenInset : 0)
+        }
       }
       // Napisy, nie przyciski — bez szklanej kapsuły paska narzędzi.
       .sharedBackgroundVisibility(.hidden)
+    }
+  }
+
+  /// The filter segments and the Inbox circle, under the bar or in its row (`filtersInBar`).
+  private var filterRow: some View {
+    HStack(spacing: 8) {
+      ListFilterBar(store: store, navigation: navigation, ground: controlGround)
+      InboxButton(store: store, navigation: navigation, ground: controlGround)
     }
   }
 
@@ -291,6 +324,8 @@ struct SessionListView: View {
     } action: { [edges] _, state in
       edges.update(state)
     }
+    // Only the inset: it changes with the bar and the banners, not while the list scrolls.
+    .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, top in barBottom = top }
     // Kolekcja ma już nowe wiersze (`onChange` przychodzi po `performBatchUpdates`): od nich liczy się następny odczyt.
     .onChange(of: treeIds, initial: true) { _, ids in
       treeAnchor.didApply(ids)
@@ -353,7 +388,7 @@ struct SessionListView: View {
         }
       case let .session(id)?:
         selection.wrappedValue = id
-      case .emptyFilter?, .terminals?, .terminal?, .terminalWindow?, .newTerminal?, .idleHidden?:
+      case .emptyFilter?, .terminals?, .terminal?, .newTerminal?, .idleHidden?:
         // The filter's sentence row is not a target; the terminals row, the rows it unfolds and the Active only
         // mode's count row act with their own buttons.
         break

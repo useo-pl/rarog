@@ -95,41 +95,42 @@ struct AppShortcutSettingsTests {
     #expect(scratch.defaults.dictionaryRepresentation().keys.allSatisfy { !AppShortcutSettings.keys.contains($0) })
   }
 
-  @Test("allowed: a digit with ⌥⌘, a letter with ⇧⌃, the shortcut's own current combination, ⇧⌘S")
+  @Test("allowed: a digit with ⌥⌘, a letter with ⇧⌃, the shortcut's own current combination, ⇧⌘K, ⌘S")
   func allowed() {
     let scratch = Scratch()
     let settings = AppShortcutSettings(defaults: scratch.defaults)
     #expect(settings.check(Combination(key: .character("7"), modifiers: [.option, .command]), for: .dictation) == nil)
     #expect(settings.check(Combination(key: .character("k"), modifiers: [.shift, .control]), for: .voiceAgent) == nil)
     #expect(settings.check(Combination(key: .character("m"), modifiers: [.option, .command]), for: .dictation) == nil)
-    // ⌘S is the session search's; ⇧⌘S stays free.
-    #expect(settings.check(Combination(key: .character("s"), modifiers: [.shift, .command]), for: .voiceAgent) == nil)
+    // ⌘K is the session search's; ⇧⌘K stays free, and so does ⌘S.
+    #expect(settings.check(Combination(key: .character("k"), modifiers: [.shift, .command]), for: .voiceAgent) == nil)
+    #expect(settings.check(Combination(key: .character("s"), modifiers: .command), for: .voiceAgent) == nil)
   }
 
-  @Test("⌘S is refused for dictation and the voice agent naming the search; a stored ⌘S reads as the default")
+  @Test("⌘K is refused for dictation and the voice agent naming the search; a stored ⌘K reads as the default")
   func searchCombinationRefused() {
     let scratch = Scratch()
     let settings = AppShortcutSettings(defaults: scratch.defaults)
-    let commandS = Combination(key: .character("s"), modifiers: .command)
+    let commandK = Combination(key: .character("k"), modifiers: .command)
     for shortcut in AppShortcutSettings.configurable {
-      #expect(settings.check(commandS, for: shortcut) == .takenBySearch, "\(shortcut)")
-      #expect(settings.save(commandS, for: shortcut) == .takenBySearch, "\(shortcut)")
+      #expect(settings.check(commandK, for: shortcut) == .takenBySearch, "\(shortcut)")
+      #expect(settings.save(commandK, for: shortcut) == .takenBySearch, "\(shortcut)")
     }
     let sentence = L("shortcutSettings.refusal.search", language: .en)
     #expect(sentence.contains("session search"), "\(sentence)")
     #expect(L("shortcutSettings.refusal.search", language: .pl).contains("wyszukiwark"))
     #expect(UICopy.shortcutSettingsRefusal(.takenBySearch) != UICopy.shortcutSettingsRefusal(.taken))
-    scratch.defaults.set("command+s", forKey: AppShortcutSettings.key(.dictation))
+    scratch.defaults.set("command+k", forKey: AppShortcutSettings.key(.dictation))
     #expect(settings.combination(for: .dictation) == AppShortcut.dictation.defaultCombination)
   }
 
   @Test("a stored value refused today falls back to a default the other shortcut holds: both read their defaults")
   func refusedValueFallsBackOntoTheOther() {
-    let commandS = "command+s"
+    let commandK = "command+k"
     for (refused, holder) in [(AppShortcut.dictation, AppShortcut.voiceAgent), (.voiceAgent, .dictation)] {
       let scratch = Scratch()
       let settings = AppShortcutSettings(defaults: scratch.defaults)
-      scratch.defaults.set(commandS, forKey: AppShortcutSettings.key(refused))
+      scratch.defaults.set(commandK, forKey: AppShortcutSettings.key(refused))
       scratch.defaults.set(AppShortcutSettings.encode(refused.defaultCombination), forKey: AppShortcutSettings.key(holder))
       #expect(settings.combination(for: refused) == refused.defaultCombination, "\(refused)")
       #expect(settings.combination(for: holder) == holder.defaultCombination, "\(holder)")

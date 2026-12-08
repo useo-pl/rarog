@@ -7,12 +7,13 @@ import SwiftUI
 /// The list where it is a drawer, drawn over the split view, which then stands at the screen alone:
 /// - no screen open: the list fills the window, as the stack's list does;
 /// - a screen open, the drawer closed: the list waits off the leading edge, hidden and out of reach, so it keeps its
-///   scroll position and the rows it built;
+///   scroll position and the rows it built. It stays opaque there, so a close slides the whole box out instead of
+///   fading it on the way;
 /// - the drawer open: the list in its box at `width` from the leading edge, over a dimmed session. A tap or a leftward
 ///   swipe on the session closes it, as does VoiceOver's escape gesture; the list is modal for VoiceOver.
 /// The list keeps one identity through all three, so the drawer slides instead of building a new list.
 ///
-/// A swipe from the left edge of the window (`ListDrawerEdgeSwipe`) pulls the closed drawer out under the finger, the
+/// A swipe from the left edge of the window (`DrawerEdgeSwipe`) pulls the closed drawer out under the finger, the
 /// dim deepening with it; lifted after ``ListDrawerPull/opens`` it opens, shorter it springs back. Under Reduce Motion
 /// the drawer does not follow the finger: it opens once the swipe reaches that length. The swipe rests while the right
 /// panel's drawer, a sheet, a popup, a presented controller or the session search window stands over the session.
@@ -58,7 +59,7 @@ struct ListDrawer<Content: View>: View {
         .frame(width: full ? nil : width)
         .frame(maxWidth: full ? .infinity : nil, maxHeight: .infinity, alignment: .leading)
         .offset(x: offset(shown: shown, pulled: pulled))
-        .opacity(shown || pulled != nil ? 1 : 0)
+        .opacity(ListDrawerMetrics.opacity(shown: shown, pulled: pulled != nil, reduceMotion: reduceMotion))
         .allowsHitTesting(shown)
         .accessibilityHidden(!shown)
         .accessibilityElement(children: .contain)
@@ -66,9 +67,13 @@ struct ListDrawer<Content: View>: View {
         .accessibilityAction(.escape) { navigation.closeDrawerFromOutside() }
         .accessibilityIdentifier("list.drawer")
     }
+    // The whole overlay, from the leading edge: without the dim the layer would shrink to the drawer's width, the
+    // overlay would centre it, and the closed drawer would stand out into the session.
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .animation(Motion.animation(for: .surface, reduceMotion: reduceMotion), value: open)
     .background {
-      ListDrawerEdgeSwipe(
+      DrawerEdgeSwipe(
+        edge: .left,
         enabled: !full && opensFromEdge,
         blocked: { [weak search] window in InspectorDrawer.edgeBlocked(window: window, search: search) },
         moved: { travel in edgeMoved(travel) },
@@ -76,13 +81,13 @@ struct ListDrawer<Content: View>: View {
     }
   }
 
-  /// Where the list stands across: in place when shown, off the leading edge when closed (in place under Reduce Motion,
-  /// where it fades), and as far out as the finger pulled it during an edge swipe.
+  /// Where the list stands across: in place when shown, off the leading edge with its shadow when closed (in place under
+  /// Reduce Motion, where it fades), and as far out as the finger pulled it during an edge swipe.
   private func offset(shown: Bool, pulled: CGFloat?) -> CGFloat {
     if shown || reduceMotion { return 0 }
-    let hidden = -(width + ControlMetrics.Box.screenInset)
-    guard let pulled else { return hidden }
-    return hidden + pulled
+    guard let pulled else { return ListDrawerMetrics.hiddenOffset(width: width) }
+    // A pull counts from the window's edge, so the box's edge stays under the finger.
+    return -(width + ControlMetrics.Box.screenInset) + pulled
   }
 
   /// The swipe from the left edge opens the drawer only over an open screen with the drawer closed and nothing in

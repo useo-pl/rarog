@@ -68,7 +68,7 @@ public struct RarogCommands: Commands {
         .keyboardShortcut(KeyEquivalent(Character(String(tab.number))), modifiers: .command)
       }
       if let last = menu.lastTab {
-        Button(UICopy.shortcutLastTab) { shortcuts?.perform(.tab(last)) }
+        Button(UICopy.shortcutLastTerminal) { shortcuts?.perform(.tab(last)) }
         .keyboardShortcut("9", modifiers: .command)
       }
       Divider()

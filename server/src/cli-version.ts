@@ -21,7 +21,9 @@
  * odpowiedzi. Manager czyta wtedy rejestr co 1,5 s (`CLI_WAITING_POLL_MS`) tym
  * samym czytnikiem, w tej samej kolejce co migawkę wydań — patrz {@link createCliVersionReader}.
  * Rejestr jest tylko SZTURCHNIĘCIEM drivera: nigdy nie upoważnia do klawisza, cyfry dalej
- * pochodzą z ekranu.
+ * pochodzą z ekranu. One write does start from the registry: the session follow
+ * (`herdr/session-follow.ts`) reports to herdr the conversation a pane's foreground process names here, and only
+ * after the head of that conversation's transcript proves it was forked from the one herdr holds.
  *
  * Trzecia rzecz z tego samego pliku: KIEDY proces wystartował (`startedAt`).
  * Subagent żyje w procesie CLI, a CLI po wyjściu i `claude --resume` nie zostawia o nim żadnego

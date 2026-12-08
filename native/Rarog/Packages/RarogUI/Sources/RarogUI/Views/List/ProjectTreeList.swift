@@ -114,14 +114,14 @@ struct ProjectTreeRows: View {
     case .header: return TreeCardMetrics.plateLeading
     case let .session(model):
       return model.isThread ? CoordinatorRowMetrics.threadPlateInset : agentPlateInset
-    case .emptyFilter, .terminals, .terminal, .terminalWindow, .newTerminal, .idleHidden: return agentPlateInset
+    case .emptyFilter, .terminals, .terminal, .newTerminal, .idleHidden: return agentPlateInset
     }
   }
 
-  /// The part of the row's cell over its plate: the line above "Terminal in a window" belongs to its row, above the
-  /// plate; any other row's plate starts at the cell's top (a header's under the gap above it, `topInset`).
+  /// The part of the row's cell over its plate: the line above "New terminal" belongs to its row, above the plate; any
+  /// other row's plate starts at the cell's top (a header's under the gap above it, `topInset`).
   static func plateTop(_ row: ProjectTreeRow) -> CGFloat {
-    if case .terminalWindow = row { return TreeTerminalsMetrics.separatorBand }
+    if case .newTerminal = row { return TreeTerminalsMetrics.separatorBand }
     return 0
   }
 
@@ -173,8 +173,7 @@ struct ProjectTreeRows: View {
           pressFeedback: !besideDetail && row.sessionId != nil && !isEditing(row),
           card: card, cellInsets: insets,
           // "New terminal" while it cannot act takes no pointer plate.
-          pointerPlate: !isDisabledAction(row, state: state),
-          controlSelection: Self.terminalsRow(row) ? (besideDetail ? .box : .phoneList) : nil))
+          pointerPlate: !isDisabledAction(row, state: state)))
         // Lista z pamięci podręcznej: bez akcji do świeżego stanu. The field of a row being renamed has none either:
         // a touch and hold in it belongs to the text.
         .modifier(RowActions(
@@ -273,10 +272,8 @@ struct ProjectTreeRows: View {
       terminalsRow(terminals)
     case let .terminal(terminal):
       terminalRow(terminal)
-    case let .terminalWindow(action):
-      terminalActionRow(action, window: true)
     case let .newTerminal(action):
-      terminalActionRow(action, window: false)
+      newTerminalRow(action)
     case let .idleHidden(count):
       IdleHiddenRow(count: count) { navigation.setListHidesIdle(false, state: store.state) }
     }
@@ -333,8 +330,8 @@ struct ProjectTreeRows: View {
   /// The selection plate of an agent row (`ListRowHighlight`): the session open beside the list, in the stack the last
   /// opened one; a header never.
   private func highlighted(_ row: ProjectTreeRow, selected: String?) -> Bool {
-    // An unfolded terminals row shows the selection over its cell, and a terminal's row while the detail shows it.
-    if unfoldsTerminals(row) || showsOpenTerminal(row) { return true }
+    // A terminal's row while the detail shows it; the terminals row above it never.
+    if navigation.showsTerminalSelection(row, state: store.state) { return true }
     guard let id = row.sessionId else { return false }
     let last = besideDetail ? nil : navigation.lastVisitedSession(store.state)
     return ListRowHighlight.isHighlighted(rowId: id, selectedId: selected, lastVisitedId: last, besideDetail: besideDetail)

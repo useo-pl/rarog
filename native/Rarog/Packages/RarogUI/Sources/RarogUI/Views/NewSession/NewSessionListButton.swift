@@ -12,7 +12,10 @@ import UIKit
 /// one toolbar item; separate items would stand the system's spacing apart. Every button is a filled circle
 /// (`ListBarCircleStyle`) on the list's ground, without the bar's glass capsule; the circle of an open window (New
 /// Session, Settings) has the selected fill with the selection rim. Przy zakazie zakładania przycisk jest
-/// przygaszony, ale klikalny: formularz mówi powód zdaniem serwera pod „Uruchom".
+/// przygaszony, ale klikalny: formularz mówi powód zdaniem serwera pod „Uruchom". The list alone under a vertical bar
+/// on the trailing edge (a folded foldable) gives the magnifier, New Session and Settings to the strip
+/// (`ListStripItems`), after the mode menu of "AGENTS (N)"; the bar keeps only the voice conversation's button, after
+/// the filter row that stands in the title's place there (`ListFilterBarLine`).
 struct NewSessionListButton: ViewModifier {
   let store: RarogStore
   let navigation: RarogNavigation
@@ -22,12 +25,17 @@ struct NewSessionListButton: ViewModifier {
   /// session, 0 in the stack), where "AGENTS (N)" moves by it (`ListHeaderLine`): the circles are sized from where
   /// the title stands.
   var boxInset: CGFloat = 0
+  /// The list stands alone (the phone's stack), not beside a session.
+  var stacked = false
   @Environment(NewSessionPresenter.self) private var presenter: NewSessionPresenter?
   @Environment(SessionSearch.self) private var search: SessionSearch?
   @Environment(\.voiceAgentSessionsFeed) private var feed
   @Environment(VoiceAgentSessionsConversation.self) private var owner: VoiceAgentSessionsConversation?
   /// The list column's width, measured on the content this modifier is applied to.
   @State private var columnWidth: CGFloat = 0
+  /// The window's vertical bar (`VerticalBarProbe`): under a trailing strip (a folded foldable) the list alone gives
+  /// its mode menu, search, New Session and Settings to the strip (`ListStripItems`).
+  @State private var verticalBar = VerticalBarSide.none
 
   /// The pencil glyph's lift from the centre of its circle, level with the gear, and its shift along the bar. Measured
   /// on an iPad with iOS 27: centred, the pencil's ink stood 0.75 pt past its target's centre and the gear's ink is
@@ -42,47 +50,59 @@ struct NewSessionListButton: ViewModifier {
     let voiceHeader = VoiceAgentSessionsListHeader.make(
       content: feed?.content, action: owner.map(VoiceAgentSessionsListAction.of))
     let voiceButton = voiceHeader.trailing != .none
+    let inStrip = stacked && verticalBar == .trailing
     content
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
+      .background { if stacked { VerticalBarProbe(side: $verticalBar).frame(width: 0, height: 0) } }
       .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          ListBarGroup(
-            title: navigation.listHeaderTitle(state).sizing, columnWidth: columnWidth, voiceButton: voiceButton,
-            ground: ground, boxInset: boxInset
-          ) { circle in
-            // The targets touch; the circles stand `SessionListMetrics.headerCircleGap` apart.
-            HStack(spacing: 0) {
-              // The session search over every project, the window of Cmd+S. Before the others, so the gear keeps
-              // its place.
-              Button {
-                if let search { SessionSearchHost.openGlobal(search: search, store: store, navigation: navigation) }
-              } label: {
-                Label(UICopy.shortcutSearch, systemImage: "magnifyingglass")
+        // Under the strip only the voice conversation's button stays in the bar, after the filter row
+        // (`ListFilterBarLine`); without it the bar has no trailing item.
+        if !inStrip || voiceButton {
+          ToolbarItem(placement: .primaryAction) {
+            ListBarGroup(
+              title: navigation.listHeaderTitle(state).sizing, columnWidth: columnWidth, voiceButton: voiceButton,
+              ground: ground, boxInset: boxInset
+            ) { circle in
+              // The targets touch; the circles stand `SessionListMetrics.headerCircleGap` apart.
+              HStack(spacing: 0) {
+                // The session search over every project, the window of Cmd+S. Before the others, so the gear keeps
+                // its place.
+                if !inStrip {
+                  Button {
+                    if let search { SessionSearchHost.openGlobal(search: search, store: store, navigation: navigation) }
+                  } label: {
+                    Label(UICopy.shortcutSearch, systemImage: "magnifyingglass")
+                  }
+                  .buttonStyle(ListBarCircleStyle(circle: circle))
+                  .shortcutTip(UICopy.shortcutSearch, .search)
+                  .accessibilityIdentifier("list.search")
+                }
+                // First of the rest, so the gear keeps its place at the group's trailing end.
+                VoiceAgentSessionsListButton(store: store, navigation: navigation, circle: circle)
+                if !inStrip {
+                  Button {
+                    presenter?.openNewSession()
+                  } label: {
+                    Label(UICopy.newSessionTitle, systemImage: "square.and.pencil")
+                      .offset(x: Self.glyphShift, y: -Self.glyphLift)
+                  }
+                  .buttonStyle(ListBarCircleStyle(circle: circle, selected: presenter?.request != nil))
+                  .shortcutTip(UICopy.newSessionTitle, .newSession)
+                  .opacity(blocked == nil ? 1 : 0.5)
+                  .accessibilityHint(blocked ?? "")
+                  .accessibilityIdentifier("list.newSession")
+                  // Settings: the server, pairing and devices, dictation, the voice agent, text size, language, About.
+                  SettingsListButton(navigation: navigation, circle: circle)
+                }
               }
-              .buttonStyle(ListBarCircleStyle(circle: circle))
-              .shortcutTip(UICopy.shortcutSearch, .search)
-              .accessibilityIdentifier("list.search")
-              // First of the rest, so the gear keeps its place at the group's trailing end.
-              VoiceAgentSessionsListButton(store: store, navigation: navigation, circle: circle)
-              Button {
-                presenter?.openNewSession()
-              } label: {
-                Label(UICopy.newSessionTitle, systemImage: "square.and.pencil")
-                  .offset(x: Self.glyphShift, y: -Self.glyphLift)
-              }
-              .buttonStyle(ListBarCircleStyle(circle: circle, selected: presenter?.request != nil))
-              .shortcutTip(UICopy.newSessionTitle, .newSession)
-              .opacity(blocked == nil ? 1 : 0.5)
-              .accessibilityHint(blocked ?? "")
-              .accessibilityIdentifier("list.newSession")
-              // Settings: the server, pairing and devices, dictation, the voice agent, text size, language, About.
-              SettingsListButton(navigation: navigation, circle: circle)
             }
           }
+          // Circles on the list's ground, without the bar's glass capsule, like the session header's circles.
+          .sharedBackgroundVisibility(.hidden)
         }
-        // Circles on the list's ground, without the bar's glass capsule, like the session header's circles.
-        .sharedBackgroundVisibility(.hidden)
       }
+      // Under a trailing strip the mode menu and the three as separate items that prefer it.
+      .modifier(ListStripItems(shown: inStrip, store: store, navigation: navigation, blocked: blocked))
   }
 }
 

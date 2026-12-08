@@ -80,7 +80,7 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   per area (`+Cells`, `+Send`, `+Decisions`, `+LiveDialog`, `+Answers`, `+Pinning`, `+UnderFoot`, `+StateCard`,
   `+Reading`, `+Keys<Area>`, `+Controls`, `Voice/+Voice`, `+Interrupt`, `+Drafts`, `+PromptBar`, `+Toast`,
   `+CommandSuggestions`, `+AppCommands`, `+Diagnostics`, `+PointerSelection`, `+PointerAutoscroll`, `+FileOpen`,
-  `+FileHover`). The core calls each area's `build…`/`render…`/`leave…` in one line, and the area's fields live in
+  `+FileHover`, `+MoveTrace`). The core calls each area's `build…`/`render…`/`leave…` in one line, and the area's fields live in
   its own chrome type (`ReadingChrome`, `TurnChrome`, `ToastChrome`, `TranscriptPointerChrome`,
   `TranscriptFileChrome`). The pointer selection's model has no view and compiles on macOS
   (`Model/TranscriptPointerSelection*.swift`: the selection, its copy text, the autoscroll curve and the trace
@@ -230,7 +230,7 @@ Behavior of the surfaces that the sections above do not describe:
   sizes in `SessionListMetrics`. An expanded card's terminals row and the
   rows it unfolds: the texts, which cards get the row, the unfolded rows and the state `TerminalMenuState` (kept by
   `RarogNavigation.terminalMenu`) in `Model/ProjectTerminalsRow`, the rename rules in `Model/TerminalRename`, the
-  drawing in `Views/List/TreeTerminalsRow`, and the rows in the tree, the toggle and the actions (rename save, window,
+  drawing in `Views/List/TreeTerminalsRow`, and the rows in the tree, the toggle and the actions (rename save,
   New Terminal) in `Views/List/ProjectTreeRows+Terminals`.
 - **List** (`Views/List/SessionListView`): close by swipe or context menu without a question; closes of different
   sessions run in parallel (`RarogNavigation.closing` is a set). The swipe pill has no destructive role, so the row
@@ -291,7 +291,7 @@ Behavior of the surfaces that the sections above do not describe:
   width; each collapse to the stack writes the list as shown, so a hidden list would otherwise come back. Where the
   list stands (stack, column, drawer: `Model/ListPlacement`) and the drawer's state with the readers' answers
   (`listBeside`, `listOnScreen`, `listLooksBeside`) live in `Navigation+ListPlacement`; the drawer view is
-  `Views/List/ListDrawer`, the swipe from the left edge that pulls it out `Views/List/ListDrawerEdgeSwipe`, the
+  `Views/List/ListDrawer`, the swipe from the left edge that pulls it out `Views/Common/DrawerEdgeSwipe`, the
   toggle's badge rule `ListToggleBadge` and its capsule `ListToggleBadgeCapsule` (`Views/Header/HeaderTitleSlot`).
   `Views/SplitColumnProbe` applies the column's
   visibility to the `UISplitViewController` when it disagrees with the navigation. While the
@@ -319,9 +319,8 @@ Behavior of the surfaces that the sections above do not describe:
   where the list header is off screen; where it would be a fourth, Pop-Up Terminal gives way.
   `Header/HeaderIconButton` is a style of its own, because the iOS 26/27 toolbar draws `Label` and `Image` itself
   and ignores `.font`. Where the window has a vertical bar (`Header/VerticalBarProbe`), the icons are separate items
-  of that bar instead (`Header/HeaderStripItems`, the set from `HeaderStripSet` in `Model/HeaderMetrics.swift`, with
-  the message field's keyboard button), and the session screen's foot runs under it
-  (`Session/SessionViewController+VerticalBar`); `native/Rarog/docs/rarog-ui.md`, the "Vertical bar" item.
+  of that bar instead (`Header/HeaderStripItems`), and the session screen keeps the safe area beside it;
+  `native/Rarog/docs/rarog-ui.md`, the "Vertical bar" item.
 - **Status line** (`SessionStatusBar`): the context ring and git on the left, the "N in background" and
   "↑ <release>" pills on the right; tapping git opens `GitDetailsPanel`, which fetches NOTHING (the rows come from the
   `git-status` frame through `GitChangesModel.rows(fresh:)`). With the inspector visible the background pill goes
@@ -481,11 +480,11 @@ Behavior of the surfaces that the sections above do not describe:
   `ComposerView+Attachments.swift` (the strip, its sources and the paper clip menu),
   `ComposerView+CardLines.swift` (the card's first and last lines: the activity row and the message line) and
   `ComposerView+Keyboard.swift` (the keyboard button in the control row and the keyboard on demand: the empty input
-  view and the request). The floating row under keyboard on demand is `Session/ComposerFloatingRow.swift` (Paste,
-  Delete with its repeat, Keyboard, and the paste control's target) with `ComposerView+FloatingRow.swift` (its
-  actions and when it shows); the paste of the pasteboard's items and Delete stand in `ComposerTextView.swift`. The session screen's side of the keyboard on demand (the rule's reading, its changes, the
-  "keyboard shown" signal from the keyboard layout guide) is `Session/SessionViewController+KeyboardOnDemand.swift`,
-  and `Session/ComposerKeyboardChrome.swift` carries the signal and the button's action to the header's strip. The
+  view and the request). The floating row under keyboard on demand is `Session/ComposerFloatingRow.swift` (Paste
+  with its pasteboard read, Delete with its repeat, Enter, Keyboard) with `ComposerView+FloatingRow.swift` (its
+  actions and when it shows); the paste of the pasteboard's items and Delete stand in `ComposerTextView.swift`. The
+  session screen's side of the keyboard on demand (the rule's reading, its changes, the
+  "keyboard shown" signal from the keyboard layout guide) is `Session/SessionViewController+KeyboardOnDemand.swift`. The
   dictation controls are `Session/Voice/VoiceButtons.swift` (the mic) and `Session/Voice/VoiceStatusView.swift` (the
   status row between the text and the control row) with `Session/Voice/VoiceWaveView.swift` (the recording's bars).
   `Session/DictationFirstPolicy.swift` holds the dictation-first rule (a phone without a hardware keyboard and
@@ -526,9 +525,10 @@ Behavior of the surfaces that the sections above do not describe:
   `userPlate` background, no glass, `Radius.block` on the bottom corners) hanging from the header's edge, the
   transcript's side margin from the safe area (16 pt in Standard spacing), as wide as its content up to min(column −
   2 × that margin, the bubble's cap); the "Prompts in This Session" popover is a timeline, newest first.
-- **Global shortcuts** (`Views/RarogCommands`): Cmd+1…9 for sessions and terminals, Cmd+L, Cmd+N, Cmd+Shift+N,
-  Cmd+F, Cmd+G, Cmd+B, Cmd+I, Cmd+S (the session search), Option+Cmd+1…4 (the filter segment over the list, in the
-  order the segments stand), Option+Cmd+0 (the list's Active only mode on or off) and the text size Cmd+=, Cmd+-
+- **Global shortcuts** (`Views/RarogCommands`): Cmd+1 for the project's open session and Cmd+2…9 for its terminals
+  (`ShortcutMenu.Numbering`), Cmd+L, Cmd+N, Cmd+Shift+N, Cmd+F, Cmd+G, Cmd+B, Cmd+I, Cmd+K (the session search),
+  Option+Cmd+1…4 (the filter segment over the list, in the order the segments stand), Option+Cmd+0 (the list's Active
+  only mode on or off) and the text size Cmd+=, Cmd+-
   and Cmd+0, published as a scene value
   (`focusedSceneValue`), so the tab number matches what the bar shows. Cmd+1…9 carries the tab id from the moment
   the menu was drawn. Option+Cmd+1…4 take the path of a tap on the segment, Option+Cmd+0 the path of the list
@@ -563,7 +563,7 @@ Behavior of the surfaces that the sections above do not describe:
   margin of both modes. The session screen applies it in `Session/SessionViewController+Spacing`
   (`native/Rarog/docs/rarog-ui.md`, the "Transcript spacing" item).
 - **Session search** (`SessionSearch/`, look and rules in `docs/design.md`, "Session search"): a window over every
-  project (Cmd+S, the magnifier) or scoped to the project on screen (a tap on the current tab), with a field that
+  project (Cmd+K, the magnifier) or scoped to the project on screen (a tap on the current tab), with a field that
   filters the tabs of the bars. Matching and order are pure functions in RarogCore `SessionSearch/`:
   `SessionSearchFolding` folds a field once (case, diacritics, the l with stroke) with a map back to the original
   characters, `SessionSearchQuery` drops the dictation punctuation and splits the words, `SessionSearchCandidate`
@@ -583,7 +583,7 @@ Behavior of the surfaces that the sections above do not describe:
   in an empty field, the on-screen keyboard's Return and Tab, composition), and `SessionSearchKeyResponder` is the
   window's invisible receiver and the owner of its focus (`SessionSearchKeyTable` is the one key table for the
   receiver and the field; the `SheetKeyboardAnchor` pattern: the previous responder kept weakly and given back after
-  a close without a jump). `SessionSearchCommands` holds the global entries (Cmd+S through
+  a close without a jump). `SessionSearchCommands` holds the global entries (Cmd+K through
   `RarogShortcutContext.live`, the magnifier through `SessionSearchHost.openGlobal`), `SessionSearchOverlay` the
   host (`SessionSearchHost`: the overlay, the live set, the checked jump, `openScoped` for the tap) and the window,
   `SessionSearchPresentationGate` keeps the entries silent while anything is presented, and `SessionSearchWatch`
@@ -601,8 +601,8 @@ Behavior of the surfaces that the sections above do not describe:
   releasing Cmd or another key hides a standing sheet. At the threshold and every 250 ms while the sheet stands the
   caller passes the keyboard's own word on whether a Cmd is down: no Cmd or no keyboard hides it and forgets the
   keys, as do the app going inactive, the window losing key status and the keyboard disconnecting (`reset`).
-  `ShortcutSheetContent` lists five groups of rows (label, one or two combinations from `AppShortcut`, or ⌘1–8,
-  ⌘9, ⌥⌘1–4, ⌥⌘0, ⌘C and ⌘V); a row whose feature is missing (`ShortcutSheetCapabilities`: notes, terminal, voice
+  `ShortcutSheetContent` lists five groups of rows (label, one or two combinations from `AppShortcut`, or ⌘1,
+  ⌘2–8, ⌘9, ⌥⌘1–4, ⌥⌘0, ⌘C and ⌘V); a row whose feature is missing (`ShortcutSheetCapabilities`: notes, terminal, voice
   agent, iPad in regular width) drops. The group of the focus place (`RarogNavigation.shortcutSheetPlace`: a form or another
   sheet → windows, the terminal window or a terminal on screen → terminal, a session → message and voice) stands
   apart under "You're here"; the rest fills three columns. `ShortcutSheetTrace` writes the trace lines and splits a

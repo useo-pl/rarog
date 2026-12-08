@@ -151,12 +151,15 @@ final class InspectorDrawerUITests: XCTestCase {
   // MARK: - Steps
 
   /// The button opens the drawer at the trailing edge; a tap on the session closes it; a swipe from the right edge
-  /// (`edgeSwipe`) or the button again opens it; a rightward swipe on the session closes it. The tap and the swipe
-  /// start in the middle of the dimmed strip. In landscape on the iOS 27.2 simulator a tap or a drag at mid-height
-  /// 20 or 40 pt from the leading edge left the drawer open, while a tap 58 pt from it closed it and the header's
-  /// toggle took a tap 45 pt from it; a drag from the right edge did not open the drawer in either landscape
-  /// orientation, so landscape reopens with the button. The dim's reach into the insets in a hosted window and the
-  /// edge recognizer are checked in `MainSplitViewTests`.
+  /// (`edgeSwipe`) or the button again opens it; a rightward swipe on a file row of the panel and one on the session
+  /// close it, while a short swipe from the edge or a short rightward drag on either leaves the drawer as it was. A
+  /// drag on a file row never opens the file. The swipes move slowly and the portrait ones hold about halfway before
+  /// the lift, so frames taken from outside show the box under the finger. The tap and the swipes on the session
+  /// start in the middle of the dimmed strip. In landscape on the iOS 27.2 simulator a tap or a drag at mid-height 20
+  /// or 40 pt from the leading edge left the drawer open, while a tap 58 pt from it closed it and the header's toggle
+  /// took a tap 45 pt from it; a drag from the right edge did not open the drawer in either landscape orientation, so
+  /// landscape reopens with the button. The dim's reach into the insets in a hosted window and the edge recognizer
+  /// are checked in `MainSplitViewTests`.
   @MainActor
   private func checkOpensAndCloses(_ app: XCUIApplication, prefix: String, edgeSwipe: Bool) throws {
     let panel = element(app, "inspector.panel")
@@ -178,7 +181,14 @@ final class InspectorDrawerUITests: XCTestCase {
     if edgeSwipe {
       let edge = app.coordinate(withNormalizedOffset: .zero)
         .withOffset(CGVector(dx: window.maxX - 1, dy: window.midY))
-      edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: -200, dy: 0)))
+      edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: -20, dy: 0)))
+      settle(1)
+      XCTAssertFalse(panel.exists, "\(prefix): a short swipe from the right edge goes back")
+      // Held about halfway before the lift: the box stands under the finger meanwhile (frames from `simctl io`).
+      shot("\(prefix)-pull-start")
+      edge.press(
+        forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: -200, dy: 0)), withVelocity: .slow,
+        thenHoldForDuration: 2)
       XCTAssertTrue(panel.waitForAppearance(timeout: 10), "\(prefix): a swipe from the right edge opens it")
     } else {
       tap(app, "header.inspector")
@@ -186,11 +196,46 @@ final class InspectorDrawerUITests: XCTestCase {
     }
     settle(1)
 
-    let start = app.coordinate(withNormalizedOffset: .zero)
+    let dim = app.coordinate(withNormalizedOffset: .zero)
       .withOffset(CGVector(dx: (window.minX + panel.frame.minX) / 2, dy: window.midY))
-    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 150, dy: 0)))
-    XCTAssertTrue(panel.waitForDisappearance(timeout: 10), "\(prefix): a rightward swipe closes it")
+    dim.press(forDuration: 0.05, thenDragTo: dim.withOffset(CGVector(dx: 30, dy: 0)))
     settle(1)
+    XCTAssertTrue(waitHittable(panel), "\(prefix): a short rightward drag on the session goes back")
+
+    // On a file row: the drag is the drawer's and never the row's tap, which would open the file over the drawer.
+    let row = try fileRow(app)
+    let onRow = row.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+    onRow.press(forDuration: 0.05, thenDragTo: onRow.withOffset(CGVector(dx: 40, dy: 0)))
+    settle(1)
+    XCTAssertTrue(waitHittable(panel), "\(prefix): a short rightward drag on a file row goes back")
+    XCTAssertFalse(element(app, "diff.sheet").waitForAppearance(timeout: 2), "\(prefix): and opens no file")
+    XCTAssertTrue(waitHittable(panel), "\(prefix): nothing stands over the drawer")
+    shot("\(prefix)-push-start")
+    let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+    start.press(
+      forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 150, dy: 0)), withVelocity: .slow,
+      thenHoldForDuration: edgeSwipe ? 2 : 0)
+    XCTAssertTrue(panel.waitForDisappearance(timeout: 10), "\(prefix): a rightward swipe on a file row closes it")
+    XCTAssertFalse(element(app, "diff.sheet").waitForAppearance(timeout: 2), "\(prefix): and opens no file")
+    XCTAssertTrue(waitHittable(element(app, "header.inspector")), "\(prefix): the session is back in reach")
+
+    // A rightward swipe on the dimmed session closes it too.
+    tap(app, "header.inspector")
+    XCTAssertTrue(panel.waitForAppearance(timeout: 10) && waitHittable(panel), "\(prefix): the button opens it again")
+    settle(1)
+    dim.press(forDuration: 0.05, thenDragTo: dim.withOffset(CGVector(dx: 150, dy: 0)), withVelocity: .slow,
+      thenHoldForDuration: 0)
+    XCTAssertTrue(panel.waitForDisappearance(timeout: 10), "\(prefix): a rightward swipe on the session closes it")
+    settle(1)
+  }
+
+  /// The first file row of the open panel's tree that takes a touch.
+  @MainActor
+  private func fileRow(_ app: XCUIApplication) throws -> XCUIElement {
+    let rows = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'inspector.git.file.'"))
+    XCTAssertTrue(rows.firstMatch.waitForAppearance(timeout: 15), "the tree's files")
+    return try XCTUnwrap(rows.allElementsBoundByIndex.first { $0.isHittable }, "a file row in reach")
   }
 
   @MainActor

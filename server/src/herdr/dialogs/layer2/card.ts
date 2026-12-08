@@ -42,11 +42,13 @@ export const LAYER2_READ_ERRORS = [
 
 /**
  * Refusals out of caution: the block reads, but a key could land in the wrong place or outside layer 2, or do more
- * than its label says (`sets-default`: the footer says Enter saves a default for new sessions).
+ * than its label says (`sets-default`: the footer says Enter saves a default for new sessions; `cursor-list`: a block
+ * without digits whose choice is a list under the `❯` cursor, where Enter acts on a row no footer label names; a
+ * footer that names `←/→` keeps its buttons, because the live dialog card sends no sideways arrow).
  */
 export const LAYER2_CAUTION = [
   'unstable', 'class-not-dialog', 'class-unknown', 'terminal-dialog', 'too-many', 'label-cut', 'scroll', 'cut-bottom',
-  'rule-above', 'engine-not-claude', 'layer2-off', 'sets-default',
+  'rule-above', 'engine-not-claude', 'layer2-off', 'sets-default', 'cursor-list',
 ] as const;
 
 /** Refusals at the tap: the card stood, but the screen, the hook or the CLI session changed under it. */

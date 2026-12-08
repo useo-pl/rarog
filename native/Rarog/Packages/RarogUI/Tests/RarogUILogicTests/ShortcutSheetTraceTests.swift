@@ -9,7 +9,7 @@ struct ShortcutSheetTraceTests {
   @Test(
     "each modifier glyph is its own cap, the rest one cap",
     arguments: [
-      ("⇧⌘N", ["⇧", "⌘", "N"]), ("⌘1–8", ["⌘", "1–8"]), ("⌥⌘V", ["⌥", "⌘", "V"]), ("⌘↩", ["⌘", "↩"]),
+      ("⇧⌘N", ["⇧", "⌘", "N"]), ("⌘2–8", ["⌘", "2–8"]), ("⌥⌘V", ["⌥", "⌘", "V"]), ("⌘↩", ["⌘", "↩"]),
       ("Esc", ["Esc"]), ("↩", ["↩"]),
     ])
   func keycaps(glyphs: String, caps: [String]) {

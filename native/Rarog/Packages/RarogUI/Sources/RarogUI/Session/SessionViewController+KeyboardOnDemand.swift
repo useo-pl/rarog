@@ -3,12 +3,12 @@ import GameController
 import UIKit
 
 // The message field's keyboard on demand on the session screen (`ComposerView+Keyboard`): the rule's reading, its
-// changes while the screen stands, and the "keyboard shown" signal for the header (`ComposerKeyboardChrome`). Owner:
-// session screen, keyboard.
+// changes while the screen stands, and the "keyboard shown" signal for the floating row's Keyboard. Owner: session
+// screen, keyboard.
 //
 // What happens to the keyboard under the rule:
-// - a tap in the field: a caret, no keyboard; the keyboard button (the control row, the strip of a folded phone) shows
-//   it and hides it again, the field keeps its focus and caret;
+// - a tap in the field: a caret, no keyboard; the floating row's Keyboard shows it and hides it again, the field keeps
+//   its focus and caret;
 // - Send, a queue take-back, a card's keys: the keyboard stays as it was; focus from code never raises it;
 // - the field losing focus (another session, back to the list, the right panel's drawer taking the keys): the next
 //   focus has no keyboard;
@@ -53,33 +53,9 @@ extension SessionViewController {
     view.bounds.maxY - view.keyboardLayoutGuide.layoutFrame.minY > 0
   }
 
-  /// The field offers the keyboard on demand now: the rule holds and the field stands and takes text.
-  var keyboardOnDemandOffered: Bool {
-    dictationFirst && !composer.isHidden && composer.isEditable
-  }
-
-  /// `viewDidLayoutSubviews` and the rule's changes: the keyboard button's look and the header's reading follow the
-  /// keyboard layout guide. The header is written on the next turn, never in the middle of a SwiftUI update.
+  /// `viewDidLayoutSubviews` and the rule's changes: the keyboard button's look follows the keyboard layout guide.
   func publishKeyboard() {
     composer.systemKeyboardShown = keyboardCoversScreen
-    guard let keyboardChrome,
-      keyboardChrome.available != keyboardOnDemandOffered || keyboardChrome.shown != keyboardCoversScreen
-    else { return }
-    DispatchQueue.main.async { [weak self] in
-      guard let self, let chrome = self.keyboardChrome else { return }
-      chrome.show(available: self.keyboardOnDemandOffered, shown: self.keyboardCoversScreen, from: self)
-    }
-  }
-
-  /// `viewWillAppear`: the header reads this screen's keyboard.
-  func attachKeyboardChrome() {
-    keyboardChrome?.attach(self)
-    publishKeyboard()
-  }
-
-  /// `viewDidDisappear`.
-  func detachKeyboardChrome() {
-    keyboardChrome?.detach(self)
   }
 
   /// The list's drawer opened over the screen: a requested keyboard goes down (it would cover the list) and stays

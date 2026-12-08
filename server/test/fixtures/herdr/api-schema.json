@@ -1468,6 +1468,61 @@
       ],
       "type": "object"
     },
+    "request/PaneReportAgentSessionParams": {
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "agent_session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent_session_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pane_id": {
+          "type": "string"
+        },
+        "resume_argv": {
+          "description": "Command that resumes this agent's session after a Herdr restart. The\nfirst element must be a plain command name.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "seq": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "session_start_source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pane_id",
+        "source",
+        "agent"
+      ],
+      "type": "object"
+    },
     "request/PaneReportMetadataParams": {
       "properties": {
         "agent": {
@@ -3297,6 +3352,22 @@
         },
         "params": {
           "$ref": "#/schemas/request/$defs/PaneRenameParams"
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    "pane.report_agent_session": {
+      "properties": {
+        "method": {
+          "const": "pane.report_agent_session",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/schemas/request/$defs/PaneReportAgentSessionParams"
         }
       },
       "required": [

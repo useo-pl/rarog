@@ -45,6 +45,9 @@ final class ContractReporter {
   /// Dictation level lines per ``traceWindow`` (``TraceBudget/dictationLevels``), apart from ``voiceAgentTraceCap``:
   /// five lines per recording would otherwise spend the voice agent budget and drop its end lines and conversation.
   static let dictationLevelsTraceCap = 150
+  /// Transcript move lines per ``traceWindow`` (``TraceBudget/transcriptMoves``), apart from ``traceCap``: a reader
+  /// scrolled up through a streaming turn can write a line every few seconds, which would spend the shared 20 at once.
+  static let transcriptMovesTraceCap = 240
   static let traceWindow: TimeInterval = 3600
   /// The server's ceiling for one `POST /api/client-log` body (`CLIENT_LOG_MAX_REQUEST_BYTES` in
   /// `server/src/client-log.ts`, read by the test): a bigger body is refused whole.
@@ -118,6 +121,7 @@ final class ContractReporter {
   private var foregroundTraces = TraceWindow()
   private var liveActivityContentTraces = TraceWindow()
   private var dictationLevelsTraces = TraceWindow()
+  private var transcriptMovesTraces = TraceWindow()
 
   func record(_ lines: [String], owner: Owner = .current) {
     guard let stamp = stamp(owner) else { return }
@@ -144,6 +148,8 @@ final class ContractReporter {
         liveActivityContentTraces.admit(cap: Self.liveActivityContentTraceCap, window: Self.traceWindow, now: now)
       case .dictationLevels:
         dictationLevelsTraces.admit(cap: Self.dictationLevelsTraceCap, window: Self.traceWindow, now: now)
+      case .transcriptMoves:
+        transcriptMovesTraces.admit(cap: Self.transcriptMovesTraceCap, window: Self.traceWindow, now: now)
       }
     guard admitted else { return }
     append(line, stamp, deduplicated: false)
@@ -377,6 +383,8 @@ public enum TraceBudget: Sendable, Equatable {
   case liveActivityContent
   /// Dictation level lines of a recording: ``ContractReporter/dictationLevelsTraceCap`` per hour.
   case dictationLevels
+  /// Transcript move and pin lines of the session screen: ``ContractReporter/transcriptMovesTraceCap`` per hour.
+  case transcriptMoves
 }
 
 /// Count of traces in the current window of one budget.

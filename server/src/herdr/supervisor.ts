@@ -39,6 +39,7 @@ import type { HerdrAuditLog, RestartReason } from './audit.ts';
 import { createHerdrClient, createHerdrLaunchClient } from './client.ts';
 import { STATE_ONLY_REFUSALS, isStateOnlyEngine } from './engines.ts';
 import { SessionIndex } from './session-index.ts';
+import { sessionFollowFor, type SessionFollowDeps } from './session-follow.ts';
 import { createHiddenStore, sessionIdFor } from './identity.ts';
 import { createLabelMigration, isLegacyPaneLabel } from './label-migration.ts';
 import { closeAgentForProject } from './project-close.ts';
@@ -319,9 +320,11 @@ export interface HerdrSupervisorDeps {
    * Supervisor używa jej WYŁĄCZNIE do rzeczy, których launcher nie zrobi za niego: zamknięcia
    * taba („×" i stary tab po restarcie sesji), inwentarza paneli przy sprzątaniu sierot
    * oraz etykiety taba idącej za etykietą karty (`syncTabLabel` — ze śladem
-   * w etykiecie panelu i migracją starych paneli Claude). Tokenów nie stempluje.
+   * w etykiecie panelu i migracją starych paneli Claude). Tokenów nie stempluje. The session follow reads pids here.
    */
   launchClient?: HerdrLaunchClient;
+  /** The session follow (`session-follow.ts`), checked after every resync; absent = no follow. */
+  sessionFollow?: SessionFollowDeps;
 }
 
 /**
@@ -442,6 +445,8 @@ interface AgentEntry {
    */
   workingInfo: HerdrAgentInfo | null;
   workingTimer: TimerHandle | null;
+  /** Ask number of the read that last switched the engine session; a read asked before it does not switch back. */
+  sessionSwitchedAt: number;
 }
 
 /**
@@ -642,6 +647,8 @@ export function createHerdrSupervisor(
    * i przy rozjeździe odpuszcza CAŁY przebieg — następny obrót pracuje na świeżej parze.
    */
   let agentsEpoch = 0;
+  /** Ask numbers of `agent.list` and `agent.get`, in the order asked (`AgentEntry.sessionSwitchedAt`). */
+  let asks = 0;
 
   const emitPane = (entry: AgentEntry, ev: HerdrPaneEvent): void => {
     for (const listener of [...entry.listeners]) {
@@ -1295,6 +1302,7 @@ export function createHerdrSupervisor(
       awaitingAgent: false,
       workingInfo: null,
       workingTimer: null,
+      sessionSwitchedAt: 0,
     };
     agents.set(key, entry);
     byPane.set(info.paneId, key);
@@ -1380,7 +1388,7 @@ export function createHerdrSupervisor(
    */
   const applyInfo = (
     info: HerdrAgentInfo,
-    opts: { forceModeRead: boolean; reconcile?: boolean; confirmWorking?: boolean },
+    opts: { forceModeRead: boolean; reconcile?: boolean; confirmWorking?: boolean; askedAt?: number },
   ): ApplyOutcome => {
     const at = now();
     /*
@@ -1455,6 +1463,10 @@ export function createHerdrSupervisor(
       if (entry !== undefined && key !== undefined) {
         // 2. Znany `pane_id`, nowy uuid sesji → `/clear` albo `/resume` w tym samym panelu.
         if (entry.agent.agentSessionId !== info.agentSessionId) {
+          // The seq stays across a switch (herdr 0.9.5): a read asked before it, or a late `working`, cannot undo it.
+          if ((opts.askedAt ?? asks) < entry.sessionSwitchedAt) return { key };
+          entry.sessionSwitchedAt = opts.askedAt ?? asks;
+          entry.workingInfo = null;
           bySession.delete(entry.agent.agentSessionId);
           entry.agent.agentSessionId = info.agentSessionId;
           // `set` nadpisuje też ewentualny wpis cudzego panelu pod tym uuid (kolizja wyżej):
@@ -1698,6 +1710,7 @@ export function createHerdrSupervisor(
   const resync = async (): Promise<void> => {
     if (disposed) return;
     const epoch = agentsEpoch;
+    const askedAt = ++asks;
     let infos: HerdrAgentInfo[];
     try {
       infos = await client.listAgents();
@@ -1723,13 +1736,14 @@ export function createHerdrSupervisor(
     const seen = new Set<string>();
     const modeReads: Promise<HerdrFooterMode>[] = [];
     for (const info of infos) {
-      const outcome = applyInfo(info, { forceModeRead: true, reconcile: true });
+      const outcome = applyInfo(info, { forceModeRead: true, reconcile: true, askedAt });
       seen.add(outcome.key);
       if (outcome.modeRead !== undefined) modeReads.push(outcome.modeRead);
     }
     for (const key of [...agents.keys()]) {
       if (!seen.has(key)) forget(key);
     }
+    void follow?.check([...agents.values()].map((entry) => entry.agent));
     // herdr odpowiada, wpisy są świeże — niedokończone synchronizacje etykiet tabów wracają.
     retryPendingTabLabels();
     const epochAfterApply = agentsEpoch;
@@ -1819,6 +1833,7 @@ export function createHerdrSupervisor(
     // An answer is applied only to the entry it was asked for: after `closeTab`, `forget` or `dispose` during the
     // `agent.get` it would take the "new agent" branch and bring the closed pane back as a second card.
     const stale = (): boolean => disposed || byPane.get(paneId) !== key || agents.get(key) !== entry;
+    const askedAt = ++asks;
     let info: HerdrAgentInfo;
     try {
       info = await client.getAgent(paneId);
@@ -1836,7 +1851,7 @@ export function createHerdrSupervisor(
       return;
     }
     if (stale()) return;
-    const outcome = applyInfo(info, { forceModeRead: false });
+    const outcome = applyInfo(info, { forceModeRead: false, askedAt });
     if (outcome.modeRead !== undefined) await outcome.modeRead;
   };
 
@@ -1913,6 +1928,10 @@ export function createHerdrSupervisor(
     }, HERDR_RESYNC_MS);
   };
 
+  const follow = sessionFollowFor(deps.sessionFollow, {
+    sendEnabled: config.sendEnabled, now, client, launchClient, socket, audit, log,
+    inScope: scopeOf, refresh: refreshPane,
+  });
   openSubscription();
   // `ready` spełnia się TAKŻE po nieudanym pierwszym resyncu: brak herdr to stan „baner
   // niedostępności", a nie awaria startu Raroga (fail-closed, ale bez wywracania procesu).

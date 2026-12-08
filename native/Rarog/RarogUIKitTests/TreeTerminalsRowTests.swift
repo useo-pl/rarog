@@ -125,7 +125,7 @@ final class TreeTerminalsRowTests: XCTestCase {
 
   /// The rows p1's terminals row unfolds, in order.
   static let unfolded: [ProjectTreeID] =
-    [.terminal(named), .terminal(plain), .terminalWindow(project), .newTerminal(project)]
+    [.terminal(named), .terminal(plain), .newTerminal(project)]
 
   private func rig(_ log: RenameLog, closes: CloseLog = CloseLog()) throws -> Rig {
     var transport = UIKitTransport(onRenameTerminal: { id, name throws(TransportError) in
@@ -167,6 +167,29 @@ final class TreeTerminalsRowTests: XCTestCase {
     return rig
   }
 
+  /// VoiceOver hears whether the row stands unfolded as the value of a disclosure control, never as a selection: the
+  /// row alone in a window, folded and unfolded.
+  func testRowSaysUnfoldedAsValueNotSelection() throws {
+    InboxScreenTests.enableAccessibility()
+    let entry = try JSONDecoder().decode(TerminalListEntry.self, from: Data(#"""
+      {"id":"\#(Self.named)","cwd":"\#(Self.project)","live":true,"slot":1,"proc":"zsh","role":"shell"}
+      """#.utf8))
+    let model = ProjectTerminalsRowModel(cwd: Self.project, project: "p1", entries: [entry])
+    for (open, value) in [(false, UICopy.disclosureCollapsed), (true, UICopy.disclosureExpanded)] {
+      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 200))
+      defer { window.isHidden = true }
+      window.overrideUserInterfaceStyle = .dark
+      window.rootViewController = UIHostingController(rootView: AnyView(TreeTerminalsRow(model: model, open: open) {}))
+      window.makeKeyAndVisible()
+      AppFontTests.settle(window)
+      InboxScreenTests.spin()
+      let row = try XCTUnwrap(InboxScreenTests.element("tree.terminals.p1", in: window), "open: \(open)")
+      XCTAssertEqual(row.accessibilityValue, value, "open: \(open)")
+      XCTAssertTrue(row.accessibilityTraits.contains(.button), "open: \(open)")
+      XCTAssertFalse(row.accessibilityTraits.contains(.selected), "open: \(open): no selection")
+    }
+  }
+
   /// The tap on the terminals row of the card `cwd`, as its button makes it, with motion; the list at rest after it.
   private func tapRow(_ rig: Rig, _ cwd: String = project) {
     toggle(rig, cwd)
@@ -180,7 +203,7 @@ final class TreeTerminalsRowTests: XCTestCase {
   }
 
   /// The row reads "2 terminals" and the labels, the name first, in a cell that keeps the 44 pt target. A tap unfolds
-  /// the two terminals and the two actions under it, each a list row of its own with the 44 pt target, the terminals
+  /// the two terminals and "New terminal" under it, each a list row of its own with the 44 pt target, the terminals
   /// row keeping its cell, with nothing presented over the list; renaming "bench-logs" to an empty name in its row
   /// sends `{"name":null}` and the row shows the process at once; renaming the plain one shows its new name on the row
   /// and on its tab. A second tap folds them: the row stands alone again.
@@ -197,7 +220,7 @@ final class TreeTerminalsRowTests: XCTestCase {
 
     tapRow(rig)
     XCTAssertNil(rig.presented, "unfolded inside the card, no popover over the list")
-    XCTAssertEqual(rig.unfolded, Self.unfolded, "the terminals and the two actions under the row")
+    XCTAssertEqual(rig.unfolded, Self.unfolded, "the terminals and New Terminal under the row")
     XCTAssertEqual(try rig.list().numberOfItems(inSection: 0), rig.rows.count, "each a row of the list")
     for id in Self.unfolded {
       XCTAssertGreaterThanOrEqual(try rig.cell(id).frame.height, 44 - 0.5, "\(id): its own cell, the 44 pt target")
@@ -291,9 +314,9 @@ final class TreeTerminalsRowTests: XCTestCase {
     _ = try rig.list()
   }
 
-  /// The unfolded rows' actions, as they call them: a terminal's row opens that terminal, "Terminal in a window" opens
-  /// the project's pop-up shell, and neither folds the terminals.
-  func testUnfoldedActionsOpenTerminalAndWindow() throws {
+  /// A terminal's row action, as the row calls it: it opens that terminal and leaves the terminals unfolded; "New
+  /// terminal" is enabled while the terminal is on and nothing is being created.
+  func testUnfoldedTerminalOpensAndNewTerminalIsEnabled() throws {
     let rig = try rig(RenameLog())
     defer { rig.window.isHidden = true }
     tapRow(rig)
@@ -302,9 +325,6 @@ final class TreeTerminalsRowTests: XCTestCase {
     XCTAssertTrue(actions.newTerminalEnabled, "the terminal is on and nothing is being created")
     actions.open(try XCTUnwrap(model.entries.last))
     XCTAssertEqual(rig.navigation.currentTab(rig.store.state), .terminal(Self.plain), "the terminal opens")
-    actions.window()
-    XCTAssertEqual(
-      rig.navigation.popup, TerminalPopupRequest(cwd: Self.project, role: .popup), "the project's pop-up shell")
     XCTAssertEqual(rig.navigation.terminalMenu?.cwd, Self.project, "the terminals stay unfolded")
   }
 
@@ -381,14 +401,14 @@ final class TreeTerminalsRowTests: XCTestCase {
 
   // MARK: - Plates
 
-  /// The pointer lights the row under it, each in its own cell. Unfolded, the pointer over a terminal's row, over
-  /// "Terminal in a window" and over "New terminal" lights that row's cell and leaves the terminals row as it is; the
-  /// window item's plate starts under the line above it, which belongs to its row.
+  /// The pointer lights the row under it, each in its own cell. Unfolded, the pointer over a terminal's row and over
+  /// "New terminal" lights that row's cell and leaves the terminals row as it is; the new-terminal item's plate starts
+  /// under the line above it, which belongs to its row.
   func testPointerLightsEachUnfoldedRowInItsCell() throws {
     let rig = try rig(RenameLog())
     defer { rig.window.isHidden = true }
     tapRow(rig)
-    for id in [ProjectTreeID.terminal(Self.named), .terminalWindow(Self.project), .newTerminal(Self.project)] {
+    for id in [ProjectTreeID.terminal(Self.named), .newTerminal(Self.project)] {
       let cell = try rig.cell(id)
       let bridge = try XCTUnwrap(ProjectTreeListTests.views(ListCellFocusView.self, in: cell).first, "\(id): bridge")
       bridge.reportHover(false)
@@ -404,19 +424,18 @@ final class TreeTerminalsRowTests: XCTestCase {
       let all = 0..<rest.height
       XCTAssertGreaterThan(Self.differing(rest, lit, rows: [all]), 1000, "\(id): the pointer lights its row")
       XCTAssertEqual(Self.differing(row, rowLit, rows: [0..<row.height]), 0, "\(id): the terminals row stays")
-      if case .terminalWindow = id {
+      if case .newTerminal = id {
         let line = 0..<Int(TreeTerminalsMetrics.separatorBand * rest.scale)
-        XCTAssertEqual(Self.differing(rest, lit, rows: [line]), 0, "the line above the window item stays unlit")
+        XCTAssertEqual(Self.differing(rest, lit, rows: [line]), 0, "the line above the new-terminal item stays unlit")
       }
     }
   }
 
-  /// The pointer's plate over a terminal's row and the selection's plate over the unfolded terminals row stand where a
-  /// card row's plate stands in its cell (`TreeCardMetrics.plateInsets` of the row's slice, from the plate's leading
-  /// inset), and side by side. Before, the unfolded terminals were part of the terminals row's cell, each terminal drew
-  /// its own pointer plate and the selection covered only the row's line. A plate's top and bottom are read along a
-  /// column through the row's empty stretch, its sides along the plate's middle line, against the card's fill.
-  func testPointerAndSelectionPlatesMatchTheirCells() throws {
+  /// Unfolded, the terminals row draws no selection plate: only its chevron turns. The pointer's plate over a
+  /// terminal's row stands where a card row's plate stands in its cell (`TreeCardMetrics.plateInsets` of the row's
+  /// slice, from the plate's leading inset). A plate's top and bottom are read along a column through the row's empty
+  /// stretch, its sides along the plate's middle line, against the card's fill.
+  func testUnfoldedRowHasNoPlateAndPointerPlateMatchesItsCell() throws {
     let rig = try rig(RenameLog())
     defer { rig.window.isHidden = true }
     tapRow(rig)
@@ -428,9 +447,9 @@ final class TreeTerminalsRowTests: XCTestCase {
     }
     let scale = Int(rig.window.traitCollection.displayScale.rounded())
 
-    let selected = try plate(try rig.cell(), column: 0.85, "selection")
-    XCTAssertTrue(near(selected.shown.y, selected.cell.y, scale), "selection: top and bottom \(selected)")
-    XCTAssertTrue(near(selected.shown.x, selected.cell.x, scale), "selection: sides \(selected)")
+    let row = try rig.cell()
+    XCTAssertLessThanOrEqual(
+      RenderedPixels.distance(try Self.plateColour(row), try Self.cardFill(row)), 1, "the unfolded row: no plate")
 
     let cell = try rig.cell(.terminal(Self.plain))
     let bridge = try XCTUnwrap(ProjectTreeListTests.views(ListCellFocusView.self, in: cell).first, "bridge")
@@ -440,20 +459,19 @@ final class TreeTerminalsRowTests: XCTestCase {
     bridge.reportHover(false)
     XCTAssertTrue(near(pointer.shown.y, pointer.cell.y, scale), "pointer: top and bottom \(pointer)")
     XCTAssertTrue(near(pointer.shown.x, pointer.cell.x, scale), "pointer: sides \(pointer)")
-    XCTAssertEqual(pointer.shown.x, selected.shown.x, "the same sides")
   }
 
   // MARK: - Like an agent row
 
-  /// The line above "Pop-Up Terminal" stands inside the card with one margin on both sides: from the card's leading
+  /// The line above "New terminal" stands inside the card with one margin on both sides: from the card's leading
   /// edge to the line's start as from the line's end to the card's trailing edge. The line started under the
-  /// terminals' labels, far deeper than it ended. Read on the rendered window item's cell along the line: the card's
-  /// edges against the column's ground, the line against the card's fill.
+  /// terminals' labels, far deeper than it ended. Read on the rendered new-terminal item's cell along the line: the
+  /// card's edges against the column's ground, the line against the card's fill.
   func testSeparatorHasEqualMarginsInsideCard() throws {
     let rig = try rig(RenameLog())
     defer { rig.window.isHidden = true }
     tapRow(rig)
-    let pixels = try Self.pixels(try rig.cell(.terminalWindow(Self.project)))
+    let pixels = try Self.pixels(try rig.cell(.newTerminal(Self.project)))
     let scale = pixels.scale
     let width = pixels.width
     let ground = pixels.pixel(0, pixels.height / 2)
@@ -562,8 +580,8 @@ final class TreeTerminalsRowTests: XCTestCase {
   }
 
   /// A swipe to the left on a terminal's row shows the close as an agent row shows its close, and a tap on it closes
-  /// the terminal: one `DELETE /api/term/<id>`, and the row leaves the list with the terminal. "Pop-Up Terminal" and
-  /// "New Terminal" have no swipe.
+  /// the terminal: one `DELETE /api/term/<id>`, and the row leaves the list with the terminal. "New Terminal" has no
+  /// swipe.
   func testSwipeLeftClosesTerminal() throws {
     let closes = CloseLog()
     let rig = try rig(RenameLog(), closes: closes)
@@ -571,7 +589,7 @@ final class TreeTerminalsRowTests: XCTestCase {
     tapRow(rig)
     let swipe = try SwipeDriver(list: try rig.list())
     func item(_ id: ProjectTreeID) throws -> Int { try XCTUnwrap(rig.rows.firstIndex { $0.id == id }, "\(id)") }
-    for id in [ProjectTreeID.terminalWindow(Self.project), .newTerminal(Self.project)] {
+    for id in [ProjectTreeID.newTerminal(Self.project)] {
       swipe.revealTrailing(try item(id))
       ListSwipeCloseCrashTests.spin(0.5)
       XCTAssertNil(swipe.revealedItem, "\(id): no swipe actions")
@@ -584,7 +602,7 @@ final class TreeTerminalsRowTests: XCTestCase {
     ListSwipeCloseCrashTests.spin(1)
     XCTAssertEqual(closes.ids.withLock { $0 }, [Self.plain], "one close of that terminal")
     XCTAssertNil(rig.store.state.terminals.entry(id: Self.plain), "the terminal left the list")
-    XCTAssertEqual(rig.unfolded, [.terminal(Self.named), .terminalWindow(Self.project), .newTerminal(Self.project)])
+    XCTAssertEqual(rig.unfolded, [.terminal(Self.named), .newTerminal(Self.project)])
     XCTAssertEqual(try rig.list().numberOfItems(inSection: 0), rig.rows.count, "the collection has the tree's rows")
   }
 
@@ -825,7 +843,7 @@ final class TreeTerminalsRowTests: XCTestCase {
     belowRecorder.stop()
     XCTAssertEqual(rig.navigation.terminalMenu?.cwd, Self.next, "p2's terminals unfold")
     XCTAssertEqual(
-      rig.unfolded, [.terminal(Self.nextTerminal), .terminalWindow(Self.next), .newTerminal(Self.next)],
+      rig.unfolded, [.terminal(Self.nextTerminal), .newTerminal(Self.next)],
       "only p2's rows")
     XCTAssertLessThan(move.end, move.start - 2 * 44, "p2's header slid up by p1's rows")
     XCTAssertGreaterThanOrEqual(

@@ -567,6 +567,38 @@ export async function readPaneProcessArgv(
   });
 }
 
+/** One report of the conversation a pane's Claude Code process runs ({@link reportAgentSession}). */
+export interface HerdrSessionReport {
+  readonly paneId: string;
+  /** The conversation id (its transcript file name without `.jsonl`). */
+  readonly sessionId: string;
+  /** Absolute path of its transcript file. */
+  readonly path: string;
+  /** Report order herdr keeps per pane: the time in nanoseconds, as herdr's own SessionStart hook sends it. */
+  readonly seq: number;
+}
+
+/**
+ * `pane.report_agent_session` for the session follow (`herdr/session-follow.ts`), its only caller; not a facade
+ * member, so neither the drivers nor the launcher can call it. The body is the one herdr's own SessionStart hook sends
+ * (`source: "herdr:claude"`, `session_start_source: "resume"`), without `resume_argv`: herdr 0.9.5 changes a pane's
+ * session id only for that source and a start of `startup`, `resume`, `compact` or `clear`, and answers `ok` either
+ * way, so the caller confirms with a fresh `agent.get`. An empty pane id never touches the socket.
+ */
+export async function reportAgentSession(requester: HerdrRequester, report: HerdrSessionReport): Promise<void> {
+  const method = 'pane.report_agent_session';
+  if (report.paneId === '') throw new HerdrError(say('herdr.pane-id-missing', { method }));
+  await mappedCaller(requester)(method, {
+    pane_id: report.paneId,
+    source: 'herdr:claude',
+    agent: 'claude',
+    seq: report.seq,
+    agent_session_id: report.sessionId,
+    agent_session_path: report.path,
+    session_start_source: 'resume',
+  });
+}
+
 /**
  * `pane.read` ze źródłem `recent_unwrapped` — historia JEDNEGO panelu jako tekst bez ANSI.
  * Wspólne dla obu fasad: terminal (`HerdrLaunchClient`) i driver (`HerdrClient`). Driver tej

@@ -71,7 +71,12 @@ export const READ_METHODS: ReadonlySet<string> = new Set([
    * Only the value after `--plugin-dir` is compared with the server's own copy root; nothing of
    * argv is logged, written to disk or sent, and only the matched copy directory stays in memory.
    *
-   * A READ, not a mutation: with `RAROG_HERDR_SEND=0` both still work.
+   * Session follow (`herdr/session-follow.ts`): the pids of an agent pane in the work area, only
+   * while the CLI registry lists no live process of the session herdr holds for it, through the
+   * facade (`readPaneProcess`, pid only). The one pid the registry lists names the session the
+   * pane's process runs; nothing else of the answer is used, logged or kept.
+   *
+   * A READ, not a mutation: with `RAROG_HERDR_SEND=0` the reads still work.
    */
   'pane.process_info',
   /*
@@ -159,6 +164,19 @@ export const MUTATING_METHODS: ReadonlySet<string> = new Set([
    * z resztą przy `RAROG_HERDR_SEND=0`.
    */
   'pane.send_input',
+  /*
+   * `pane.report_agent_session` — ONLY the session follow (`herdr/session-follow.ts`, through
+   * `reportAgentSession` in `client.ts`, not a facade member). It tells herdr which conversation the
+   * Claude Code process of a pane runs after the process moved to a new id herdr did not learn (a
+   * branch, the copy of a session onto another account). The body is the one herdr's own
+   * SessionStart hook sends, under the source of herdr's Claude integration (`herdr:claude`): the
+   * one exception to keeping integration calls outside this list, because herdr changes a pane's
+   * session only for that source. Sent only for a pane in the work area, after a fresh `agent.get`
+   * still shows the old id, and only on proof (the pane's process in the CLI registry and a record
+   * of the new transcript forked from the old one); every report gets a `herdr-audit.log` line.
+   * A WRITE: it changes the session herdr holds, so `RAROG_HERDR_SEND=0` switches it off.
+   */
+  'pane.report_agent_session',
 ]);
 
 /**
@@ -178,7 +196,8 @@ export const MUTATING_METHODS: ReadonlySet<string> = new Set([
  * wklejenie bez klawiszy, opis przy {@link MUTATING_METHODS}), `workspace.close` (sprzątanie po nieudanym starcie robi
  * `tab.close` na NASZYM tabie — jedna metoda mniej jest warta jednego pustego workspace'a),
  * `session.snapshot`, `integration.*`, `plugin.*`, `worktree.*`, `layout.*`, `popup.*`,
- * `notification.show`.
+ * `notification.show`. The one call under herdr's integration source is
+ * `pane.report_agent_session`, described at {@link MUTATING_METHODS}.
  */
 export const ALLOWED_METHODS: ReadonlySet<string> = new Set([
   ...READ_METHODS, ...MUTATING_METHODS,

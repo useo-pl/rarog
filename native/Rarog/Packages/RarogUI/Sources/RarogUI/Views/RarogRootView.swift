@@ -456,7 +456,7 @@ struct MainSplitView: View {
       // „Ustawienia” i „Nowa sesja" jedną grupą w pasku listy.
       .modifier(NewSessionListButton(
         store: store, navigation: navigation, ground: beside ? .box : .phoneList,
-        boxInset: beside ? ControlMetrics.Box.screenInset : 0))
+        boxInset: beside ? ControlMetrics.Box.screenInset : 0, stacked: !beside))
       // iPhone: lista to osobny ekran stosu — dymek z akcją („Cofnij" po notatce) staje też nad nią. Na iPadzie
       // lista stoi obok szczegółu, który dymek już pokazuje.
       .modifier(ToastOverlay(navigation: navigation, placement: beside ? .sessionScreen : .overlay, actionsOnly: true))

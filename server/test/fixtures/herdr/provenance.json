@@ -93,6 +93,8 @@
     "dialog-permission-unsandboxed.txt": {"source":"ręcznie:zrzut","date":"2026-08-26","cli":"2.1.246","anonymizer":null},
     "dialog-permission.txt": {"source":"ręcznie:rekonstrukcja","date":"2026-08-22","cli":null,"anonymizer":null},
     "dialog-resume-summary-2.1.258.txt": {"source":"ręcznie:zrzut","date":"2026-09-02","cli":"2.1.258","anonymizer":null},
+    "dialog-session-account-2.1.337.txt": {"source":"ręcznie:rekonstrukcja","date":"2026-12-07","cli":"2.1.337","anonymizer":null},
+    "dialog-session-account-copy-2.1.337.txt": {"source":"ręcznie:rekonstrukcja","date":"2026-12-07","cli":"2.1.337","anonymizer":null},
     "dialog-session-paused-2.1.309.txt": {"source":"ręcznie:rekonstrukcja","date":"2026-10-23","cli":"2.1.309","anonymizer":null},
     "dialog-trust-2.1.293.txt": {"source":"ręcznie:zrzut","date":"2026-10-07","cli":"2.1.293","anonymizer":null},
     "dialog-trust-preapproved-2.1.332.txt": {"source":"ręcznie:rekonstrukcja","date":"2026-11-26","cli":"2.1.332","anonymizer":null},

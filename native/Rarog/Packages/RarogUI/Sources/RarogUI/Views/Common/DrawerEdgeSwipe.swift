@@ -2,27 +2,30 @@
 import SwiftUI
 import UIKit
 
-// The swipe from the left edge that pulls the list's drawer out over the session (`ListDrawer`). Owner: app shell.
+// The swipe from a side edge of the window that pulls a drawer out over the session: the left edge for the list's
+// drawer (`ListDrawer`), the right edge for the right panel's drawer (`InspectorDrawer`). Owner: app shell.
 
-/// A swipe from the left edge of the window: a `UIScreenEdgePanGestureRecognizer` on the window, in the pattern of the
-/// right panel's edge swipe (`InspectorDrawer`), so the edge takes no taps from what stands there and a drag that
-/// starts away from it is never seen. It reports the finger's rightward travel while it moves, and the travel when it
-/// lifts; a cancelled swipe reports `nil`. `blocked` is asked when the swipe would begin and at every step of it (a
-/// popover, a sheet or the session search window in front of the session): one that comes up during the swipe cancels
-/// it. The swipe does not begin while the right edge's swipe is under way, so the two drawers never pull out together.
-struct ListDrawerEdgeSwipe: UIViewRepresentable {
+/// A swipe from the `edge` of the window (`.left` or `.right`): a `UIScreenEdgePanGestureRecognizer` on the window, so
+/// the edge takes no taps from what stands there (the header's buttons, the composer's Send, the transcript's scroll)
+/// and a drag that starts away from it is never seen. It reports the finger's travel away from the edge, into the
+/// window, while it moves, and the travel when it lifts; a cancelled swipe reports `nil`. `blocked` is asked when the
+/// swipe would begin and at every step of it (a popover, a sheet or the session search window in front of the
+/// session): one that comes up during the swipe cancels it. The swipe does not begin while the other edge's swipe is
+/// under way, so the two drawers never pull out together.
+struct DrawerEdgeSwipe: UIViewRepresentable {
+  let edge: UIRectEdge
   let enabled: Bool
   let blocked: @MainActor (UIWindow?) -> Bool
-  /// The finger's travel from where the swipe began, while it moves.
+  /// The finger's travel into the window from where the swipe began, while it moves.
   let moved: @MainActor (CGFloat) -> Void
-  /// The finger's travel when it lifts; `nil` = the swipe was cancelled.
+  /// The finger's travel into the window when it lifts; `nil` = the swipe was cancelled.
   let ended: @MainActor (CGFloat?) -> Void
 
-  func makeUIView(context: Context) -> ListDrawerEdgeSwipeView {
-    ListDrawerEdgeSwipeView()
+  func makeUIView(context: Context) -> DrawerEdgeSwipeView {
+    DrawerEdgeSwipeView(edge: edge)
   }
 
-  func updateUIView(_ view: ListDrawerEdgeSwipeView, context: Context) {
+  func updateUIView(_ view: DrawerEdgeSwipeView, context: Context) {
     view.moved = moved
     view.ended = ended
     view.blocked = blocked
@@ -30,16 +33,18 @@ struct ListDrawerEdgeSwipe: UIViewRepresentable {
   }
 }
 
-final class ListDrawerEdgeSwipeView: UIView, UIGestureRecognizerDelegate {
+final class DrawerEdgeSwipeView: UIView, UIGestureRecognizerDelegate {
   var moved: (@MainActor (CGFloat) -> Void)?
   var ended: (@MainActor (CGFloat?) -> Void)?
   var blocked: @MainActor (UIWindow?) -> Bool = { _ in false }
   var enabled = false {
     didSet { recognizer.isEnabled = enabled }
   }
+  /// The edge this swipe starts from: `.left` or `.right`.
+  let edge: UIRectEdge
   private lazy var recognizer: UIScreenEdgePanGestureRecognizer = {
     let recognizer = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pan(_:)))
-    recognizer.edges = .left
+    recognizer.edges = edge
     recognizer.delegate = self
     recognizer.isEnabled = enabled
     return recognizer
@@ -47,8 +52,9 @@ final class ListDrawerEdgeSwipeView: UIView, UIGestureRecognizerDelegate {
   /// Something came up in front of the session during the current swipe: the rest of it reports nothing.
   private var stopped = false
 
-  override init(frame: CGRect) {
-    super.init(frame: frame)
+  init(edge: UIRectEdge) {
+    self.edge = edge
+    super.init(frame: .zero)
     isUserInteractionEnabled = false
     isAccessibilityElement = false
     accessibilityElementsHidden = true
@@ -64,10 +70,11 @@ final class ListDrawerEdgeSwipeView: UIView, UIGestureRecognizerDelegate {
   }
 
   @objc private func pan(_ recognizer: UIScreenEdgePanGestureRecognizer) {
-    handle(recognizer.state, travel: recognizer.translation(in: recognizer.view).x)
+    let across = recognizer.translation(in: recognizer.view).x
+    handle(recognizer.state, travel: edge == .right ? -across : across)
   }
 
-  /// One step of the swipe: its state and the finger's travel. Tests drive it without touches.
+  /// One step of the swipe: its state and the finger's travel into the window. Tests drive it without touches.
   func handle(_ state: UIGestureRecognizer.State, travel: CGFloat) {
     if state == .began { stopped = false }
     guard !stopped else { return }
@@ -94,9 +101,10 @@ final class ListDrawerEdgeSwipeView: UIView, UIGestureRecognizerDelegate {
   /// holds no recognizer of its own. The window is this view's (a window's own `window` is `nil`).
   override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
     guard !blocked(window) else { return false }
-    return !(gestureRecognizer.view?.gestureRecognizers ?? []).contains { other in
-      guard other !== gestureRecognizer, let edge = other as? UIScreenEdgePanGestureRecognizer else { return false }
-      return edge.edges.contains(.right) && [.began, .changed].contains(edge.state)
+    let other: UIRectEdge = edge == .right ? .left : .right
+    return !(gestureRecognizer.view?.gestureRecognizers ?? []).contains { running in
+      guard running !== gestureRecognizer, let pan = running as? UIScreenEdgePanGestureRecognizer else { return false }
+      return pan.edges.contains(other) && [.began, .changed].contains(pan.state)
     }
   }
 

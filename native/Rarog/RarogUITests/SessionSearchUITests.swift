@@ -1,7 +1,7 @@
 import UIKit
 import XCTest
 
-/// The session search window against the demo server. Cmd+S opens it over every project with the field taking the
+/// The session search window against the demo server. Cmd+K opens it over every project with the field taking the
 /// keyboard: typing filters, Return opens the selected row's tab. The siblings chip and a tap on the current tab open
 /// it scoped to the tab's project under the tab bar, in the order of the bar with the Cmd keys. The tests read the
 /// order from the window and the bar, not from fixed ids, so the demo's content does not pin them. On the iPad the hardware keyboard is faked
@@ -19,8 +19,8 @@ final class SessionSearchUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  /// Cmd+S over a session opens the window over every project with the caret in the field; letters filter the rows,
-  /// Return opens the top row's tab, in another project. A second Cmd+S closes the window it opened.
+  /// Cmd+K over a session opens the window over every project with the caret in the field; letters filter the rows,
+  /// Return opens the top row's tab, in another project. A second Cmd+K closes the window it opened.
   @MainActor
   func testCommandSTypeAndReturnJumps() throws {
     let port = try DemoServer.requirePort()
@@ -28,10 +28,10 @@ final class SessionSearchUITests: XCTestCase {
     let home = visits[2]
     open(app, home)
     let window = element(app, "search.window")
-    app.typeKey("s", modifierFlags: .command)
-    XCTAssertTrue(window.waitForAppearance(timeout: 5), "Cmd+S opens the window")
-    XCTAssertEqual(window.frame.midX, app.frame.midX, accuracy: 2, "Cmd+S: centred across the app window")
-    XCTAssertFalse(element(app, "search.scope").exists, "Cmd+S searches every project: no scope chip")
+    app.typeKey("k", modifierFlags: .command)
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "Cmd+K opens the window")
+    XCTAssertEqual(window.frame.midX, app.frame.midX, accuracy: 2, "Cmd+K: centred across the app window")
+    XCTAssertFalse(element(app, "search.scope").exists, "Cmd+K searches every project: no scope chip")
     let all = rows(app)
     XCTAssertGreaterThan(all.count, barTabs(app).count, "the rows of every project, not only the bar's")
 
@@ -52,11 +52,11 @@ final class SessionSearchUITests: XCTestCase {
     XCTAssertTrue(selected(app, top), "Return opens the matched tab")
 
     settle(1)
-    app.typeKey("s", modifierFlags: .command)
-    XCTAssertTrue(window.waitForAppearance(timeout: 5), "Cmd+S again")
+    app.typeKey("k", modifierFlags: .command)
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "Cmd+K again")
     XCTAssertEqual(element(app, "search.field").value as? String ?? "", "", "a new opening starts with an empty field")
-    app.typeKey("s", modifierFlags: .command)
-    XCTAssertTrue(window.waitForDisappearance(timeout: 5), "a second Cmd+S closes the window")
+    app.typeKey("k", modifierFlags: .command)
+    XCTAssertTrue(window.waitForDisappearance(timeout: 5), "a second Cmd+K closes the window")
     XCTAssertTrue(selected(app, top), "no jump")
   }
 
@@ -136,7 +136,7 @@ final class SessionSearchUITests: XCTestCase {
     XCTAssertTrue(selected(app, target), "a tap on a row jumps at once")
   }
 
-  /// While a sheet is open the gate keeps the window shut, also for Cmd+S; after the sheet closes a tap on the current
+  /// While a sheet is open the gate keeps the window shut, also for Cmd+K; after the sheet closes a tap on the current
   /// tab opens it.
   @MainActor
   func testSilentUnderSheet() throws {
@@ -149,7 +149,7 @@ final class SessionSearchUITests: XCTestCase {
     newSession.tap()
     let sheet = element(app, "newSession.sheet")
     XCTAssertTrue(sheet.waitForAppearance(timeout: 10), "the New Session sheet")
-    app.typeKey("s", modifierFlags: .command)
+    app.typeKey("k", modifierFlags: .command)
     settle(1)
     XCTAssertFalse(element(app, "search.window").exists, "no window under a sheet")
     element(app, "newSession.cancel").tap()

@@ -1123,7 +1123,9 @@ server, and `RAROG_PUSH` only mutes the outgoing channel:
 
 - `RAROG_HERDR_LAUNCH=1`: the right to create panes; `0` disables New Session in the app, creating a directory from
   its browser included (`POST /api/fs/mkdir` gives 409 `mkdir-disabled`).
-- `RAROG_HERDR_SEND=0`: read-only mode (Rarog sees the sessions and touches nothing; no new directory either).
+- `RAROG_HERDR_SEND=0`: read-only mode (Rarog sees the sessions and touches nothing; no new directory either, and
+  no report of a pane's conversation to herdr: `docs/security-model.md`, point 2 of "herdr sessions: Rarog writes
+  to a terminal it does not own").
 - `RAROG_TERM=1`: the emergency console, a FULL SHELL in the project. `0` turns it off: `POST /api/term` gives 404,
   the WebSocket upgrade is dropped, and `GET /api/version` reports `termEnabled: false`.
 - `RAROG_PUSH=1`: notifications. It removes no power and only mutes the outgoing channel: `0` stops the APNs

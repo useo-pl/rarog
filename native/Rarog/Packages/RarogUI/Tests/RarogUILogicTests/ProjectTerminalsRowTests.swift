@@ -89,7 +89,7 @@ struct ProjectTerminalsRowTests {
     #expect(ProjectTreeRowLayout.layout(rows).map(\.card) == [.top, .middle, .middle, .bottom])
   }
 
-  @Test("unfolded, the card's terminals are its rows under the terminals row, the actions after them; the last rounds")
+  @Test("unfolded, the card's terminals are its rows under the terminals row, New Terminal after them; the last rounds")
   func unfoldedRows() {
     let state = state([named, plain])
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -97,12 +97,12 @@ struct ProjectTerminalsRowTests {
     let rows = navigation.treeRows(state, openCwd: nil, jumpCwd: nil)
     #expect(rows.map(\.id) == [
       .project(rarog), .session("r1"), .session("r2"), .terminals(rarog), .terminal(named.id), .terminal(plain.id),
-      .terminalWindow(rarog), .newTerminal(rarog),
-    ])
+      .newTerminal(rarog),
+    ], "New Terminal is the only action: the pop-up window keeps its shortcut and menu command")
     let layouts = ProjectTreeRowLayout.layout(rows)
-    #expect(layouts.map(\.card) == [.top, .middle, .middle, .middle, .middle, .middle, .middle, .bottom])
+    #expect(layouts.map(\.card) == [.top, .middle, .middle, .middle, .middle, .middle, .bottom])
     #expect(layouts.map(\.bottomPadding).filter { $0 > 0 }.count == 1 && layouts.last?.bottomPadding ?? 0 > 0)
-    #expect(rows.filter(\.isUnfoldedTerminal).count == 4)
+    #expect(rows.filter(\.isUnfoldedTerminal).count == 3)
     let leads = rows.compactMap { row -> Bool? in
       if case let .terminal(model) = row { return model.leadsGroup }
       return nil
@@ -119,13 +119,30 @@ struct ProjectTerminalsRowTests {
     #expect(navigation.treeRows(state, openCwd: nil, jumpCwd: nil).filter(\.isUnfoldedTerminal).isEmpty, "collapsed")
   }
 
+  @Test("unfolded or folded, the terminals row takes no selection; the row of the terminal on screen does")
+  func terminalsRowSelection() throws {
+    let state = state([named, plain])
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    func selected() -> [ProjectTreeID] {
+      navigation.treeRows(state, openCwd: nil, jumpCwd: nil)
+        .filter { navigation.showsTerminalSelection($0, state: state) }.map(\.id)
+    }
+    #expect(selected().isEmpty, "folded, nothing on screen")
+    navigation.terminalMenu = TerminalMenuState(cwd: rarog)
+    #expect(selected().isEmpty, "unfolded: the row only turns its chevron")
+    navigation.open(.terminal(plain.id), state: state)
+    #expect(selected() == [.terminal(plain.id)], "unfolded: the terminal on screen")
+    navigation.terminalMenu = nil
+    #expect(selected().isEmpty, "folded: the terminals row stays plain while one of its terminals is on screen")
+  }
+
   @Test("a fold of the terminals hides first their rows, a move to another card only the rows that go, an unfold none")
   func rowsFoldingAwayWithTerminals() {
     let state = state([named, plain])
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     let open = TerminalMenuState(cwd: rarog)
     let unfolded: Set<ProjectTreeID> = [
-      .terminal(named.id), .terminal(plain.id), .terminalWindow(rarog), .newTerminal(rarog),
+      .terminal(named.id), .terminal(plain.id), .newTerminal(rarog),
     ]
     #expect(navigation.rowsFoldingAway(terminals: open, state: state).isEmpty, "an unfold takes nothing away")
     navigation.terminalMenu = open

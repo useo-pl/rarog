@@ -20,6 +20,14 @@ final class ComposerDictationTests: XCTestCase {
     return (composer, window)
   }
 
+  /// A held dictation shortcut is one press: its key repeat would stop the recording it started half a second earlier.
+  func testHeldDictationShortcutDoesNotRepeat() throws {
+    let session = try SessionLayoutTests.makeSession(safeBottom: 0)
+    defer { session.window.isHidden = true }
+    let command = try XCTUnwrap(session.controller.voiceKeyCommands.first)
+    XCTAssertEqual(command.repeatBehavior, .nonRepeatable)
+  }
+
   func testFocusedFieldTakesDictationAtCaretAndCaretFollows() {
     let (composer, window) = composer("Popraw testy")
     defer { window.isHidden = true }
@@ -123,7 +131,8 @@ final class ComposerDictationTests: XCTestCase {
     let afterDelete = await waitUntil { field.text == "A B x z" }
     XCTAssertTrue(afterDelete, "the next words after the delete: \(field.text ?? "")")
 
-    row.pasteTarget.paste([NSItemProvider(object: "Q" as NSString)])
+    row.pasteboardItems = { [NSItemProvider(object: "Q" as NSString)] }
+    row.paste.sendActions(for: .primaryActionTriggered)
     let pasted = await waitUntil { field.text == "A B x zQ" }
     XCTAssertTrue(pasted, "Paste at the caret in the stretch: \(field.text ?? "")")
     let third = await waitUntil { screen.speech.task !== second }

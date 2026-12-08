@@ -163,7 +163,7 @@ rest. The quote bar above the transcript wears the same plate.
   with numbers in natural order ("app2" before "app10"), then by path; under a project, agents from the oldest. Pins
   are kept per device. Activity and an agent's state NEVER move a project or a row: the agent dot colors answer "is
   anyone waiting?", and a folded project keeps the count of its agents by state (`ProjectCardAggregate`). The order by
-  attention belongs to the session search (Cmd+S, the magnifier): with an empty field it puts first the tabs that need
+  attention belongs to the session search (Cmd+K, the magnifier): with an empty field it puts first the tabs that need
   the owner.
 
 ## Signature
@@ -333,7 +333,7 @@ gesture (touch, pointer click, VoiceOver action).
   Without card focus, digits and `Enter` go to the first pending question card (with the dock, the docked one); focus
   elsewhere takes them away, so
   `Enter` on a button stays its native activation. A digit in a text field is text, a modifier hands the key to the
-  app (`Cmd+1` is the session tabs), and a held key is not a second decision.
+  app (`Cmd+1` is the project's open session), and a held key is not a second decision.
 - **Two questions on one card** are split by more space than a question and its own options.
 
 ## Motion
@@ -346,7 +346,9 @@ away from over the widened column. Under Reduce Motion the box fades instead. A 
 open, a drag of its edge and a new column width change it at once, and the list column has no motion of its own
 (`PanelMotion` in `Views/RarogRootView.swift`). On an unfolded phone the inspector's drawer slides in from beyond the
 screen's right edge and leaves past it, safe area and shadow included, so the slow end of the move is off screen
-(`InspectorDrawerMotion` in `Views/Inspector/InspectorDrawer.swift`). The activity row's glyph ticks
+(`InspectorDrawerMotion` in `Views/Inspector/InspectorDrawer.swift`). A swipe from the right edge and a rightward drag
+on the open drawer move its box along the same path under the finger, the dim deepening or fading with it; on the
+lift the box settles open or closed from where it stands, with the same curve, as the list's drawer does. The activity row's glyph ticks
 once when the session's own stream brings an event, and while dictation records, the wave after its sentence in the
 field card's band is a moving history of the voice level: each microphone frame (100 ms) adds a bar on the right and
 the older bars slide left, a bar's height follows the frame's loudness in decibels, and a frame under the silence
@@ -573,8 +575,8 @@ label limit and the scroll: `Model/TabBarTerminals.swift`, the chip: `TabSibling
   that is not quiet. One session has no chip. On a terminal no session is current: the last session tab this device
   stood on in the project stays a tab beside it, without the plate and the "×", and a tap goes back to it; the other
   sessions stand behind the chip. When that session closes its tab goes and no older session takes its place. The
-  chip changes nothing in the shortcut numbering: Cmd+1…9 counts the sessions from the oldest, then the
-  terminals, as if every one stood on the bar.
+  chip changes nothing in the shortcut numbering: Cmd+1 is the project's open session, Cmd+2…9 its terminals
+  ("The shortcut tile").
 - **State is a MARK before the label, in the color of the session list dot** (`PaletteTokens.tone`): a small square on
   a session tab. A new state changes the square's color in 0.2 s, after the list dot has started to change
   (`Motion.Move.stateColor`; a cross-fade under Reduce Motion). Quiet tabs are neutral; working, unread, waiting, error
@@ -666,9 +668,11 @@ label limit and the scroll: `Model/TabBarTerminals.swift`, the chip: `TabSibling
   a spinner in the glyph's place on the way. A terminal arms by its "×" or ⌘X and keeps its own 5 s on the terminal
   screen; the late result of a terminal's close leaves the arming of the tab the human moved to.
 - **The shortcut tile.** No tab carries a digit: the bar shows one session, so a digit on it would number a list
-  the bar does not show. `Cmd+digit` opens the same tab as before, by position among every session and terminal of
-  the project: positions 1–8, and 9 on the last tab when it sits past the eighth (`ShortcutMenu.tabDigits`). The
-  digits stand where that whole list is drawn: with a hardware keyboard, as "⌘N" in mono at the end of each row of
+  the bar does not show. `Cmd+digit` opens a tab of the project: Cmd+1 its open session (the one on screen, else
+  the one kept beside a terminal, else its last active one), Cmd+2…8 its terminals in the bar's order, and Cmd+9 the
+  last terminal (`ShortcutMenu.Numbering`). The project's other sessions have no digit: the session search (Cmd+K)
+  reaches them. The digits stand where that whole list is drawn: with a hardware keyboard, as "⌘N" in mono at the end of
+  each row of
   the project's window ("Session search", "Project's window").
 
 ### Composer
@@ -699,10 +703,13 @@ voice conversation muted, the microphone turns
 other than whitespace, an attachment, dictation in progress), otherwise outlined and still enabled (a tap focuses the
 field). Fills, sizes and the short model pill on the phone: `docs/design-controls.md`, "Message field".
 On a phone without a hardware keyboard and without VoiceOver a tap in the field gives a caret and no keyboard, and the
-control row has no keyboard button: a floating row of three 44 pt glass circles stands 8 pt over the card's trailing
-corner, riding the keyboard with it: Paste (the system paste button, dark with a white icon, grey when there is
-nothing to paste), Delete (Backspace, repeating while held) and Keyboard, which shows the keyboard and hides it again
-with the cursor kept and is filled `--new` blue while the keyboard shows. While the command suggestions show, only
+control row has no keyboard button: a floating row of four equal 32 pt circles in 44 pt targets stands over the
+card's trailing corner, 8 pt over the card and 6 pt apart like the control row's buttons, riding the keyboard with
+it, filled and inked like the paperclip and the microphone, with glyphs a little smaller than the paperclip's (13 pt,
+Keyboard 11 pt) so they sit inside the smaller circle: Paste (the terminal
+key bar's paste symbol; it reads the clipboard, so iOS may ask "Allow Paste"), Delete (Backspace, repeating while
+held), Enter (the `return` symbol; a line break at the cursor, never a send) and Keyboard; Keyboard shows the keyboard and
+hides it again with the cursor kept and is filled `--new` blue while the keyboard shows. While the command suggestions show, only
 Keyboard stays, under the list.
 A state-only session (Codex, Antigravity CLI) has no pills: it has no model or mode to change. Code:
 `Session/ComposerView.swift`, `Session/ComposerActionBar.swift` (`RingButton`, `SendButton`).
@@ -1216,7 +1223,9 @@ A phone at a regular width and height (an unfolded foldable, in both orientation
 trailing edge: the panel's box at its default width, full height, without the width handle, over a dimmed session
 that keeps its width; the list stays as it is. Besides the openings below, a leftward swipe from the right edge of
 the window opens it while nothing else (a popover, a sheet, the session search) stands over the session, and a tap
-or a rightward swipe on the dimmed session, Esc and VoiceOver's escape gesture close it. The open drawer holds the
+or a rightward swipe on the dimmed session or the panel, Esc and VoiceOver's escape gesture close it. Both swipes
+move the box with the finger, and a short one leaves the drawer as it was; a swipe that starts on a file row moves
+the drawer and does not open the file. The open drawer holds the
 keyboard: Esc closes it and never interrupts the turn, the covered message field takes no keys, and the field gets
 its focus back when the drawer closes, without the on-screen keyboard where the keyboard comes on demand. Opening
 the list's drawer takes the panel's drawer down, and the reverse. Any other phone, also a large phone in
@@ -1332,7 +1341,10 @@ Readability rules for the transcript and the list. They live on the client; the 
   circle stands before New Session (`VoiceAgentSessionsListButton`), and the list title keeps
   room for it (`SessionListMetrics.headerMinWidth`). "AGENTS (N)" starts 16 pt inside the list box, and in the
   stack 16 pt from the column's edge (`ListHeaderLine`); it opens the menu of the Active only mode, where it reads
-  "ACTIVE (N)", and a chevron follows it where it fits (`SessionListMetrics.headerChevronFits`). The bar measures
+  "ACTIVE (N)", and a chevron follows it where it fits (`SessionListMetrics.headerChevronFits`). On a folded
+  foldable the title's menu, the magnifier, New Session and Settings stand in the system's vertical strip, the menu
+  first (`line.3.horizontal.decrease`), and the filter segments with Inbox take the title's row in the bar, so the
+  cards start one row higher (`ListStripItems`, `ListFilterBarLine`). The bar measures
   it at the current text size and count
   (`ListHeaderTitle.width`) and keeps it 16 pt before the first button's target, counted from where the title stands
   (8 pt further in beside a session, where the box starts 8 pt in); the title line and the button group size their
@@ -1348,7 +1360,9 @@ Readability rules for the transcript and the list. They live on the client; the 
   that conversation runs, the title stays and a circle of the bar's circles' size filled with the state's tone, with
   the voice bars inside, stands where the waveform stood and ends the conversation on a tap
   (`VoiceAgentSessionsLitCircle`); with the list off screen the same circle stands in the session header or the
-  Inbox's header.
+  Inbox's header. On a folded foldable the magnifier, New Session and Settings stand in the system strip on the
+  trailing edge, drawn by the strip like its own items, and the bar keeps the title and the voice circle; the filter
+  row under the bar does not change (`Views/List/ListStripItems`).
 - **A WAITING row says what it waits for** on its second line, in the waiting colour, in place of the state word and
   the clock, in the grammar `<kind>: <what> · <tail>`: `permission: Bash · pnpm test` (a path for `Edit`, `Write` or
   `Read`), `plan`, `question 1/3: Which file?`, `dialog: directory trust`, `dialog in the terminal · no digit`; the
@@ -1457,16 +1471,16 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   mono, the terminals' labels in `--muted-2` mono, truncated, and a chevron in a 44 pt target, no state dot. A
   terminal's label is the name the user gave it, else its process. A tap unfolds the terminals under the row, inside
   the card, on the iPad and the iPhone alike, and a second tap folds them; folding the card folds them too, and a tap
-  on another card's row moves them there (one card's terminals stand unfolded at a time). Each terminal, and each of
-  the two items under them, is a list row of the card, so they come and go the way a card's agent rows do when the
+  on another card's row moves them there (one card's terminals stand unfolded at a time). Each terminal, and the New
+  Terminal item under them, is a list row of the card, so they come and go the way a card's agent rows do when the
   card expands and collapses: the row stays, the rows fade in under it while the cards below slide down with them on
   the card's 0.36 s curve, and on a fold the rows go at once and the cards below slide up at the next display frame
-  (the card's two-step fold); the card's bottom corners move to the last row with the motion. Unfolded, the row takes
-  the control's on fill with the selection rim, the chevron turns down like a card's and the labels brighten to
-  `--muted`. Each terminal is a row one step deeper than the row's glyph: the glyph, the label in medium mono and,
-  under a given name, the process. A tap on the row opens the terminal, and the row of the terminal open in the
-  detail takes the selection plate of an open agent's row; opening another tab moves it. Beside a screen a double
-  tap or a double click on the row, and anywhere Rename in its context menu (touch and hold, secondary click), turns
+  (the card's two-step fold); the card's bottom corners move to the last row with the motion. Unfolded, the row is
+  not selected: only its chevron turns down like a card's. Each terminal is a row one step deeper than the row's
+  glyph: the glyph, the label in medium mono and, under a given name, the process. A tap on the row opens the terminal,
+  and the row of the terminal open in the detail takes the selection plate of an open agent's row; opening another tab
+  moves it. Beside a screen a double tap or a double click on the row, and anywhere Rename in its context menu (touch
+  and hold, secondary click), turns
   the row into the rename field of the list on one line (accent outline, the counter after it, Cancel without a
   hardware keyboard, no keys line) with the server's limit for a terminal name. The context menu also has Close
   Terminal, and a swipe to the left shows it as the red pill of an agent row's close; both close the terminal at
@@ -1478,12 +1492,12 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   height, so opening the field and closing it with Return or Esc never moves the cards below. Return stores the name
   and every label shows it at once; an empty name clears it, and a refusal keeps the old one with a sentence card. A
   first name or a cleared one adds or removes the process line under it, and the row's height changes with it. Under a
-  line, Pop-Up Terminal (Cmd+F) and New Terminal (Shift+Cmd+N) act on the card's project, each a row with its shortcut
-  in mono at the trailing edge, without a context menu or a swipe; the line belongs to the first of them, above its
-  plate, and runs inside the card with the same margin on both sides. The pointer lights the folded
-  row as it lights an agent row, and the on fill of the unfolded row stands in the same place, a card row's plate over
-  its cell; each terminal and each item takes the card's quiet pointer plate over its own cell like an agent row (New
-  Terminal none while it cannot act). The rows under the terminals row are no list selection (a terminal's plate
+  line, New Terminal (Shift+Cmd+N) acts on the card's project, a row with its shortcut in mono at the trailing edge,
+  without a context menu or a swipe; the line belongs to it, above its plate, and runs inside the card with the same
+  margin on both sides. The pop-up terminal has no item here (the card header's terminal button and Cmd+F open it).
+  The pointer lights the terminals row, folded or unfolded, as it lights an agent row; each terminal and New Terminal
+  take the card's quiet pointer plate over their own cells like an agent row (New Terminal none while it cannot
+  act). The rows under the terminals row are no list selection (a terminal's plate
   follows the detail, not the list), and VoiceOver hears the project's terminals named once, on the first terminal's
   row.
 - **A sentence under the bar in the stack.** A sentence card (a refused start of a session or a terminal, a refused
@@ -1610,8 +1624,8 @@ A window that finds a tab of any project by the name of its session, its project
 typed letters away instead of a scroll down the list. Code: `SessionSearch/` (the window, its keys and rows) and
 `RarogCore/SessionSearch/` (matching and order). Three entries open it:
 
-- **Cmd+S** (Search Sessions in the Project menu; in the terminal too) and **the magnifier**, the first icon of the
-  session list's header on the iPad and the iPhone: the window over every project, with the field focused. Cmd+S
+- **Cmd+K** (Search Sessions in the Project menu; in the terminal too) and **the magnifier**, the first icon of the
+  session list's header on the iPad and the iPhone: the window over every project, with the field focused. Cmd+K
   with the window open closes it.
 - **The siblings chip** ("●● +N") **and a tap** (finger or pointer) on the current tab, also a terminal tab: the
   project's window, the search scoped to the bar's project, standing under the tab bar. The chip opens it also when
@@ -1622,7 +1636,7 @@ typed letters away instead of a scroll down the list. Code: `SessionSearch/` (th
 The window stays silent before login and while anything is presented (a sheet, a popover, a terminal window). It
 stays open until a row is picked or the window is closed.
 
-- **Window** (Cmd+S, the magnifier): on the iPad centred across the app window, width min(560 pt, window − 32 pt),
+- **Window** (Cmd+K, the magnifier): on the iPad centred across the app window, width min(560 pt, window − 32 pt),
   at most 70 % of its height. Its top edge stays in place whatever the number of rows: typing that narrows the rows
   moves only the bottom edge, so the field does not slide away. At the top a magnifier glyph, in a scoped
   window the chip "in harbor" (the project's name on the fill of a chosen control, `ctlOn` over `--surface`), and
@@ -1638,8 +1652,9 @@ stays open until a row is picked or the window is closed.
   (`SessionSearchPlacement`). The field at the top and the rows top-down on the iPhone too. The popover glass (the
   `popoverGlass` tint over a blur, a solid color with Reduce Transparency), the popover radius (22 pt), the `--border`
   hairline and a deeper shadow. The rows keep the bar's order: sessions from the oldest, a line, then the terminals.
-  Each row ends with the Cmd key of its tab ("⌘1"…"⌘9", the numbering of Cmd+1…9, `ShortcutMenu.tabDigits`) in
-  `--muted-2` mono, with a hardware keyboard only; VoiceOver reads the key as the row's value. The title is `--text`
+  A row ends with the Cmd key of its tab ("⌘1" on the open session, "⌘2"…"⌘9" on the terminals,
+  `ShortcutMenu.Numbering`; the other sessions have none) in `--muted-2` mono, with a hardware keyboard only; VoiceOver
+  reads the key as the row's value. The title is `--text`
   at medium weight (regular for an idle session). The you're here pill shows only while the selection stands on
   another row. The window follows the tab bar
   when the bar moves (the iPad window narrows and the list column hides). It is an overlay, never a presented
@@ -1711,7 +1726,7 @@ screen).
 | Tab | scope to the selected row's project, clear the field, select its first row |
 | Backspace in an empty field | drop the scope |
 | Esc, Cmd+Esc, Cmd+. | clear the field when it holds text, else close |
-| Cmd+S | close |
+| Cmd+K | close |
 
 On iPhone the rows run bottom-up, best match nearest the field, so the down arrow moves to the previous match.
 Shift+Tab does nothing. Another Cmd shortcut from the menu closes the window and does its own thing (Cmd+1…9 switch
@@ -1720,11 +1735,11 @@ composed (a keyboard with composition), Return, Esc, Tab and the arrows belong t
 keyboard Return goes and Tab scopes.
 
 **Focus.** Opening takes the focus from the message field or the terminal, also without a hardware keyboard, so no
-key reaches the screen under the window. After Cmd+S and the magnifier the field holds it; after a tap only with a
+key reaches the screen under the window. After Cmd+K and the magnifier the field holds it; after a tap only with a
 hardware keyboard, otherwise the window holds it without the field (the on-screen keyboard hides) until a tap on the
 field. A hardware keyboard connected while the window stands focuses the field; disconnecting it leaves the window
 open. Esc, Return, the arrows and Tab never reach the screen underneath. The field has no autocorrection, capitals,
-suggestions or spell check. A close without a jump by the owner (Esc, a tap outside, Cmd+S, another menu shortcut,
+suggestions or spell check. A close without a jump by the owner (Esc, a tap outside, Cmd+K, another menu shortcut,
 Return on the tab on screen) gives the focus back to where it was, a draft in the message field untouched. A screen
 change, a presentation, the app going inactive, logout or another view taking the focus close the window too.
 

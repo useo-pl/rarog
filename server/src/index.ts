@@ -261,6 +261,10 @@ async function loadHerdr(
       }),
       // A new session goes to `alive.json` at once (`bootstrap/alive-sessions.ts`).
       onAgentsChanged: aliveSessions.onAgentsChanged,
+      // The session follow (`herdr/session-follow.ts`) reads the CLI registry through the same reader queue.
+      ...(cliVersionReader === null ? {} : {
+        sessionFollow: { readRegistry: () => cliVersionReader({ registryOnly: true }) },
+      }),
       /*
        * Fabryka dostaje `HerdrLaunchClient` zbudowany na TYM SAMYM gnieździe co reszta
        * integracji — dzięki temu nie powstaje drugie połączenie z własną bramką protokołu

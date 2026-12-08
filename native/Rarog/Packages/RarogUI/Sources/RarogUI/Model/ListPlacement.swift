@@ -39,6 +39,18 @@ enum ListDrawerMetrics {
   static func width(window: CGFloat, ideal: CGFloat) -> CGFloat {
     max(0, min(ideal, window - sessionStrip))
   }
+
+  /// How far left of its place the closed drawer waits: its width, the box's screen inset and the reach of the box's
+  /// shadow, so nothing of it shows at the leading edge while it waits opaque.
+  static func hiddenOffset(width: CGFloat) -> CGFloat {
+    -(width + ControlMetrics.Box.screenInset + CGFloat(PaletteTokens.BoxRim.shadowBlur))
+  }
+
+  /// The drawer's opacity: whole while it stands, slides and waits off screen, so a close slides the whole box out
+  /// as the column does. Under Reduce Motion it does not slide, so it fades out instead.
+  static func opacity(shown: Bool, pulled: Bool, reduceMotion: Bool) -> Double {
+    shown || pulled || !reduceMotion ? 1 : 0
+  }
 }
 
 /// The badge on the session header's list toggle while the list is a closed drawer (an open list shows the counts

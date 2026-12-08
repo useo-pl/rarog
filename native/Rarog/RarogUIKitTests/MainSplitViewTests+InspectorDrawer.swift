@@ -60,6 +60,28 @@ extension MainSplitViewTests {
     }
   }
 
+  /// Under Reduce Motion no box follows the swipe from the right edge: the drawer opens at the step that reaches 40 pt,
+  /// or at the lift when the last step fell short of it (before, such a lift opened nothing), and a lift after an
+  /// opening step does not close it again; a lift short of 40 pt opens nothing.
+  func testEdgeSwipeOpensUnderReduceMotion() throws {
+    let opens = ListDrawerPull.opens
+    for (steps, lift, open) in [([2, opens - 10], opens + 10, true), ([2, opens + 10], opens + 20, true),
+                                ([2, opens - 20], opens - 10, false)] {
+      let rig = try Rig(width: 669, height: 951, reduceMotion: true)
+      defer { rig.close() }
+      rig.navigation.selectSession("a")
+      rig.spin()
+      let view = try XCTUnwrap(edgeSwipe(rig)?.delegate as? DrawerEdgeSwipeView)
+      view.handle(.began, travel: steps[0])
+      for step in steps.dropFirst() { view.handle(.changed, travel: step) }
+      rig.spin()
+      view.handle(.ended, travel: lift)
+      rig.spin()
+      XCTAssertEqual(
+        rig.navigation.inspectorSheetSession(rig.store.state) != nil, open, "steps \(steps), lift at \(lift)")
+    }
+  }
+
   /// The iPad has no edge swipe for the panel: its panel stands beside the transcript.
   func testPadHasNoPanelEdgeSwipe() throws {
     let rig = try Rig(width: 1180, height: 820, phone: false)
