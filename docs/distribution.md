@@ -13,7 +13,8 @@
   `iPhone·Rarog`. It keeps the key in its Keychain and without a key shows only the pairing screen. A link in another
   scheme is not a pairing link, and an APNs registration without `topic` gets 400 `topic-mismatch`
   (`docs/server-config.md`, "APNs channel of the native app").
-- The App Store is the app's only public channel (status: https://rarog.ai); there is no public test build.
+- The App Store is the app's only public channel (https://apps.apple.com/app/id6826126556); there is no public test
+  build.
   `scripts/ios-build.sh` and `scripts/ios-install.sh` build and install a development build over a cable or on the
   local network (`native/Rarog/docs/installing.md`, "Installing on the iPad"); a copy under your own Apple team:
   `native/Rarog/docs/installing.md`, "Building your own copy".

@@ -71,8 +71,8 @@ In a clone, run each `rarog <command>` below as `node bin/rarog.mjs <command>` f
 
 ## Get the app
 
-The iPhone and iPad app is coming to the App Store; its status is on [rarog.ai](https://rarog.ai). Until it is
-there, there is no public build of the app. You can build your own copy from this repository:
+The iPhone and iPad app is in the App Store: [Rarog on the App Store](https://apps.apple.com/app/id6826126556). You
+can also build your own copy from this repository:
 [native/Rarog/docs/installing.md](native/Rarog/docs/installing.md), section "Building your own copy". Privacy policy:
 [rarog.ai/privacy](https://rarog.ai/privacy). Support: [rarog.ai/support](https://rarog.ai/support).
 
@@ -123,9 +123,10 @@ with code 0 (1 means something is missing or wrong; the summary at the end says 
 rarog pair
 ```
 
-It shows a QR code and a `https://rarog.ai/pair#…` link, single-use and valid for 5 minutes. In the app choose Scan
-QR Code or I Have a Link, then Pair. `rarog pair` works only while no device is paired; pair further devices in the
-app on a paired one: Settings → Pairing → Pair New Device.
+It shows a QR code and a `https://rarog.ai/pair#…` link, single-use and valid for 5 minutes. In the app
+([App Store](https://apps.apple.com/app/id6826126556)) choose Scan QR Code or I Have a Link, then Pair. `rarog pair`
+works only while no device is paired; pair further devices in the app on a paired one: Settings → Pairing → Pair New
+Device.
 
 Settings live in the `env` map of `~/.config/rarog/config.json` and take effect after `rarog restart`. `rarog doctor`
 checks the installation, and `rarog help` lists every command. Dictation needs `SONIOX_API_KEY=…` in
