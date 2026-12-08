@@ -150,9 +150,9 @@ enum DemoServer {
   }
 
   /// The closed session is gone from its project, not only from the bar, where a session that is not current stands
-  /// behind the siblings chip: a tap on the current tab opens the window of the project's tabs, whose rows are every
-  /// session of the project; the current session's row stands, the closed one's does not, and a tap on the current row
-  /// closes the window. Session ids, without the `tab.` prefix.
+  /// behind the siblings chip: a tap on the current tab opens the session search, whose rows are every tab of every
+  /// project; the current session's row stands, the closed one's does not, and a tap on the current row closes the
+  /// window. Session ids, without the `tab.` prefix.
   @MainActor
   static func expectGoneFromProject(
     _ app: XCUIApplication, closed: String, current: String, file: StaticString = #filePath, line: UInt = #line
@@ -160,7 +160,7 @@ enum DemoServer {
     let items = app.descendants(matching: .any)
     items["tab.\(current)"].firstMatch.tap()
     let window = items["search.window"].firstMatch
-    XCTAssertTrue(window.waitForAppearance(timeout: 5), "the window of the project's tabs", file: file, line: line)
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "the session search window", file: file, line: line)
     let row = items["search.row.\(current)"].firstMatch
     XCTAssertTrue(row.waitForAppearance(timeout: 5), "the current session's row", file: file, line: line)
     XCTAssertTrue(

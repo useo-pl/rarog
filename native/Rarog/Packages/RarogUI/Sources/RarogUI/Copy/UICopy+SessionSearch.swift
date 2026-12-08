@@ -1,13 +1,16 @@
 import Foundation
 import RarogCore
 
-// The session search window (Cmd+S, the magnifier, a tap on the current tab): the tabs of all projects, or of one.
+// The session search window (Cmd+K, the magnifier, a tap on the current tab, the siblings chip): the tabs of all
+// projects, or of one.
 // Owner: shortcuts.
 extension UICopy {
   /// The window's name for VoiceOver (modal container).
   public static var searchLabel: String { L("search.label") }
-  /// VoiceOver hint on the current tab: activating it opens the window scoped to its project.
+  /// VoiceOver hint on the siblings chip: activating it opens the window scoped to its project.
   public static var searchTabHint: String { L("search.tabHint") }
+  /// VoiceOver hint on the current tab: activating it opens the global window, recently visited sessions first.
+  public static var searchTabHintRecent: String { L("search.tabHintRecent") }
   /// The pill beside the row of the tab on screen.
   public static var searchHere: String { L("search.here") }
   /// The placeholder of the window's text field, also its VoiceOver label.

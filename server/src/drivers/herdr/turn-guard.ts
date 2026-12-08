@@ -32,7 +32,7 @@ export interface TurnGuardConfig {
 export interface TurnGuardPort {
   disposed(): boolean;
   status(): HerdrAgentStatus;
-  /** Effective block (herdr or the form fallback hold), not the raw status. */
+  /** Something holds the pane (herdr's block, the form or registry hold, a CLI consent dialog), not the raw status. */
   blockedNow(): boolean;
   /** When the conversation file last showed a sign of life. */
   lastFollowAt(): number;

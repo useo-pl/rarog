@@ -4,10 +4,10 @@ import RarogCore
 import SwiftUI
 
 // The session search window: the search field (with the "in harbor" chip when scoped) over a vertical list of the
-// machine's rows (the tabs of every project; scoped, the tabs of one project). Opened by Cmd+S or the magnifier it is
-// centred across the app window with its top edge fixed, on the popover glass with the block radius; on the phone the
-// field stands at the bottom above the keyboard and the rows run upward. Opened from the tab bar (the siblings chip,
-// the current tab) it is the project's window: it stands under the bar (`SessionSearchPlacement`), 340 pt wide, on
+// machine's rows (the tabs of every project; scoped, the tabs of one project). Opened by Cmd+K, the magnifier or a
+// tap on the current tab it is centred across the app window with its top edge fixed, on the popover glass with the
+// block radius; on the phone the field stands at the bottom above the keyboard and the rows run upward. Opened from
+// the siblings chip it is the project's window: it stands under the bar (`SessionSearchPlacement`), 340 pt wide, on
 // the popover glass with the popover radius, the field at the top on every device, the rows with their Cmd keys and
 // a line before the terminals. It appears and disappears at once, without dimming underneath and without animation,
 // and stays until a human picks a row or closes it. A SwiftUI overlay, never a presented controller, so the
@@ -63,11 +63,11 @@ struct SessionSearchHost: ViewModifier {
     search.entries = { [navigation, store] in navigation.searchEntries(store.state) }
   }
 
-  /// A tap on the siblings chip or the current tab: the window scoped to the project `scope` (the bar's project),
-  /// standing under `anchor` (the bar, window coordinates; `nil` = centred). Silent without login and while anything
-  /// is presented. `keyboard`: a hardware keyboard is connected. The tab on screen is the bar's current tab (a Rarog
-  /// terminal with an agent inside stands on the terminal's tab); without one (a terminal being opened) the window
-  /// opens with no selection.
+  /// A tap on the siblings chip: the window scoped to the project `scope` (the bar's project), standing under
+  /// `anchor` (the bar, window coordinates; `nil` = centred). Silent without login and while anything is presented.
+  /// `keyboard`: a hardware keyboard is connected. The tab on screen is the bar's current tab (a Rarog terminal with
+  /// an agent inside stands on the terminal's tab); without one (a terminal being opened) the window opens with no
+  /// selection.
   static func openScoped(
     search: SessionSearch, store: RarogStore, navigation: RarogNavigation, scope: String? = nil,
     anchor: CGRect? = nil, keyboard: Bool = TerminalKeyboard.isConnected()

@@ -25,7 +25,8 @@ struct HeaderTabsSlot: ViewModifier {
   @Environment(RarogNavigation.self) private var navigation
   /// Notatki projektów; bez rejestru (testy widoków) pasek stoi bez notatki.
   @Environment(ProjectNotes.self) private var notes: ProjectNotes?
-  /// The session search: a tap on the siblings chip or on the current tab opens its window with the project's tabs.
+  /// The session search: a tap on the siblings chip opens its window with the project's tabs, a tap on the current
+  /// tab the window over every project.
   @Environment(SessionSearch.self) private var search: SessionSearch?
   @Environment(\.scenePhase) private var scenePhase
   /// The stack (compact width) puts the bar's first tab in line with the system back button.
@@ -136,9 +137,8 @@ struct HeaderTabsSlot: ViewModifier {
   }
 
   /// The window of the project's tabs (the session search scoped to the project), opened by a tap on the siblings
-  /// chip and on the current tab: the one place that opens it from the bar. Scoped to the bar's project `cwd`, also
-  /// with no current tab (a terminal being opened), and standing under the bar: its leading edge on the first tab's
-  /// plate.
+  /// chip: the one place that opens it from the bar. Scoped to the bar's project `cwd`, also with no current tab (a
+  /// terminal being opened), and standing under the bar: its leading edge on the first tab's plate.
   private func openProjectWindow(_ cwd: String) {
     if let search {
       SessionSearchHost.openScoped(
@@ -159,11 +159,16 @@ struct HeaderTabsSlot: ViewModifier {
   }
 
   /// Tap w zakładkę (`ProjectTabModel.tap`): sesja i terminal nawigują, zaproszenie zakłada slot 1 (wygaszone mówi
-  /// dlaczego). A tap on the current tab opens the session search scoped to its project.
+  /// dlaczego). A tap on the current tab opens the session search over every project, centred like the magnifier's,
+  /// recently visited sessions first; the field takes the focus only with a hardware keyboard, so the tap brings up
+  /// no on-screen keyboard.
   private func select(_ tab: ProjectTabModel, cwd: String) {
     switch tab.tap {
     case .search:
-      openProjectWindow(cwd)
+      guard let search else { return }
+      let keyboard = TerminalKeyboard.isConnected()
+      SessionSearchHost.openGlobal(
+        search: search, store: store, navigation: navigation, keyboard: keyboard, focus: keyboard ? .field : .window)
     case let .open(target):
       navigation.openTab(target, state: store.state)
     case .invite:

@@ -31,7 +31,8 @@ public struct SessionSearchQuery: Sendable, Equatable {
   public var isEmpty: Bool { terms.isEmpty }
 }
 
-/// A row the window can find: its fields, how much it needs the owner and where it stands in the tab bar. The
+/// A row the window can find: its fields, how much it needs the owner, when this device last visited it and where it
+/// stands in the tab bar. The
 /// fields are folded when the candidate is built, so keep candidates across keystrokes and rebuild one only when
 /// its text changes.
 public struct SessionSearchCandidate<ID: Hashable & Sendable>: Sendable {
@@ -46,13 +47,17 @@ public struct SessionSearchCandidate<ID: Hashable & Sendable>: Sendable {
   public let lastActivity: Date?
   /// The position in the tab bar order (across projects in the global window). Lower comes first.
   public let barOrder: Int
+  /// The place of the row's session in this device's visit history: 0 = the most recently visited, `nil` = never
+  /// visited (a bare terminal, a session not in the history). Only the empty global field reads it.
+  public let visit: Int?
 
   let foldedName: SessionSearchFolding.Text
   let foldedProject: SessionSearchFolding.Text
   let foldedBranch: SessionSearchFolding.Text?
 
   public init(
-    id: ID, name: String, project: String, branch: String? = nil, attention: Int, lastActivity: Date?, barOrder: Int
+    id: ID, name: String, project: String, branch: String? = nil, attention: Int, lastActivity: Date?, barOrder: Int,
+    visit: Int? = nil
   ) {
     self.id = id
     self.name = name
@@ -61,6 +66,7 @@ public struct SessionSearchCandidate<ID: Hashable & Sendable>: Sendable {
     self.attention = attention
     self.lastActivity = lastActivity
     self.barOrder = barOrder
+    self.visit = visit
     foldedName = SessionSearchFolding.Text(name)
     foldedProject = SessionSearchFolding.Text(project)
     foldedBranch = branch.map(SessionSearchFolding.Text.init)
@@ -99,8 +105,9 @@ public struct SessionSearchMatch<ID: Hashable & Sendable>: Sendable {
 
 /// The order of rows for an empty query.
 public enum SessionSearchEmptyOrder: Sendable, Equatable {
-  /// The global window: attention, then the latest activity, then the bar order.
-  case attention
+  /// The global window: the visited rows first, the most recently visited first; then the rest by attention, the
+  /// latest activity and the bar order.
+  case recent
   /// The window scoped to a project: the bar order.
   case bar
 }

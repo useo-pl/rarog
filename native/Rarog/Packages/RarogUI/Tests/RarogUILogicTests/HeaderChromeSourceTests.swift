@@ -45,7 +45,7 @@ struct HeaderChromeSourceTests {
     #expect(tabs.contains("RarogHoverReader(enabled: !addBusy) { hovered in\n      Menu {"), "wskaźnik „+” nad menu")
   }
 
-  @Test("no shortcut digits on the bar; the chip and the current tab open the project's window through one call")
+  @Test("no shortcut digits on the bar; the chip opens the project's window through one call")
   func barWithoutDigits() throws {
     let tabs = try ["ProjectTabBar", "ProjectTabButton"]
       .map { try Self.code("Views/Projects/\($0).swift") }.joined(separator: "\n")
@@ -53,7 +53,7 @@ struct HeaderChromeSourceTests {
     #expect(!tabs.contains("TabShortcutKey") && !tabs.contains("digit"), "no digit tile on a tab")
     let slot = try Self.code("Views/Header/HeaderTabsSlot.swift")
     #expect(!slot.contains("tabDigits"), "the bar draws no digits")
-    // One entry point: the chip and the current tab open the same window, so its placement changes in one line.
+    // One entry point for the project's window, so its placement changes in one line.
     #expect(slot.components(separatedBy: "SessionSearchHost.openScoped(").count - 1 == 1, "one call opens the window")
   }
 

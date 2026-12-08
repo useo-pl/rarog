@@ -31,8 +31,8 @@ struct ProjectTabButton: View {
       }
       .buttonStyle(TabPressStyle())
       .accessibilityLabel(tab.spoken)
-      // The current tab opens the window of the project's tabs (`HeaderTabsSlot.select`).
-      .accessibilityHint(tab.tap == .search ? UICopy.searchTabHint : "")
+      // The current tab opens the session search over every project (`HeaderTabsSlot.select`).
+      .accessibilityHint(tab.tap == .search ? UICopy.searchTabHintRecent : "")
       .accessibilityAddTraits(tab.current ? .isSelected : [])
       .accessibilityIdentifier(tab.accessibilityId)
       TabCloseRoom(open: tab.closes) {

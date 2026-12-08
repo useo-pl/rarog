@@ -82,6 +82,7 @@ import type { PullRequestPollDeps, PullRequestPollState } from './herdr/pull-req
 import * as crons from './herdr/scheduled-task-poll.ts';
 import { cliWaitsForPermission, noteConsentRegistryRead } from './herdr/consent-registry-read.ts';
 import { PromptQueue, promptEntry } from './herdr/prompt-queue.ts';
+import type { DriverHold } from './herdr/prompt-gates.ts';
 import type { PromptQueueDeps, PromptQueuePort, SendTicket } from './herdr/prompt-queue.ts';
 import { QueueTakeBack } from './herdr/queue-take-back.ts';
 import type { QueueTakeBackDeps, QueueTakeBackPort } from './herdr/queue-take-back.ts';
@@ -1253,12 +1254,7 @@ export class HerdrDriver implements SessionDriver {
       paneId: () => this.#paneId,
       mode: () => this.#mode,
       agentSessionId: () => this.#agentSessionId,
-      driverHold: () => {
-        if (this.#consentDialog !== null || this.#formReserve.formFallback !== null) return { kind: 'driver' };
-        if (this.#status !== 'blocked' && !this.#cliReserve.cliHold) return null;
-        // Both counters only grow, so the sum changes whenever either hold begins.
-        return { kind: 'status', generation: this.#blockedStarts + this.#cliReserve.cliHoldStarts };
-      },
+      driverHold: () => this.#driverHold(),
       consentCardStands: () => this.#consentChannel.consentCardStands(true),
       cliWaiting: () => this.#cliReserve.cliWaiting !== null,
       send: (call, entry, op, echo) => this.#send(call, entry, op, echo),
@@ -1294,7 +1290,7 @@ export class HerdrDriver implements SessionDriver {
     return {
       disposed: () => this.#disposed,
       status: () => this.#status,
-      blockedNow: () => this.#blockedNow(),
+      blockedNow: () => this.#driverHold() !== null,
       lastFollowAt: () => this.#lastFollowAt,
       paneId: () => this.#paneId,
       emitState: (status) => { this.#emitState(status); },
@@ -1490,6 +1486,12 @@ export class HerdrDriver implements SessionDriver {
    *    conversation during the screen read or the clearing gets no key of this message. A move during the settle
    *    counts as a sign of life (the follower moved) and sends nothing.
    *
+   * 5. **A dialog that stands after the Enter** ({@link #driverHold}: a consent dialog herdr shows as `idle`, a form
+   *    or the CLI registry hold) means the CLI took the message and asks: `sent`, no further key. Checked with the signs
+   *    of life, after the screen read, after every field read of the clearing (before each Esc pair) and right before
+   *    the second `prompt`; on the account dialog Esc exits Claude Code, and the message row in the history above a
+   *    dialog passes the screen check.
+   *
    * @returns `sent`, gdy prompt uznajemy za wysłany (także optymistycznie — watchdog domknie),
    *   `blocked`, gdy wysyłkę rozstrzygnęła blokada hooka, `failed` przy każdej porażce
    */
@@ -1518,14 +1520,18 @@ export class HerdrDriver implements SessionDriver {
       return 'sent';
     }
     if (moved()) return 'failed';
+    if (this.#driverHold() !== null) return 'sent';
     // Stall potwierdzony: wyczyść composer tą samą drogą co `#needsEscape` — para Esc
     // weryfikowana ekranem (pojedynczy Esc NICZEGO nie czyści — zmierzone). Blokada,
     // która przyjdzie w trakcie odczytu pola, zatrzymuje czyszczenie PRZED parą Esc; so does a move to another
-    // conversation, checked after every field read.
-    const cleared = await this.#clearComposer(echo, () => this.#turnGuard.sendBlocked(generation) || ticket.away());
+    // conversation and a dialog that came in, checked after every field read. The dialog is latched: it means `sent`.
+    let held = false;
+    const cleared = await this.#clearComposer(echo, () => this.#turnGuard.sendBlocked(generation) || ticket.away()
+      || (held = this.#driverHold() !== null));
     if (this.#disposed) return 'failed';
     if (this.#turnGuard.sendBlocked(generation)) return 'blocked';
     if (!cleared || moved()) return 'failed';
+    if (held || this.#driverHold() !== null) return 'sent';
     const second = await this.#promptAttempt(text, echo, source);
     if (this.#disposed) return 'failed';
     if (this.#turnGuard.sendBlocked(generation)) return 'blocked';
@@ -1564,9 +1570,9 @@ export class HerdrDriver implements SessionDriver {
     return this.#status === 'working' || this.#status === 'blocked';
   }
 
-  /** Znaki życia tury od migawki `followAt`: panel ruszył albo jego pliki mówią. */
+  /** Signs of life since the `followAt` snapshot: the pane moved, its files speak or a dialog stands (`#driverHold`). */
   #turnAlive(followAt: number): boolean {
-    return this.#midTurn || this.#lastFollowAt > followAt;
+    return this.#midTurn || this.#lastFollowAt > followAt || this.#driverHold() !== null;
   }
 
   /**
@@ -4689,6 +4695,14 @@ export class HerdrDriver implements SessionDriver {
     return this.#status === 'blocked'
       || (this.#formReserve.formFallback !== null && (this.#status === 'idle' || this.#status === 'done'))
       || this.#cliReserve.cliHold;
+  }
+
+  /** What holds the pane in the driver's view (`DriverHold`): the paste queue's gates and the stall guard read it. */
+  #driverHold(): DriverHold | null {
+    if (this.#consentDialog !== null || this.#formReserve.formFallback !== null) return { kind: 'driver' };
+    if (this.#status !== 'blocked' && !this.#cliReserve.cliHold) return null;
+    // Both counters only grow, so the sum changes whenever either hold begins.
+    return { kind: 'status', generation: this.#blockedStarts + this.#cliReserve.cliHoldStarts };
   }
 
   /**

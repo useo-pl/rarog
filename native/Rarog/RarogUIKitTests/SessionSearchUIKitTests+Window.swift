@@ -289,9 +289,9 @@ extension SessionSearchUIKitTests {
     XCTAssertEqual(h.opened.tabs, [.session("s2")])
   }
 
-  // MARK: - A tap on the current tab without a hardware keyboard
+  // MARK: - A tap on the siblings chip without a hardware keyboard
 
-  /// Without a hardware keyboard a tap on the current tab gives the caret to the window's invisible receiver, not
+  /// Without a hardware keyboard a tap on the siblings chip gives the caret to the window's invisible receiver, not
   /// the search field (the on-screen keyboard hides); a tap on the search field then gives it the caret, and the
   /// move does not close the window. Esc gives the caret back to the message field with its draft.
   func testTapWithoutKeyboardThenTapOnField() throws {

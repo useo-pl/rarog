@@ -1,10 +1,10 @@
 import CoreGraphics
 
-// Where the session search window stands when it opens from the tab bar (the siblings chip, the current tab): under
-// the anchor the bar reports (`SessionSearchMachine.anchor`, window coordinates), its leading edge on the anchor's,
-// 340 pt wide, kept inside the app window by an 8 pt margin and as tall as the room under the anchor allows. The
-// global window (Cmd+S, the magnifier) has no anchor and stays centred (`SessionSearchOverlay`). Pure geometry,
-// tested on macOS (`SessionSearchPlacementTests`). Owner: shortcuts.
+// Where the session search window stands when it opens from the siblings chip of the tab bar: under the anchor the bar
+// reports (`SessionSearchMachine.anchor`, window coordinates), its leading edge on the anchor's, 340 pt wide, kept
+// inside the app window by an 8 pt margin and as tall as the room under the anchor allows. The global window (Cmd+K,
+// the magnifier, the current tab) has no anchor and stays centred (`SessionSearchOverlay`). Pure geometry, tested on
+// macOS (`SessionSearchPlacementTests`). Owner: shortcuts.
 
 public struct SessionSearchPlacement: Equatable, Sendable {
   /// The window's width under the bar.

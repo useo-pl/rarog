@@ -4,9 +4,9 @@ import RarogCore
 import Testing
 
 // The session search window: the machine over prepared entries (the tabs of all projects), opened global (Cmd+K, the
-// magnifier) or scoped to the project on screen (a tap on the current tab). The matching itself is RarogCore's
-// (`SessionSearchTests`); here the window: which rows stand, which one is selected, what the keys do, how the set
-// lives while the window stands. Owner: shortcuts.
+// magnifier, a tap on the current tab) or scoped to the project on screen (a tap on the siblings chip). The matching
+// itself is RarogCore's (`SessionSearchTests`); here the window: which rows stand, which one is selected, what the
+// keys do, how the set lives while the window stands. Owner: shortcuts.
 
 private typealias Effect = SessionSearchMachine.Effect
 
@@ -18,7 +18,7 @@ private func s(_ id: String) -> ProjectTabRef { .session(id) }
 /// An entry of the set; `activity` in seconds after a fixed moment (larger = fresher).
 private func entry(
   _ tab: ProjectTabRef, _ cwd: String, _ name: String, attention: Int = 3, activity: TimeInterval? = nil,
-  branch: String? = nil
+  branch: String? = nil, visit: Int? = nil
 ) -> SessionSearchEntry {
   let key: String
   switch tab {
@@ -28,7 +28,7 @@ private func entry(
   return SessionSearchEntry(
     tab: tab, key: key, cwd: cwd, name: name, project: ProjectPath.name(cwd), branch: branch, attention: attention,
     lastActivity: activity.map { Date(timeIntervalSince1970: 1_000_000 + $0) },
-    session: { if case let .session(id) = tab { id } else { nil } }())
+    session: { if case let .session(id) = tab { id } else { nil } }(), visit: visit)
 }
 
 /// Two projects in the order of their bars: harbor (h1 waits, h2 works), ledger (l1 calm, terminal nvim).
@@ -75,7 +75,7 @@ struct SessionSearchMachineTests {
     #expect(global(entries: [entry(s("h1"), harbor, "only")]).selected == s("h1"), "only the current row: it")
   }
 
-  @Test("a tap on the current tab: its project in the order of the bar, the current tab selected")
+  @Test("a tap on the siblings chip: its project in the order of the bar, the current tab selected")
   func tapScoped() {
     var machine = SessionSearchMachine()
     #expect(
@@ -301,6 +301,57 @@ struct SessionSearchMachineTests {
     #expect(before.rows == [s("h1"), s("h2")], "a project match ties, the waiting h1 first")
     machine.queryChanged("harbor")
     #expect(machine.rows == [s("h2"), s("h1")], "the next ranking sees the new attention")
+  }
+
+  @Test("the empty global field: visited rows first, newest first; the tab on screen as the newest keeps its place")
+  func globalVisitedFirst() {
+    let visited = world().map { row -> SessionSearchEntry in
+      let visit: Int? = [s("h2"): 0, s("l1"): 1][row.tab]
+      return entry(row.tab, row.cwd, row.name, attention: row.attention, activity: 10, visit: visit)
+    }
+    let machine = global(current: s("h2"), entries: visited)
+    #expect(machine.rows == [s("h2"), s("l1"), s("h1"), .terminal("lt")], "the waiting h1 after the visited rows")
+    #expect(machine.selected == s("l1"), "the previously visited session")
+    #expect(scoped(entries: visited).rows == [s("h1"), s("h2")], "the scoped window keeps the bar")
+  }
+
+  @Test("a tap on the current tab: the global window, the field only with a hardware keyboard, visited rows first")
+  func currentTabTapGlobal() {
+    let visited = world().map { row in
+      entry(row.tab, row.cwd, row.name, attention: row.attention, activity: 10, visit: row.tab == s("l1") ? 0 : nil)
+    }
+    var touch = SessionSearchMachine()
+    #expect(
+      touch.openGlobal(keyboard: false, entries: visited, current: s("h2"), focus: .window)
+        == [.watch(true), .takeFocus(.window)], "without a hardware keyboard the receiver: no on-screen keyboard")
+    #expect(touch.scope == nil && touch.anchor == nil && touch.focus == .window)
+    #expect(touch.rows == [s("l1"), s("h1"), s("h2"), .terminal("lt")] && touch.selected == s("l1"))
+    var keys = SessionSearchMachine()
+    #expect(
+      keys.openGlobal(keyboard: true, entries: visited, current: s("h2"), focus: .field)
+        == [.watch(true), .takeFocus(.field)])
+    #expect(keys.scope == nil && keys.rows == touch.rows)
+    #expect(touch.openGlobal(keyboard: false, entries: visited, current: s("h2"), focus: .window)
+      == [.releaseFocus(restore: true), .watch(false)], "a second call closes")
+  }
+
+  @Test("a change of the visits alone while the window stands keeps the order; the next opening reads it")
+  func visitChangeKeepsOrder() {
+    var machine = global()
+    let rows = machine.rows
+    let serial = machine.selectionSerial
+    let visited = world().map { row in
+      entry(row.tab, row.cwd, row.name, attention: row.attention, activity: 10, visit: row.tab == s("l1") ? 0 : nil)
+    }
+    let revisited = world().map { row in
+      entry(
+        row.tab, row.cwd, row.name, attention: row.attention,
+        activity: row.lastActivity.map { $0.timeIntervalSince1970 - 1_000_000 }, visit: row.tab == s("l1") ? 0 : nil)
+    }
+    machine.setChanged(revisited)
+    #expect(machine.rows == rows && machine.selectionSerial == serial, "the rows do not jump under the eyes")
+    #expect(machine.entry(s("l1"))?.visit == 0, "the entry holds the new visit")
+    #expect(global(entries: visited).rows.first == s("l1"), "a new opening puts it first")
   }
 
   @Test("a tab moving to another directory with the same project name leaves the scoped window")

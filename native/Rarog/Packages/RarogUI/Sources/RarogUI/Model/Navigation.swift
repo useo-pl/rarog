@@ -136,7 +136,8 @@ public final class RarogNavigation {
   /// bar while a terminal is on screen (``keptSession(_:cwd:)``).
   public private(set) var sessionTabMemory: ProjectTabMemory
   public private(set) var history: ProjectHistory
-  /// Sessions visited on this device, newest last (``lastVisitedSession(_:)``, ``noteSessionVisit(_:)``).
+  /// Sessions visited on this device, newest last (``lastVisitedSession(_:)``, ``noteSessionVisit(_:)``, the visits of
+  /// ``searchEntries(_:)``).
   public private(set) var sessionHistory: SessionHistory
   public private(set) var closeArm: CloseArm?
   public private(set) var notice: Notice?
@@ -332,7 +333,7 @@ public final class RarogNavigation {
     if let id = selectedSessionId, launch?.sessionId == id { launch = nil }
   }
 
-  // MARK: - Session history (the mark of the last visit on the list)
+  // MARK: - Session history (the mark of the last visit on the list, the session search's order)
 
   /// Records the visited session: the list selection (``listSelection(_:)``), i.e. the session screen or the agent
   /// standing in the watched Rarog terminal. Called on every change of the list selection, also when an agent

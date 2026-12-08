@@ -535,8 +535,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     app's glass (`TerminalsChip`) when the column is
     narrower than the row with every item at its smallest width (`TabBarMinimums`); the chip takes its room before
     the session's label, so a long current tab truncates, not the count. Under the pointer both chips take the faint
-    hover plate. The siblings chip and the
-    current tab open the window of the project's tabs through one call (`HeaderTabsSlot.openProjectWindow`). The
+    hover plate. The siblings chip opens the
+    window of the project's tabs through one call (`HeaderTabsSlot.openProjectWindow`); a tap on the current tab
+    opens the session search over every project (`HeaderTabsSlot.select`). The
     numbering of Cmd+1…9 (`RarogNavigation.tabNumbering`) gives Cmd+1 to the open session (the one on screen, else
     the kept one, else the project's last active one) and Cmd+2…9 to the terminals, whatever the chip folds; the
     project's other sessions get no digit; the bar draws no digit.
@@ -1230,8 +1231,10 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   stand in `docs/design.md`, "Session search". Cmd+K is a command of the scene's menu (`AppShortcut.search`,
   `RarogCommands`) that goes to the search before the rule that a menu shortcut closes the window, so a second
   Cmd+K closes it instead of opening it again; in the terminal K is one of the app's letters (`TerminalKeyMap`).
-  The magnifier stands in the list's toolbar (`NewSessionListButton`), and a tap on the current tab opens the
-  scoped window (`HeaderTabsSlot` → `SessionSearchHost.openScoped`). The window is an overlay of the root view over
+  The magnifier stands in the list's toolbar (`NewSessionListButton`), a tap on the current tab opens the global
+  window too (`HeaderTabsSlot.select` → `SessionSearchHost.openGlobal`, the field focused only with a hardware
+  keyboard), and the siblings chip the scoped one (`HeaderTabsSlot.openProjectWindow` →
+  `SessionSearchHost.openScoped`). The window is an overlay of the root view over
   the whole app window, not a presentation. Its field is a `UITextField` (`SessionSearchTextField`), so the
   window's key table wins over the field's own Return, Tab and arrows and steps aside while a character is being
   composed (`markedTextRange`). A zero-size receiver (`SessionSearchKeyResponder`) takes the focus at the opening,

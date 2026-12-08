@@ -140,13 +140,16 @@ Consequences that recur throughout the code:
   follower takes it before the command path and swallows with it the echo of a send from Rarog. The driver resolves a
   block only for the LAST EXECUTED send. The stall guard is the driver's retry for a send that herdr reports as
   stalled (`agent_prompt_stalled`: the pane did not start working); for a blocked send it ends without its usual
-  recovery: no Esc pair (two Esc keys that empty the prompt field) and no second `prompt`. The CLI puts the blocked
-  text back into the field, so the next send empties it with the Esc pair, but only when a screen read of the field
-  says `filled` (it holds text, not `empty` or `unknown`). The manager adds a `system` notice with the `promptBlocked`
-  field, keeps a ring of recent sends (`recentSends`) and moves `running` → `waiting-input` when the block removes the
-  last echo key of the turn. There is no push about a block. A resolved block of a send from Rarog also gives a
-  resend button (`SessionSummary.promptBlocked = {seq, id}`). Contract: `implementation-spec.md`, "Prompt blocked by a
-  hook"; measurement, behavior and the switch `RAROG_PROMPT_BLOCK`: `dialogs.md`, "Prompt blocked by a hook".
+  recovery: no Esc pair (two Esc keys that empty the prompt field) and no second `prompt`. A dialog that stands after
+  the Enter (a CLI consent dialog herdr shows as idle, a form, a dialog held through the CLI registry) ends it at any
+  point of the retry with no further key and no second `prompt`, and the message counts as sent: the CLI took it and
+  asks. The CLI puts the blocked text back into the field, so the next send empties it with the Esc pair, but only
+  when a screen read of the field says `filled` (it holds text, not `empty` or `unknown`). The manager adds a
+  `system` notice with the `promptBlocked` field, keeps a ring of recent sends (`recentSends`) and moves `running` →
+  `waiting-input` when the block removes the last echo key of the turn. There is no push about a block. A resolved
+  block of a send from Rarog also gives a resend button (`SessionSummary.promptBlocked = {seq, id}`). Contract:
+  `implementation-spec.md`, "Prompt blocked by a hook"; measurement, behavior and the switch `RAROG_PROMPT_BLOCK`:
+  `dialogs.md`, "Prompt blocked by a hook".
 - **State-only entry (Codex, agy): state without content.** The input filter (`herdr/client.ts`) admits
   `agent === 'codex'` (with `RAROG_CODEX_STATUS` ≠ `0`) and `agent === 'agy'`, Antigravity CLI (with
   `RAROG_AGY_STATUS` ≠ `0`), next to `agent === 'claude'`; the engine registry `herdr/engines.ts` knows the kinds

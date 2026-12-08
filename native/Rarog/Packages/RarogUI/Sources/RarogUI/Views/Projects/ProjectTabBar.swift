@@ -11,7 +11,7 @@ import SwiftUI
 /// invitation), then the note and "+" with the menu "New Session / New Terminal" (`TabBarTerminals`). A session tab's
 /// state is the color of the square before its label (`TabStateSquare`, `TabTokens`); a terminal has its glyph and
 /// name. "You are here" is the plate under the current tab (a capsule with a flat rim) and its bright, bold label. The
-/// Cmd+1…9 digits stand in the rows of the project's window, which the chip and the current tab open; the numbering
+/// Cmd+1…9 digits stand in the rows of the project's window, which the chip opens; the numbering
 /// keeps the bar's order with every session (`RarogNavigation.stripTabs`).
 ///
 /// On a compact width (the phone, a narrow window) and on a phone at any width (`TabBarTerminals.scrolls`) the whole
@@ -366,7 +366,7 @@ private struct TerminalsChipMenu: View {
 /// The chip after the current tab with the project's other sessions (`TabSiblingsChip`): a dot per state, most
 /// urgent first, and "+N" in mono, on a capsule of the control color in a 44 pt target (`TabTokens.chip`). While the
 /// window of the project's tabs stands it takes the selected fill, the `text` ink and the lit rim, like a header
-/// button whose panel is open. A tap opens that window, as a tap on the current tab does.
+/// button whose panel is open. A tap opens that window.
 struct SiblingsChip: View {
   let chip: TabSiblingsChip
   let open: Bool

@@ -192,13 +192,37 @@ struct SessionSearchTests {
     #expect(parts(.branch) == [])
   }
 
-  @Test("an empty field: the global order puts who needs the owner first, the scoped one keeps the bar")
+  @Test("an empty field: the global order without visits puts who needs the owner first, the scoped one keeps the bar")
   func emptyOrders() {
     let shuffled = Array(projects.reversed())
-    let global = SessionSearchRanking.ordered(shuffled, by: .attention)
-    #expect(global.map(\.id) == globalEmptyOrder)
+    let global = SessionSearchRanking.ordered(shuffled, by: .recent)
+    #expect(global.map(\.id) == globalEmptyOrder, "no visit: who needs the owner first")
     #expect(global.allSatisfy { $0.score == 0 && $0.highlights.isEmpty })
     #expect(SessionSearchRanking.ordered(shuffled, by: .bar).map(\.id) == projects.map(\.id))
+  }
+
+  @Test("an empty global field: visited rows first, newest visit first, whatever the attention; the rest by attention")
+  func recentFirst() {
+    func visited(_ id: String, _ visit: Int?, attention: Int, bar: Int) -> SessionSearchCandidate<String> {
+      SessionSearchCandidate(
+        id: id, name: id, project: "atlas", attention: attention, lastActivity: ago(bar), barOrder: bar, visit: visit)
+    }
+    let rows = [
+      visited("waiting", nil, attention: 0, bar: 0),
+      visited("calm-old-visit", 2, attention: 3, bar: 1),
+      visited("working", nil, attention: 2, bar: 2),
+      visited("calm-new-visit", 0, attention: 3, bar: 3),
+      visited("unread-visit", 1, attention: 1, bar: 4),
+      visited("calm", nil, attention: 3, bar: 5),
+    ]
+    #expect(
+      SessionSearchRanking.ordered(rows, by: .recent).map(\.id)
+        == ["calm-new-visit", "unread-visit", "calm-old-visit", "waiting", "working", "calm"])
+    #expect(
+      SessionSearchRanking.ordered(rows, by: .bar).map(\.id) == rows.map(\.id), "the scoped window ignores visits")
+    #expect(
+      SessionSearchRanking.rank(rows, query: SessionSearchQuery("calm")).map(\.id).first == "calm-old-visit",
+      "a query ranks by the match, then attention and time, never by the visit")
   }
 
   @Test("attention from the row tone", arguments: [

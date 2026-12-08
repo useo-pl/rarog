@@ -105,13 +105,13 @@ public struct ProjectTabModel: Sendable, Equatable, Identifiable {
 
   /// What a tap on the tab does (`HeaderTabsSlot`).
   public enum Tap: Sendable, Equatable {
-    /// The current tab: the session search window with the tabs of the project.
+    /// The current tab: the session search window over every project, recently visited sessions first.
     case search
     /// A sister tab: go there (`RarogNavigation.openTab`).
     case open(ProjectTabRef)
     /// The terminal invite: open slot 1 (dimmed, it says why).
     case invite
-    /// Nothing: the current tab of a terminal being opened has no id yet, so it is no row of the window either.
+    /// Nothing: the current tab of a terminal being opened has no id yet, so it opens no window.
     case none
   }
 
@@ -125,7 +125,7 @@ public struct ProjectTabModel: Sendable, Equatable, Identifiable {
 
 /// The chip after the current tab with the project's other sessions ("●● +N", `TabBarTerminals.siblings`): their
 /// count, a dot per state, most urgent first (`ProjectGroup.urgency`, a tie keeps the bar's order), at most
-/// `maxDots`. A tap opens the window of the project's tabs, as a tap on the current tab does (`HeaderTabsSlot`).
+/// `maxDots`. A tap opens the window of the project's tabs (`HeaderTabsSlot`).
 public struct TabSiblingsChip: Sendable, Equatable {
   /// More dots than this would make the chip as wide as a tab; the count says the rest.
   public static let maxDots = 3

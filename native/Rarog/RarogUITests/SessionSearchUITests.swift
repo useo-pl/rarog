@@ -2,9 +2,10 @@ import UIKit
 import XCTest
 
 /// The session search window against the demo server. Cmd+K opens it over every project with the field taking the
-/// keyboard: typing filters, Return opens the selected row's tab. The siblings chip and a tap on the current tab open
-/// it scoped to the tab's project under the tab bar, in the order of the bar with the Cmd keys. The tests read the
-/// order from the window and the bar, not from fixed ids, so the demo's content does not pin them. On the iPad the hardware keyboard is faked
+/// keyboard: typing filters, Return opens the selected row's tab. A tap on the current tab opens the same window,
+/// the recently visited sessions first. The siblings chip opens it scoped to the tab's project under the tab bar, in
+/// the order of the bar with the Cmd keys. The tests read the order from the window and the bar, not from fixed ids,
+/// so the demo's content does not pin them. On the iPad the hardware keyboard is faked
 /// (`RAROG_UI_TEST_HW_KEYBOARD`), so the window takes it the same way on every simulator. The simulator delivers
 /// neither Esc nor Return to a screen without a text field (`native/Rarog/docs/tests.md`, "Tests"): those keys over
 /// the window's invisible receiver are checked by `SessionSearchUIKitTests`.
@@ -63,8 +64,8 @@ final class SessionSearchUITests: XCTestCase {
   /// The siblings chip opens the project's window under the tab bar: 340 pt wide, the chip above it, the scope chip,
   /// the project's tabs with the Cmd key of each in the order of the command menu, the current one selected. The
   /// window stays (neither the presentation gate nor its own watch takes it for a sheet); the arrows move the
-  /// selection; Cmd+digit of another row closes the window and opens that row's tab; a tap on the current tab of that
-  /// tab opens the window again, and a tap on a row opens its tab.
+  /// selection; Cmd+digit of another row closes the window and opens that row's tab; the chip beside that tab opens
+  /// the window again, and a tap on a row opens its tab.
   @MainActor
   func testChipOpensProjectWindowUnderTheBar() throws {
     let port = try DemoServer.requirePort()
@@ -102,8 +103,8 @@ final class SessionSearchUITests: XCTestCase {
     XCTAssertTrue(selected(app, shown[other]), "the row with that key opens")
 
     settle(1)
-    element(app, "tab.\(shown[other])").tap()
-    XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the current tab opens the window")
+    chip.tap()
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "the chip beside the other tab opens the window")
     assertUnderBar(app, window, chip: chip)
     XCTAssertEqual(rows(app), shown, "the same tabs from the other tab")
     element(app, "search.row.\(home)").tap()
@@ -111,8 +112,8 @@ final class SessionSearchUITests: XCTestCase {
     XCTAssertTrue(selected(app, home), "a tap on a row opens its tab")
   }
 
-  /// The chip opens the project's window without a keyboard; a tap outside closes it without a jump, a tap on a row
-  /// jumps.
+  /// The chip opens the project's window without a keyboard; a tap outside closes it without a jump; opened again,
+  /// a tap on a row jumps.
   @MainActor
   func testTapWithoutKeyboardOutsideClosesRowJumps() throws {
     let port = try DemoServer.requirePort()
@@ -129,11 +130,33 @@ final class SessionSearchUITests: XCTestCase {
     closeOutside(app, window)
     XCTAssertTrue(selected(app, home), "no jump")
     settle(1)
-    element(app, "tab.\(home)").tap()
-    XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the current tab opens it too")
+    chip.tap()
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "the chip opens it again")
     element(app, "search.row.\(target)").tap()
     XCTAssertTrue(window.waitForDisappearance(timeout: 5))
     XCTAssertTrue(selected(app, target), "a tap on a row jumps at once")
+  }
+
+  /// A tap on the current tab without a hardware keyboard opens the window over every project, centred and without
+  /// the on-screen keyboard: the sessions visited on this device first, the newest first, so the tab on screen
+  /// stands on top and the selection on the session visited before it.
+  @MainActor
+  func testCurrentTabOpensGlobalRecentFirst() throws {
+    let port = try DemoServer.requirePort()
+    let app = try launchPad(port: port, environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
+    for id in visits { open(app, id) }
+    let home = visits[2]
+    element(app, "tab.\(home)").tap()
+    let window = element(app, "search.window")
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the current tab opens the window")
+    XCTAssertEqual(window.frame.midX, app.frame.midX, accuracy: 2, "centred across the app window")
+    XCTAssertFalse(element(app, "search.scope").exists, "every project: no scope chip")
+    XCTAssertEqual(Array(rows(app).prefix(3)), Array(visits.reversed()), "the newest visit first")
+    XCTAssertTrue(rowSelected(app, visits[1]), "the selection on the session visited before")
+    settle(0.5)
+    XCTAssertFalse(app.keyboards.element.exists, "the tap brings up no on-screen keyboard")
+    closeOutside(app, window)
+    XCTAssertTrue(selected(app, home), "no jump")
   }
 
   /// While a sheet is open the gate keeps the window shut, also for Cmd+K; after the sheet closes a tap on the current

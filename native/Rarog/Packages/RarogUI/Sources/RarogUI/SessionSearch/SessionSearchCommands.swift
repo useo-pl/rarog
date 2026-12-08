@@ -7,18 +7,20 @@ import SwiftUI
 // closes the window instead of closing and opening it again. Owner: shortcuts.
 
 extension SessionSearchHost {
-  /// Cmd+S and the magnifier: the window over every project, the field takes the focus; with the window open, the
+  /// Cmd+K, the magnifier and a tap on the current tab: the window over every project; with the window open, the
   /// close. Opening is silent without login and while anything is presented (`blocked`). `keyboard`: a hardware
-  /// keyboard is connected.
+  /// keyboard is connected; `focus`: who takes the focus (the field, or the window's receiver after a tap on the
+  /// current tab without a hardware keyboard).
   static func openGlobal(
     search: SessionSearch, store: RarogStore, navigation: RarogNavigation,
-    keyboard: Bool = TerminalKeyboard.isConnected(),
+    keyboard: Bool = TerminalKeyboard.isConnected(), focus: SessionSearchFocus = .field,
     blocked: @MainActor () -> Bool = { SessionSearchPresentationGate.isBlocked() }
   ) {
     let state = store.state
     guard search.windowShown || (state.auth == .loggedIn && !blocked()) else { return }
     search.openGlobal(
-      keyboard: keyboard, entries: navigation.searchEntries(state), current: navigation.currentTab(state))
+      keyboard: keyboard, entries: navigation.searchEntries(state), current: navigation.currentTab(state),
+      focus: focus)
   }
 }
 

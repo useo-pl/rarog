@@ -568,8 +568,8 @@ label limit and the scroll: `Model/TabBarTerminals.swift`, the chip: `TabSibling
 - **The project's other sessions stand behind the siblings chip** ("●● +N"): a 28 pt capsule of the control fill
   (`ctlColumn`) in its 44 pt target, a 6 pt dot per sibling in the color of its session list dot, most urgent first
   (error, waiting, unread, working, waiting on a background task, quiet; a tie keeps the bar's order), at most three
-  dots, then "+N" in mono `--text-2`. A tap opens the session search scoped to the project, as a tap on the current tab
-  does; while that window stands the chip takes the selected fill (`ctlOnColumn`), `--text` and the lit
+  dots, then "+N" in mono `--text-2`. A tap opens the session search scoped to the project; while that window
+  stands the chip takes the selected fill (`ctlOnColumn`), `--text` and the lit
   `selectedRim` of an open control (`TabTokens.chip`); under the pointer the `hoverFill` plate over its fill, without a
   rim, like a tab that is not current. VoiceOver hears "Other sessions: N" and the most urgent state
   that is not quiet. One session has no chip. On a terminal no session is current: the last session tab this device
@@ -1627,26 +1627,28 @@ typed letters away instead of a scroll down the list. Code: `SessionSearch/` (th
 - **Cmd+K** (Search Sessions in the Project menu; in the terminal too) and **the magnifier**, the first icon of the
   session list's header on the iPad and the iPhone: the window over every project, with the field focused. Cmd+K
   with the window open closes it.
-- **The siblings chip** ("●● +N") **and a tap** (finger or pointer) on the current tab, also a terminal tab: the
-  project's window, the search scoped to the bar's project, standing under the tab bar. The chip opens it also when
-  no session tab of the project is current (a terminal being opened, a terminal with no kept session); then no row
-  is selected. The current tab of a terminal that is still being opened has no id yet, so a tap on that tab
-  opens nothing.
+- **A tap** (finger or pointer) **on the current tab**, also a terminal tab: the same window over every project,
+  centred. The field takes the focus only with a hardware keyboard, so the tap brings up no on-screen keyboard. The
+  current tab of a terminal that is still being opened has no id yet, so a tap on that tab opens nothing.
+- **The siblings chip** ("●● +N"): the project's window, the search scoped to the bar's project, standing under the
+  tab bar. The chip opens it also when no session tab of the project is current (a terminal being opened, a
+  terminal with no kept session); then no row is selected.
 
 The window stays silent before login and while anything is presented (a sheet, a popover, a terminal window). It
 stays open until a row is picked or the window is closed.
 
-- **Window** (Cmd+K, the magnifier): on the iPad centred across the app window, width min(560 pt, window − 32 pt),
-  at most 70 % of its height. Its top edge stays in place whatever the number of rows: typing that narrows the rows
-  moves only the bottom edge, so the field does not slide away. At the top a magnifier glyph, in a scoped
-  window the chip "in harbor" (the project's name on the fill of a chosen control, `ctlOn` over `--surface`), and
-  the field "Search sessions and projects". At most 8 rows without scrolling; more rows scroll inside, and the
-  selected row stays in view. The popover glass (see the popover type), a hairline, the block radius and a shadow
-  drawn only outside the window, so it does not darken what shows through; no dimming underneath. It appears and
-  vanishes at once, without animation. On the iPhone the field stands at the bottom above the keyboard with a Cancel button
+- **Window** (Cmd+K, the magnifier, the current tab): on the iPad centred across the app window, width
+  min(560 pt, window − 32 pt), at most 70 % of its height. Its top edge stays in place whatever the number of rows:
+  typing that narrows the rows moves only the bottom edge, so the field does not slide away. At the top a magnifier
+  glyph, in a scoped window the chip "in harbor" (the project's name on the fill of a chosen control, `ctlOn` over
+  `--surface`), and the field "Search sessions and projects". At most 8 rows without scrolling; more rows scroll
+  inside, and the selected row stays in view. The popover glass (see the popover type), a hairline, the block radius
+  and a shadow drawn only outside the window, so it does not darken what shows through; no dimming underneath. It
+  appears and vanishes at once, without animation. On the iPhone the field stands at the bottom, above the keyboard
+  when it shows (after a tap on the current tab without a hardware keyboard it does not), with a Cancel button
   after it, and the rows run upward, the first one nearest the field; width window − 16 pt, height up to the room
   above the keyboard.
-- **Project's window** (from the chip or the current tab), on the iPad and the iPhone alike: its top-leading corner
+- **Project's window** (from the chip), on the iPad and the iPhone alike: its top-leading corner
   4 pt under the tab bar, on the leading edge of the first tab's plate, so the chip stands above it; 340 pt wide
   (window − 16 pt when narrower), kept 8 pt inside the app window, as tall as the room below allows
   (`SessionSearchPlacement`). The field at the top and the rows top-down on the iPhone too. The popover glass (the
@@ -1704,15 +1706,19 @@ The level is weighted by the field (name and project 1, branch 0.6), and the row
 
 **Order.** With a query: the score, then attention (waiting for the owner and errors first, then an unread result,
 then working, then the rest and the terminals), then the latest activity, then the order of the bars. With an empty
-field the global window goes by attention and the latest activity; the tab on screen stays at its place with its
-pill, and the selection starts on the first other row. The scoped window with an empty field keeps the order of the
-tab bar (sessions from the oldest, then terminals by slot), with the selection on the current tab after a tap.
+field the global window puts first the sessions visited on this device, the most recently visited first (a Rarog
+terminal with an agent inside counts the agent's visits, a bare terminal has none), then the rest by attention and
+the latest activity. The tab on screen, usually the newest visit, stays at its place with its pill, and the
+selection starts on the first other row, so on the session visited before it. The scoped window with an empty field
+keeps the order of the tab bar (sessions from the oldest, then terminals by slot), with the selection on the current
+tab after a tap on the chip.
 The global window holds the tabs of the projects of the list in its order, then of the projects where only a
 terminal stands, by name. The terminal invite, a terminal being opened, the note and "+" are no rows.
 
 **Live rows.** While the window stands a new tab comes in, a closed one leaves, and a changed name, project, branch
 or terminal process ranks the rows again (a terminal that changed from `nvim` to `zsh` leaves the query `nvim`). A
-change of state or time alone changes the dot and the words in place and moves no row. The selection stays on its
+change of state or time alone changes the dot and the words in place and moves no row; a new visit moves no row
+either, and the next opening shows it. The selection stays on its
 tab; when its tab leaves, it goes to the next row, from the last row to the previous one. A change of the typed text
 puts it back on the first row (with the field emptied in the global window, the first row other than the tab on
 screen).
@@ -1735,13 +1741,14 @@ composed (a keyboard with composition), Return, Esc, Tab and the arrows belong t
 keyboard Return goes and Tab scopes.
 
 **Focus.** Opening takes the focus from the message field or the terminal, also without a hardware keyboard, so no
-key reaches the screen under the window. After Cmd+K and the magnifier the field holds it; after a tap only with a
-hardware keyboard, otherwise the window holds it without the field (the on-screen keyboard hides) until a tap on the
-field. A hardware keyboard connected while the window stands focuses the field; disconnecting it leaves the window
-open. Esc, Return, the arrows and Tab never reach the screen underneath. The field has no autocorrection, capitals,
-suggestions or spell check. A close without a jump by the owner (Esc, a tap outside, Cmd+K, another menu shortcut,
-Return on the tab on screen) gives the focus back to where it was, a draft in the message field untouched. A screen
-change, a presentation, the app going inactive, logout or another view taking the focus close the window too.
+key reaches the screen under the window. After Cmd+K and the magnifier the field holds it; after a tap (the current
+tab, the chip) only with a hardware keyboard, otherwise the window holds it without the field (the on-screen
+keyboard hides) until a tap on the field. A hardware keyboard connected while the window stands focuses the field;
+disconnecting it leaves the window open. Esc, Return, the arrows and Tab never reach the screen underneath. The
+field has no autocorrection, capitals, suggestions or spell check. A close without a jump by the owner (Esc, a tap
+outside, Cmd+K, another menu shortcut, Return on the tab on screen) gives the focus back to where it was, a draft in
+the message field untouched. A screen change, a presentation, the app going inactive, logout or another view taking
+the focus close the window too.
 
 **Jump.** Picking a row opens its tab in its project. The tab is checked against the tabs of every project right
 before the jump: a tab closed in between is no jump, and the window stays with the rows of the moment.

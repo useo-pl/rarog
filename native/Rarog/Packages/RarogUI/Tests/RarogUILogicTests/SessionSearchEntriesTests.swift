@@ -13,6 +13,7 @@ private let dock = "/Users/demo/Projects/dock"
 private let zsh = "00000000000000a1"
 private let dockShell = "00000000000000d4"
 private let unknown = "00000000000000c3"
+private let lazygit = "00000000000000b2"
 
 /// Willow (sessions a, b, c, terminals zsh and lazygit), harbor (session h1, waiting for a decision, on branch
 /// `main`) and `extra` on top.
@@ -71,6 +72,31 @@ struct SessionSearchEntriesTests {
     #expect(machine.rows.first == .terminal(zsh))
     let shown = try #require(SessionSearchRows.rows(machine, state: state).first)
     #expect(shown.title == "Fix login redirect loop" && shown.session?.status.tone == .waiting)
+  }
+
+  @Test("the visit of a row: the session's place in this device's history, through the agent of a Rarog terminal")
+  func visits() throws {
+    let agent = Sample.session(
+      id: "fix", title: "willow", label: "Fix login redirect loop", extra: #""termId":"\#(zsh)""#, createdAgo: 50)
+    let state = twoProjects(extra: [agent])
+    let nav = RarogNavigation(prefs: MemoryPreferences())
+    for id in ["a", "fix", "b"] {
+      nav.selectSession(id)
+      nav.noteSessionVisit(state)
+    }
+    #expect(nav.currentTab(state) == .session("b"))
+    let entries = nav.searchEntries(state)
+    let visit = { (tab: ProjectTabRef) in entries.first { $0.tab == tab }?.visit }
+    #expect(visit(.session("b")) == 0 && visit(.terminal(zsh)) == 1 && visit(.session("a")) == 2)
+    #expect(visit(.session("h1")) == nil && visit(.session("c")) == nil, "never visited")
+    #expect(entries.contains { $0.tab == .terminal(lazygit) } && visit(.terminal(lazygit)) == nil, "a bare terminal")
+
+    var machine = SessionSearchMachine()
+    _ = machine.openGlobal(keyboard: true, entries: entries, current: nav.currentTab(state))
+    #expect(
+      Array(machine.rows.prefix(4)) == [.session("b"), .terminal(zsh), .session("a"), .session("h1")],
+      "visited first, newest first, then the waiting h1 before the calm rows")
+    #expect(machine.selected == .terminal(zsh), "the tab on screen is the newest visit: the previous one is selected")
   }
 
   @Test("an agent of another directory standing in a listed terminal: the terminal is one entry, in its project")

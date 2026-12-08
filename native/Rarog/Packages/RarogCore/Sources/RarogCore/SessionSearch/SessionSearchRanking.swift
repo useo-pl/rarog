@@ -20,8 +20,8 @@ public enum SessionSearchRanking {
   }
 
   /// Rows matching the query, best first: score, then attention, then the latest activity (none goes after), then
-  /// the bar order. Every term must match some field. An empty query matches every candidate with score 0, so the
-  /// result is the global empty order (``ordered(_:by:)`` with `.attention`).
+  /// the bar order. Every term must match some field. The visit history never counts here. An empty query matches
+  /// every candidate with score 0 in attention order; the window shows an empty field with ``ordered(_:by:)``.
   public static func rank<ID>(
     _ candidates: [SessionSearchCandidate<ID>], query: SessionSearchQuery
   ) -> [SessionSearchMatch<ID>] {
@@ -42,10 +42,23 @@ public enum SessionSearchRanking {
     let indexed = Array(candidates.enumerated())
     let sorted: [(offset: Int, element: SessionSearchCandidate<ID>)] =
       switch order {
-      case .attention: indexed.sorted { attentionFirst($0.element, $0.offset, $1.element, $1.offset) }
+      case .recent: indexed.sorted { recentFirst($0.element, $0.offset, $1.element, $1.offset) }
       case .bar: indexed.sorted { ($0.element.barOrder, $0.offset) < ($1.element.barOrder, $1.offset) }
       }
     return sorted.map { SessionSearchMatch(candidate: $0.element, score: 0, highlights: [:]) }
+  }
+
+  /// A visited row before one never visited, the more recent visit first; between two rows without a visit
+  /// ``attentionFirst(_:_:_:_:)``.
+  private static func recentFirst<ID>(
+    _ a: SessionSearchCandidate<ID>, _ aIndex: Int, _ b: SessionSearchCandidate<ID>, _ bIndex: Int
+  ) -> Bool {
+    switch (a.visit, b.visit) {
+    case let (aVisit?, bVisit?) where aVisit != bVisit: return aVisit < bVisit
+    case (.some, nil): return true
+    case (nil, .some): return false
+    default: return attentionFirst(a, aIndex, b, bIndex)
+    }
   }
 
   /// Attention, then the latest activity (a row without one after a row with one), then the bar order, then the

@@ -64,11 +64,14 @@ final class TextScaleUITests: AccessibilityAudit {
     element(app, "tab.\(session)").tap()
     let window = element(app, "search.window")
     XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the current tab opens the search window")
-    XCTAssertTrue(element(app, "search.row.\(session)").isSelected, "the selection on the current tab")
+    let selectedRow = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'search.row.' AND selected == true")).firstMatch
+    XCTAssertTrue(selectedRow.waitForAppearance(timeout: 5), "a row is selected")
+    let selection = selectedRow.identifier
     app.typeKey("0", modifierFlags: .command)
     settle(1)
     XCTAssertTrue(window.exists, "⌘0 picks no row: the window stays")
-    XCTAssertTrue(element(app, "search.row.\(session)").isSelected, "the selection did not move")
+    XCTAssertTrue(element(app, selection).isSelected, "the selection did not move")
     XCTAssertTrue(selected(app, session), "no jump")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
     XCTAssertTrue(window.waitForDisappearance(timeout: 5), "a tap outside closes the window")

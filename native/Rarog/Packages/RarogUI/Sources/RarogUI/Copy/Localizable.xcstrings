@@ -25998,7 +25998,7 @@
       }
     },
     "search.tabHint" : {
-      "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): VoiceOver hint on the current tab of the tab bar: activating it opens the window scoped to the tab's project.",
+      "comment" : "Session search window: VoiceOver hint on the siblings chip of the tab bar (the project's other sessions): activating it opens the window scoped to the project.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -26011,6 +26011,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Otwiera wyszukiwarkę w tym projekcie."
+          }
+        }
+      }
+    },
+    "search.tabHintRecent" : {
+      "comment" : "Session search window: VoiceOver hint on the current tab of the tab bar: activating it opens the search over every project, the sessions visited most recently on this device first.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens session search, recently visited sessions first."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwiera wyszukiwarkę sesji, ostatnio odwiedzone na górze."
           }
         }
       }

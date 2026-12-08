@@ -381,13 +381,13 @@ prefilter, so its call stays in the map of calls waiting for a result until the 
 2. The driver facade hands the list to `noteTasks` (`server/src/herdr/background/merge.ts`). The `tasks` event is not
    a sign of file activity for the driver (like `artifacts` and `echo-dropped`). Two driver timers measure silence
    from the other follower events (message, activity, usage, pending tool, turn input): the stall guard, which
-   presses Esc twice and sends the prompt again when herdr reports a stalled prompt and the pane and the file stay
-   silent, and the turn watchdog, which after 15 s (`HERDR_TURN_WATCHDOG_MS`) takes a send that did not move the pane
-   as stuck. `merge.ts` overlays what it knows from the files next to the transcript: the last read layout (`run`) on
-   a workflow task, no `waitingSince` on a subagent whose file has a newer entry ("Wake"), and each subagent's open
-   commands (`ownTasks`, without those in `ended` and those from before `since`). It emits `background-tasks`: the
-   first list always, even empty (`TasksState.sent` equal to `null`), then only when the merged list differs from the
-   last one sent.
+   presses Esc twice and sends the prompt again when herdr reports a stalled prompt, the pane and the file stay
+   silent and no dialog stands, and the turn watchdog, which after 15 s (`HERDR_TURN_WATCHDOG_MS`) takes a send that
+   did not move the pane as stuck. `merge.ts` overlays what it knows from the files next to the transcript: the last
+   read layout (`run`) on a workflow task, no `waitingSince` on a subagent whose file has a newer entry ("Wake"), and
+   each subagent's open commands (`ownTasks`, without those in `ended` and those from before `since`). It emits
+   `background-tasks`: the first list always, even empty (`TasksState.sent` equal to `null`), then only when the
+   merged list differs from the last one sent.
 3. The manager stores the list in `Session.backgroundTasks`; an empty list removes the field, and an empty list for an
    absent field broadcasts nothing. The event does not change the session state and does not enter the ring buffer;
    clients get `session-changed`. **Driver swap** (`#herdrReattached`) keeps the session object with its list only for

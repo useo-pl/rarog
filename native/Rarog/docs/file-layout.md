@@ -563,15 +563,17 @@ Behavior of the surfaces that the sections above do not describe:
   margin of both modes. The session screen applies it in `Session/SessionViewController+Spacing`
   (`native/Rarog/docs/rarog-ui.md`, the "Transcript spacing" item).
 - **Session search** (`SessionSearch/`, look and rules in `docs/design.md`, "Session search"): a window over every
-  project (Cmd+K, the magnifier) or scoped to the project on screen (a tap on the current tab), with a field that
+  project (Cmd+K, the magnifier, a tap on the current tab) or scoped to the project on screen (a tap on the siblings
+  chip), with a field that
   filters the tabs of the bars. Matching and order are pure functions in RarogCore `SessionSearch/`:
   `SessionSearchFolding` folds a field once (case, diacritics, the l with stroke) with a map back to the original
   characters, `SessionSearchQuery` drops the dictation punctuation and splits the words, `SessionSearchCandidate`
-  holds a row's folded fields, attention and bar order, and `SessionSearchRanking` (`rank` for a query, `ordered` by
-  attention or by bar for an empty field, `attention` from the status tone) returns `SessionSearchMatch` rows with
-  highlight ranges in the original strings. In RarogUI: `SessionSearchEntries` builds the set
-  (`RarogNavigation.searchEntries`: the tabs of every project, a Rarog terminal with an agent carrying that session's
-  name, branch, attention and time; the tab on screen passed only to its own project's bar), and
+  holds a row's folded fields, attention, visit and bar order, and `SessionSearchRanking` (`rank` for a query,
+  `ordered` by the last visit then attention, or by bar, for an empty field, `attention` from the status tone)
+  returns `SessionSearchMatch` rows with highlight ranges in the original strings. In RarogUI: `SessionSearchEntries`
+  builds the set (`RarogNavigation.searchEntries`: the tabs of every project, a Rarog terminal with an agent
+  carrying that session's name, branch, attention and time; the visit of the row's session from
+  `RarogNavigation.sessionHistory`; the tab on screen passed only to its own project's bar), and
   `RarogNavigation.openSearchTab` checks a target against that set right before the jump. `SessionSearch` holds the
   machine without UIKit (`SessionSearchMachine`: phases `idle` and `open`, `openGlobal` and `openScoped`, the query,
   the scope by directory, the selection as `ProjectTabRef`, `setChanged` that ranks again only on a change of the

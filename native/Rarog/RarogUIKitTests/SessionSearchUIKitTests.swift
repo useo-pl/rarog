@@ -19,7 +19,7 @@ final class SessionSearchUIKitTests: XCTestCase {
     ids.map { id in
       SessionSearchEntry(
         tab: .session(id), key: id, cwd: "/Users/demo/atlas", name: id, project: "atlas", branch: nil,
-        attention: SessionSearchRanking.terminalAttention, lastActivity: nil, session: id)
+        attention: SessionSearchRanking.terminalAttention, lastActivity: nil, session: id, visit: nil)
     }
   }
 
@@ -105,7 +105,7 @@ final class SessionSearchUIKitTests: XCTestCase {
     return Field(session: session, field: field, responder: responder, search: search, clock: clock)
   }
 
-  /// Opens the window as a tap on the current tab does at session `cur` with rows cur, a, b.
+  /// Opens the window as a tap on the siblings chip does at session `cur` with rows cur, a, b.
   private func open(_ f: Field, keyboard: Bool = true) {
     f.clock.time += 1
     f.search.openScoped(keyboard: keyboard, entries: Self.entries("cur", "a", "b"), current: .session("cur"))

@@ -4,7 +4,7 @@ import RarogCore
 @testable import RarogUI
 import Testing
 
-// The session search window scoped to a project (a tap on the current tab): its rows are the tabs of that project in
+// The session search window scoped to a project (a tap on the siblings chip): its rows are the tabs of that project in
 // the order of the bar (sessions from the oldest, then terminals), from the same list the bar draws. What a row shows.
 // Owner: shortcuts.
 
@@ -55,7 +55,7 @@ struct SessionSearchRowsTests {
     SessionSearchRows.rows(opened(state, navigation), state: state)
   }
 
-  /// The machine opened as a tap on the current tab opens it.
+  /// The machine opened as a tap on the siblings chip opens it.
   private func opened(_ state: AppState, _ navigation: RarogNavigation, keyboard: Bool = true) -> SessionSearchMachine {
     var machine = SessionSearchMachine()
     _ = machine.openScoped(

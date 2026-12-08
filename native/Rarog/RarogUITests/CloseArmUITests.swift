@@ -57,8 +57,8 @@ final class CloseArmUITests: XCTestCase {
   }
 
   /// The "×" is a target of its own: about 36 × 44 pt right after the current tab's label. A tap on the label opens
-  /// the window of the project's tabs and arms nothing, so does a tap on the siblings chip; a tap on the "×" arms and
-  /// shows the card; a second tap closes the tab.
+  /// the session search and arms nothing, a tap on the siblings chip the window of the project's tabs; a tap on the
+  /// "×" arms and shows the card; a second tap closes the tab.
   @MainActor
   func testTabCloseTargetArmsAndCloses() throws {
     let port = try DemoServer.requirePort()
@@ -93,12 +93,12 @@ final class CloseArmUITests: XCTestCase {
 
     current.tap()
     let window = element(app, "search.window")
-    XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the label opens the window of the project's tabs")
+    XCTAssertTrue(window.waitForAppearance(timeout: 5), "a tap on the label opens the session search")
     XCTAssertFalse(close.label.hasPrefix("Na pewno?"), "the label's tap arms nothing (\(close.label))")
     XCTAssertFalse(element(app, "tabs.closeArmed").exists, "no arming card")
     element(app, "search.row.\(createdId.dropFirst("tab.".count))").tap()
     XCTAssertTrue(window.waitForDisappearance(timeout: 5), "picking the current row closes the window")
-    // The old session went behind the chip; the chip opens the same window and arms nothing either.
+    // The old session went behind the chip; the chip opens the project's window and arms nothing either.
     let chip = element(app, "tabs.siblings")
     XCTAssertTrue(chip.exists, "the project's other session behind the chip")
     chip.tap()

@@ -55,7 +55,8 @@ public enum NavigationPreferences {
   public static let inspectorClosedThreadsExpanded = "rarog.inspectorClosedThreadsExpanded"
   /// Width of the iPad right panel (Double, pt), set by dragging its divider; no entry means the default width.
   public static let inspectorWidth = "rarog.inspectorWidth"
-  /// Sessions visited on this device, for the mark of the last visit on the list (``SessionHistory``).
+  /// Sessions visited on this device, for the mark of the last visit on the list and the session search's order
+  /// (``SessionHistory``).
   public static let sessionHistory = "rarog.sessionHistory"
   /// Preferencje zależne od serwera — ścieżki projektów i identyfikatory sesji: magazyn kasuje je przy wejściu
   /// w nową przestrzeń danych (`RarogStore+Spaces`). Ostatni klucz należy do RarogUI (`LastSeenMemory.key`).
