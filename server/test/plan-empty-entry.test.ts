@@ -953,7 +953,7 @@ describe('tożsamość planu wyłącznie ze stopki CLI: feedback i linie opcji n
 
   it('zmierzone ekrany: stopka w jednej linii i złamana po `·` dają tę samą nazwę', () => {
     for (const name of ['measured/exitplanmode-2.1.293.txt', 'measured/exitplanmode-2.1.258.txt',
-      'measured/exitplanmode.txt', 'measured/exitplanmode-2.1.278.txt']) {
+      'measured/exitplanmode-2.1.328.txt', 'measured/exitplanmode-2.1.278.txt']) {
       expect(parseOptions(measured(name))?.planFile, name).toBe('<plan>.md');
     }
     expect(parseOptions(measured('dialog-exitplanmode.txt'))?.planFile).toBe('floofy-prancing-hejlsberg.md');
@@ -1157,7 +1157,7 @@ describe('stopka planu tylko za podpowiedzią CLI opcji 3 i płycej niż cyfra o
   it('zmierzone ekrany: podpowiedź CLI nad stopką, stopka płycej niż cyfra opcji', () => {
     // Ekran z przebiegu r4 (CLI 2.1.314) jest tu jako `READY`.
     const screens: [string, string][] = ['measured/exitplanmode-2.1.258.txt', 'measured/exitplanmode-2.1.278.txt',
-      'measured/exitplanmode-2.1.293.txt', 'measured/exitplanmode.txt', 'dialog-exitplanmode.txt']
+      'measured/exitplanmode-2.1.293.txt', 'measured/exitplanmode-2.1.328.txt', 'dialog-exitplanmode.txt']
       .map((name) => [name, measured(name)]);
     for (const [name, text] of [...screens, ['r4 2.1.314', READY] as [string, string]]) {
       const lines = text.trimEnd().split('\n');

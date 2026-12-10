@@ -10,6 +10,15 @@ import { SCREEN_SIGNATURES } from './signatures.ts';
 /** Stopka sklejona z linii bez wcięć; grupa 1 to nazwa pliku planu. */
 const PLAN_FOOTER_PATTERN = SCREEN_SIGNATURES.planFooter.pattern;
 
+/** The same footer with the Esc segment at its end (Claude Code 2.1.341); group 1 is the file name. */
+const PLAN_FOOTER_CANCEL_PATTERN = SCREEN_SIGNATURES.planFooterCancel.pattern;
+
+/** The plan file from the footer and which footer drew it: without (`old`) or with (`cancel`) the Esc segment. */
+export interface PlanFooter {
+  readonly name: string;
+  readonly look: 'old' | 'cancel';
+}
+
 /** Podpowiedź CLI pod opcją 3 (linia bez wcięć) — granica między polem opcji a stopką. */
 const PLAN_FEEDBACK_HINT_PATTERN = SCREEN_SIGNATURES.planFeedbackHint.pattern;
 
@@ -35,6 +44,14 @@ const indentOf = (line: string): number => line.length - line.trimStart().length
  * @param optionColumn kolumna cyfry ostatniej opcji w `lines[lastOption]`; `-1` = nieznana
  */
 export function planFooterFile(lines: readonly string[], lastOption: number, optionColumn: number): string | null {
+  return planFooterOf(lines, lastOption, optionColumn)?.name ?? null;
+}
+
+/**
+ * The footer read of {@link planFooterFile} with the footer look: the same layout conditions, then the joined footer
+ * against the footer without the Esc segment (`planFooter`) or with it (`planFooterCancel`).
+ */
+export function planFooterOf(lines: readonly string[], lastOption: number, optionColumn: number): PlanFooter | null {
   if (optionColumn < 0) return null;
   let start = lines.length;
   while (start > 0 && (lines[start - 1] ?? '').trim() !== '') start -= 1;
@@ -48,5 +65,9 @@ export function planFooterFile(lines: readonly string[], lastOption: number, opt
   if (indent >= optionColumn || indent >= indentOf(hintLine) || footer.some((line) => indentOf(line) !== indent)) {
     return null;
   }
-  return PLAN_FOOTER_PATTERN.exec(footer.map((line) => line.trim()).join(''))?.[1] ?? null;
+  const joined = footer.map((line) => line.trim()).join('');
+  const old = PLAN_FOOTER_PATTERN.exec(joined)?.[1];
+  if (old !== undefined) return { name: old, look: 'old' };
+  const cancel = PLAN_FOOTER_CANCEL_PATTERN.exec(joined)?.[1];
+  return cancel === undefined ? null : { name: cancel, look: 'cancel' };
 }

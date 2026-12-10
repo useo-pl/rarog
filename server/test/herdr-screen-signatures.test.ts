@@ -22,7 +22,6 @@ const FIXTURES = join(import.meta.dirname, 'fixtures/herdr');
 
 /** Wpisy, które ŚWIADOMIE nie mają fixture'u — lista jest ZAMKNIĘTA (patrz test niżej). */
 const BEZ_FIXTUREU = [
-  'multiSelectSpaceFooter',
   'modeFooterBypass',
   'modeFooterAcceptEdits',
   'modeFooterPlan',
@@ -78,12 +77,9 @@ const LINIE = ekrany(FIXTURES).flatMap(kandydaci);
 
 /**
  * Trafienia sygnatury z `noFixture` w INNY kształt ekranu: nie zdejmują zwolnienia. Lista zamknięta, wpis to
- * fragment linii fixture'u. Stopka widoku `/skills` („enter/space to cycle”) zawiera `space to`, ale nie jest
- * stopką formularza wielokrotnego.
+ * fragment linii fixture'u. Empty while no exempt signature hits another screen shape.
  */
-const OBCE_TRAFIENIA: Readonly<Record<string, readonly string[]>> = {
-  multiSelectSpaceFooter: ['enter/space to cycle'],
-};
+const OBCE_TRAFIENIA: Readonly<Record<string, readonly string[]>> = {};
 const bezObcych = (nazwa: string): string[] =>
   LINIE.filter((l) => !(OBCE_TRAFIENIA[nazwa] ?? []).some((obce) => l.includes(obce)));
 

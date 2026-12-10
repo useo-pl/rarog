@@ -27,7 +27,7 @@ const NO_PLAN_WRAPPED = replaced(
 );
 
 /** A single-choice question form whose author quotes the plan sentence, wrapped like a narrow pane wraps it. */
-const QUESTION = screen('measured/pytanie-jednokrotne.txt');
+const QUESTION = screen('measured/pytanie-jednokrotne-2.1.328.txt');
 const QUESTION_QUOTING_PLAN = replaced(
   QUESTION, 'Jaki smak lodów?\n',
   'Does this message read correctly?\nClaude has written up a plan and is ready to\nexecute.\n',

@@ -8,7 +8,8 @@ on its own. With `RAROG_DIALOG_LIVE` at `1` or `2` the dialog also gets a live d
 that card are the only keys that reach the dialog from the phone (`docs/dialogs.md`, "Live dialog card"); without
 it the answer is given in the terminal.
 
-The measured member of this class is "Allow external CLAUDE.md file imports?" (Claude Code 2.1.332, herdr 0.9.5):
+The measured member of this class is "Allow external CLAUDE.md file imports?" (Claude Code 2.1.332, herdr 0.9.5;
+Claude Code 2.1.341 draws it with a lower-case footer):
 a project whose `CLAUDE.md` or `.claude/rules` imports a file outside the session directory. Its screen, keys and
 captures: `docs/dialogs.md`, "Control set". Claude Code keeps the answer for the project: the
 documentation (memory, imports) says "If you decline, the imports stay disabled and the dialog doesn't appear
@@ -20,9 +21,9 @@ Measured on Claude Code 2.1.332 and herdr 0.9.5:
 
 - herdr: `unknown` with `launch_pending` for the first seconds, then `idle` with `interactive_ready: true` and an
   empty `agent_session` until the answer. herdr's `blocked` rules look for "esc to cancel"; the footer here says
-  "Esc to disable".
+  "Esc to disable" ("esc to disable" on Claude Code 2.1.341).
 - Claude Code fires `SessionStart` only after the answer, so herdr learns the session id only then. The CLI process
-  registry has no entry during the dialog.
+  registry has no entry during the dialog (also on Claude Code 2.1.341, where the entry comes after the answer).
 - Keys: Enter on the default option and Esc both answer "No"; `down`, then Enter answers "Yes"; a digit does
   nothing. Text sent as a prompt is lost, and its Enter answers "No".
 
@@ -35,8 +36,8 @@ shell line on the screen for seconds. Two legs end the wait as `blocked` with a 
 
 - **Signature:** one read with the external imports dialog (`startDialogOf` in
   `server/src/herdr/dialogs/screen/start-dialog.ts`, patterns `startDialogImports*` in `SCREEN_SIGNATURES`): the key
-  footer as the last line, above it the closed pair of options with exactly one `❯`, and the measured title under
-  the block rule when the rule is on the screen. A long import list pushes the rule and title above the pane edge;
+  footer as the last line (either measured literal), above it the closed pair of options with exactly one `❯`, and
+  the measured title under the block rule when the rule is on the screen. A long import list pushes the rule and title above the pane edge;
   the footer and the option pair still prove the dialog.
 - **Time:** the same screen without the prompt field and without a known signature for `START_DIALOG_STABLE_MS`
   (8 s); the result is an unknown start dialog (`id: null`). A screen that changes restarts the count, and a failed

@@ -174,6 +174,27 @@ export const SCREEN_SIGNATURES = {
     pattern: /^ctrl\+g\s*to\s*edit\s*in\s*[^·~/]+·\s*~\/\.claude\/plans\/([^\s/·~]+\.md)$/,
     cli: '2.1.314',
   },
+  planFooterCancel: {
+    what: 'footer of the `ExitPlanMode` dialog with the plan file and the Esc segment (`ctrl+g to edit in Nvim · '
+      + '~/.claude/plans/<name>.md · esc to cancel`), lines joined as `planFooter`; group 1 is the file name',
+    // `measured/exitplanmode-2.1.341.txt` (Claude Code 2.1.341, plan in a `╌` frame under "Ready to code?")
+    pattern: /^ctrl\+g\s*to\s*edit\s*in\s*[^·~/]+·\s*~\/\.claude\/plans\/([^\s/·~]+\.md)\s*·\s*esc\s*to\s*cancel$/,
+    cli: '2.1.341',
+  },
+  planProceedQuestion: {
+    what: 'question of the `ExitPlanMode` dialog with a plan in the look without the "Claude has written up a plan" '
+      + 'sentence ("Would you like to proceed?"), the first line under the rule above the options',
+    // `measured/exitplanmode-2.1.341.txt`
+    pattern: /^Would you like to proceed\?$/,
+    cli: '2.1.341',
+  },
+  planReadyTitle: {
+    what: 'title "Ready to code?" of the `ExitPlanMode` dialog with a plan, under the top rule above the plan frame',
+    // `measured/exitplanmode-2.1.341.txt`
+    pattern: /^Ready to code\?$/,
+    cli: '2.1.341',
+  },
+
   planDialog: {
     what: 'nagłówek dialogu `ExitPlanMode`',
     pattern: /Claude has written up a plan and is ready to execute/i,
@@ -205,6 +226,29 @@ export const SCREEN_SIGNATURES = {
     pattern: /^No, and tell Claude what to do differently \(esc\)$/u,
     cli: '2.1.322',
   },
+  sandboxNetworkNoBare: {
+    what: 'option 3 of the sandbox network dialog without the `(esc)` hint ("No, and tell Claude what to do '
+      + 'differently"), exact',
+    // `measured/zgoda-siec-2.1.341.txt`
+    pattern: /^No, and tell Claude what to do differently$/u,
+    cli: '2.1.341',
+  },
+  confirmCancelFooter: {
+    what: 'key footer of the sandbox network dialog and of the plan dialog without a plan file ("enter to confirm · esc '
+      + 'to cancel"), exact',
+    // `measured/zgoda-siec-2.1.341.txt`, `measured/exitplanmode-bez-planu-2.1.341.txt`
+    pattern: 'enter to confirm · esc to cancel',
+    cli: '2.1.341',
+  },
+  reportPromptTail: {
+    what: 'right-aligned "ctrl+x r to report unwanted prompt" at the end of a dialog title line, taken off only the '
+      + 'network and plan titles it was measured on',
+    // `measured/zgoda-siec-2.1.341.txt` ("Network request outside of sandbox"),
+    // `measured/exitplanmode-bez-planu-2.1.341.txt` ("Exit plan mode?")
+    pattern: /\s{2,}ctrl\+x r to report unwanted prompt$/u,
+    cli: '2.1.341',
+  },
+
   measuredConsentYes: {
     what: 'opcja zgody jednorazowej („Yes”) w kształtach zgody zmierzonych dla cyfry',
     // `kontrolny/zgoda-mcp-interakcja-2.1.322.txt`, `kontrolny/zgoda-siec-2.1.322.txt`
@@ -303,6 +347,28 @@ export const SCREEN_SIGNATURES = {
     pattern: /^→\s*/,
     cli: '2.1.257',
   },
+  reviewPairLine: {
+    what: 'answer line of the review screen in the `Ask` look (`Flavor:   Chocolate`): tab name, colon, padding, the '
+      + 'answer; group 1 is the tab name, group 2 the answer',
+    // `measured/wielopytaniowy-przeglad-2.1.341.txt`, `measured/wielopytaniowy-przeglad-2.1.340.txt`
+    pattern: /^([^\s:][^:]*):\s+(\S.*)$/u,
+    cli: '2.1.340',
+  },
+  askBarSingle: {
+    what: 'tab bar of a one-question form in the `Ask` look (`Ask · Flavor`): the header line of the form, never '
+      + 'question text; group 1 is the question name',
+    // `measured/pytanie-jednokrotne-2.1.341.txt`, `-2.1.340.txt`, `-2.1.339.txt`
+    pattern: /^Ask · (\S.*)$/u,
+    cli: '2.1.339',
+  },
+  askBarSeveral: {
+    what: 'tab bar of a several-question form in the `Ask` look (`Ask  Flavor ✔   Cup   Submit`): the header line of '
+      + 'the form; its plain text is the same whichever tab is active, so it names no single question',
+    // `measured/wielopytaniowy-jednokrotne-2.1.341.txt`, `-2.1.340.txt`, `-2.1.339.txt`; answered tabs with ` ✔`:
+    // `measured/wielopytaniowy-przeglad-2.1.341.txt`
+    pattern: /^Ask {2}\S.* {2,}Submit$/u,
+    cli: '2.1.339',
+  },
   optionBoxGlyph: {
     what: 'znak ramki W ŚRODKU linii opcji — granica etykiety w układzie side-by-side',
     pattern: /[│┃║┌┐└┘├┤╭╮╰╯─═━]/,
@@ -342,10 +408,11 @@ export const SCREEN_SIGNATURES = {
     cli: '2.1.296',
   },
   multiSelectSpaceFooter: {
-    what: 'starsza stopka formularza wielokrotnego (`space to toggle`) — trzecia sygnatura wielokrotności',
+    what: 'multi-select footer `space to …` (compared in lower case) — the third multi-select signature; a plain '
+      + 'parse gives no question text for a form that draws it',
+    // `measured/multiselect-2.1.341.txt` (`space to toggle`), `measured/multiselect-2.1.340.txt` (`Space to toggle`)
     pattern: 'space to',
-    cli: null,
-    noFixture: 'dzisiejsze CLI tej stopki nie rysuje; sygnatura została dla starszych wersji',
+    cli: '2.1.340',
   },
   modeFooterBypass: {
     what: 'stopka trybu `bypass permissions`',
@@ -445,10 +512,18 @@ export const SCREEN_SIGNATURES = {
     pattern: /^Enter to confirm · Esc to cancel$/,
     cli: '2.1.319',
   },
+  trustArrowFooterLowerCase: {
+    what: 'key footer of the trust dialog without digits in lower case, the last line of the block',
+    // `kontrolny/zaufanie-2.1.341.txt`, `kontrolny/zaufanie-po-down-2.1.341.txt` (Claude Code 2.1.341:
+    // `enter to confirm · esc to cancel`)
+    pattern: /^enter to confirm · esc to cancel$/,
+    cli: '2.1.341',
+  },
   /*
    * Start dialog about external imports: it stands before the prompt field when a memory file of the project (or its
    * `.claude/rules`) imports a file outside the project, and herdr reads it as `idle` (its blocked rules look for
-   * "esc to cancel"). Captures `kontrolny/importy-zewnetrzne-*-2.1.332.txt` at 139 columns.
+   * "esc to cancel"). Captures `kontrolny/importy-zewnetrzne-*-2.1.332.txt` at 139 columns and
+   * `kontrolny/importy-zewnetrzne-2.1.341.txt` at 119 columns (the same block with a lower-case footer).
    */
   startDialogImportsTitle: {
     what: 'title line of the external imports start dialog, the first line under the bare rule of its block',
@@ -480,6 +555,12 @@ export const SCREEN_SIGNATURES = {
     // `kontrolny/importy-zewnetrzne-2.1.332.txt`, also under the cut top of `…-dluga-lista-2.1.332.txt`
     pattern: /^Enter to confirm · Esc to disable$/,
     cli: '2.1.332',
+  },
+  startDialogImportsFooterLowerCase: {
+    what: 'key footer of the external imports start dialog in lower case, the last line of the screen',
+    // `kontrolny/importy-zewnetrzne-2.1.341.txt` (Claude Code 2.1.341: `enter to confirm · esc to disable`)
+    pattern: /^enter to confirm · esc to disable$/,
+    cli: '2.1.341',
   },
   knownDialogModel: {
     what: 'tytuł bloku dialogu zmiany modelu („Switch model?”), nie zdanie gdziekolwiek na ekranie',
@@ -610,6 +691,14 @@ export const SCREEN_SIGNATURES = {
     pattern: /^chat about this\.?$/i,
     cli: '2.1.285',
   },
+  customAnswerOptionElse: {
+    what: 'free-text row `Type something else` under the options of a form in the `Ask` look — a digit opens the '
+      + 'free-text field in the TUI, it is not an answer',
+    // `measured/pytanie-jednokrotne-2.1.341.txt`, `-2.1.340.txt`, `-2.1.339.txt`; with a checkbox:
+    // `measured/multiselect-2.1.341.txt`
+    pattern: /^Type something else$/u,
+    cli: '2.1.339',
+  },
   /*
    * OPERACJA dialogu zgody (`operation.ts`) — treść, którą człowiek zatwierdza:
    * komenda `Bash`, diff `Edit`, treść `Write`. Od CLI 2.1.286 stoi w ramce z przerywanych kresek
@@ -685,6 +774,20 @@ export const SCREEN_SIGNATURES = {
     // `dialog-askuserquestion-linia-nazwy-2.1.281.txt`
     pattern: 'enter to select',
     cli: '2.1.281',
+  },
+  questionToggleFooter: {
+    what: 'multi-select footer of a form in the `Ask` look (`space to toggle`, compared in lower case) — with the '
+      + 'navigation footer it gives the `question` kind to a form that draws no `enter to select`',
+    // `measured/multiselect-2.1.341.txt` (`space to toggle`), `measured/multiselect-2.1.340.txt` (`Space to toggle`)
+    pattern: 'space to toggle',
+    cli: '2.1.340',
+  },
+  questionFreeTextFooter: {
+    what: 'footer of a form in the `Ask` look while the cursor stands on the free-text row (`enter to confirm · ctrl+g '
+      + 'to edit in Nvim`, compared in lower case): the row takes typed text, so the live card offers no Enter there',
+    // `measured/multiselect-wolny-tekst-2.1.341.txt`; 2.1.340 capitalizes `Enter to confirm`
+    pattern: 'enter to confirm · ctrl+g to edit in',
+    cli: '2.1.340',
   },
   proceedQuestion: {
     what: 'linia pytania zgody („Do you want to proceed?”) wycinana z treści karty — porównanie znak w znak',
@@ -874,6 +977,35 @@ export const SCREEN_SIGNATURES = {
     pattern: 'Esc to cancel · Tab to amend · ctrl+x ctrl+k twice to stop background agents',
     cli: '2.1.302',
   },
+  permissionFooterReport340: {
+    what: 'consent dialog footer with the report hint, Claude Code 2.1.340 spelling ("Tab to amend · ctrl+x r to report '
+      + 'unwanted prompt · Esc to cancel"), exact',
+    // `measured/zgoda-bash-2.1.340.txt`, `measured/zgoda-bash-regula-2.1.340.txt`
+    pattern: 'Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel',
+    cli: '2.1.340',
+  },
+  permissionFooterAmend340: {
+    what: 'consent dialog footer without the report hint (nonessential traffic off), Claude Code 2.1.340 spelling '
+      + '("Tab to amend · Esc to cancel"), exact',
+    // `measured/zgoda-bash-regula-bez-zgloszenia-2.1.340.txt`
+    pattern: 'Tab to amend · Esc to cancel',
+    cli: '2.1.340',
+  },
+  permissionFooterReport341: {
+    what: 'consent dialog footer with the report hint, Claude Code 2.1.341 spelling ("tab to amend · ctrl+x r to report '
+      + 'unwanted prompt · esc to cancel"), exact',
+    // `measured/zgoda-bash-2.1.341.txt`, `measured/zgoda-edit-2.1.341.txt`, `measured/zgoda-write-2.1.341.txt`
+    pattern: 'tab to amend · ctrl+x r to report unwanted prompt · esc to cancel',
+    cli: '2.1.341',
+  },
+  permissionFooterAmend341: {
+    what: 'consent dialog footer without the report hint (nonessential traffic off), Claude Code 2.1.341 spelling '
+      + '("tab to amend · esc to cancel"), exact',
+    // `measured/zgoda-bash-regula-bez-zgloszenia-2.1.341.txt`
+    pattern: 'tab to amend · esc to cancel',
+    cli: '2.1.341',
+  },
+
   footerTruncation: {
     what: 'wielokropek na końcu stopki dialogu zgody uciętej na szerokości panelu („… twice to stop b…”)',
     // `dialog-bash-subagent-telefon-2.1.302.txt`, `dialog-bash-subagent-uciety-62x29-2.1.309.txt`
@@ -898,6 +1030,14 @@ export const SCREEN_SIGNATURES = {
     pattern: / \((?:un)?sandboxed\)$/,
     cli: '2.1.246',
   },
+  sandboxTitleDot: {
+    what: 'sandbox mode suffix of a consent title after a middle dot (` · unsandboxed`), taken off like '
+      + '`sandboxTitleSuffix` and never together with it',
+    // `measured/zgoda-bash-2.1.340.txt`, `measured/zgoda-bash-2.1.341.txt` ("Bash command · unsandboxed")
+    pattern: / · unsandboxed$/,
+    cli: '2.1.340',
+  },
+
   knownDialogYesOption: {
     what: 'opcja zatwierdzenia znanego dialogu (`Yes…`: zaufanie katalogu, zmiana modelu) — pierwsza z kompletu opcji',
     // `dialog-model-switch.txt`

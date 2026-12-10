@@ -389,6 +389,13 @@ final class TreeCardSliceView: UIView {
   /// already 0 while it fades in place) is no neighbour: when a card moves down past the place of rows it gives up (its
   /// unfolded terminals go while rows above it come), those cells stand still above the card's moved rows, and the
   /// card, which moves whole, would get an underlay for the whole move.
+  ///
+  /// A row that comes into view with the move moves whole with the cell above too when the two touch or overlap both
+  /// in this frame and at rest, though their moves differ. The list starts a cell that enters the screen in an update
+  /// from the place its layout estimated for it, with every row it has never laid out at one estimated height, which
+  /// is not a header's: a row that enters under its header can start inside it. Both run on the update's one curve,
+  /// so the overlap shrinks to the touch at rest and no gap opens between them. A cell above that stands still (a
+  /// header that stays, a row fading in place) does not count.
   static func movesWithCellAbove(_ cell: UICollectionViewCell, cardID: String, in list: UIView) -> Bool {
     func left(_ view: UIView) -> CGFloat { view.frame.minY - (view.layer.presentation()?.frame ?? view.frame).minY }
     let own = left(cell)
@@ -402,7 +409,12 @@ final class TreeCardSliceView: UIView {
       above = candidate
     }
     guard let above else { return false }
-    return abs(left(above) - own) < 0.5
+    let aboveLeft = left(above)
+    if abs(aboveLeft - own) < 0.5 { return true }
+    guard abs(aboveLeft) >= 0.5 else { return false }
+    let shownAbove = above.layer.presentation()?.frame ?? above.frame
+    let shownCell = cell.layer.presentation()?.frame ?? cell.frame
+    return above.frame.maxY >= cell.frame.minY - 0.5 && shownAbove.maxY >= shownCell.minY - 0.5
   }
 
   /// Whether an animation already moves `view` along the list (a move set in an earlier animation block). A swipe's

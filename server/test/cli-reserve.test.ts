@@ -110,6 +110,34 @@ describe('dialog zgłoszony przez rejestr sesji CLI', () => {
       expect(fx.client.mutations, 'rejestr nie wysyła ani jednego klawisza').toBe(0);
     });
 
+  it('herdr `idle` + registry `waiting` input + a multi-select form in the `Ask` look → a question card', async () => {
+    // herdr's rules (2026.10.11.1) report `idle` over this form: its footer has no `enter to select`.
+    const TOPPINGS = {
+      questions: [{
+        question: 'Ktore dodatki wlaczyc?', header: 'Dodatki', multiSelect: true,
+        options: [{ label: 'Posypka' }, { label: 'Polewa' }, { label: 'Orzechy' }],
+      }],
+    };
+    const hook = {
+      toolName: 'AskUserQuestion', toolInput: TOPPINGS, at: 31, hookEventName: 'PermissionRequest', answerKey: KEY,
+    } as unknown as PendingHookTool;
+    const fx = await makeDriver({
+      transcript: userLine('zapytaj mnie'),
+      agent: { status: 'idle' },
+      deps: { ...base, hookAnswers: new FakeAnswers(), readPendingHook: () => hook },
+    });
+    await waitFor(() => fx.events.some((e) => e.type === 'history'), 'historia');
+    await appendFile(fx.transcript, toolUseLine('toolu_multi', 'AskUserQuestion', TOPPINGS));
+    fx.client.screenText = measured('multiselect-2.1.341.txt');
+    note(fx, WAITING_INPUT);
+    await waitFor(() => questions(fx.events).length > 0, 'question card from the registry');
+    const card = questions(fx.events)[0]!;
+    expect(card.channel).toBe('hook');
+    expect(card.questions[0]).toMatchObject({ question: 'Ktore dodatki wlaczyc?', multiSelect: true });
+    expect(states(fx.events).at(-1)?.state).toBe('blocked');
+    expect(fx.client.mutations, 'the registry sends no key').toBe(0);
+  });
+
   it('(b) „Exit plan mode?” przy herdr `working` → karta zgody `ExitPlanMode`', async () => {
     const fx = await makeDriver({
       transcript: userLine('wyjdź z planu'), agent: { status: 'working' }, deps: { ...base },

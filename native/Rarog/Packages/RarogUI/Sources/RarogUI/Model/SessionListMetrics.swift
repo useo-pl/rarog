@@ -23,9 +23,14 @@ enum SessionListMetrics {
   /// Nagłówek projektu w drzewie: najniższa wysokość (cel dotyku) i odstęp tekstu od góry — 44 pt.
   static let projectRowMinHeight: CGFloat = 44
   static let projectRowPadding: CGFloat = 6
-  /// The agent row's content padding inside its top and bottom insets (`SessionRow`): a two-line row (title and state
+  /// The list's minimum row height (`defaultMinListRowHeight` of the list, the touch target).
+  static let listMinRowHeight: CGFloat = 44
+  /// The agent row's content padding inside its top and bottom insets (`SessionRow`): a two-line row (title and second
   /// line at the default text size) is 52 pt, as in the mockup, whose lines are taller than the system's.
   static let agentRowPadding: CGFloat = 3.25
+  /// The least height of an agent row's content: a one-line row fills the list's minimum row inside its insets, its
+  /// content centred, so the cell's content spans the whole cell as on a taller row.
+  static let agentRowMinContentHeight: CGFloat = listMinRowHeight - 2 * rowVerticalInset
   /// A thread row's padding: its name and state word stand closer, a two-line thread row is ~48 pt.
   static let threadRowPadding: CGFloat = 1.5
   /// From an agent's text to the edge of its cell: the inset and the row padding (5.5 + 3.25 pt).

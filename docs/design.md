@@ -44,8 +44,8 @@ surface (`PaletteContrastTests`).
 a bold `Do Ciebie:` or `To you:`, to the end of the text block) stands behind a `--wait` stripe. In the transcript
 that amber means "a question to you", on answered questions too: the app does not track answers, and questions are
 not always answered at once. The exception covers this transcript ornament and one list marker: a session list row
-whose agent's question waits for you (no message from you since, `SessionSummary.ownerTurn`) opens its status line
-with a short bar in the same amber (see "Layout"). The tab and push notifications have no "asks" state. The look of the
+whose agent's question waits for you (no message from you since, `SessionSummary.ownerTurn`) has a short bar in the
+same amber right before its clock (see "Layout"). The tab and push notifications have no "asks" state. The look of the
 stripe: "Turns in the transcript".
 
 ## Tokens
@@ -144,21 +144,32 @@ rest. The quote bar above the transcript wears the same plate.
   The list's 320 pt column holds a 312 pt box; the rows keep their 4 pt and 8 pt margins and the 8 pt plate edge from
   the box's edges. Code: `ColumnBox` in `Views/RarogRootView.swift`. On the phone the list is a screen of its own,
   without a box.
-- An agent row has NO state rail on its left edge: the dot and the second line carry state. The row is the 9 pt dot,
-  10 pt of air, then up to three lines: the title in `--text` at weight 500 (an idle row: regular, `--idle-ink`) with
-  the scheduled-task clock right after it; the state line (`working · 4m`: the clock follows the state word without
-  a second "waiting", in every language); and the stage line with its green work dot (`background: command · pnpm
-  run bench`). A decision with a known detail puts the detail in place of the state line (`permission: Bash · restic
-  forget`); until the detail arrives the state line stands. The state line takes the state's colour when the session
-  needs a look: waiting (`--wait`, in the light theme the deeper amber of the project's window), failed (`--err`), an
-  unread result (`--new`); work and calm states write `--muted`, an idle row `--idle-ink`
-  (`SessionRowModel.detailLine`, `lineInk`; `PaletteTokens.rowLineState`). When an agent's question waits for you,
-  the state line opens with a vertical bar in `--wait`, 2 pt wide and as tall as the line's letters (`▎ idle · 25m`).
-  On a dimmed idle row the bar dims with the row to `--wait-quiet`, while the row's text keeps the idle ink. The title
-  stays as it is. VoiceOver hears "your turn" before the state word, and the row's sentence keeps the state word, the
-  clock and the detail. A row without contact with its source has no marker, and neither have the session search, the
-  Inbox, the tabs and the session detail (`SessionRowModel.ownerTurn`, `SessionRow`). The branch with `↑`/`↓` sits
-  in the project header.
+- An agent row has NO state rail on its left edge: the dot carries state, and words stand only where the dot alone
+  does not say enough. The row is the 9 pt dot, 10 pt of air, then one line, two at most besides the title's own
+  wrap. The first line: the title in `--text` at weight 500 (an idle row: regular, `--idle-ink`), up to two lines,
+  with the scheduled-task clock and a state-only row's engine tag (`codex`, `agy`) right after it; at the line's
+  trailing end the clock (`11m`) in `caption` mono with tabular digits, on the title's first baseline. The clock never
+  wraps and never ends in an ellipsis: the title gives way. A row without a clock has none. The words of work and of
+  a result (working, working in the background, done, idle, discussed by voice) are not on screen: the dot and its
+  ring say them. With Differentiate Without Color they come back before the clock (`working · 11m`). The second line
+  stands only for what needs words, the first of: what a decision waits for (`permission: Bash · pnpm test`), a
+  decision's state word until its detail arrives, a state word that stays (failed, limit reached, interrupted, to
+  resume, unsupported, stuck on a command, a thread's merge word) with the stage after it, the stage alone with its
+  green work dot or hourglass (`subagent: Task 1.1 capability map`, `phase 2/4 Implementation · sidebar-rows`, the
+  workflow bar under it). A coordinator's thread count or the dots of its folded threads end that line after ` · `,
+  and make it alone without anything else. The clock, the state word before it and the second line's leading words
+  take the state's colour when the session needs a look: waiting (`--wait`, in the light theme the deeper amber of
+  the project's window), failed (`--err`), an unread result (`--new`); work and calm states write `--muted`, an idle
+  row `--idle-ink`; the stage stays `--muted` (`SessionRowModel.lineTail`, `secondLine`, `lineInk`;
+  `PaletteTokens.rowLineState`). A one-line row is the list's 44 pt minimum row with its content centred; a two-line
+  row is 52 pt. At accessibility text sizes the title has no line limit and the line's end (bar, word, clock) goes
+  under it as a line of its own that wraps. When an agent's question waits for you, a vertical bar in `--wait`, 2 pt
+  wide and as tall as the clock's letters, stands right before the clock (or before the state word where one stands
+  there), alone at the line's end on a row without a clock. On a dimmed idle row the bar dims with the row to
+  `--wait-quiet`, while the row's text keeps the idle ink. The title stays as it is. VoiceOver hears the whole state
+  in words: "your turn" before the state word, then the state word, the clock and the detail. A row without contact
+  with its source has no marker, and neither have the session search, the Inbox, the tabs and the session detail
+  (`SessionRowModel.ownerTurn`, `SessionRow`). The branch with `↑`/`↓` sits in the project header.
 - List order: pinned projects first, then the rest; in both parts projects by name, alphabetically in the app language
   with numbers in natural order ("app2" before "app10"), then by path; under a project, agents from the oldest. Pins
   are kept per device. Activity and an agent's state NEVER move a project or a row: the agent dot colors answer "is
@@ -363,7 +374,9 @@ work is quiet, without the ring. The dot keeps its size and place, so the row do
 no flash. A change from or into a row without live data stands still, so a list back from the cache does not move
 every dot at once, and so does the first appearance. Under Reduce Motion nothing scales and no ring runs: the new
 colour cross-fades over the old one (`StatusDotChange`, `StatusDot` in `Views/List/StatusDot.swift`). A fresh
-unread result keeps its breathing halo.
+unread result has a ring around its dot: a 1.5 pt stroke in the dot's colour, 4 pt outside the dot, whose opacity
+breathes 0.15 → 0.8 → 0.15 in 3 s, ease-in-out (`dotBreath`, 1.5 s each way), without changing size. Under Reduce
+Motion there is no ring (`FreshResultRing`).
 
 **The transcript does not animate layout.** Disclosures in the transcript (a tool card, a collapsed step series, a
 long prompt) change the layout in one step, and an agent delta moves nothing by itself. The step may not take away:
@@ -538,7 +551,8 @@ repeating it.
 ### Shape, surfaces and density
 
 - **Compact over air.** This is a work tool, not a landing page: less padding, more information per screen. An agent
-  row has two lines, the session name and a mono state line (tree spacing: "Native app list: project tree"); the
+  row is one line, the session name with its clock at the end, and a second line only for what needs words (tree
+  spacing: "Native app list: project tree"); the
   session header is the navigation bar, the tab bar and the status line with git; the message field grows with its
   content up to 8 lines.
 - Radii: blocks use one block radius (`Radius.block`, 12 pt: cards, the message field, bubbles, list row
@@ -1281,7 +1295,8 @@ Readability rules for the transcript and the list. They live on the client; the 
   steps without animation, because the step is the truth. A state change gets no flash and no vertical motion; only
   the dot plays its change ("Motion").
 - **The engine label marks a state-only row before the tap**: a Codex or Antigravity CLI row differs in everything
-  the phone cannot do (no transcript, no send), so its state line ends with a quiet engine tag, `codex` or `agy`. It
+  the phone cannot do (no transcript, no send), so its first line carries a quiet engine tag after the title, `codex`
+  or `agy`. It
   is a TAG, not a state: only the dot may have color. The accessibility name says the product name ("Codex",
   "Antigravity CLI") INSTEAD OF "out of scope", which would point to `RAROG_HERDR_ROOTS`, a setting unrelated to this
   row. One map gives the tag and the name to the list, the session search and VoiceOver (`UICopy.engineLabel`).
@@ -1363,12 +1378,13 @@ Readability rules for the transcript and the list. They live on the client; the 
   Inbox's header. On a folded foldable the magnifier, New Session and Settings stand in the system strip on the
   trailing edge, drawn by the strip like its own items, and the bar keeps the title and the voice circle; the filter
   row under the bar does not change (`Views/List/ListStripItems`).
-- **A WAITING row says what it waits for** on its second line, in the waiting colour, in place of the state word and
-  the clock, in the grammar `<kind>: <what> · <tail>`: `permission: Bash · pnpm test` (a path for `Edit`, `Write` or
-  `Read`), `plan`, `question 1/3: Which file?`, `dialog: directory trust`, `dialog in the terminal · no digit`; the
-  kind words are SHARED with the decision card label. A waiting row has no stage line. Until the dialog text arrives
-  (1–2 s) the second line is the state line, so the row keeps its height when the detail comes. A pane outside
-  Rarog's roots, whose screen Rarog does not read, keeps the state line, and so does a row without contact with herdr.
+- **A WAITING row says what it waits for** on its second line, in the waiting colour, without the state word (the
+  clock stays at the end of the first line), in the grammar `<kind>: <what> · <tail>`: `permission: Bash · pnpm test`
+  (a path for `Edit`, `Write` or `Read`), `plan`, `question 1/3: Which file?`, `dialog: directory trust`, `dialog in
+  the terminal · no digit`; the kind words are SHARED with the decision card label. A waiting row has no stage line.
+  Until the dialog text arrives (1–2 s) the second line is the state word (`waiting for permission`), so the row keeps
+  its height when the detail comes. A pane outside Rarog's roots, whose screen Rarog does not read, keeps the state
+  word, and so does a row without contact with herdr.
 - **The green dot at the background task line and on the N in background pill is a WORK SIGN**: it shows only when a
   task on the list works. A subagent in standby (its turn ended, it waits for its own background command) works while
   that command is known to Rarog: with only subagents in standby the line has an hourglass (green, the waiting colour
@@ -1410,7 +1426,7 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   branch), so every header has two lines and its chevron stands on their middle. The header circles stand at its
   trailing end. The whole header folds and lights up under the pointer as one plate.
   An agent's dot stands under the header's chevron, 16 pt inside the card, so its title starts just before the
-  project name; a two-line agent row is 52 pt. Agents show the session name alone. A folded project hides every
+  project name; a one-line agent row is 44 pt, a two-line one 52 pt. Agents show the session name alone. A folded project hides every
   agent, whatever its state: only the selected session and the one opened last stay under its header. The header's
   model counts all the project's agents by the state of their dots
   (`ProjectCardAggregate`: failed, waiting, unread, working, quiet, and merged threads apart, each agent once), and a
@@ -1525,11 +1541,13 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   middle, or to its bottom in the row's own shape while it moves down, until it rests, so the list never shows through
   the card and the underlay, a frame behind the move, never reaches a gap between cards; a card that moves whole has
   none, also when it moves past the place of rows it gives up (its terminals fold while another card's unfold above
-  it) and when the list sets its rows' new places out of order in the update, and neither has a row the list places
-  without an animation while it scrolls (a reused cell put at its new row, a row resized once filled). A swiped row
-  leaves a copy of its slice at its resting place, whole and in the card's colours from the swipe's first frame (it
-  is built and enters the list outside the list's swipe animation, so neither its frame nor its corner and colours animate in); the copy and
-  the underlay follow a theme change. Cards stand 8 pt apart, whatever their last row,
+  it), when the list sets its rows' new places out of order in the update, and when a row coming into view starts
+  from the list's estimated place inside the cell above it (the two close to touching on the same curve), and neither
+  has a row the list places without an animation while it scrolls (a reused cell put at its new row, a row resized
+  once filled). A swiped row leaves a copy of its slice at its resting place, whole and in the card's colours from
+  the swipe's first frame (it is built and enters the list outside the list's swipe animation, so neither its frame
+  nor its corner and colours animate in); the copy and the underlay follow a theme change. Cards stand 8 pt apart,
+  whatever their last row,
   and a card ends 4 pt under its last row (a folded card under its header: 54 + 4 pt), so the last row's plate never
   touches the card's edge; neither grows with type. Those 4 pt lie below the last row's cell, and the first card's top
   corners lie in the list's first cell. The phone's list clips its cells, each to its bounds and its first cell to

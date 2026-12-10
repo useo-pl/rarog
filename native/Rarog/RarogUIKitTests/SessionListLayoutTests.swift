@@ -8,20 +8,117 @@ import XCTest
 /// Geometria listy sesji na rzeczywistych widokach SwiftUI (poprawki wyglądu listy).
 @MainActor
 final class SessionListLayoutTests: XCTestCase {
-  /// Pracująca karta bez aktywności nie ma pustej linii etapu: jest tak wysoka jak karta bezczynna. Zwykłe narzędzie
-  /// linii nie daje (inaczej wiersz skakałby wysokością przy każdym kroku agenta), a delegacja dokłada wiersz.
-  func testWorkingRowWithoutActivityIsAsTallAsIdleRow() throws {
-    let working = SessionRowModel(try Self.summary("running"), ordinal: nil)
-    let idle = SessionRowModel(try Self.summary("done"), ordinal: nil)
-    let reading = SessionRowModel(
-      try Self.summary("running", extra: #""activity":{"kind":"tool","toolName":"Read","summary":"notes.ts"}"#),
-      ordinal: nil)
-    let delegating = SessionRowModel(
-      try Self.summary("running", extra: #""activity":{"kind":"tool","delegation":"agents","summary":"Przegląd"}"#),
-      ordinal: nil)
-    XCTAssertEqual(Self.height(working), Self.height(idle), accuracy: 0.5, "bez przerwy pod pracującym agentem")
-    XCTAssertEqual(Self.height(reading), Self.height(working), accuracy: 0.5, "zwykłe narzędzie: wiersz stoi")
-    XCTAssertGreaterThan(Self.height(delegating), Self.height(working) + 8, "linia delegacji to osobny wiersz")
+  /// Catches a calm row growing a second line or standing off the list's minimum row, and a two-line row changing
+  /// height: idle, working, an unread result and your turn are one line, 44 pt with the cell's insets, their content
+  /// centred; an ordinary tool gives no line, so the row does not jump at every step of the agent. A delegation, a
+  /// decision's detail and a failure make the second line, 52 pt.
+  func testOneLineRowFillsTheListMinimumAndTwoLineRowStays52() throws {
+    let insets = 2 * SessionListMetrics.rowVerticalInset
+    let oneLine = [
+      ("idle", try Self.summary("waiting-input", extra: #""seen":true"#)),
+      ("done", try Self.summary("done")),
+      ("working", try Self.summary("running")),
+      ("ordinary tool", try Self.summary("running", extra: #""activity":{"kind":"tool","toolName":"Read","summary":"a.ts"}"#)),
+      ("unread result", try Self.summary("waiting-input")),
+      ("your turn", try Self.summary("waiting-input", extra: #""seen":true,"ownerTurn":true"#)),
+    ]
+    for (name, session) in oneLine {
+      let row = SessionRowModel(session, ordinal: nil)
+      XCTAssertNil(row.secondLine(), name)
+      XCTAssertEqual(Self.height(row) + insets, SessionListMetrics.listMinRowHeight, accuracy: 0.5, name)
+    }
+    let twoLine = [
+      ("delegation", try Self.summary(
+        "running", extra: #""activity":{"kind":"tool","delegation":"agents","summary":"Przegląd"}"#)),
+      ("decision", try Self.summary(
+        "waiting-permission", extra: #""waitingFor":{"kind":"permission","tool":"Shell","text":"pnpm test"}"#)),
+      ("failure", try Self.summary("error")),
+    ]
+    for (name, session) in twoLine {
+      XCTAssertEqual(Self.height(SessionRowModel(session, ordinal: nil)) + insets, 52, accuracy: 0.5, name)
+    }
+  }
+
+  /// Catches the row's end pushing past a narrow column, or its clock ending in an ellipsis, with everything a first
+  /// line can carry: a 320 pt column, the largest standard and the largest accessibility size, Differentiate Without
+  /// Color (the state word before the clock), a state-only engine's tag and the scheduled-task clock, the Polish and
+  /// the English state word. The process's copy language is Polish, so the English word comes in by hand; the Polish
+  /// clock is the wider one. The clock is checked by its ink: the line's end in the unread colour holds as many
+  /// pixels on the row as the same words drawn alone, so no letter of it was cut.
+  func testRowEndStaysInsideA320ColumnWithTheClockWhole() throws {
+    let width = Self.treeRowWidth(column: 320)
+    let cron = #""scheduledTasks":[{"id":"c","cron":"*/5 * * * *","recurring":true,"prompt":"check","#
+      + #""nextFireAt":"2099-01-01T00:00:00.000Z"}]"#
+    let base = SessionRowModel(
+      try Self.summary("waiting-input", extra: #""engine":"codex","# + cron, activityAgo: 180), ordinal: nil,
+      showsProject: false)
+    XCTAssertNotNil(base.engineLabel, "a state-only row")
+    XCTAssertEqual(base.lineInk(quiet: false), .state(.unread), "the line's end in a colour of its own")
+    let ink = Palette.dynamic(PaletteTokens.rowLineState(.unread))
+      .resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+    for language in [CopyLanguage.pl, .en] {
+      var row = base
+      row.status = RowStatus(
+        text: RarogUI.L("list.stateLabel.waitingInput", language: language), tone: base.status.tone, staysOnRow: false)
+      let tail = row.lineTail(now: Date(), words: true)
+      let words = try XCTUnwrap(tail.word, "\(language): the state word before the clock")
+      for size: DynamicTypeSize in [.xxxLarge, .accessibility5] {
+        let name = "\(language), \(size)"
+        let view = SessionRow(row: row, selected: false, wordsOverride: true).environment(\.dynamicTypeSize, size)
+        let fits = UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 2_000))
+        XCTAssertLessThanOrEqual(fits.width, width + 0.5, "\(name): the row stays inside the column")
+        let pixels = try Self.render(view, width: width, height: fits.height, canvas: width + 120)
+        let outside = try XCTUnwrap(pixels.crop(fromX: width + 1))
+        XCTAssertNil(outside.ink(rows: 0..<outside.height, threshold: 40), "\(name): no ink past the column")
+        // Past the dot and its gap: the dot has the unread colour too.
+        let text = try XCTUnwrap(pixels.crop(fromX: StatusDot.size + SessionRow.dotGap))
+        let alone = try Self.render(
+          Text(UICopy.list([words, tail.clock], .dot)).appFont(.caption.monospaced().monospacedDigit())
+            .foregroundStyle(Color(uiColor: ink)).fixedSize().environment(\.dynamicTypeSize, size),
+          width: 1_000, height: 400, canvas: 1_000)
+        let onRow = text.count(rows: 0..<text.height, near: ink)
+        let drawn = alone.count(rows: 0..<alone.height, near: ink)
+        XCTAssertGreaterThan(drawn, 20, "\(name): the words alone draw ink")
+        XCTAssertEqual(Double(onRow), Double(drawn), accuracy: Double(drawn) * 0.12, "\(name): the clock stands whole")
+      }
+    }
+  }
+
+  /// Catches a long stage hiding a folded coordinator's aggregate: the second line ended in one ellipsis, so a
+  /// subagent's long description pushed the dot and the count of a failed thread off the row. The aggregate is the
+  /// only thing on the row in the failed colour past the coordinator's hub, so its ink must be there.
+  func testFoldedCoordinatorKeepsItsAggregateBesideALongStage() throws {
+    let stage = String(repeating: "review the whole capability map ", count: 4)
+    func session(_ id: String, _ state: String, _ extra: String) throws -> SessionSummary {
+      let json = """
+        {"id":"\(id)","cwd":"/Users/demo/Projects/willow","title":"willow","label":"\(id)","state":"\(state)",
+         "stateSince":"2026-10-06T10:00:00.000Z","createdAt":"2026-10-06T09:00:00.000Z",
+         "lastActivityAt":"2026-10-06T10:00:00.000Z",\(extra)}
+        """
+      return try JSONDecoder().decode(SessionSummary.self, from: Data(json.utf8))
+    }
+    var state = AppState(clientBuild: 1)
+    for item in [
+      try session("C", "running", #""coordination":{"role":"coordinator","threads":1},"#
+        + #""activity":{"kind":"tool","delegation":"agents","summary":"\#(stage)"}"#),
+      try session("A", "error", #""coordination":{"role":"thread","name":"A","coordinatorId":"C"}"#),
+    ] { state.sessions[item.id] = item }
+    state.sessionsLoaded = true
+    let rows = state.projectTreeRows(
+      collapsed: CollapsedProjects(), openCwd: nil, jumpCwd: nil, filter: .all, expanded: ExpandedCoordinators()
+    ).coordinated(state, expanded: ExpandedCoordinators())
+    let row = try XCTUnwrap(rows.lazy.compactMap { if case let .session(model) = $0, model.id == "C" { model } else { nil } }.first)
+    let line = try XCTUnwrap(row.secondLine())
+    XCTAssertNotNil(line.stage, "the delegation's stage")
+    XCTAssertEqual(line.dots.first?.group, .failed, "the folded thread's failure ends the line")
+    let width = Self.treeRowWidth(column: 320)
+    let view = SessionRow(row: row, selected: false, wordsOverride: false)
+    let fits = UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 2_000))
+    let pixels = try Self.render(view, width: width, height: fits.height, canvas: width)
+    let failed = Palette.tone(.failed).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+    // Past the hub, whose colour is the group's most urgent tone, the failed one too.
+    let text = try XCTUnwrap(pixels.crop(fromX: StatusDot.size + SessionRow.dotGap + 8))
+    XCTAssertGreaterThan(text.count(rows: 0..<text.height, near: failed), 20, "the failed thread's dot and count")
   }
 
   /// Catches "AGENTS (N)" cut at the column's left edge ("GENTS (15)" on iPad): the list bar can keep the header
@@ -178,12 +275,52 @@ final class SessionListLayoutTests: XCTestCase {
     return host.sizeThatFits(in: CGSize(width: 300, height: 1_000)).height
   }
 
-  static func summary(_ state: String, extra: String = "") throws -> SessionSummary {
+  /// The width an agent row's content gets in the project tree in a column `column` pt wide: the list's margins and
+  /// the agent row's insets come off.
+  static func treeRowWidth(column: CGFloat) -> CGFloat {
+    column - SessionListMetrics.listLeadingMargin - SessionListMetrics.listTrailingMargin
+      - (SessionListMetrics.rowSideInset + ProjectTreeRows.agentIndent) - ProjectTreeRows.agentTrailingInset
+  }
+
+  /// `view` at `width` × `height` pt from the leading edge of a black dark canvas `canvas` pt wide, so ink past the
+  /// view's width shows on the canvas.
+  static func render(_ view: some View, width: CGFloat, height: CGFloat, canvas: CGFloat) throws -> RenderedPixels {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: canvas, height: height))
+    window.overrideUserInterfaceStyle = .dark
+    let root = UIViewController()
+    root.view.backgroundColor = .black
+    window.rootViewController = root
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let host = UIHostingController(rootView: view)
+    host.view.backgroundColor = .clear
+    host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+    root.view.addSubview(host.view)
+    ProjectTreeListTests.spin()
+    let image = UIGraphicsImageRenderer(bounds: window.bounds).image { window.layer.render(in: $0.cgContext) }
+    return try XCTUnwrap(image.cgImage.flatMap { RenderedPixels($0, scale: image.scale) }, "bitmap")
+  }
+
+  static func summary(_ state: String, extra: String = "", activityAgo: TimeInterval? = nil) throws -> SessionSummary {
+    let activity = activityAgo.map {
+      Date().addingTimeInterval(-$0).formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true))
+    } ?? "2026-10-06T10:00:00.000Z"
     let json = """
       {"id":"s1","cwd":"/Users/demo/Projects/willow","title":"willow","label":"zapis notatek","state":"\(state)",
-       "stateSince":"2026-10-06T10:00:00.000Z","createdAt":"2026-10-06T09:00:00.000Z",
-       "lastActivityAt":"2026-10-06T10:00:00.000Z"\(extra.isEmpty ? "" : "," + extra)}
+       "stateSince":"\(activity)","createdAt":"2026-10-06T09:00:00.000Z",
+       "lastActivityAt":"\(activity)"\(extra.isEmpty ? "" : "," + extra)}
       """
     return try JSONDecoder().decode(SessionSummary.self, from: Data(json.utf8))
+  }
+}
+
+extension RenderedPixels {
+  /// The part of the bitmap from `x` pt to its trailing edge; `nil` when nothing is left.
+  func crop(fromX x: CGFloat) -> RenderedPixels? {
+    let left = Int((x * scale).rounded(.up))
+    guard left < width, let part = image.cropping(to: CGRect(x: left, y: 0, width: width - left, height: height)) else {
+      return nil
+    }
+    return RenderedPixels(part, scale: scale)
   }
 }

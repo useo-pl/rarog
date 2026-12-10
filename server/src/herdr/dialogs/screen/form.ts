@@ -4,10 +4,12 @@
  */
 import { BOX_EDGE_PATTERN, OPTION_BOX_GLYPH_PATTERN, OPTION_LINE_PATTERN } from './options.ts';
 import type { ScreenOption } from './options.ts';
+import { askBarOf } from './kinds.ts';
 import { gutterText } from './option-run.ts';
 import { HORIZONTAL_RULE_PATTERN } from './region.ts';
 import { isReviewScreen } from './review.ts';
 import { SCREEN_SIGNATURES } from './signatures.ts';
+import { trimmedLines } from './text.ts';
 
 /** Marker wariantu preview w STOPCE formularza (drugi ślad obok glifu ramki). */
 const PREVIEW_NOTES_MARKER = SCREEN_SIGNATURES.previewNotes.pattern;
@@ -28,6 +30,15 @@ const FORM_FOOTER_LINES = 4;
 /** Stopka formularza (ostatnie linie regionu), złączona i zbita do małych liter. */
 export function formFooter(region: readonly string[]): string {
   return region.slice(Math.max(0, region.length - FORM_FOOTER_LINES)).join('\n').toLowerCase();
+}
+
+/**
+ * Whether the footer at the bottom of the screen is the multi-select `space to …` footer — the screen's own proof of
+ * a multi-select form, read from the last lines only (a quote in the scrollback does not count). The payload
+ * cross-check uses it so that a payload saying `multiSelect: false` never opens a digit on such a form.
+ */
+export function multiSelectFooterOn(text: string): boolean {
+  return formFooter(trimmedLines(text)).includes(MULTI_SELECT_SPACE_FOOTER);
 }
 
 /**
@@ -131,21 +142,28 @@ function tabBarSubmit(line: string): boolean {
  * Nagłówek i treść pytania z regionu formularza `AskUserQuestion`.
  *
  * Treść to wszystko, co stoi NAD pierwszą opcją (bez kresek i pustych linii); nagłówek to
- * linia paska zakładek (`☐ …`, `← ☒ … ✔ Submit →` — patrz `tabHeaderFrom`).
+ * linia paska zakładek (`☐ …`, `← ☒ … ✔ Submit →` — patrz `tabHeaderFrom`), a w wyglądzie `Ask` pierwsza linia
+ * regionu ({@link askBarOf}): nazwa pytania z `Ask · <name>`, `''` z paska kilku pytań.
  *
- * `null` dla formularza ze starą stopką multi-select (`space to …`): „zaznacz i potwierdź
+ * `null` dla formularza ze stopką multi-select (`space to …`): „zaznacz i potwierdź
  * osobno" nie da się uczciwie zrobić jedną cyfrą. Guard stoi TUTAJ, a nie tylko przy
  * wołającym, bo `questionFrom` obsługuje też `tool` i `confirm` — a sygnatura z checkboxów
  * (dzisiejsze CLI) jest już decyzją wołającego (`multiSelect` w `parseOptions`).
+ *
+ * `readMultiSelect` skips that guard for one caller only: the question-form read with `multiSelect: false` forced
+ * from outside (the payload cross-check and the card override in `cross-check.ts`), which needs the question text to
+ * compare it and decides `multiSelect` itself. A plain parse never passes it.
  *
  * `optionsAt` (index of the first option line in `region`) ends the text there instead of at the first numbered line,
  * so a numbered list in the dialog body above the options stays on the card (`screen/option-run.ts`).
  */
 export function questionFrom(
-  region: readonly string[], optionsAt?: number,
+  region: readonly string[], optionsAt?: number, readMultiSelect = false,
 ): { header: string; question: string } | null {
-  if (region.some((line) => line.toLowerCase().includes(MULTI_SELECT_SPACE_FOOTER))) return null;
-  let header = '';
+  if (!readMultiSelect && region.some((line) => line.toLowerCase().includes(MULTI_SELECT_SPACE_FOOTER))) return null;
+  const bar = askBarOf(region);
+  let header = bar === null ? '' : bar.kind === 'single' ? bar.name : '';
+  let barPending = bar !== null;
   const lines: string[] = [];
   for (const line of optionsAt === undefined ? region : region.slice(0, optionsAt)) {
     if (optionsAt === undefined && OPTION_LINE_PATTERN.test(line)) break;
@@ -154,6 +172,11 @@ export function questionFrom(
     // i wchodziła do treści jako pierwsza „linia pytania" — ściana box-drawing na karcie,
     // która zjadała sufit znaków (reprodukcja na dialog-permission.txt).
     if (BOX_EDGE_PATTERN.test(line)) continue;
+    // The `Ask` bar is the first content line only (`askBarOf`); it leaves the question text like the old tab bar.
+    if (barPending) {
+      barPending = false;
+      continue;
+    }
     const tab = tabHeaderFrom(line);
     if (tab !== null) {
       header = tab;

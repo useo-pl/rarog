@@ -350,8 +350,11 @@ TEMPLATE_NAME=""
 TEMPLATE_WHY=""
 template_ready() {
   local runtime waited=0 status=0
+  # The newest general iOS runtime. A runtime for one device model (a suffix after the version, such as
+  # `iOS-27-2-iPhone19-4`) is skipped: `simctl create` of another device type on it fails with "Incompatible device".
   runtime="$(xcrun simctl list runtimes 2>/dev/null \
-    | awk '/^iOS / && !/unavailable/ { id = $NF } END { print id }')" || runtime=""
+    | awk '/^iOS / && !/unavailable/ && $NF ~ /\.SimRuntime\.iOS-[0-9]+(-[0-9]+)*$/ { id = $NF } END { print id }')" \
+    || runtime=""
   if [[ "$runtime" != com.apple.CoreSimulator.SimRuntime.* ]]; then
     TEMPLATE_WHY="no iOS simulator runtime in xcrun simctl list runtimes"
     return 1

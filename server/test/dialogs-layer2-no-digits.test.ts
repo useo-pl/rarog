@@ -91,8 +91,11 @@ const LAYER2_BLOCKS: readonly string[] = [
   'kontrolny/auto-bez-kontroli-bash-po-enter-2.1.322.txt',
   // Start dialog about external imports of the project memory file: the options No and Yes stand without digits.
   'kontrolny/importy-zewnetrzne-2.1.332.txt',
+  'kontrolny/importy-zewnetrzne-2.1.341.txt',
   'kontrolny/importy-zewnetrzne-po-down-2.1.332.txt',
+  'kontrolny/importy-zewnetrzne-po-down-2.1.341.txt',
   'kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.332.txt',
+  'kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.341.txt',
   'kontrolny/picker-effort-2.1.314.txt',
   'kontrolny/picker-effort-2.1.316.txt',
   'kontrolny/picker-effort-2.1.319.txt',
@@ -103,6 +106,7 @@ const LAYER2_BLOCKS: readonly string[] = [
   'kontrolny/picker-effort-ultracode-status-2.1.318.txt',
   // Dialog startowy `--permission-mode bypassPermissions`: opcje bez cyfr.
   'kontrolny/tryb-bypass-2.1.319.txt',
+  'kontrolny/tryb-bypass-2.1.341.txt',
   'kontrolny/usage-klucz-api-2.1.314.txt',
   'kontrolny/usage-klucz-api-2.1.316.txt',
   'kontrolny/usage-klucz-api-2.1.319.txt',

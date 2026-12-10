@@ -1,10 +1,3 @@
- │ pomiar-linia-49 \
- │ pomiar-linia-50 \
- │ pomiar-linia-51 \
- │ pomiar-linia-52 \
- │ pomiar-linia-53 \
- │ pomiar-linia-54 \
- │ pomiar-linia-55 \
  │ pomiar-linia-56 \
  │ pomiar-linia-57 \
  │ pomiar-linia-58 \
@@ -41,12 +34,13 @@
  │ pomiar-linia-89 \
  │ pomiar-linia-90 \
  │ > ~/Library/Caches/pomiar-dialogow.txt
-╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
  Shell expansion syntax in paths requires manual approval
 
  Do you want to proceed?
  ❯ 1. Yes
    2. Yes, and switch to auto mode · auto mode handles these prompts for you
    3. No
- ↑ 54 more lines
- Esc to cancel · Tab to amend
+ ↑ 61 more lines
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

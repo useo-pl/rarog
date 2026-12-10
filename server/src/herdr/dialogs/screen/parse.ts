@@ -31,17 +31,22 @@ import type { LabelGuide, ScreenOption } from './options.ts';
 import { contentEscalates } from '../policy/escalation.ts';
 import type { TerminalDialogId } from '../policy/terminal.ts';
 import {
-  blockFromSubagent, dialogBlock, fileDialogTitle, lineBelow, regionCallTrace, toolNaming,
+  blockFromSubagent, dialogBlock, fileDialogTitle, lineBelow, regionCallTrace, titleCarriesReportTail, toolNaming,
+  withoutReportTail,
 } from './block.ts';
-import { PLAN_DIALOG_PATTERN, PLAN_EXIT_CONFIRM_PATTERN, SANDBOX_NETWORK_TOOL, dialogKind } from './kinds.ts';
+import {
+  PLAN_DIALOG_PATTERN, PLAN_EXIT_CONFIRM_PATTERN, SANDBOX_NETWORK_TOOL, askBarOf, dialogKind, questionNavigation,
+} from './kinds.ts';
 import type { ScreenDialogKind } from './kinds.ts';
 import { FORM_IDENTITY } from './identity.ts';
 import type { DialogIdentity } from './identity.ts';
 import { blockKnownDialog } from './known.ts';
-import { planFooterFile } from './plan-file.ts';
+import { planFooterOf } from './plan-file.ts';
+import { planReadyLook } from './plan-look.ts';
 import type { KnownDialogId } from './known.ts';
 import { NOTES_EDITING_MARKER, formFooter, formMultiSelect, formSubmitMode, questionFrom } from './form.ts';
-import { confirmFrom } from './confirm.ts';
+import { CONFIRM_QUESTION_MAX_CHARS, confirmFrom } from './confirm.ts';
+import { askReviewScreen } from './review.ts';
 import { fileDialogShown } from './file-dialog.ts';
 import { digitlessChoiceBelow, lastRunStart, regionLine } from './option-run.ts';
 
@@ -304,6 +309,15 @@ export function parseOptions(
   let { options } = found;
   const regionLower = region.join('\n').toLowerCase();
   let kind = dialogKind(regionLower);
+  /*
+   * The `Ask` look of the question form (CLI 2.1.339 and later) changes its key footer with the cursor: `enter to
+   * confirm` on the free-text row and on `Submit`, with no `enter to select`. Its tab bar under the block rule
+   * ({@link askBarOf}) with the navigation footer keeps it a question form, so the free-text row (a digit there types
+   * text) never reads as a generic confirmation with digit buttons.
+   */
+  if (kind === 'other' && candidate.bounded && askBarOf(region) !== null && questionNavigation(regionLower)) {
+    kind = 'question';
+  }
   // Blok dialogu: granica i tytuł z kreski nad PIERWSZĄ opcją zwycięskiego regionu.
   const block = dialogBlock(lines, firstOption);
   const trace = regionCallTrace(region);
@@ -325,8 +339,19 @@ export function parseOptions(
    * quote the sentence, and the joined region would then rename the form to `ExitPlanMode`.
    */
   const regionText = region.join(' ');
-  const planDialog = kind !== 'question'
-    && (PLAN_DIALOG_PATTERN.test(regionText) || PLAN_EXIT_CONFIRM_PATTERN.test(regionText))
+  // Nazwa pliku planu wyłącznie ze stopki pod OSTATNIĄ linią opcji: feedback opcji 3 stoi wyżej i głębiej niż cyfra.
+  const lastOption = regionStart + region.findLastIndex((line) => OPTION_LINE_PATTERN.test(line));
+  const lastOptionText = region[lastOption - regionStart] ?? '';
+  const optionColumn = lastOptionText === '' ? -1 : (lines[lastOption] ?? '').indexOf(lastOptionText);
+  const planFooter = planFooterOf(lines, lastOption, optionColumn);
+  const sentencePlan = PLAN_DIALOG_PATTERN.test(regionText) || PLAN_EXIT_CONFIRM_PATTERN.test(regionText);
+  /*
+   * The plan dialog with a plan in the look of Claude Code 2.1.341 has no signature sentence: the title "Ready to
+   * code?" above the plan frame, the question "Would you like to proceed?" under the rule over the options
+   * (`screen/plan-look.ts`) and the footer with the plan file and the Esc segment prove it only together.
+   */
+  const readyPlan = !sentencePlan && planFooter?.look === 'cancel' && planReadyLook(lines, block, firstOption);
+  const planDialog = kind !== 'question' && (sentencePlan || readyPlan)
     && !trace && (block.title === null || block.title.kind === 'plan');
   const networkDialog = !planDialog && block.title?.kind === 'network' && !trace;
   // A file dialog whose key footer a narrow pane cut or wrapped has lost its only kind marker (`screen/file-dialog.ts`).
@@ -334,18 +359,20 @@ export function parseOptions(
   const fileDialog = fileTitled && !planDialog && !networkDialog && !trace
     && fileDialogShown(lines, block, regionStart, firstOption);
   if (planDialog || networkDialog || fileDialog) kind = 'tool';
-  // Nazwa pliku planu wyłącznie ze stopki pod OSTATNIĄ linią opcji: feedback opcji 3 stoi wyżej i głębiej niż cyfra.
-  const lastOption = regionStart + region.findLastIndex((line) => OPTION_LINE_PATTERN.test(line));
-  const lastOptionText = region[lastOption - regionStart] ?? '';
-  const optionColumn = lastOptionText === '' ? -1 : (lines[lastOption] ?? '').indexOf(lastOptionText);
-  const planFile = planDialog && !block.ambiguous ? planFooterFile(lines, lastOption, optionColumn) : null;
+  // The signature sentence goes with the footer without the Esc segment, the 2.1.341 look with the footer with it.
+  const planFile = planDialog && !block.ambiguous && planFooter !== null
+    && (planFooter.look === 'cancel') === readyPlan ? planFooter.name : null;
   // Marker WYŁĄCZNIE ze stopki: „ctrl+g" wypisane przez agenta
   // w scrollbacku nie ma prawa zdegradować stojącej karty do fallbacku.
   const notesEditing = kind === 'question' && formFooter(region).includes(NOTES_EDITING_MARKER);
   const multiSelect = opts?.multiSelect ?? formMultiSelect(region, options);
   // Treść pytania bez licznika auto-odmowy (CLI 2.1.294): tyka co sekundę, a tekst pytania
   // wchodzi do odcisku karty z ekranu — z licznikiem karta zmieniałaby tożsamość co ocenę.
-  const textRegion = withoutAutoDeny(region);
+  // A network or plan title with the report hint (Claude Code 2.1.341) gives the card its title without the hint.
+  const tailed = titleCarriesReportTail(lines, block);
+  const tailAt = tailed ? block.titleLine - regionStart : -1;
+  const textRegion = withoutAutoDeny(tailAt < 0 ? region
+    : region.map((line, at) => (at === tailAt ? withoutReportTail(line) : line)));
   const optionsAt = firstOption - regionStart;
   // Labels joined across wrapped lines come from the option run only: a numbered list in the body above it repeats
   // the digits and would void the read. The dialog text keeps the whole region (`optionsAt` in `questionFrom`).
@@ -360,8 +387,9 @@ export function parseOptions(
    * - formularz wielokrotny: zaznaczenie i zatwierdzenie to DWA różne klawisze, a dojście
    *   do „Submit" wymagałoby nawigacji po pozycji — patrz `formMultiSelect`.
    */
+  // A read with `multiSelect: false` forced from outside gets the text past the `space to …` footer (`questionFrom`).
   let question = kind === 'question' && !notesEditing && !multiSelect
-    ? questionFrom(textRegion, optionsAt)
+    ? questionFrom(textRegion, optionsAt, opts?.multiSelect === false)
     : null;
   /*
    * Zgoda na narzędzie też dostaje treść z ekranu (uniwersalna karta): dialog
@@ -396,9 +424,13 @@ export function parseOptions(
      * z kartą do kontroli tuż przed cyfrą — także dla dialogu uciętego, bo tam kartę może
      * wystawić jsonl z hookiem (podwójny dowód).
      */
-    const body = operation === null
+    // The framed network dialog keeps its title in the operation header: the card shows it without the report hint.
+    const titleLine = tailed ? lines[block.titleLine] ?? null : null;
+    const shown = operation === null || titleLine === null ? operation
+      : { ...operation, header: operation.header.map((line) => (line === titleLine ? withoutReportTail(line) : line)) };
+    const body = shown === null
       ? form?.question ?? null
-      : framedDialogText(operation, questionFrom(textRegion, optionsAt)?.question ?? '');
+      : framedDialogText(shown, questionFrom(textRegion, optionsAt)?.question ?? '');
     if (operation !== null && body !== null) {
       bodyPrint = createHash('sha256').update(body).digest('hex').slice(0, 16);
     }
@@ -435,6 +467,18 @@ export function parseOptions(
       : { header: form.header, question: body };
   }
   let terminalDialog: TerminalDialogId | null = null;
+  /*
+   * The review screen of the `Ask` look draws the form's footer (`enter to select`), so it parses as a question; the
+   * old look's review is a confirmation (`confirmFrom`). The same kind keeps one path for both: the review step of
+   * a pending `AskUserQuestion` entry and the tab → answer pairs on the card (`screen/review.ts`). The checks of
+   * `confirmFrom` that the pair lines can meet stay: no call trace, options at the bottom, no escalation marker.
+   */
+  if (kind === 'question' && candidate.bounded && askReviewScreen(region, options)) {
+    const confirmable = question !== null && !trace && optionsCloseRegion(region)
+      && !contentEscalates(region) && question.question.length <= CONFIRM_QUESTION_MAX_CHARS;
+    kind = confirmable ? 'confirm' : 'other';
+    if (!confirmable) question = null;
+  }
   /*
    * A block the CLI titled as a file dialog is never a generic confirmation: its question ("Do you want to make this
    * edit to <name>?") reads as one, and a confirmation card would approve the file with neither the diff nor a proof.

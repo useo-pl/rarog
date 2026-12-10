@@ -1223,3 +1223,85 @@ describe('decideCard — rozjazd zrzutu hooka NIE degraduje karty (hook jest wzb
     expect(zHookiem.audit).toBeNull();
   });
 });
+
+describe('decideCard — question form in the `Ask` look (Claude Code 2.1.339 and later)', () => {
+  const measured = (name: string): string => readFileSync(join(DIR, 'measured', name), 'utf8');
+  /** Tab 1 of a two-question form: a single-select question over a multi-select one. */
+  const TWO_TABS = measured('wielopytaniowy-multiselect-2.1.341.txt');
+  const MULTI = measured('multiselect-2.1.341.txt');
+  const REVIEW = measured('wielopytaniowy-przeglad-2.1.341.txt');
+  const option = (label: string): Record<string, string> => ({ label, description: label });
+  const FLAVOR = {
+    question: 'Jaki smak lodow?', header: 'Smak lodow', multiSelect: false,
+    options: ['Wanilia', 'Czekolada', 'Truskawka'].map(option),
+  };
+  const TOPPINGS = {
+    question: 'Ktore dodatki wlaczyc?', header: 'Dodatki', multiSelect: true,
+    options: ['Posypka', 'Polewa', 'Orzechy'].map(option),
+  };
+  const dump = (questions: Record<string, unknown>[]): PendingHookTool => ({
+    toolName: 'AskUserQuestion', hookEventName: 'PermissionRequest', answerKey: 'klucz-ask', at: 11,
+    toolInput: { questions },
+  });
+  const entry = (questions: Record<string, unknown>[]): PendingTool => ({
+    id: 'toolu_ask', toolName: 'AskUserQuestion', input: { questions }, at: '2026-12-09T00:00:00Z',
+  });
+  const questionsOf = (action: DecideAction): Record<string, unknown>[] => {
+    if (action.kind !== 'card' || action.card.event.type !== 'question-request') {
+      throw new Error(`expected a question card, got ${action.kind}`);
+    }
+    return action.card.event.questions as unknown as Record<string, unknown>[];
+  };
+
+  it('jsonl entry + hook dump of a two-question form + the `Ask` screen → a hook card, not `no-digit`', () => {
+    const raw = dump([FLAVOR, TOPPINGS]);
+    const action = decideCard(input({
+      pending: entry([FLAVOR, TOPPINGS]), hookPending: hookPendingFrom(raw), text: TWO_TABS, hookRaw: raw,
+    }));
+    expect(action).toMatchObject({ kind: 'card', audit: null });
+    if (action.kind !== 'card') return;
+    expect(action.card.active.hookAnswer?.key).toBe('klucz-ask');
+    expect(questionsOf(action).map((q) => [q['question'], q['header'], q['multiSelect']])).toEqual([
+      ['Jaki smak lodow?', 'Smak lodow', false], ['Ktore dodatki wlaczyc?', 'Dodatki', true],
+    ]);
+  });
+
+  it('the jsonl entry alone → a digit card of tab 1 with the free-text row as its role', () => {
+    const [card] = questionsOf(decideCard(input({ pending: entry([FLAVOR, TOPPINGS]), text: TWO_TABS })));
+    expect(card).toMatchObject({ question: 'Jaki smak lodow?', header: 'Smak lodow', multiSelect: false });
+    expect((card?.['options'] as { label: string; role: string }[]).map((o) => [o.label, o.role])).toEqual([
+      ['Wanilia', 'answer'], ['Czekolada', 'answer'], ['Truskawka', 'answer'], ['Type something else', 'custom'],
+    ]);
+  });
+
+  it('a multi-select payload matches the `space to toggle` screen: hook card, no digit route', () => {
+    const raw = dump([TOPPINGS]);
+    const pending = hookPendingFrom(raw);
+    expect(hookQuestionFrom(pending!, MULTI)?.multiSelect).toBe(true);
+    const action = decideCard(input({ hookPending: pending, text: MULTI, hookRaw: raw }));
+    expect(questionsOf(action)[0]).toMatchObject({ question: 'Ktore dodatki wlaczyc?', multiSelect: true });
+    // Without the hook channel the same form has no card that could send a digit.
+    expect(decideCard(input({ hookPending: pending, text: MULTI, hookRaw: raw, hookAnswersEnabled: false })))
+      .toMatchObject({ kind: 'screen-dialog', reason: 'multi-select' });
+  });
+
+  it('a payload saying `multiSelect: false` over the `space to toggle` screen opens no digit', () => {
+    const raw = dump([{ ...TOPPINGS, multiSelect: false }]);
+    const pending = hookPendingFrom(raw);
+    expect(hookQuestionFrom(pending!, MULTI)).toBeNull();
+    expect(decideCard(input({ hookPending: pending, text: MULTI, hookRaw: raw })))
+      .toMatchObject({ kind: 'screen-dialog', reason: 'multi-select' });
+  });
+
+  it('jsonl entry + the `Ask` review screen → the screen card with `Submit answers`, as without the entry', () => {
+    const withEntry = decideCard(input({ pending: entry([FLAVOR, TOPPINGS]), text: REVIEW }));
+    const without = decideCard(input({ text: REVIEW }));
+    expect(withEntry).toMatchObject({ kind: 'card', audit: null });
+    if (withEntry.kind !== 'card' || without.kind !== 'card') throw new Error('expected cards');
+    expect(withEntry.card.event).toEqual(without.card.event);
+    expect(questionsOf(withEntry)[0]?.['review']).toEqual([
+      { question: 'Flavor', answers: ['Chocolate'] }, { question: 'Cup', answers: ['Small'] },
+      { question: 'Topping', answers: ['Coconut'] },
+    ]);
+  });
+});

@@ -14,6 +14,12 @@ const QUESTION_NAV_MARKERS: readonly string[] = SCREEN_SIGNATURES.questionNavMar
 const QUESTION_SELECT_FOOTER = SCREEN_SIGNATURES.questionSelectFooter.pattern;
 
 /**
+ * Multi-select footer of the form in the `Ask` look (`space to toggle`): that form draws no `enter to select`, so
+ * without this second footer it would fall to `other` and lose its card.
+ */
+const QUESTION_TOGGLE_FOOTER = SCREEN_SIGNATURES.questionToggleFooter.pattern;
+
+/**
  * Sygnatura dialogu `ExitPlanMode` — jedno zdanie, zmierzone na żywo.
  *
  * Pełny ekran: „Claude has written up a plan and is ready to execute. Would you like to
@@ -40,10 +46,43 @@ export type ScreenDialogKind = 'tool' | 'question' | 'confirm' | 'other';
 export function dialogKind(regionLower: string): ScreenDialogKind {
   if (TOOL_DIALOG_MARKERS.some((marker) => regionLower.includes(marker))) return 'tool';
   if (
-    regionLower.includes(QUESTION_SELECT_FOOTER)
-    && QUESTION_NAV_MARKERS.some((marker) => regionLower.includes(marker))
+    (regionLower.includes(QUESTION_SELECT_FOOTER) || regionLower.includes(QUESTION_TOGGLE_FOOTER))
+    && questionNavigation(regionLower)
   ) {
     return 'question';
   }
   return 'other';
+}
+
+/** Tab bar of a one-question form in the `Ask` look (`Ask · Flavor`); group 1 is the question name. */
+const ASK_BAR_SINGLE_PATTERN = SCREEN_SIGNATURES.askBarSingle.pattern;
+
+/** Tab bar of a several-question form in the `Ask` look (`Ask  Flavor ✔   Cup   Submit`). */
+const ASK_BAR_SEVERAL_PATTERN = SCREEN_SIGNATURES.askBarSeveral.pattern;
+
+/** A region line that is never dialog content: blank, a horizontal rule or a box edge. */
+function decoration(line: string): boolean {
+  return line === '' || SCREEN_SIGNATURES.horizontalRule.pattern.test(line)
+    || SCREEN_SIGNATURES.boxEdge.pattern.test(line);
+}
+
+/**
+ * The tab bar of the `Ask` look heading the region: the FIRST content line of the region (trimmed region lines,
+ * under the block rule) matched against the two bar shapes; `null` for any other first line.
+ *
+ * Only the first line counts: the CLI draws the bar right under the rule (Claude Code 2.1.341,
+ * `measured/pytanie-jednokrotne-2.1.341.txt`), and the same text lower down (in the question body, in an option
+ * description) was written by the agent.
+ */
+export function askBarOf(region: readonly string[]): { kind: 'single'; name: string } | { kind: 'several' } | null {
+  const first = region.find((line) => !decoration(line));
+  if (first === undefined) return null;
+  const single = ASK_BAR_SINGLE_PATTERN.exec(first);
+  if (single !== null) return { kind: 'single', name: (single[1] ?? '').trim() };
+  return ASK_BAR_SEVERAL_PATTERN.test(first) ? { kind: 'several' } : null;
+}
+
+/** Whether the region carries the navigation footer of an `AskUserQuestion` form (lower-case region text). */
+export function questionNavigation(regionLower: string): boolean {
+  return QUESTION_NAV_MARKERS.some((marker) => regionLower.includes(marker));
 }

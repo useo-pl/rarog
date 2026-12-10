@@ -1,0 +1,46 @@
+
+
+⏺ done
+
+✻ <status pracy — gaszony przy zapisie>
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one single-select question (multiSelect false): question 'Which list
+  layout?', header 'Layout', three options, each with a preview field. Option 1: label 'Two columns side by side with preview
+  (Recommended)', description 'Wide', preview of three lines: '+--------+---------+', '| list   | preview |', '+--------+---------+'.
+  Option 2: label 'One column', description 'Narrow', preview of three lines: '+--------+', '| list   |', '+--------+'. Option 3: label
+  'No list', description 'Empty', preview '(empty)'. After the user answers, reply with the single word done and call no other tool.
+  ⎿  Invalid tool parameters
+
+⏺ The question didn't go out. The AskUserQuestion tool rejects preview fields and only accepts each option's label and description. I
+  didn't retry, because you asked for exactly one call.
+
+  The three layouts, as they would have appeared:
+
+  - Two columns side by side with preview (Recommended), description "Wide": +--------+---------+ / | list   | preview | /
+    +--------+---------+
+  - One column, description "Narrow": +--------+ / | list   | / +--------+
+  - No list, description "Empty": (empty)
+
+  If you want me to ask again, I can put the sketch in each description, for example "Wide: list left, preview right". That takes a second
+  AskUserQuestion call, so I'll wait for your go-ahead.
+
+✻ <status pracy — gaszony przy zapisie>
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one multi-select question (multiSelect true): question 'Which toppings to
+  add?', header 'Toppings', options: 'Sprinkles' (description 'Colorful'), 'Syrup' (description 'Sweet'), 'Nuts' (description 'Crunchy').
+  After the user answers, reply with the single word done and call no other tool.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Toppings
+
+  Which toppings to add?
+  ❯ 1. [ ] Sprinkles
+           Colorful
+    2. [ ] Syrup
+           Sweet
+    3. [ ] Nuts
+           Crunchy
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · Space to toggle · Esc to cancel

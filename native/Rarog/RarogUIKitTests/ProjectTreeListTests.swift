@@ -81,9 +81,9 @@ final class ProjectTreeListTests: XCTestCase {
 
   /// The tree's insets reach the cells (set inside a `switch` branch the list drops them for agent rows): a header from
   /// the cell's edge (the chevron's target), an agent's dot 20 pt in, 16 pt inside the card, under the chevron. A
-  /// two-line agent row is 52 pt; the card's last row ends 4 pt above the card's bottom edge, and the next card
-  /// starts 8 pt below it. The cells touch without a gap, so the connector (the content's overlay stretched over the
-  /// whole cell) is one line.
+  /// one-line agent row (an idle session) is the list's minimum row, 44 pt; the card's last row ends 4 pt above the
+  /// card's bottom edge, and the next card starts 8 pt below it. The cells touch without a gap, so the connector (the
+  /// content's overlay stretched over the whole cell) is one line.
   func testTreeRowInsetsReachCells() throws {
     let store = try Self.store()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -128,7 +128,8 @@ final class ProjectTreeListTests: XCTestCase {
     XCTAssertEqual(try content(1).minY, SessionListMetrics.rowVerticalInset, accuracy: 0.5, "agent pod nagłówkiem")
     XCTAssertEqual(try content(2).minY, SessionListMetrics.rowVerticalInset, accuracy: 0.5, "agent ↔ agent bez zmian")
     let heights = try (0...5).map { try cellFrame($0).height }
-    XCTAssertEqual(try cellFrame(2).height, 52, accuracy: 0.5, "a two-line agent row is 52 pt: \(heights)")
+    XCTAssertEqual(try cellFrame(2).height, SessionListMetrics.listMinRowHeight, accuracy: 0.5,
+                   "a one-line agent row is the list's minimum row: \(heights)")
     XCTAssertEqual(heights[4], heights[3], accuracy: 0.5,
                    "the card's last row is as tall as any agent row: \(heights)")
     // Rendered on white: the card reaches its bottom padding below the last row's cell, then the gap shows the list

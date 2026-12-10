@@ -371,11 +371,25 @@ The types are `pytanie-jednokrotne`, `pytanie-preview`, `wielopytaniowy-jednokro
 without asking, so only a command the sandbox would not run raises the dialog. `zgoda-bash-wysoka` (CLI 2.1.295) has
 a 92-line command in a 28×63 pane: the screen starts inside the frame, and the CLI does not truncate the command
 (`docs/dialogs.md`, "Known gaps"). The captures have no mode footer, because a pane with an open dialog does not draw
-it. The CLI 2.1.328 set (the `<type>.txt` copies hold it) comes from a wide pane: 113 columns for the first three
-types (`pytanie-jednokrotne`, `multiselect`, `wielopytaniowy-jednokrotne`), 128 for the rest. On CLI 2.1.328
+it. The CLI 2.1.328 set comes from a wide pane: 113 columns for the first three types (`pytanie-jednokrotne`,
+`multiselect`, `wielopytaniowy-jednokrotne`), 128 for the rest. Only the `pytanie-preview.txt` copy still holds it;
+the other `<type>.txt` copies hold the CLI 2.1.341 set from a 139-column pane (`exitplanmode.txt` a capture taken by
+hand, below). Its question types draw the form in the `Ask` look (an `Ask · <header>` or
+`Ask  <header 1>   <header 2>   Submit` bar under the rule, the free-text row `Type something else`, no
+`Chat about this`, lowercase footers `enter to select` and `space to toggle`). Its consent dialogs draw the title
+`Bash command · unsandboxed`, empty lines around the operation frame and the lowercase footer
+`tab to amend · ctrl+x r to report unwanted prompt · esc to cancel`. The network dialog and "Exit plan mode?" carry a
+right-aligned `ctrl+x r to report unwanted prompt` in the title line and the footer
+`enter to confirm · esc to cancel`, and option 3 of the network dialog has no `(esc)`. `zgoda-mcp-2.1.341` (and its
+copy) is a reconstruction: the measurement drew the description of a connected tool from outside the repo, and its
+description lines were rewritten to neutral text (a reconstruction in `provenance.json`). The
+multi-select captures of this look (`multiselect-2.1.341`, `wielopytaniowy-multiselect-zakladka2-2.1.341`) give herdr
+`idle`. The preview form is drawn by CLI 2.1.337, not by 2.1.339 or any newer version: the tool rejects the
+`preview` field (2.1.338 was not measured); `pytanie-preview.txt` keeps the CLI 2.1.328 capture. On CLI 2.1.328
 `zgoda-bash` has no "always allow access to <directory> from this project" option (the CLI 2.1.293 capture has it)
 and draws a barred sentence about the path outside the working directories above its question, and
-`zgoda-bash-wysoka` draws `↑ <N> more lines` under its options. Captures taken by hand on the same procedure:
+`zgoda-bash-wysoka` draws `↑ <N> more lines` under its options (so does CLI 2.1.341, above the new footer). Captures
+taken by hand on the same procedure:
 
 - `measured/zgoda-*-2.1.311.txt` (eleven files, 26×60 panes named `-waski-` and 63×28 panes, no `<type>.txt`): the
   `WebFetch`, `WebSearch`, `NotebookEdit` and `Skill` permissions an `ask` rule raises, and `Bash` commands with a
@@ -386,10 +400,29 @@ and draws a barred sentence about the path outside the working directories above
   both block top rules are bare, also with `--effort medium`. Tests: `dialogs-block-fingerprint.test.ts`,
   `dialogs-block-on-card.test.ts`, `dialogs-splitter.test.ts`,
   `dialogs-block.test.ts`.
+- `pytanie-jednokrotne-2.1.339`, `-2.1.340`, `wielopytaniowy-jednokrotne-2.1.339`, `-2.1.340`, `multiselect-2.1.340`
+  (no `<type>.txt`): the `Ask` look on the CLI versions before 2.1.341, with capitalized footers (`Enter to select`,
+  `Space to toggle`, `Esc to cancel`) and English content.
+- `wielopytaniowy-przeglad-2.1.340`, `-2.1.341` (no `<type>.txt`): the review screen of a three-question form in the
+  `Ask` look after the last answer: the bar with ` ✔` after each answered tab, `<tab>:  <answer>` lines, and
+  `1. Submit answers` / `2. Cancel`, without the "Review your answers" line of the older review. It gets the card of
+  the older review screen (a two-digit confirmation). Tests: `form.test.ts`, `dialogs-block.test.ts`.
+- `multiselect-wolny-tekst-2.1.341` (no `<type>.txt`): a multi-select form in the `Ask` look with one box ticked and
+  the cursor on the free-text row; the footer reads `enter to confirm · ctrl+g to edit in Nvim` instead of
+  `space to toggle`.
+- `zgoda-bash-2.1.340` (no `<type>.txt`): the `Bash` dialog for a path outside the working directories on CLI 2.1.340,
+  title `Bash command · unsandboxed`, footer `Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel`.
+- `zgoda-bash-regula-2.1.340`, `-2.1.341`, `zgoda-bash-regula-bez-zgloszenia-2.1.340`, `-2.1.341` (no `<type>.txt`):
+  the `Bash` dialog an `ask` rule raises (`Rule Bash(git branch -D *) from user settings says to ask.`), with the
+  report hint in the footer and, with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, without it
+  (`Tab to amend · Esc to cancel` on 2.1.340, `tab to amend · esc to cancel` on 2.1.341).
+- `exitplanmode-2.1.341` (and the `exitplanmode.txt` copy): the plan dialog with a plan on CLI 2.1.341, titled
+  "Ready to code?", the plan in a `╌` frame, the question "Would you like to proceed?" under the next rule and the
+  footer `ctrl+g to edit in Nvim · ~/.claude/plans/<plan>.md · esc to cancel`.
 
 ## `kontrolny/`: control set of dialog blocks
 
-Dialog block shapes from the live CLI (Claude Code 2.1.314 to 2.1.332) and `manifest.json`, which describes each
+Dialog block shapes from the live CLI (Claude Code 2.1.314 to 2.1.341) and `manifest.json`, which describes each
 shape, plus three captures outside the directory (the pickers in `measured/` and
 `refusals/zaufanie-bez-cyfr-2.1.311.txt`); fields: `docs/dialogs.md`, "Control set". The measurement session had
 its own `HOME` and config directory and a fake API for the model, so the account is an API key
@@ -400,14 +433,22 @@ and any other prompt with `ok` (except the `Bash` marker of the ultracode measur
 slider (also with ultracode on and right after `/effort status`), the start dialog of
 `--permission-mode bypassPermissions` and the start dialog "Allow external CLAUDE.md file imports?"
 (`importy-zewnetrzne-…`: the project memory file imports `../shared/notes.md`; also after `down`, with a list of
-15 imports in a low pane, and after the trust dialog of a project without trust; each dismissed with `Esc`). The
+15 imports in a low pane, and after the trust dialog of a project without trust; each dismissed with `Esc`).
+`importy-zewnetrzne-2.1.341` is the same dialog on Claude Code 2.1.341, the first screen of the `imports` case of the
+live dialog card run in a 119-column pane, with the lower-case footer `enter to confirm · esc to disable`. The
+`importy-zewnetrzne-po-down-`, `-dluga-lista-` and `-po-zaufaniu-2.1.341` captures, `tryb-bypass-2.1.341`,
+`zaufanie-2.1.341` and `zaufanie-po-down-2.1.341` come from this script on Claude Code 2.1.341 in a 139-column pane:
+the same blocks as their older twins with the lower-case footers `enter to confirm · esc to disable` and
+`enter to confirm · esc to cancel`. The
 `zgoda-bash-…` and `zgoda-edit-…` captures are consent dialogs (Claude
-Code 2.1.319, 2.1.321 and 2.1.328, 119-column pane; the `zgoda-bash-dangerous-rm-sredni-…`, `-telefon-…` and
+Code 2.1.319, 2.1.321, 2.1.328 and 2.1.341, 119-column pane; the `zgoda-bash-dangerous-rm-sredni-…`, `-telefon-…` and
 `-waski-…` captures 99, 62 and 57 columns) from a session on a separate herdr server: the fake API answers the marked
 prompt with fixed tool calls (the commands of the root `*.command.json` files, or a harmless command with the same
 syntax), the session runs in `default` or `auto` permission mode with `ask` rules in its own `--settings` file
 (in the `-user`, `-project` and `-local` captures in the user's, the project's or the local project settings
-instead), and each dialog is dismissed with `Esc`. The `zgoda-mcp-interakcja-…` and `zgoda-siec-…` captures (Claude
+instead), and each dialog is dismissed with `Esc`. The session sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, so
+the CLI 2.1.341 captures draw the footer `tab to amend · esc to cancel` without the report hint. The
+`zgoda-mcp-interakcja-…` and `zgoda-siec-…` captures (Claude
 Code 2.1.322, 127-column pane, a subscription account) come from the consent measurement: the dialog of an MCP tool with
 `requiresUserInteraction` from a local stdio server, and the sandbox network dialog of a `curl` run in the sandbox.
 The `zatwierdzenie-workflow-…` captures (Claude Code 2.1.322, a separate herdr server, a session with `--effort

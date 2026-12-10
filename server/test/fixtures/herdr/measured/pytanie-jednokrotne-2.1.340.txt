@@ -1,0 +1,46 @@
+
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Haiku 5.5 · Claude Plan
+ ▝▝   ▝▝   /Users/u/projekt
+
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one single-select question (multiSelect false): question 'Which ice cream
+  flavor?', header 'Flavor', options: 'Vanilla' (description 'Classic'), 'Chocolate' (description 'Rich'), 'Strawberry' (description
+  'Fruity'). After the user answers, reply with the single word done and call no other tool.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Flavor
+
+  Which ice cream flavor?
+  ❯ 1. Vanilla
+       Classic
+    2. Chocolate
+       Rich
+    3. Strawberry
+       Fruity
+    4. Type something else
+
+  ↑/↓ to navigate · Enter to select · Esc to cancel

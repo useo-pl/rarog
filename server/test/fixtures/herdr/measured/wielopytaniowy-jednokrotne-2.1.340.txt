@@ -1,0 +1,46 @@
+
+⏺ The question didn't go out. The AskUserQuestion tool rejects preview fields and only accepts each option's label and description. I
+  didn't retry, because you asked for exactly one call.
+
+  The three layouts, as they would have appeared:
+
+  - Two columns side by side with preview (Recommended), description "Wide": +--------+---------+ / | list   | preview | /
+    +--------+---------+
+  - One column, description "Narrow": +--------+ / | list   | / +--------+
+  - No list, description "Empty": (empty)
+
+  If you want me to ask again, I can put the sketch in each description, for example "Wide: list left, preview right". That takes a second
+  AskUserQuestion call, so I'll wait for your go-ahead.
+
+✻ <status pracy — gaszony przy zapisie>
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one multi-select question (multiSelect true): question 'Which toppings to
+  add?', header 'Toppings', options: 'Sprinkles' (description 'Colorful'), 'Syrup' (description 'Sweet'), 'Nuts' (description 'Crunchy').
+  After the user answers, reply with the single word done and call no other tool.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which toppings to add? → Syrup
+
+⏺ done
+
+✻ <status pracy — gaszony przy zapisie>
+
+❯ Use no tool other than one AskUserQuestion call. In ONE call ask three single-select questions (multiSelect false for each): 1) question
+  'Which ice cream flavor?', header 'Flavor', options 'Vanilla' (description 'Classic'), 'Chocolate' (description 'Rich'), 'Strawberry'
+  (description 'Fruity'); 2) question 'Which cup size?', header 'Cup', options 'Small' (description 'Light'), 'Large' (description 'Big');
+  3) question 'Which topping?', header 'Topping', options 'Nuts' (description 'Crunchy'), 'Coconut' (description 'Flaky'). After the user
+  answers, reply with the single word done and call no other tool.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Flavor   Cup   Topping   Submit
+
+  Which ice cream flavor?
+  ❯ 1. Vanilla
+       Classic
+    2. Chocolate
+       Rich
+    3. Strawberry
+       Fruity
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel

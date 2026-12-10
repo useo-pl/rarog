@@ -3,8 +3,10 @@
  * its prompt field yet.
  *
  * Captures measured on CLI 2.1.332 at 139 columns: `kontrolny/importy-zewnetrzne-*-2.1.332.txt` (cursor on "No", after
- * `down`, after the trust dialog, and a long import list whose top is above the pane edge). The negative captures are
- * start dialogs herdr already reports as `blocked` (trust, bypass mode, resume summary) and a ready prompt field.
+ * `down`, after the trust dialog, and a long import list whose top is above the pane edge); on CLI 2.1.341 at 119
+ * columns: `kontrolny/importy-zewnetrzne-2.1.341.txt` (the same dialog with the lower-case footer `enter to confirm ·
+ * esc to disable`). The negative captures are start dialogs herdr already reports as `blocked` (trust, bypass mode,
+ * resume summary) and a ready prompt field.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +17,7 @@ const FIXTURES = join(import.meta.dirname, 'fixtures', 'herdr');
 const read = (file: string): string => readFileSync(join(FIXTURES, file), 'utf8');
 
 const IMPORTS = read('kontrolny/importy-zewnetrzne-2.1.332.txt');
+const IMPORTS_341 = read('kontrolny/importy-zewnetrzne-2.1.341.txt');
 const TITLE = 'Allow external CLAUDE.md file imports?';
 const NO_LINE = '  ❯ No, disable external imports';
 const YES_LINE = '    Yes, allow external imports';
@@ -25,6 +28,7 @@ describe('startDialogOf: the external imports dialog', () => {
     ['cursor on "No"', 'kontrolny/importy-zewnetrzne-2.1.332.txt'],
     ['cursor on "Yes" after `down`', 'kontrolny/importy-zewnetrzne-po-down-2.1.332.txt'],
     ['after the trust dialog', 'kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.332.txt'],
+    ['the lower-case footer of CLI 2.1.341', 'kontrolny/importy-zewnetrzne-2.1.341.txt'],
   ])('%s: recognised with the measured title', (_name, file) => {
     expect(startDialogOf(read(file))).toEqual({ id: 'external-imports', title: TITLE });
   });
@@ -43,6 +47,8 @@ describe('startDialogOf: the external imports dialog', () => {
     ['a third option above the pair', IMPORTS.replace(NO_LINE, `    Ask me later\n${NO_LINE}`)],
     ['a line under the footer', `${IMPORTS.trimEnd()}\n  something else`],
     ['the footer of a cancel dialog', IMPORTS.replace('Esc to disable', 'Esc to cancel')],
+    ['the lower-case footer of a cancel dialog', IMPORTS_341.replace('esc to disable', 'esc to cancel')],
+    ['a footer in a letter case no CLI drew', IMPORTS.replace('Esc to disable', 'esc to disable')],
     ['another title under the rule', IMPORTS.replace(TITLE, 'Allow something else?')],
     ['options without the measured margin',
       IMPORTS.replace(NO_LINE, NO_LINE.slice(1)).replace(YES_LINE, YES_LINE.slice(1))],

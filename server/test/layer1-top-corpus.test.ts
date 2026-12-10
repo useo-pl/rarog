@@ -45,6 +45,7 @@ const UNNAMED: Readonly<Record<string, string>> = {
   'dialog-bash-uciety-naglowek-2.1.294.txt': 'Bash',
   'measured/zgoda-bash-wysoka-2.1.295.txt': 'Bash',
   'measured/zgoda-bash-wysoka-2.1.328.txt': 'Bash',
+  'measured/zgoda-bash-wysoka-2.1.341.txt': 'Bash',
   'measured/zgoda-bash-wysoka.txt': 'Bash',
   'refusals/zgoda-edit-uciety-naglowek-63x28.txt': 'Edit',
 };
@@ -52,6 +53,16 @@ const UNNAMED: Readonly<Record<string, string>> = {
 const CWD = '/tmp/projekt';
 const PROCEED = 'Do you want to proceed?';
 const FOOTER = 'Esc to cancel · Tab to amend';
+/**
+ * Consent footers of Claude Code 2.1.340 (capitalised) and 2.1.341 (lower case), with and without the report hint,
+ * as measured. The table names them `stopka` like the older footer, so a new-look row reads like its old twin.
+ */
+const NEW_LOOK_FOOTERS: readonly string[] = [
+  'Tab to amend · Esc to cancel',
+  'Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel',
+  'tab to amend · esc to cancel',
+  'tab to amend · ctrl+x r to report unwanted prompt · esc to cancel',
+];
 
 let seq = 0;
 function dumpOf(toolName: string, toolInput: unknown, cwd = CWD): HookCallDump {
@@ -134,7 +145,7 @@ function cutOf(text: string, dialog: ScreenDialog | null): string {
 function bottomOf(text: string): string {
   const lines = trimmedLines(text).map((line) => line.trim()).filter((line) => line !== '');
   const label = (last: string, before: string): string => {
-    if (last === FOOTER) return 'stopka';
+    if (last === FOOTER || NEW_LOOK_FOOTERS.includes(last)) return 'stopka';
     if (last.startsWith(`${FOOTER} · `)) return 'stopka z dopiskiem';
     if (`${before} ${last}` === FOOTER) return 'stopka zawinięta';
     if (last.startsWith('ctrl+g to edit') || before.startsWith('ctrl+g to edit')) return 'stopka planu';
@@ -385,7 +396,8 @@ const FROZEN: Readonly<Record<string, string>> = {
   'measured/exitplanmode-2.1.293.txt': 'ExitPlanMode · bez ramki · cały blok · stopka planu · match/no',
   'measured/exitplanmode-bez-planu-2.1.293.txt':
     'ExitPlanMode · bez ramki · blok niepełny · inny dół · unknown/unknown',
-  'measured/exitplanmode-bez-planu.txt': 'ExitPlanMode · bez ramki · blok niepełny · inny dół · unknown/unknown',
+  // The alias holds CLI 2.1.341 now: the no-plan dialog stands whole on screen (`cały blok`); the result is the same.
+  'measured/exitplanmode-bez-planu.txt': 'ExitPlanMode · bez ramki · cały blok · inny dół · unknown/unknown',
   'measured/exitplanmode.txt': 'ExitPlanMode · bez ramki · cały blok · stopka planu · match/no',
   'measured/zgoda-bash-2.1.258.txt': 'Bash · bez ramki · cały blok · stopka · unknown/unknown',
   'measured/zgoda-bash-2.1.258.txt [kolejka]': 'Bash · bez ramki · cały blok · stopka · unknown/unknown',
@@ -578,6 +590,69 @@ const FROZEN: Readonly<Record<string, string>> = {
   'kontrolny/zgoda-bez-hooka-edit-relative-2.1.330.txt': 'Edit · pytanie · cała ramka · stopka · match/no',
   'kontrolny/zgoda-bez-hooka-edit-relative-cd-2.1.330.txt': 'Edit · pytanie · cała ramka · stopka · unknown/no',
   'kontrolny/zgoda-bez-hooka-settings-target-auto-2.1.330.txt': 'Edit · pytanie · cała ramka · stopka · match/no',
+  // Consent captures of the control set on CLI 2.1.341 (the new look: dashed frame rules with empty lines around them,
+  // lower-case footer without the report hint): new rows, each equal to its row on CLI 2.1.328 or 2.1.321.
+  'kontrolny/zgoda-bash-cytat-auto-2.1.341.txt': 'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-cytat-auto-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-cytat-default-2.1.341.txt': 'Bash · linie CLI (1) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-cytat-default-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (1) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-cytat-default-regula-2.1.341.txt':
+    'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-cytat-default-regula-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-czysty-2.1.341.txt': 'Bash · pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-czysty-2.1.341.txt [kolejka]': 'Bash · pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-dangerous-rm-2.1.341.txt': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-dangerous-rm-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-parser-skipped-2.1.341.txt': 'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-parser-skipped-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-regula-bash-2.1.341.txt': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-regula-bash-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  // CLI 2.1.341 no longer draws "This command requires approval" above the question of this dialog, so its row has no
+  // CLI line; the verdict equals the 2.1.321 twin.
+  'kontrolny/zgoda-bash-shell-c-rm-2.1.341.txt': 'Bash · pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-shell-c-rm-2.1.341.txt [kolejka]': 'Bash · pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-shell-c-rm-pelny-2.1.341.txt':
+    'Bash · linie CLI (1) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-shell-c-rm-pelny-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (1) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-shell-expansion-2.1.341.txt': 'Bash · linie CLI (1) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-shell-expansion-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (1) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-tilde-2.1.341.txt': 'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-tilde-2.1.341.txt [kolejka]': 'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-variable-2.1.341.txt': 'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-variable-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  // Dialog captures on CLI 2.1.340 and 2.1.341 (the new look): new rows with the result of their 2.1.328 twins.
+  // `zgoda-bash-regula…` is the ask-rule dialog (with and without the report hint in the footer); the plain `Bash`
+  // dialog keeps `unknown/unknown` for the path sentence (`ZONE_EXCEPTIONS`).
+  'measured/exitplanmode-2.1.341.txt': 'ExitPlanMode · bez ramki · cały blok · stopka planu · match/no',
+  'measured/exitplanmode-bez-planu-2.1.341.txt': 'ExitPlanMode · bez ramki · cały blok · inny dół · unknown/unknown',
+  'measured/zgoda-bash-2.1.340.txt': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · unknown/unknown',
+  'measured/zgoda-bash-2.1.340.txt [kolejka]': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · unknown/unknown',
+  'measured/zgoda-bash-2.1.341.txt': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · unknown/unknown',
+  'measured/zgoda-bash-2.1.341.txt [kolejka]': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · unknown/unknown',
+  'measured/zgoda-bash-regula-2.1.340.txt': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-bash-regula-2.1.340.txt [kolejka]': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-bash-regula-2.1.341.txt': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-bash-regula-2.1.341.txt [kolejka]': 'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-bash-regula-bez-zgloszenia-2.1.340.txt':
+    'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-bash-regula-bez-zgloszenia-2.1.340.txt [kolejka]':
+    'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-bash-regula-bez-zgloszenia-2.1.341.txt':
+    'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-bash-regula-bez-zgloszenia-2.1.341.txt [kolejka]':
+    'Bash · linie CLI (2) + pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-bash-wysoka-2.1.341.txt': 'Bash · linie CLI (1) + pytanie · ramka ucięta · stopka · unknown/unknown',
+  'measured/zgoda-edit-2.1.341.txt': 'Edit · pytanie · cała ramka · stopka · match/no',
+  'measured/zgoda-write-2.1.341.txt': 'Write · pytanie · cała ramka · stopka · unknown/unknown',
 };
 
 /** Stopka bez ramki operacji z układu sprzed CLI 2.1.286: droga wierzchu i tak nie ma ramki. */
@@ -596,6 +671,7 @@ const BOTTOM_EXCEPTIONS: Readonly<Record<string, string>> = {
   'measured/exitplanmode-bez-planu-2.1.293.txt': 'dialog planu bez pliku planu nie ma stopki z nazwą pliku',
   'measured/exitplanmode-bez-planu-2.1.322.txt': 'dialog planu bez pliku planu nie ma stopki z nazwą pliku',
   'measured/exitplanmode-bez-planu-2.1.328.txt': 'dialog planu bez pliku planu nie ma stopki z nazwą pliku',
+  'measured/exitplanmode-bez-planu-2.1.341.txt': 'the plan dialog without a plan file has no footer with the file name',
   'measured/exitplanmode-bez-planu.txt': 'dialog planu bez pliku planu nie ma stopki z nazwą pliku',
   'kontrolny/zgoda-edit-wrap-hunks-119-2.1.330.txt': REPLACE_ALL_FOOTER,
   'kontrolny/zgoda-edit-wrap-hunks-57-2.1.330.txt': REPLACE_ALL_FOOTER,
@@ -608,9 +684,15 @@ const BOTTOM_EXCEPTIONS: Readonly<Record<string, string>> = {
  */
 const OUTSIDE_PATH_ZONE = 'CLI 2.1.328: the sentence for a path outside the working directories carries the command '
   + 'and the path (free text), so it stays off the closed zone list';
+const OUTSIDE_PATH_ZONE_340 = 'CLI 2.1.340: the same sentence for a path outside the working directories, '
+  + 'wrapped at another pane width, stays off the closed zone list';
+const OUTSIDE_PATH_ZONE_341 = 'CLI 2.1.341: the same sentence for a path outside the working directories, '
+  + 'wrapped at another pane width, stays off the closed zone list';
 const ZONE_EXCEPTIONS: Readonly<Record<string, string>> = {
   'measured/zgoda-bash-2.1.328.txt': OUTSIDE_PATH_ZONE,
-  'measured/zgoda-bash.txt': OUTSIDE_PATH_ZONE,
+  'measured/zgoda-bash-2.1.340.txt': OUTSIDE_PATH_ZONE_340,
+  'measured/zgoda-bash-2.1.341.txt': OUTSIDE_PATH_ZONE_341,
+  'measured/zgoda-bash.txt': OUTSIDE_PATH_ZONE_341,
 };
 
 describe('korpus wierzchu: produkcyjny `matchTop` na fixture\'ach `Bash`, `Edit`, `Write`, `NotebookEdit` i planu', () => {

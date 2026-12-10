@@ -217,6 +217,66 @@ enum DemoServer {
     }
   }
 
+  /// Launch environment of a screenshot scene: on the iPhone the app runs without the simulator's hardware keyboard
+  /// (`RAROG_UI_TEST_NO_HW_KEYBOARD`, `TerminalKeyboard`), empty on the iPad. The simulator reports that keyboard
+  /// at an unpredictable moment, and with it the message field takes the focus on its own (the session screen's entry
+  /// focus): on the iPhone simulator that raises the on-screen keyboard seconds after a scene hid it. An iPhone has
+  /// no hardware keyboard on the screens the scenes show.
+  @MainActor
+  static var phoneKeyboard: [String: String] {
+    UIDevice.current.userInterfaceIdiom == .phone ? ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"] : [:]
+  }
+
+  /// A test that leaves a recording running (dictation, the voice agent) ends it before its teardown terminates the
+  /// app: while the status row of the recording stands, a tap on its control (`control`), then the row goes. An app
+  /// terminated mid-recording left the next launch on the same simulator without the test's launch environment (no
+  /// `RAROG_UI_TEST_RESET`, no demo address): the app came up with the previous test's device key, which the new demo
+  /// did not know. Call it after the launch, so it runs before the launch's `terminate`.
+  @MainActor
+  static func endRecordingAtTeardown(_ test: XCTestCase, _ app: XCUIApplication, control: XCUIElement) {
+    test.addTeardownBlock { @MainActor in
+      let status = app.staticTexts["composer.voice.status"]
+      if status.exists, control.exists { control.tap() }
+      _ = status.waitForDisappearance(timeout: 10)
+      Thread.sleep(forTimeInterval: 2)
+    }
+  }
+
+  /// The on-screen keyboard stands: one of its buttons is on screen. With the simulator's hardware keyboard the iPad
+  /// keeps the keyboard element while the message field has focus, as a strip at the bottom of the screen with every
+  /// key below it; the strip draws nothing over the composer, so it does not count.
+  @MainActor
+  static func keyboardShown(_ app: XCUIApplication) -> Bool {
+    let keyboard = app.keyboards.firstMatch
+    guard keyboard.exists else { return false }
+    let screen = app.windows.firstMatch.frame
+    return keyboard.buttons.allElementsBoundByIndex.contains { !$0.frame.isEmpty && screen.intersects($0.frame) }
+  }
+
+  /// Hides the on-screen keyboard before a screenshot: the composer's own button (the keyboard of the simulator has
+  /// none), then the keyboard's key. A tap that lands while the keyboard is still moving in leaves it on screen, and
+  /// the message field may raise it again a few seconds after it went down (the voice agent's prompt, the pasted
+  /// image's scene), so the keyboard counts as hidden only after 5 s without it, within six rounds. Called also when
+  /// no keyboard stands: one that comes up late is caught the same way.
+  @MainActor
+  static func hideKeyboardSettled(
+    _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    let button = app.descendants(matching: .any)["composer.hideKeyboard"].firstMatch
+    let shown = NSPredicate { _, _ in keyboardShown(app) }
+    let hidden = NSPredicate { _, _ in !keyboardShown(app) }
+    for _ in 0..<6 {
+      if keyboardShown(app) {
+        if button.exists, button.isHittable { button.tap() }
+        hideKeyboard(app)
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hidden, object: nil)], timeout: 5)
+      }
+      _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 5)
+      if !keyboardShown(app) { break }
+    }
+    XCTAssertFalse(keyboardShown(app), "on-screen keyboard hidden", file: file, line: line)
+  }
+
   /// Closes a popover or sheet (the "Usage" sheet and the like): Esc first, then a swipe down on the phone
   /// sheet, then a tap outside the popover. Waits for the sheet to disappear.
   @MainActor

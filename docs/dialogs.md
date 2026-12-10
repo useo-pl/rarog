@@ -158,8 +158,9 @@ registry know what the CLI looks like; the fixtures show after a Claude Code upd
    the block (`ActiveReq.dialogIdentity`; an ambiguous block never passes), the fingerprint the card carries
    (`bodyPrint` of a framed dialog, the plan file name or the block), the generation of the hook dump that gave the
    card its content or second proof (`proofHookAt`), and for screen cards the whole card (`#sameScreenPermission`).
-   In an `AskUserQuestion` form with a preview the digit only moves the `❯` highlight, so the form then gets `enter`
-   by a separate path (`server/src/herdr/dialogs/send/form-submit.ts`): only after a fresh screen shows `❯` on the
+   In an `AskUserQuestion` form with a preview (drawn up to Claude Code 2.1.337; from 2.1.339 the tool rejects the
+   `preview` field) the digit only moves the `❯` highlight, so the form then gets `enter` by a separate path
+   (`server/src/herdr/dialogs/send/form-submit.ts`): only after a fresh screen shows `❯` on the
    chosen label, at most once per decision, without retries. `enter` is not on the allowed key list
    (`ALLOWED_KEYS` in `server/src/herdr/dialogs/send/keys.ts`: `escape`, `ctrl+c`, digits), so no other path can
    confirm by position. The one exception is the live dialog card ("Live dialog card"): it shows the dialog region,
@@ -308,8 +309,9 @@ and a "Read file" in a description must not rename it to `Read`. Code: `dialogBl
 - **Block.** A block rule is a line made only of `─` or `▔` (at least 8), in any column. Above the first option the
   parser collects every pair "rule + first non-empty line under it" (a box edge `╭──╮` is skipped) in which that line
   is a title from a closed list: the permission title map (`TOOL_DIALOG_HEADERS` and the pattern `Use skill "…"?`;
-  the agent suffix ` · from the … agent` comes off before the ` (unsandboxed)` suffix), "Tool use", the sandbox
-  network dialog title, the plan dialog titles and the `KNOWN_DIALOGS` titles.
+  the agent suffix ` · from the … agent` comes off before the ` (unsandboxed)` suffix or, from CLI 2.1.340, the
+  ` · unsandboxed` suffix), "Tool use", the sandbox network dialog title, the plan dialog titles (these two also with
+  the right-aligned report hint of CLI 2.1.341, "CLI look: signature registry") and the `KNOWN_DIALOGS` titles.
 - **The block top has one definition**, `blockTopOf` in `screen/region.ts`. It walks up from a given line and returns
   the first block rule with its kind: bare (`blockRule`) or with the session status (`blockRuleWithStatus`). The
   caller picks the kinds. `dialogBlock` takes only bare rules, from the one nearest the options upwards. The block
@@ -524,12 +526,12 @@ class other than `input` or `dialog`, or no class) gets Esc only; at `2` Enter o
 rule. An option with a lasting effect ("don't ask again", a mode for the session) does not refuse Enter: the card marks
 it with `lasting`, as the terminal would let the owner choose it.
 
-- **Question forms.** The cursor on the free-text row of a question ("Type something", the last numbered option of
-  its block, in a one-question or a multi-select form) gives Esc and the arrows without Enter (`liveWhy`
-  `free-text`, refusal `terminal-only`), because the row takes typed text. Enter on an option of a multi-select form
-  toggles its box, on the Submit row submits the form. `ctrl+g` in the key footer takes the card away (notes
-  editing, a key would type into the note) only next to a notes field, which only the preview variant of the form
-  has (the notes marker in the footer or a preview frame on an option line). Claude Code 2.1.332 adds "ctrl+g to edit
+- **Question forms.** The cursor on the free-text row of a question ("Type something", in the `Ask` look "Type
+  something else"; the last numbered option of its block, in a one-question or a multi-select form) gives Esc and
+  the arrows without Enter (`liveWhy` `free-text`, refusal `terminal-only`), because the row takes typed text.
+  Enter on an option of a multi-select form toggles its box, on the Submit row submits the form. `ctrl+g` in the key
+  footer takes the card away (notes editing, a key would type into the note) only next to a notes field, which only
+  the preview variant of the form has (the notes marker in the footer or a preview frame on an option line). Claude Code 2.1.332 adds "ctrl+g to edit
   in Vim" to the footer of a multi-select form while the cursor stands on "Type something", and a capture with the
   cursor on Submit shows the same `ctrl+g` hint; such a form keeps its card.
 - **When it stands.** The pane waits (herdr `blocked`, a form or a dialog the fallbacks hold, a CLI consent dialog),
@@ -680,11 +682,16 @@ On CLI 2.1.332 a project whose memory file imports a file outside the session di
 external imports" (under `❯`) and "Yes, allow external imports" without digits, and the footer "Enter to confirm ·
 Esc to disable". `down` moves `❯` to "Yes" and the dialog stays; Esc dismisses it as "No". With 15 imports in a
 16-row pane the CLI 2.1.332 lists six paths and "… +9 imports not shown.", and the rule and title are above the pane
-edge.
+edge. CLI 2.1.341 draws the same dialog with the footer in lower case, "enter to confirm · esc to disable"
+(`importy-zewnetrzne-2.1.341.txt`, and after `down`, with the long list and after the trust dialog); the start dialog
+predicate accepts either measured footer, each literally. The `bypassPermissions` start dialog keeps its text and
+options on 2.1.341 with the footer "enter to confirm · esc to cancel" (`tryb-bypass-2.1.341.txt`), and so does the
+trust dialog, before and after `down` (`zaufanie-2.1.341.txt`, `zaufanie-po-down-2.1.341.txt`): both give the same
+trust card as their 2.1.319 twins.
 In a project without trust the trust dialog comes first and the imports dialog follows it in the same process.
 herdr reports `idle` with `interactive_ready` and no session id for the whole dialog, the registry has no session
 entry, and the current card has no buttons (`unreadable`). The options have no digits, so the block parser finds no
-option region on any of the four captures, as on the trust dialog.
+option region on any of the five captures, as on the trust dialog.
 
 On CLI 2.1.317 with `--effort ultracode` the `/effort` slider has the toggle "Ultracode  on" and the line
 "Ultracode: dynamic workflows on every task", registry class `dialog open`, herdr `blocked`.
@@ -711,8 +718,9 @@ block"). So `today` over the phase summary and over the script view is a tool co
 list stays in the card text), and over the `auto` variant, where the phase list stands above a choice without digits,
 it is `unreadable` without buttons.
 
-The `Bash` and `Edit` consent captures (`zgoda-bash-…`, `zgoda-edit-…`, CLI 2.1.319, 2.1.321 and 2.1.328,
-119-column pane; three removal captures in 99, 62 and 57 columns) come from sessions where the fake API returns one
+The `Bash` and `Edit` consent captures (`zgoda-bash-…`, `zgoda-edit-…`, CLI 2.1.319, 2.1.321, 2.1.328 and, for eleven
+`Bash` variants, 2.1.341, 119-column pane; three removal captures in 99, 62 and 57 columns) come from sessions where
+the fake API returns one
 scripted tool call, in `default` mode or in `auto` mode with a `permissions.ask` rule (passed with `--settings`, or in
 the user's, the project's or the local project settings); each dialog is dismissed with Esc. All of them have the
 registry class `permission prompt` and herdr `blocked`, so their policy verdict is no-buttons, while `today` (screen
@@ -749,16 +757,20 @@ the digits of a block read otherwise (empty today), so a reader fix fails there 
 
 The folder trust dialog on CLI 2.1.319 has no digits: "❯ No, exit", "Yes, I trust this folder" and the footer
 "Enter to confirm · Esc to cancel". `2` does nothing, `down` moves `❯` to "Yes" and the dialog stays, Enter accepts,
-Esc ends the `claude` process (control set `zaufanie-2.1.319.txt`, `zaufanie-po-down-2.1.319.txt`). The digit path
-cannot answer it, so it has its own path (an exception to the digit path, modeled on the form submit path):
+Esc ends the `claude` process (control set `zaufanie-2.1.319.txt`, `zaufanie-po-down-2.1.319.txt`). CLI 2.1.341
+draws the same block with the footer in lower case, "enter to confirm · esc to cancel" (`zaufanie-2.1.341.txt`,
+`zaufanie-po-down-2.1.341.txt`, 139-column pane). The digit path cannot answer it, so it has its own path (an
+exception to the digit path, modeled on the form submit path):
 
 - **Parser** (`screen/trust-arrow.ts`): only a full render is recognized: a bare block rule, the title "Accessing
   workspace:", the trust sentence in the block, the folder on one line under the title, exactly two options in the
   order "No, exit", "Yes, I trust this folder" (or "Yes, proceed") with exactly one `❯`, and the footer as the last
-  line. The indents are the measured ones: block text has a one-space margin, an option line has the cursor column
-  after it. The folder is the line without that margin, so spaces in the name stay. A folder wrapped over more lines
-  gives no recognition: the wrap hides the space at the break (the block's sentences break on a space that neither
-  line shows), so "/Users/u/My" and "project" can be `/Users/u/Myproject` or `/Users/u/My project`. Outside the
+  line, in one of its two measured forms (`trustArrowFooter`, `trustArrowFooterLowerCase`), each literally: a footer
+  in any other letter case gives no recognition. The indents are the measured ones: block text has a one-space
+  margin, an option line has the cursor column after it. The folder is the line without that margin, so spaces in
+  the name stay. A folder wrapped over more lines gives no recognition: the wrap hides the space at the break (the
+  block's sentences break on a space that neither line shows), so "/Users/u/My" and "project" can be
+  `/Users/u/Myproject` or `/Users/u/My project`. Outside the
   option pair the block has no `❯` and no option-shaped line (indented to the cursor column, an option label, a
   numbered option), also past a blank line. A third option, a cut top or bottom, digits or another label give no
   recognition either, so the card has no button. The block fingerprint takes the option lines without `❯`, so it is
@@ -965,7 +977,8 @@ the screen tail has a fingerprint without a title.
   `dialogs/policy/measured-consent.ts`). Two shapes are measured, both without a working hook answer: the sandbox
   network dialog (class `sandbox`, no `PermissionRequest`) and the dialog of an MCP tool with
   `requiresUserInteraction` (class `permission`, a plain `allow` does not close it), CLI 2.1.322, fixtures
-  `kontrolny/zgoda-siec-2.1.322.txt` and `kontrolny/zgoda-mcp-interakcja-2.1.322.txt`. The card carries the mark of
+  `kontrolny/zgoda-siec-2.1.322.txt` and `kontrolny/zgoda-mcp-interakcja-2.1.322.txt`; the network dialog also in the
+  look of CLI 2.1.341 (`measured/zgoda-siec-2.1.341.txt`, "CLI look: signature registry"). The card carries the mark of
   its screen (`ActiveReq.measuredConsent`) only when the whole block under the last block rule is the measured shape:
   no queue counter, every line as measured, the complete option list and nothing under it. Its identity is the host
   for the network dialog and, for MCP, the header plus the argument frame; an MCP card also has to be built from its
@@ -1198,6 +1211,57 @@ pattern with the same source, or a string equal to a pattern source. Comments do
 and the layer 2 card, `docs/dialog-card.md`) and the block fingerprint top (`statusRuleTop` in `screen/parse.ts`)
 take the status rule from it; `dialogBlock` asks only for the bare one.
 
+The `AskUserQuestion` form has two looks, and both give the same card (header, question text without CLI rows,
+options, `multiSelect`). Up to Claude Code 2.1.337 a `☐ <header>` tab line, or a `← ☐ … ✔ Submit →` bar, stands under
+the rule, the free-text row reads "Type something." and a "Chat about this" row follows under a second rule. From
+2.1.339 the form is in the `Ask` look. Its bar is the header line, never question text (`askBarSingle`,
+`askBarSeveral`): `Ask · <header>` for one question, `Ask  <header 1>   <header 2>   Submit` for several, with ` ✔`
+after an answered tab (the active tab differs only in ANSI). The free-text row is "Type something else"
+(`customAnswerOptionElse`), and there is no "Chat about this". The footers are `Enter to select`, `Space to toggle`
+and `Esc to cancel` on 2.1.339 and 2.1.340, and lowercase on 2.1.341; a multi-select form draws `space to toggle`
+without `enter to select` (`questionToggleFooter`). herdr gives `idle` over a multi-select form in this look ("Dialog
+detection in herdr"), and the CLI session registry fallback (class `input needed`) gives its card. The review screen
+after the last tab has no "Review your answers" line: the bar, `<tab>:  <answer>` lines (`reviewPairLine`), and
+`1. Submit answers` / `2. Cancel`; `askReviewScreen` (`screen/review.ts`) recognizes it, and it gets the card of the
+older review screen. Only the old look has the preview form: from 2.1.339 the tool rejects the `preview` field.
+
+Consent and plan dialogs of Claude Code 2.1.340 and 2.1.341 give the card of the same dialog on 2.1.328 (header,
+question text, options, approve button where the older look had it; `server/test/consent-2-1-341.test.ts`). What
+changed, each entry measured text with its fixture:
+
+- **Footers.** The permission footer is `Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel` on 2.1.340
+  (`permissionFooterReport340`, `measured/zgoda-bash-2.1.340`) and the same in lower case on 2.1.341
+  (`permissionFooterReport341`, `measured/zgoda-bash-2.1.341`). With `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` the
+  report hint is missing: `Tab to amend · Esc to cancel` and `tab to amend · esc to cancel`
+  (`permissionFooterAmend340`, `permissionFooterAmend341`, `measured/zgoda-bash-regula-bez-zgloszenia-*`). The
+  bottom list of the top proof holds the four exactly; their wrapped and cut forms are not measured and stay off it.
+- **Title suffix.** `Bash command · unsandboxed` (`sandboxTitleDot`) comes off the title like ` (unsandboxed)`,
+  and a title carries one of the two at most.
+- **Report hint in the title line.** The network dialog ("Network request outside of sandbox") and "Exit plan mode?"
+  draw `ctrl+x r to report unwanted prompt` right-aligned at the end of the title line (`reportPromptTail`,
+  `measured/zgoda-siec-2.1.341`, `measured/exitplanmode-bez-planu-2.1.341`). Only these two titles lose it, and the
+  card's question text and frame header show the title without it. The hint on any other title (a `Bash` or `Edit`
+  title) leaves that title off the map, so the title names no tool and the dialog has no top identity; without
+  another source of the name (a `Rule Bash(…)` line under the frame) it also gets no card from the hook dump and no
+  digit.
+- **Network dialog.** On 2.1.341 its block has empty lines around the host frame, option 3 reads "No, and tell Claude
+  what to do differently" without `(esc)` (`sandboxNetworkNoBare`) and the footer is
+  `enter to confirm · esc to cancel` (`confirmCancelFooter`). The measured consent mark knows it as a second whole
+  shape next to the 2.1.322 one (`networkOf341` in `policy/measured-consent.ts`): host `example.org`, "Yes" digit in
+  `main` and `all`. A block that mixes lines of the two shapes, or has a line more, gets no mark.
+- **Plan dialog with a plan.** The title is "Ready to code?" (`planReadyTitle`) with the plan in a `╌` frame, the
+  question "Would you like to proceed?" (`planProceedQuestion`) stands under the next rule above the options, and the
+  footer ends with an Esc segment: `ctrl+g to edit in Nvim · ~/.claude/plans/<name>.md · esc to cancel`
+  (`planFooterCancel`, `measured/exitplanmode-2.1.341`). The sentence "Claude has written up a plan and is ready to
+  execute" is gone, so the title, the question and the footer with the Esc segment prove the dialog only together
+  (`screen/plan-look.ts`); the older look keeps its sentence and the footer without the Esc segment.
+- **Tall `Bash`.** `↑ <N> more lines` stands between the options and the footer, as on 2.1.328
+  (`measured/zgoda-bash-wysoka-2.1.341`); the live dialog card reads the count. The same line inside the command frame
+  gives no card from the hook dump, no top identity and no digit; in the question zone under the frame it gives no
+  top identity and no digit mark, and the same card as on the 2.1.328 look.
+- **Not measured.** The MCP dialog of a tool with `requiresUserInteraction` is measured only on 2.1.322, so its consent
+  mark knows only the old footer; on the new footer such a dialog has no "Yes" digit.
+
 ## Dialog detection in herdr
 
 herdr computes the `blocked` status over a dialog from the pane screen with the rules in `claude.toml` (the detection
@@ -1220,10 +1284,14 @@ The verdict can be checked without the socket and without a live pane, on the pa
 `blocked` except `dialog-automode-teach-2.1.258.txt`, `dialog-bash-przewiniety-widok-2.1.295.txt`,
 `dialog-effort-change.txt`, `dialog-model-switch.txt`, `dialog-session-paused-2.1.309.txt`, the form with a preview
 in a 63-column pane (`measured/pytanie-preview-2.1.293.txt`; the 128-column `measured/pytanie-preview-2.1.328.txt`
-gives `blocked`), "Exit plan mode?" without a plan (`measured/exitplanmode-bez-planu*`) and the narrow
-`/effort` and `/model` pickers (`measured/picker-*-2.1.312-26kol.txt`), which give `idle`; the CLI session registry
-fallback covers them. In ultracode sessions (CLI 2.1.317 and 2.1.318) the `Bash` permission and the `/effort` slider give
-`blocked`, and screens with the labelled prompt field give `idle` (`live_prompt_box`).
+gives `blocked`), "Exit plan mode?" without a plan up to CLI 2.1.328 (`measured/exitplanmode-bez-planu-2.1.293.txt`,
+`-2.1.322.txt`, `-2.1.328.txt`; the 2.1.341 capture and its `<type>.txt` copy give `blocked`), the narrow
+`/effort` and `/model` pickers (`measured/picker-*-2.1.312-26kol.txt`) and a multi-select tab of a form in the `Ask`
+look (`measured/multiselect-2.1.340.txt`, `measured/multiselect-2.1.341.txt`,
+`measured/wielopytaniowy-multiselect-zakladka2-2.1.341.txt` and the `<type>.txt` copies of the last two), which give
+`idle`; the CLI session registry fallback covers them. In ultracode sessions (CLI 2.1.317 and 2.1.318) the `Bash`
+permission and the `/effort` slider give `blocked`, and screens with the labelled prompt field give `idle`
+(`live_prompt_box`).
 
 Another result means herdr changed its rules. Read the difference in `src/detect/manifests/claude.toml` of the
 `herdrdev/herdr` repo and check whether a driver fallback (the CLI registry, `/rename`, CLI permission dialogs outside
@@ -2518,7 +2586,8 @@ Below is what the module code does.
       the width of a phone pane (`kontrolny/zgoda-bash-dangerous-rm-telefon-2.1.328`), and in a 57-column one
       (`kontrolny/zgoda-bash-dangerous-rm-waski-2.1.328`); each layout joins into this one listed line;
     - `This command requires approval`, exact text, in default mode without an `ask` rule (2.1.321,
-      `kontrolny/zgoda-bash-shell-c-rm-2.1.321`);
+      `kontrolny/zgoda-bash-shell-c-rm-2.1.321`); CLI 2.1.341 draws the same dialog without it, the question alone
+      (`kontrolny/zgoda-bash-shell-c-rm-2.1.341`);
     - the auto-deny countdown (`autoDenyCountdown`, both wordings: 2.1.316 `dialog-bash-licznik-block-2.1.316`,
       2.1.294 `dialog-bash-uciety-naglowek-2.1.294`).
 
@@ -2537,6 +2606,10 @@ Below is what the module code does.
       agents` (`permissionFooterAgents`), exact (2.1.302, `dialog-bash-subagent-naglowek-2.1.302`) or cut at the
       pane width: a strict start of it longer than the plain footer, then `…` (`footerTruncation`; 2.1.302
       `dialog-bash-subagent-telefon-2.1.302`, 2.1.309 `dialog-bash-subagent-uciety-62x29-2.1.309`);
+    - the footers of 2.1.340 and 2.1.341 with and without the report hint (`permissionFooterReport340`,
+      `permissionFooterAmend340`, `permissionFooterReport341`, `permissionFooterAmend341`), exact only
+      (`measured/zgoda-bash-2.1.341`, `measured/zgoda-bash-regula-bez-zgloszenia-2.1.340`; "CLI look: signature
+      registry");
     - one session name edge under the footer, empty lines between them aside (`──── <name> ─` after `/rename`,
       `sessionNameEdge`; 2.1.316, `dialog-bash-licznik-block-2.1.316`).
 

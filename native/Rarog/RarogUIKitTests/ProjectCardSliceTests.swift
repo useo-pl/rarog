@@ -437,6 +437,53 @@ final class ProjectCardSliceTests: XCTestCase {
     XCTAssertEqual(copies, [], "no underlay for a row placed while it springs sideways")
   }
 
+  /// A row that comes into view with a fold starts where the list's layout estimated it, and that estimate can put it
+  /// inside its header: the two move by different amounts while the whole card slides, and the overlap shrinks to the
+  /// touch at rest. No gap opens, so no underlay may appear; one that does trails the card by a frame. A header and its
+  /// first row slide up together under the fold's animation, the row starting 14 pt inside the header; at every sample
+  /// no slice copy stands in the list.
+  func testRowEnteringInsideItsHeaderRaisesNoUnderlay() throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
+    window.overrideUserInterfaceStyle = .dark
+    window.rootViewController = UIViewController()
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    let root = try XCTUnwrap(window.rootViewController?.view)
+    let list = UIView(frame: root.bounds)
+    list.backgroundColor = Palette.box
+    root.addSubview(list)
+    func cell(_ role: TreeCardRole, y: CGFloat, height: CGFloat) -> UICollectionViewCell {
+      let cell = UICollectionViewCell(frame: CGRect(x: 0, y: y, width: 320, height: height))
+      let slice = TreeCardSliceView(frame: cell.contentView.bounds)
+      slice.slice = TreeCardSlice(role: role, cardID: "p", topInset: 22, active: true, besideDetail: true)
+      cell.contentView.addSubview(slice)
+      list.addSubview(cell)
+      return cell
+    }
+    let header = cell(.top, y: 400, height: 66)
+    let row = cell(.middle, y: 452, height: 44)
+    list.layoutIfNeeded()
+    ProjectTreeListTests.spin()
+    let speed: Float = 0.1
+    window.layer.speed = speed
+    defer { window.layer.speed = 1 }
+    let start = Date()
+    UIView.animate(withDuration: TreeCardMetrics.foldDuration) {
+      header.frame.origin.y = 216
+      row.frame.origin.y = 282
+    }
+    var copies: [String] = []
+    var moving = 0
+    for delay in stride(from: 0, through: 3, by: 0.1) {
+      RunLoop.main.run(until: start.addingTimeInterval(delay))
+      if abs((row.layer.presentation()?.frame ?? row.frame).minY - row.frame.minY) >= 0.5 { moving += 1 }
+      let found = list.subviews.filter { $0 is TreeCardSliceView && !$0.isHidden }
+      if !found.isEmpty { copies.append("\(delay) s: \(found.map(\.frame.debugDescription))") }
+    }
+    XCTAssertGreaterThanOrEqual(moving, 3, "samples during the move")
+    XCTAssertEqual(copies, [], "no underlay for a row sliding out from under its header")
+  }
+
   /// One display frame of a move: the row's frame as drawn, and the underlay's bottom placed in that frame (drawn in
   /// the next one), both in the list's coordinates.
   private struct Tick {

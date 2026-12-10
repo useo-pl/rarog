@@ -13,6 +13,7 @@ import { ASK_USER_QUESTION_TOOL, parseAskUserQuestionInput } from '../../drivers
 import { asRecord } from '../../drivers/tool-text.ts';
 import { canonicalLabel } from './screen/options.ts';
 import { optionPolicy } from './policy/option-policy.ts';
+import { multiSelectFooterOn } from './screen/form.ts';
 import { parseOptions } from './screen/parse.ts';
 import type { ScreenDialog } from './screen/parse.ts';
 import type { ScreenFormOption } from './screen/options.ts';
@@ -151,6 +152,12 @@ export function hookQuestionFrom(pending: PendingTool, screenText: string): Hook
     && question.options.length > 0
     && question.options.every((option) => labels.has(canonicalLabel(option.label))));
   if (match === undefined) return null;
+  /*
+   * The read above forced `multiSelect: false` to get the text; a payload that says `false` over a screen whose own
+   * footer proves a multi-select form (`space to …`, the `Ask` look) would open a digit that only toggles a box. That
+   * contradiction ends the match: no hook card, the screen path keeps the form without a digit.
+   */
+  if (!match.multiSelect && multiSelectFooterOn(screenText)) return null;
   const describedBy = new Map(
     match.options.map((option) => [canonicalLabel(option.label), option.description]),
   );

@@ -20,6 +20,7 @@ enum Motion {
     static let overshoot = Curve(x1: 0.34, y1: 1.56, x2: 0.64, y2: 1)
     static let easeIn = Curve(x1: 0.42, y1: 0, x2: 1, y2: 1)
     static let easeOut = Curve(x1: 0, y1: 0, x2: 0.58, y2: 1)
+    static let easeInOut = Curve(x1: 0.42, y1: 0, x2: 0.58, y2: 1)
   }
 
   /// Duration, delay and curve of one move, in seconds.
@@ -48,6 +49,8 @@ enum Motion {
     case dotFadeOut
     case dotGrow
     case dotRing
+    /// The ring of a fresh unread result: one half of its breath, from dim to bright or back, repeated while it lasts.
+    case dotBreath
     /// A state colour changing in place, after the dot has started to fade (the tab's state square).
     case stateColor
   }
@@ -56,13 +59,14 @@ enum Motion {
   static let reducedFade = Timing(duration: 0.2, curve: .linear)
 
   /// The move's timing, or `nil` for no animation. Under Reduce Motion a move of place or size (a plate, a fold, a
-  /// shift, the ring, the growing dot) stops, and a move of presence or colour becomes the short cross-fade. The
+  /// shift, the ring, the growing dot) stops, and so does a repeating breath; a move of presence or colour becomes the
+  /// short cross-fade. The
   /// cross-fade animates opacity only: under Reduce Motion a view shows a surface or a bubble with an opacity
   /// transition instead of its move, because a timing alone would still animate position or scale.
   static func timing(for move: Move, reduceMotion: Bool) -> Timing? {
     if reduceMotion {
       switch move {
-      case .segmentPlate, .tabPlateShort, .tabPlateLong, .cardCollapse, .contentShift, .dotRing, .dotGrow:
+      case .segmentPlate, .tabPlateShort, .tabPlateLong, .cardCollapse, .contentShift, .dotRing, .dotGrow, .dotBreath:
         return nil
       case .surface, .bubble, .contentFade, .dotFadeOut, .stateColor:
         return reducedFade
@@ -80,6 +84,7 @@ enum Motion {
     case .dotFadeOut: return Timing(duration: 0.16, curve: .easeIn)
     case .dotGrow: return Timing(duration: 0.34, delay: 0.14, curve: .overshoot)
     case .dotRing: return Timing(duration: 0.9, delay: 0.22, curve: .easeOut)
+    case .dotBreath: return Timing(duration: 1.5, curve: .easeInOut)
     case .stateColor: return Timing(duration: 0.2, delay: 0.14)
     }
   }

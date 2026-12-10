@@ -105,9 +105,9 @@ function view(text: string, args: Args = {}): LiveDialogView {
 
 const hasEnter = (model: LiveDialogView): boolean => model.keys.includes(LIVE_ENTER_KEY);
 
-const EDIT = screen('measured/zgoda-edit.txt');
+const EDIT = screen('measured/zgoda-edit-2.1.328.txt');
 const WRITE_278 = screen('measured/zgoda-write-2.1.278.txt');
-const PLAN = screen('measured/exitplanmode.txt');
+const PLAN = screen('measured/exitplanmode-2.1.328.txt');
 const CUT_EDIT = screen('refusals/zgoda-edit-uciety-naglowek-63x28.txt');
 const TALL_BASH = screen('measured/zgoda-bash-wysoka-2.1.328.txt');
 const LONG_QUESTION = screen('live/pytanie-dlugie-opisy-83x29-2.1.332.txt');
@@ -116,6 +116,7 @@ const COUNTDOWN = screen('dialog-bash-licznik-block-2.1.316.txt');
 const TRUST = screen('kontrolny/zaufanie-2.1.319.txt');
 const PAUSE = screen('kontrolny/pauza-2.1.322.txt');
 const IMPORTS = screen('kontrolny/importy-zewnetrzne-2.1.332.txt');
+const IMPORTS_341 = screen('kontrolny/importy-zewnetrzne-2.1.341.txt');
 const BYPASS = screen('kontrolny/tryb-bypass-2.1.319.txt');
 const FORM = screen('live/multi-form-2.1.332.txt');
 const FORM_CHECKED = screen('live/multi-form-checked-2.1.332.txt');
@@ -506,6 +507,23 @@ describe('live dialog model: the free-text row and the `ctrl+g` footer of a ques
     expect(view(moveCursor(LONG_QUESTION, '3. Type something.'), QUESTION).why).toBe('free-text');
   });
 
+  it('the `Ask` look (Claude Code 2.1.339+): the cursor on "Type something else" has no Enter, `free-text`', () => {
+    const multi = screen('measured/multiselect-2.1.341.txt');
+    const single = screen('measured/pytanie-jednokrotne-2.1.341.txt');
+    expect(view(moveCursor(multi, '4. [ ] Type something else'), QUESTION).why).toBe('free-text');
+    expect(view(moveCursor(single, '4. Type something else'), QUESTION).why).toBe('free-text');
+    expect(hasEnter(view(multi, QUESTION))).toBe(true);
+  });
+
+  it('the `Ask` look, real screen: the free-text row footer `enter to confirm · ctrl+g …` gives no Enter', () => {
+    const freeText = screen('measured/multiselect-wolny-tekst-2.1.341.txt');
+    const model = view(freeText, QUESTION);
+    expect(model.why).toBe('free-text');
+    expect(hasEnter(model)).toBe(false);
+    const noBar = freeText.replace('  Ask · Toppings', '');
+    expect(view(noBar, QUESTION).why).not.toBe('free-text');
+  });
+
   it('an option of the author that reads "Type something" above other numbered options: Enter stays', () => {
     const authored = LONG_QUESTION.replace('❯ 1. Refresh on open (recommended)', '❯ 1. Type something');
     expect(authored).not.toBe(LONG_QUESTION);
@@ -623,6 +641,14 @@ describe('live dialog model: dialogs with their own card and start dialogs', () 
     const yes = view(screen('kontrolny/importy-zewnetrzne-po-down-2.1.332.txt'), { start: 'external-imports' });
     expect(yes.cursorLabel).toBe('Yes, allow external imports');
     expect(yes.lasting).toBe(true);
+  });
+
+  it('the external imports start dialog of CLI 2.1.341 (lower-case footer): the same model, Enter at level 1', () => {
+    const model = view(IMPORTS_341, { start: 'external-imports', level: 1 });
+    expect(model.bind).toBe('pane');
+    expect(model.cursorLabel).toBe('No, disable external imports');
+    expect(hasEnter(model)).toBe(true);
+    expect(model.lasting).toBeUndefined();
   });
 
   it('an unknown start dialog: a model bound to the pane, with the consent guards', () => {

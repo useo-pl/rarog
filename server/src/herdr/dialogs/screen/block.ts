@@ -76,6 +76,15 @@ const SUBAGENT_TITLE_SUFFIX = SCREEN_SIGNATURES.subagentTitleSuffix.pattern;
 /** Sufiks tytułu zgody o trybie sandboksa (` (unsandboxed)`). */
 const SANDBOX_TITLE_SUFFIX = SCREEN_SIGNATURES.sandboxTitleSuffix.pattern;
 
+/** The same suffix after a middle dot (` · unsandboxed`, Claude Code 2.1.340 and later). */
+const SANDBOX_TITLE_DOT = SCREEN_SIGNATURES.sandboxTitleDot.pattern;
+
+/**
+ * Right-aligned "ctrl+x r to report unwanted prompt" at the end of a title line. Measured only on the network title
+ * and the plan titles, so only those titles lose it ({@link blockTitleOf}); any other title with it stays off the list.
+ */
+const REPORT_PROMPT_TAIL = SCREEN_SIGNATURES.reportPromptTail.pattern;
+
 /**
  * Linia „Ask rule Bash(rm -rf *) overrides auto mode for this command." — druga droga do nazwy
  * narzędzia (identyfikator reguły uprawnień, bez mapowania).
@@ -147,7 +156,11 @@ function dialogTitleTool(line: string): string | null {
   // sufiksem trybu sandboksu („(unsandboxed)", zmierzone na CLI 2.1.246), więc zdejmujemy
   // go PIERWSZY: „Bash command (unsandboxed) · from the general-purpose agent"
   // (`dialog-permission-cd-advisory-2.1.265.txt`) w odwrotnej kolejności nie trafiałby w mapę.
-  const title = unbox(line).replace(SUBAGENT_TITLE_SUFFIX, '').replace(SANDBOX_TITLE_SUFFIX, '');
+  // One sandbox suffix at most: the parenthesis form (up to CLI 2.1.328) or the dot form (CLI 2.1.340,
+  // `measured/zgoda-bash-2.1.340.txt`), never both on one title.
+  const bare = unbox(line).replace(SUBAGENT_TITLE_SUFFIX, '');
+  const title = SANDBOX_TITLE_SUFFIX.test(bare) ? bare.replace(SANDBOX_TITLE_SUFFIX, '')
+    : bare.replace(SANDBOX_TITLE_DOT, '');
   return TOOL_DIALOG_HEADERS.get(title) ?? (SKILL_DIALOG_TITLE.test(title) ? 'Skill' : null);
 }
 
@@ -187,10 +200,31 @@ function blockTitleOf(line: string): BlockTitle | null {
   const tool = dialogTitleTool(text);
   if (tool !== null) return { kind: 'tool', tool };
   if (text === TOOL_USE_TITLE) return { kind: 'mcp' };
-  if (SANDBOX_NETWORK_PATTERN.test(text)) return { kind: 'network' };
-  if (PLAN_TITLE_PATTERN.test(text)) return { kind: 'plan' };
+  const untailed = withoutReportTail(text);
+  if (SANDBOX_NETWORK_PATTERN.test(untailed)) return { kind: 'network' };
+  if (PLAN_TITLE_PATTERN.test(untailed)) return { kind: 'plan' };
   const known = KNOWN_DIALOGS.find((dialog) => dialog.title.test(text));
   return known === undefined ? null : { kind: 'known', id: known.id };
+}
+
+/**
+ * A title line without the right-aligned report hint ({@link REPORT_PROMPT_TAIL}); the line unchanged without it.
+ * Claude Code 2.1.341 draws the hint on the network title and on the plan title without a plan file
+ * (`measured/zgoda-siec-2.1.341.txt`, `measured/exitplanmode-bez-planu-2.1.341.txt`); the callers compare the
+ * result with those titles only.
+ */
+export function withoutReportTail(line: string): string {
+  return line.replace(REPORT_PROMPT_TAIL, '');
+}
+
+/**
+ * Whether the block's title line is a network or plan title carrying the report hint: the question text of the card
+ * then takes the title without it ({@link withoutReportTail}).
+ */
+export function titleCarriesReportTail(lines: readonly string[], block: DialogBlock): boolean {
+  if (block.ambiguous || block.titleLine < 0) return false;
+  if (block.title?.kind !== 'network' && block.title?.kind !== 'plan') return false;
+  return REPORT_PROMPT_TAIL.test(unbox(lines[block.titleLine] ?? ''));
 }
 
 /**

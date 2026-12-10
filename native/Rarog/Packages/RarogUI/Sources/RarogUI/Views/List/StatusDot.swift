@@ -70,14 +70,38 @@ struct StatusDotChange: Equatable, Sendable {
   }
 }
 
+/// The ring of a fresh unread result around the status dot, as plain values outside SwiftUI so the logic tests on
+/// macOS check it (`StatusDotTests`): a thin stroke in the dot's colour, a little outside the dot, whose opacity
+/// breathes from dim to bright and back, one `Motion` breath each way, without changing its size. Without a fresh
+/// result there is no ring, and under Reduce Motion neither.
+struct FreshResultRing: Equatable, Sendable {
+  static let lineWidth: CGFloat = 1.5
+  /// The air between the dot's edge and the ring's inner edge.
+  static let gap: CGFloat = 4
+  /// The ring's opacity at the two ends of its breath.
+  static let dim: Double = 0.15
+  static let bright: Double = 0.8
+
+  /// One half of the breath, dim to bright or back.
+  let breath: Motion.Timing
+
+  /// `nil` = no ring: the dot does not pulse (`SessionRowModel.dotPulses`), or Reduce Motion is on.
+  init?(pulses: Bool, reduceMotion: Bool) {
+    guard pulses, let breath = Motion.timing(for: .dotBreath, reduceMotion: reduceMotion) else { return nil }
+    self.breath = breath
+  }
+
+  /// The ring's outer diameter around a dot `dot` pt wide: the air and the stroke on either side.
+  static func diameter(dot: CGFloat) -> CGFloat { dot + 2 * (gap + lineWidth) }
+}
+
 #if os(iOS)
 /// The status dot. A tone change plays `StatusDotChange` once, from the dot's own state, so the row keeps its size
 /// and the thread connector its anchor; the first appearance stands still. A coordinator's row draws its hub
 /// (`CoordinatorHub`, 14 pt) in the same tone instead: centred on the dot's place and overflowing it, so the row, the
-/// text after it and the centre the thread connectors hang on stay where the dot puts them. A fresh unread result glows: the dot keeps
-/// its full color and a soft halo of the same color breathes under it, 1.8 s a cycle; Reduce Motion keeps the plain
-/// dot. The halo is a background, so the row keeps its size, and it is stronger in light mode, where a pale glow on a
-/// pale row would not show.
+/// text after it and the centre the thread connectors hang on stay where the dot puts them. A fresh unread result has
+/// a ring around the dot whose opacity breathes (`FreshResultRing`); Reduce Motion keeps the plain dot. The ring is a
+/// background, so the row keeps its size.
 struct StatusDot: View {
   let tone: StatusTone
   let pulses: Bool
@@ -86,7 +110,6 @@ struct StatusDot: View {
   /// Draw the coordinator's hub in place of the dot.
   var hub = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.colorScheme) private var scheme
   @State private var swap: Swap?
 
   static let size: CGFloat = 9
@@ -122,25 +145,34 @@ struct StatusDot: View {
       }
     }
     .background {
-      if pulses && !reduceMotion { halo(Color(uiColor: color)) }
+      if let ring = FreshResultRing(pulses: pulses, reduceMotion: reduceMotion) {
+        FreshResultRingView(ring: ring, color: Color(uiColor: color))
+      }
     }
     .onChange(of: Key(tone: tone, live: live)) { old, new in
       let change = StatusDotChange(from: old.tone, to: new.tone, live: old.live && new.live, reduceMotion: reduceMotion)
       swap = change.map { Swap(id: (swap?.id ?? 0) + 1, old: old.tone, change: $0, at: Date()) }
     }
   }
+}
 
-  private func halo(_ color: Color) -> some View {
-    let peak = scheme == .dark ? 0.6 : 0.75
-    return Circle()
-      .fill(color)
-      .frame(width: Self.size, height: Self.size)
-      .phaseAnimator([false, true]) { halo, lit in
-        halo.scaleEffect(lit ? 1.7 : 1).blur(radius: lit ? 3 : 1).opacity(lit ? peak : 0)
+/// The breathing ring of a fresh unread result (`FreshResultRing`), centred on the dot and overflowing its frame.
+private struct FreshResultRingView: View {
+  let ring: FreshResultRing
+  let color: Color
+
+  var body: some View {
+    let side = FreshResultRing.diameter(dot: StatusDot.size)
+    Circle()
+      .strokeBorder(color, lineWidth: FreshResultRing.lineWidth)
+      .frame(width: side, height: side)
+      .phaseAnimator([false, true]) { view, lit in
+        view.opacity(lit ? FreshResultRing.bright : FreshResultRing.dim)
       } animation: { _ in
-        .easeInOut(duration: 0.9)
+        ring.breath.animation
       }
       .allowsHitTesting(false)
+      .accessibilityHidden(true)
   }
 }
 

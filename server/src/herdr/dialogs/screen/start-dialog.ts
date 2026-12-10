@@ -4,7 +4,8 @@
  * measured external imports dialog, which one. It is pure: what the launcher does with the answer (the wait, the
  * stable screen over time) lives in `herdr/start-dialog-wait.ts`; no key ever comes from here.
  *
- * The external imports dialog is proven from the bottom of the screen: its key footer as the last line and, above
+ * The external imports dialog is proven from the bottom of the screen: its key footer as the last line (capitalized
+ * on Claude Code 2.1.332, lower case on 2.1.341, each literal as measured) and, above
  * it, the closed pair of its two options with exactly one `❯`. A long import list pushes the block's rule, title and
  * first paths above the pane edge, so neither the rule nor the title is required; when the rule is on the screen,
  * the line under it must be the measured title.
@@ -29,7 +30,9 @@ const TITLE = SCREEN_SIGNATURES.startDialogImportsTitle.pattern;
 const NO_OPTION = SCREEN_SIGNATURES.startDialogImportsNoOption.pattern;
 const YES_OPTION = SCREEN_SIGNATURES.startDialogImportsYesOption.pattern;
 const OPTION_LINE = SCREEN_SIGNATURES.startDialogImportsOptionLine.pattern;
-const FOOTER = SCREEN_SIGNATURES.startDialogImportsFooter.pattern;
+const FOOTERS = [
+  SCREEN_SIGNATURES.startDialogImportsFooter.pattern, SCREEN_SIGNATURES.startDialogImportsFooterLowerCase.pattern,
+];
 
 const blank = (line: string | undefined): boolean => (line ?? '').trim() === '';
 
@@ -50,7 +53,8 @@ function blockTitle(lines: readonly string[], end: number): string | null {
  */
 function importsPairAt(lines: readonly string[]): number | null {
   const footer = lines.length - 1;
-  if (footer < 0 || !FOOTER.test((lines[footer] ?? '').trim())) return null;
+  const last = (lines[footer] ?? '').trim();
+  if (footer < 0 || !FOOTERS.some((pattern) => pattern.test(last))) return null;
   let at = footer - 1;
   while (at >= 0 && blank(lines[at])) at -= 1;
   const yes = OPTION_LINE.exec(lines[at] ?? '');

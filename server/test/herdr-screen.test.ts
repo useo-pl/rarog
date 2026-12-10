@@ -1873,7 +1873,7 @@ describe('formularz WIELOPYTANIOWY — pomiar na żywo (CLI 2.1.257)', () => {
     expect(['Type something.', 'type something', '  Type something  '].map(optionRole))
       .toEqual(['custom', 'custom', 'custom']);
     expect(['Chat about this', 'chat about this.'].map(optionRole)).toEqual(['exit', 'exit']);
-    expect(['Type something else', 'Chat', 'Tak'].map(optionRole))
+    expect(['Something else', 'Chat', 'Tak'].map(optionRole))
       .toEqual(['answer', 'answer', 'answer']);
   });
 

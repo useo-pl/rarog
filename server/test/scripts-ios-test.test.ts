@@ -114,6 +114,9 @@ if [[ "$1" == simctl ]]; then
       if [[ -z "\${MOCK_NO_RUNTIME:-}" ]]; then
         echo 'iOS 26.2 (26.2 - 23C54) - com.apple.CoreSimulator.SimRuntime.iOS-26-2'
         echo 'iOS 27.0 (27.0 - 24A434) - com.apple.CoreSimulator.SimRuntime.iOS-27-0'
+        if [[ -n "\${MOCK_DEVICE_RUNTIME:-}" ]]; then
+          echo 'iOS 27.0 (27.0 - 24A91016s) - com.apple.CoreSimulator.SimRuntime.iOS-27-0-iPhone19-4'
+        fi
       fi
       exit 0
     fi
@@ -415,6 +418,16 @@ describe('ios-test: selected tests of the app', RUN_TIMEOUT, () => {
     expect(starting(result.calls, 'xcodebuild')).toHaveLength(1);
     expect(starting(result.calls, 'simctl:rename')).toEqual([]);
     expect(registry(wt)).toEqual([]);
+  });
+
+  it('a runtime for one device model (suffix after the version) is skipped: the template is on the newest general one', () => {
+    const wt = makeWorktree();
+    const result = run(wt, ['RarogUIKitTests/HeaderChromeTests'], { MOCK_DEVICE_RUNTIME: '1' });
+    expect(result.status, result.output).toBe(0);
+    const create = starting(result.calls, 'simctl:create');
+    expect(create).toHaveLength(1);
+    expect(create[0]).toMatch(/ iPad Pro 11-inch \(M5\) com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-0$/);
+    expect(starting(result.calls, 'simctl:rename')[0]?.endsWith(` ${TEMPLATE}`)).toBe(true);
   });
 
   it('without an iOS runtime in the list the run uses a new simulator, as before templates', () => {

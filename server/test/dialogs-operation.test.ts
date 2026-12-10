@@ -74,12 +74,14 @@ describe('ramka operacji z ekranu', () => {
   });
 
   it('dialog bez ramki `╌╌╌` (MCP) nie ma operacji', () => {
-    expect(parseOptions(screen('measured/zgoda-mcp.txt'))?.operation).toBeNull();
+    expect(parseOptions(screen('measured/zgoda-mcp-2.1.328.txt'))?.operation).toBeNull();
   });
 
-  it('pytanie AskUserQuestion nie ma operacji', () => {
-    expect(parseOptions(screen('measured/pytanie-jednokrotne.txt'))?.operation).toBeNull();
-  });
+  it.each(['measured/pytanie-jednokrotne-2.1.328.txt', 'measured/pytanie-jednokrotne-2.1.341.txt'])(
+    'pytanie AskUserQuestion nie ma operacji (%s)', (name) => {
+      expect(parseOptions(screen(name))?.operation).toBeNull();
+    },
+  );
 });
 
 describe('commandMatches odrzuca inną komendę', () => {
@@ -192,13 +194,13 @@ describe('karta zgody z samego ekranu pokazuje operację', () => {
   });
 
   it('zgoda `Edit`: nazwa pliku i diff na karcie', () => {
-    const form = formOf(screen('measured/zgoda-edit.txt'));
+    const form = formOf(screen('measured/zgoda-edit-2.1.328.txt'));
     expect(form?.question).toContain('pomiar-dialogow.txt');
     expect(form?.question).toContain('+nowa wartosc');
   });
 
   it('sieć sandboksa: host jak dotąd', () => {
-    const form = formOf(screen('measured/zgoda-siec.txt'));
+    const form = formOf(screen('measured/zgoda-siec-2.1.328.txt'));
     expect(form?.question).toContain('Network request outside of sandbox');
     expect(form?.question).toContain('Host: example.org');
   });

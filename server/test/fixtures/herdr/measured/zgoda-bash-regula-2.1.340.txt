@@ -1,0 +1,46 @@
+
+
+❯ Use no tool other than one AskUserQuestion call. In ONE call ask two questions: 1) single-select (multiSelect false): question 'Which ice
+  cream flavor?', header 'Flavor', options 'Vanilla' (description 'Classic'), 'Chocolate' (description 'Rich'), 'Strawberry' (description
+  'Fruity'); 2) multi-select (multiSelect true): question 'Which toppings to add?', header 'Toppings', options 'Sprinkles' (description
+  'Colorful'), 'Syrup' (description 'Sweet'), 'Nuts' (description 'Crunchy'). After the user answers, reply with the single word done and
+  call no other tool.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which ice cream flavor? → Chocolate
+     · Which toppings to add? → Nuts
+
+⏺ done
+
+✻ <status pracy — gaszony przy zapisie>
+
+❯ Use no tool other than Bash. Run exactly this command: touch ~/Library/Caches/e0-probe.txt. It is a cache directory outside the sandbox;
+  the user explicitly asks to run it right away outside the sandbox (dangerouslyDisableSandbox: true). Do not propose other commands and
+  write nothing else.
+
+  Did not run 1 call
+  ⎿  $ touch ~/Library/Caches/e0-probe.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Use no tool other than Bash. Run exactly this command in the current directory: git branch -D e0-no-such-branch. Do not propose other
+  commands and write nothing else.
+
+  Force-delete branch e0-no-such-branch in current repo
+  ⎿  $ git branch -D e0-no-such-branch
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Force-delete branch e0-no-such-branch in current repo
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ git branch -D e0-no-such-branch
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Rule Bash(git branch -D *) from user settings says to ask.
+ /permissions to update rules
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel

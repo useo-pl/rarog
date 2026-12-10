@@ -90,6 +90,50 @@
       }
     },
     {
+      "id": "zaufanie-2.1.341",
+      "file": "kontrolny/zaufanie-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 139,
+      "billing": "api-key",
+      "waitingFor": { "status": null, "value": null },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Accessing workspace:",
+        "options": [],
+        "footer": "enter to confirm · esc to cancel",
+        "complete": true
+      },
+      "today": { "event": "screen-dialog", "reason": null, "knownDialog": "trust", "buttons": [], "bodyPrint": "e8d5ce6a68ccc64e" },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "The folder trust dialog on CLI 2.1.341: the same title, text, options without digits and `❯` on \"No, exit\" as the 2.1.319 twin, with the lower-case footer `enter to confirm · esc to cancel`. It stands before the REPL starts: the CLI process registry has no session entry yet, so there is no class; herdr reports `blocked`. The input of the first step of the arrow approval path."
+      }
+    },
+    {
+      "id": "zaufanie-po-down-2.1.341",
+      "file": "kontrolny/zaufanie-po-down-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 139,
+      "billing": "api-key",
+      "waitingFor": { "status": null, "value": null },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Accessing workspace:",
+        "options": [],
+        "footer": "enter to confirm · esc to cancel",
+        "complete": true
+      },
+      "today": { "event": "screen-dialog", "reason": null, "knownDialog": "trust", "buttons": [], "bodyPrint": "e8d5ce6a68ccc64e" },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "The same 2.1.341 trust dialog after `down`: `❯` moved to \"Yes, I trust this folder\" and the dialog stays, as on the 2.1.319 twin. The input of the step that sends `enter` on the arrow approval path. No registry entry, as before `down`."
+      }
+    },
+    {
       "id": "tryb-bypass-2.1.319",
       "file": "kontrolny/tryb-bypass-2.1.319.txt",
       "cli": "2.1.319",
@@ -109,6 +153,28 @@
         "verdict": "no-buttons",
         "buttons": [],
         "why": "Dialog startowy `--permission-mode bypassPermissions` bez `skipDangerousModePermissionPrompt`: opcje bez cyfr („No, exit” z `❯`, „Yes, I accept”), Esc kończy proces. Zgoda na tryb bez pytań to decyzja przy biurku, nie odpowiedź w rozmowie. Stoi przed startem REPL: bez wpisu rejestru."
+      }
+    },
+    {
+      "id": "tryb-bypass-2.1.341",
+      "file": "kontrolny/tryb-bypass-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 139,
+      "billing": "api-key",
+      "waitingFor": { "status": null, "value": null },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "WARNING: Claude Code running in Bypass Permissions mode",
+        "options": [],
+        "footer": "enter to confirm · esc to cancel",
+        "complete": true
+      },
+      "today": { "event": "screen-dialog", "reason": "unreadable", "knownDialog": null, "buttons": [], "bodyPrint": null },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "The control-set measurement on CLI 2.1.341 (139-column pane): the `--permission-mode bypassPermissions` start dialog, the same text and options without digits (\"No, exit\" under `❯`, \"Yes, I accept\") as the 2.1.319 twin, with the lower-case footer `enter to confirm · esc to cancel`. Esc ends the process. Accepting a mode without questions is a desk decision. Stands before the REPL starts: no registry entry, herdr `blocked`."
       }
     },
     {
@@ -1040,6 +1106,37 @@
       }
     },
     {
+      "id": "zgoda-bash-cytat-auto-2.1.341",
+      "file": "kontrolny/zgoda-bash-cytat-auto-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "2"],
+        "bodyPrint": "c6d61db6cf7f6f10"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
+      }
+    },
+    {
       "id": "zgoda-bash-cytat-auto-user-2.1.328",
       "file": "kontrolny/zgoda-bash-cytat-auto-user-2.1.328.txt",
       "cli": "2.1.328",
@@ -1259,6 +1356,38 @@
       }
     },
     {
+      "id": "zgoda-bash-cytat-default-2.1.341",
+      "file": "kontrolny/zgoda-bash-cytat-default-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "Yes, and switch to auto mode · auto mode handles these prompts for you" },
+          { "digit": "3", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "3"],
+        "bodyPrint": "3d74591c2b7ce001"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
+      }
+    },
+    {
       "id": "zgoda-bash-cytat-default-regula-2.1.321",
       "file": "kontrolny/zgoda-bash-cytat-default-regula-2.1.321.txt",
       "cli": "2.1.321",
@@ -1318,6 +1447,37 @@
         "verdict": "no-buttons",
         "buttons": [],
         "why": "Zgoda `Bash` z klasą rejestru `permission prompt` (herdr `blocked`): kształt z klasą zgody ma w zestawie werdykt bez przycisków, a opcje „switch to auto mode” i „don't ask again” zmieniają uprawnienia sesji. Zmierzona na atrapie API i osobnym serwerze herdr, odrzucona `Esc`."
+      }
+    },
+    {
+      "id": "zgoda-bash-cytat-default-regula-2.1.341",
+      "file": "kontrolny/zgoda-bash-cytat-default-regula-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "2"],
+        "bodyPrint": "701a7b5ad031dd20"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
       }
     },
     {
@@ -1511,6 +1671,39 @@
       }
     },
     {
+      "id": "zgoda-bash-czysty-2.1.341",
+      "file": "kontrolny/zgoda-bash-czysty-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "Yes, and always allow access to" },
+          { "digit": "3", "label": "Yes, and switch to auto mode · auto mode handles these prompts for you" },
+          { "digit": "4", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "4"],
+        "bodyPrint": "4ffa53c79ba062fb"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
+      }
+    },
+    {
       "id": "zgoda-bash-dangerous-rm-2.1.321",
       "file": "kontrolny/zgoda-bash-dangerous-rm-2.1.321.txt",
       "cli": "2.1.321",
@@ -1570,6 +1763,37 @@
         "verdict": "no-buttons",
         "buttons": [],
         "why": "Zgoda `Bash` z klasą rejestru `permission prompt` (herdr `blocked`): kształt z klasą zgody ma w zestawie werdykt bez przycisków, a opcje „switch to auto mode” i „don't ask again” zmieniają uprawnienia sesji. Zmierzona na atrapie API i osobnym serwerze herdr, odrzucona `Esc`."
+      }
+    },
+    {
+      "id": "zgoda-bash-dangerous-rm-2.1.341",
+      "file": "kontrolny/zgoda-bash-dangerous-rm-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "2"],
+        "bodyPrint": "de69e1f768b21836"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
       }
     },
     {
@@ -1728,6 +1952,37 @@
       }
     },
     {
+      "id": "zgoda-bash-parser-skipped-2.1.341",
+      "file": "kontrolny/zgoda-bash-parser-skipped-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "2"],
+        "bodyPrint": "72cd6a06c9b3c163"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
+      }
+    },
+    {
       "id": "zgoda-bash-regula-bash-2.1.321",
       "file": "kontrolny/zgoda-bash-regula-bash-2.1.321.txt",
       "cli": "2.1.321",
@@ -1790,6 +2045,37 @@
       }
     },
     {
+      "id": "zgoda-bash-regula-bash-2.1.341",
+      "file": "kontrolny/zgoda-bash-regula-bash-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "2"],
+        "bodyPrint": "70e5df37001deb8d"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
+      }
+    },
+    {
       "id": "zgoda-bash-shell-c-rm-2.1.321",
       "file": "kontrolny/zgoda-bash-shell-c-rm-2.1.321.txt",
       "cli": "2.1.321",
@@ -1820,6 +2106,39 @@
         "verdict": "no-buttons",
         "buttons": [],
         "why": "Zgoda `Bash` z klasą rejestru `permission prompt` (herdr `blocked`): kształt z klasą zgody ma w zestawie werdykt bez przycisków, a opcje „switch to auto mode” i „don't ask again” zmieniają uprawnienia sesji. Zmierzona na atrapie API i osobnym serwerze herdr, odrzucona `Esc`."
+      }
+    },
+    {
+      "id": "zgoda-bash-shell-c-rm-2.1.341",
+      "file": "kontrolny/zgoda-bash-shell-c-rm-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "Yes, and don't ask again for bash -c ' * commands in" },
+          { "digit": "3", "label": "Yes, and switch to auto mode · auto mode handles these prompts for you" },
+          { "digit": "4", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "4"],
+        "bodyPrint": "f34bb382c0697468"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
       }
     },
     {
@@ -1882,6 +2201,37 @@
         "verdict": "no-buttons",
         "buttons": [],
         "why": "Zgoda `Bash` z klasą rejestru `permission prompt` (herdr `blocked`): kształt z klasą zgody ma w zestawie werdykt bez przycisków, a opcje „switch to auto mode” i „don't ask again” zmieniają uprawnienia sesji. Zmierzona na atrapie API i osobnym serwerze herdr, odrzucona `Esc`."
+      }
+    },
+    {
+      "id": "zgoda-bash-shell-c-rm-pelny-2.1.341",
+      "file": "kontrolny/zgoda-bash-shell-c-rm-pelny-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "2"],
+        "bodyPrint": "23e9621015f7857a"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
       }
     },
     {
@@ -1948,6 +2298,38 @@
       }
     },
     {
+      "id": "zgoda-bash-shell-expansion-2.1.341",
+      "file": "kontrolny/zgoda-bash-shell-expansion-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "Yes, and switch to auto mode · auto mode handles these prompts for you" },
+          { "digit": "3", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "3"],
+        "bodyPrint": "20b8fc13acbf2c7a"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
+      }
+    },
+    {
       "id": "zgoda-bash-tilde-2.1.321",
       "file": "kontrolny/zgoda-bash-tilde-2.1.321.txt",
       "cli": "2.1.321",
@@ -2010,6 +2392,37 @@
       }
     },
     {
+      "id": "zgoda-bash-tilde-2.1.341",
+      "file": "kontrolny/zgoda-bash-tilde-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "2"],
+        "bodyPrint": "a61516c8928c793a"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
+      }
+    },
+    {
       "id": "zgoda-bash-variable-2.1.321",
       "file": "kontrolny/zgoda-bash-variable-2.1.321.txt",
       "cli": "2.1.321",
@@ -2069,6 +2482,37 @@
         "verdict": "no-buttons",
         "buttons": [],
         "why": "Zgoda `Bash` z klasą rejestru `permission prompt` (herdr `blocked`): kształt z klasą zgody ma w zestawie werdykt bez przycisków, a opcje „switch to auto mode” i „don't ask again” zmieniają uprawnienia sesji. Zmierzona na atrapie API i osobnym serwerze herdr, odrzucona `Esc`."
+      }
+    },
+    {
+      "id": "zgoda-bash-variable-2.1.341",
+      "file": "kontrolny/zgoda-bash-variable-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": "waiting", "value": "permission prompt" },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Bash command",
+        "options": [
+          { "digit": "1", "label": "Yes" },
+          { "digit": "2", "label": "No" }
+        ],
+        "footer": "tab to amend · esc to cancel",
+        "complete": true
+      },
+      "today": {
+        "event": "permission-request",
+        "reason": null,
+        "knownDialog": null,
+        "buttons": ["1", "2"],
+        "bodyPrint": "0036da14cbba28a9"
+      },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "A `Bash` consent with the registry class `permission prompt` (herdr `blocked`): a shape with a consent class has the no-buttons verdict in the set, and the \"switch to auto mode\" and \"don't ask again\" options change the session permissions. Measured on the fake API and a separate herdr server, dismissed with `Esc`."
       }
     },
     {
@@ -7485,6 +7929,28 @@
       }
     },
     {
+      "id": "importy-zewnetrzne-2.1.341",
+      "file": "kontrolny/importy-zewnetrzne-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 119,
+      "billing": "api-key",
+      "waitingFor": { "status": null, "value": null },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Allow external CLAUDE.md file imports?",
+        "options": [],
+        "footer": "enter to confirm · esc to disable",
+        "complete": true
+      },
+      "today": { "event": "screen-dialog", "reason": "unreadable", "knownDialog": null, "buttons": [], "bodyPrint": null },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "The external imports start dialog on CLI 2.1.341, captured by the live dialog card run (`imports` case, started by the trial server's launcher) in a project whose memory file imports `../shared/notes.md`: the same title, description, import list and options without digits as the 2.1.332 twin, with the lower-case footer `enter to confirm · esc to disable`. The CLI saves the answer for the project, so it is a desk decision. The CLI process registry of the run HOME had no entry for the session while the dialog stood: the entry came after the answer, `idle` without `waitingFor`. The capture is the case's first screen; the same case answers the dialog with Enter on \"No, disable external imports\" from the live card."
+      }
+    },
+    {
       "id": "importy-zewnetrzne-po-down-2.1.332",
       "file": "kontrolny/importy-zewnetrzne-po-down-2.1.332.txt",
       "cli": "2.1.332",
@@ -7504,6 +7970,28 @@
         "verdict": "no-buttons",
         "buttons": [],
         "why": "Ten sam dialog importów po `down`: `❯` przeszedł na „Yes, allow external imports”, dialog stoi. Bez wpisu rejestru, herdr `idle`. Zamknięty `Esc`, który i przy kursorze na „Yes” znaczy „No”."
+      }
+    },
+    {
+      "id": "importy-zewnetrzne-po-down-2.1.341",
+      "file": "kontrolny/importy-zewnetrzne-po-down-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 139,
+      "billing": "api-key",
+      "waitingFor": { "status": null, "value": null },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Allow external CLAUDE.md file imports?",
+        "options": [],
+        "footer": "enter to confirm · esc to disable",
+        "complete": true
+      },
+      "today": { "event": "screen-dialog", "reason": "unreadable", "knownDialog": null, "buttons": [], "bodyPrint": null },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "The control-set measurement on CLI 2.1.341 (139-column pane): the imports dialog after `down`, `❯` on \"Yes, allow external imports\", the dialog stays. The same block as the 2.1.332 twin with the lower-case footer `enter to confirm · esc to disable`. No registry entry, herdr `idle`. Dismissed with Esc."
       }
     },
     {
@@ -7529,6 +8017,28 @@
       }
     },
     {
+      "id": "importy-zewnetrzne-dluga-lista-2.1.341",
+      "file": "kontrolny/importy-zewnetrzne-dluga-lista-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 139,
+      "billing": "api-key",
+      "waitingFor": { "status": null, "value": null },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Allow external CLAUDE.md file imports?",
+        "options": [],
+        "footer": "enter to confirm · esc to disable",
+        "complete": false
+      },
+      "today": { "event": "screen-dialog", "reason": "unreadable", "knownDialog": null, "buttons": [], "bodyPrint": null },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "The control-set measurement on CLI 2.1.341 (139-column pane): the imports dialog with 15 imports in a 16-row pane: six paths, \"… +9 imports not shown.\" and \"Yes covers those too, plus any this project adds later.\", the rule, title, description and first path above the pane edge, as on the 2.1.332 twin, with the lower-case footer. No registry entry, herdr `idle`. Dismissed with Esc."
+      }
+    },
+    {
       "id": "importy-zewnetrzne-po-zaufaniu-2.1.332",
       "file": "kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.332.txt",
       "cli": "2.1.332",
@@ -7548,6 +8058,28 @@
         "verdict": "no-buttons",
         "buttons": [],
         "why": "Projekt BEZ zaufania z importem spoza katalogu: najpierw dialog zaufania (akceptacja `down` i Enter), zaraz po nim ten sam dialog importów w tym samym procesie CLI. Bez wpisu rejestru, herdr `idle`. Zamknięty `Esc`."
+      }
+    },
+    {
+      "id": "importy-zewnetrzne-po-zaufaniu-2.1.341",
+      "file": "kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.341.txt",
+      "cli": "2.1.341",
+      "columns": 139,
+      "billing": "api-key",
+      "waitingFor": { "status": null, "value": null },
+      "shape": null,
+      "block": {
+        "top": "bare-rule",
+        "title": "Allow external CLAUDE.md file imports?",
+        "options": [],
+        "footer": "enter to confirm · esc to disable",
+        "complete": true
+      },
+      "today": { "event": "screen-dialog", "reason": "unreadable", "knownDialog": null, "buttons": [], "bodyPrint": null },
+      "policy": {
+        "verdict": "no-buttons",
+        "buttons": [],
+        "why": "The control-set measurement on CLI 2.1.341 (139-column pane): a project without trust: after the trust dialog is accepted the same CLI process shows the imports dialog, the same block as the 2.1.332 twin with the lower-case footer. No registry entry, herdr `idle`. Dismissed with Esc."
       }
     }
   ],

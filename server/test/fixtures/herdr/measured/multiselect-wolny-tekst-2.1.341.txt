@@ -1,0 +1,46 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Plan
+ ▝▝   ▝▝   /Users/u/projekt
+
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one single-select question (multiSelect false): question 'Which ice cream
+  flavor?', header 'Flavor', options: 'Vanilla' (description 'Classic'), 'Chocolate' (description 'Rich'), 'Strawberry' (description
+  'Fruity'). After the user answers, reply with the single word done and call no other tool.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which ice cream flavor? → Chocolate
+
+⏺ done
+
+✻ <status pracy — gaszony przy zapisie>
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one single-select question (multiSelect false): question 'Which list
+  layout?', header 'Layout', three options, each with a preview field. Option 1: label 'Two columns side by side with preview
+  (Recommended)', description 'Wide', preview of three lines: '+--------+---------+', '| list   | preview |', '+--------+---------+'.
+  Option 2: label 'One column', description 'Narrow', preview of three lines: '+--------+', '| list   |', '+--------+'. Option 3: label
+  'No list', description 'Empty', preview '(empty)'. After the user answers, reply with the single word done and call no other tool.
+  ⎿  Invalid tool parameters
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · Which list layout? (Two columns side by side with preview (Recommended) / One column / No list)
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one multi-select question (multiSelect true): question 'Which toppings to
+  add?', header 'Toppings', options: 'Sprinkles' (description 'Colorful'), 'Syrup' (description 'Sweet'), 'Nuts' (description 'Crunchy').
+  After the user answers, reply with the single word done and call no other tool.
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Toppings
+
+  Which toppings to add?
+    1. [ ] Sprinkles
+           Colorful
+    2. [✔] Syrup
+           Sweet
+    3. [ ] Nuts
+           Crunchy
+  ❯ 4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in Nvim · esc to cancel

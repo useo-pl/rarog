@@ -4,7 +4,8 @@
  * Fixture'y z pomiaru na CLI 2.1.319: `kontrolny/zaufanie-2.1.319.txt` (`❯` na „No, exit”) i
  * `kontrolny/zaufanie-po-down-2.1.319.txt` (ten sam dialog po `down`, `❯` na „Yes, I trust this folder”). Sekwencję
  * w driverze sprawdza `herdr-driver.test.ts` (sekwencja zatwierdzenia zaufania), gniazdo metody klienta
- * `herdr-client.test.ts`.
+ * `herdr-client.test.ts`. The same dialog with the lower-case footer of CLI 2.1.341:
+ * `kontrolny/zaufanie-2.1.341.txt` and `kontrolny/zaufanie-po-down-2.1.341.txt`.
  */
 import { readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -140,6 +141,82 @@ describe('korpus: dialog zaufania bez cyfr na CLI 2.1.293, 2.1.311, 2.1.314, 2.1
 
   it('dialog zaufania z cyframi (`dialog-trust.txt`) nie jest dialogiem bez cyfr', () => {
     expect(parseTrustArrowDialog(screenOf('dialog-trust.txt'))).toBeNull();
+  });
+});
+
+/*
+ * Claude Code 2.1.341 draws the same trust block in a 139-column pane with the footer in lower case, "enter to
+ * confirm · esc to cancel": `kontrolny/zaufanie-2.1.341.txt` (`❯` on "No, exit") and
+ * `kontrolny/zaufanie-po-down-2.1.341.txt` (after `down`). Each measured footer counts as written; any other letter
+ * case proves nothing.
+ */
+describe('trust dialog with the lower-case footer (CLI 2.1.341)', () => {
+  const BEFORE_341 = readFileSync(join(FIXTURES, 'kontrolny', 'zaufanie-2.1.341.txt'), 'utf8');
+  const AFTER_DOWN_341 = readFileSync(join(FIXTURES, 'kontrolny', 'zaufanie-po-down-2.1.341.txt'), 'utf8');
+  const FOOTER_341 = 'enter to confirm · esc to cancel';
+  const TITLE = 'Accessing workspace:';
+  /** The screen read the card is built from, without the block fingerprint: it hashes the footer and the wrap. */
+  const recognition = (screen: string): unknown => JSON.parse(JSON.stringify(
+    resolveOptions(screen, null), (key, value: unknown) => (key === 'bodyPrint' ? undefined : value),
+  ));
+
+  it.each([
+    ['`❯` on "No"', BEFORE_341, BEFORE, 'no'],
+    ['after `down`, `❯` on "Yes"', AFTER_DOWN_341, AFTER_DOWN, 'yes'],
+  ])('%s: the same recognition as the 2.1.319 twin, apart from the block fingerprint', (_, screen, twin, cursor) => {
+    expect(parseOptions(screen)).toBeNull();
+    expect(parseTrustArrowDialog(screen))
+      .toMatchObject({ folder: FOLDER, cursor, yesLabel: 'Yes, I trust this folder' });
+    expect(recognition(screen)).toEqual(recognition(twin));
+    expect(recognition(screen)).toMatchObject({ knownDialog: 'trust', options: [], trustArrow: { cursor } });
+  });
+
+  it('one fingerprint before and after `down`', () => {
+    const before = parseTrustArrowDialog(BEFORE_341)?.bodyPrint;
+    expect(before).toMatch(/^[0-9a-f]{16}$/);
+    expect(parseTrustArrowDialog(AFTER_DOWN_341)?.bodyPrint).toBe(before);
+  });
+
+  it('the arrow approval path: `down` on the first screen, then `enter` on the screen after `down`', () => {
+    const expected: TrustStepExpectation = {
+      bodyPrint: parseTrustArrowDialog(BEFORE_341)?.bodyPrint ?? '', folder: FOLDER, cwd: FOLDER, home: '/Users/u',
+      allowDown: true,
+    };
+    expect(nextTrustStep(BEFORE_341, expected)).toMatchObject({ ok: true, key: 'down' });
+    expect(nextTrustStep(AFTER_DOWN_341, { ...expected, allowDown: false })).toMatchObject({ ok: true, key: 'enter' });
+    expect(nextTrustStep(BEFORE_341, { ...expected, allowDown: false })).toEqual({ ok: false, reason: 'cursor' });
+  });
+
+  it.each([
+    ['the trust title replaced', (text: string) => text.replace(TITLE, 'Opening workspace:')],
+    ['the trust title missing', (text: string) => text.replace(` ${TITLE}\n\n`, '')],
+    ['no trust sentence in the block',
+      (text: string) => text.replace('Is this a project you created or one you trust?', 'Hello')],
+    ['a footer in a letter case no CLI drew',
+      (text: string) => text.replace(FOOTER_341, 'Enter to confirm · esc to cancel')],
+    ['another mixed-case footer', (text: string) => text.replace(FOOTER_341, 'enter to confirm · Esc to cancel')],
+    ['the lower-case footer of the imports dialog',
+      (text: string) => text.replace(FOOTER_341, 'enter to confirm · esc to disable')],
+    ['a line under the footer', (text: string) => `${text.trimEnd()}\n something else\n`],
+  ])('%s → `null`, no key', (_, change) => {
+    for (const screen of [BEFORE_341, AFTER_DOWN_341]) {
+      const changed = change(screen);
+      expect(changed).not.toBe(screen);
+      expect(parseTrustArrowDialog(changed)).toBeNull();
+      expect(resolveOptions(changed, null)).not.toMatchObject({ knownDialog: 'trust' });
+      const proof: TrustStepExpectation = {
+        bodyPrint: parseTrustArrowDialog(screen)?.bodyPrint ?? '', folder: FOLDER, cwd: FOLDER, home: '/Users/u',
+        allowDown: true,
+      };
+      expect(nextTrustStep(changed, proof)).toEqual({ ok: false, reason: 'not-trust' });
+    }
+  });
+
+  it('the bypass mode start dialog of 2.1.341 (same footer, "No, exit", no digits) is not the trust dialog', () => {
+    const bypass = readFileSync(join(FIXTURES, 'kontrolny', 'tryb-bypass-2.1.341.txt'), 'utf8');
+    expect(bypass).toContain(FOOTER_341);
+    expect(parseTrustArrowDialog(bypass)).toBeNull();
+    expect(resolveOptions(bypass, null)).not.toMatchObject({ knownDialog: 'trust' });
   });
 });
 

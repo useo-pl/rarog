@@ -12,7 +12,7 @@ import { contentEscalates } from '../policy/escalation.ts';
 import { optionPolicy } from '../policy/option-policy.ts';
 import { matchTerminalDialog } from '../policy/terminal.ts';
 import { NOTES_EDITING_MARKER, formFooter, formSubmitMode } from '../screen/form.ts';
-import { dialogKind } from '../screen/kinds.ts';
+import { askBarOf, dialogKind, questionNavigation } from '../screen/kinds.ts';
 import { OPTION_BOX_GLYPH_PATTERN } from '../screen/options.ts';
 import { HORIZONTAL_RULE_PATTERN } from '../screen/region.ts';
 import { SCREEN_SIGNATURES } from '../screen/signatures.ts';
@@ -31,6 +31,10 @@ const CHECKBOX = SCREEN_SIGNATURES.optionCheckbox.pattern;
 const SUBMIT_ROW = SCREEN_SIGNATURES.formSubmitRow.pattern;
 const NEGATIVE = SCREEN_SIGNATURES.negativeOption.pattern;
 const CUSTOM_ANSWER = SCREEN_SIGNATURES.customAnswerOption.pattern;
+/** The free-text row of the form in the `Ask` look (Claude Code 2.1.339+). */
+const CUSTOM_ANSWER_ELSE = SCREEN_SIGNATURES.customAnswerOptionElse.pattern;
+/** The `Ask` look footer while the cursor stands on the free-text row. */
+const FREE_TEXT_FOOTER = SCREEN_SIGNATURES.questionFreeTextFooter.pattern;
 
 /** The checkbox glyphs of the form tab bar (☐ ☒ ☑), all of them: checking a box of the form turns ☐ into ☒. */
 export const LIVE_TAB_GLYPHS = new RegExp(SCREEN_SIGNATURES.tabGlyph.pattern.source, 'gu');
@@ -177,16 +181,23 @@ function closedSet(region: LiveRegion): boolean {
  * Whether the region is a question form: its key footer names the select and navigation keys of the form. Only the
  * footer counts, because the question and the option descriptions may carry the words of another dialog's footer
  * ("Do you want to proceed?"). The plan dialog's footer ("ctrl+g to edit in …") names neither.
+ *
+ * In the `Ask` look the cursor on the free-text row swaps the select key for `enter to confirm · ctrl+g to edit in
+ * Nvim`; that footer counts only with the navigation footer and the `Ask` bar heading the region, because the plan
+ * dialog also says "enter to confirm".
  */
 function questionForm(region: LiveRegion): boolean {
   if (region.footer === null) return false;
-  return dialogKind(region.rows.slice(region.footer).join('\n').toLowerCase()) === 'question';
+  const footer = region.rows.slice(region.footer).join('\n').toLowerCase();
+  if (dialogKind(footer) === 'question') return true;
+  return footer.includes(FREE_TEXT_FOOTER) && questionNavigation(footer)
+    && askBarOf(region.rows.slice(0, region.footer).map((row) => row.trim())) !== null;
 }
 
 /**
  * Whether the cursor stands on the free-text row of a question form: the last numbered option of its block (no
  * numbered option under it above the next rule) whose label, without its checkbox, reads "Type something"
- * (`live/multi-form-free-text-2.1.332.txt`). The row takes typed text, so Enter on it does not answer the form. The
+ * (`live/multi-form-free-text-2.1.332.txt`) or, in the `Ask` look, "Type something else". The row takes typed text, so Enter on it does not answer the form. The
  * preview variant adds no such row, so its last option is the author's even when it reads so.
  */
 function freeTextRow(region: LiveRegion, question: boolean, cursorRow: string | undefined): boolean {
@@ -194,7 +205,8 @@ function freeTextRow(region: LiveRegion, question: boolean, cursorRow: string | 
   const option = region.options.find((candidate) => candidate.row === region.cursorRow);
   if (option === undefined || option.digit === null) return false;
   const box = CHECKBOX.exec(cursorRow);
-  if (!CUSTOM_ANSWER.test((box === null ? cursorRow : box[3] ?? '').trim())) return false;
+  const label = (box === null ? cursorRow : box[3] ?? '').trim();
+  if (!CUSTOM_ANSWER.test(label) && !CUSTOM_ANSWER_ELSE.test(label)) return false;
   for (let i = option.row + 1; i < region.zoneEnd; i += 1) {
     if (HORIZONTAL_RULE_PATTERN.test((region.rows[i] ?? '').trim())) return true;
     if (region.options.some((candidate) => candidate.row === i && candidate.digit !== null)) return false;

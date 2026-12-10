@@ -559,7 +559,7 @@ describe('`matchTop`: strefa pytania `Bash` z zamkniętej listy linii CLI', () =
     ['bashZoneShellScriptRm', 'dialog-bash-uciety-naglowek-2.1.294.txt'],
     ['bashZoneDangerousRm', 'dialog-bash-licznik-block-2.1.316.txt'],
     ['bashZoneShellExpansion', 'measured/zgoda-bash-wysoka-2.1.295.txt'],
-    ['bashZoneShellExpansion', 'measured/zgoda-bash-wysoka.txt'],
+    ['bashZoneShellExpansion', 'measured/zgoda-bash-wysoka-2.1.328.txt'],
     ['bashZoneApprovalRequired', 'kontrolny/zgoda-bash-shell-c-rm-2.1.321.txt'],
     ['bashZoneRuleOverridesAuto', 'kontrolny/zgoda-bash-cytat-auto-2.1.328.txt'],
     ['bashZoneRuleOverridesAuto', 'kontrolny/zgoda-bash-tilde-2.1.328.txt'],

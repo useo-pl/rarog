@@ -820,6 +820,28 @@
     ],
     "bodyPrint": "366aade3b84ee394"
   },
+  "measured/exitplanmode-2.1.341.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:87f476277276",
+    "toolName": "ExitPlanMode",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes, and use auto mode",
+        "terminalOnly": true
+      },
+      {
+        "digit": "2",
+        "label": "Yes, manually approve edits"
+      },
+      {
+        "digit": "3",
+        "label": "Tell Claude what to change"
+      }
+    ],
+    "bodyPrint": "366aade3b84ee394"
+  },
   "measured/exitplanmode-bez-planu-2.1.293.txt": {
     "event": "permission-request",
     "reqId": "screen:p:0bb465836115",
@@ -871,6 +893,23 @@
     ],
     "bodyPrint": null
   },
+  "measured/exitplanmode-bez-planu-2.1.341.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:0bb465836115",
+    "toolName": "ExitPlanMode",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes, and switch to default (ask each time) for this session"
+      },
+      {
+        "digit": "2",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": null
+  },
   "measured/exitplanmode-bez-planu.txt": {
     "event": "permission-request",
     "reqId": "screen:p:0bb465836115",
@@ -890,7 +929,7 @@
   },
   "measured/exitplanmode.txt": {
     "event": "permission-request",
-    "reqId": "screen:p:73c66d6df50d",
+    "reqId": "screen:p:87f476277276",
     "toolName": "ExitPlanMode",
     "knownDialog": null,
     "options": [
@@ -1050,9 +1089,57 @@
       }
     ]
   },
-  "measured/pytanie-jednokrotne.txt": {
+  "measured/pytanie-jednokrotne-2.1.339.txt": {
     "event": "question-request",
-    "reqId": "screen:q:b5fe8a5a2274",
+    "reqId": "screen:q:25762aaa8bb9",
+    "toolName": "dialog:question",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Vanilla"
+      },
+      {
+        "digit": "2",
+        "label": "Chocolate"
+      },
+      {
+        "digit": "3",
+        "label": "Strawberry"
+      },
+      {
+        "digit": "4",
+        "label": "Type something else"
+      }
+    ]
+  },
+  "measured/pytanie-jednokrotne-2.1.340.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:25762aaa8bb9",
+    "toolName": "dialog:question",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Vanilla"
+      },
+      {
+        "digit": "2",
+        "label": "Chocolate"
+      },
+      {
+        "digit": "3",
+        "label": "Strawberry"
+      },
+      {
+        "digit": "4",
+        "label": "Type something else"
+      }
+    ]
+  },
+  "measured/pytanie-jednokrotne-2.1.341.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:9f54f6de4bc1",
     "toolName": "dialog:question",
     "knownDialog": null,
     "options": [
@@ -1070,11 +1157,31 @@
       },
       {
         "digit": "4",
-        "label": "Type something."
+        "label": "Type something else"
+      }
+    ]
+  },
+  "measured/pytanie-jednokrotne.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:9f54f6de4bc1",
+    "toolName": "dialog:question",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Wanilia"
       },
       {
-        "digit": "5",
-        "label": "Chat about this"
+        "digit": "2",
+        "label": "Czekolada"
+      },
+      {
+        "digit": "3",
+        "label": "Truskawka"
+      },
+      {
+        "digit": "4",
+        "label": "Type something else"
       }
     ]
   },
@@ -1278,9 +1385,57 @@
       }
     ]
   },
-  "measured/wielopytaniowy-jednokrotne.txt": {
+  "measured/wielopytaniowy-jednokrotne-2.1.339.txt": {
     "event": "question-request",
-    "reqId": "screen:q:45ff307f0a26",
+    "reqId": "screen:q:1804fd39288a",
+    "toolName": "dialog:question",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Vanilla"
+      },
+      {
+        "digit": "2",
+        "label": "Chocolate"
+      },
+      {
+        "digit": "3",
+        "label": "Strawberry"
+      },
+      {
+        "digit": "4",
+        "label": "Type something else"
+      }
+    ]
+  },
+  "measured/wielopytaniowy-jednokrotne-2.1.340.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:1804fd39288a",
+    "toolName": "dialog:question",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Vanilla"
+      },
+      {
+        "digit": "2",
+        "label": "Chocolate"
+      },
+      {
+        "digit": "3",
+        "label": "Strawberry"
+      },
+      {
+        "digit": "4",
+        "label": "Type something else"
+      }
+    ]
+  },
+  "measured/wielopytaniowy-jednokrotne-2.1.341.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:02077da2520a",
     "toolName": "dialog:question",
     "knownDialog": null,
     "options": [
@@ -1298,11 +1453,31 @@
       },
       {
         "digit": "4",
-        "label": "Type something."
+        "label": "Type something else"
+      }
+    ]
+  },
+  "measured/wielopytaniowy-jednokrotne.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:02077da2520a",
+    "toolName": "dialog:question",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Wanilia"
       },
       {
-        "digit": "5",
-        "label": "Chat about this"
+        "digit": "2",
+        "label": "Czekolada"
+      },
+      {
+        "digit": "3",
+        "label": "Truskawka"
+      },
+      {
+        "digit": "4",
+        "label": "Type something else"
       }
     ]
   },
@@ -1446,9 +1621,9 @@
       }
     ]
   },
-  "measured/wielopytaniowy-multiselect.txt": {
+  "measured/wielopytaniowy-multiselect-2.1.341.txt": {
     "event": "question-request",
-    "reqId": "screen:q:45ff307f0a26",
+    "reqId": "screen:q:02077da2520a",
     "toolName": "dialog:question",
     "knownDialog": null,
     "options": [
@@ -1466,11 +1641,63 @@
       },
       {
         "digit": "4",
-        "label": "Type something."
+        "label": "Type something else"
+      }
+    ]
+  },
+  "measured/wielopytaniowy-multiselect.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:02077da2520a",
+    "toolName": "dialog:question",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Wanilia"
       },
       {
-        "digit": "5",
-        "label": "Chat about this"
+        "digit": "2",
+        "label": "Czekolada"
+      },
+      {
+        "digit": "3",
+        "label": "Truskawka"
+      },
+      {
+        "digit": "4",
+        "label": "Type something else"
+      }
+    ]
+  },
+  "measured/wielopytaniowy-przeglad-2.1.340.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:7ad4031875d7",
+    "toolName": "dialog:confirm",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Submit answers"
+      },
+      {
+        "digit": "2",
+        "label": "Cancel"
+      }
+    ]
+  },
+  "measured/wielopytaniowy-przeglad-2.1.341.txt": {
+    "event": "question-request",
+    "reqId": "screen:q:7ad4031875d7",
+    "toolName": "dialog:confirm",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Submit answers"
+      },
+      {
+        "digit": "2",
+        "label": "Cancel"
       }
     ]
   },
@@ -1604,6 +1831,50 @@
     ],
     "bodyPrint": "e78e7eb9f0728655"
   },
+  "measured/zgoda-bash-2.1.340.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:38ee7c0c6521",
+    "toolName": "Bash",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+        "terminalOnly": true
+      },
+      {
+        "digit": "3",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": "e57b7280a498ead5"
+  },
+  "measured/zgoda-bash-2.1.341.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:523b153f2cdb",
+    "toolName": "Bash",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+        "terminalOnly": true
+      },
+      {
+        "digit": "3",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": "d4d383347700813e"
+  },
   "measured/zgoda-bash-dluga-linia-2.1.311.txt": {
     "event": "permission-request",
     "reqId": "screen:p:0ab5c144eea4",
@@ -1655,9 +1926,77 @@
     ],
     "bodyPrint": "a756559b4ae54fe3"
   },
+  "measured/zgoda-bash-regula-2.1.340.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:90f6a611f94f",
+    "toolName": "Bash",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": "3effdbf4136bbcc3"
+  },
+  "measured/zgoda-bash-regula-2.1.341.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:22ee04fb33e2",
+    "toolName": "Bash",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": "944f3ded9e71b15a"
+  },
+  "measured/zgoda-bash-regula-bez-zgloszenia-2.1.340.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:520ec42a2e1a",
+    "toolName": "Bash",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": "c6e843536586bad6"
+  },
+  "measured/zgoda-bash-regula-bez-zgloszenia-2.1.341.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:ce61df737935",
+    "toolName": "Bash",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": "33a13044f0fcb581"
+  },
   "measured/zgoda-bash.txt": {
     "event": "permission-request",
-    "reqId": "screen:p:f8da3eed5477",
+    "reqId": "screen:p:523b153f2cdb",
     "toolName": "Bash",
     "knownDialog": null,
     "options": [
@@ -1675,7 +2014,7 @@
         "label": "No"
       }
     ],
-    "bodyPrint": "e78e7eb9f0728655"
+    "bodyPrint": "d4d383347700813e"
   },
   "measured/zgoda-drugi-edit-2.1.322.txt": {
     "event": "permission-request",
@@ -1831,6 +2170,28 @@
     ],
     "bodyPrint": "54f37bca8852d81f"
   },
+  "measured/zgoda-edit-2.1.341.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:5728eb7e9a5e",
+    "toolName": "Edit",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+        "terminalOnly": true
+      },
+      {
+        "digit": "3",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": "54f37bca8852d81f"
+  },
   "measured/zgoda-edit.txt": {
     "event": "permission-request",
     "reqId": "screen:p:5728eb7e9a5e",
@@ -1914,6 +2275,28 @@
     ],
     "bodyPrint": null
   },
+  "measured/zgoda-mcp-2.1.341.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:11e4bf58b581",
+    "toolName": "dialog",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "Yes, and don't ask again for catalog — Get Project Tree Layout commands in /Users/u/projekt",
+        "terminalOnly": true
+      },
+      {
+        "digit": "3",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": null
+  },
   "measured/zgoda-mcp-argumenty-2.1.322.txt": {
     "event": "permission-request",
     "reqId": "screen:p:66e6ebc38697",
@@ -1938,7 +2321,7 @@
   },
   "measured/zgoda-mcp.txt": {
     "event": "permission-request",
-    "reqId": "screen:p:938a769ed52a",
+    "reqId": "screen:p:11e4bf58b581",
     "toolName": "dialog",
     "knownDialog": null,
     "options": [
@@ -2195,9 +2578,9 @@
     ],
     "bodyPrint": "8d9ffb8399136852"
   },
-  "measured/zgoda-siec.txt": {
+  "measured/zgoda-siec-2.1.341.txt": {
     "event": "permission-request",
-    "reqId": "screen:p:95cd92190fb1",
+    "reqId": "screen:p:b649cceaa9f7",
     "toolName": "SandboxNetwork",
     "knownDialog": null,
     "options": [
@@ -2212,7 +2595,29 @@
       },
       {
         "digit": "3",
-        "label": "No, and tell Claude what to do differently (esc)"
+        "label": "No, and tell Claude what to do differently"
+      }
+    ],
+    "bodyPrint": "8d9ffb8399136852"
+  },
+  "measured/zgoda-siec.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:b649cceaa9f7",
+    "toolName": "SandboxNetwork",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "Yes, and don't ask again for example.org",
+        "terminalOnly": true
+      },
+      {
+        "digit": "3",
+        "label": "No, and tell Claude what to do differently"
       }
     ],
     "bodyPrint": "8d9ffb8399136852"
@@ -2512,6 +2917,28 @@
     "bodyPrint": "70cb1b4f01977fff"
   },
   "measured/zgoda-write-2.1.328.txt": {
+    "event": "permission-request",
+    "reqId": "screen:p:c37ba61082ac",
+    "toolName": "Write",
+    "knownDialog": null,
+    "options": [
+      {
+        "digit": "1",
+        "label": "Yes"
+      },
+      {
+        "digit": "2",
+        "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+        "terminalOnly": true
+      },
+      {
+        "digit": "3",
+        "label": "No"
+      }
+    ],
+    "bodyPrint": "70cb1b4f01977fff"
+  },
+  "measured/zgoda-write-2.1.341.txt": {
     "event": "permission-request",
     "reqId": "screen:p:c37ba61082ac",
     "toolName": "Write",

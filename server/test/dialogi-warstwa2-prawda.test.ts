@@ -5,7 +5,7 @@
  * The first blocks check the manifest against the screens only, without the card decision or the layer 2 rule, so the
  * manifest stays independent of the code it judges. What they check:
  *
- * - every `.txt` screen of the corpus has exactly one entry, and the split is 62 layer 2, 250 consents, 57 forms
+ * - every `.txt` screen of the corpus has exactly one entry, and the split is 69 layer 2, 275 consents, 70 forms
  *   and 43 non-dialogs;
  * - the class agrees with the measured class where one exists (capture header `cliDialog`, control-set `waitingFor`);
  * - 74 digit pairs, each label standing verbatim on the screen line with that digit (wrapped labels line by line), and
@@ -15,7 +15,7 @@
  * - the coverage table of the layer 2 plan (today, with the card step, after the terminal dialogs) follows from the
  *   entries.
  *
- * The last block runs `layer2Verdict` on every screen and compares it with the manifest: 412 verdicts plus 4 with a
+ * The last block runs `layer2Verdict` on every screen and compares it with the manifest: 457 verdicts plus 4 with a
  * key confirmation, no digit button outside the pairs, no card on the 43 non-dialogs.
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -121,17 +121,17 @@ function keyOfLabel(label: string): DialogKey | null {
 const verdictsOf = (entry: Entry): Verdict[] => [entry.v2, ...(entry.v2Confirmed ? [entry.v2Confirmed] : [])];
 
 describe('layer 2 truth manifest: corpus and split', () => {
-  it('one entry per corpus screen: 412 screens, no entry without a screen', () => {
+  it('one entry per corpus screen: 457 screens, no entry without a screen', () => {
     expect(manifest.version).toBe(1);
-    expect(CORPUS).toHaveLength(412);
+    expect(CORPUS).toHaveLength(457);
     expect(Object.keys(manifest.screens).sort()).toEqual(CORPUS);
   });
 
-  it('split: 62 layer 2, 250 consents, 57 forms, 43 non-dialogs', () => {
+  it('split: 69 layer 2, 275 consents, 70 forms, 43 non-dialogs', () => {
     const count = (category: Category): number => entries.filter(([, entry]) => entry.category === category).length;
     expect({
       layer2: count('layer2'), consent: count('consent'), form: count('form'), nonDialog: count('non-dialog'),
-    }).toEqual({ layer2: 62, consent: 250, form: 57, nonDialog: 43 });
+    }).toEqual({ layer2: 69, consent: 275, form: 70, nonDialog: 43 });
   });
 
   it('class per category: consents permission or sandbox, forms input, non-dialogs none', () => {
@@ -289,13 +289,13 @@ describe('layer 2 truth manifest: expected verdicts', () => {
       .toBe(true);
   });
 
-  it('today: 14 with buttons, 28 unreadable, 17 without a transcript entry, 3 terminal-only', () => {
+  it('today: 16 with buttons, 33 unreadable, 17 without a transcript entry, 3 terminal-only', () => {
     const today: Record<string, number> = {};
     for (const [, entry] of layer2) today[entry.today ?? 'missing'] = (today[entry.today ?? 'missing'] ?? 0) + 1;
-    expect(today).toEqual({ buttons: 14, unreadable: 28, 'no-jsonl': 17, 'terminal-only': 3 });
+    expect(today).toEqual({ buttons: 16, unreadable: 33, 'no-jsonl': 17, 'terminal-only': 3 });
   });
 
-  it('coverage table: today 14/14, with the card step 36/44, after terminal dialogs 40/48', () => {
+  it('coverage table: today 16/16, with the card step 38/46, after terminal dialogs 42/50', () => {
     type State = 'decision' | 'esc-only' | 'none';
     const stateOf = (verdict: Verdict): State => {
       if (verdict.kind === 'none') return 'none';
@@ -310,9 +310,9 @@ describe('layer 2 truth manifest: expected verdicts', () => {
     const withRule = (entry: Entry): State => (entry.today === 'buttons' ? 'decision' : stateOf(entry.v2));
     const afterTerminal = (entry: Entry): State => (entry.v2Confirmed === undefined
       ? withRule(entry) : stateOf(entry.v2Confirmed));
-    expect(row((entry) => (entry.today === 'buttons' ? 'decision' : 'none'))).toEqual([14, 14]);
-    expect(row(withRule)).toEqual([36, 44]);
-    expect(row(afterTerminal)).toEqual([40, 48]);
+    expect(row((entry) => (entry.today === 'buttons' ? 'decision' : 'none'))).toEqual([16, 16]);
+    expect(row(withRule)).toEqual([38, 46]);
+    expect(row(afterTerminal)).toEqual([42, 50]);
     // No screen waits for a plan task and none is `extra-below`. The four wide `/model` pickers are the only
     // `sets-default` screens: their footer says Enter sets the default model for new sessions, and a digit acts as
     // Enter.
@@ -337,10 +337,15 @@ describe('layer 2 truth manifest: expected verdicts', () => {
         ['kontrolny/picker-model-klucz-api-2.1.319.txt', 'sets-default'],
         ['kontrolny/picker-model-klucz-api-2.1.322.txt', 'sets-default'],
         ['kontrolny/importy-zewnetrzne-2.1.332.txt', 'class-unknown'],
+        ['kontrolny/importy-zewnetrzne-2.1.341.txt', 'class-unknown'],
         ['kontrolny/importy-zewnetrzne-dluga-lista-2.1.332.txt', 'class-unknown'],
+        ['kontrolny/importy-zewnetrzne-dluga-lista-2.1.341.txt', 'class-unknown'],
         ['kontrolny/importy-zewnetrzne-po-down-2.1.332.txt', 'class-unknown'],
+        ['kontrolny/importy-zewnetrzne-po-down-2.1.341.txt', 'class-unknown'],
         ['kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.332.txt', 'class-unknown'],
+        ['kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.341.txt', 'class-unknown'],
         ['kontrolny/tryb-bypass-2.1.319.txt', 'class-unknown'],
+        ['kontrolny/tryb-bypass-2.1.341.txt', 'class-unknown'],
         ['measured/picker-model-2.1.312-26kol.txt', 'scroll'],
         ['refusals/widok-skills-2.1.310.txt', 'block-no-digits'],
       ]);
@@ -394,8 +399,8 @@ describe('layer 2 truth manifest: layer2Verdict agrees on every screen', () => {
     }
   });
 
-  it('416 comparisons: 412 screens and 4 with a key confirmation', () => {
-    expect(entries.length + entries.filter(([, entry]) => entry.v2Confirmed !== undefined).length).toBe(416);
+  it('461 comparisons: 457 screens and 4 with a key confirmation', () => {
+    expect(entries.length + entries.filter(([, entry]) => entry.v2Confirmed !== undefined).length).toBe(461);
   });
 
   it('no digit outside the truth: every digit button stands on its screen line with its whole label', () => {

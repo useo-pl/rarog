@@ -66,8 +66,7 @@ struct CoordinatorRowModelTests {
     #expect(row.status.tone == .quiet, "the coordinator's own state stays its own")
     #expect(coordinator.groups == [CoordinationDotCount(group: .waiting, count: 2)])
     #expect(coordinator.dotsSpoken == UICopy.coordinationDotsWaiting(2), "the dots line is one label")
-    let line = row.statusLine(now: Sample.now)
-    #expect(line.hasSuffix(UICopy.list(["", UICopy.coordinationThreadCount(2)], .dot)), "\(line)")
+    #expect(row.secondLine()?.dots == coordinator.groups, "the dots end the second line")
     let spoken = row.spoken(now: Sample.now)
     #expect(spoken.contains(UICopy.coordinationThreadCount(2)) && spoken.contains(UICopy.coordinationDotsWaiting(2)))
   }
@@ -95,7 +94,7 @@ struct CoordinatorRowModelTests {
     #expect(coordinator.chevron == nil)
     #expect(coordinator.groups.isEmpty)
     #expect(row.dotTone == row.status.tone)
-    #expect(!row.statusLine(now: Sample.now).contains(UICopy.coordinationThreadCount(0)))
+    #expect(row.secondLine() == nil, "an idle coordinator without threads is one line")
   }
 
   @Test("a collapsed project: the selected coordinator row alone with the group's dot and the dots line, no chevron")
@@ -125,11 +124,11 @@ struct CoordinatorRowModelTests {
     let ready = try #require(Self.row(rows, "B"))
     #expect(ready.status.text == UICopy.coordinationStateReadyToMerge)
     #expect(ready.dotTone == .waiting)
-    #expect(ready.statusLine(now: Sample.now) == UICopy.coordinationStateReadyToMerge)
+    #expect(ready.lineTail(now: Sample.now, words: false).word == UICopy.coordinationStateReadyToMerge)
     #expect(ready.spoken(now: Sample.now)
       == UICopy.list([ready.project, ready.label, UICopy.coordinationStateReadyToMerge], .comma))
     let waiting = try #require(Self.row(rows, "A"))
-    #expect(waiting.statusLine(now: Sample.now) == waiting.status.text)
+    #expect(waiting.lineTail(now: Sample.now, words: false).word == waiting.status.text)
     #expect(waiting.isThread)
   }
 

@@ -1,0 +1,44 @@
+
+
+⏺ done
+
+✻ <status pracy — gaszony przy zapisie>
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one single-select question (multiSelect false): question 'Which list
+  layout?', header 'Layout', three options, each with a preview field. Option 1: label 'Two columns side by side with preview
+  (Recommended)', description 'Wide', preview of three lines: '+--------+---------+', '| list   | preview |', '+--------+---------+'.
+  Option 2: label 'One column', description 'Narrow', preview of three lines: '+--------+', '| list   |', '+--------+'. Option 3: label
+  'No list', description 'Empty', preview '(empty)'. After the user answers, reply with the single word done and call no other tool.
+  ⎿  Invalid tool parameters
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · Which list layout? (Two columns side by side with preview (Recommended) / One column / No list)
+
+❯ Use no tool other than one AskUserQuestion call. Ask exactly one multi-select question (multiSelect true): question 'Which toppings to
+  add?', header 'Toppings', options: 'Sprinkles' (description 'Colorful'), 'Syrup' (description 'Sweet'), 'Nuts' (description 'Crunchy').
+  After the user answers, reply with the single word done and call no other tool.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which toppings to add? → Syrup
+
+⏺ done
+
+✻ <status pracy — gaszony przy zapisie>
+
+❯ Use no tool other than one AskUserQuestion call. In ONE call ask three single-select questions (multiSelect false for each): 1) question
+  'Which ice cream flavor?', header 'Flavor', options 'Vanilla' (description 'Classic'), 'Chocolate' (description 'Rich'), 'Strawberry'
+  (description 'Fruity'); 2) question 'Which cup size?', header 'Cup', options 'Small' (description 'Light'), 'Large' (description 'Big');
+  3) question 'Which topping?', header 'Topping', options 'Nuts' (description 'Crunchy'), 'Coconut' (description 'Flaky'). After the user
+  answers, reply with the single word done and call no other tool.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Flavor ✔   Cup ✔   Topping ✔   Submit
+
+  Flavor:   Chocolate
+  Cup:      Small
+  Topping:  Coconut
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

@@ -66,6 +66,30 @@ function networkOf(lines: readonly string[]): MeasuredConsentMark | null {
 }
 
 /**
+ * Network dialog as Claude Code 2.1.341 draws it (`measured/zgoda-siec-2.1.341.txt`): the title with the right-aligned
+ * report hint, an empty line, the frame with the host, an empty line, the question, the three options with option 3
+ * without `(esc)`, an empty line and the footer, nothing under it. A second whole shape beside {@link networkOf}: a
+ * screen that mixes lines of the two looks matches neither.
+ */
+function networkOf341(lines: readonly string[]): MeasuredConsentMark | null {
+  if (lines.length !== 12) return null;
+  const title = lines[0] ?? '';
+  const tail = S.reportPromptTail.pattern.exec(title);
+  if (tail === null || !S.sandboxNetworkDialog.pattern.test(title.slice(0, tail.index))) return null;
+  if (lines[1] !== '' || !isRule(lines[2]) || !isRule(lines[4]) || lines[5] !== '') return null;
+  if (!S.sandboxNetworkQuestion.pattern.test(lines[6] ?? '')) return null;
+  const host = S.sandboxNetworkHost.pattern.exec(lines[3] ?? '')?.[1];
+  if (host === undefined) return null;
+  const always = option(lines, 8, '2', S.sandboxNetworkAlways.pattern);
+  if (option(lines, 7, '1', S.measuredConsentYes.pattern) === null || always?.[1] !== host
+    || option(lines, 9, '3', S.sandboxNetworkNoBare.pattern) === null) {
+    return null;
+  }
+  if (lines[10] !== '' || lines[11] !== S.confirmCancelFooter.pattern) return null;
+  return { kind: 'network', cliDialog: 'sandbox', identity: host, host, allow: '1' };
+}
+
+/**
  * MCP dialog of a tool with `requiresUserInteraction`: "Tool use", the MCP header, the argument frame (at least one
  * line), "About the …" with the description bar lines, the question, exactly "1. Yes" and "2. No" and the footer.
  * A dialog without the argument frame (a call with `{}`) was not measured and gets no mark.
@@ -105,7 +129,7 @@ export function measuredConsentOf(text: string | null): MeasuredConsentMark | nu
   const top = blockTopOf(all, all.length, { kinds: ['bare'] });
   if (top === null) return null;
   const lines = all.slice(top.line + 1).map((line) => line.trim());
-  return networkOf(lines) ?? mcpOf(lines);
+  return networkOf(lines) ?? networkOf341(lines) ?? mcpOf(lines);
 }
 
 /**

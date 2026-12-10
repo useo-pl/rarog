@@ -969,12 +969,13 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `PaletteContrastTests` checks the thresholds. The only color outside the state vocabulary is syntax (`hl*`), only
   in code; every syntax color keeps at least 4.5:1 on its backgrounds. System buttons use an
   achromatic tint (`.tint` = `text`). The list column stands on `background`, not the system `.sidebar` background,
-  on which `muted2` would drop to 4.228:1. An agent row's second line is text in the state's colour only for a
-  session that needs a look (`SessionRowModel.lineInk`, `PaletteTokens.rowLineState`: waiting, failed, an unread
-  result; the light waiting ink is the deeper amber of the project's window, because the light `wait` falls to 4.4:1
-  on the selection plate over the phone's list); work and calm states write `muted`. A folded coordinator's state
-  dots end that line with bare counts, the counts of waiting and failed in their colour and bold; with Differentiate
-  Without Color each count says its group in words. `idleInk` (`#606067` dark) stays a deliberate exception within
+  on which `muted2` would drop to 4.228:1. An agent row's clock, the state word before it and its second line's
+  leading words are text in the state's colour only for a session that needs a look (`SessionRowModel.lineInk`,
+  `PaletteTokens.rowLineState`: waiting, failed, an unread result; the light waiting ink is the deeper amber of the
+  project's window, because the light `wait` falls to 4.4:1 on the selection plate over the phone's list); work and
+  calm states write `muted`, and so does the stage. A folded coordinator's state dots end the second line with bare
+  counts, the counts of waiting and failed in their colour and bold; on one line they keep their width and only the
+  text before them ends in an ellipsis. With Differentiate Without Color each count says its group in words. `idleInk` (`#606067` dark) stays a deliberate exception within
   2.5–4.5:1 on the list box, the phone's list, the side column and `background`.
 - **Corner radii = one scale** (`Theme/Radius.swift`): `block` 12 pt for every standalone block (bubble, tool row,
   banners, the prompt bar, the list row selection, the command block on a card); `inner` 8 pt for an element inside a
@@ -1028,7 +1029,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     events carry an `eventID`. The gates are view values tested on macOS: `ActivitySpeechGate` (the activity row
     speaks at the first activity, on a kind change, otherwise at most every 20 s) and `DecisionCardSpeech` (a card
     born during the visit announces its header).
-  - **State never by color alone:** a row dot has a state word, a folded project header's line of state dots
+  - **State never by color alone:** a row dot has a state word in the row's VoiceOver sentence, and with
+    Differentiate Without Color on screen too (the words of work and of a result come back before the clock;
+    `SessionRowModel.lineTail`), a folded project header's line of state dots
     carries counts, words with Differentiate Without Color, and the groups in the header's value (its grey agent
     count only counts; the header's sentence names the most urgent state), a pinned project's pin
     glyph is hidden from VoiceOver, which hears "pinned" in the header's value, a tab a VoiceOver sentence
@@ -1371,14 +1374,14 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   stands above it in the same project, so the threads a filter segment, the selection or the last opened row put
   under a collapsed coordinator get their connectors too. The coordinator's row has the hub (`CoordinatorHub`, 14 pt
   in the state's tone) in its dot's place, centred on the dot's slot so the connectors keep their axis, and ends its
-  status line with the number of threads nested
-  under it ("idle · 4m · 6 threads", the count of `AppState.coordinatorAggregate`); its padding is an agent row's,
-  so it stands taller only by its lines. A coordinator
+  second line with the number of threads nested under it ("6 threads", the count of
+  `AppState.coordinatorAggregate`; the line holds the count alone when nothing else needs words); its padding is an
+  agent row's, so it stands taller only by its lines. A coordinator
   with threads in an expanded project has a borderless chevron (`tree.coordinatorToggle.<id>`) at the trailing end of
   its row, on the title line, outside the row's own element: its circle ends where the row's content ends, further in
   than the header buttons, and its target, at least 44 pt wide, reaches `CoordinatorRowMetrics.chevronReach` past it
   through the row's trailing inset to the cell's trailing edge, where the header's last button ends. The row leaves
-  `chevronReserve` for the target, so the name wraps and the scheduled-task clock ends just left of the chevron.
+  `chevronReserve` for the target, so the name wraps and the row's clock ends just left of the chevron.
   The chevron calls `ProjectTreeRows.toggleCoordinator`
   (`RarogNavigation.setCoordinatorExpanded` for the project key and `RarogStore.projectsToggled`, the anchor told
   the new rows) and never opens the coordinator, while a tap on the rest of the element selects it like any row.
@@ -1386,15 +1389,17 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   start where any agent row's do. A coordinator without threads has no chevron, and neither has one in a
   collapsed project, where its threads fold whatever the chevron said. While the threads are folded (the coordinator
   collapsed, or its project collapsed) the dot takes the aggregate's most urgent tone (it pulses only for the
-  coordinator's own fresh result) and a third line shows one dot per group with its count, most urgent first
+  coordinator's own fresh result) and the second line ends with one dot per group with its count, most urgent first
   (`CoordinatorDotsLine`), which the row's sentence reads as one label. A thread row stands deeper: its plate starts
   after a dotted branch connector hung from the coordinator's dot axis on the thread dot's centre (`TreeDotAnchor`),
   the vertical running on (├) or ending at the last thread's branch (└). The connector is drawn by `TreeGuideLine`
   (`TreeConnectorShape`, `TreeDottedLineView`) on every thread row, also in a folded card that keeps a thread, and
   while the row is swiped the stand-in carries a copy of it. The coordinator's chevron stands in a 24 pt circle,
-  darker than a control (white 4 % folded, 8 % with a flat rim unfolded). A thread row is its name and its state word: no clock, no waiting
-  line, no stage line, for the reader too; a merge state says its own word (`RowStatus`: ready to merge, merging,
-  merged), which the tabs and the Inbox read as well. The session header puts the role after the path in a tag on the
+  darker than a control (white 4 % folded, 8 % with a flat rim unfolded). A thread row is one line: its name and, at
+  the line's end, a state word that stays on the row (a merge state, a failure, a decision; the words of work and of
+  a result only with Differentiate Without Color); no clock, no waiting line, no stage line, and the reader hears its
+  name and state word alone. A merge state says its own word (`RowStatus`: ready to merge, merging, merged), which
+  the tabs and the Inbox read as well. The session header puts the role after the path in a tag on the
   column's control fill (`CoordinationHeaderTag`, `header.roleTag`): "coordinator · 6 threads" with the list row's count,
   "coordinator" without threads, "thread"; the path truncates in the middle, the tag never.
 - **Rename on the list row (`Model/SessionRename`, `Views/List/SessionRenameField`):** the look and the rules for

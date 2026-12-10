@@ -129,7 +129,7 @@ Both also run `strings` on the three executables and stop on the marker
 stops on a string that matches a product name the package must not carry; the pattern skips font glyph names such
 as `copilot`. Either
 mode can keep the `.xcarchive` in a given directory, for the privacy report Xcode builds from an archive. The app
-version (`MARKETING_VERSION`) is `1.1.0` in every build configuration; the build number stays the commit count.
+version (`MARKETING_VERSION`) is `1.2.0` in every build configuration; the build number stays the commit count.
 
 **Push environment.** A TestFlight package, like an App Store package, has no provisioning profile (TN3125), so the
 app reports `production`; a build with a profile takes its `aps-environment` (rule:

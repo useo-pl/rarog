@@ -253,16 +253,16 @@ Behavior of the surfaces that the sections above do not describe:
   `ListCellFocusBridge` also removes the system focus halo and `selectionFollowsFocus` (otherwise Cmd+L would reopen
   the old session). A row without contact with its source (`SessionRowModel.frozen`) is dimmed and its clock stops.
   The status dot (`Views/List/StatusDot`) plays a state change once (`StatusDotChange`, `docs/design.md`, "Motion").
-  The status dot of a fresh unread result glows (a soft halo of its color breathes under the
-  full-color dot, 1.8 s a cycle; plain under Reduce Motion): `SessionRowModel.freshResult` from `AppState.freshResult`,
+  The status dot of a fresh unread result has a ring of its colour whose opacity breathes (`FreshResultRing`, 3 s a
+  cycle; plain under Reduce Motion): `SessionRowModel.freshResult` from `AppState.freshResult`,
   which leaves out a result marked unread by hand (the server's `markedUnseen`, and this device's
   `TurnControlState.manualUnread` until that frame) and a frozen row; the session search's dot stays still. A received
   result the voice agent picked up
   (`seenBy`) has the state word "discussed by voice" in place of "idle" (`RowStatus`), with the dot and dimming of a
   received result; "working in the background" wins over it. An agent's question waiting for the owner
-  (`SessionSummary.ownerTurn`) opens the row's status line with an amber bar: `SessionRowModel.ownerTurn` (off on
-  a frozen row), drawn by `SessionRow` 2 pt wide in `Palette.wait` (`Palette.waitQuiet` on a quiet row) before
-  `statusLine(now:)`, which carries no words of the marker; `RowStatus.text`, which the tabs, the session search,
+  (`SessionSummary.ownerTurn`) puts an amber bar right before the row's clock: `SessionRowModel.ownerTurn` (off on
+  a frozen row), drawn by `SessionRow` 2 pt wide in `Palette.wait` (`Palette.waitQuiet` on a quiet row) at the start
+  of `lineTail(now:words:)`, which carries no words of the marker; `RowStatus.text`, which the tabs, the session search,
   the Inbox and the detail read, stays without it, and `spoken` says "your turn" only when the list row passes
   `marksOwnerTurn`. The footer (`Views/List/Footer/`) is a
   floating glass card over the list (`safeAreaBar`, the list scrolls under it; geometry in `Model/ListFooterMetrics`, content in

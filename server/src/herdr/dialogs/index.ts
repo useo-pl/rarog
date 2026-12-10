@@ -136,6 +136,7 @@
  * - `screen/block-visible.ts` — czy cały blok dialogu stoi w jednym odczycie (tylko do dziennika).
  * - `screen/plan-file.ts`  — nazwa pliku planu ze stopki dialogu `ExitPlanMode` (`ScreenDialog.planFile`).
  * - `screen/kinds.ts`      — rodzaj dialogu z markerów stopki, sygnatury dialogu planu.
+ * - `screen/plan-look.ts`  — the plan dialog with a plan in the "Ready to code?" look: title and question proof.
  * - `screen/identity.ts`   — tożsamość dialogu i jej porównanie przed cyfrą.
  * - `screen/known.ts`      — znane dialogi (`KNOWN_DIALOGS`) rozpoznawane w bloku.
  * - `screen/form.ts`       — formularz pytania: stopka, tryb zatwierdzania, pasek zakładek, wielokrotny wybór.

@@ -5,86 +5,66 @@ import SwiftUI
 
 // Wiersz listy sesji. Właściciel: lista.
 
-/// An agent row: the status dot (`StatusDot`), the title with the scheduled-task clock after it, the second line in
-/// the state's colour (the state word and the clock, or what a decision waits for; `SessionRowModel.detailLine`,
-/// `lineInk`), the quiet stage line with its green dot, and the workflow bar under a working row. A coordinator's
-/// row has the hub in the dot's place (`StatusDot(hub:)`), the number of its threads or, while they are folded, their
-/// state dots at the end of the second line; it stands taller. A thread's row is its name and its state word
-/// (`SessionRowModel.coordination`).
+/// An agent row: the status dot (`StatusDot`); on the first line the title with the scheduled-task clock and a
+/// state-only row's engine tag after it, and at the line's end the owner-turn bar, the state word where it stands there
+/// and the clock (`SessionRowModel.lineTail`, in `lineInk`); a second line only for what needs words besides the dot
+/// (`SessionRowModel.secondLine`: what a decision waits for, a state word that stays, the stage with its green dot or
+/// hourglass, a coordinator's threads); the workflow bar under a working row. A one-line row stands as tall as the
+/// list's minimum row, its content centred. At accessibility text sizes the line's end goes under the title as a line
+/// of its own. A coordinator's row has the hub in the dot's place (`StatusDot(hub:)`) and the number of its threads or,
+/// while they are folded, their state dots at the end of the second line. A thread's row is one line: its name and, at
+/// the end, a state word that stays (`SessionRowModel.coordination`).
 struct SessionRow: View {
   let row: SessionRowModel
   let selected: Bool
+  /// Differentiate Without Color as a view test sets it, the environment value being read-only; `nil` = the
+  /// environment's.
+  var wordsOverride: Bool?
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.textStyleFlat) private var flat
   @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
   /// Kropka w osi małych liter tytułu przy każdym rozmiarze pisma (stałe 4 pt kładło ją w AX5 na linii bazowej).
   @AppScaledMetric(relativeTo: .subheadline) private var dotLift: CGFloat = 4
-  /// The owner-turn bar spans the status line's letters: from the descender up to the top of the capitals.
+  /// The owner-turn bar spans the clock's letters: from the descender up to the top of the capitals.
   @AppScaledMetric(relativeTo: .caption) private var ownerTurnBarHeight: CGFloat = 12
   @AppScaledMetric(relativeTo: .caption) private var ownerTurnBarDrop: CGFloat = 2
+  /// The widest the state word may stand at the line's end before it wraps: the title keeps room beside it.
+  @AppScaledMetric(relativeTo: .caption) private var tailWordMax: CGFloat = 110
   /// Chwila zamrożenia wiersza bez kontaktu ze źródłem: od niej zegar stoi.
   @State private var frozenAt: Date?
+
+  private var words: Bool { wordsOverride ?? differentiateWithoutColor }
 
   var body: some View {
     // Wyciszenie bezczynnych nie dotyczy wiersza otwartego obok.
     let quiet = row.quiet && !selected
     let ink = Color(uiColor: quiet ? Palette.idleInk : Palette.text)
     let secondary = Color(uiColor: quiet ? Palette.idleInk : Palette.muted)
+    let lineColor = Self.color(row.lineInk(quiet: quiet))
     TimelineView(.periodic(from: .now, by: 1)) { timeline in
       let now = row.clockNow(timeline.date, frozenAt: frozenAt)
+      let tail = row.lineTail(now: now, words: words)
       HStack(alignment: .firstTextBaseline, spacing: Self.dotGap) {
         StatusDot(tone: row.dotTone, pulses: row.dotPulses, live: !row.frozen, hub: row.coordinator != nil)
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
           // A thread's branch connector hangs on the dot's centre (`ProjectTreeRows`).
           .anchorPreference(key: TreeDotAnchor.self, value: .center) { $0 }
         VStack(alignment: .leading, spacing: 2) {
-          // The scheduled-task clock follows the title, so it stands at the same place in every row and the trailing
-          // edge stays free for the coordinator's chevron. The wall clock, not the row clock: a frozen row stops its
-          // status time, but a cron still expires.
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
-            title(secondary: secondary, quiet: quiet)
-              // Gęstość kart PWA (projekt 15 px, meta 11–12 px): `subheadline` i `caption`, z Dynamic Type.
-              .appFont(.subheadline)
-              .foregroundStyle(ink)
-              .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-            if let scheduled = row.scheduledText(now: timeline.date, separator: .dot) {
-              ScheduledClock(tip: scheduled)
-            }
-          }
-          // Jeden tekst, nie trzy obok siebie: przy dużym piśmie zawija się jak zdanie, zamiast
-          // łamać każde słowo w osobnej, wąskiej kolumnie.
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if row.ownerTurn {
-              // An agent's question waits for the owner: the amber of the transcript's question bar. On a quiet row
-              // it dims with the row to the opaque `waitQuiet`, which still keeps 3:1 on the list's grounds.
-              // VoiceOver hears it in the row's sentence.
-              Capsule(style: .continuous)
-                .fill(Color(uiColor: quiet ? Palette.waitQuiet : Palette.wait))
-                .frame(width: 2, height: ownerTurnBarHeight)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - ownerTurnBarDrop }
-            }
-            detail(now: now, quiet: quiet)
-              .monospacedDigit()
-            if let engine = row.engineLabel {
-              Text(engine.tag)
-                .foregroundStyle(secondary)
-                .padding(.horizontal, 5)
-                .overlay(Capsule().strokeBorder(Color(uiColor: Palette.border)))
-            }
-          }
-          .appFont(.caption.monospaced())
-          .foregroundStyle(Self.color(row.lineInk(quiet: quiet)))
-          .lineLimit(
-            row.secondLineWraps(accessibilitySize: typeSize.isAccessibilitySize, words: differentiateWithoutColor)
-              ? nil : 1)
-          .truncationMode(.tail)
-          // A thread's row is its name and its state word: no stage line.
-          if !row.isThread, let stage = row.stage {
-            StageLine(text: stage, dot: row.backgroundDot, hourglass: row.hourglass, quiet: quiet)
+          firstLine(tail: tail, ink: ink, secondary: secondary, quiet: quiet, color: lineColor, wall: timeline.date)
+          if let line = row.secondLine() {
+            secondLine(
+              line, quiet: quiet, color: lineColor, secondary: secondary,
+              wraps: row.secondLineWraps(accessibilitySize: typeSize.isAccessibilitySize, words: words)
+            )
+            .appFont(.caption.monospaced())
           }
         }
       }
       // A coordinator's row has the same padding as any agent row; it stands taller only by its lines.
       .padding(.vertical, row.isThread ? SessionListMetrics.threadRowPadding : SessionListMetrics.agentRowPadding)
+      // A one-line row fills the list's minimum row with its content centred, so the cell's content (its plate, the
+      // tree's connectors) spans the whole cell as on a taller row.
+      .frame(minHeight: SessionListMetrics.agentRowMinContentHeight, alignment: .leading)
       // Pasek w dolnym marginesie wiersza: pojawienie się nie zmienia wysokości karty. Zsunięty o 3 pt
       // w dolne wcięcie wiersza (5,5 pt): bez tego leżał w 2 pt paddingu i dotykał tekstu
       // nad sobą; od linii dzieli go 3 pt, jak `margin-top` w PWA. It starts under the text, past the dot and its gap.
@@ -111,6 +91,8 @@ struct SessionRow: View {
 extension SessionRow {
   /// Air between the status dot and the row's text.
   static let dotGap: CGFloat = 10
+  /// The least air between the title part and the line's end.
+  static let tailGap: CGFloat = 8
   /// The dim of a row without contact with its source; an open thread's line in the inspector takes it too.
   static let frozenOpacity: CGFloat = 0.55
 
@@ -122,12 +104,128 @@ extension SessionRow {
     }
   }
 
-  /// The second line: the waiting detail or the status line, and a folded coordinator's state dots after it.
-  fileprivate func detail(now: Date, quiet: Bool) -> Text {
-    let text = row.detailLine(now: now)
-    guard let groups = row.coordinator?.groups, !groups.isEmpty else { return Text(text) }
-    let dots = CoordinatorDotsLine.text(groups, quiet: quiet, words: differentiateWithoutColor)
-    return Text("\(Text(UICopy.list([text, ""], .dot)))\(dots)")
+  /// The first line: the title part, and the line's end after a flexible gap. The clock never wraps and never ends in
+  /// an ellipsis: the title gives way. At accessibility sizes the line's end stands under the title and wraps.
+  @ViewBuilder fileprivate func firstLine(
+    tail: SessionRowModel.LineTail, ink: Color, secondary: Color, quiet: Bool, color: Color, wall: Date
+  ) -> some View {
+    let titlePart = titlePart(ink: ink, secondary: secondary, quiet: quiet, wall: wall)
+    if typeSize.isAccessibilitySize {
+      VStack(alignment: .leading, spacing: 2) {
+        titlePart
+        if !tail.isEmpty { tailLine(tail, quiet: quiet, color: color, wraps: true) }
+      }
+    } else {
+      HStack(alignment: .firstTextBaseline, spacing: 0) {
+        titlePart.layoutPriority(1)
+        Spacer(minLength: Self.tailGap)
+        if !tail.isEmpty { tailLine(tail, quiet: quiet, color: color, wraps: false).layoutPriority(2) }
+      }
+    }
+  }
+
+  /// The title, the scheduled-task clock right after it and a state-only row's engine tag. The scheduled-task clock
+  /// reads the wall clock, not the row clock: a frozen row stops its status time, but a cron still expires.
+  fileprivate func titlePart(ink: Color, secondary: Color, quiet: Bool, wall: Date) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      title(secondary: secondary, quiet: quiet)
+        // Gęstość kart PWA (projekt 15 px, meta 11–12 px): `subheadline` i `caption`, z Dynamic Type.
+        .appFont(.subheadline)
+        .foregroundStyle(ink)
+        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+      if let scheduled = row.scheduledText(now: wall, separator: .dot) {
+        ScheduledClock(tip: scheduled).fixedSize()
+      }
+      if let engine = row.engineLabel {
+        Text(engine.tag)
+          .appFont(.caption.monospaced())
+          .foregroundStyle(secondary)
+          .padding(.horizontal, 5)
+          .overlay(Capsule().strokeBorder(Color(uiColor: Palette.border)))
+          .fixedSize()
+      }
+    }
+  }
+
+  /// The line's end: the owner-turn bar, the state word where it stands there, the clock, in the line's ink.
+  fileprivate func tailLine(
+    _ tail: SessionRowModel.LineTail, quiet: Bool, color: Color, wraps: Bool
+  ) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      if tail.ownerTurn {
+        // An agent's question waits for the owner: the amber of the transcript's question bar. On a quiet row it dims
+        // with the row to the opaque `waitQuiet`, which still keeps 3:1 on the list's grounds. VoiceOver hears it in
+        // the row's sentence.
+        Capsule(style: .continuous)
+          .fill(Color(uiColor: quiet ? Palette.waitQuiet : Palette.wait))
+          .frame(width: 2, height: ownerTurnBarHeight)
+          .alignmentGuide(.firstTextBaseline) { $0[.bottom] - ownerTurnBarDrop }
+      }
+      if wraps {
+        // One text: at large sizes it wraps like a sentence; the clock's no-break space keeps its number and unit.
+        let text = UICopy.list([tail.word, tail.clock.isEmpty ? nil : tail.clock].compactMap { $0 }, .dot)
+        if !text.isEmpty { Text(text) }
+      } else {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+          if let word = tail.word {
+            CappedWidth(max: tailWordMax) {
+              Text(tail.clock.isEmpty ? word : UICopy.list([word, ""], .dot)).lineLimit(2)
+            }
+          }
+          if !tail.clock.isEmpty { Text(tail.clock).fixedSize() }
+        }
+      }
+    }
+    .appFont(.caption.monospaced().monospacedDigit())
+    .foregroundStyle(color)
+  }
+
+  /// The second line: the lead in the line's ink, the stage in the quiet ink after its green dot of work or its
+  /// hourglass, then the thread count or the folded threads' state dots. Wrapping, it is one text that wraps like a
+  /// sentence. On one line only the lead and the stage end in an ellipsis: the coordinator's aggregate keeps its
+  /// width, so a long stage never hides the count of failed or waiting threads.
+  fileprivate func secondLine(
+    _ line: SessionRowModel.SecondLine, quiet: Bool, color: Color, secondary: Color, wraps: Bool
+  ) -> some View {
+    let separator = Text(UICopy.list(["", ""], .dot)).foregroundStyle(secondary)
+    var head: [Text] = []
+    if let lead = line.lead { head.append(Text(lead).foregroundStyle(color)) }
+    if let stage = line.stage { head.append(stageText(stage, secondary: secondary)) }
+    var aggregate: Text?
+    if let threads = line.threads {
+      aggregate = Text(threads).foregroundStyle(secondary)
+    } else if !line.dots.isEmpty {
+      aggregate = CoordinatorDotsLine.text(line.dots, quiet: quiet, words: words)
+    }
+    let joined = { (parts: [Text]) in
+      parts.indices.reduce(Text(verbatim: "")) { text, index in
+        index == 0 ? parts[index] : Text("\(text)\(separator)\(parts[index])")
+      }
+    }
+    let kept: Text? = if let aggregate, !wraps, !head.isEmpty { Text("\(separator)\(aggregate)") } else { nil }
+    let body = kept == nil ? joined(head + [aggregate].compactMap { $0 }) : joined(head)
+    return HStack(alignment: .firstTextBaseline, spacing: 0) {
+      body.lineLimit(wraps ? nil : 1).truncationMode(.tail)
+      if let kept { kept.lineLimit(1).fixedSize() }
+    }
+  }
+
+  /// The stage: what the agent delegates or what lives in the background, in the proportional face. Subagents on
+  /// standby get the hourglass in place of the word "waiting:", in its own colour also on a quiet row, like the status
+  /// dot; the green dot of work stands when no bar stands under the row (`SessionRowModel.backgroundDot`).
+  fileprivate func stageText(_ stage: String, secondary: Color) -> Text {
+    let text = Text(stage).appFont(.caption, typeSize, flat: flat).foregroundStyle(secondary)
+    let mark: Text? = if let hourglass = row.hourglass {
+      Text(Image(systemName: "hourglass"))
+        .appFont(.caption.weight(.semibold), typeSize, flat: flat)
+        .foregroundStyle(Color(uiColor: Palette.tone(hourglass.tone)))
+    } else if row.backgroundDot {
+      Text(Image(systemName: "circle.fill")).font(.system(size: 6)).foregroundStyle(Color(uiColor: Palette.run))
+    } else {
+      nil
+    }
+    guard let mark else { return text }
+    return Text("\(mark)\u{00A0}\(text)")
   }
 
   /// Lista klasyczna: projekt półgruby w pełnym atramencie, „· nazwa #n" zwykłą wagą i o stopień ciszej — projekt
@@ -142,47 +240,29 @@ extension SessionRow {
   }
 }
 
-/// The stage line, the row's third: what the agent delegates or what lives in the background, with the green dot of
-/// work when no bar stands under the row (`SessionRowModel.backgroundDot`). Without content there is no line (the
-/// model gives `nil`). Subagents on standby get the hourglass instead of the word "waiting:", in its own colour also on
-/// a quiet row, like the status dot.
-private struct StageLine: View {
-  let text: String
-  let dot: Bool
-  let hourglass: SessionRowModel.Hourglass?
-  let quiet: Bool
-  @Environment(\.dynamicTypeSize) private var typeSize
+/// One view at its own width, but no wider than `max` nor than offered: a longer text wraps inside the cap instead of
+/// pushing the title away. It reports the view's first text baseline, so the line's baseline alignment holds.
+private struct CappedWidth: Layout {
+  let max: CGFloat
 
-  var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      if let hourglass {
-        StageHourglass(hourglass: hourglass)
-      } else if dot {
-        Circle()
-          .fill(Color(uiColor: Palette.run))
-          .frame(width: 6, height: 6)
-          .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3 }
-      }
-      Text(text)
-        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-        .truncationMode(.tail)
-    }
-    .appFont(.caption)
-    .foregroundStyle(Color(uiColor: quiet ? Palette.idleInk : Palette.muted))
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let view = subviews.first else { return .zero }
+    return view.sizeThatFits(ProposedViewSize(width: width(view, proposal), height: nil))
   }
-}
 
-/// The hourglass of subagents on standby before a stage line: the Background section's symbol and weight, in the
-/// model's colour (smoked green, the warning colour from a long wait). The row's sentence says it, so it is hidden.
-struct StageHourglass: View {
-  let hourglass: SessionRowModel.Hourglass
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
+  }
 
-  var body: some View {
-    Image(systemName: "hourglass")
-      .appFont(.caption.weight(.semibold))
-      .imageScale(.small)
-      .foregroundStyle(Color(uiColor: Palette.tone(hourglass.tone)))
-      .accessibilityHidden(true)
+  func explicitAlignment(
+    of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) -> CGFloat? {
+    guard let view = subviews.first else { return nil }
+    return bounds.minY + view.dimensions(in: ProposedViewSize(width: bounds.width, height: nil))[guide]
+  }
+
+  private func width(_ view: LayoutSubview, _ proposal: ProposedViewSize) -> CGFloat {
+    Swift.min(view.sizeThatFits(.unspecified).width, max, proposal.width ?? .infinity)
   }
 }
 

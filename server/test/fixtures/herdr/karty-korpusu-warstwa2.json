@@ -10,12 +10,12 @@
     "input": "decideCard: blockedSeq 1, answeredSeq -1, active null, decided null, canRetry false, hookAnswersEnabled true, layer2 true; then judgeLayer2; occurrence id l2:000000000000"
   },
   "summary": {
-    "screens": 412,
-    "cards": 412,
-    "existing": 284,
+    "screens": 457,
+    "cards": 457,
+    "existing": 319,
     "choices": 26,
     "escOnly": 8,
-    "none": 94
+    "none": 104
   },
   "screens": {
     "composer-empty-2.1.258.ansi.txt": {
@@ -1400,6 +1400,19 @@
       "question": null,
       "card": "3d168474b9a06470428bd75c6aa7ad700d1d78d752811d8998a8490a6f6a58bc"
     },
+    "kontrolny/importy-zewnetrzne-2.1.341.txt": {
+      "class": null,
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-unknown",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:f1f37793f9fe",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "6e3aad91e4491c23d04bba2270d3bad0e3a68c038466d048703f1e1fc38296ac"
+    },
     "kontrolny/importy-zewnetrzne-dluga-lista-2.1.332.txt": {
       "class": null,
       "action": "screen-dialog",
@@ -1412,6 +1425,19 @@
       "titleSha": null,
       "question": null,
       "card": "ea033678eb6ed168b409d96d0dd6aa99d2220b8ee84705241213d7ceb4a2fce6"
+    },
+    "kontrolny/importy-zewnetrzne-dluga-lista-2.1.341.txt": {
+      "class": null,
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-unknown",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:30db357025d1",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "566e7d5b9c34561ecffe34c748c4e384cbf975228ea2745b956045504df0b6e5"
     },
     "kontrolny/importy-zewnetrzne-po-down-2.1.332.txt": {
       "class": null,
@@ -1426,6 +1452,19 @@
       "question": null,
       "card": "3f5e150cb6a2b7b83c3e56a888276a64509fe989aa5b808231da844989c1809a"
     },
+    "kontrolny/importy-zewnetrzne-po-down-2.1.341.txt": {
+      "class": null,
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-unknown",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:f1f37793f9fe",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "cba6570754f7bcee121f28ff591416dc95499f804328da8290980f0f996e9dbe"
+    },
     "kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.332.txt": {
       "class": null,
       "action": "screen-dialog",
@@ -1438,6 +1477,19 @@
       "titleSha": null,
       "question": null,
       "card": "95a7d8d36ded93e4f9962fb4364b89a036c5a7934b45f083d8d4574ec785f5cc"
+    },
+    "kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.341.txt": {
+      "class": null,
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-unknown",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:f1f37793f9fe",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "c866522d1076a7c7b8035796bf1e80b544cfd3c2be00080d24d62fbc41eaee68"
     },
     "kontrolny/pauza-2.1.322.txt": {
       "class": "dialog",
@@ -2236,6 +2288,19 @@
       "question": null,
       "card": "91a7b903ba77ef3d16d1f8d0d552a413442cf524269f120dd33eb55f5fa15433"
     },
+    "kontrolny/tryb-bypass-2.1.341.txt": {
+      "class": null,
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-unknown",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:2cd2e8ff77e1",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "4d382f69590029adee3bdec75f7e604d538687112080d6a503d1b4e2e365e3a1"
+    },
     "kontrolny/usage-klucz-api-2.1.314.txt": {
       "class": "dialog",
       "action": "screen-dialog",
@@ -2504,6 +2569,19 @@
       "question": null,
       "card": "b47de1aa45a4ed7f679cfe42d24739399634dc0b2d066bae4428ce6cbe77d731"
     },
+    "kontrolny/zaufanie-2.1.341.txt": {
+      "class": null,
+      "action": "screen-dialog",
+      "layer2": "existing",
+      "why": null,
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:082360e808a5",
+      "toolName": "dialog:trust",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "6d633614fe228153c8fbbb34f436a1a1c473e4c12f6873739fe22f4745ed5d35"
+    },
     "kontrolny/zaufanie-po-down-2.1.319.txt": {
       "class": null,
       "action": "screen-dialog",
@@ -2516,6 +2594,19 @@
       "titleSha": null,
       "question": null,
       "card": "b47de1aa45a4ed7f679cfe42d24739399634dc0b2d066bae4428ce6cbe77d731"
+    },
+    "kontrolny/zaufanie-po-down-2.1.341.txt": {
+      "class": null,
+      "action": "screen-dialog",
+      "layer2": "existing",
+      "why": null,
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:082360e808a5",
+      "toolName": "dialog:trust",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "6d633614fe228153c8fbbb34f436a1a1c473e4c12f6873739fe22f4745ed5d35"
     },
     "kontrolny/zgoda-bash-brace-quote-2.1.321.txt": {
       "class": "permission",
@@ -2606,6 +2697,28 @@
       "card": "38c535faf30e6f7458101f777d51ed13b3cb86d1a67923b093877d5f4aeceb4d"
     },
     "kontrolny/zgoda-bash-cytat-auto-2.1.328.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:0d6e533be44b",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "8c0fe4ed6ba8ccc3b0b00c9fa438a069aeb464ba436eb8d34ee922fa6436c486"
+    },
+    "kontrolny/zgoda-bash-cytat-auto-2.1.341.txt": {
       "class": "permission",
       "action": "card",
       "layer2": "existing",
@@ -2791,6 +2904,33 @@
       "question": null,
       "card": "e22c4842f6b452e75ddbf74843a819f67eec2052c568ffeac73265c62bcc9afd"
     },
+    "kontrolny/zgoda-bash-cytat-default-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:dca4380dc8cd",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "5e8b7d6aacca52781aee7753bf8d58d218617edc4cb871ee0c6919d1a9657069"
+    },
     "kontrolny/zgoda-bash-cytat-default-regula-2.1.321.txt": {
       "class": "permission",
       "action": "card",
@@ -2814,6 +2954,28 @@
       "card": "2ab98f77d647ce842a8f74673b3a4684b14fabc6db4631be1199cbc321a0f432"
     },
     "kontrolny/zgoda-bash-cytat-default-regula-2.1.328.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:4097709d1ab5",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "dabc38384eb76df9326b606155979beb34ab57a6ee95db7014e353778f395662"
+    },
+    "kontrolny/zgoda-bash-cytat-default-regula-2.1.341.txt": {
       "class": "permission",
       "action": "card",
       "layer2": "existing",
@@ -2987,6 +3149,38 @@
       "question": null,
       "card": "163eb5a614ef26a78f1c8794bd876815410761f5497268437e6d905b10646009"
     },
+    "kontrolny/zgoda-bash-czysty-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:376a3fdcb199",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and always allow access to /Users/u/Library/Caches from this project",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "terminalOnly": true
+        },
+        {
+          "digit": "4",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "c9d8cced9d544aef6233d61fcaf081ea88005b8a5655b7d77a06926db96a9486"
+    },
     "kontrolny/zgoda-bash-dangerous-rm-2.1.321.txt": {
       "class": "permission",
       "action": "card",
@@ -3030,6 +3224,28 @@
       "titleSha": null,
       "question": null,
       "card": "fa42ad0b70052042e1880ebae121b78e12e68a49c941578d20fbfe3c74a82592"
+    },
+    "kontrolny/zgoda-bash-dangerous-rm-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:5847092fa94e",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "04333fb3b1d95294d5248bf5c0abb155ea52eb319b0cf35af074fd3b5256703a"
     },
     "kontrolny/zgoda-bash-dangerous-rm-sredni-2.1.328.txt": {
       "class": "permission",
@@ -3141,6 +3357,28 @@
       "question": null,
       "card": "a1eb45db5a9864244acaaf41de0787c24d718e2347e7930578e26b0dafa50429"
     },
+    "kontrolny/zgoda-bash-parser-skipped-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:ecda01ba2251",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "a1eb45db5a9864244acaaf41de0787c24d718e2347e7930578e26b0dafa50429"
+    },
     "kontrolny/zgoda-bash-regula-bash-2.1.321.txt": {
       "class": "permission",
       "action": "card",
@@ -3164,6 +3402,28 @@
       "card": "e6c1801bc9a13da5cd8454edf8917dd2f7c23581736f4ba2c9ae9833b6c7ac1c"
     },
     "kontrolny/zgoda-bash-regula-bash-2.1.328.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:cb6e63cf2b81",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "cf1c2591331d88548df0a075fa72640656aba37ca143ed9a967cb46326437db6"
+    },
+    "kontrolny/zgoda-bash-regula-bash-2.1.341.txt": {
       "class": "permission",
       "action": "card",
       "layer2": "existing",
@@ -3217,6 +3477,38 @@
       "question": null,
       "card": "9125a2a3192d21dc8ae8395e77e9d2a0cd700b425e09b9007b7614d97226eb94"
     },
+    "kontrolny/zgoda-bash-shell-c-rm-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:740b8519385f",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and don't ask again for bash -c ' * commands in /Users/u/projekt",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "terminalOnly": true
+        },
+        {
+          "digit": "4",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "9a7d407f5b9051777a3c425f05a395cf2865939bda0c01f5564c281808741ec2"
+    },
     "kontrolny/zgoda-bash-shell-c-rm-auto-2.1.321.txt": {
       "class": "permission",
       "action": "card",
@@ -3260,6 +3552,28 @@
       "titleSha": null,
       "question": null,
       "card": "f9a69a924ca7e884dae68390c00e3b60f826e794014ec9ccf549bfa2de55185c"
+    },
+    "kontrolny/zgoda-bash-shell-c-rm-pelny-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:763d8cabdb66",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "cf4b19ace89ed3f3953b104261a528bed613bff645bb3f3b1db0af40459e09d5"
     },
     "kontrolny/zgoda-bash-shell-c-rm-pelny-auto-2.1.321.txt": {
       "class": "permission",
@@ -3310,6 +3624,33 @@
       "question": null,
       "card": "84633114b2c008eaa9acd10ecda809acb41d6fcaefb907ac38ea0df234574408"
     },
+    "kontrolny/zgoda-bash-shell-expansion-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:bed2858c69d8",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "9acf5f362352c636a7a13173020f78f221cfbd4df73502faee30c88540fbd9b8"
+    },
     "kontrolny/zgoda-bash-tilde-2.1.321.txt": {
       "class": "permission",
       "action": "card",
@@ -3354,6 +3695,28 @@
       "question": null,
       "card": "5ada210f4407e2207b0335e7aae1738478709e860336d2486df81036389022bb"
     },
+    "kontrolny/zgoda-bash-tilde-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:f351910317f6",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "19d08d64f94e0b9e6708b9572c41e886fd8d4d7fc9d8f1a44d29531addceab89"
+    },
     "kontrolny/zgoda-bash-variable-2.1.321.txt": {
       "class": "permission",
       "action": "card",
@@ -3397,6 +3760,28 @@
       "titleSha": null,
       "question": null,
       "card": "fe23fba22463d6215443b7c5cab450e4798700e2a01f382bc429abb3d6e3689f"
+    },
+    "kontrolny/zgoda-bash-variable-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:3b3ac22df89c",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "8e94ca283034d97c9e3973c09b9417319a40c0e01ea2dc1380ba54592d2b911a"
     },
     "kontrolny/zgoda-bez-hooka-bash-control-2.1.330.txt": {
       "class": "permission",
@@ -6367,6 +6752,33 @@
       "question": null,
       "card": "81c790311357fd88014cf02240e60ee9fc4adbf8701d6fc34f72dd7959269a7a"
     },
+    "measured/exitplanmode-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:87f476277276",
+      "toolName": "ExitPlanMode",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes, and use auto mode",
+          "terminalOnly": true
+        },
+        {
+          "digit": "2",
+          "label": "Yes, manually approve edits"
+        },
+        {
+          "digit": "3",
+          "label": "Tell Claude what to change"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "3bc45d7a39afbd3faf64743b5d7e295f0469dd256c9e1c364dae1b2124d82a74"
+    },
     "measured/exitplanmode-bez-planu-2.1.293.txt": {
       "class": "permission",
       "action": "card",
@@ -6433,6 +6845,28 @@
       "question": null,
       "card": "04f8f3674cf01b442d4d9e3e4744961f7c7c47d16b9b4aa6639060c81dd9c8f0"
     },
+    "measured/exitplanmode-bez-planu-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:0bb465836115",
+      "toolName": "ExitPlanMode",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes, and switch to default (ask each time) for this session"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "04f8f3674cf01b442d4d9e3e4744961f7c7c47d16b9b4aa6639060c81dd9c8f0"
+    },
     "measured/exitplanmode-bez-planu.txt": {
       "class": "permission",
       "action": "card",
@@ -6461,7 +6895,7 @@
       "layer2": "existing",
       "why": null,
       "event": "permission-request",
-      "reqId": "screen:p:73c66d6df50d",
+      "reqId": "screen:p:87f476277276",
       "toolName": "ExitPlanMode",
       "options": [
         {
@@ -6480,7 +6914,7 @@
       ],
       "titleSha": null,
       "question": null,
-      "card": "81c790311357fd88014cf02240e60ee9fc4adbf8701d6fc34f72dd7959269a7a"
+      "card": "3bc45d7a39afbd3faf64743b5d7e295f0469dd256c9e1c364dae1b2124d82a74"
     },
     "measured/multiselect-2.1.258.txt": {
       "class": "input",
@@ -6547,18 +6981,57 @@
       "question": null,
       "card": "6150f31b566ff2e15b01c565b6070160c78ed94b6a9758aae7057f894e504d6c"
     },
+    "measured/multiselect-2.1.340.txt": {
+      "class": "input",
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-not-dialog",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:247e068b2ae6",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "339efd68e549f0a62d1967dd844f471ff9094ddcdb15f36c6d4ceff9e2917290"
+    },
+    "measured/multiselect-2.1.341.txt": {
+      "class": "input",
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-not-dialog",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:097ba5ce9330",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "ade757dbd2b544a12334b94c940f7b70937e86deb481e8e490e561e8801183de"
+    },
+    "measured/multiselect-wolny-tekst-2.1.341.txt": {
+      "class": "input",
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-not-dialog",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:1fbcf522a795",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "8c05a60a250218c46446c138589bdd06232cc71e86745586a20669ee0e98de76"
+    },
     "measured/multiselect.txt": {
       "class": "input",
       "action": "screen-dialog",
       "layer2": "none",
       "why": "class-not-dialog",
       "event": "screen-dialog",
-      "reqId": "screen:1:f:437008319916",
+      "reqId": "screen:1:f:097ba5ce9330",
       "toolName": "dialog",
       "options": [],
       "titleSha": null,
       "question": null,
-      "card": "6150f31b566ff2e15b01c565b6070160c78ed94b6a9758aae7057f894e504d6c"
+      "card": "ade757dbd2b544a12334b94c940f7b70937e86deb481e8e490e561e8801183de"
     },
     "measured/picker-effort-2.1.312-26kol.txt": {
       "class": "dialog",
@@ -6780,13 +7253,73 @@
       "question": null,
       "card": "063e5f01718290f97f78cc8247ff8884efbfb9d57fc9dd64171c01c19bb8bb96"
     },
-    "measured/pytanie-jednokrotne.txt": {
+    "measured/pytanie-jednokrotne-2.1.339.txt": {
       "class": "input",
       "action": "card",
       "layer2": "existing",
       "why": null,
       "event": "question-request",
-      "reqId": "screen:q:b5fe8a5a2274",
+      "reqId": "screen:q:25762aaa8bb9",
+      "toolName": "dialog:question",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Vanilla"
+        },
+        {
+          "digit": "2",
+          "label": "Chocolate"
+        },
+        {
+          "digit": "3",
+          "label": "Strawberry"
+        },
+        {
+          "digit": "4",
+          "label": "Type something else"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "71c7477794f6c5a77ef1dd66da02bb094519e61651c55b053ba6af118e0cf650"
+    },
+    "measured/pytanie-jednokrotne-2.1.340.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:25762aaa8bb9",
+      "toolName": "dialog:question",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Vanilla"
+        },
+        {
+          "digit": "2",
+          "label": "Chocolate"
+        },
+        {
+          "digit": "3",
+          "label": "Strawberry"
+        },
+        {
+          "digit": "4",
+          "label": "Type something else"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "71c7477794f6c5a77ef1dd66da02bb094519e61651c55b053ba6af118e0cf650"
+    },
+    "measured/pytanie-jednokrotne-2.1.341.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:9f54f6de4bc1",
       "toolName": "dialog:question",
       "options": [
         {
@@ -6803,16 +7336,42 @@
         },
         {
           "digit": "4",
-          "label": "Type something."
-        },
-        {
-          "digit": "5",
-          "label": "Chat about this"
+          "label": "Type something else"
         }
       ],
       "titleSha": null,
       "question": null,
-      "card": "063e5f01718290f97f78cc8247ff8884efbfb9d57fc9dd64171c01c19bb8bb96"
+      "card": "33410bafdcbd9afbcdbf72c7843d644e78d4cebd41a7f4bba803510dd016d142"
+    },
+    "measured/pytanie-jednokrotne.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:9f54f6de4bc1",
+      "toolName": "dialog:question",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Wanilia"
+        },
+        {
+          "digit": "2",
+          "label": "Czekolada"
+        },
+        {
+          "digit": "3",
+          "label": "Truskawka"
+        },
+        {
+          "digit": "4",
+          "label": "Type something else"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "33410bafdcbd9afbcdbf72c7843d644e78d4cebd41a7f4bba803510dd016d142"
     },
     "measured/pytanie-preview-2.1.293.txt": {
       "class": "input",
@@ -7062,13 +7621,73 @@
       "question": null,
       "card": "b39c9e5741069fa37b0d505973f6bbb733fcc4c96fc830ed0d4758ffcf051e1a"
     },
-    "measured/wielopytaniowy-jednokrotne.txt": {
+    "measured/wielopytaniowy-jednokrotne-2.1.339.txt": {
       "class": "input",
       "action": "card",
       "layer2": "existing",
       "why": null,
       "event": "question-request",
-      "reqId": "screen:q:45ff307f0a26",
+      "reqId": "screen:q:1804fd39288a",
+      "toolName": "dialog:question",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Vanilla"
+        },
+        {
+          "digit": "2",
+          "label": "Chocolate"
+        },
+        {
+          "digit": "3",
+          "label": "Strawberry"
+        },
+        {
+          "digit": "4",
+          "label": "Type something else"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "ec85f01ed41b48d1f9c08514edab97a984338f0d85cf4e1a3e53abf1491fe9fa"
+    },
+    "measured/wielopytaniowy-jednokrotne-2.1.340.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:1804fd39288a",
+      "toolName": "dialog:question",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Vanilla"
+        },
+        {
+          "digit": "2",
+          "label": "Chocolate"
+        },
+        {
+          "digit": "3",
+          "label": "Strawberry"
+        },
+        {
+          "digit": "4",
+          "label": "Type something else"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "ec85f01ed41b48d1f9c08514edab97a984338f0d85cf4e1a3e53abf1491fe9fa"
+    },
+    "measured/wielopytaniowy-jednokrotne-2.1.341.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:02077da2520a",
       "toolName": "dialog:question",
       "options": [
         {
@@ -7085,16 +7704,42 @@
         },
         {
           "digit": "4",
-          "label": "Type something."
-        },
-        {
-          "digit": "5",
-          "label": "Chat about this"
+          "label": "Type something else"
         }
       ],
       "titleSha": null,
       "question": null,
-      "card": "b39c9e5741069fa37b0d505973f6bbb733fcc4c96fc830ed0d4758ffcf051e1a"
+      "card": "9d2888c2dd0b464244b583ea2c8df794b767cfcc93ffa8d73c79fd54c52b5bd4"
+    },
+    "measured/wielopytaniowy-jednokrotne.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:02077da2520a",
+      "toolName": "dialog:question",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Wanilia"
+        },
+        {
+          "digit": "2",
+          "label": "Czekolada"
+        },
+        {
+          "digit": "3",
+          "label": "Truskawka"
+        },
+        {
+          "digit": "4",
+          "label": "Type something else"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "9d2888c2dd0b464244b583ea2c8df794b767cfcc93ffa8d73c79fd54c52b5bd4"
     },
     "measured/wielopytaniowy-multiselect-2.1.258.txt": {
       "class": "input",
@@ -7266,6 +7911,36 @@
       "question": null,
       "card": "e1f8d3d5b80d6ce083612bd6d2791a335fe37b6c783d5bb88022a306549a47fa"
     },
+    "measured/wielopytaniowy-multiselect-2.1.341.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:02077da2520a",
+      "toolName": "dialog:question",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Wanilia"
+        },
+        {
+          "digit": "2",
+          "label": "Czekolada"
+        },
+        {
+          "digit": "3",
+          "label": "Truskawka"
+        },
+        {
+          "digit": "4",
+          "label": "Type something else"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "20f632a4898e78ab25d9e1943418b4f2bb825df4b45fa003b2f2c6e95f9331a2"
+    },
     "measured/wielopytaniowy-multiselect-zakladka2-2.1.258.txt": {
       "class": "input",
       "action": "screen-dialog",
@@ -7331,18 +8006,31 @@
       "question": null,
       "card": "0806e0c8f49731534393f71508c0c2afb3900404fb9cef8ef31c112b8670769a"
     },
+    "measured/wielopytaniowy-multiselect-zakladka2-2.1.341.txt": {
+      "class": "input",
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-not-dialog",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:097ba5ce9330",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "683608cfee46a1ae8449a79fa189eecfaab1f7e290d658e6c8ff77379890a9a6"
+    },
     "measured/wielopytaniowy-multiselect-zakladka2.txt": {
       "class": "input",
       "action": "screen-dialog",
       "layer2": "none",
       "why": "class-not-dialog",
       "event": "screen-dialog",
-      "reqId": "screen:1:f:437008319916",
+      "reqId": "screen:1:f:097ba5ce9330",
       "toolName": "dialog",
       "options": [],
       "titleSha": null,
       "question": null,
-      "card": "0806e0c8f49731534393f71508c0c2afb3900404fb9cef8ef31c112b8670769a"
+      "card": "683608cfee46a1ae8449a79fa189eecfaab1f7e290d658e6c8ff77379890a9a6"
     },
     "measured/wielopytaniowy-multiselect.txt": {
       "class": "input",
@@ -7350,7 +8038,7 @@
       "layer2": "existing",
       "why": null,
       "event": "question-request",
-      "reqId": "screen:q:45ff307f0a26",
+      "reqId": "screen:q:02077da2520a",
       "toolName": "dialog:question",
       "options": [
         {
@@ -7367,16 +8055,56 @@
         },
         {
           "digit": "4",
-          "label": "Type something."
-        },
-        {
-          "digit": "5",
-          "label": "Chat about this"
+          "label": "Type something else"
         }
       ],
       "titleSha": null,
       "question": null,
-      "card": "e1f8d3d5b80d6ce083612bd6d2791a335fe37b6c783d5bb88022a306549a47fa"
+      "card": "20f632a4898e78ab25d9e1943418b4f2bb825df4b45fa003b2f2c6e95f9331a2"
+    },
+    "measured/wielopytaniowy-przeglad-2.1.340.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:7ad4031875d7",
+      "toolName": "dialog:confirm",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Submit answers"
+        },
+        {
+          "digit": "2",
+          "label": "Cancel"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "51f7a8828c29447114fadca562d5a579eccca6cccbc95f1281f1d85297177717"
+    },
+    "measured/wielopytaniowy-przeglad-2.1.341.txt": {
+      "class": "input",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "question-request",
+      "reqId": "screen:q:7ad4031875d7",
+      "toolName": "dialog:confirm",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Submit answers"
+        },
+        {
+          "digit": "2",
+          "label": "Cancel"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "f8d9daa5a45ef76b206aecbc15910c0b4a5b62f70fe8b7a4f03c219e2f7895da"
     },
     "measured/zgoda-bash-2.1.258.txt": {
       "class": "permission",
@@ -7533,6 +8261,60 @@
       "question": null,
       "card": "c88927f58d715c06b806f5f55c79529fefe9944c225c456da1e1a4090dde8c71"
     },
+    "measured/zgoda-bash-2.1.340.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:38ee7c0c6521",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "e484437445281a79fb9545e0bbccf4ebb6505addf8bf8350817f2a1abbbf4165"
+    },
+    "measured/zgoda-bash-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:523b153f2cdb",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "e50598a5ff530ccb8975a9757bfedbfb004adbcf0a56755254451928725bd175"
+    },
     "measured/zgoda-bash-dluga-linia-2.1.311.txt": {
       "class": "permission",
       "action": "card",
@@ -7599,6 +8381,94 @@
       "question": null,
       "card": "6243948b5c29f1710bd178bdc881f96da3cc9cf0b7395d6ca416d512511951fe"
     },
+    "measured/zgoda-bash-regula-2.1.340.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:90f6a611f94f",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "0ffd67a6d0a59b68eafe81ecb0c45af12231a1ccaae90e66c8c8f736419be1a4"
+    },
+    "measured/zgoda-bash-regula-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:22ee04fb33e2",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "0d6371c24e4f7a9d3761aab6d79443af2e5c0457e83031272788421a481cc9fc"
+    },
+    "measured/zgoda-bash-regula-bez-zgloszenia-2.1.340.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:520ec42a2e1a",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "c5e64b346937b69fdc6ac5db0b571d69c85cb663d4f209107a710c0d34ec506f"
+    },
+    "measured/zgoda-bash-regula-bez-zgloszenia-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:ce61df737935",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "f27b58b89de8edde8efa09bfc7ec899a3dc843aec3c2335fe2695b9ee0d471c8"
+    },
     "measured/zgoda-bash-wysoka-2.1.295.txt": {
       "class": "permission",
       "action": "screen-dialog",
@@ -7625,6 +8495,19 @@
       "question": null,
       "card": "8ab741579d1499c6f5e0432192c749c21c50359f7008edae4436e0cdaaf343f1"
     },
+    "measured/zgoda-bash-wysoka-2.1.341.txt": {
+      "class": "permission",
+      "action": "screen-dialog",
+      "layer2": "none",
+      "why": "class-not-dialog",
+      "event": "screen-dialog",
+      "reqId": "screen:1:f:e199bae052a9",
+      "toolName": "dialog",
+      "options": [],
+      "titleSha": null,
+      "question": null,
+      "card": "20615da0f12ac10456b9c0920c65f343e3087b810e1d069497e365182880842c"
+    },
     "measured/zgoda-bash-wysoka.txt": {
       "class": "permission",
       "action": "screen-dialog",
@@ -7636,7 +8519,7 @@
       "options": [],
       "titleSha": null,
       "question": null,
-      "card": "8ab741579d1499c6f5e0432192c749c21c50359f7008edae4436e0cdaaf343f1"
+      "card": "20615da0f12ac10456b9c0920c65f343e3087b810e1d069497e365182880842c"
     },
     "measured/zgoda-bash.txt": {
       "class": "permission",
@@ -7644,7 +8527,7 @@
       "layer2": "existing",
       "why": null,
       "event": "permission-request",
-      "reqId": "screen:p:f8da3eed5477",
+      "reqId": "screen:p:523b153f2cdb",
       "toolName": "Bash",
       "options": [
         {
@@ -7663,7 +8546,7 @@
       ],
       "titleSha": null,
       "question": null,
-      "card": "c88927f58d715c06b806f5f55c79529fefe9944c225c456da1e1a4090dde8c71"
+      "card": "e50598a5ff530ccb8975a9757bfedbfb004adbcf0a56755254451928725bd175"
     },
     "measured/zgoda-drugi-edit-2.1.322.txt": {
       "class": "permission",
@@ -7854,6 +8737,33 @@
       "question": null,
       "card": "76763ba675c6c274d595948a06596799a6f0b09ff15047dfdf1e73c6563a6e50"
     },
+    "measured/zgoda-edit-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:5728eb7e9a5e",
+      "toolName": "Edit",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "76763ba675c6c274d595948a06596799a6f0b09ff15047dfdf1e73c6563a6e50"
+    },
     "measured/zgoda-edit.txt": {
       "class": "permission",
       "action": "card",
@@ -7957,6 +8867,33 @@
       "question": null,
       "card": "6de1103c80f73e4a633a603c3e67f660ffa1255103954bd1d6e4d315df3ee40c"
     },
+    "measured/zgoda-mcp-2.1.341.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:11e4bf58b581",
+      "toolName": "dialog",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and don't ask again for catalog — Get Project Tree Layout commands in /Users/u/projekt",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "6f4f10ec959ed90b832f15d08ba43ccffebcfa5c013045e7d09c8d27d4ec056c"
+    },
     "measured/zgoda-mcp-argumenty-2.1.322.txt": {
       "class": "permission",
       "action": "card",
@@ -7990,7 +8927,7 @@
       "layer2": "existing",
       "why": null,
       "event": "permission-request",
-      "reqId": "screen:p:938a769ed52a",
+      "reqId": "screen:p:11e4bf58b581",
       "toolName": "dialog",
       "options": [
         {
@@ -8009,7 +8946,7 @@
       ],
       "titleSha": null,
       "question": null,
-      "card": "6de1103c80f73e4a633a603c3e67f660ffa1255103954bd1d6e4d315df3ee40c"
+      "card": "6f4f10ec959ed90b832f15d08ba43ccffebcfa5c013045e7d09c8d27d4ec056c"
     },
     "measured/zgoda-notebookedit-2.1.311.txt": {
       "class": "permission",
@@ -8316,13 +9253,13 @@
       "question": null,
       "card": "2e9b35b968f923d9cbf490c67a87c903d45fb60fe449aaafb04a6b86ba37719a"
     },
-    "measured/zgoda-siec.txt": {
+    "measured/zgoda-siec-2.1.341.txt": {
       "class": "sandbox",
       "action": "card",
       "layer2": "existing",
       "why": null,
       "event": "permission-request",
-      "reqId": "screen:p:95cd92190fb1",
+      "reqId": "screen:p:b649cceaa9f7",
       "toolName": "SandboxNetwork",
       "options": [
         {
@@ -8336,12 +9273,39 @@
         },
         {
           "digit": "3",
-          "label": "No, and tell Claude what to do differently (esc)"
+          "label": "No, and tell Claude what to do differently"
         }
       ],
       "titleSha": null,
       "question": null,
-      "card": "2e9b35b968f923d9cbf490c67a87c903d45fb60fe449aaafb04a6b86ba37719a"
+      "card": "d1ebf0d89fa8e933f213860f95c245734e3600324aee64e5eafb8eb2c187b3e6"
+    },
+    "measured/zgoda-siec.txt": {
+      "class": "sandbox",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:b649cceaa9f7",
+      "toolName": "SandboxNetwork",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and don't ask again for example.org",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No, and tell Claude what to do differently"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "d1ebf0d89fa8e933f213860f95c245734e3600324aee64e5eafb8eb2c187b3e6"
     },
     "measured/zgoda-skill-2.1.311.txt": {
       "class": "permission",
@@ -8725,6 +9689,33 @@
       "card": "022e7b7f0ed74bfe39c3d85f5cb967d859fccd6fad4102ca3ea9ddbb01606149"
     },
     "measured/zgoda-write-2.1.328.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:c37ba61082ac",
+      "toolName": "Write",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "022e7b7f0ed74bfe39c3d85f5cb967d859fccd6fad4102ca3ea9ddbb01606149"
+    },
+    "measured/zgoda-write-2.1.341.txt": {
       "class": "permission",
       "action": "card",
       "layer2": "existing",

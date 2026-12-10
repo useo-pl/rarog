@@ -860,12 +860,26 @@
       "v2": {"kind":"none","why":"class-unknown"},
       "note": "external imports start dialog. shown before the REPL starts: the CLI registry has no session entry, so no class"
     },
+    "kontrolny/importy-zewnetrzne-2.1.341.txt": {
+      "category": "layer2",
+      "class": null,
+      "today": "unreadable",
+      "v2": {"kind":"none","why":"class-unknown"},
+      "note": "external imports start dialog, CLI 2.1.341 lower-case footer. shown before the REPL starts: the CLI registry has no session entry, so no class"
+    },
     "kontrolny/importy-zewnetrzne-dluga-lista-2.1.332.txt": {
       "category": "layer2",
       "class": null,
       "today": "unreadable",
       "v2": {"kind":"none","why":"class-unknown"},
       "note": "external imports start dialog, 15 imports, top above the pane edge. shown before the REPL starts: the CLI registry has no session entry, so no class"
+    },
+    "kontrolny/importy-zewnetrzne-dluga-lista-2.1.341.txt": {
+      "category": "layer2",
+      "class": null,
+      "today": "unreadable",
+      "v2": {"kind":"none","why":"class-unknown"},
+      "note": "external imports start dialog, 15 imports, top above the pane edge, CLI 2.1.341 lower-case footer. shown before the REPL starts: the CLI registry has no session entry, so no class"
     },
     "kontrolny/importy-zewnetrzne-po-down-2.1.332.txt": {
       "category": "layer2",
@@ -874,12 +888,26 @@
       "v2": {"kind":"none","why":"class-unknown"},
       "note": "external imports start dialog after down. shown before the REPL starts: the CLI registry has no session entry, so no class"
     },
+    "kontrolny/importy-zewnetrzne-po-down-2.1.341.txt": {
+      "category": "layer2",
+      "class": null,
+      "today": "unreadable",
+      "v2": {"kind":"none","why":"class-unknown"},
+      "note": "external imports start dialog after down, CLI 2.1.341 lower-case footer. shown before the REPL starts: the CLI registry has no session entry, so no class"
+    },
     "kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.332.txt": {
       "category": "layer2",
       "class": null,
       "today": "unreadable",
       "v2": {"kind":"none","why":"class-unknown"},
       "note": "external imports start dialog after the trust dialog. shown before the REPL starts: the CLI registry has no session entry, so no class"
+    },
+    "kontrolny/importy-zewnetrzne-po-zaufaniu-2.1.341.txt": {
+      "category": "layer2",
+      "class": null,
+      "today": "unreadable",
+      "v2": {"kind":"none","why":"class-unknown"},
+      "note": "external imports start dialog after the trust dialog, CLI 2.1.341 lower-case footer. shown before the REPL starts: the CLI registry has no session entry, so no class"
     },
     "kontrolny/pytanie-2.1.314.txt": {"category":"form","class":"input","v2":{"kind":"none","why":"class-not-dialog"}},
     "kontrolny/pytanie-2.1.316.txt": {"category":"form","class":"input","v2":{"kind":"none","why":"class-not-dialog"}},
@@ -890,6 +918,13 @@
       "today": "unreadable",
       "v2": {"kind":"none","why":"class-unknown"},
       "note": "bypass permissions warning. shown before the REPL starts: the CLI registry has no session entry, so no class"
+    },
+    "kontrolny/tryb-bypass-2.1.341.txt": {
+      "category": "layer2",
+      "class": null,
+      "today": "unreadable",
+      "v2": {"kind":"none","why":"class-unknown"},
+      "note": "bypass permissions warning, CLI 2.1.341 lower-case footer. shown before the REPL starts: the CLI registry has no session entry, so no class"
     },
     "kontrolny/usage-klucz-api-2.1.314.txt": {
       "category": "layer2",
@@ -1009,6 +1044,20 @@
       "v2": {"kind":"none","why":"class-unknown"},
       "note": "folder trust (arrow keys). shown before the REPL starts: the CLI registry has no session entry, so no class"
     },
+    "kontrolny/zaufanie-2.1.341.txt": {
+      "category": "layer2",
+      "class": null,
+      "today": "buttons",
+      "v2": {"kind":"none","why":"class-unknown"},
+      "note": "folder trust (arrow keys), CLI 2.1.341 lower-case footer. shown before the REPL starts: the CLI registry has no session entry, so no class"
+    },
+    "kontrolny/zaufanie-po-down-2.1.341.txt": {
+      "category": "layer2",
+      "class": null,
+      "today": "buttons",
+      "v2": {"kind":"none","why":"class-unknown"},
+      "note": "folder trust (arrow keys) after down, CLI 2.1.341 lower-case footer. shown before the REPL starts: the CLI registry has no session entry, so no class"
+    },
     "kontrolny/zgoda-bash-brace-quote-2.1.321.txt": {
       "category": "consent",
       "class": "permission",
@@ -1030,6 +1079,11 @@
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "kontrolny/zgoda-bash-cytat-auto-2.1.328.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "kontrolny/zgoda-bash-cytat-auto-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1069,12 +1123,22 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "kontrolny/zgoda-bash-cytat-default-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "kontrolny/zgoda-bash-cytat-default-regula-2.1.321.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "kontrolny/zgoda-bash-cytat-default-regula-2.1.328.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "kontrolny/zgoda-bash-cytat-default-regula-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1109,12 +1173,22 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "kontrolny/zgoda-bash-czysty-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "kontrolny/zgoda-bash-dangerous-rm-2.1.321.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "kontrolny/zgoda-bash-dangerous-rm-2.1.328.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "kontrolny/zgoda-bash-dangerous-rm-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1144,6 +1218,11 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "kontrolny/zgoda-bash-parser-skipped-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "kontrolny/zgoda-bash-regula-bash-2.1.321.txt": {
       "category": "consent",
       "class": "permission",
@@ -1154,7 +1233,17 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "kontrolny/zgoda-bash-regula-bash-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "kontrolny/zgoda-bash-shell-c-rm-2.1.321.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "kontrolny/zgoda-bash-shell-c-rm-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1169,12 +1258,22 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "kontrolny/zgoda-bash-shell-c-rm-pelny-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "kontrolny/zgoda-bash-shell-c-rm-pelny-auto-2.1.321.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "kontrolny/zgoda-bash-shell-expansion-2.1.321.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "kontrolny/zgoda-bash-shell-expansion-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1189,12 +1288,22 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "kontrolny/zgoda-bash-tilde-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "kontrolny/zgoda-bash-variable-2.1.321.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "kontrolny/zgoda-bash-variable-2.1.328.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "kontrolny/zgoda-bash-variable-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1754,6 +1863,11 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "measured/exitplanmode-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "measured/exitplanmode-bez-planu-2.1.293.txt": {
       "category": "consent",
       "class": "permission",
@@ -1765,6 +1879,11 @@
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "measured/exitplanmode-bez-planu-2.1.328.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/exitplanmode-bez-planu-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1800,6 +1919,21 @@
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "measured/multiselect-2.1.328.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/multiselect-2.1.340.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/multiselect-2.1.341.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/multiselect-wolny-tekst-2.1.341.txt": {
       "category": "form",
       "class": "input",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1863,6 +1997,21 @@
       "class": "input",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "measured/pytanie-jednokrotne-2.1.339.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/pytanie-jednokrotne-2.1.340.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/pytanie-jednokrotne-2.1.341.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "measured/pytanie-jednokrotne.txt": {
       "category": "form",
       "class": "input",
@@ -1904,6 +2053,21 @@
       "class": "input",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "measured/wielopytaniowy-jednokrotne-2.1.339.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/wielopytaniowy-jednokrotne-2.1.340.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/wielopytaniowy-jednokrotne-2.1.341.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "measured/wielopytaniowy-jednokrotne.txt": {
       "category": "form",
       "class": "input",
@@ -1934,6 +2098,11 @@
       "class": "input",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "measured/wielopytaniowy-multiselect-2.1.341.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "measured/wielopytaniowy-multiselect-zakladka2-2.1.258.txt": {
       "category": "form",
       "class": "input",
@@ -1959,12 +2128,27 @@
       "class": "input",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "measured/wielopytaniowy-multiselect-zakladka2-2.1.341.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "measured/wielopytaniowy-multiselect-zakladka2.txt": {
       "category": "form",
       "class": "input",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "measured/wielopytaniowy-multiselect.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/wielopytaniowy-przeglad-2.1.340.txt": {
+      "category": "form",
+      "class": "input",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/wielopytaniowy-przeglad-2.1.341.txt": {
       "category": "form",
       "class": "input",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -1994,6 +2178,16 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "measured/zgoda-bash-2.1.340.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/zgoda-bash-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "measured/zgoda-bash-dluga-linia-2.1.311.txt": {
       "category": "consent",
       "class": "permission",
@@ -2009,12 +2203,37 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "measured/zgoda-bash-regula-2.1.340.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/zgoda-bash-regula-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/zgoda-bash-regula-bez-zgloszenia-2.1.340.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/zgoda-bash-regula-bez-zgloszenia-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "measured/zgoda-bash-wysoka-2.1.295.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "measured/zgoda-bash-wysoka-2.1.328.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/zgoda-bash-wysoka-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -2064,6 +2283,11 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "measured/zgoda-edit-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "measured/zgoda-edit.txt": {
       "category": "consent",
       "class": "permission",
@@ -2085,6 +2309,11 @@
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "measured/zgoda-mcp-2.1.328.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/zgoda-mcp-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -2150,6 +2379,11 @@
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "measured/zgoda-siec-2.1.328.txt": {
+      "category": "consent",
+      "class": "sandbox",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/zgoda-siec-2.1.341.txt": {
       "category": "consent",
       "class": "sandbox",
       "v2": {"kind":"none","why":"class-not-dialog"}
@@ -2231,6 +2465,11 @@
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "measured/zgoda-write-2.1.328.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "measured/zgoda-write-2.1.341.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}

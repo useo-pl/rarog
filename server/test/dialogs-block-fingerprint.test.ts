@@ -204,10 +204,10 @@ const PRINTED = CORPUS.filter((name) => {
 describe('odcisk bloku na korpusie', () => {
   const stored = JSON.parse(readFileSync(GOLDEN, 'utf8')) as Record<string, CardShot>;
 
-  it('zbiór ekranów z odciskiem: 48 pytań, 7 potwierdzeń, `dialog-trust.txt` i picker `/model`', () => {
+  it('zbiór ekranów z odciskiem: 59 pytań, 9 potwierdzeń, `dialog-trust.txt` i picker `/model`', () => {
     const kinds = PRINTED.map((name) => parseOptions(screenOf(name))?.kind);
-    expect(kinds.filter((kind) => kind === 'question')).toHaveLength(48);
-    expect(kinds.filter((kind) => kind === 'confirm')).toHaveLength(7);
+    expect(kinds.filter((kind) => kind === 'question')).toHaveLength(59);
+    expect(kinds.filter((kind) => kind === 'confirm')).toHaveLength(9);
     expect(PRINTED.filter((name) => parseOptions(screenOf(name))?.kind === 'other'))
       .toEqual(['dialog-trust.txt', 'measured/picker-model-2.1.312-26kol.txt']);
   });

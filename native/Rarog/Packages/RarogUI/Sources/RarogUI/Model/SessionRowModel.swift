@@ -6,6 +6,11 @@ import RarogCore
 public struct RowStatus: Sendable, Equatable {
   public let text: String
   public let tone: StatusTone
+  /// The word stays on the list row's screen: a failure, a stop, a stuck command, a decision, a thread's merge state.
+  /// `false` for the words of work and of a result (working, starting, working in the background, done, idle,
+  /// discussed by voice), which the dot already says; they come back only under Differentiate Without Color. The tabs,
+  /// the search, the Inbox and the reader's sentence keep every word (`text`).
+  public let staysOnRow: Bool
 
   public init(_ session: SessionSummary) {
     let tone = session.statusTone
@@ -17,13 +22,31 @@ public struct RowStatus: Sendable, Equatable {
     // standby without a known own command is no work, and the words "working in the background" do not come with it.
     let backgroundWork = BackgroundTaskRules.tasksKeepRowWorking(session.state, session.backgroundTasks)
     let running = session.state == .running || session.state == .starting
+    let stuck = BackgroundTaskRules.stuckWait(session.state, session.backgroundTasks)
+    let backgroundWord = !stuck && tone == .working && !running && backgroundWork
     // Tura skończona, a coś dalej mieli w tle: barwa pracy i dwa słowa więcej. A subagent stuck on its own command
     // after the turn has its own word, with the tone `.waiting` from the same rule.
-    let word = BackgroundTaskRules.stuckWait(session.state, session.backgroundTasks) ? UICopy.stuckOnCommand
-      : tone == .working && !running && backgroundWork ? UICopy.backgroundWork : base
+    let word = stuck ? UICopy.stuckOnCommand : backgroundWord ? UICopy.backgroundWork : base
     // A thread's merge state reaches the summary only where it wins over the session state, so its word wins too.
     text = session.threadMerge.map(Self.mergeWord) ?? word
     self.tone = tone
+    staysOnRow = session.threadMerge != nil || stuck || (!backgroundWord && Self.stateStays(session.state))
+  }
+
+  /// A status with its words given: a view test renders the row with another language's state word (the copy language
+  /// of a test process is fixed).
+  init(text: String, tone: StatusTone, staysOnRow: Bool) {
+    self.text = text
+    self.tone = tone
+    self.staysOnRow = staysOnRow
+  }
+
+  /// The session states whose word the row keeps on screen: what the dot alone does not say.
+  static func stateStays(_ state: SessionState) -> Bool {
+    switch state {
+    case .starting, .running, .waitingInput, .done: false
+    case .waitingPermission, .waitingQuestion, .limitReached, .error, .interrupted, .resumable, .unsupported: true
+    }
   }
 
   static func mergeWord(_ state: ThreadMergeState) -> String {
@@ -58,12 +81,13 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   public private(set) var label: String
   /// Sufiks `#n` przy powtórzonej parze „projekt · nazwa"; liczony od najstarszej.
   public let ordinal: Int?
-  public let status: RowStatus
+  /// Set inside the module only by a view test that renders the row with another language's state word.
+  public internal(set) var status: RowStatus
   /// A state-only row (Codex, Antigravity CLI): only the herdr state, a quiet engine tag and the product name for
   /// VoiceOver (``UICopy/engineLabel(_:)``); `nil` for every other row.
   public let engineLabel: EngineLabel?
-  /// What a decision waits for, shown as the row's second line (`detailLine`): `nil` = no decision or no live data;
-  /// `""` = a decision whose detail is not known yet, so the second line stays the status line.
+  /// What a decision waits for, shown as the row's second line (`secondLine`): `nil` = no decision or no live data;
+  /// `""` = a decision whose detail is not known yet, so the second line says the state word.
   public let waiting: String?
   /// Wyciszony wiersz bezczynny: lżejszy tytuł i przygaszony atrament. Tylko piętro
   /// `.idle` (odebrany wynik, done, nieobsługiwana) i tylko przy świeżych danych.
@@ -96,8 +120,8 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   public let showsProject: Bool
   /// The crons the session has armed (`SessionSummary.scheduledTasks`); the row mark filters expired ones at render.
   public let scheduledTasks: [SessionScheduledTask]
-  /// An agent's question waits for the owner (`SessionSummary.ownerTurn`): the list row opens its status line with
-  /// an amber bar. Only with live data: a frozen row's question may have been answered at the desk.
+  /// An agent's question waits for the owner (`SessionSummary.ownerTurn`): the list row draws an amber bar right
+  /// before its clock (`lineTail`). Only with live data: a frozen row's question may have been answered at the desk.
   public let ownerTurn: Bool
   /// The row's place under a project coordinator in the tree (`[ProjectTreeRow].coordinated`); `nil` = an ordinary
   /// row, also in the flat list.
@@ -239,68 +263,12 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
     frozen ? (frozenAt ?? now) : now
   }
 
-  /// Zegar karty na ekranie: sam czas („4 min") przy każdym rodzaju zegara (decyzja: od kiedy czeka; praca: tura;
-  /// reszta: cisza). Stan obok mówi już „czeka na zgodę", więc linia to „czeka na zgodę · 4 min" bez drugiego
-  /// „czeka". Czytnik dostaje „czeka od 4 minut" (`spoken`), bo słyszy czas osobno od stanu.
+  /// The row's clock on screen: the time alone ("4m") for every kind of clock (a decision: since when it waits; work:
+  /// the turn; the rest: the quiet). The dot and the line's colour say what it counts. The reader hears "waiting for
+  /// 4 minutes" (`spoken`), because it hears the time apart from the state.
   public func clock(now: Date) -> String {
     guard let since = clockSince else { return "" }
     return RelativeTime.short(since: since, now: now)
-  }
-
-  /// The status line of the session list row: the status word and the clock ("idle · 25m"). The owner-turn marker
-  /// is a bar the view draws before the line (`ownerTurn`), not a word of it.
-  /// A thread row says its state word alone; a coordinator row ends with the number of its threads
-  /// ("idle · 4m · 6 threads").
-  public func statusLine(now: Date) -> String {
-    let clock = isThread ? "" : clock(now: now)
-    var parts = clock.isEmpty ? [status.text] : [status.text, clock]
-    if let threads = coordinator?.threads, threads > 0 { parts.append(UICopy.coordinationThreadCount(threads)) }
-    return UICopy.list(parts, .dot)
-  }
-
-  /// The row's second line on screen. A decision with a known detail says the detail ("permission: Bash · restic
-  /// forget"), without the state word and the clock above it, which the dot, the line's colour and the reader's
-  /// sentence carry; before the detail is known, and on a thread row, the status line. A folded coordinator's state
-  /// dots stand on this line after the text (`CoordinatorDotsLine`), so the text leaves out the thread count.
-  public func detailLine(now: Date) -> String {
-    let groups = coordinator?.groups ?? []
-    var parts: [String]
-    if !isThread, let waiting, !waiting.isEmpty {
-      parts = [waiting]
-    } else {
-      guard !groups.isEmpty else { return statusLine(now: now) }
-      let clock = clock(now: now)
-      parts = clock.isEmpty ? [status.text] : [status.text, clock]
-    }
-    if groups.isEmpty, let threads = coordinator?.threads, threads > 0 {
-      parts.append(UICopy.coordinationThreadCount(threads))
-    }
-    return UICopy.list(parts, .dot)
-  }
-
-  /// The second line wraps instead of ending in an ellipsis: at accessibility text sizes, and when a folded
-  /// coordinator's groups are spelled out in words (Differentiate Without Color), so no group's state is cut off.
-  public func secondLineWraps(accessibilitySize: Bool, words: Bool) -> Bool {
-    accessibilitySize || (words && !(coordinator?.groups ?? []).isEmpty)
-  }
-
-  /// The ink of the row's second line.
-  public enum LineInk: Sendable, Equatable {
-    /// The state colour of a session that needs a look: waiting, failed, an unread result.
-    case state(StatusTone)
-    /// Work and calm states: the row's secondary ink.
-    case muted
-    /// A dimmed idle row (`idleInk`).
-    case idle
-  }
-
-  /// The second line's ink. `quiet`: the row is dimmed on screen (an idle row that is not the selected one).
-  public func lineInk(quiet: Bool) -> LineInk {
-    if quiet { return .idle }
-    switch status.tone {
-    case .waiting, .failed, .unread: return .state(status.tone)
-    case .working, .quiet, .backgroundWait: return .muted
-    }
   }
 
   /// Wiersz jednym zdaniem dla VoiceOver: tytuł, silnik, stan, czas, na co czeka.

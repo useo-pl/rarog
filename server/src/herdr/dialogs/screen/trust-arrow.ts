@@ -16,6 +16,9 @@
  * without asking." a line may carry the three-space margin of the permission list, which is the indent of an option
  * line. The folder's settings write that list, so it still may not hold `❯`, an option label or a numbered option,
  * and a warning without its closing sentence gives `null`.
+ *
+ * The footer has two measured forms: "Enter to confirm · Esc to cancel" (Claude Code 2.1.319) and "enter to confirm ·
+ * esc to cancel" (2.1.341). Each counts only as written; a footer in any other letter case gives `null`.
  */
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -50,7 +53,7 @@ const OPTION_LINE = SCREEN_SIGNATURES.trustArrowOptionLine.pattern;
 const CURSOR_MARK = SCREEN_SIGNATURES.trustArrowCursorMark.pattern;
 const CONTENT_LINE = SCREEN_SIGNATURES.trustArrowContentLine.pattern;
 const DIGIT_OPTION = SCREEN_SIGNATURES.optionLine.pattern;
-const FOOTER = SCREEN_SIGNATURES.trustArrowFooter.pattern;
+const FOOTERS = [SCREEN_SIGNATURES.trustArrowFooter.pattern, SCREEN_SIGNATURES.trustArrowFooterLowerCase.pattern];
 const WARNING_OPEN = SCREEN_SIGNATURES.trustArrowWarningOpen.pattern;
 const WARNING_CLOSE = SCREEN_SIGNATURES.trustArrowWarningClose.pattern;
 const WARNING_LIST_LINE = SCREEN_SIGNATURES.trustArrowWarningListLine.pattern;
@@ -115,7 +118,8 @@ function onlyPlainLines(lines: readonly string[], from: number, to: number, firs
 export function parseTrustArrowDialog(screenText: string): TrustArrowDialog | null {
   const lines = trimmedLines(screenText);
   const footer = lines.length - 1;
-  if (footer < 0 || !FOOTER.test((lines[footer] ?? '').trim())) return null;
+  const lastLine = (lines[footer] ?? '').trim();
+  if (footer < 0 || !FOOTERS.some((pattern) => pattern.test(lastLine))) return null;
   let at = footer - 1;
   while (at >= 0 && blank(lines[at])) at -= 1;
   const last = at;

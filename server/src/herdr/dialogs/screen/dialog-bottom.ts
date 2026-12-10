@@ -9,7 +9,9 @@
  * Dół przechodzi wyłącznie wtedy, gdy ostatnia niepusta linia odczytu albo, nad krawędzią z nazwą sesji
  * (`sessionNameEdge`, jedna, puste linie między nimi się nie liczą), ostatnia niepusta linia nad nią to:
  *
- * - stopka z zamkniętej listy znak w znak (`permissionFooter`, `permissionFooterAgents`);
+ * - stopka z zamkniętej listy znak w znak (`permissionFooter`, `permissionFooterAgents`, and the footers of Claude
+ *   Code 2.1.340 and 2.1.341 with and without the report hint: `permissionFooterReport340`, `permissionFooterAmend340`,
+ *   `permissionFooterReport341`, `permissionFooterAmend341`; their wrapped and cut forms were not measured);
  * - stopka z podpowiedzią subagentów ucięta wielokropkiem na szerokości panelu: ścisły początek
  *   `permissionFooterAgents` dłuższy niż sama `permissionFooter` i wielokropek (`footerTruncation`);
  * - `permissionFooter` zawinięta na dwie kolejne linie ekranu, sklejone spacją (wąski panel, CLI 2.1.311).
@@ -24,6 +26,12 @@ const FOOTER_AGENTS = SCREEN_SIGNATURES.permissionFooterAgents.pattern;
 const TRUNCATION = SCREEN_SIGNATURES.footerTruncation.pattern;
 const SESSION_EDGE = SCREEN_SIGNATURES.sessionNameEdge.pattern;
 
+/** Footers of Claude Code 2.1.340 and 2.1.341, each in one line exactly as measured. */
+const NEW_LOOK_FOOTERS: ReadonlySet<string> = new Set([
+  SCREEN_SIGNATURES.permissionFooterReport340.pattern, SCREEN_SIGNATURES.permissionFooterAmend340.pattern,
+  SCREEN_SIGNATURES.permissionFooterReport341.pattern, SCREEN_SIGNATURES.permissionFooterAmend341.pattern,
+]);
+
 /** Indeks ostatniej niepustej linii przed `end`; `-1` = brak. */
 function lastFilled(lines: readonly string[], end: number): number {
   for (let i = end - 1; i >= 0; i -= 1) if ((lines[i] ?? '').trim() !== '') return i;
@@ -32,7 +40,7 @@ function lastFilled(lines: readonly string[], end: number): number {
 
 /** Stopka z listy w jednej linii: znak w znak albo stopka z podpowiedzią ucięta wielokropkiem. */
 function footerLine(line: string): boolean {
-  if (line === FOOTER || line === FOOTER_AGENTS) return true;
+  if (line === FOOTER || line === FOOTER_AGENTS || NEW_LOOK_FOOTERS.has(line)) return true;
   const cut = TRUNCATION.exec(line);
   if (cut === null) return false;
   const kept = line.slice(0, cut.index);

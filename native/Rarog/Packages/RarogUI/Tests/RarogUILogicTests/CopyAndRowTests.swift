@@ -147,7 +147,7 @@ struct SessionRowTests {
     let row = SessionRowModel(session, ordinal: nil)
     #expect(row.status.tone == .waiting && row.status.text == "czeka na zgodę")
     #expect(row.waiting == "zgoda: Edit · …/src/a/b.ts")
-    // Linia stanu na ekranie: „czeka na zgodę · 1 min”; stan mówi już „czeka”, zegar nie powtarza.
+    // The clock is the time alone: the state already says "waiting", the clock does not repeat it.
     #expect(row.clock(now: Sample.now) == "1\u{00A0}min")
     #expect(UICopy.list([row.status.text, row.clock(now: Sample.now)], .dot) == "czeka na zgodę · 1\u{00A0}min")
     #expect(row.spoken(now: Sample.now).contains("czeka od 1 minuty"), "czytnik dalej z „czeka od”")
@@ -312,21 +312,23 @@ struct SessionRowTests {
     Sample.session(state: "waiting-input", extra: #""ownerTurn":true"# + extra, activityAgo: silence)
   }
 
-  /// Catches the marker missing from a quiet row, or its words merged into the status line or into the status word the
+  /// Catches the marker missing from a quiet row, or its words merged into the line's end or into the status word the
   /// tabs, the session search, the Inbox and the detail read: on screen the marker is a bar, not a word.
-  @Test("owner's turn: the row carries the marker; the status line and the status word stay without its words")
+  @Test("owner's turn: the row carries the marker; the line's end and the status word stay without its words")
   func ownerTurnLine() {
     let idle = SessionRowModel(ownerTurn(#","seen":true"#, silence: 1500), ordinal: nil)
     #expect(idle.ownerTurn && idle.quiet, "a quiet row keeps the marker")
-    #expect(idle.statusLine(now: Sample.now) == "bezczynna · 25\u{00A0}min")
+    #expect(idle.lineTail(now: Sample.now, words: true)
+      == .init(ownerTurn: true, word: "bezczynna", clock: "25\u{00A0}min"))
     let unread = SessionRowModel(ownerTurn("", silence: 180), ordinal: nil)
-    #expect(unread.ownerTurn && unread.statusLine(now: Sample.now) == "gotowe · 3\u{00A0}min")
+    #expect(unread.ownerTurn && unread.lineTail(now: Sample.now, words: true).word == "gotowe")
     #expect(!unread.quiet)
     // The tabs, the session search, the Inbox and the detail read the status word: no marker there.
     let plain = Sample.session(state: "waiting-input", extra: #""seen":true"#, activityAgo: 1500)
     #expect(idle.status == RowStatus(plain))
     let bare = SessionRowModel(plain, ordinal: nil)
-    #expect(!bare.ownerTurn && bare.statusLine(now: Sample.now) == idle.statusLine(now: Sample.now))
+    #expect(!bare.ownerTurn
+      && bare.lineTail(now: Sample.now, words: true) == .init(ownerTurn: false, word: "bezczynna", clock: "25\u{00A0}min"))
   }
 
   /// Catches a marker over data that may be out of date: the question may have been answered at the desk.

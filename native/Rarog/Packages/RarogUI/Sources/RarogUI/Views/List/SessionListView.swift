@@ -125,7 +125,7 @@ struct SessionListView: View {
     .contentMargins(.trailing, SessionListMetrics.listTrailingMargin, for: .scrollContent)
     // Pierwszy wiersz tuż pod paskiem: w stosie (iPhone) styl `.sidebar` dawał nad nim 35 pt pustki.
     .contentMargins(.top, 4, for: .scrollContent)
-    .environment(\.defaultMinListRowHeight, 44)
+    .environment(\.defaultMinListRowHeight, SessionListMetrics.listMinRowHeight)
     .accessibilityIdentifier("session.list")
     // With the filter row in the bar the inset under it is usually empty, and an empty inset draws no background, so
     // the header block's surface stands here instead: from the screen's top edge down to the list's top content inset,

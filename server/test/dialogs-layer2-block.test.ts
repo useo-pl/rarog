@@ -158,7 +158,9 @@ describe('odcisk readBlock to dzisiejszy odcisk bloku', () => {
 const KNOWN_MISREADS: Readonly<Record<string, readonly string[]>> = {};
 
 /** Measured blocks whose rule and title stand above the pane edge (`complete: false`): there is no block to read. */
-const TOP_ABOVE_EDGE: readonly string[] = ['kontrolny/importy-zewnetrzne-dluga-lista-2.1.332.txt'];
+const TOP_ABOVE_EDGE: readonly string[] = [
+  'kontrolny/importy-zewnetrzne-dluga-lista-2.1.332.txt', 'kontrolny/importy-zewnetrzne-dluga-lista-2.1.341.txt',
+];
 
 /** Manifest captures read as a tool consent without an operation frame above the options: layer 2 reads the block. */
 const TOOL_WITHOUT_FRAME: readonly string[] = [

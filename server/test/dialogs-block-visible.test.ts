@@ -34,7 +34,7 @@ describe('blockVisible: cały blok dialogu w jednym odczycie', () => {
   it.each([
     ['refusals/zgoda-edit-uciety-naglowek-63x28.txt', 'dialog ucięty u góry: bez kreski bloku nad tytułem'],
     ['dialog-bash-uciety-naglowek-2.1.294.txt', 'nagłówek zgody nad krawędzią panelu'],
-    ['measured/zgoda-bash-wysoka.txt', 'wysoka zgoda: początek bloku poza ekranem'],
+    ['measured/zgoda-bash-wysoka-2.1.328.txt', 'wysoka zgoda: początek bloku poza ekranem'],
     ['dialog-bash-przewiniety-widok-2.1.295.txt', 'widok przewinięty w górę: dialogu nie ma w odczycie'],
     ['dialog-model-switch.txt', 'dialog bez stopki: odczyt nie dowodzi, że pod ostatnią opcją nic nie ma'],
     ['dialog-session-paused-2.1.309.txt', 'pauza „Session paused” bez stopki'],

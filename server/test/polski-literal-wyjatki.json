@@ -230,7 +230,6 @@
     "server/src/herdr/dialogs/screen/signatures.ts": {
       "registry-description": [
         "cały słownik stopek zmierzono jednym cyklem `shift+tab`, ale zrzut zapisano tylko dla `auto`",
-        "dzisiejsze CLI tej stopki nie rysuje; sygnatura została dla starszych wersji",
         "jak `modeFooterBypass` — zmierzone w cyklu `shift+tab`, bez zapisanego zrzutu",
         "jak `modeFooterBypass` — zmierzone w cyklu `shift+tab`, bez zapisanego zrzutu",
         "panel z otwartym dialogiem nie rysuje stopki trybu; zmierzony zrzut mamy tylko dla `auto`"

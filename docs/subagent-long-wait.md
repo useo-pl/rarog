@@ -158,8 +158,8 @@ work.
   `listRank` and `listOrderRank` (`Selectors.swift`) and by `RowStatus` (`SessionRowModel.swift`). The hourglass:
   `ActivityText.backgroundLine` says whether the line is only waiting subagents
   (`BackgroundTaskRules.onlyWaitingAgents`), and `SessionRowModel.Hourglass` takes its colour from
-  `BackgroundTaskRules.strongestOwnCommandWait` and `BackgroundWaitWarning.tone`. The view is `StageHourglass` in
-  `Views/List/SessionRow.swift`.
+  `BackgroundTaskRules.strongestOwnCommandWait` and `BackgroundWaitWarning.tone`. `SessionRow.stageText`
+  (`Views/List/SessionRow.swift`) draws it before the stage on the row's second line.
 
 ## Background section and pill
 

@@ -52,6 +52,27 @@ struct StatusDotTests {
     #expect(StatusDotChange(from: .working, to: .waiting, live: false, reduceMotion: false) == nil)
   }
 
+  /// Catches a ring on a dot without a fresh result, a ring moving under Reduce Motion, and a breath that does not run
+  /// both ways or loses its dim end.
+  @Test("the fresh result ring: only for a pulsing dot, none under Reduce Motion, opacity between dim and bright")
+  func freshResultRing() throws {
+    #expect(FreshResultRing(pulses: false, reduceMotion: false) == nil)
+    #expect(FreshResultRing(pulses: true, reduceMotion: true) == nil)
+    #expect(FreshResultRing(pulses: false, reduceMotion: true) == nil)
+    let ring = try #require(FreshResultRing(pulses: true, reduceMotion: false))
+    #expect(ring.breath == Self.timing(.dotBreath))
+    #expect(ring.breath.delay == 0, "the breath loops without a pause")
+    #expect(FreshResultRing.dim > 0 && FreshResultRing.dim < FreshResultRing.bright && FreshResultRing.bright <= 1)
+  }
+
+  /// Catches a ring that touches the dot or lies under it, where it would read as a bigger dot.
+  @Test("the ring stands apart from the dot, around it")
+  func ringAroundTheDot() {
+    let dot: CGFloat = 9
+    let inner = FreshResultRing.diameter(dot: dot) - 2 * FreshResultRing.lineWidth
+    #expect(inner > dot, "air between the dot and the ring")
+  }
+
   /// Catches a hub drawn off the dot's centre line, where the threads' connector axis would miss it, or spilling out
   /// of its square into the row's text.
   @Test("the coordinator's hub fills its square, centred on the dot's axis")
