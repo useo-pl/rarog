@@ -40,7 +40,7 @@ const summary = {
   cliDialog: 'dialog', engine: 'codex',
   herdrDialogLive: {
     id: 'lv:0a1b2c3d4e5f', rev: 2, text: ' Do you want to proceed?\n ❯ 1. Yes\n   2. No', cursorLabel: 'Yes',
-    keys: ['escape', 'up', 'down', 'enter'], refuse: 'unreadable',
+    keys: ['escape', 'up', 'down', 'enter'], refuse: 'unreadable', extraKeys: ['left', 'right'],
   },
   context: { kind: 'known', tokens: 1_000, limit: 200_000, source: 'model' },
   activity: { kind: 'tool', toolName: 'Agent', summary: 'Przegląd', delegation: 'agents' },
@@ -423,6 +423,13 @@ const CASES: Record<keyof typeof DEGRADATIONS, DegradationCase[]> = {
     { frame: FRAMES.snapshot, path: '/sessions/1/herdrDialogLive/keys/0',
       result: { path: '/sessions/1/herdrDialogLive', remove: true } },
   ],
+  // An unknown side key drops out of `extraKeys`; the card and the other side keys stay.
+  'herdrDialogLive.extraKeys': [
+    { frame: FRAMES.changed, path: '/session/herdrDialogLive/extraKeys/0',
+      result: { path: '/session/herdrDialogLive/extraKeys', value: ['right'] } },
+    { frame: FRAMES.snapshot, path: '/sessions/1/herdrDialogLive/extraKeys/1',
+      result: { path: '/sessions/1/herdrDialogLive/extraKeys', value: ['left'] } },
+  ],
   engine: [
     { frame: FRAMES.changed, path: '/session/engine', result: { path: '/session/engine', value: UNSUPPORTED } },
   ],
@@ -697,6 +704,24 @@ describe('kilka degradacji w jednej ramce', () => {
   it('obiekt o nieznanym wyróżniku nie jest dalej walidowany — jego kształtu nie znamy', () => {
     const frame = setAt(FRAMES.changed, '/session/context', { kind: 'zzz', tokens: 'dużo' });
     expect(decodeServerEvent(frame)?.event).toStrictEqual(removeAt(FRAMES.changed, '/session/context'));
+  });
+
+  it('live card: an unknown side key next to an unknown key drops the card, both are reported', () => {
+    let frame = setAt(FRAMES.changed, '/session/herdrDialogLive/keys/1', 'tab');
+    frame = setAt(frame, '/session/herdrDialogLive/extraKeys/1', 'home');
+    const decoded = decodeServerEvent(frame);
+    expect(byPath(decoded?.degradations)).toStrictEqual([
+      { path: '/session/herdrDialogLive/extraKeys/1', value: 'home' },
+      { path: '/session/herdrDialogLive/keys/1', value: 'tab' },
+    ]);
+    expect(decoded?.event).toStrictEqual(removeAt(FRAMES.changed, '/session/herdrDialogLive'));
+  });
+
+  it('live card: side keys that are not a list of strings reject the frame', () => {
+    for (const value of [null, 'left', [7], [null]]) {
+      expect(decodeServerEvent(setAt(FRAMES.changed, '/session/herdrDialogLive/extraKeys', value)), String(value))
+        .toBeNull();
+    }
   });
 
   it('wynik jest punktem stałym: ponowne dekodowanie nie zmienia ramki, ale ZNÓW ją wykazuje', () => {

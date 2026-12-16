@@ -21,25 +21,17 @@ struct HeaderSessionSlot: ViewModifier {
   @Environment(RarogNavigation.self) private var navigation
   /// The voice conversation across sessions and its place (the root's `VoiceAgentSessionsBarSlot`).
   @Environment(\.voiceAgentSessionsFeed) private var voiceSessions
-  /// The window has a vertical bar (`VerticalBarProbe`): the icons stand there as separate items (`HeaderStripItems`).
-  @State private var verticalBar = VerticalBarSide.none
+  /// The window has a vertical bar (`SessionHeader` reads it): the icons stand there as separate items
+  /// (`HeaderStripItems`).
+  let verticalBar: Bool
 
   func body(content: Content) -> some View {
-    let state = store.state
-    // Ta sama bramka co Cmd+F w menu: przycisk stoi wszędzie tam, gdzie skrót ma projekt.
-    let popup = navigation.canTogglePopup(state)
-    let terminalButtons = terminal.isAttached && navigation.terminalRoute(state) != nil
-    // The lit circle only where the list header is off screen: beside the list it stands there, once.
     let circle = voiceSessions?.sessionHeaderCircle
-    // The right panel: on the iPad only where the panel fits, on the phone at every session with a panel (a sheet).
-    let icons = HeaderTrailingIcons(
-      voiceSessions: circle != nil, popup: popup,
-      inspector: navigation.inspectorButtonShown(state, phone: PopoverLayout.sheetBar),
-      terminal: terminalButtons, closeInCorner: navigation.terminalCloseInCorner(state))
+    let icons = HeaderTrailingIcons.standing(
+      store.state, navigation: navigation, terminal: terminal, voiceSessions: voiceSessions)
     content
-      .background { VerticalBarProbe(side: $verticalBar).frame(width: 0, height: 0) }
       .toolbar {
-        if icons.count > 0 && verticalBar == .none {
+        if icons.count > 0 && !verticalBar {
           ToolbarItem(placement: .topBarTrailing) {
             HStack(spacing: HeaderMetrics.iconSpacing) {
               if let circle { VoiceAgentSessionsHeaderCircle(indicator: circle, navigation: navigation) }
@@ -56,8 +48,7 @@ struct HeaderSessionSlot: ViewModifier {
         }
       }
       // A window with a vertical bar (a folded foldable's strip): the icons as separate items that prefer it.
-      .modifier(HeaderStripItems(
-        shown: verticalBar != .none, icons: icons, circle: circle, store: store, terminal: terminal))
+      .modifier(HeaderStripItems(shown: verticalBar, icons: icons, circle: circle, store: store, terminal: terminal))
   }
 
   /// Przełącznik jak skrót: drugie tapnięcie nad tym samym projektem zamyka okno.
@@ -71,6 +62,24 @@ struct HeaderSessionSlot: ViewModifier {
     .shortcutTip(UICopy.shortcutPopupShell, .popupShell)
     .accessibilityLabel(UICopy.shortcutPopupShell)
     .accessibilityIdentifier("header.terminalPopup")
+  }
+}
+
+extension HeaderTrailingIcons {
+  /// The icons that stand in the top right corner of the session header now: the one place the corner
+  /// (`HeaderSessionSlot`) and the phone title's ceiling (`HeaderTitleSlot`) take them from.
+  @MainActor
+  static func standing(
+    _ state: AppState, navigation: RarogNavigation, terminal: TerminalChrome, voiceSessions: VoiceAgentSessionsFeed?
+  ) -> HeaderTrailingIcons {
+    // The lit circle only where the list header is off screen: beside the list it stands there, once.
+    // "Pop-Up Terminal": the same gate as Cmd+F in the menu, so the button stands wherever the shortcut has a project.
+    // The right panel: on the iPad only where the panel fits, on the phone at every session with a panel.
+    HeaderTrailingIcons(
+      voiceSessions: voiceSessions?.sessionHeaderCircle != nil, popup: navigation.canTogglePopup(state),
+      inspector: navigation.inspectorButtonShown(state, phone: PopoverLayout.sheetBar),
+      terminal: terminal.isAttached && navigation.terminalRoute(state) != nil,
+      closeInCorner: navigation.terminalCloseInCorner(state))
   }
 }
 

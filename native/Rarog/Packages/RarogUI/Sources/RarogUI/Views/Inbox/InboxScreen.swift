@@ -2,7 +2,7 @@
 import RarogCore
 import SwiftUI
 
-// The Inbox screen in the right column (a screen on the stack on the iPhone): the cards newest first
+// The Inbox screen in the right column: the cards newest first
 // (`InboxViewController`), the sentence of an empty Inbox, the "N new ↑" pill when cards came above while the
 // screen was not at its top, the removal with its Undo toast, the reply fields of result cards (`InboxReplyHost`)
 // and the voice conversation of the cards (`VoiceAgentInboxConversation`, one card at a time). No inspector and no

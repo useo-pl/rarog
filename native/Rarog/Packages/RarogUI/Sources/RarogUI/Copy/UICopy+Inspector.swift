@@ -13,8 +13,7 @@ extension UICopy {
   /// Cmd+I przy za wąskiej kolumnie: preferencja stoi, zdanie mówi, jak zrobić miejsce.
   public static var inspectorNoRoom: String { L("inspector.noRoom") }
   public static var inspectorLabel: String { L("inspector.label") }
-  /// Telefon: tytuł arkusza z panelem sesji i podpowiedź czytnika linii statusu, która go otwiera.
-  static var inspectorSheetTitle: String { L("inspector.sheetTitle") }
+  /// A phone: the reader's hint of the status line that opens the session's panel.
   static var inspectorSheetHint: String { L("inspector.sheetHint") }
   /// iPad: VoiceOver label and value of the width handle on the panel's left divider.
   static var inspectorWidthLabel: String { L("inspector.widthLabel") }

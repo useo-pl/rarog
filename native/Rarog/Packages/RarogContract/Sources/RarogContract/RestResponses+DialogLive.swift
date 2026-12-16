@@ -3,7 +3,8 @@
 // cards (contract).
 
 /// 200: the key went out. `live` is the card from a fresh read after the key (also when the screen did not change);
-/// `nil` = the dialog closed. A card with a key or refusal reason the app does not know rejects the answer.
+/// `nil` = the dialog closed. A card with a key or refusal reason the app does not know rejects the answer; a side key
+/// the app does not know drops out of `extraKeys`.
 public struct DialogKeyResponse: Sendable, Equatable, Decodable {
   public var live: HerdrDialogLive?
 

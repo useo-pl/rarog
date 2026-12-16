@@ -39,8 +39,12 @@ public enum CloseTabKey: Sendable, Equatable {
   /// Ani zaznaczenia, ani „×" (Codex, nieznany silnik, nieobsługiwana): skrót wyłączony.
   case unavailable
 
-  public init(composerFocused: Bool, selectionLength: Int, canClose: Bool) {
-    if composerFocused, selectionLength > 0 {
+  /// `covered`: a drawer covers the screen. Then the shortcut neither cuts nor closes: the field may still hold the
+  /// caret and its selection until the drawer takes the keys, and the draft and the tab are out of sight.
+  public init(covered: Bool, composerFocused: Bool, selectionLength: Int, canClose: Bool) {
+    if covered {
+      self = .unavailable
+    } else if composerFocused, selectionLength > 0 {
       self = .cut
     } else {
       self = canClose ? .close : .unavailable
@@ -73,8 +77,11 @@ public struct ShortcutMenu: Sendable, Equatable {
   public var canPopup = false
   public var canToggleList = false
   public var listHidden = false
-  /// Cmd+I: iPad w zwykłej szerokości i sesja Claude na ekranie (za wąska kolumna mówi zdaniem przy naciśnięciu).
+  /// Cmd+I: a Claude session on screen, on a phone at any width or on the iPad at a regular width (a column too narrow
+  /// says so in a sentence at the press).
   public var canToggleInspector = false
+  /// The panel is shown, so Cmd+I hides it: the drawer open on a phone, the panel standing beside the transcript on
+  /// the iPad (the header button's selected state).
   public var inspectorVisible = false
   /// Cmd+J: serwer ma notatki, a na ekranie stoi projekt albo otwarty formularz notatki; nad innym formularzem milczy.
   public var canNote = false
@@ -159,8 +166,8 @@ extension RarogNavigation {
     menu.previousProject = free ? previousProjectCwd(state).map(ProjectPath.name) : nil
     menu.canToggleList = free && canToggleList
     menu.listHidden = listHidden
-    menu.canToggleInspector = free && inspector.eligible && inspectorSession(state) != nil
-    menu.inspectorVisible = inspectorVisible(state)
+    menu.canToggleInspector = free && inspectorToggleAvailable(state)
+    menu.inspectorVisible = inspectorButtonSelected(state, phone: inspector.phone)
     menu.canListFilter = free && listFilterKeysWork(state)
     menu.canNote = state.notesAvailable
       && (noteSheet != nil || (sheet?.isForm != true && (noteBubble ?? currentActionCwd(state)) != nil))

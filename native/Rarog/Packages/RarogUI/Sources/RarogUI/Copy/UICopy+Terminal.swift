@@ -137,6 +137,7 @@ extension UICopy {
   public static var terminalScreen: String { L("terminal.screen") }
   public static var terminalKeyEsc: String { L("terminal.keyEsc") }
   public static var terminalKeyTab: String { L("terminal.keyTab") }
+  public static var terminalKeyEnter: String { L("terminal.keyEnter") }
   public static var terminalKeyCtrl: String { L("terminal.keyCtrl") }
   public static var terminalKeyCtrlHint: String { L("terminal.keyCtrlHint") }
   public static var terminalKeyCmd: String { L("terminal.keyCmd") }

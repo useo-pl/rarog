@@ -37,10 +37,15 @@ struct QuestionCardActions {
 ///
 /// Pod sufitem doku (`decisionDockCeiling`) karta ma układ zwarty: nagłówek
 /// i zamknięcie stoją w ramce, sekcje między nimi przewijają się w karcie (`docked`). Bez sufitu jak w transkrypcie.
+/// A question the phone cannot answer that carries the session's live dialog card draws that card instead.
 struct QuestionCardView: View {
   let card: QuestionCardModel
   let drafts: QuestionDraftBook
   let actions: QuestionCardActions
+  /// A key on the live dialog card that stands in place of this card (``QuestionCardModel/live``).
+  var press: (DialogKeyName) -> Void = { _ in }
+  /// Opens the full operation of the live dialog card.
+  var showOperation: () -> Void = {}
   @FocusState private var field: Field?
   @AccessibilityFocusState private var spoken: String?
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -53,8 +58,16 @@ struct QuestionCardView: View {
   private static let outerPadding: CGFloat = 8
 
   var body: some View {
+    if let live = card.live {
+      LiveDialogCardView(card: live, press: press, showOperation: showOperation)
+    } else {
+      questionCard
+    }
+  }
+
+  private var questionCard: some View {
     let draft = drafts.draft(card.qId, sections: card.sections.count)
-    Group {
+    return Group {
       if let ceiling = dockCeiling {
         docked(draft, ceiling: ceiling)
       } else {

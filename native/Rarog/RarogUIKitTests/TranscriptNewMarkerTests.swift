@@ -14,7 +14,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
   /// Po powrocie linia stoi nad odpowiedzią, nie nad promptem; wiadomość po powrocie jej nie przesuwa; dwa kolejne
   /// powroty bez nowych wiadomości — bez linii.
   func testReturnFromBackgroundMarksAgentMessagesFromTheBreak() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     let store = try Self.store(old: 3, new: 0)
     let (controller, window) = Self.host(store)
     defer { window.isHidden = true }
@@ -61,7 +61,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
   /// zdejmuje ją, a wiersz u góry ekranu zostaje w miejscu (kotwica i przypięcie bez zmian). Powrót na wierzch bez
   /// zejścia w tło (Stage Manager, centrum sterowania) niczego nie zmienia.
   func testOldLineLeavesWithoutMovingUnpinnedReader() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     var memory = LastSeenMemory()
     memory.note("s1", at: Self.oldAt)
     memory.save(to: preferences)
@@ -108,7 +108,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
   /// area (pasek cytatu przy dnie schowany). Tap: linia staje 6 pt pod paskiem cytatu, transkrypt odpięty, pasek „na
   /// dół" stoi, a pigułka gaśnie i po zejściu na dno nie wraca.
   func testPillCountsMissedRepliesAndTapLandsLineUnderPromptBar() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     Self.seen(Self.oldAt, preferences)
     let store = try Self.store(old: 20, new: 25, prompt: true)
     let (controller, window) = Self.host(store)
@@ -156,7 +156,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
   /// ruchu odpiętego czytelnika, a „doczytane” jest w pamięci od razu, przed wyjściem z ekranu. Czytnik ma to samo jako
   /// akcję pigułki.
   func testCloseDismissesPillAndLineWithoutMovingReader() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     Self.seen(Self.oldAt, preferences)
     let store = try Self.store(old: 20, new: 25)
     let (controller, window) = Self.host(store)
@@ -197,7 +197,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
 
   /// „×” przy przypiętym transkrypcie (wejście na dno, linia wysoko): linia znika, transkrypt zostaje przypięty na dnie.
   func testCloseKeepsPinnedReaderAtBottom() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     Self.seen(Self.oldAt, preferences)
     let store = try Self.store(old: 20, new: 25)
     let (controller, window) = Self.host(store)
@@ -220,7 +220,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
   /// przelatuje przez ekran przy przewinięciu z kodu i przy skoku „Przewiń na dół”, a pigułka po zejściu na dno znów
   /// stoi. Gest, który wprowadza linię na ekran, gasi ją; po powrocie na dno w tej wizycie nie wraca.
   func testOnlyGestureToLineRetiresPill() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     Self.seen(Self.oldAt, preferences)
     let store = try Self.store(old: 20, new: 25)
     let (controller, window) = Self.host(store)
@@ -263,7 +263,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
   /// Wysłanie promptu w trakcie skoku do linii przypina (`+Send`), a koniec skoku — tu zapas 1 s, bo okno testu nie
   /// animuje — nie ciągnie listy z powrotem do linii.
   func testPinDuringLineJumpKeepsBottom() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     Self.seen(Self.oldAt, preferences)
     let store = try Self.store(old: 20, new: 25, prompt: true)
     let (controller, window) = Self.host(store)
@@ -283,7 +283,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
 
   /// Linia na ekranie od razu przy wejściu: bez pigułki, ale też nie odczytana — dopiero gest przy widocznej linii.
   func testLineOnScreenAtEntryHasNoPill() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     Self.seen(Self.oldAt, preferences)
     let store = try Self.store(old: 30, new: 1)
     let (controller, window) = Self.host(store)
@@ -308,7 +308,7 @@ final class TranscriptNewMarkerTests: XCTestCase {
   /// zostaje otwarta): pigułka liczy bloki tekstu agenta z przerwy — sklejona wiadomość z dwoma blokami daje dwa,
   /// prompt z terminala i krok narzędzia nic.
   func testReturnFromBackgroundShowsPillWithBreakCount() throws {
-    let preferences = isolateMemory()
+    let preferences = isolateReadingMemory()
     Self.seen(Self.oldAt, preferences)
     let store = try Self.store(old: 20, new: 0, prompt: true)
     let (controller, window) = Self.host(store)
@@ -338,19 +338,6 @@ final class TranscriptNewMarkerTests: XCTestCase {
   }
 
   // MARK: - Pomocnicze
-
-  /// Pamięć „doczytane" i miejsca czytania tylko dla tego testu: zapis przy zejściu w tło nie trafia do UserDefaults
-  /// hosta, a kotwica schowanego okna nie odpina ekranu `s1` w następnych klasach.
-  private func isolateMemory() -> MemoryPreferences {
-    let preferences = MemoryPreferences()
-    TranscriptMemory.preferences = preferences
-    TranscriptMemory.positions = TranscriptPositionMemory()
-    addTeardownBlock { @MainActor in
-      TranscriptMemory.preferences = UserDefaults.standard
-      TranscriptMemory.positions = TranscriptPositionMemory()
-    }
-    return preferences
-  }
 
   private static let oldAt = "2026-10-06T10:00:00.000Z"
 
@@ -466,5 +453,22 @@ final class TranscriptNewMarkerTests: XCTestCase {
       {"type":"transcript-snapshot","sessionId":"s1","messages":[\#(body)],"pendingPermissions":[],"pendingQuestions":[]}
       """#, source: .session("s1"))
     return store
+  }
+}
+
+extension XCTestCase {
+  /// The device's "read up to" memory and the reading places for this test only: a write at a leave or at the
+  /// background does not reach the host's UserDefaults, and an anchor of a hidden window does not unpin a screen of the
+  /// same session in the next classes.
+  @MainActor
+  func isolateReadingMemory() -> MemoryPreferences {
+    let preferences = MemoryPreferences()
+    TranscriptMemory.preferences = preferences
+    TranscriptMemory.positions = TranscriptPositionMemory()
+    addTeardownBlock { @MainActor in
+      TranscriptMemory.preferences = UserDefaults.standard
+      TranscriptMemory.positions = TranscriptPositionMemory()
+    }
+    return preferences
   }
 }

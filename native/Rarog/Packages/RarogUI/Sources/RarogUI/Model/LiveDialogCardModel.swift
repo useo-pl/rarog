@@ -2,10 +2,11 @@ import Foundation
 import RarogContract
 import RarogCore
 
-// The live dialog card: the dialog region of the pane as text with the keys Esc ↑ ↓ Enter, drawn in place of a card
-// without buttons (the dialog in the terminal card, a permission card without an approve action) when the server sends
-// the session's `herdrDialogLive`. Pure functions of core state, tested on macOS; the view is
-// `Session/Cards/LiveDialogCard.swift`. A card with buttons never gets it. Owner: cards.
+// The live dialog card: the dialog region of the pane as text with the keys Esc ↑ ↓ Enter (and ← → when the server
+// sends side keys), drawn in place of a card without buttons (the dialog in the terminal card, a permission card
+// without an approve action, a question the phone cannot answer) when the server sends the session's
+// `herdrDialogLive`. Pure functions of core state,
+// tested on macOS; the view is `Session/Cards/LiveDialogCard.swift`. A card with buttons never gets it. Owner: cards.
 
 /// The live dialog card of one session as the view draws it.
 public struct LiveDialogCardModel: Sendable, Equatable {
@@ -28,10 +29,11 @@ public struct LiveDialogCardModel: Sendable, Equatable {
   public let operation: String?
   /// Why Enter does not go from here; `nil` = Enter is among the keys the server takes.
   public let refusal: String?
-  /// Keys the card may send now (``AppState/liveDialogKeys(for:)``): none while a key waits for its answer.
-  public let keys: [DialogLiveKey]
+  /// Keys the card may send now (``AppState/liveDialogKeys(for:)`` and ``AppState/liveDialogSideKeys(for:)``): none
+  /// while a key waits for its answer.
+  public let keys: [DialogKeyName]
   /// The key of this session on its way to the pane.
-  public let waiting: DialogLiveKey?
+  public let waiting: DialogKeyName?
   /// The last key on this view ended without a definitive answer.
   public let uncertain: Bool
   /// The sentence after a key that did not go through (``TranscriptUIState/liveDialogNote``), when it belongs to this
@@ -41,7 +43,17 @@ public struct LiveDialogCardModel: Sendable, Equatable {
   public let cursorLine: Int?
 
   /// Whether `key` may leave the card now.
-  public func enabled(_ key: DialogLiveKey) -> Bool { keys.contains(key) }
+  public func enabled(_ key: DialogKeyName) -> Bool { keys.contains(key) }
+
+  /// The keys the row draws before Enter, in order: Esc ↑ ↓, then ← → when the server sends them as side keys. The
+  /// row follows the server's lists, not the keys on now, so it keeps its keys while one waits, unless a new revision
+  /// of the card drops the side keys. Never Enter: those keys
+  /// are system buttons, which also fire on Space with keyboard focus, and Enter leaves only by gesture.
+  public var keysBeforeEnter: [DialogKeyName] {
+    let side = live.extraKeys ?? []
+    let sideKeys = [DialogLiveSideKey.left, .right].filter(side.contains).map(DialogKeyName.init)
+    return ([DialogKeyName.escape, .up, .down] + sideKeys).filter { $0 != .enter }
+  }
 
   /// The line in place of the Enter sentence while a key waits (all keys are off until the answer).
   public var waitingLine: String? {
@@ -98,7 +110,8 @@ public enum LiveDialogCards {
       hiddenLine: live.hiddenAbove.map(UICopy.liveDialogHidden),
       operation: live.operation.flatMap { $0.isEmpty ? nil : $0 },
       refusal: refusal,
-      keys: state.liveDialogKeys(for: sessionId),
+      keys: state.liveDialogKeys(for: sessionId).map(DialogKeyName.init)
+        + state.liveDialogSideKeys(for: sessionId).map(DialogKeyName.init),
       waiting: state.liveDialogWait(for: sessionId)?.key,
       uncertain: state.liveDialogUncertain(for: sessionId),
       note: note.flatMap { $0.id == live.id ? $0.text : nil },
@@ -151,15 +164,29 @@ public enum LiveDialogCards {
 }
 
 extension TranscriptRows {
-  /// The pending permission that carries the session's live card: the first card without an approve action that is not
-  /// a channel card. A session has one dialog on screen, so at most one card shows it.
+  /// The pending permission that carries the session's live card: the first card without an approve action, from the
+  /// screen, or from the consent channel while its hook waits for the decision (pending or sent, not unsupported). A
+  /// channel card past its decision or unsupported has no buttons by its own rule and keeps its sentence; when only
+  /// cards past their decision stand, the dialog in the terminal card carries the live card next to them
+  /// (`AppState.herdrDialogShown`). A session has one dialog on screen, so at most one card shows it.
   static func liveCarrier(view: TranscriptState, session: SessionSummary?, ui: TranscriptUIState, locked: String?)
     -> String?
   {
     guard locked == nil else { return nil }
     return view.pendingPermissions.first { request in
-      let card = permissionCard(request, view: view, session: session, ui: ui, locked: locked)
-      return card.primaryDecision == nil && !card.hookChannel
+      guard !request.isHookChannel || request.isHookAwaitingDecision else { return false }
+      return permissionCard(request, view: view, session: session, ui: ui, locked: locked).primaryDecision == nil
     }?.permId
+  }
+
+  /// The pending question that carries the session's live card: the first one the phone cannot answer from its card
+  /// (``QuestionCardModel/answerable(_:)``), such as the pause after an API refusal whose options are all
+  /// terminal-only. A permission carrier (``liveCarrier(view:session:ui:locked:)``) keeps the live card, so the
+  /// session still shows it on one card only.
+  static func liveQuestionCarrier(
+    view: TranscriptState, session: SessionSummary?, ui: TranscriptUIState, locked: String?
+  ) -> String? {
+    guard locked == nil, liveCarrier(view: view, session: session, ui: ui, locked: locked) == nil else { return nil }
+    return view.pendingQuestions.first { !QuestionCardModel.answerable($0) }?.qId
   }
 }

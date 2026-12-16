@@ -77,6 +77,14 @@ runs outside the Claude Code sandbox, like the gate. What it does, and what a ha
   run" below). For UIKit tests the `Rarog` scheme sets `RAROG_COPY_LANGUAGE=pl`; a package scheme (`xcodebuild test
   -scheme RarogTerminal`, run from the package directory) does not, so the script exports
   `TEST_RUNNER_RAROG_COPY_LANGUAGE=pl`;
+- the queue: at most 2 runs with a simulator at once on this Mac, from all worktrees together (`SIM_SLOTS` in the
+  script). Each run is a whole iOS that starts anew, and four at once hold a 14-core Mac at 100% CPU with its
+  memory full. The next run waits for a free slot (`$TMPDIR/rarog-ios-test/slots/<n>`, a lock like the port
+  reservation below), prints at once and then every minute `ios-test: waiting for a simulator slot …` with the pids
+  that hold the slots, and fails after `RAROG_IOS_SLOT_WAIT` seconds (7200 by default). After a wait it prints
+  `ios-test: simulator slot taken after … s`. The wait does not count into `RAROG_IOS_TEST_LIMIT`, but it does count
+  into a `timeout` of your own around the script, so run the script in the background. `--package` and `--build`
+  start no simulator and do not wait; the full gate takes no slot;
 - DerivedData: one fixed `-derivedDataPath` per worktree, `$TMPDIR/rarog-ios-test/<worktree directory>-<hash of its
   path>/` with `app/` for the app and `<Package>/` for a package scheme, so the next run in the same worktree builds
   incrementally. It is never in `/tmp` and not in the repo. Its `worktree-path` file holds the worktree's full
@@ -207,48 +215,56 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   (`VoiceActivityAttributesTests`), and its words, subject line, VoiceOver label, colour of each phase, glyph and
   the timer that counts down to a conversation's end (`VoiceActivityPresentationTests`);
 - `RarogUIKitTests`: a separate XCTest target without the production app host, for real view controllers and layout
-  (`ComposerPrimaryButtonTests`, `InspectorWidthTests`, `TreeListAnchorTests`, `LiveActivityViewTests`, which renders
+  (`ComposerPrimaryButtonTests`, `InspectorWidthTests`, `TreeListAnchorTests`, `PanelSwipeOwnersTests`, which builds
+  plain views in a scroll view and checks that the window's swipe counts a sideways start on them as the scroll
+  view's only while it can scroll sideways now: content wider than it, insets counted, scrolling on, no vertical
+  first step; `LiveActivityViewTests`, which renders
   the Live Activity views in both themes and writes PNGs with `TEST_RUNNER_RAROG_LA_SNAPSHOT_DIR=<dir>`;
   `VoiceActivityViewTests`, which keeps the voice Live Activity's Lock Screen tile under 90 pt at the default type
   size (also with names at their ceiling and a waiting prompt), stops it growing past its type limit, checks the
   phase's colour and writes the tile of each state with `TEST_RUNNER_RAROG_VOICE_LA_SNAPSHOT_DIR=<dir>`;
-  `ListFilterBarTests`, which writes the stacked list under the Needs You segment and, in the light theme, a result
+  `ListFilterBarTests`, which writes the list alone under the Needs You segment and, in the light theme, a result
   the voice agent picked up between a fresh and a read one with `TEST_RUNNER_RAROG_LIST_SNAPSHOT_DIR=<dir>`, a phone
   picture with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`; `ProjectTabBarTests`, which draws the tab bar on every display
   frame while the current tab moves between the kept session and its terminal and writes the frames as PNG with their
   runs along the label's axis with `TEST_RUNNER_RAROG_TABS_FRAMES_DIR=<dir>` (these pictures come from
   `CALayer.render(in:)`, which draws the rim of a continuous capsule, such as the current tab's plate, with short
-  vertical ticks at its ends that the screen does not show); `VoiceAgentSessionsBarTests`, which
-  checks the lit circle in the list bar, in the session header and in the Inbox's header by its pixels (the state's
-  tone, a bar in the background colour, on iPhone, in the iPad list column, in the session header with the list
-  column hidden and on the Inbox at the root of the iPhone's stack), that the Inbox's circle ends the owner's
-  conversation, that from the Inbox to a session opened from a card and back one circle and one prompt card stand,
-  that the end sentence stands in one line above the session screen and the Inbox and a tap removes it, that the
-  screen does not move while the conversation only runs, and that a long title keeps the header's icon group with
-  the circle out of the bar's overflow (an iPhone test, skipped elsewhere: run it with
-  `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`), and writes the voice conversation
-  across sessions (the lit circle in both themes, the iPad list column in each state, with a three-line and a
-  1000-character waiting prompt, the mode's consent page, the session screen's header and the Inbox on iPhone running,
-  with a waiting prompt and after the end, and on iPad with the list column hidden and with both columns; the iPhone
-  pictures with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`) with `TEST_RUNNER_RAROG_VOICE_SESSIONS_SNAPSHOT_DIR=<dir>`),
-  and for app files it compiles itself (`membershipExceptions`: `TunnelCoordinator`, `TunnelTrace`, `RelayGates`,
-  `VoiceActivityController` and others) with the fake tunnel from `RarogTransportTesting` (`TunnelCoordinatorTests`,
-  `RelayGatesTests`, `SettingsSheetServerTests`) or a fake of ActivityKit and a real microphone center with recording
-  places of the test's own (`VoiceActivityControllerTests`: the voice Live Activity's start, update and end, an update
-  on a new phase or subject that keeps the timer, another kind that starts it anew, whether the background rule counts
-  the tile as shown (granted, refused, removed), leftovers at launch, a refused request, the End button's handler and
-  its lines, the asleep conversation's tile: ended with Resume until the sleep's end, taken off with the sleep and
-  before a new recording's tile; the fake keeps an ended tile until its dismissal date). A debug build launched with
-  `RAROG_UI_TEST_VOICE_ASLEEP=1` posts the asleep tile on its first active scene, for a screenshot of the real tile on
-  a simulator.
+  vertical ticks at its ends that the screen does not show); `VoiceAgentSessionsListButtonTests`, which holds
+  the list bar's voice conversation button under the open drawer's tap gate (held by a drag it opens nothing, let go
+  it opens the mode's consent; the demo never offers the mode, so no XCUITest reaches the button);
+  `VoiceAgentSessionsBarTests`, which
+  checks the lit circle in the list bar and in the session header by its pixels (the state's tone, a bar in the
+  background colour, on iPhone, in the iPad list column, in the session header with the list column hidden and on the
+  Inbox), that the circle on the Inbox ends the owner's conversation, that from the Inbox to a session opened from a
+  card and back one circle and one prompt card stand, that the end sentence stands in one line above the session screen
+  and the Inbox and a tap removes it, that the screen does not move while the conversation only runs, and that a long
+  title keeps the header's icon group with the circle out of the bar's overflow (an iPhone test, skipped elsewhere: run
+  it with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`), and writes the voice conversation across sessions (the lit circle in
+  both themes, the iPad list column in each state, with a three-line and a 1000-character waiting prompt, the mode's
+  consent page, the session screen's header and the Inbox on iPhone running, with a waiting prompt and after the end,
+  and on iPad with the list column hidden and with both columns; the iPhone pictures with `RAROG_IOS_SIMULATOR="iPhone
+  17 Pro"`) with `TEST_RUNNER_RAROG_VOICE_SESSIONS_SNAPSHOT_DIR=<dir>`), and for app files it compiles itself
+  (`membershipExceptions`: `TunnelCoordinator`, `TunnelTrace`, `RelayGates`, `VoiceActivityController` and others) with
+  the fake tunnel from `RarogTransportTesting` (`TunnelCoordinatorTests`, `RelayGatesTests`, `SettingsSheetServerTests`)
+  or a fake of ActivityKit and a real microphone center with recording places of the test's own
+  (`VoiceActivityControllerTests`: the voice Live Activity's start, update and end, an update on a new phase or subject
+  that keeps the timer, another kind that starts it anew, whether the background rule counts the tile as shown (granted,
+  refused, removed), leftovers at launch, a refused request, the End button's handler and its lines, the asleep
+  conversation's tile: ended with Resume until the sleep's end, taken off with the sleep and before a new recording's
+  tile; the fake keeps an ended tile until its dismissal date). A debug build launched with
+  `RAROG_UI_TEST_VOICE_ASLEEP=1` posts the asleep tile on its first active scene, for a screenshot of the real tile on a
+  simulator.
 - `RarogUITests` (XCUITest against the demo): `FlowUITests` (pair, list, transcript, send, decision cards),
   `CardsUITests`, `HeaderUITests` (status line, git, the diff window, the model pill), `PopoverGlassUITests` (a
   debug build launched with `RAROG_UI_TEST_GLASS_PROBE=swiftui` or `uikit` puts stripes at transcript line pitch, two
   greys 80 levels apart, in a window of its own under a real SwiftUI or UIKit popover and the session search's
-  floating card, `PopoverGlassProbe`; the test reads the screenshot and asks each glass to keep at least 2 levels of
-  the stripes' swing, also after the app comes back from the background; with `RAROG_SCREENSHOT_DIR` it writes the
-  screenshots and the measured levels there), `ProjectsUITests`, `ListStripItemsUITests` (the list bar's search, New
-  Session and Settings in the strip of the folded `iPhone Duo`, in the bar's row elsewhere, each opening its window),
+  floating card, `PopoverGlassProbe`; the test reads the screenshot and asks each glass to keep between 2 and 10
+  levels of the stripes' swing (the tint without the blur keeps about 22), the SwiftUI popover and the card also
+  after the app comes back from the background; with `RAROG_SCREENSHOT_DIR` it writes the screenshots and the
+  measured levels there; the glass's blur leaves no animation running, so the app goes idle
+  while a popover or the phone's sheet stands and XCUITest steps over it do not wait out the idle timeout),
+  `ProjectsUITests`, `ListStripItemsUITests` (the list bar's search, New Session and Settings in the strip of the
+  folded `iPhone Duo`, in the bar's row elsewhere, each opening its window),
   `ProjectTreeUITests`, `QuestionUITests`, `MarkdownUITests`, `AttachmentUITests`, `VoiceUITests`,
   `CommandSuggestionsUITests`, `AccessibilityUITests`, `InspectorUITests`, `AboutUITests` (Settings → About: the
   version row and the Licenses page), `WindowsUITests` (the app gets a fake
@@ -261,19 +277,48 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   `RAROG_UI_TEST_SIZE_CLASS=regular` gives every window regular size classes, so an iPhone simulator in landscape
   lays out the app as an unfolded foldable phone does, which the simulator cannot unfold; the list toggle, the panel,
   the background-tasks pill, the git line, the model pill and the note icon there, on
-  `RAROG_IOS_SIMULATOR="iPhone 17 Pro Max"`; while one of the model or note popovers stands, the app does not report
-  its animations complete and each XCUITest action waits 60 s, so that test has a 15-minute time allowance),
+  `RAROG_IOS_SIMULATOR="iPhone 17 Pro Max"`; that test sets a 15-minute time allowance),
   `ListDrawerUITests` (the list as a drawer on a phone in portrait with the same forced regular size classes: the
-  toggle and its badge, closing by a tap, a swipe or a picked session, and no system sidebar button beside the app's
-  toggle), `ListDrawerEdgeSwipeUITests` (the same drawer pulled from the left edge: a long swipe opens it, a short one
-  springs back, a leftward swipe on the dimmed session closes it, and a drag that starts away from the edge keeps the
-  transcript's scroll and selection) and `InspectorDrawerUITests` (the right panel as a drawer over the session in
+  toggle and its badge, closing by a tap, a swipe or a picked session, the closed drawer's list out of the
+  accessibility tree, and no system sidebar button beside the app's toggle), `ListDrawerEdgeSwipeUITests` (the same
+  drawer pulled from the left edge: a long swipe opens it, a short one springs back, a leftward swipe on the dimmed
+  session closes it, and a rightward drag that starts away from the edge opens it too while the transcript keeps its
+  scroll and selection), `PanelSwipeUITests` (the swipe that starts
+  anywhere on a phone's screen, slow drags at a finger's pace: rightward on a Claude session, the Inbox, a terminal
+  and the message field's draft opens the list's drawer, leftward on a Claude session the panel's drawer and on a
+  terminal nothing, with no screen nothing; the open drawers close with their own swipes and keep standing under the
+  other direction; a short leftward drag from a jump pill, the title menu, the magnifier, New Session or Settings
+  moves the list's drawer and taps none, and where the filter row scrolls a leftward drag scrolls it and leaves the
+  drawer;
+  beside the list's column, on a large phone in landscape at its own size classes (`iPhone 17 Pro
+  Max`; forced regular ones leave that window too narrow for the column), the hidden column shows, the shown one
+  stays, the panel opens and a start in the column does nothing; a 30° drag opens the list and leaves the transcript
+  at its bottom, and a 60° one scrolls the transcript; the drawer cases run at the runner's size classes, regular
+  ones with `TEST_RUNNER_RAROG_UI_TEST_SIZE_CLASS=regular`, and the column cases skip where the device keeps the
+  drawer in landscape), `PanelSwipeOwnerUITests` (where that swipe gives way on a phone: the
+  terminal's key bar scrolls under it both ways where its keys run past the bar (`iPhone 17`) and, where they fit
+  (`iPhone 17 Pro Max`), stays put under a rightward swipe that opens no list; the arrow pad keeps its drag, selected
+  text in the message field
+  keeps its selection and a held word still moves, an Inbox row shows Remove on a leftward swipe and gives a
+  rightward one to the list; the terminal with the fake screen (`RAROG_UI_TEST_FAKE_TERMINAL=1`) opens the list on
+  a slow and a fast rightward swipe), `PanelSwipePadUITests` (the same swipe on an iPad at a regular width, where
+  the list and the panel are columns: the swap that hides the list and opens the panel in landscape on
+  `RAROG_IOS_SIMULATOR="iPad Pro 11-inch (M5)"` and in portrait on `"iPad Pro 13-inch (M5)"`, both columns side by side
+  in landscape on the 13", no room in portrait on the 11" (the list stays, also after a relaunch), and a fast swipe
+  from the leading edge shows the list once),
+  `ListDrawerTurnUITests` (on `RAROG_IOS_SIMULATOR="iPhone 17 Pro Max"`: after
+  turns an edge drag and a fast flick leave the session on screen with its draft and focus, and a turn to landscape
+  shows the list beside the session) and `InspectorDrawerUITests` (the right panel as a drawer over the session in
   both orientations: opening
-  from the button and the right edge, closing by a tap or a swipe, the list's drawer and another session taking it
+  from the button and a leftward swipe, closing by a tap or a swipe, the list's drawer and another session taking it
   down, a diff opened from it, the message field's keyboard taken while it is open and the field's focus given back
   without the keyboard when it closes, its rows in reach with the keyboard up for its files search; the drawers' keys,
   their dims in the
-  window's safe-area insets and their edge gates: `MainSplitViewTests`; the list toggle's badge capsule and the
+  window's safe-area insets and the window's swipe: `MainSplitViewTests`; that swipe on an iPad at a regular width
+  (`MainSplitViewTests+PadSwipe`): the swap stands the panel without waiting for a column measurement, a swap that does
+  not happen writes nothing, a start on the panel's width handle or on the panel opens and closes nothing, no room
+  keeps the list, and the split view's edge gesture is off on the iPad and on beside a phone's list column, held by the
+  detail's probe alone, while the drawer's empty column hides itself again; the list toggle's badge capsule and the
   title's room beside it at the largest text: `HeaderListToggleTests`);
 - keyboard on demand on a phone (`KeyboardOnDemandUITests`, with `RAROG_UI_TEST_NO_HW_KEYBOARD=1`, because the
   simulator reports a hardware keyboard and the rule needs none): a tap gives a caret without the keyboard, the
@@ -303,7 +348,7 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   Pro"`; the demo has no project close route, so the alert is cancelled), `SmokedGlassScreenshotUITests` (below), and the
   screenshot-only tests `WorkflowPanelUITests.testScreens*`, `InspectorUITests.testScreens*` and
   `RegularPhoneUITests.testScreens*` (the phone's screens in portrait, also on the folded `iPhone Duo`, whose status
-  bar and Back stand in a strip beside the screen; landscape; the iPad in portrait); each is skipped without
+  bar stands in a strip beside the screen; landscape; the iPad in portrait); each is skipped without
   `RAROG_SCREENSHOT_DIR`.
   `ScreenshotUITests` and `ListScreenshotUITests` leave `<name>.request` in that directory and wait for
   `<name>.done`, which a script outside the repo writes after `xcrun simctl io <udid> screenshot`. Theme and text
@@ -331,7 +376,10 @@ target added to the `Rarog` scheme is skipped by xcodebuild ("isn't a member of 
 **What the simulator cannot test.** These parts are checked by package tests and by hand on the device:
 
 - Esc and Full Keyboard Access: the simulator does not deliver Esc to the app, and its focus system does not react
-  to keys from XCUITest; Return does not reach a screen without a text field (digits do);
+  to keys from XCUITest; Return does not reach a screen without a text field (digits do); an XCUITest sends Esc
+  through the app's probe (`probe(app, "escape")`);
+- a real sheet in `RarogUIKitTests`: the rig's window has no scene, so `present(_:animated:)` sets
+  `presentedViewController` but never shows the controller; a test of a sheet over the app goes to XCUITest;
 - the pointer: `hover()` gives no pointer state in the iOS 27 simulator, so pointer tests end with an explicit skip;
 - the on-screen keyboard: the simulator usually reports a hardware keyboard, and with the on-screen keyboard raised
   it uses the first hardware key to switch keyboards;

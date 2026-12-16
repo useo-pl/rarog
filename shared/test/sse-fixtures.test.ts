@@ -231,6 +231,7 @@ const DEGRADATION_PATHS: Record<keyof typeof DEGRADATIONS, RegExp> = {
   herdrDialogReason: at(`${SUMMARY}/herdrDialogReason`),
   cliDialog: at(`${SUMMARY}/cliDialog`),
   herdrDialogLive: at(String.raw`${SUMMARY}/herdrDialogLive/(?:keys/\d+|refuse)`),
+  'herdrDialogLive.extraKeys': at(String.raw`${SUMMARY}/herdrDialogLive/extraKeys/\d+`),
   engine: at(`${SUMMARY}/engine`),
   'context.kind': at(`${SUMMARY}/context/kind`),
   'context.source': at(`${SUMMARY}/context/source`),

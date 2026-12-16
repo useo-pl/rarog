@@ -1,7 +1,7 @@
 import Foundation
 
 /// The project tree on the list: the project cards, the plates in them and the header's inks. Every project is a card
-/// on the list's column (`box` beside the detail, `background` in the stack); its header and its rows stand on the
+/// on the list's column (`box` beside the detail, `background` alone); its header and its rows stand on the
 /// card, the selected row on a plate inside it. Contrast in both themes: `ProjectTreeTokensTests`.
 /// Owner: list.
 extension PaletteTokens {

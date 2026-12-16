@@ -196,6 +196,43 @@ struct GoldenFramesTests {
     }
   }
 
+  @Test("live dialog card side keys: next to an unknown key the card drops, a broken list rejects the frame")
+  func liveDialogSideKeys() throws {
+    let base = try frames.document("session-changed.live-dialog-side-keys.json")
+    func decode(_ ops: [(String, JSONValue?)]) throws -> Result<DecodedEvent, EventRejection> {
+      let patched = try base.applying(ops.map { JSONPatchOp(path: $0.0, value: $0.1, remove: $0.1 == nil) })
+      return EventDecoder.decode(try JSONEncoder().encode(patched))
+    }
+    let plain = try decode([]).get()
+    guard case let .sessionChanged(tab) = plain.event else { throw FixtureError("not session-changed") }
+    #expect(tab.session.herdrDialogLive?.extraKeys == [.left, .right])
+    let both = try decode([
+      ("/session/herdrDialogLive/keys/1", .string("tab")), ("/session/herdrDialogLive/extraKeys/1", .string("home")),
+    ]).get()
+    guard case let .sessionChanged(dropped) = both.event else { throw FixtureError("not session-changed") }
+    #expect(dropped.session.herdrDialogLive == nil && dropped.session.herdrDialogScreen != nil)
+    #expect(Set(both.degradations) == [
+      Degradation(path: "/session/herdrDialogLive/keys/1", value: "tab"),
+      Degradation(path: "/session/herdrDialogLive/extraKeys/1", value: "home"),
+    ])
+    for ops in [
+      [("/session/herdrDialogLive/extraKeys", JSONValue.null)],
+      [("/session/herdrDialogLive/extraKeys", .string("left"))],
+      [("/session/herdrDialogLive/extraKeys/0", .null)],
+    ] as [[(String, JSONValue?)]] {
+      #expect(throws: EventRejection.self, "\(ops.map(\.0))") { try decode(ops).get() }
+    }
+  }
+
+  @Test("the key route's answer: an unknown side key drops out of the list, the card stays")
+  func dialogKeyAnswerSideKeys() throws {
+    let golden = try JSONValue.parse(RestFixturesTests.body("dialog-key.side-keys.json"))
+    let patched = try golden.applying([JSONPatchOp(path: "/live/extraKeys/0", value: .string("home"), remove: false)])
+    let answer = try JSONDecoder().decode(DialogKeyResponse.self, from: JSONEncoder().encode(patched))
+    #expect(answer.live?.extraKeys == [.right])
+    #expect(answer.live?.cursorLabel == "Small")
+  }
+
   private func encode(_ event: ServerEvent) throws -> JSONValue {
     try JSONValue.parse(JSONEncoder().encode(event))
   }

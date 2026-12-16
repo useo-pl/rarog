@@ -13,7 +13,8 @@ import SwiftUI
 /// simulator), but its circle then stands inside the bar's capsule. Items left at the automatic axis (the lit circle
 /// of a running voice conversation, the terminal's corner "×", whose armed state is text) are custom views, which
 /// stand only in a horizontal bar, so they keep one group of their own in the navigation bar. The actions are the
-/// group's (`HeaderSessionSlot`); the strip's items carry no shortcut tip (`shortcutTip`), which adds a background
+/// group's (`HeaderSessionSlot`); what stays beside the title is ``HeaderTrailingIcons/inTitleRow(verticalBar:)``,
+/// which the title's ceiling counts. The strip's items carry no shortcut tip (`shortcutTip`), which adds a background
 /// view and a gesture around the button.
 struct HeaderStripItems: ViewModifier {
   /// The window has a vertical bar.
@@ -40,7 +41,7 @@ struct HeaderStripItems: ViewModifier {
             ToolbarItem(placement: .topBarTrailing) { TerminalMenuButton(chrome: terminal, styled: false) }
               .axisBehavior(.verticalPreferred)
           }
-          if circle != nil || icons.terminalClose {
+          if icons.inTitleRow(verticalBar: true) > 0 {
             ToolbarItem(placement: .topBarTrailing) {
               HStack(spacing: HeaderMetrics.iconSpacing) {
                 if let circle { VoiceAgentSessionsHeaderCircle(indicator: circle, navigation: navigation) }

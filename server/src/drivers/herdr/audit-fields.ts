@@ -38,7 +38,7 @@ export interface HerdrAuditEntry extends AuditCaseShape {
    * polityki, bez treści (`blockCardRecord` w `herdr/dialogs/cards/build.ts`).
    */
   method: 'prompt' | 'send_keys' | 'approve' | 'model_change' | 'answer-hook' | 'refuse' | 'degrade' | 'block-card'
-  | 'layer2-episode' | 'layer2-verify' | 'live-card' | 'live-key' | 'live-verify';
+  | 'layer2-episode' | 'layer2-verify' | 'live-card' | 'live-none' | 'live-key' | 'live-verify';
   mode: HerdrMode;
   keys?: readonly string[];
   text?: string;

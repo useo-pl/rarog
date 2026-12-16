@@ -45,6 +45,10 @@ struct UIKitTransport: RarogTransporting {
   var onCloseTerminal: (@Sendable (_ id: String) async throws(TransportError) -> Void)?
   /// `GET /api/term`; without it the read ends as cancelled, which leaves the store's terminal list as it is.
   var onTerminals: (@Sendable () async throws(TransportError) -> TerminalList)?
+  /// `POST /api/sessions/<id>/seen`: a screen received the session's result.
+  var onMarkSeen: (@Sendable (_ sessionId: String) async throws(TransportError) -> Void)?
+  /// The answer of a question card; without it the answer refuses.
+  var onAnswerQuestion: (@Sendable (_ sessionId: String, _ qId: String, _ body: AnswersBody) async throws(TransportError) -> Void)?
 
   /// Every close waits in `hold` until the test releases it by its session id.
   static func holdingCloses(_ hold: CloseHold) -> UIKitTransport {
@@ -129,14 +133,18 @@ struct UIKitTransport: RarogTransporting {
   func notes(cwd: String) async throws(TransportError) -> NotesDoc { try refused() }
   func saveNotes(_ body: NotesPutBody) async throws(TransportError) -> NotesSaveResult { try refused() }
   func answerQuestion(sessionId: String, qId: String, _ body: AnswersBody) async throws(TransportError) {
-    try refused() as Void
+    guard let onAnswerQuestion else { return try refused() }
+    try await onAnswerQuestion(sessionId, qId, body)
   }
   func decideDialog(sessionId: String, _ body: PermissionDecisionBody) async throws(TransportError) {
     guard let onDecideDialog else { return try refused() }
     try await onDecideDialog(sessionId, body)
   }
   func resumeSession(sessionId: String) async throws(TransportError) -> ResumeResponse { try refused() }
-  func markSeen(sessionId: String) async throws(TransportError) { try refused() as Void }
+  func markSeen(sessionId: String) async throws(TransportError) {
+    guard let onMarkSeen else { return try refused() }
+    try await onMarkSeen(sessionId)
+  }
   func markUnseen(sessionId: String) async throws(TransportError) { try refused() as Void }
   func directory(_ path: String?) async throws(TransportError) -> DirListing { try refused() }
   func resumable(cwd: String) async throws(TransportError) -> ResumableList { try refused() }

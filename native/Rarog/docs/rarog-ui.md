@@ -6,122 +6,271 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   session list, pairing, banners and cards; UIKit where SwiftUI gives no control: the transcript and the message
   field. Files with UIKit or SwiftUI sit under `#if os(iOS)`; copy (`Copy/`), row models (`Model/`) and the markdown
   parser compile on macOS and have `swift test` tests (`RarogUILogicTests`).
-- **Side safe area:** in the phone's stack the list's fill (a style background, which reaches through the safe area
-  on its own) and its header and footer surfaces (`ignoresSafeArea` on the horizontal edges) cover the side safe
-  area, while the rows' content stays inside it. On a folded foldable (the `iPhone Duo` simulator, iOS 27.2) that
-  area is the trailing strip with the status bar (84 pt of a 466 pt window), so the list's ground, header and footer
-  run to the screen's edge under the clock, and so do the rows: under a vertical bar on the trailing edge
-  (`Views/Header/VerticalBarProbe`, read only in the stack) the phone's list ignores its trailing safe area, its
+-  **Side safe area:** on the list alone (no screen open) the list's fill (a style background, which reaches through the
+  safe area on its own) and its header and footer surfaces (`ignoresSafeArea` on the horizontal edges) cover the side
+  safe area, while the rows' content stays inside it. On a folded foldable (the `iPhone Duo` simulator, iOS 27.2) that
+  area is the trailing strip with the status bar (84 pt of a 466 pt window), so the list's ground, header and footer run
+  to the screen's edge under the clock, and so do the rows: under a vertical bar on the trailing edge
+  (`Views/Header/VerticalBarProbe`, read only on the list alone) the phone's list ignores its trailing safe area, its
   cells and the project cards in them end the list's trailing margin (8 pt) from the screen's edge, and every row's
   trailing inset grows by the ignored inset less that margin (`SessionListView.stripReach`,
-  `ProjectTreeRows.trailingReach`; the skeleton and the empty sentence take it as padding), so the rows' content and
-  the project headers' three circles end where they end inside the safe area and the strip's items float over the
-  cards. A swiped agent row's trailing action stands at the cell's end, under the strip. A phone in landscape (a
-  trailing safe area, no bar) keeps the safe area. Off in the stack, `ColumnBox` keeps its mask for the view's
-  identity, and the mask ignores the horizontal safe area too, because a mask the size of the safe area would cut
-  every background of the list at the strip's edge, whatever the backgrounds ignore. Beside a session the list
-  ignores its leading safe area (the box's screen inset, plus the sensor housing of a phone in landscape) and its
-  leading content margin adds the measured inset back, so the rows start inside the box. One `onGeometryChange`
-  measures both ignored insets. Under that strip the list's title menu, search, New Session and Settings stand in the
-  strip, top to bottom, instead of the navigation bar: separate standard items with `axisBehavior(.verticalPreferred)`
-  (`Views/List/ListStripItems`, switched by `NewSessionListButton` from its own `VerticalBarProbe`, only in the
-  stack). The title menu is a `Menu` with a `Label` (`line.3.horizontal.decrease`) with the options and counts of
-  "AGENTS (N)" (`ListModeMenuItems`), the title as its VoiceOver label and the title's identifier `list.title`; the
-  buttons keep the circles' actions, labels and identifiers, the open window as the selected trait instead of the
-  circle's fill, and no pointer tips; the strip draws its items itself and ignores an opacity, so a New Session the
-  server refuses does not dim there and only its hint says why. The navigation bar's row then holds the filter
-  segments and Inbox in the title's place (`ListFilterBarLine`, the `.principal` item; it measures where the bar put
-  its slot, 20 pt in on the folded Duo, and stands the row 12 pt from both sides of the column, as under the bar
-  elsewhere), and the row under the bar is gone, so the cards start one row higher; banners and
-  the voice conversation's sentence stand under the bar as before. Beside the strip the system minimizes the
-  navigation bar on a scroll down, which would take the filter row with it, so there the list's bar never minimizes
-  (`ListBarKeptOnScroll`, `toolbarMinimizationBehavior(.never, for: .navigationBar)`). The header block's surface
-  there is an overlay on the list from the screen's top edge down to the list's top content inset (the bar's bottom
-  edge, or the banners' under it), not the inset's background: an empty inset draws none. The bar keeps only the voice conversation's
-  circle where that mode is offered, after the filter row, whose minimum leaves room for it; otherwise it has no
-  trailing item. With the search's keyboard up the strip still holds the four. Elsewhere (a phone without a bar,
-  beside a session, an iPad) the bar keeps "AGENTS (N)" and its group of circles, the filter row under it. Checked on
-  the folded `iPhone Duo` simulator (iOS 27.2), `ListStripItemsUITests`.
+  `ProjectTreeRows.trailingReach`; the skeleton and the empty sentence take it as padding), so the rows' content and the
+  project headers' three circles end where they end inside the safe area and the strip's items float over the cards. A
+  swiped agent row's trailing action stands at the cell's end, under the strip. A phone in landscape (a trailing safe
+  area, no bar) keeps the safe area. On the list alone `ColumnBox` is off but keeps its mask for the view's identity,
+  and the mask ignores the horizontal safe area too, because a mask the size of the safe area would cut every background
+  of the list at the strip's edge, whatever the backgrounds ignore. Beside a session the list ignores its leading safe
+  area (the box's screen inset, plus the sensor housing of a phone in landscape) and its leading content margin adds the
+  measured inset back, so the rows start inside the box. One `onGeometryChange` measures both ignored insets. Under that
+  strip the list's title menu, search, New Session and Settings stand in the strip, top to bottom, instead of the
+  navigation bar: separate standard items with `axisBehavior(.verticalPreferred)` (`Views/List/ListStripItems`, switched
+  by `NewSessionListButton` from its own `VerticalBarProbe`, only on the list alone). The title menu is a `Menu` with a
+  `Label` (`line.3.horizontal.decrease`) with the options and counts of "AGENTS (N)" (`ListModeMenuItems`), the title as
+  its VoiceOver label and the title's identifier `list.title`; the buttons keep the circles' actions, labels and
+  identifiers, the open window as the selected trait instead of the circle's fill, and no pointer tips; the strip draws
+  its items itself and ignores an opacity, so a New Session the server refuses does not dim there and only its hint says
+  why. The navigation bar's row then holds the filter segments and Inbox in the title's place (`ListFilterBarLine`, the
+  `.principal` item; it measures where the bar put its slot, 20 pt in on the folded Duo, and stands the row 12 pt from
+  both sides of the column, as under the bar elsewhere), and the row under the bar is gone, so the cards start one row
+  higher; banners and the voice conversation's sentence stand under the bar as before. Beside the strip the system
+  minimizes the navigation bar on a scroll down, which would take the filter row with it, so there the list's bar never
+  minimizes (`ListBarKeptOnScroll`, `toolbarMinimizationBehavior(.never, for: .navigationBar)`). The header block's
+  surface there is an overlay on the list from the screen's top edge down to the list's top content inset (the bar's
+  bottom edge, or the banners' under it), not the inset's background: an empty inset draws none. The bar keeps only the
+  voice conversation's circle where that mode is offered, after the filter row, whose minimum leaves room for it;
+  otherwise it has no trailing item. With the search's keyboard up the strip still holds the four. Elsewhere (a phone
+  without a bar, beside a session, an iPad) the bar keeps "AGENTS (N)" and its group of circles, the filter row under
+  it. Checked on the folded `iPhone Duo` simulator (iOS 27.2), `ListStripItemsUITests`.
 - **Vertical bar (folded foldable):** where the window has a vertical bar (UIKit's `verticalBarEdge` trait, iOS 27.1,
-  read by `Views/Header/VerticalBarProbe`), the session header's icons stand in it, under the system back button,
-  instead of the navigation bar: Pop-Up Terminal, the right panel toggle and the terminal's "⋯" become separate
-  standard items with `axisBehavior(.verticalPreferred)` (`Views/Header/HeaderStripItems`), drawn by the bar like its
-  own back button, without the circles and the shortcut tips of the icon group. The lit circle of a voice
-  conversation and the terminal's corner "×" (its armed state is text) stay custom views in the navigation bar.
+  read once by `Views/Header/VerticalBarProbe` in `SessionHeader` for the title and the icons), the session header's
+  icons stand in it instead of the navigation bar: Pop-Up Terminal, the right panel toggle and the terminal's "⋯" become
+  separate standard items with `axisBehavior(.verticalPreferred)` (`Views/Header/HeaderStripItems`), drawn by the bar
+  like its own items, without the circles and the shortcut tips of the icon group. The lit circle of a voice
+  conversation and the terminal's corner "×" (its armed state is text) stay custom views in the navigation bar, and
+  only they count in the title's ceiling (`HeaderTrailingIcons.inTitleRow`): an ordinary session gives the title the
+  room of the icons in the strip. The ceiling there takes that bar's own margins (`HeaderMetrics.phoneBarMargins`):
+  the bar spans the window, so it keeps 20 pt before the toggle, and a row that ends with the lit circle or the corner
+  "×" ends at the column's edge, beside the strip; a row that ends with the title takes the ordinary phone's margins
+  (the folded `iPhone Duo` simulator, iOS 27.2: a 382 pt column in a 466 pt window, the toggle at x 20, the circle or
+  the "×" at x 338–382; beside a badge 58 pt past the toggle a title alone in the row stood with a 232 pt ceiling and
+  went to the bar's overflow "⋯", the toggle with it, with 234 pt; the ordinary margins give it 224 pt). The list
+  toggle with its badge capsule stays in the top left corner by the title, as on every phone, and the strip has
+  neither a system back button nor a second toggle: as a strip item the toggle's capsule ran past the screen's edge.
   The actions, the terminal menu, the armed "×" and the panel's popover anchor (the screen's top trailing corner) are
-  the group's. Nothing of the session screen stands under the strip: the screen keeps the safe area, so the
-  transcript, the quote bar, the message field's card with its floating row and the rest of the foot end at the
-  strip's leading edge, at any height of the draft, with the keyboard down or up. A view laid out beside the strip
-  can report no edge in its own traits, so the edge is read from the window. Elsewhere the trait is unspecified and
-  the header keeps its one icon group. The strip has no keyboard item: the floating row's Keyboard (the "Floating
-  row" item under "Message field") is the field's one keyboard control. With the system keyboard up the strip keeps
-  its items; it then ends at the keyboard and, with the Live Activity's island shown, has room for the back button
-  and one item, and the system puts what does not fit in the bar's own overflow menu. Checked on the folded
-  `iPhone Duo` simulator (iOS 27.2), `HeaderSessionSlotUITests`; the strip with the island on a device only.
+  the group's. Nothing of the session screen stands under
+  the strip: the screen keeps the safe area, so the transcript, the quote bar, the message field's card with its
+  floating row and the rest of the foot end at the strip's leading edge, at any height of the draft, with the keyboard
+  down or up. A view laid out beside the strip can report no edge in its own traits, so the edge is read from the
+  window. Elsewhere the trait is unspecified and the header keeps its one icon group. The strip has no keyboard item:
+  the floating row's Keyboard (the "Floating row" item under "Message field") is the field's one keyboard control. With
+  the system keyboard up the strip keeps its items; it then ends at the keyboard, and with the Live Activity's island
+  shown the system puts what does not fit in the bar's own overflow menu. Checked on the folded `iPhone Duo` simulator
+  (iOS 27.2), `HeaderSessionSlotUITests`; the strip with the island on a device only.
 - **Layout trace** (`Model/LayoutTrace`, `Views/LayoutTraceProbe`): after every layout change (a fold or unfold, a
   rotation, the list shown or hidden; 0.5 s after the last one) `client.log` gets one line when the numbers differ
   from the last line, on the foreground budget:
   `layout: phone h=regular v=regular window=734x902 split=734 list=320 bar=414 status=0,0,734x54 safe=54,0,34,0`.
   `split` is the width the split view itself measures (`MainSplitView`, inside the side safe area), the width the
-  layout rules read; `list` the list column's width beside the session, `hidden` or `stack`, and where the list is a
-  drawer `drawer320` (the open drawer's width), `hidden` (closed) or `full` (no screen open); `bar` the width of the
+  layout rules read; `list` the list column's width beside the session or `hidden`, and where the list is a
+  drawer (also over the collapsed split view at a compact width) `drawer320` (the open drawer's width), `hidden`
+  (closed) or `full` (no screen open); `bar` the width of the
   session column's navigation bar
   (`?` without one); `status` the status bar frame; `safe` the window's safe area as top, leading, bottom, trailing.
   Whole points, no content.
-- **List placement** (`Model/ListPlacement`, `Model/Navigation+ListPlacement`, `Views/List/ListDrawer`): the list is
-  a screen of the stack at a compact width, a column beside the screen, or a drawer. A phone at regular width and
-  height whose split view is narrower than the narrowest transcript plus the narrowest list column (560 + 280 =
-  840 pt; an unfolded foldable in portrait, a simulator phone with forced regular size classes) gets the drawer; a
-  phone at a compact height, a wider phone window and the iPad keep the column. Where the list is a drawer the split
-  view stands at the screen alone (`.detailOnly`, its own column empty, with the system's button and edge gesture
-  off; the column's probe hides the column itself, because at that width the split view lays its column over the
-  screen and ignores the `.detailOnly` SwiftUI writes after that) and `MainSplitView` draws the list over it: on the whole window
-  while no screen is open (the stack's look), off the leading edge while a screen is open (closed), and in its box at
-  the column's ideal width over the dimmed session when the header's toggle, Cmd+B or the menu opens it. A tap or a
-  leftward swipe on the session beside it, VoiceOver's escape gesture, a screen picked or opened and the window
-  leaving the drawer close it. A swipe from the left edge of the window pulls the closed drawer out under the finger
-  (`Views/Common/DrawerEdgeSwipe`, a `UIScreenEdgePanGestureRecognizer` on the window in the pattern of the right
-  panel's edge swipe): lifted after 40 pt (`ListDrawerPull`) it opens the drawer (`DrawerCause.edge`), shorter it
-  springs back; under Reduce Motion the drawer does not follow the finger and opens once the swipe reaches 40 pt. The
-  swipe is on only while a screen is open with the drawer closed and no right panel drawer, sheet or popup stands; it
-  does not begin while a controller is presented in the window or the session search window stands
-  (`InspectorDrawer.edgeBlocked`), nor while the right edge's swipe is under way. Such a controller or the search
-  window coming up during the swipe cancels it: the drawer springs back and the lift opens nothing. The dim beside the
-  open drawer takes touches in the window's safe-area insets too. Closing slides the whole drawer out, opaque, to past
-  the leading edge with its shadow, where it waits; under Reduce Motion it fades in place instead. The drawer's
-  state lives in memory and never writes the column's stored `listCollapsed`, so the column's choice survives a
-  rotation; a screen always opens with the drawer closed. The list keeps one identity across those states, so it
-  keeps its scroll. Readers ask the navigation, not the size class: `listBeside` (the column takes width beside the
-  screen: the panel's room, the detail's app banners), `listOnScreen` (alone, beside or the open drawer: list filter
-  keys, the terminal list poll) and `listLooksBeside` (the box and the open session's highlight, also in the open
-  drawer). Over a closed drawer the toggle carries a grey capsule on its top trailing corner (`ListToggleBadge`,
-  `ListToggleBadgeCapsule`): the list filter's Unread, Needs You and Working counts, in that order, each after a dot
-  in its state's colour (blue, amber, green); a zero hides its dot and number, a count above 99 reads "99+", and with
-  all three at zero the toggle stays plain. The capsule hangs past the circle's trailing edge; the toggle takes that
-  overhang as trailing room, so the title moves aside, and reports it for the title's ceiling
-  (`HeaderMetrics.titleMaxWidth`, `badgeOverhang`). VoiceOver reads the shown counts after the label ("2 finished,
-  1 waiting, 3 working"). The drawer is the app's own, because at that width the system's
-  column picks an overlay or a squeezed column on its own, and the session header does not fit beside it. Where the
-  list is a column, its visibility reaches the split view through `Views/SplitColumnProbe` too, which hides or shows
-  the column on the `UISplitViewController` when it disagrees with the navigation, since in a hosted window a split
-  view already laid out did not take a new visibility from SwiftUI.
+- **List placement** (`Model/ListPlacement`, `Model/Navigation+ListPlacement`, `Views/List/ListDrawer`): the list is a
+  column beside the screen or a drawer. Every compact width gets the drawer: a phone in either orientation, a folded
+  foldable, a narrow iPad window. So does a phone at regular width and height whose split view is narrower than the
+  narrowest transcript plus the narrowest list column (560 + 280 = 840 pt; an unfolded foldable in portrait, a simulator
+  phone with forced regular size classes). A phone at a regular width and a compact height (a large phone in landscape),
+  a wider phone window and the iPad at a regular width keep the column. Where the list is a drawer the split view stands
+  at the screen alone (`.detailOnly`, its own column empty, with the system's button and edge gesture off; the column's
+  probe hides the column itself while the list is still a drawer, because at a regular width the split view lays its
+  column over the screen and ignores the `.detailOnly` SwiftUI writes after that). A turn straight from a compact width
+  to a column's width (a large phone from portrait to landscape) shows the list column as any entry to that width does:
+  the navigation learns the placement one update after the window, so in that update the split view's visibility
+  follows the window's own placement and the column as the owner left it, and the split view's write at the expansion
+  is not taken as the owner's hide. A list the owner hid in the column (the toggle, Cmd+B) stays hidden through turns
+  to the drawer and back. At a compact width the split view stays collapsed with the detail always
+  on top (`preferredCompactColumn` `.detail`, also with no screen open), its system back button hidden and both pop
+  gestures of its navigation controllers (the edge swipe and the swipe over the content) off
+  (`Views/SplitPopGestureGuard`, applied at every window entry, size class change and layout, because a navigation
+  controller the split view makes at a fold starts with them on); a write of the collapsed split view to its list column
+  takes nothing (`Navigation+SplitWrites`). One collapsed split view for every compact width keeps the same session
+  screen and the same view of an opening terminal through a turn, a fold and an unfold. The width change takes the
+  screen out of the window and puts it back before the main actor's next job, so its dictation and voice conversation
+  run on; a screen still out of the window at that job ends them (`leaveVoiceUnlessBack`). The header's list toggle stands
+  in the top left corner by the title, where the system back button stood (`Views/Header/HeaderTitleSlot`); at a compact
+  width the title's ceiling follows the phone bar's margins, loses the badge's overhang and counts the icons that stand
+  in the top right corner, taken from the same value the corner draws (`HeaderMetrics.phoneTitleMaxWidth`,
+  `HeaderTrailingIcons.standing`). A session shows two icons, so on a 402 pt phone with three one-digit counts on the
+  badge at the header's text ceiling about 141 pt remain (about 78 pt beside the widest badge, three "99+"); while a
+  voice conversation's lit circle stands as the third the title narrows by one icon and its gap (52 pt). Toggle, title
+  and the icons that stand fill the bar's row, so the icons never go to its overflow "⋯": where the row runs short the
+  badge's counts give way first (below). A longer title truncates there;
+  VoiceOver and the large content viewer get the whole title. Beside the column (the iPad) the ceiling keeps room for
+  three icons whatever stands, so the title does not move. The Inbox stands as one screen of the detail column, as on
+  the iPad.
+  `MainSplitView` draws the list over the split view: on the whole window while no screen is open,
+  off the leading edge while a screen is open (closed), and in its box at the column's ideal width over the dimmed
+  session when the header's toggle, Cmd+B or the menu opens it. The closed drawer keeps its list built but out of the
+  accessibility tree: its navigation stack's view lists no accessibility elements (`DrawerStackAccessibility`), so
+  neither VoiceOver nor a query of the screen reaches its rows. A tap on the session beside the open drawer, Esc,
+  VoiceOver's escape gesture, a screen picked or opened (also the one on screen, from its session or terminal row)
+  and the window leaving the drawer close it. A leftward drag on the dimmed session, or on the drawer off its rows
+  (the header, the filter row where it fits, the footer), takes the drawer out under the finger, the dim lightening
+  with it (`ListDrawerPush`, the right panel's push mirrored): its first step settles the direction, a vertical one
+  scrolls; lifted at least 40 pt out it closes and slides on off screen, shorter or cancelled it goes back. A drag that
+  starts on a row (a cell of the list's collection view, found by a hit test of the drag's start in the window)
+  stays the row's: its own swipe actions and the scroll. So does a drag that starts on a view that scrolls sideways
+  in its first step's direction, read from the same hit test as the window's swipe reads it
+  (`PanelSwipe.startsAtMotionOwner`): where the filter segments run past their row (the largest text sizes), the
+  row scrolls and the drawer stays. On the dim the drag goes before the tap, and once it takes the horizontal
+  direction the filter segments, the Inbox button, the list bar's buttons (the magnifier, the voice conversation,
+  New Session and Settings) and the jump pills wait until a moment after the lift (`InspectorDrawerTapGate`), so a
+  short drag that started on one of them neither switches the filter, opens the Inbox or a window of the bar, starts
+  or ends the voice conversation nor jumps the list. Under Reduce Motion
+  the drawer stays in place and a horizontal drag of 40 pt, counted from its start, closes it on the lift. A
+  rightward swipe that starts anywhere on the screen (the window's swipe, below) pulls the closed drawer out under
+  the finger: lifted after 40 pt (`ListDrawerPull`) it opens the drawer (`DrawerCause.swipe`), shorter it springs
+  back; under Reduce Motion the drawer does not follow the finger and only a lift at least 40 pt in opens it, so a
+  cancelled swipe or a finger brought back short of it leaves it closed. The dim beside the open drawer takes
+  touches in the window's safe-area insets too, and none from the moment the drawer closes, while it fades, so a tap
+  right after the close reaches the uncovered screen. The open drawer covers the session without taking it off
+  screen, so a dictation in its message
+  field runs on; a session picked in the drawer replaces the screen and ends it. A message the screen draws under
+  either drawer is
+  not read: the device's "read up to" (`LastSeenMemory`) takes only the newest message drawn while no drawer covered
+  the screen on its route, or shown by the last drawer closing, so the next visit has the NEW line above the covered
+  message. The open drawer holds the keyboard as the right panel's drawer does
+  (`InspectorDrawerKeyResponder`, placed only while the drawer is open over a screen): Esc closes it, Tab, the arrows
+  and Space go on up from it to the keyboard focus that walks the drawer's rows, other keys without Cmd stop there
+  (Return never goes on), so the covered message field and cards and a covered terminal take no keys (Return sends
+  nothing, Esc neither interrupts the turn nor reaches the program), and the responder from before the drawer gets the
+  keyboard back when it closes, only if it had it.
+  A screen covered by either drawer, this one or the right panel's, follows
+  one rule (`RarogNavigation.drawerCoversScreen`, read when the key or the focus comes, never handed down by a
+  render): it takes no keyboard focus from code (the session screen's `canBecomeFirstResponder`,
+  `ComposerTextView.focusHeld` and `TerminalScreenViewController.focusHeld`), so the field's entry focus, a queue
+  take-back, a blank send, a question card that comes under the drawer and a field or terminal coming back after a
+  fold leave the keys with the drawer; and Return, a digit and Esc that reach the covered screen anyway neither send,
+  answer, deny a card nor interrupt the turn (Return, Shift+Return and Cmd+Return are swallowed, with no new line in
+  the hidden draft), ↑ takes no queue back, Tab and the arrows leave the command suggestions alone, Cmd+X neither
+  cuts from the hidden draft nor arms a close of the tab (the field refuses Cut and Paste while covered, also while it
+  still holds its selection before the drawer takes the keys), and neither the dictation shortcut nor the voice
+  conversation's starts anything. Nothing the user
+  types reaches the program from a covered terminal, including the keys and repeats the terminal encodes itself
+  (`TerminalSurface.keysHeld`) and the keys of its key bar (Ctrl and Cmd arm nothing, an arrow pad series stops at
+  its next beat); it refuses a paste, History (Cmd+Y or the key bar's) and Cmd+X, Copy still copies, and the
+  emulator's own replies to the program and its focus reports still go out. When the
+  drawer leaves the window, a card that came under it takes the keys, also from the message field put away for it.
+  The right panel's drawer counts on every phone, in both orientations. The drawer's own fields type as usual: a rename
+  field and the session search window opened from its magnifier take the keyboard, and the search window gives it back
+  to the drawer when it closes; a holder from before the search window that is gone or takes no keys back by then (a
+  rename field, which the window's taking the keys ended) leaves them to the open drawer
+  (`InspectorDrawerKeyResponder.reclaim(in:)`). While the drawer is open and nobody holds the keyboard, it takes the
+  keyboard back:
+  after a field ended its editing (a rename ended with Return) and when the scene becomes active again (the
+  search window closed with the scene and gave the keys to nobody); not under a presentation in the window, not while
+  the session search window stands (its field that lets go of the caret hands it to the window's own receiver) and not
+  while the scene is inactive. The responder from before the drawer stays the one that gets the keyboard when the
+  drawer closes; the panel's drawer opened over it (Cmd+I) closes it and takes that responder over, and the reverse,
+  whoever holds the keyboard inside the closing drawer (its responder, the panel's file search, a rename field).
+  A command that closes the session search window and opens either drawer (Cmd+I or Cmd+B with the search window
+  open) hands the drawer the responder the window held the keyboard for, without giving it the focus in between
+  (`SessionSearch.handOverFocus`), so the message field gets its caret back when the drawer closes.
+  A responder that left the window meanwhile (a card's screen gone with a session picked in the drawer) gets
+  nothing. The terminal window (Cmd+F) opened over the drawer gives the keyboard back when it closes to whoever held
+  it under the window, only if nobody took it meanwhile and that responder still stands in a window, as the app's
+  other windows do (`SheetKeyboardAnchor`); a holder that takes no keys back by then (a rename field, which the
+  window's taking the keys ended) leaves them to the open drawer, which takes them back on the same conditions as
+  after a field ended its editing (`InspectorDrawerKeyResponder.reclaim(in:)`). The session screen's Esc also closes
+  the drawer while it covers the screen on the route, as a safety net (`SessionViewController.drawerAbsorbsEscape`).
+  A result that ends under the open drawer is not received (no `…/seen`, on the session screen and on the state-only
+  and terminal screens, `ResultViewedReporter`) until the drawer closes on the same screen; a session picked in the
+  drawer leaves it unread. The session screen counts the right panel's drawer the same way (the rule
+  `drawerCoversScreen`): a result under it waits, and the panel's drawer opened over the list's (Cmd+I) keeps it
+  waiting until the last drawer closes.
+  Under the drawer the screen still clears its memory of a receipt once no result stands (acknowledged, a turn, marked
+  unread by hand), so a result another device marks
+  unread with the same moment is received again when the drawer closes. The detail column stays in the window under
+  the open drawer and under the list filling the window with no screen open (`RarogNavigation.listCoversDetail`), so
+  there a toast with an action (Undo after a note cleared from the drawer's project menu) stands over the list once,
+  and the column under it draws no toast (`ToastPlacement.listDrawer`); a toast without an action is not drawn there,
+  and a terminal window over the list keeps the toast. A refusal posted there (the sentence under the
+  bar: New Session from a project's menu at the pane limit) stands at the top of the list (`ListNoticeOverlay`), and the
+  header under the list leaves its card out. Closing slides the whole drawer out, opaque, to past the leading edge with
+  its shadow, where it waits; under Reduce Motion it fades in place instead. The drawer's state lives in memory and
+  never writes the column's stored `listCollapsed`, so the column's choice survives a rotation; a screen always opens
+  with the drawer closed. The list keeps one identity across those states, so it keeps its scroll. Readers ask the
+  navigation, not the size class: `listBeside` (the column takes width beside the screen: the panel's room, the detail's
+  app banners), `listOnScreen` (alone, beside or the open drawer: list filter keys, the terminal list poll) and
+  `listLooksBeside` (the box and the open session's highlight, also in the open drawer). Over a closed drawer the toggle
+  carries a grey capsule on its top trailing corner (`ListToggleBadge`, `ListToggleBadgeCapsule`): the list filter's
+  Unread, Needs You and Working counts, in that order, each after a dot in its state's colour (blue, amber, green); a
+  zero hides its dot and number, a count above 99 reads "99+", and with all three at zero the toggle stays plain. The
+  capsule hangs past the circle's trailing edge; the toggle takes that overhang as trailing room, so the title moves
+  aside, and reports it for the title's ceiling (`HeaderMetrics.titleMaxWidth` and `phoneTitleMaxWidth`,
+  `badgeOverhang`). The capsule gives way before the icons of the right corner: it may hang past the circle at most as
+  far as the title's ceiling without it reaches, and where it would reach further its counts leave it, Working first,
+  then Unread, Needs You last, down to the plain circle (`ListToggleBadge.fitting`). So the row of the toggle, the title
+  and the icons that stand always fits, also on a 375 pt phone with three icons and an armed terminal "×" beside three
+  "99+" counts. A hidden copy of the full capsule measures each count, so a count comes back when room returns.
+  VoiceOver reads every count after the label ("2 finished, 1 waiting, 3 working"), also those that left the capsule.
+  The drawer is the app's own, because at that width the system's column picks an overlay or a squeezed column on its
+  own, and the session header does not fit beside it. Where the list is a column, its visibility reaches the split view
+  through `Views/SplitColumnProbe` too, which hides or shows the column on the `UISplitViewController` when it disagrees
+  with the navigation, since in a hosted window a split view already laid out did not take a new visibility from
+  SwiftUI.
+- **Window swipe** (`Model/PanelSwipe`, `Model/Navigation+PanelSwipe`, `Views/Common/PanelSwipeHost`): on every
+  phone and iPad window, a horizontal swipe that starts anywhere on the screen brings in a side panel. One pan
+  recognizer on the window, a subclass of `UIPanGestureRecognizer` (the terminal's surface refuses every other pan
+  of that exact class), decides once, at its first step, with
+  `PanelSwipe`. The step's axis is the vector since the touch went down: horizontal only below 45°, so a drag at 45°
+  or steeper scrolls the content under it. Rightward over any open screen (a Claude
+  session, a terminal, a project, the Inbox) it opens the list's drawer under the finger, or shows the hidden list's
+  column beside the session on a lift at least 40 pt in (`ListCause.swipe`); leftward over a Claude session it opens
+  the panel's drawer under the finger; leftward elsewhere it does nothing. It starts anywhere, the window's edges
+  included, also on the terminal and on the message field's draft. With no screen open, from inside the list's column
+  and while either drawer is open it does nothing: an open drawer closes with its own gestures. It is exclusive with
+  the gestures under the finger: one that moved first (the transcript's or the terminal's scroll, the caret, a
+  selection's handle, the terminal's arrows) keeps the touch, and once the swipe moves, the scroll under it stops.
+  It also gives way where it starts on a view that owns horizontal motion (`PanelSwipe.startsAtMotionOwner`, the chain
+  under the touch read by `Views/Common/PanelSwipeOwners`): a scroll view that can scroll sideways now (a wide table,
+  a strip of pictures, a code block, the project tabs); the terminal's key bar with its arrow pad, also where the bar
+  fits and does not scroll; selected text or a selection's handle, in a message and in the message field; the terminal
+  while it has a selection, where the move goes to the terminal's selection drag; and an Inbox row with a swipe
+  action, only in the direction of its action (it keeps a leftward swipe for Remove and gives a rightward one to the
+  list). The session list's rows need no such rule: they stand in the list's column or in an open drawer, where the
+  swipe never begins. Views that adopt `PanelSwipeMotionOwner` (the key bar, the terminal's surface, the Inbox list)
+  answer for themselves. The terminal without a selection and the message field's unselected draft own nothing: a
+  rightward swipe there opens the list, slow or fast. A start in the strip along the window's edges is the swipe's
+  even on an owner, so the list always comes out from the edge. It does not begin while a sheet or popup, a controller
+  presented in the window or the session search window stands (`InspectorDrawer.edgeBlocked`); one that comes up
+  during the swipe, a new route or a new window size
+  cancel it, and the drawer goes back to where it stood. A narrow iPad window has no right panel, so there a
+  leftward swipe does nothing. On an iPad at a regular width the swipe moves the panel's column, rightward it closes
+  the open panel before it shows a hidden list, and a start on the panel or on its width handle is theirs (next to
+  "Right panel on the iPad"). Where the swipe works, the split view's own edge gesture is off (`presentsWithGesture`,
+  set by `SplitDisplayModeProbe` on the detail column and held there, since SwiftUI turns it back on at some of its
+  own updates of the split view): beside it a fast swipe from the leading edge was the system's and laid the list
+  over the session. Only beside a phone's list column does the edge gesture stay on.
 - **Right panel on a phone** (`Model/InspectorSheet`, `Views/Inspector/InspectorDrawer`): a phone never stands the
-  panel beside the transcript. At a regular width and height (an unfolded foldable, both orientations;
-  `RarogNavigation.inspectorPresentation(phone:) == .drawer`) the panel is a drawer over the session from the
-  trailing edge: the panel's box at its default width (`InspectorPlacement.drawer`, no width handle), full height,
-  over a dimmed session that keeps its width; it covers the header's panel button, and the list stays as it is
-  (column or drawer). The box slides in from beyond the screen's trailing edge and leaves past it
+  panel beside the transcript. On every phone, at any width and in both orientations
+  (`RarogNavigation.inspectorPresentation(phone:) == .drawer`), the panel is a drawer over the session from the
+  trailing edge: the panel's box at its default width, cut as the list's drawer is so 64 pt of the session stay
+  beside it on a narrow phone (`InspectorDrawerMotion.frameWidth(window:)`, `InspectorPlacement.drawer`, no width
+  handle), full height, over a dimmed session that keeps its width; it covers the header's panel button, and the
+  list stays as it is (column or drawer). The box slides in from beyond the screen's trailing edge and leaves past it
   (`Motion.Move.surface`): it travels its width, the trailing safe area and its shadow (`InspectorDrawerMotion`), so
   the curve's slow end runs off screen rather than beside a landscape phone's system strip; under Reduce Motion it
   cross-fades, and the dim fades either way. The header's panel button, Cmd+I, the status line, the background pill
-  and a leftward swipe from the right edge of the window open it (`Views/Common/DrawerEdgeSwipe`, the list drawer's
-  recognizer on the right edge: a `UIScreenEdgePanGestureRecognizer` on the window, on only while a Claude session
-  stands with no list drawer, sheet or popup in front; it neither begins nor goes on while a controller is presented
-  in the window, such as the model pill's popover or the usage sheet, or the session search window stands,
-  `InspectorDrawer.edgeBlocked`, and it does not begin while the left edge's swipe is under way). A tap or a
-  rightward drag on the dimmed session or on the panel, Cmd+I, Esc and VoiceOver's escape gesture close it; the dim
-  takes touches in the window's safe-area insets too. The edge swipe and the rightward drag move the box under the
-  finger on the same path as the buttons' move, the dim following the share of the path the box has covered
+  and a leftward swipe on a Claude session (the window's swipe, above) open it. A tap or a rightward drag on the
+  dimmed session or on the panel, Cmd+I, Esc and VoiceOver's escape gesture close it; the dim
+  takes touches in the window's safe-area insets too, so a tap beside the drawer, also where the covered message field
+  or the header stands, closes it and reaches nothing under it. From the moment the drawer closes the dim takes no
+  touches while it fades, so a tap beside the leaving box reaches the session. The leftward swipe and the rightward
+  drag move the box
+  under the finger on the same path as the buttons' move, the dim following the share of the path the box has covered
   (`InspectorDrawerMotion.pulled`, `shade`): the swipe brings the box in from beyond the trailing edge, the drag
   pushes it out from its place. The drag takes its direction from its first step (`InspectorDrawerPush`): a mostly
   vertical one is the panel's scroll and never moves the box, a horizontal one moves it from that step on; on the dim
@@ -133,19 +282,30 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   that far the drawer opens or closes, shorter, and on a finger brought back or a cancelled gesture, the box goes back
   where it started; either way it settles with `Motion.Move.surface` from where it stands, and a box that closes goes
   on past the screen's edge; a drawer closed from elsewhere while the finger holds its box (Cmd+I, the list's drawer,
-  another session) takes the box off screen at once. A box only pulled from the edge is not the open drawer yet: it
+  another session) takes the box off screen at once. A box only pulled by the swipe is not the open drawer yet: it
   takes no touches and neither the keyboard nor VoiceOver's focus. Under Reduce Motion the box does not follow the
-  finger: the swipe opens the drawer once it reaches 40 pt, at a step or at the lift, and a horizontal drag of 40 pt,
-  counted from its start, closes it on the lift. The open drawer holds the keyboard (`InspectorDrawerKeyResponder`,
-  the session search's receiver pattern): Esc closes it, keys without Cmd stop there, so the covered message field and
-  cards take no keys, and the responder from before the drawer gets the keyboard back when it closes, only if it had
-  it; the session screen's Esc also closes the drawer as a safety net (`SessionViewController.drawerAbsorbsEscape`).
+  finger: only a lift at least 40 pt in opens the drawer, never a step while the finger is down, and a horizontal
+  drag of 40 pt, counted from its start, closes it on the lift. The open drawer holds the keyboard
+  (`InspectorDrawerKeyResponder`, the session search's receiver pattern): Esc closes it, Tab, the arrows and Space
+  go on to the keyboard focus as in the list's drawer, other keys without Cmd stop there, so the covered message
+  field and cards take no keys, and the responder from before the drawer gets the
+  keyboard back when it closes, only if it had it; while it is open and nobody holds the keyboard, it takes the
+  keyboard back as the list's drawer does; the covered screen follows the list drawer's rule
+  (`RarogNavigation.drawerCoversScreen`): no focus from code, and Return, a digit and Esc that reach it act on
+  nothing; the session screen's Esc also closes the drawer as a safety net
+  (`SessionViewController.drawerAbsorbsEscape`).
   The open state is the phone's `inspector.sheet`: opening the list's drawer takes the panel's drawer
-  down and the reverse, and a session switch or another screen closes it. Any other phone (an ordinary one, also a
-  large one in landscape at a compact height) opens the panel as a sheet (`InspectorPanel+Sheet`). Where the list is
-  a drawer, the split view's display-mode probe (`SplitDisplayModeProbe`) stands on the detail column too, so a
-  launch straight onto a session shows only the app's list toggle.
-- **Right panel on the iPad** (`Views/RarogRootView.swift`, `PanelPlacement`, `PanelMotion`): the panel is a sibling
+  down and the reverse, and the drawer that opens takes over the responder the closing one kept, so the message field
+  still gets its focus back; a session switch, another screen or the screen on display picked again (its row, a
+  link, a push) closes it. The split view's display-mode probe (`SplitDisplayModeProbe`) stands on the detail column
+  too, so a launch straight onto a session shows only the app's list toggle; that probe alone sets the edge gesture,
+  and it writes its value back whenever SwiftUI turns the gesture on again. The same probe on the drawer's empty list
+  column only turns the button off and hides that column: SwiftUI updates the two one after the other when a phone's
+  list turns between the drawer and the column, and two holders at different values would write each other's value
+  back without end. The list leaves the split view for the drawer, so the empty list column carries the list's
+  `.toolbar(removing: .sidebarToggle)`: without it SwiftUI would turn the system sidebar button back on at each turn
+  from the column to the drawer.
+- **Right panel on the iPad** (`Views/MainSplitView.swift`, `PanelPlacement`, `PanelMotion`): the panel is a sibling
   of the split view on the full height of the window, and the split view leaves it the panel's width as trailing
   padding (`PanelPlacement.reserve`). Opening and closing move only the panel's box: it slides in from beyond the
   trailing edge by its own width, fading in, and leaves the same way (`Motion.Move.surface`, 0.42 s). The padding
@@ -154,17 +314,32 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   the column freed; closing, the column widens under the box, which stays over the column while it leaves
   (`zIndex`). Under Reduce Motion the box cross-fades instead. A session switch with the panel open, a drag of its
   edge and a new column width change the placement without animation.
+  The window's swipe opens and closes the panel too (`Views/Inspector/PanelColumnSwipe`,
+  `RarogNavigation.commitPanelSwipe`). While the finger is down only the panel's box follows it, over the session,
+  and nothing else moves or is stored; a lift at least 40 pt along commits, and the box settles from where it stands
+  while the padding takes its new width at once, so the transcript is laid out once, after the lift. Shorter, or
+  cancelled, the box goes back. Leftward over a Claude session with the panel closed it opens the panel. The room
+  comes from the window's width, not from the last measurement of the detail column: beside the list where both fit
+  (920 pt of detail column, a 13" iPad in landscape); in the list's place where the panel fits only without the list
+  (an 11" iPad in landscape, a 13" in portrait), and that lift hides the list column with the toggle's animation,
+  stored as the toggle stores it, and stands the panel in the same update; nowhere where even the whole window is
+  too narrow (an 11" iPad in portrait), and then nothing happens and nothing is stored. Rightward with the panel open
+  it closes the panel and leaves the list as it is, so a list the swipe hid stays hidden, also after a relaunch, until
+  a rightward swipe or the toggle shows it. A start on the panel's column does nothing, and a start on its width
+  handle, whose strip reaches 6 pt out over the session, keeps resizing the panel. Under Reduce Motion the box does
+  not follow and a lift past the threshold cross-fades it as the button does.
 - **Navigation change trace** (`Model/NavigationChangeTrace`, `Views/NavigationChangeTraceHost`): what made the list
   show again, on the foreground budget, each line with the window's size classes and the app state at that moment:
   the right column emptied with the writer that did it
-  (`navigation: route session …8b1746 → none (stack back); h=regular v=regular, app inactive`; the causes are the
-  link, list deselect, stack back, session closed, project closed, terminal exit, unknown route, and `unnamed` for a
-  writer that does not name itself), a change of the stored list visibility with its cause (toggle, link, or the
-  split view's own visibility write), the split view's writes the root view does not take (a visibility with no
-  route or at a compact width, the stack's Back at a regular width, either while the app is not active, any visibility
-  while the list is a drawer), the drawer opened or closed with its cause (`navigation: drawer closed (outside)`;
-  toggle, edge, outside, route, placement, panel), and every change of the size classes, which the layout line can miss.
-  Opening or switching a session writes nothing. Short session ids only, no paths or titles.
+  (`navigation: route session …8b1746 → none (session closed); h=regular v=regular, app inactive`; the causes are
+  the link, list deselect, session closed, project closed, terminal exit, unknown route, and `unnamed` for a
+  writer that does not name itself), a change of the stored list visibility with its cause (toggle, link, swipe,
+  or the split view's own visibility write), the split view's writes the root view does not take (a visibility with no
+  route or at a compact width, either while the app is not active, any visibility while the list is a drawer, and a
+  collapsed split view's write to its list column with a route on screen), the drawer opened or closed with its cause
+  (`navigation: drawer closed (outside)`; toggle, swipe, outside, route, placement, panel), and every change of the size
+  classes, which the layout line can miss. Opening or switching a session writes nothing. Short session ids only, no
+  paths or titles.
 - **Copy lives in the catalog** `Copy/Localizable.xcstrings` (`docs/localization.md`); the `Copy/UICopy*.swift`
   registry is a facade (`static var x: String { L("area.key") }`, `L("area.key", a, b)`). Plurals are variants of one
   key, a sentence stands whole in the catalog, and a list goes through `UICopy.list(_:_:)` ("Plurals" and "Sentences
@@ -499,7 +674,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     (`TerminalCloseArm`), says the sentence once when it arms, and reports its state to the bar
     (`TerminalChrome.closeState`, a dimmed "×" until a screen is attached). `HeaderTabsSlot` draws one arming card
     (`Views/Projects/CloseArmCard`, from `closeArmCard`) under the bar from the session's or the terminal's arming,
-    and an error notice shows instead of the card. Without a known project directory there is no bar, and the
+    and an error notice shows instead of the card; under the open list drawer the notice stands over the list instead.
+    Without a known project directory there is no bar, and the
     terminal's "×" stands in the header icon group (`RarogNavigation.terminalCloseInCorner`).
     The "×" stands in a room every tab has (`TabCloseRoom` in `TabCloseRoom.swift`), open only on the
     current tab; the bar animates its width on a change of the current tab within the same list
@@ -671,6 +847,12 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   - **Key bar** (`TerminalKeyBar`, `TerminalArrowPad`): only without a hardware keyboard (`TerminalKeyboard.isConnected`
     over `GCKeyboard.coalesced`; in Debug `RAROG_UI_TEST_NO_HW_KEYBOARD=1` fakes its absence and
     `RAROG_UI_TEST_HW_KEYBOARD=1` its presence, because the simulator reports a hardware keyboard inconsistently).
+    Nine keys in a fixed order (`TerminalBarKey`): Esc, Tab, Ctrl, Cmd, Copy, Paste, the arrow pad, Enter (CR,
+    through the same path as Esc and Tab, so an armed Cmd makes it Meta+Enter and Ctrl leaves it as it is), Select
+    Output. Each key is a target of at least 44 pt. At `TerminalKeyBarMetrics.minimumWidth` or wider the keys share
+    the bar's width and the row does not scroll; below it (for example an iPhone 375, 393 or 402 pt wide in
+    portrait) they keep 44 pt and the row scrolls sideways without an indicator. A drag that starts on the pad sends
+    arrows and never scrolls the row; a drag that starts on another key may scroll it.
   - **Hardware keys** (`TerminalSurfaceContainer`, map `TerminalKeyMap`): Cmd+. = Esc, Cmd+←/→ = Home/End in SS3,
     Cmd+↑/↓ = PageUp/PageDown, Cmd+letter = Meta except the app's letters (`TerminalKeyMap.appLetters`; Cmd+K
     opens the session search and Cmd+S does nothing, so the shell gets Meta-K and Meta-S only from the bar's "Cmd"
@@ -771,15 +953,15 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     - a queue take-back, a card's keys: focus from code, no keyboard;
     - another session (through the list or a tab): the new screen starts without focus and without the keyboard;
     - the background and back: the system brings back what was shown;
-    - the right panel as a sheet (a narrow phone): the system lowers the keyboard and brings it back after the sheet;
     - the right panel as a drawer: the drawer takes the keys, so the field loses focus and gets it back without the
       keyboard;
-    - the list as a drawer: the keyboard goes down when it opens and stays down after it closes, the focus kept.
+    - the list as a drawer: the drawer takes the keys, so the field loses focus and gets it back without the
+      keyboard.
     A hardware keyboard connected or VoiceOver turned on ends the rule at once, also with the field focused: the
     field gets the system keyboard back, the floating row goes, and the control row's keyboard button (only with
     focus) hides the keyboard by taking the focus away, as on the iPad. Tests: `ComposerKeyboardOnDemandTests`,
-    `KeyboardOnDemandUITests`; the finger on a device (caret, handles, edit menu, no flash of
-    the keyboard on the first tap) is checked on the device only.
+    `KeyboardOnDemandUITests`, the drawers' give-back in `MainSplitViewTests`; the finger on a device (caret, handles,
+    edit menu, no flash of the keyboard on the first tap) is checked on the device only.
   - **Floating row** (`ComposerFloatingRow`, `ComposerView+FloatingRow`): while keyboard on demand holds and the
     field takes text (with or without focus, the keyboard down or up), four buttons stand over the card's trailing
     corner: Paste, Delete, Enter and Keyboard. Each is the same app button: a 32 pt filled circle in the field's control
@@ -991,10 +1173,12 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   system platform and, under a SwiftUI popover, hides it beside the content, where the system keeps its own blur
   whatever the platform's color says. A UIKit popover (prompts, Usage) calls `clearPopoverGround()` before it is
   presented and draws `popoverHostGlass()` in its root; the session search window, an overlay, takes
-  `floatingGlassCard`. The blur is `systemUltraThinMaterial` held by a paused `UIViewPropertyAnimator` at
-  `PaletteTokens.popoverGlassBlur`; the view builds it again when the app becomes active, the theme changes or the
-  view moves to another window. The glass is drawn in one place, so a popover stands on one layer: a footer row
-  stands under the scrolling rows (`popoverFooter`), not over them. Values and contrast: `docs/design-controls.md`,
+  `floatingGlassCard`. The blur is `systemUltraThinMaterial` set by a `UIViewPropertyAnimator` paused at
+  `PaletteTokens.popoverGlassBlur` and, once the view is in a window, stopped where it stands, so the effect keeps
+  that share and no animation stays running (a running one keeps the app from going idle for XCUITest); the view
+  builds it again when the app becomes active, the theme changes or the view moves to another window. The glass is
+  drawn in one place, so a popover stands on one layer: a footer row stands under the scrolling rows
+  (`popoverFooter`), not over them. Values and contrast: `docs/design-controls.md`,
   "Popovers". Tests: `PopoverGlassTests`, `PopoverSurfaceSourceTests`, `PopoverGlassUITests`.
 - **Popover content inset** (`Views/Presentation/PopoverLayout`): an iPad popover keeps a safe-area inset of its own
   on the edge toward its source (13 pt on iPadOS 27.2, which draws no arrow there), and its scroll view insets the
@@ -1013,8 +1197,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `.rarogHover(.fill)` and `RarogHoverTracker` for UIKit; values in `Theme/PaletteTokens+Hover` (`HoverTokens`). Each
   element has its own response (a row gets the selection fill at half opacity, icons go ink → `text`, pills get the
   `hoverStroke` line). `onHover` does not hear touch, so the pointer response never lights under a finger, and
-  allowing still goes only by gesture. The one touch response on the list is separate: an agent row of the stacked
-  list (iPhone, narrow window) shows the full selection plate while its UIKit cell is highlighted (`PlainListRow`,
+  allowing still goes only by gesture. The one touch response on the list is separate: an agent row of the list
+  alone (no screen open) shows the full selection plate while its UIKit cell is highlighted (`PlainListRow`,
   `ListCellFocusBridge`), a background change only, which waits for the list's touch delay and goes out when it
   scrolls. The simulator cannot produce pointer state, so UIKit tests set it directly. `RarogUI` has no system
   pointer effect (`.hoverEffect`); `HoverTokensTests` checks this.
@@ -1085,14 +1269,28 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   after 600 ms acts. A device without a hinge, and every device before iOS 27.1, never drops a tap.
 - **Keyboard on cards (`+KeysCards`, `Model/CardKeys`):** keyboard focus lands only on cards with a decision and shows a
   `CardFocusRing`. Esc on a permission or dialog card is Deny, and on a card that shows the live dialog card it is Esc
-  to the dialog (only while the live card takes Esc); on a question card it is no decision. Tab with a card
+  to the dialog (only while the live card takes Esc, a question card that shows it too); on any other question card
+  it is no decision. Tab with a card
   standing focuses the card. During a decision the session screen takes the keyboard (`claimKeyboardForCards`), and
   afterwards it goes back to the field.
 - **Live dialog card (`Model/LiveDialogCardModel`, `Session/Cards/LiveDialogCard`, `+LiveDialog`):** when the server
   sends the session's `herdrDialogLive`, the dialog in the terminal card without an approve button and the first
-  permission card without an approve action that is not a channel card (`TranscriptRows.liveCarrier`) draw the live
-  card instead; a card with an approve button and a locked card stay as they are, and a card without the field draws
-  as before. The card has the "screen dialog · live" header, a first sentence, the dialog region in a monospaced
+  permission card without an approve action, from the screen or from the consent channel while its hook waits for the
+  decision (`TranscriptRows.liveCarrier`), draw the live card instead; a card with an approve button (a channel card
+  with "Allow" too), a channel card past its decision or unsupported (it keeps its sentence, the next card without an
+  approve action carries the live card) and a locked card stay as they are, and a card without the field draws
+  as before. Without such a permission card, the first pending question the phone cannot answer from its card (no
+  option it may pick, every one terminal-only as in the pause after an API refusal, no exit and no custom answer field;
+  `TranscriptRows.liveQuestionCarrier`, `QuestionCardModel.answerable`) draws the live card instead, in the transcript
+  and in the dock, and takes no gesture or key of its own; a question with an option, an exit or the field stays as it
+  is. A permission carrier keeps the live card when both stand, so one card per session shows it. When the only
+  pending cards are channel cards past their decision (the server keeps an `unknown` card the phone answered), the
+  dialog in the terminal card stands after them and carries the live card (`AppState.herdrDialogShown`), so the next
+  dialog still has keys; any other pending card, a question or an unsupported channel card keeps it away, and without
+  `herdrDialogLive` it stands only with no pending card. On a channel card
+  with the sandbox switched off the sandbox warning stands above the first sentence,
+  because Enter approves the request. The card has the "screen dialog · live" header, a first sentence, the dialog
+  region in a monospaced
   `input` block (no wrapping, both axes scroll under the finger, no selection or typing, anchored at the bottom, the
   single line starting with `❯` in the waiting tone, with the plan block's `CardBlockCeiling`), the line "N lines
   above not shown" (without the number when the dialog does not name it) with "Show" only when the server sent
@@ -1102,17 +1300,26 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   toggles: …" and the matching first sentence for a check box, any box the server reads as one: `[ ]` `[x]` `[X]`
   `[✓]` `[✔]` `☐` `☑` `☒`, with or without a space), the server's refusal reason when Enter is
   not among the keys, "Sent <key>. Waiting for the terminal." while a key waits, the uncertain-result sentence above
-  the Enter line after a key whose answer was lost (the keys stay on), and the keys Esc ↑ ↓ (44 pt capsules on the
-  field control fill with a `border` outline, the selected fill while pressed, outline only when off) and Enter
-  (a filled 44 pt `GestureOnlyButton` in the waiting tone, greyed without fill when off). Each key enables only when
-  it is in `liveDialogKeys`, so all keys are off between a key and its answer. A key goes through
+  the Enter line after a key whose answer was lost (the keys stay on), and the keys: Esc ↑ ↓, then ← → only when the
+  server lists them in `extraKeys` (the side keys of a question form with tabs; VoiceOver says "Left Arrow" and
+  "Right Arrow"), all 44 pt capsules on the field control fill with a `border` outline, the selected fill while
+  pressed, outline only when off; and Enter (a filled 44 pt `GestureOnlyButton` in the waiting tone, greyed without
+  fill when off). The row (`LiveKeyRow`)
+  never scrolls and takes the first form that fits the card: 52 pt arrows; 44 pt arrows with tighter gaps and label
+  padding (room for Esc, four arrows and Enter on a 375 pt iPhone); the keys on one line with Enter alone below it.
+  Every key keeps a 44 pt target, the whole rectangle and not only the capsule. Each key enables only when
+  it is in `liveDialogKeys` or `liveDialogSideKeys`, so all keys are off between a key and its answer; the side keys
+  stay drawn meanwhile, so the row keeps its layout unless a new revision of the same card drops them, while Enter
+  stays at the trailing edge. A side key goes to the key route as `left` or `right`.
+  No hardware arrow key is mapped to the live card. A key goes through
   `RarogStore.pressDialogKey` with the card the gesture saw; a refusal before any key (another view, an expired card,
   offline…) puts its sentence on a red-tinted plate in place of the first sentence
   (`TranscriptUIState.liveDialogNote`, a `LiveDialogNote` bound to the occurrence `id` the key was aimed at: it stays
   on the next view of that occurrence and goes with the next key, the card or another occurrence; an answer that
   comes after another occurrence appeared is neither kept nor said; the Inbox keeps the same rule).
   Deny of the card the live card replaces and the hardware Esc go through the same Esc key, never through the
-  permission or dialog route.
+  permission or dialog route; the hardware Esc follows the live card's Esc whatever the phase of the card under it
+  (`CardKeys.escapeDenies`).
 - **State card instead of the field:** the field and `stateCardSlot` share one stack; a usage limit, an interrupted
   session, an error, `resumable`, `done`, an unsupported session, a state-only row (Codex, Antigravity CLI: the
   eyebrow and the sentence name the engine) and a pane out of reach show a card (`StateCards.make`). An action's
@@ -1663,8 +1870,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     began, so a new result changes its text without moving it. A head in a visible state (its new result or decision)
     becomes the held head with its text (`InboxHold`). While its session works, the server's card is the last turn
     that ended with a result, or none after a decision in the first turn (`inbox-removed`), so a held card shows the
-    last head it took and that head's text until a head in a visible state comes. `inboxClosed()` (another detail on
-    iPad, back to the list on iPhone, not "Open session") ends every hold.
+    last head it took and that head's text until a head in a visible state comes. `inboxClosed()` (another screen; not
+    "Open session", nor the list's drawer opening or closing over that session) ends every hold.
   - **Counter** (`inboxCount`): every visible card, a received result and a held card of a working session too, so
     the badge and the Inbox header show the same number. Seeing, scrolling or expanding a card does not mark it
     received.
@@ -1820,12 +2027,10 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   - **VoiceOver:** each card is a container with the header as a heading and the actions "Remove from Inbox", "Show
     all" (while folded) and "Open session", so nothing needs a gesture.
   - **Empty:** "Nothing new" and one sentence under it, from the left like the empty transcript.
-  - **iPhone stack:** while the Inbox stands it is the root of the detail stack (`InboxStackRoot`, with its own
-    header, toast and banners), and "Open session" pushes the session above it (`compactInboxPath`), so Back and the
-    edge swipe uncover the Inbox, not the list (`compactInboxPopped`). A Claude session in a Rarog terminal takes its
-    terminal's route right after it opens (`settleHostedRoute`); the Inbox origin (`InboxOrigin`) follows that route
-    and keeps the session's push, so the screen stays above the Inbox and the holds stay. The list does not select
-    that session: a new list selection makes the collapsed split pop its detail stack. Back from the Inbox to the list
-    ends the holds. On the iPad "Open session" replaces the Inbox in the column, and the Inbox button brings it back.
-  - Tests: `InboxScreenTests` (UIKit: button, cards, decisions, pill, removal, keys, header number, iPhone stack,
-    reply field), `InboxCardModelTests`, `InboxRepliesTests`.
+  - **Phone:** at a narrow width the list is a drawer, so the Inbox is one screen of the detail column, as on the iPad:
+    "Open session" replaces the Inbox, and the Inbox button in the list (in its drawer at a narrow width) brings it
+    back. The Inbox origin (`InboxOrigin`) keeps the holds while the session opened from a card stands, also once a
+    Claude session in a Rarog terminal takes its terminal's route (`settleHostedRoute`) and when that session is
+    picked again in the list; another screen ends them.
+  - Tests: `InboxScreenTests` (UIKit: button, cards, decisions, pill, removal, keys, header number, the phone's
+    drawer, reply field), `InboxCardModelTests`, `InboxRepliesTests`.

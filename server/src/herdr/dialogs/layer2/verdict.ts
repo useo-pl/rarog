@@ -219,8 +219,8 @@ export function readOptions(block: Block): OptionReading {
  * above the footer that is a list item under the `❯` cursor (`❯ Continue`) refuses (`cursor-list`): Enter there acts
  * on the row under the cursor and an arrow moves it, while the footer labels ("Enter to confirm") name neither, so
  * the dialog is left to the live dialog card, which shows where the cursor stands. A cursor list whose footer names
- * `←/→` keeps its footer buttons: the live dialog card sends no left or right arrow, so it would take keys the footer
- * offers (the auto mode teaching dialog, `◀ Mixed ▶`).
+ * `←/→` keeps its footer buttons: the live dialog card sends a left or right arrow only under the tab switch footer
+ * of a question form, so it would take keys the footer offers (the auto mode teaching dialog, `◀ Mixed ▶`).
  */
 function digitlessVerdict(block: Block): Layer2Verdict {
   if (PAUSE_TITLE.test(block.title)) return none('terminal-dialog');

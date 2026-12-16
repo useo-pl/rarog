@@ -29,10 +29,12 @@ extension SessionViewController {
   /// `nil` = akcja nie należy do dyktowania. Lista w `canPerformAction` kontrolera.
   func voiceKeyVerdict(_ action: Selector) -> Bool? {
     guard action == #selector(toggleDictationShortcut) else { return nil }
-    return dictation.canToggle
+    return !drawerCovers && dictation.canToggle
   }
 
+  /// Under a drawer (`drawerCovers`) the shortcut starts nothing: no recording and no Dictation sheet over the drawer.
   @objc private func toggleDictationShortcut() {
+    guard !drawerCovers else { return }
     dictation.toggle()
   }
 }

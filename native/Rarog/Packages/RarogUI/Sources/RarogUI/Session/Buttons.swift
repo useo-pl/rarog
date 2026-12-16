@@ -93,6 +93,8 @@ struct GestureOnlyButton: View {
   /// Visible height of the shape; the touch target stays at least 44 pt (the key row of the live dialog card draws
   /// 44 pt capsules).
   var visibleHeight: CGFloat = FootButtonMetrics.visible
+  /// Side padding of the label; `nil` = the text button's (the live dialog card's compact key row narrows it).
+  var horizontalPadding: CGFloat?
   let action: () -> Void
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -110,7 +112,8 @@ struct GestureOnlyButton: View {
     .multilineTextAlignment(.leading)
     .fixedSize(horizontal: false, vertical: true)
     .padding(
-      .horizontal, detail != nil ? FootButtonMetrics.tileHorizontalPadding : FootButtonMetrics.horizontalPadding)
+      .horizontal,
+      horizontalPadding ?? (detail != nil ? FootButtonMetrics.tileHorizontalPadding : FootButtonMetrics.horizontalPadding))
     .padding(.vertical, detail != nil ? FootButtonMetrics.tileVerticalPadding : FootButtonMetrics.verticalPadding)
     .frame(minHeight: visibleHeight)
     .modifier(ButtonHover(kind: stroke == .clear ? .filled : .outline(stroke), enabled: true, shape: shape))

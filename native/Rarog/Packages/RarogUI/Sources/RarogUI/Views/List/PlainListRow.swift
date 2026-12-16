@@ -5,14 +5,15 @@ import UIKit
 // The list row without the system background or separator: the selection plate, the pointer plate and the
 // keyboard focus ring. Owner: list.
 
-/// Wiersz agenta bez tła i bez kreski pod spodem. W stosie (iPhone, wąskie okno) styl `.sidebar` rysował zaokrągloną
+/// Wiersz agenta bez tła i bez kreski pod spodem. Na iPhonie styl `.sidebar` rysował zaokrągloną
 /// kartę za wierszami
 /// i kreski między nimi.
 ///
 /// The selection plate is drawn here, like `.session-card--current` in the PWA: an achromatic rectangle with a 12 pt
-/// radius like the app's standalone blocks. Beside the detail it marks the session open there (`surface2`); in the
-/// stack it marks the last opened session and the agent row under a finger (see `ListRowHighlight`). The system capsule was sometimes blue on a device (a focused list), and a gray status
-/// line disappeared on it. The row's own background replaces the system selection background.
+/// radius like the app's standalone blocks. Beside the detail it marks the session open there (`surface2`); alone it
+/// marks the last opened session and the agent row under a finger (see `ListRowHighlight`). The system capsule was
+/// sometimes blue on a device (a focused list), and a gray status line disappeared on it. The row's own background
+/// replaces the system selection background.
 ///
 /// Fokus klawiatury: systemowe halo komórki zdejmuje `ListCellFocusBridge` (rysowało niebieską
 /// obwódkę wokół klikniętego agenta). Fokus na zaznaczonym wierszu wskazuje tło `surface2`, a na innym wierszu
@@ -100,8 +101,8 @@ struct PlainListRow: ViewModifier {
     .accessibilityHidden(true)
   }
 
-  /// The selection (and a finger in the stack) gives the plate with its flat rim; the pointer a quieter plate without
-  /// a rim (a header's quieter still); the keyboard focus a ring in the text ink.
+  /// The selection (and a finger on the list alone) gives the plate with its flat rim; the pointer a quieter plate
+  /// without a rim (a header's quieter still); the keyboard focus a ring in the text ink.
   private func cardPlate(_ card: TreeCardSlice) -> some View {
     let shape = RoundedRectangle(cornerRadius: Radius.cardRow, style: .continuous)
     let selected = highlighted || (pressFeedback && pressed)

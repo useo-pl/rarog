@@ -18,8 +18,8 @@ import UIKit
 /// (także zwinięta Cmd+B), więc powrót z sesji zastaje ją w miejscu, w którym ją zostawiono
 /// — kontener nie zmienia jej tożsamości ani nie przewija jej sam; drzewo przewija wyłącznie po to,
 /// żeby zaznaczona sesja została co do punktu w tym samym miejscu, gdy zmieniają się wiersze drzewa (`TreeListAnchor`).
-/// In the stack, coming back from a session or terminal centers the last opened row once when none of it is on
-/// screen (`TreeReturnScroll`).
+/// Alone, coming back from a session or terminal centers the last opened row once when none of it is on screen
+/// (`TreeReturnScroll`).
 /// A pill at the bottom or top edge says how many rows that need the human stand below or above the visible part and
 /// scrolls to the nearest (`ListJumpPillTracker`, `ListJumpPillView`); the pills give way when together they would
 /// cover more than half of the visible list (`ListJumpPill.fits`).
@@ -31,10 +31,9 @@ struct SessionListView: View {
   let memory: ConnectionMemory
   /// The viewed session's stream memory: a session stream that does not come online puts the gray card here too.
   var transcriptLink = TranscriptConnectionMemory()
-  /// The list stands beside the detail (iPad, wide window), not as a stack (iPhone, narrow window). Beside the detail
-  /// the open session's row carries the plate; in the stack the last opened session's row does
-  /// (`ListRowHighlight`). The root reads the window size: the `NavigationSplitView` side column always gets
-  /// `compact` from the system.
+  /// The list stands beside the detail (a column, or a drawer over a screen), not alone (no screen open). Beside the
+  /// detail the open session's row carries the plate; alone the last opened session's row does (`ListRowHighlight`).
+  /// The root reads the window size: the `NavigationSplitView` side column always gets `compact` from the system.
   var besideDetail = true
   /// The vertical bar as a UIKit test sets it, whose window has none and cannot be given one (the trait is the
   /// system's); the app leaves it `nil` and the probe reads the window.
@@ -46,7 +45,7 @@ struct SessionListView: View {
   /// Nie prywatna, żeby test UIKit mógł podać własną (ślad zdarzeń, przełącznik `enabled`) i zwijać projekty tą samą
   /// drogą co strzałka (`ProjectTreeRows.toggle`); apka jej nie podaje.
   @State var treeAnchor = TreeListAnchor()
-  /// Scroll to the last opened row on the return from a session in the stack (`TreeReturnScroll`), without
+  /// Scroll to the last opened row on the return from a session to the list alone (`TreeReturnScroll`), without
   /// observation like the anchor.
   @State private var returnScroll = TreeReturnScroll()
   /// The jump pills' count on the live collection (`ListJumpPillTracker`). Not private, so a UIKit test can hold it
@@ -87,7 +86,7 @@ struct SessionListView: View {
     runsUnderStrip ? max(0, ignoredTrailing - SessionListMetrics.listTrailingMargin) : 0
   }
 
-  /// The list's own fill: the box beside a session (`ColumnBox`), the phone's list ground in the stack (`listPhone`).
+  /// The list's own fill: the box beside a session (`ColumnBox`), the phone's list ground alone (`listPhone`).
   private var columnFill: UIColor { besideDetail ? Palette.box : Palette.listPhone }
   /// The ground of the controls over the list, the same as `columnFill`.
   private var controlGround: ControlGround { besideDetail ? .box : .phoneList }
@@ -103,10 +102,10 @@ struct SessionListView: View {
     // `.navigationSplitViewColumnWidth`) zapętlał układ przy wysunięciu klawiatury — 100 % procesora w wątku
     // głównym, apka stała (zmierzone na symulatorze iOS 27).
     .toolbar(removing: .sidebarToggle)
-    // Własne tło zamiast systemowego stylu `.sidebar` (#E2E6F0 jasny, #1D2225 ciemny — granatowa kolumna obok
-    // czarnego szczegółu): obok sesji `box`, the box on the column ground; w stosie (iPhone) `listPhone`.
+    // Its own fill instead of the system `.sidebar` style (#E2E6F0 light, #1D2225 dark: a navy column beside the
+    // black detail): beside a session `box`, the box on the column ground; the list alone `listPhone`.
     .scrollContentBackground(.hidden)
-    // A style background reaches through the safe area on every edge, so in the stack the fill also covers the side
+    // A style background reaches through the safe area on every edge, so alone the fill also covers the side
     // safe area (a folded foldable's trailing strip, a phone in landscape) while the rows' content stays inside it;
     // beside a session the box's mask (`ColumnBox`) keeps it in the box.
     .background(Color(uiColor: columnFill))
@@ -123,7 +122,7 @@ struct SessionListView: View {
       SessionListMetrics.listLeadingMargin + (besideDetail ? max(ignoredLeading, ControlMetrics.Box.screenInset) : 0),
       for: .scrollContent)
     .contentMargins(.trailing, SessionListMetrics.listTrailingMargin, for: .scrollContent)
-    // Pierwszy wiersz tuż pod paskiem: w stosie (iPhone) styl `.sidebar` dawał nad nim 35 pt pustki.
+    // The first row right under the bar: on the list alone (iPhone) the `.sidebar` style left 35 pt empty above it.
     .contentMargins(.top, 4, for: .scrollContent)
     .environment(\.defaultMinListRowHeight, SessionListMetrics.listMinRowHeight)
     .accessibilityIdentifier("session.list")
@@ -225,7 +224,7 @@ struct SessionListView: View {
       // Systemowy przycisk zwijania listy wyłączony także w samym `UISplitViewController`.
       SplitDisplayModeProbe(store: store)
       // The window's vertical bar: under a trailing strip the phone's list runs to the screen's edge
-      // (`runsUnderStrip`). Only the stack reads it.
+      // (`runsUnderStrip`). Only the list alone reads it.
       if !besideDetail { VerticalBarProbe(side: $verticalBar).frame(width: 0, height: 0) }
     }
     .toolbar {
@@ -305,7 +304,7 @@ struct SessionListView: View {
     // content in by the overlap, off the tree's insets, and a swiped cell no longer came back to the place its card's
     // stand-in waits at. The leading content margin carries the inset instead. Under a folded foldable's strip the
     // phone's list ignores the trailing safe area the same way, and the rows' trailing insets carry it
-    // (`stripReach`). Elsewhere in the stack (phone) the list keeps the safe area, a landscape notch included.
+    // (`stripReach`). Elsewhere alone (phone) the list keeps the safe area, a landscape notch included.
     .ignoresSafeArea(.container, edges: besideDetail ? .leading : runsUnderStrip ? .trailing : [])
     // The leading safe area the list ignores beside a session: the box's screen inset, plus the sensor housing of a
     // phone in landscape; and the trailing one it ignores under the strip: the strip's width. One modifier for both:
@@ -369,11 +368,8 @@ struct SessionListView: View {
   /// albo rozwija bez ruszania trasy, a bez agentów wchodzi w projekt jedną nawigacją (`ProjectTreeHeaderModel.tap`).
   /// Zaznaczony zostaje wiersz sesji na ekranie.
   private func treeSelection(_ rows: [ProjectTreeRow]) -> Binding<ProjectTreeID?> {
-    // In the stack, a session opened from an Inbox card is not the list's selection: a new selection makes the
-    // collapsed split pop its detail stack, which would take the session pushed above the Inbox straight off.
     Binding(get: {
-      guard besideDetail || !navigation.inboxBehindSession else { return nil }
-      return navigation.listSelection(store.state).map(ProjectTreeID.session)
+      navigation.listSelection(store.state).map(ProjectTreeID.session)
     }, set: { next in
       switch next {
       case let .project(cwd)?:
@@ -483,123 +479,6 @@ struct RowActions: ViewModifier {
       }
       .tint(Color(uiColor: .systemRed))
     }
-  }
-}
-
-/// Sonda UIKit podziału, na wypadek systemowej ikony zwijania listy, którą iPad pokazał po aktualizacji apki.
-/// OSTROŻNOŚĆ, nie diagnoza: na symulatorze zgłoszenia nie odtworzył ani start nowego buildu
-/// zainstalowanego na stary bez resetu stanu, ani zmiana szerokości `compact` → `regular` (`SplitToggleUITests`),
-/// a ślad pierwszego podziału mówił wtedy `uchwyt=never` (zmierzone na iOS 27: `.toolbar(removing:)`
-/// ustawia to samo). Obok `.toolbar(removing: .sidebarToggle)` na liście sonda ustawia
-/// `displayModeButtonVisibility = .never` wprost na `UISplitViewController`, za każdym razem, gdy widok wchodzi do
-/// okna, gdy zmienia się rozmiar okna i gdy lista się przerysowuje — tylko gdy wartość jest inna, więc nie dokłada
-/// przebiegów układu (pętla z `.sidebarToggle` na kolumnie, komentarz w `SessionListView.body`).
-/// `presentsWithGesture` stays on beside a column: the edge gesture still hides and shows the list. Where the list is
-/// a drawer (`ListPlacement.drawer`), the split view stands at the screen alone with an empty side column, which
-/// carries this probe with the gesture off: the edge gesture would slide that empty column in.
-/// Przy pierwszym podziale jedna linia śladu (`client.log`): rozmiar okna, faza sceny, stan apki i to, czy system
-/// stawiał wtedy swój przycisk — z niej następne zgłoszenie powie, w jakim stanie apka wstała.
-struct SplitDisplayModeProbe: UIViewRepresentable {
-  let store: RarogStore
-  var presentsWithGesture = true
-
-  func makeUIView(context: Context) -> SplitDisplayModeProbeView {
-    SplitDisplayModeProbeView()
-  }
-
-  func updateUIView(_ view: SplitDisplayModeProbeView, context: Context) {
-    view.trace = { [store] in store.trace($0) }
-    view.scenePhase = context.environment.scenePhase
-    view.presentsWithGesture = presentsWithGesture
-    view.apply()
-  }
-}
-
-final class SplitDisplayModeProbeView: UIView {
-  var trace: (@MainActor (String) -> Void)?
-  var scenePhase: SwiftUI.ScenePhase = .active
-  var presentsWithGesture = true
-  private var traced = false
-
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    isUserInteractionEnabled = false
-    isAccessibilityElement = false
-    accessibilityElementsHidden = true
-    registerForTraitChanges([UITraitHorizontalSizeClass.self]) {
-      (view: SplitDisplayModeProbeView, _: UITraitCollection) in
-      view.apply()
-    }
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    apply()
-  }
-
-  /// Systemowy przycisk wyłączony; przy pierwszym podziale ślad stanu sprzed wyłączenia.
-  func apply() {
-    guard window != nil, let split = splitController else { return }
-    if !traced, let trace {
-      traced = true
-      trace(Self.summary(split: split, phase: scenePhase, app: UIApplication.shared.applicationState))
-    }
-    if split.displayModeButtonVisibility != .never { split.displayModeButtonVisibility = .never }
-    if split.presentsWithGesture != presentsWithGesture { split.presentsWithGesture = presentsWithGesture }
-    // The drawer's empty column (the gesture off) on screen: at a narrow regular width the split view lays its column
-    // over the screen and does not take SwiftUI's later `.detailOnly`, so the probe hides it itself. Its write goes
-    // through the `columns` binding, which ignores it there.
-    if !presentsWithGesture, !split.isCollapsed, split.displayMode != .secondaryOnly {
-      split.hide(.primary)
-    }
-  }
-
-  private var splitController: UISplitViewController? {
-    var responder: UIResponder? = self
-    while let current = responder {
-      if let split = current as? UISplitViewController { return split }
-      responder = current.next
-    }
-    return nil
-  }
-
-  /// Linia śladu (`DiagnosticsTrace.split`) z bieżącego stanu podziału, sceny i apki.
-  static func summary(split: UISplitViewController, phase: SwiftUI.ScenePhase, app: UIApplication.State) -> String {
-    let size = switch split.traitCollection.horizontalSizeClass {
-    case .compact: "compact"
-    case .regular: "regular"
-    default: "?"
-    }
-    let scene = switch phase {
-    case .active: "active"
-    case .inactive: "inactive"
-    case .background: "background"
-    @unknown default: "?"
-    }
-    let state = switch app {
-    case .active: "active"
-    case .inactive: "inactive"
-    case .background: "background"
-    @unknown default: "?"
-    }
-    let visibility = switch split.displayModeButtonVisibility {
-    case .automatic: "automatic"
-    case .never: "never"
-    case .always: "always"
-    @unknown default: "?"
-    }
-    let item = split.displayModeButtonItem
-    let inBar = split.viewControllers.contains { column in
-      let items = (column as? UINavigationController)?.viewControllers.map(\.navigationItem) ?? [column.navigationItem]
-      return items.contains { navigationItem in
-        (navigationItem.leftBarButtonItems ?? []).contains(item)
-          || navigationItem.leadingItemGroups.contains { $0.barButtonItems.contains(item) }
-      }
-    }
-    return DiagnosticsTrace.split(size: size, phase: scene, app: state, button: visibility, inBar: inBar)
   }
 }
 

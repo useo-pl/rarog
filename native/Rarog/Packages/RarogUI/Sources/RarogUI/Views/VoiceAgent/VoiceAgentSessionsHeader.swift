@@ -2,17 +2,16 @@
 import SwiftUI
 import UIKit
 
-// The voice conversation across sessions in the session list's header, in the session screen's header and in the
-// Inbox's header at the root of the iPhone's stack. Owner: voice agent. The root's slot (`VoiceAgentSessionsBarSlot`)
-// gives the conversation and its place to the views below as `voiceAgentSessionsFeed`; the list button
-// (`VoiceAgentSessionsListButton`, the glyph or the lit circle), the header line's room for it (`ListHeaderLine`),
-// the strip under the header (`VoiceAgentSessionsListStrip`), the session header's icon group (`HeaderSessionSlot`,
-// with `VoiceAgentSessionsHeaderCircle`) and the Inbox's header (`InboxHeaderVoiceSlot`) read it in their own
-// bodies, so a change of the state redraws them and not the list, the session screen or the Inbox. The end
-// sentence's line (`VoiceAgentSessionsNoticeLine`) stands under the list header and above the screen alike. What
-// each shows: `VoiceAgentSessionsListHeader`, `VoiceAgentSessionsPlacement`. In the conversation's last minutes the
-// lit circle itself turns to the error tone and counts the time left down inside (`VoiceAgentSessionsCircleFace`,
-// from the content's `timeLeft`) in all three headers, so no other header control moves or goes.
+// The voice conversation across sessions in the session list's header and in the session screen's header. Owner:
+// voice agent. The root's slot (`VoiceAgentSessionsBarSlot`) gives the conversation and its place to the views below
+// as `voiceAgentSessionsFeed`; the list button (`VoiceAgentSessionsListButton`, the glyph or the lit circle), the
+// header line's room for it (`ListHeaderLine`), the strip under the header (`VoiceAgentSessionsListStrip`) and the
+// session header's icon group (`HeaderSessionSlot`, with `VoiceAgentSessionsHeaderCircle`) read it in their own
+// bodies, so a change of the state redraws them and not the list or the session screen. The end sentence's line
+// (`VoiceAgentSessionsNoticeLine`) stands under the list header and above the screen alike. What each shows:
+// `VoiceAgentSessionsListHeader`, `VoiceAgentSessionsPlacement`. In the conversation's last minutes the lit circle
+// itself turns to the error tone and counts the time left down inside (`VoiceAgentSessionsCircleFace`, from the
+// content's `timeLeft`) in both headers, so no other header control moves or goes.
 
 /// The conversation as the root's slot gives it: its content (`nil` = none and no end sentence), the place that
 /// shows it now and the removal of the end sentence. Equal by content and place: the action calls the same owner.
@@ -25,17 +24,16 @@ struct VoiceAgentSessionsFeed: Equatable, Sendable {
 
   /// The state of the lit circle in the session screen's header, `nil` = no circle there.
   var sessionHeaderCircle: VoiceAgentIndicator? { placement.sessionHeaderCircle(content) }
-
 }
 
 extension EnvironmentValues {
-  /// The voice conversation across sessions for the list header, the session header and the Inbox's header; `nil`
-  /// outside the logged-in interface.
+  /// The voice conversation across sessions for the list header and the session header; `nil` outside the logged-in
+  /// interface.
   @Entry var voiceAgentSessionsFeed: VoiceAgentSessionsFeed? = nil
 }
 
 /// The running conversation in the list bar's button group, where the waveform glyph stands otherwise, and where the
-/// list header is off screen first in the session header's icon group or after the Inbox's title: a circle filled
+/// list header is off screen first in the session header's icon group: a circle filled
 /// with the state's tone with four voice bars inside in the background colour, as the message field's agent button
 /// and End on an Inbox card show a conversation; in the conversation's last minutes a circle filled with the error
 /// tone with the time left counting down inside in the same colour (`VoiceAgentSessionsCircleFace`). A tap ends the
@@ -43,7 +41,7 @@ extension EnvironmentValues {
 /// target, so the icons beside it keep their places. One VoiceOver button: End voice conversation (Resume voice
 /// conversation on standby), with the state's sentence as its value, or "Time left" and the time while it counts.
 struct VoiceAgentSessionsLitCircle: View {
-  /// The circle's size where it stands among the session header's circles and alone in the Inbox's header: theirs.
+  /// The circle's size where it stands among the session header's circles: theirs.
   static let diameter: CGFloat = ControlMetrics.Icon.large
   /// The bars' heights from `VoiceAgentBars` (drawn for the Inbox's 40 pt circle) scaled to a circle `diameter` wide:
   /// three quarters of them in a 32 pt circle.
@@ -56,7 +54,7 @@ struct VoiceAgentSessionsLitCircle: View {
   /// The circle's size: the size of the circles beside it, so lighting it never shrinks the button (the list bar
   /// passes its own, `ListBarCircle`).
   var diameter: CGFloat = Self.diameter
-  /// The list bar's circle, the session header's or the Inbox header's (UI tests tell them apart).
+  /// The list bar's circle or the session header's (UI tests tell them apart).
   var identifier = "list.voiceAgentSessions.end"
   let end: () -> Void
 
@@ -110,9 +108,9 @@ struct VoiceAgentSessionsCircleCountdown: View {
   }
 }
 
-/// The lit circle first in the session header's icon group (`HeaderSessionSlot`) or in the Inbox's header
-/// (`InboxHeaderVoiceSlot`), where the list header is off screen. The tap goes through the list button's action over
-/// the root's owner, which ends the running conversation or its standby.
+/// The lit circle first in the session header's icon group (`HeaderSessionSlot`), where the list header is off
+/// screen. The tap goes through the list button's action over the root's owner, which ends the running conversation
+/// or its standby.
 struct VoiceAgentSessionsHeaderCircle: View {
   let indicator: VoiceAgentIndicator
   let navigation: RarogNavigation
@@ -152,29 +150,6 @@ struct VoiceAgentSessionsCircleBars: View {
       }
     }
     .accessibilityHidden(true)
-  }
-}
-
-/// The lit circle after the title of the Inbox's own header at the root of the iPhone's stack
-/// (`InboxStackRoot`), its only trailing item, while the list header is off screen. It reads the feed in its own
-/// body, so a change of the state redraws the header's item and not the Inbox.
-struct InboxHeaderVoiceSlot: ViewModifier {
-  let navigation: RarogNavigation
-  @Environment(\.voiceAgentSessionsFeed) private var feed
-
-  func body(content: Content) -> some View {
-    let circle = feed.flatMap { $0.placement.inboxHeaderCircle($0.content) }
-    content
-      .toolbar {
-        if let circle {
-          ToolbarItem(placement: .topBarTrailing) {
-            VoiceAgentSessionsHeaderCircle(
-              indicator: circle, navigation: navigation, identifier: "inbox.voiceAgentSessions.end")
-          }
-          // A quiet circle without the bar's glass capsule, as in the session header's icon group.
-          .sharedBackgroundVisibility(.hidden)
-        }
-      }
   }
 }
 

@@ -13,8 +13,8 @@ struct NavigationChangeTraceTests {
     func line(_ change: NavigationChange) -> String {
       DiagnosticsTrace.navigation(change, horizontal: .regular, vertical: .compact, app: "inactive")
     }
-    #expect(line(.routeEmptied(from: .session("herdr-8b1746"), cause: .stackBack))
-      == "navigation: route session …8b1746 → none (stack back); h=regular v=compact, app inactive")
+    #expect(line(.routeEmptied(from: .session("herdr-8b1746"), cause: .sessionClosed))
+      == "navigation: route session …8b1746 → none (session closed); h=regular v=compact, app inactive")
     #expect(line(.routeEmptied(from: .project("/srv/atlas/secret"), cause: .unnamed))
       == "navigation: route project → none (unnamed); h=regular v=compact, app inactive")
     #expect(line(.listCollapsed(false, cause: .splitVisibility("all")))
@@ -23,12 +23,12 @@ struct NavigationChangeTraceTests {
       == "navigation: list hidden (toggle); h=regular v=compact, app inactive")
     #expect(line(.splitVisibilityIgnored("automatic"))
       == "navigation: split visibility automatic ignored, no route; h=regular v=compact, app inactive")
-    #expect(line(.stackBackIgnored)
-      == "navigation: stack back ignored at a regular width; h=regular v=compact, app inactive")
     #expect(line(.splitWriteIgnored("split visibility all", .compactWidth))
       == "navigation: split visibility all ignored at a compact width; h=regular v=compact, app inactive")
-    #expect(line(.splitWriteIgnored("stack back", .appNotActive))
-      == "navigation: stack back ignored, app not active; h=regular v=compact, app inactive")
+    #expect(line(.splitWriteIgnored("split visibility all", .appNotActive))
+      == "navigation: split visibility all ignored, app not active; h=regular v=compact, app inactive")
+    #expect(line(.splitWriteIgnored("compact column list", .routeStays))
+      == "navigation: compact column list ignored, the route stays; h=regular v=compact, app inactive")
     #expect(line(.sizeClasses) == "navigation: size classes changed; h=regular v=compact, app inactive")
   }
 
@@ -43,15 +43,12 @@ struct NavigationChangeTraceTests {
     navigation.selectSession("s2")
     #expect(changes.isEmpty, "opening and switching sessions is not traced")
 
-    navigation.compactReturnedToList()
-    navigation.selectSession("s2")
     navigation.selectSession(nil)
     navigation.selectSession("s2")
     navigation.leaveUnknownRoute()
     navigation.selectSession("s2")
     navigation.detail = nil
     #expect(changes == [
-      .routeEmptied(from: .session("s2"), cause: .stackBack),
       .routeEmptied(from: .session("s2"), cause: .listDeselect),
       .routeEmptied(from: .session("s2"), cause: .unknownRoute),
       .routeEmptied(from: .session("s2"), cause: .unnamed),
@@ -64,7 +61,7 @@ struct NavigationChangeTraceTests {
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     var changes: [NavigationChange] = []
     navigation.changeTrace = { changes.append($0) }
-    navigation.compactReturnedToList()
+    navigation.leaveUnknownRoute()
     navigation.selectSession("s1")
     navigation.detail = nil
     #expect(changes == [.routeEmptied(from: .session("s1"), cause: .unnamed)])

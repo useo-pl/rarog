@@ -161,7 +161,8 @@ registry know what the CLI looks like; the fixtures show after a Claude Code upd
    In an `AskUserQuestion` form with a preview (drawn up to Claude Code 2.1.337; from 2.1.339 the tool rejects the
    `preview` field) the digit only moves the `❯` highlight, so the form then gets `enter` by a separate path
    (`server/src/herdr/dialogs/send/form-submit.ts`): only after a fresh screen shows `❯` on the
-   chosen label, at most once per decision, without retries. `enter` is not on the allowed key list
+   chosen label and, while the live dialog card works for the pane, no prompt field under the form that would take
+   the key ("Live dialog card"), at most once per decision, without retries. `enter` is not on the allowed key list
    (`ALLOWED_KEYS` in `server/src/herdr/dialogs/send/keys.ts`: `escape`, `ctrl+c`, digits), so no other path can
    confirm by position. The one exception is the live dialog card ("Live dialog card"): it shows the dialog region,
    the owner moves the highlight with the arrows, and Enter confirms the option under `❯` whose full label the card
@@ -507,12 +508,13 @@ driver's log lines with `0` against constants stored in the test and checks the 
 With `1` a block of class `dialog` whose options layer 2 reads gets a card with buttons instead of the card without
 buttons, and every episode of class `dialog` writes a `layer2-episode` line: `docs/dialog-card.md`. A block without
 digits whose choice is a list under the `❯` cursor keeps the card without buttons (`cursor-list`) and gets the live
-dialog card, unless its footer names `←/→`: the live dialog card sends no left or right arrow, so such a block keeps
-the buttons from its footer.
+dialog card, unless its footer names `←/→`: the live dialog card sends a left or right arrow only under the tab
+switch footer of a question form (`←/→ to switch`, "Live dialog card" below), so such a block keeps the buttons
+from its footer.
 
 ## Live dialog card
 
-With `RAROG_DIALOG_LIVE` at `1` (default) or `2` (`docs/server-config.md`) a dialog the pane waits on without a card with key
+With `RAROG_DIALOG_LIVE` at `1` or `2` (default; `docs/server-config.md`) a dialog the pane waits on without a card with key
 buttons gets a live dialog card: the dialog region as the terminal draws it, in the session summary field
 `herdrDialogLive` (`docs/implementation-spec.md`, "Session fields and herdr frames"). With `0` the driver
 reads, issues and logs nothing for it, and at no level does it for a pane outside the work area. Nor does it for a pane
@@ -520,11 +522,16 @@ of an engine other than Claude Code (Codex, `agy`), because the region and its g
 screens only, and the key step answers a key for such a pane as for a card that was never issued. The region, the Enter
 rule and the keys come from the pure module `live/` ("Module map"); `drivers/herdr/live-dialog.ts` issues, refreshes and
 ends the card, `drivers/herdr/live-step.ts` sends its keys, and `sessions/live-dialog.ts` puts it on the session and
-holds the session's key lock. `keys` names the keys the server takes on the dialog now: Esc always, the arrows and Enter
-when the Enter rule allows Enter, the arrows without Enter on any other refusal of the rule. At `1` a consent dialog (a
-class other than `input` or `dialog`, or no class) gets Esc only; at `2` Enter on it follows the consent guards of the
-rule. An option with a lasting effect ("don't ask again", a mode for the session) does not refuse Enter: the card marks
-it with `lasting`, as the terminal would let the owner choose it.
+holds the session's key lock. `keys` names the keys the server takes on the dialog now: Esc and the arrows always,
+Enter when the Enter rule allows it. At `1` a consent dialog (a class other than `input` or `dialog`, no class, or any
+class while the server cannot read the consent channel mode) gets no Enter; at `2` Enter on it follows the consent rule
+below. An option with a lasting effect ("don't ask again", a mode for the session) does not refuse Enter: the card marks
+it with `lasting`, as the terminal would let the owner choose it. `extraKeys` names the side keys the server takes as
+well: `left` and `right` when a row of the dialog's key footer has the segment `←/→ to switch` exactly (the tab
+switch of a several-question form, measured on Claude Code 2.1.339 to 2.1.341). `←/→ to adjust`, `←/→ to change usage`,
+the words in an option description, a segment a wrap splits over two footer rows and a segment that ends its row while
+the next row goes on without a dot (a longer segment wrapped right after the words) give no side keys; without side
+keys the field has no `extraKeys`.
 
 - **Question forms.** The cursor on the free-text row of a question ("Type something", in the `Ask` look "Type
   something else"; the last numbered option of its block, in a one-question or a multi-select form) gives Esc and
@@ -534,78 +541,357 @@ it with `lasting`, as the terminal would let the owner choose it.
   the preview variant of the form has (the notes marker in the footer or a preview frame on an option line). Claude Code 2.1.332 adds "ctrl+g to edit
   in Vim" to the footer of a multi-select form while the cursor stands on "Type something", and a capture with the
   cursor on Submit shows the same `ctrl+g` hint; such a form keeps its card.
+- **Enter on a consent dialog.** At `2` the screen guards of the Enter rule (one cursor on an option, every option
+  whole and in view, no hidden character, not the free-text row) refuse Enter on a consent dialog as on any other:
+  they keep the option the card names as the one Enter sends. Enter is a plain key and stands on the card from its
+  first look: whether the owner presses it on a consent dialog is his decision, as at the terminal. No fact of
+  Rarog's hook refuses it (a hook registration without a channel card, a hook trace, the hook process in `ps`, a
+  foreign `PermissionRequest` hook in the settings, the server's restart grace), nor does the call's transcript
+  entry or a registry class the server cannot judge (`other`, none), in any channel mode. A dialog someone answered
+  already, through a consent channel card too, gets no live card at all (When it stands, below), so it takes no
+  Enter either; a channel card in `pending` without the approve button is no answer (the live card stands next to
+  it).
 - **When it stands.** The pane waits (herdr `blocked`, a form or a dialog the fallbacks hold, a CLI consent dialog),
   the driver has told the manager no state other than `blocked` since, and the grace has passed: of the block (as
-  long as the card waits for a late transcript entry), of an own answer, and of a card the driver holds back while it
-  waits for the channel card or the judgement of its no-hook episode (at most `LIVE_HELD_MAX_MS`, 10 s). A card with
-  key buttons, a consent channel card or a layer 2 card ends it. It stands next to the three cards without buttons
-  (a degraded consent card or one without the approve button, a screen card of an unknown dialog, a card of a dialog
-  answered in the terminal) and where no card stands for the dialog on screen: a permission card, with key buttons or
-  without, whose fingerprint differs from the dialog on the fresh screen, as when a desk decision in a queue leaves
-  the card of the answered dialog standing and a subagent dialog is on top. The transcript entry of a permission card
-  without buttons and the judgement of its no-hook episode count for the Enter rule only while the fresh screen shows
-  the card's fingerprint, so a card of a dialog without one (a permission without the frame of its operation, such as
-  an MCP permission that shows only the tool description) gives Enter to no dialog. The driver keeps sending today's
-  card, so an app without the field shows it.
+  long as the card waits for a late transcript entry), and of a card the driver holds back while it waits for the
+  channel card or the judgement of its no-hook episode (at most `LIVE_HELD_MAX_MS`, 10 s). An own answer or decision
+  holds the live card only of the dialog it decided. A `deny`, a digit or a key of today's card, a trust key and an
+  answer through the hook file keep the live card off the dialog on the screen the decision was judged on (the fresh
+  read before the key; for the hook file answer of a form of one question the screen the driver read last, when it
+  shows that question) for `LIVE_REISSUE_BLOCK_MS` (8 s), as the re-issue block does after a live Enter or Esc
+  (Key, below): matched by the fingerprint with the cursor blanked, so whichever row the cursor shows, while another
+  dialog, in the same block or a new one, gets its live card at once, next to its own card. One list holds these
+  decided dialogs for the live card and the decisions of today's cards alike (`LiveDialogCards.decidedPrints`), so
+  within that time the dialog also takes no key, neither of the live card nor of today's cards, and today's card of
+  a CLI consent dialog herdr does not block on does not come back over it (Key, below). With no such screen at hand
+  (a `deny` that made no read, a form with a preview, whose screen before its Enter is not kept, a hook file answer
+  whose last screen shows no answered question, a hook file answer of a form of more questions, whose last screen
+  shows one tab while the desk may show another unread, the driver's own digit in a command dialog) the decision
+  holds every live card of its block for `DECIDED_SHIELD_MS` (8 s); a live card that already stands stays. The hold
+  knows the dialog, not the call: the next call under an identical
+  dialog gets its live card only once the 8 s are over, also in a new block, so until then a consent channel card
+  without the approve button leaves the phone only its Deny.
+  The answer of a consent channel card decides its dialog in the same list (`liveNoneWhy` `channel-answered`): a card
+  in `sent`, whose answer lies for the hook, and a card in `claimed`, whose answer the hook took, from one read of
+  the consent channel at each look and each key (`ConsentChannel.liveChannel`; `channelAnswers` in
+  `drivers/herdr/live-standing.ts` names them). A key that reached the terminal after that answer would go to the next
+  call's dialog, so no live card stands for the answered dialog and no key goes to it: a live key of a card issued
+  before, a digit or a `deny` of today's card (422 `screen-changed`). `released`, `revoked` and a card that waits answer
+  nothing, and the entry an answer wrote while it lay for the hook goes once the channel no longer has it in `sent`
+  or `claimed`. The dialog is the one a fresh read last bound to the card's call (`hook:<key>`, the read the live card
+  judged while that card was the only one holding the dialog, or while a card naming that call stood). With no such
+  read, as under a channel card that came with the approve button (the module reads no screen under it), every dialog
+  counts as decided. An answer that lies for the hook holds while it lies there; an answer the hook took holds for
+  `LIVE_REISSUE_BLOCK_MS` (8 s) from the look or key that first saw it taken, and ends early at a fresh read of the
+  waiting pane that does not show its dialog (another dialog, none, the prompt field), or, with the dialog unknown, at
+  a read that shows no dialog: after that read the same dialog is the next call's and gets its live card with Enter at
+  once. The module reads only while the pane waits, so a repaint between two waits (the pane works, then the next
+  call's dialog comes) does not end it: an identical next call within the 8 s waits for its live card (the phone has
+  that call's channel card), and with the dialog unknown any next dialog does.
+  A card with key buttons, a consent channel card with the approve button or a layer 2 card ends it. Today's card
+  counts as one with key buttons only when the phone operates the dialog from it, by the rule the app draws the card
+  with (`kindOf`, `live-standing.ts`): a permission card with its approve action, which a plan card outside the
+  consent channel has only with its auto option (`alwaysLabel`); a question with an option the phone may pick, the
+  exit of a one-question card, or the free-text field, which the phone has only for a question answered through the
+  hook (it hides the free-text row of a card answered by a key). The live card stands next to a consent channel card
+  without the approve button that offers only Deny, so the phone has keys that operate the dialog; the driver's
+  consent card kept back under such a channel card counts as one without buttons. Once no channel card holds the
+  dialog, that card goes out at the next evaluation and the live card stays next to it, bound to the card's call,
+  unless the screen shows one of the decided dialogs (When it stands, above; an answer the hook took, say, also after
+  its channel card moved on to `running` or a final state): then the card stays back and no live card stands for the
+  dialog (`#channelHidden` in `drivers/herdr-driver.ts`, `LiveDialogCards.decidedOn`). The live card also stands
+  next to the three cards without buttons (a degraded consent card or one without the approve button, a screen card
+  of an unknown dialog, a question card the phone cannot answer) and where no card stands for the dialog on screen: a
+  permission card, with key buttons or without, whose fingerprint differs from the dialog on the fresh screen, as
+  when a desk decision in a queue leaves the card of the answered dialog standing and a subagent dialog is on top.
+  The call of a
+  permission card without buttons goes with the live card (the `approve` line, the late hook) only while the fresh
+  screen shows the card's fingerprint and the transcript holds the card's call as the waiting one: a call that ended
+  or gave way to the next one answers no dialog on screen, even one with the same fingerprint. A screen that
+  shows the prompt field (`promptFieldShown`: `❯` in column 0 between its two rules, or a field cut at the top or
+  showing a history entry, whose top rule reads `─── ↑ 13 more ───` or `─── History 3/3 ───`) gives no card at any level or class
+  (reason `prompt-field`): a numbered draft or history entry in the prompt field (`❯ 1. Yes` over `2. No`) reads like
+  the options of a dialog, while a key would go to the prompt field. So does a numbered draft in a field whose bottom
+  rule is off screen (the screen ends inside the field, or the read caught the field before that rule): the line
+  right under the field's top rule reads `❯ 1. …` (`promptFieldFirstLine`; after `❯` a space, or the no-break space
+  Claude Code 2.1.283 and 2.1.328 draw) and no key footer stands under the options. One test covers both
+  (`promptFieldTakesKeys`), for the card and for today's `deny` (Key, below). The same view judges the fresh
+  screen before a key, so a screen without a card for the prompt field there sends no key (422 `screen-changed`). A
+  question form and the plan dialog draw their cursor in column 0 too, but their question stands between the top rule
+  and the first option, so they keep their card. A numbered draft still gives a card when the field's top rule is off
+  screen, with its bottom rule on screen (the field starts at the pane's top edge) or without it, and in a field
+  without its bottom rule when the draft starts with another line (a question above the options). No screen of the
+  fixture corpus that gives a live card shows the prompt field. The driver keeps sending today's card, so an app
+  without the field shows it.
 - **Occurrence.** `id` is `lv:` and 12 random hex digits, bound to the engine session and the registry episode at the
-  issue. In a pane before the session starts, which the launcher reports `blocked` on a start dialog
-  (`docs/start-dialogs.md`), it binds to the pane and its start dialog, and the start dialog signature gives the
-  class: a known start dialog asks like a dialog, an unknown one like a consent.
-  Another engine session, another episode, the dialog gone or a state other than `blocked` told to the manager ends
-  the occurrence; the next card has a new `id`.
+  issue, and to the call of the card that stands for the dialog when that card knows its call: the transcript entry
+  it was built from (its `toolUseId`), or else the per-call key of the hook dump it was built from (`callKey`). Any
+  card counts (a permission with key buttons or without, a question, a dialog read from the screen, the card without
+  buttons of a form tab that no question of its transcript entry matches, which names the entry only in its origin),
+  with the call input or without it, also while another dialog is on top of the card's dialog. In a pane before the
+  session starts, which the launcher reports `blocked` on a start dialog (`docs/start-dialogs.md`), it binds to the
+  pane and its start dialog, and the start dialog signature gives the class: a known start dialog asks like a dialog,
+  an unknown one like a consent.
+  Another engine session, another episode, another call, the dialog gone or a state other than `blocked` told to the
+  manager ends the occurrence; the next card has a new `id`. So the next call of the same command, under a screen
+  identical to the one before, gets a new `id` once its card is shown, and a key sent with the old one gets 410.
+  Without a card with a known call (a card of the screen alone, or of the hook dump of a question form, which has no
+  per-call key) nothing tells two identical dialogs apart when the pane shows nothing but `blocked` between them:
+  they share one occurrence, and a key goes to the dialog the card shows. A card with a call that comes for a dialog
+  whose live card stood without one also gives a new `id`, and so does a card of the same call built from its other
+  source (its transcript entry in place of its hook dump, or the reverse). Only a call of a transcript entry is
+  checked against the transcript before a key (Key, below): the transcript's waiting call is the main thread's,
+  which moves on while a subagent's dialog stands. So between the next hook dump and the evaluation that shows its
+  card, a key sent with the old `id` still goes.
 - **Revision.** Each evaluation of the waiting pane reads the screen and computes the view. The driver evaluates a
   blocked pane by itself every 4 s; under a CLI consent dialog herdr does not report as a block (the pane is `idle`),
   `drivers/herdr/live-dialog.ts` orders the evaluation: at once when the dialog comes up, then every 4 s, until the
-  dialog closes or a block begins. `rev` grows when the region fingerprint or the field changes, and the field goes
-  out only with a new occurrence or revision, so the `⏺` line above the dialog blinking sends nothing. A failed read
-  changes nothing.
+  dialog closes or a block begins. `rev` grows when the region fingerprint or the field changes (except to a dialog
+  a live Enter or Esc decided within the re-issue block, Key, below, or today's card decided within the same time,
+  When it stands, above), and the field goes out only with a new occurrence or revision, so the `⏺` line above the
+  dialog blinking sends nothing. A failed read changes nothing.
 - **Manager.** The driver event `dialog-live` sets or clears the field and sends `session-changed`: no pending, state
   transition or push. A card swap leaves the field, any state other than `blocked` clears it, and a field that comes
   after the session left its decision does not stand.
 - **Key.** `POST /api/sessions/:id/dialog-key {id, rev, key}` (`docs/implementation-spec.md`, "Sessions") sends one
-  of `escape`, `up`, `down` and `enter`. The manager checks the session, its restart and the work area, answers 503
-  with the write channel closed, and takes the session's key lock: a second key, or today's `deny` on `…/permission`
-  or `…/permissions/:permId`, while one is in flight gets 422 `in-flight`, from any device. The driver step then
-  checks, in order, each refusal without a key: the occurrence still takes keys (410 for another or a used `id`, 409
-  when no card stands and the `id` was never issued), no key of the pane is in flight, the key is among the
-  occurrence's `keys` (422 `terminal-only`); in the driver queue the same `rev` (422 `screen-changed`), then a fresh
-  read of the session registry, which the driver applies as a registry signal, so the key goes by the class and the
-  episode it gives, then a fresh screen read; with nothing awaited from the screen read to the key, the occurrence
-  still takes keys at the same `rev` and the screen read succeeded (else 422 `screen-changed`), no consent channel
-  card holds the dialog (422 `consent-dialog`), the view of the fresh screen has the same region fingerprint (else
-  422 `screen-changed`, also for an arrow) and the same binding (engine session and registry episode, or pane and
-  start dialog; else 410), and the key is among the keys of the fresh view (else 422 `terminal-only`). A registry
+  of `escape`, `up`, `down` and `enter`, or a side key `left` or `right`; Esc goes to the pane as `send_keys`, every
+  other key through the client's `sendDialogKey`. The manager checks the session, its restart and the work area,
+  answers 503 with the write channel closed, and takes the session's key lock: a second key, or today's `deny` on
+  `…/permission` or `…/permissions/:permId`, while one is in flight gets 422 `in-flight`, from any device. At a
+  level above `0` every other answer of the session takes the same lock from the moment the manager accepts it,
+  whether a live card stands then or not: the digit of a consent card (from the transcript or the screen) on
+  `…/permissions/:permId`, a question answer on `…/answers/:qId` (also one that goes by the hook file and falls back
+  to a digit), and the approval of a dialog addressed by the session on `…/permission` (a recognized dialog, the
+  two-step trust dialog). So a live key or any answer while another one of the session is in flight gets 422
+  `in-flight` and sends nothing, and the next request after the first settles goes on as usual; the consent channel
+  decision through the hook file stays outside the lock. At `0` only the live key route and `deny` take it. The driver
+  step then checks, in order, each refusal without a key: the occurrence still takes keys (410 for another or a used
+  `id`, 409 when no card stands and the `id` was never issued), no key of the pane is in flight, the key is among the
+  occurrence's `keys` or `extraKeys` (422 `terminal-only`); in the driver queue the same `rev` (422 `screen-changed`),
+  then a fresh read of the session registry, which the driver applies as a registry signal, so the key goes by the
+  class and the episode it gives, then a fresh screen read; with nothing awaited from the screen read to the key, the
+  occurrence still takes keys at the same `rev` and the screen read succeeded (else 422 `screen-changed`), no consent
+  channel card with the approve button holds the dialog (422 `consent-dialog`; with no read of the channel, any
+  channel card that holds it), the view of the fresh screen has the same region fingerprint
+  (else 422 `screen-changed`, also for an arrow or a side key) and the same binding (engine session, registry
+  episode and the call of the card that stands, or pane and start dialog; else 410), the transcript still holds that
+  call as the waiting one when the card was built from a transcript entry, a card with key buttons too, or an
+  evaluation of the driver since decided the card by the waiting call now (else 410: the driver has read the next
+  call or the end of this one and not yet evaluated the screen with it; a call known only from a hook dump is not
+  checked). The evaluation counts from the waiting call it took before its reads, and only until another card is
+  shown or held: once it kept the card, as over a dialog whose options carry no digits, the key goes to the dialog the
+  live card shows. The key is among the keys or the side keys of the fresh view (else 422 `terminal-only`). Last, no
+  Enter or Esc of the live card went within `LIVE_REISSUE_BLOCK_MS` to the dialog of the fresh screen (the same
+  region fingerprint; else 422 `screen-changed`), whatever occurrence the key names: on a screen the CLI has not
+  repainted yet the key would go to whatever comes next. The waiting call
+  is the first open call of the transcript in block order. With two calls of one message, the result of the second
+  call leaves it as it is; when the dialog of the second call stands while the first runs, the card stands for the
+  first call and its keys go, and once the first call ends a key with the old `id` gets 410 and the card of the
+  second call comes with a new `id`. A registry
   read that fails, does not know the session or is not made (no reader, no engine session) gives the view no class,
-  so a dialog in the session gets the consent guards (Esc only at `1`); a start dialog keeps the class of its
+  so a dialog in the session gets the consent rule (no Enter at `1`); a start dialog keeps the class of its
   signature. Enter and Esc use the occurrence right before the key, so a
-  second request with the same `id` gets 410 and never a second key; the same fingerprint gets no new occurrence for
-  `LIVE_REISSUE_BLOCK_MS` (8 s) after them. A failed client call is 422 `send-failed` (the key may have reached the
-  pane): a failed Enter or Esc uses the occurrence too, a failed arrow leaves it, and the step never resends a key.
+  second request with the same `id` gets 410 and never a second key. An Esc, and an Enter unless it toggles a check
+  box, decides the dialog of its fresh screen for `LIVE_REISSUE_BLOCK_MS` (8 s), matched by the fingerprint with the
+  cursor blanked: a cursor move that reaches the pane late, on a screen not repainted yet, leaves it the decided
+  dialog. An Enter that toggles a check box decides nothing; only its exact view (the fingerprint with the cursor)
+  gets no occurrence for that time, so the box toggled back is a new view. A decided dialog gets no occurrence: no
+  new one, and an occurrence of another dialog issued in that time ends when the screen shows the decided dialog
+  again rather than take it as its next `rev`, so the phone holds no card for that dialog until the first look after
+  the block issues one. An arrow or a side key uses nothing: the
+  occurrence lives on, and a screen it changed gives the next `rev`. A failed client call is 422 `send-failed` (the
+  key may have reached the
+  pane): a failed Enter or Esc uses the occurrence too, a failed arrow or side key leaves it, and the step never
+  resends a key. An answer of today's card that sends a key (the digit of a consent card or a question, also the
+  digit a hook question falls back to, a key of the trust dialog) judges the fresh screen it proved its dialog on,
+  with nothing awaited from there to its key: the text of that read itself, so a status change the driver takes in
+  between, which empties its screen memory, leaves the check as it was. When that screen has a prompt field that
+  would take the key by the card's own test (`promptFieldTakesKeys`), the answer ends without a key with 422
+  `screen-changed` and the card stays, because the dialog text above the field is what is left of an answered dialog and the key would go to the
+  field; the next answer whose screen shows the dialog alone goes. This holds while the live card works for the pane;
+  at `0` the check does not run. A question form in the `Ask` look or the trust dialog with a prompt field below it
+  fails the proof of its own path before this check (the check before the digit, the trust parser): that refusal
+  withdraws the card, and the evaluation builds it again. The Enter a form with a preview gets after its digit
+  ("Flow: from a blocked pane to a digit", step 6) judges the read it proved the highlight on the same way: a prompt
+  field under the form ends the path without Enter with 422 `screen-changed`. The digit went, so the driver withdraws
+  the card with the sentence of a dialog that changed right after the digit, and the evaluation builds it again; at
+  `0` the Enter goes as before. The digit a session restart sends to keep a worktree on the worktree exit dialog
+  (session restart in `docs/security-model.md`) judges its fresh read by this test and by the re-issue block below:
+  with a prompt field that would take it, or with a dialog decided within `LIVE_REISSUE_BLOCK_MS`, no digit goes, and
+  since the dialog may be answered already, the restart waits for the process to end without Esc, as after a key
+  that may have gone; at `0` the digit goes as before. When that screen shows a dialog decided within
+  `LIVE_REISSUE_BLOCK_MS` (by a live Enter or Esc, or by a decision of today's card, When it stands, above; the same
+  region fingerprint with the cursor blanked, or the exact view of an Enter that toggled a check box), the answer
+  ends without a key with 422 `screen-changed` and the card stays (the trust dialog keeps its button), because on a
+  screen the CLI has not repainted yet the answer's key would go to whatever comes next, while a key that failed may
+  have left the dialog standing. Within that block an answer whose screen has no dialog region the live card reads
+  gets the same refusal, since that screen cannot tell its dialog from the decided one; the refusal ends once the
+  block runs out, and the next answer of a dialog still standing goes.
+  Otherwise the occurrence that takes keys is used when it shows that same dialog, as by a live Enter, so
+  a live key for it gets 410 also when the answer's key fails, and its field ends as the answer settles. An
+  occurrence of another dialog, also one a read during the answer moved there, stays and takes keys. A hook file
+  answer and a layer 2 key use no occurrence: the file sends no key, and no live card stands next to a layer 2 card.
+  A key of a layer 2 card (`docs/dialog-card.md`, "Answer") still makes the same re-issue block check on the fresh
+  screen of its step, with the same refusal and end, though not the prompt field check: a live card can stand for a
+  dialog before its layer 2 card does, because the read after a live key on the previous dialog gives the next one a
+  live card before the pair of reads of layer 2 completes, and a live Enter or Esc can decide that dialog then.
   After a key that went, a short
-  settle and a fresh read give the 200 answer `{live}`: the next view, or `null` when the dialog closed. The keys go
-  past the start gate and the pause gate, because the card shows the dialog as the terminal does: Esc on "Session
+  settle and a fresh read give the 200 answer `{live}`: the next view, or `null` when the dialog closed. Before
+  that settle, a key that went and ends the dialog of today's consent card built from the screen ends that card at
+  once (`endsCard` in `drivers/herdr/live-step.ts`): a screen card of a dialog with no transcript entry, or a
+  permission card without its approve button whose dialog the fresh screen proves by the card's fingerprint
+  (`ActiveReq.bodyPrint`), a card of a transcript entry whose call still waits or one built from the screen alone.
+  Esc ends the dialog, and so does Enter unless it toggles a check box (the view's `enter` is `toggle`), which leaves
+  the form standing. The driver does what a `deny` of the card does after its Esc: the decision's shield from a
+  snapshot taken before the key, `permission-cleared` (the manager expires the card's pending entry and the
+  session's screen dialog fields, so the phone drops the card and a decision on it gets 410), the screen memory
+  dropped, and after Esc a CLI consent dialog noted gone, so the pane leaves the wait at once (what Enter does on the
+  rows of such a dialog is not measured, so after Enter the supervisor reports it gone). After Esc, and after the
+  Esc of a `deny` of today's card, the dialog
+  is noted gone only when the fresh screen the Esc was judged on showed it by the rule that noted it
+  (`standingConsentDialog`, `escapeSent` in `drivers/herdr/consent-dialog-card.ts`), or when no such read was made:
+  an Esc that went to a dialog over it (the pause "Session paused" in its place, say) leaves it noted, because the
+  supervisor reports only a change of the dialog it reads and would not report it again once the pause closes. The
+  fresh read before a send or a control command judges its screen by the same rule (`consentDialogStands`): it notes
+  the dialog gone only when that screen shows no dialog at all (the prompt field in view, `cliDialogOnScreen`), and
+  notes another consent dialog it shows; a dialog over it, or a screen that proves neither, leaves the dialog noted,
+  and the send or command is refused as with the dialog in view. The
+  pane keeps waiting, the evaluations go on and bring today's card back once the screen shows the dialog again
+  (`restoreCard`, below), and the live card follows the screen. While the screen still shows the dialog, the card
+  comes back only once the shield is over; on a pane herdr reports idle only once the re-issue block is over
+  (`restoreCard`, below),
+  together with its live card. A card of another dialog than the one on screen, a card of a question answered in the
+  terminal (Enter on a tab brings the next one) and a card after a failed call stay and follow the next evaluation.
+  The keys go past the start gate and the pause gate, because the card shows the dialog as the terminal does: Esc on "Session
   paused" and the keys of a start dialog (the imports dialog, an unknown start dialog) go from this card, while
   today's `deny` on the pause still gets 422 `terminal-only` and the first prompt waits until the start dialog closes.
-  Today's `deny` binds to the live occurrence that stands when the driver takes it. Right before its Esc it uses
-  that occurrence, or ends without a key when the occurrence is used or gone or no longer stands for the pane as it is
-  now (another engine session, registry episode or start dialog). With no occurrence standing, it ends without a key
-  only when Enter or Esc of the live card went within `LIVE_REISSUE_BLOCK_MS` to the dialog the fresh screen before
-  the Esc still shows (the same region fingerprint), or that screen shows no dialog or was not read; another dialog
-  on screen gets today's Esc. It gets 422 `in-flight` while a live key is in
-  flight, and a `deny` that used the occurrence ends its field as soon as it settles, whether its Esc went or failed.
-- **Log.** `herdr-audit.log` gets a `live-card` line at the issue and whenever `keys` change: `reqId` (the
-  occurrence), `cliDialog` (the class the view was judged by: the registry class, or in a start dialog `dialog` for a
-  known one and `permission` for an unknown one), `liveShape` (closed list `LIVE_CARD_SHAPES`: `degraded`,
-  `screen-dialog`, `terminal`, `no-card`), `liveKeys` and `liveWhy` (why Enter is not among the keys, closed list
+  Today's `deny` binds to the live occurrence that stands when the driver takes it. The driver reads a fresh screen
+  right before its Esc while the pane is blocked, and for a `deny` bound to an occurrence also on a pane herdr
+  reports idle (a CLI consent dialog herdr does not block on); a `deny` bound to none on such a pane reads nothing
+  and goes on as below. The pause gate judges that one read first, so a pause that took the dialog's place gets 422
+  `terminal-only` and no Esc on such a pane too: today's card is cleared as on a blocked pane, where the evaluation
+  builds it again. On a pane herdr reports idle the evaluation (every 4 s, above) builds no card while the pause
+  stands; once its read shows the consent dialog again (`standingConsentDialog`, the rule that noted the dialog),
+  the card comes back (`restoreCard` in `drivers/herdr/consent-dialog-card.ts`), so the phone keeps the live card
+  alone over that dialog at most until the next evaluation. The card of such a dialog goes out in one place, which
+  asks the list of decided dialogs: a screen that shows a dialog decided within the re-issue block (a live Enter or
+  Esc that ended it, a decision of today's card, the screen not repainted yet) gets no card, whether the evaluation
+  would bring it back or the dialog is noted again (the supervisor's report, the fresh read before a send), and the
+  dialog stays noted, so the pane keeps waiting. That dialog has no live card in that time either, so the phone
+  shows neither, and the evaluations go on, so a dialog still standing once the block is over gets both back. The
+  occurrence stays unused and follows the screen,
+  and the next `deny` whose read shows the dialog goes on. In the start phase of a pane Rarog launched the start
+  dialog gate (`docs/start-dialogs.md`) judges that read next, with nothing awaited from it to the Esc; with no such
+  read the gate reads the screen itself. When that screen has a prompt field that would take the
+  key by the card's own test (`promptFieldTakesKeys`: the field shown, or a numbered draft in a field whose bottom
+  rule is off screen), or that read failed, the `deny` ends without a key and uses no occurrence, bound or not,
+  because the Esc would go, or might go, to the field; this holds while the live card works for the pane
+  (`RAROG_DIALOG_LIVE` above `0`, a Claude Code pane inside the work area); at `0` neither check nor the extra read
+  runs. That refusal is
+  422 `screen-changed` and the card stays, its pending entry too: one read does not prove the dialog gone. The card
+  goes when the driver's sources show the dialog gone: for a card a transcript entry holds on a blocked pane, when the
+  pane leaves the block; on a pane herdr reports idle under a CLI consent dialog, when the supervisor's next screen
+  read finds no consent dialog (once per resync tick, `HERDR_RESYNC_MS`); a card built from the screen alone gives way
+  at the next look of a blocked pane. The next `deny` of the same card whose read shows the dialog goes on as usual.
+  While the live card works for the pane, a `deny`, bound or not, also ends without a key and uses no occurrence when
+  that screen shows another dialog than the permission card it is for: both have a fingerprint (the card's
+  `ActiveReq.bodyPrint` as the live card saw it published, the one a digit of the card is checked by) and the two
+  differ, because the CLI moved on to another dialog (a decision at the desk, a subagent's dialog over the card's, a
+  live key whose card stayed) before the driver looked again, and the Esc would deny that one (`#otherDialog` in
+  `drivers/herdr/live-step.ts`). A question card and a known dialog card do not count: a question card's fingerprint
+  is that of one tab, read with the labels of its call, while its Esc ends the whole form, and a question answered
+  through the hook stands for every tab of its call. That refusal is 422 `screen-changed` with the card kept, and the
+  driver evaluates the pane again at once. A card built from the screen alone takes its id from its dialog, so it
+  gives way to the card of the dialog on screen. A card of a transcript entry or a hook dump takes its id from that
+  source, which still stands, so the evaluation stops at the "same card" gate and the card stays: the live card
+  stands for the dialog on screen next to it (a permission card whose fingerprint differs from the dialog on the
+  fresh screen, above), and the card answers again once its dialog shows.
+  A `deny` bound to an occurrence ends without a key in the same way (422 `screen-changed`, the card stays) when Enter
+  or Esc of the live card went within `LIVE_REISSUE_BLOCK_MS` to the dialog that screen shows (the same region
+  fingerprint), also when the occurrence it was bound to shows another dialog, one issued after that key: on a screen
+  the CLI has not repainted yet the Esc would go to whatever comes next, while a live key that failed may have left
+  the dialog standing, so past the block the next `deny` of a dialog still standing goes.
+  Otherwise, right before its Esc it uses that occurrence, or ends without a key when the occurrence is used or gone
+  or no longer stands for the pane as it is now (another engine session, registry episode, call of the card that
+  stands or start dialog, or a transcript that no longer holds as the waiting one the call of a card built from a
+  transcript entry, today's card with key buttons too, with no evaluation of the driver since that kept the card;
+  the outcome is below). The occurrence it uses counts as used by Esc under the region fingerprint of that fresh
+  screen, the one its Esc goes to, also when the cursor moved there since the card's last revision: within
+  `LIVE_REISSUE_BLOCK_MS` that dialog gets no new occurrence, and the next `deny` gets no second Esc, as below.
+  With no occurrence standing, it ends without a key only when
+  Enter or Esc of the live card went within `LIVE_REISSUE_BLOCK_MS` to the dialog the fresh screen before the Esc
+  still shows (the same region fingerprint), or that screen shows no dialog or was not read (422 `screen-changed`,
+  the card stays, as for an answer), or, for a `deny` the
+  driver took within that block, when the call moved on before the Esc: the binding of the moment the driver took it
+  changed (engine session, registry episode, call of the card that stands or start dialog), or the transcript no
+  longer holds the call of that card as the waiting one, with no evaluation since that kept the card (the outcome is
+  below). Another dialog
+  of the same call on screen gets today's Esc unless a permission card's fingerprint tells it apart (above), and so
+  does a `deny` the driver took after the block ran out. It gets
+  422 `in-flight` while a live key is in flight, and a `deny` that used the occurrence ends its field as soon as it
+  settles, whether its Esc went or failed.
+  A `deny` that ends without a key because its occurrence no longer stands for the pane, or because the call moved
+  on after a live Enter or Esc (both above), gets 410 only once the driver let go of the card it was for: the driver
+  holds another card or none, or it was detached. While the driver still holds that card and the live card works for
+  the pane, the refusal is 422 `screen-changed`: the card stays with its pending entry, and the driver evaluates the
+  pane again. Within one poll the card then answers again while its dialog stands (a changed binding does not prove
+  the dialog gone, since the registry episode is part of it, and the evaluation issues the occurrence of the new
+  binding), or the card clears (`permission-cleared`) once the dialog is gone, and its next `deny` gets 410. A `deny`
+  or an answer whose driver queue step throws ends with 410 even while the driver still holds the card, because its
+  key may have gone.
+- **Log.** `herdr-audit.log` gets a `live-card` line at the issue and whenever `keys` or `extraKeys` change, also
+  when only the side keys do: `reqId` (the occurrence), `cliDialog` (the class the view was judged by: the registry
+  class, or in a start dialog `dialog` for a known one and `permission` for an unknown one), `liveShape` (closed list
+  `LIVE_CARD_SHAPES`: `degraded`, `screen-dialog`, `terminal`, `no-card`), `liveKeys`, `liveExtraKeys` (the side
+  keys, absent when the card has none) and `liveWhy` (why Enter is not among the keys, closed list
   `LIVE_ENTER_WHYS`). Each key request that reaches the driver writes `live-key` (`reqId`, `liveRev`, `liveKey`,
   `liveResult` `sent`, `refused` or `failed`, `cliDialog`, `toolUseId` when known, `engineSessionId`, the refusal
   `reason`); after a client call `engineSessionId` is the engine session of the moment before the call, so a session
-  that comes during the call does not take over the key and its `toolUseId`. A key that went writes `send_keys`, and
-  Enter writes `approve` with `toolName` and `optionLabel` (the label under the cursor) instead, and the read after
+  that comes during the call does not take over the key and its `toolUseId`. A key that went (Esc, an arrow or a side
+  key) writes `send_keys`, and Enter writes `approve` with `toolName` and `optionLabel` (the label under the cursor)
+  instead, and the read after
   it writes `live-verify` (`liveOutcome`: `same`, `cursor`, `changed`, `gone`, `other-dialog`, `unknown`). The
-  outcome compares the title, the first region line with a letter, without the checkbox glyphs of a form tab bar:
-  checking a box turns `☐` into `☒` in the tab and gives `changed`, while two forms whose tabs read alike also give
+  outcome compares the title, the first region line with a letter, without the checkbox glyphs of a form tab bar and
+  the answered-tab marks of the `Ask` look (` ✔` after a tab name), each gap of two spaces or more as two spaces:
+  checking a box turns `☐` into `☒` in the tab and gives `changed`, and so does a tab bar that now marks a tab
+  answered (`Ask  Flavor ✔   Cup   Submit` after `Ask  Flavor   Cup   Submit`), while the same words split into other
+  tabs (`Red   Blue Cup` against `Red Blue   Cup`) give `other-dialog` and two forms whose tabs read alike give
   `changed`. No screen text.
+
+  A waiting episode starts when the module first looks at a waiting pane and ends when the waiting ends or the next
+  block, registry episode or start dialog begins (`drivers/herdr/live-episode.ts`). Its key `liveEpisode`
+  (`le:<12 hex>`, random per episode) stands on each `live-card` line. An episode in which no live card stood writes one
+  `live-none` line at its end: `liveEpisode`, `engineSessionId`, `cliDialog`, `liveNoneWhy` (the last reason, closed
+  list `LIVE_NONE_WHYS`: the screen reasons `prompt-field`, `empty`, `no-options`, `footer-as-hint`, `tail-not-option`,
+  `notes-editing`, then `own-card`, `channel-card`, `held`, `block-grace`, `answer-shield`, `reissue-block`,
+  `channel-answered`, `scope-changed`, `read-failed`), `liveNoneMs` (the episode's length) and the shape of the last
+  screen read in it: `liveCursor` (a line starts with `❯`), `liveFooter` (`key-first`: a line starts with a key;
+  `key-segment`: a segment after `·` reads `<key> to …` under an option list the region would read (numbered, or
+  without digits around the cursor), no further right than the options and with no rule between them, as in
+  `One-time Yes only: … · Esc to cancel`; `none`), `liveNumbered` (a numbered option row) and `livePrompt` (the prompt
+  field, `cliDialogOnScreen`). `key-segment` is measured only: such a footer gives no region. With `own-card` the line
+  names the card with buttons (`ownKind`: `permission`, `layer2`, `question`, `known`, `trust`, `unseen` for a card the
+  module did not see published), whether a fresh screen proves its dialog (`ownProof`: `same`, `unproven` when either
+  fingerprint is missing, `different`). A card the phone cannot operate (a degraded consent, a plan card without its
+  auto option, a question without an option the phone may pick, an exit or the free-text field) is no card with
+  buttons: the live card stands next to it, so its episode logs another reason. The fingerprint of the card and of the
+  screen: the body print for a permission, a known dialog and a question answered by a key; the block print for a
+  layer 2 card; the trust dialog's own print; none for a question answered through the hook (`channel: hook`), which
+  stands for every tab of its call, whether its origin names the transcript entry or the hook dump. Only a permission
+  card is checked against a read of the module; for any other card with buttons the line takes the screen the driver
+  read last while its screen cache is fresh, and without one the proof is
+  `unproven`. The log never reads the screen itself, so it cannot change the screen the driver's next evaluation decides
+  by. An evaluation that keeps a card from the transcript or a hook dump reads nothing, so such a card mostly logs
+  `unproven` after its first look. A change of engine session or registry episode during a read ends the episode the
+  read began in at once, as `scope-changed` with the class and engine session from before the read, and the module
+  does not use that read. An episode that ends before any reason (the waiting ended or the driver was detached during
+  its first read) logs `scope-changed` with the class and engine session it began with. The line is a measurement and
+  not exact at episode edges: a change of engine session between two looks under one continuous block does not end the
+  episode, so the two sessions share one line; a read that began in one block can give its reason and shape to the
+  next block's episode; the reads of the key step and a screen cache still fresh after a dropped read can give the
+  shape and `ownProof` of a neighbouring episode's screen. Such a line is lost or carries a neighbour's facts; it
+  changes no card, key or read of the driver. Level `0`, a pane outside
+  the work area and an engine other than Claude Code write neither line.
 
 `server/test/dialog-live.test.ts` checks the view and the rule over the fixtures,
 `server/test/dialog-live-driver.test.ts` the driver (which pane carries the field, occurrence, refresh, a consent
@@ -896,7 +1182,8 @@ names Esc, and other pause variants are not raised on purpose to measure them (i
 So Deny (`respondPermission('deny')`, both routes: `POST …/permission`
 and `…/permissions/:permId`) and interrupt (`interrupt()`: the app keyboard's Esc with focus outside the card goes
 this way; Esc with focus on a question card is not a decision in the app) read a FRESH screen right before the key in
-every blocked state (`pauseBlocksEscape` in `drivers/herdr/pause-gate.ts`). Neither the card nor the last read is
+every blocked state, and a Deny bound to a live dialog card also without one ("Live dialog card", Key)
+(`pauseBlocksEscape` in `drivers/herdr/pause-gate.ts`). Neither the card nor the last read is
 enough: a dialog can swap in place before the evaluation reads the screen. A pause here is any variant
 (`sessionPausedDialog`): the title "Session paused" in the region behind a rule, or the option "Edit prompt and retry
 with …" (title above the pane edge). Every dialog screen read leaves a pause trace in this blocked state
@@ -904,7 +1191,8 @@ with …" (title above the pane edge). Every dialog screen read leaves a pause t
 with another readable dialog or the end of the blocked state removes it. The refusal is `terminal-only` with the
 sentence `PAUSE_ESCAPE_MESSAGE` in the transcript when the pause stands on the fresh screen or, with a pause card or
 a pause trace, when the read failed or the screen shows no dialog. Another readable dialog means the pause is gone
-and Esc goes. Without a blocked state (a plain turn interrupt) Esc goes without a read. On the exit dialog Esc
+and Esc goes. Without a blocked state (a plain turn interrupt, a Deny with no live card bound) Esc goes without a
+read. On the exit dialog Esc
 stays: the footer "Esc to cancel" means "Stay". Neither the pause nor a listed dialog gets a digit from any card but
 its own layer 2 card: the check before the digit of today's cards (`#digitStillHolds`)
 refuses with `screen-changed` when the fresh screen shows such a dialog (a stale question card labelled "Switch to
@@ -951,8 +1239,13 @@ the screen tail has a fingerprint without a title.
 - `escape` (deny, interrupt) goes unconditionally, with three exceptions: the "Session paused" pause (a fresh screen
   read before the key) and, for a deny, a dialog that a channel card holds or a standing layer 2 card
   (`docs/dialog-card.md`, "Answer"). A deny over a live dialog card uses its occurrence and takes the session's key
-  lock: it goes without a key when the occurrence is used or gone, and gets 422 `in-flight` while a live key is in
-  flight. The live card's own Esc goes on the pause too (it shows the dialog as the terminal does).
+  lock: it goes without a key when the occurrence is used or gone, and gets 422 `in-flight` while a live key, or at a
+  level above `0` another answer of the session, is in flight. While the live card works for the pane, a deny also
+  goes without a key in the other cases of "Live dialog card", Key: a prompt field that would take the key on the
+  fresh screen before it, or a failed read of that screen, bound or not; a dialog decided within the re-issue block
+  (by a live Enter or Esc, or by a decision of today's card) still on screen, bound or not; and, with no occurrence
+  standing, no dialog or no read within that block, or a call that moved on. The live card's own Esc goes on the
+  pause too (it shows the dialog as the terminal does).
 - A message to a Claude pane during a turn never goes by `agent.prompt`: herdr pastes and presses Enter after a fixed
   300 ms, so a dialog that stands up in that window takes the Enter. The text goes as a paste without keys, and
   `enter` follows only after the text stands in the field and nothing signals a dialog ("Sending while a turn runs").
@@ -970,9 +1263,9 @@ the screen tail has a fingerprint without a title.
   `input` or `dialog`. Outside the exceptions a screen or jsonl tool card in these modes has no approve button, and
   it never has the always button. The mode does not gate `escape` (deny); a dialog a channel card holds gets no key
   (below). An error, missing data or an unclear card state means no approve button, never a digit. The live dialog
-  card's Enter on these classes is not a digit and follows its own rule: only at `RAROG_DIALOG_LIVE=2`, and in `main`
-  and `all` only with the channel guards of the emergency button below (no hook trace, request or process, `ps`
-  answering, no foreign hook, past the restart grace) and the call's transcript entry ("Live dialog card").
+  card's Enter on these classes is not a digit and follows its own rule: only at `RAROG_DIALOG_LIVE=2`, at once, with
+  no tie to the call's transcript entry, and no live card stands for a dialog a consent channel card answered already
+  ("Live dialog card").
 - First exception: the digit of option "Yes" of a measured consent dialog (invariant N4,
   `dialogs/policy/measured-consent.ts`). Two shapes are measured, both without a working hook answer: the sandbox
   network dialog (class `sandbox`, no `PermissionRequest`) and the dialog of an MCP tool with
@@ -1034,9 +1327,9 @@ the screen tail has a fingerprint without a title.
   is no longer the pending one, also for an identical call), the answer is 410, the card is cleared and the
   evaluation shows it again under the current facts and mode (a new call gets its own grace); a changed screen gives
   the usual answer of a card; a channel card that holds the dialog gives 410 and takes the dialog over. A sent key
-  writes the `screen fallback key` line. The live dialog card's Enter on a consent dialog in `main` and `all` takes
-  the channel guards of this rule (`liveEnterWhy` in `live/policy.ts`), without its card, class and subagent guards,
-  because that card shows the dialog itself; it also needs `ps` to answer and the call's transcript entry.
+  writes the `screen fallback key` line. The live dialog card's Enter on a consent dialog takes none of this rule's
+  facts (`liveEnterWhy` in `live/policy.ts`, "Live dialog card"), because that card shows the dialog itself and the
+  owner decides on it as at the terminal.
 - A screen or jsonl permission card the user cannot read in full has no approve button and no always button in any
   consent mode (`canAllow: false`, `allow` gets 409; `cardShowsAll` in `server/src/drivers/tool-text.ts`, checked by
   the manager when it builds `permission-pending`): its text was cut by the server (`truncation`, over
@@ -1130,19 +1423,23 @@ manager, the supervisor or a herdr driver module under `server/src/drivers/herdr
 - `layer2/`: layer 2 block reading, shapes and the block card without digits;
 - `live/`: the live dialog card, a dialog without buttons shown as the terminal draws it. `view.ts` reads the dialog
   region of a raw screen (top rule to the last footer line, the top of the screen when the rule is off it), the
-  options, the cursor, the cut and scroll marks, the text under the layer 2 excerpt ceiling and the sha256
-  fingerprint of the region. `policy.ts` holds the one Enter rule: one `❯` on an option row or on the Submit or
-  Next row of a multi-select form, every option visible (a key footer ends them, the dialog is on the terminal list
-  with its whole option set, or options numbered 1..N end the screen on a declining one, as the WebFetch, sandbox
-  network, model switch and exit plan mode dialogs measured on Claude Code 2.1.293 to 2.1.328 do, without a
-  footer), no row of the label under the cursor cut by `…` (a cut operation above the options refuses nothing), no
-  hidden characters, and for a consent dialog the channel guards of the emergency approve button; every doubt
-  refuses Enter, Esc is always taken. `model.ts` builds the card: the whole label under the cursor with its
+  options, the cursor, the cut and scroll marks, the text under the layer 2 excerpt ceiling, the sha256
+  fingerprint of the region and the one of the dialog (`dialogPrint`, the region with the cursor glyph blanked, one
+  value whichever option the cursor stands on). `policy.ts` holds the one Enter rule: one `❯` on an option row or on
+  the Submit or Next row of a multi-select form, every option visible (a key footer ends them, the dialog is on the
+  terminal list with its whole option set, or options numbered 1..N end the screen on a declining one, as the
+  WebFetch, sandbox network, model switch and exit plan mode dialogs measured on Claude Code 2.1.293 to 2.1.328 do,
+  without a footer), no row of the label under the cursor cut by `…` (a cut operation above the options refuses
+  nothing), no hidden characters, and for a consent dialog no Enter at level `1` and, at `2` in channel modes `main`,
+  `all` and one the server cannot read, none while a consent channel card holds an answer for the hook ("Live dialog
+  card"); a doubt of
+  the screen refuses Enter, Esc and the arrows are always taken; the side keys join a card with the arrows under a
+  footer that switches tabs with them. `model.ts` builds the card: the whole label under the cursor with its
   continuation lines (the cursor row alone in a question form, known by its key footer), `lasting` when the option
-  saves something, and the wire field `herdrDialogLive`; a question form in notes editing (`ctrl+g` in the footer
-  next to the notes field of the preview variant) gets no card, because a key would type into the note, and the
-  cursor on its free-text row refuses Enter. Pure functions; the driver module `drivers/herdr/live-dialog.ts` calls
-  them.
+  saves something, whether the footer has the segment `←/→ to switch`, and the wire field `herdrDialogLive`; a
+  question form in notes editing (`ctrl+g` in the footer next to the notes field of the preview variant) gets no
+  card, because a key would type into the note, and the cursor on its free-text row refuses Enter. Pure functions;
+  the driver module `drivers/herdr/live-dialog.ts` calls them.
 
 Outside the directory:
 
@@ -1151,6 +1448,11 @@ Outside the directory:
 - `server/src/drivers/herdr/refusals.ts`: a decision that did not reach the pane (the sentence, the card cleared or
   kept, the outcome for the manager), the one audit funnel of refusals and degrades with its dump ("Refusal
   diagnostics"), and the registry and router fields of an `approve` entry;
+- `server/src/drivers/herdr/consent-dialog-card.ts`: the CLI consent dialog herdr does not block on (the pane is
+  `idle`): which one stands, its card without the approve button, the card again once the dialog stands after a
+  refused decision cleared it (with the live card on), no card over a dialog decided within the re-issue block, the
+  fresh read before a send that notes it (and notes it gone only on a screen with no dialog at all), and an Esc that
+  notes it gone only when its fresh screen showed it;
 - `server/src/drivers/herdr/consent-no-hook.ts`: a consent dialog without a hook and a card without the approve
   button, as `server.log` lines ("Refusal diagnostics"); the cause and the lines are `dialogs/no-hook.ts`, the `ps`
   and `statusLine` reads `drivers/herdr/consent-no-hook-io.ts`, the sources `consentNoHookSources` in
@@ -1181,6 +1483,12 @@ Outside the directory:
 - `server/src/drivers/herdr/live-dialog.ts`: the live dialog card of a waiting pane: when it stands, its occurrence
   and revision, its end, the `live-card` line and the evaluation it orders under a CLI consent dialog herdr does not
   block on ("Live dialog card");
+- `server/src/drivers/herdr/live-standing.ts`: what stands for the dialog on screen as the live card sees it: the kind
+  of a published or held card, whether a card with key buttons, a held card or a card without buttons stands now, and
+  the evidence of a card without buttons against a fresh screen, and a card with key buttons as the `live-none` line
+  counts it ("Live dialog card");
+- `server/src/drivers/herdr/live-episode.ts`: the waiting episode of the live card and its `live-none` line ("Live
+  dialog card");
 - `server/src/cli-version.ts`: the CLI session registry;
 - `server/src/sessions/session-dialog.ts`: the device decision on a dialog card addressed by the session itself (a
   dialog without a jsonl entry): Approve only for a recognized dialog, the write gates, the card back after
@@ -1967,7 +2275,15 @@ request from its file ("Dialog signals") and the desk fallback below.
   (`HERDR_CONSENT_CARD_WAIT_MS`), then goes out; the first
   appearance of a channel card in one of these states removes the session's screen and jsonl consent cards
   (`permission-resolved`, `expired`, `by: "system"`, no key to the driver, a decision on them after that = 410). A
-  claimed answer (`claimed`, `running`) and `unknown` hold no dialog: the next dialog gets a screen card. Card events
+  claimed answer (`claimed`, `running`) and `unknown` hold no dialog: the next dialog gets a screen card. The consent
+  card the driver kept back for a dialog a channel card held stays back while a channel card holds the dialog
+  (`pending`, `sent`) and while the screen shows a dialog decided for the live card ("Live dialog card"): an answer
+  that lies for the hook, or one the hook took, which stays decided after its card moves on (`running`, a final
+  state, gone) until `LIVE_REISSUE_BLOCK_MS` runs out or a read shows the dialog gone. Otherwise it goes out at the
+  next evaluation (a card `released` to the terminal or `revoked` with no answer, a card gone from the channel
+  unanswered), so the dialog still on the pane gets its Deny card next to the live card. A failed screen read keeps
+  it back, and so does a pane where the live card does not work (`RAROG_DIALOG_LIVE=0`, say), since there nothing
+  records an answered dialog. Card events
   go to the session card that handles the conversation: the live pane of the engine session index, then another live
   pane of the conversation, then the last card in memory; a `done` card gets no new card and no change.
 - **Session state after a claim** (`server/src/sessions/claim-window.ts`). A card change out of `pending` (the
@@ -4205,8 +4521,9 @@ last two entries are gaps of the consent channel itself.
   rule and a key line under it mid-content loses everything above it on the card. A rule and footer faked in an
   agent's answer reach the card as a dialog block; the card has no buttons.
 - **Esc right after the pause appears.** The Esc refusal on "Session paused" reads the screen at the blocked state
-  (`#blockedNow`). An interrupt sent before herdr or the CLI registry reports the blocked state goes without the
-  gate's read; the field read before the gate (`returnedPrompt`) does not look for the pause.
+  (`#blockedNow`), and for a Deny bound to a live dialog card also without it. An interrupt sent before herdr or the
+  CLI registry reports the blocked state goes without the gate's read; the field read before the gate
+  (`returnedPrompt`) does not look for the pause.
 - **The 422 sentence for the Esc refusal on the pause.** The reason `terminal-only` is the closest one in
   `REFUSE_REASONS`, so the 422 body carries its contract sentence (`REFUSE_MESSAGES`) about an option that changes
   permissions; the exact explanation stands in the transcript (`PAUSE_ESCAPE_MESSAGE`). A pause card from the list is

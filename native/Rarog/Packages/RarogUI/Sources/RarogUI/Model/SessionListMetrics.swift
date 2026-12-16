@@ -99,12 +99,12 @@ enum SessionListMetrics {
   /// gear ends where the Inbox circle under it ends.
   static let headerGearMargin: CGFloat = 12
   /// The gear circle's centre stands at least this far from that edge: a full-size circle 1.5 pt from it, a compact
-  /// one 3.5 pt. Where the title needs the room in the stack, the gear moves towards this first and the circles shrink
-  /// only after; beside a session the circles shrink first (`headerBar`).
+  /// one 3.5 pt. Where the title needs the room in the list alone, the gear moves towards this first and the circles
+  /// shrink only after; beside a session the circles shrink first (`headerBar`).
   static let headerGearCentreMin: CGFloat = 23.5
   /// The least air the title keeps before the first button's target, so the title never runs up to a circle. More
   /// than the 13 pt that four full-size circles leave "AGENTS (15)" at the default text size in a 320 pt column in
-  /// the stack (5 pt beside a session), so there they shrink; as much as the title's own inset from the list box's
+  /// the list alone (5 pt beside a session), so there they shrink; as much as the title's own inset from the list box's
   /// edge.
   static let headerTitleSlack: CGFloat = 16
 
@@ -130,14 +130,14 @@ enum SessionListMetrics {
 
   /// The circles and the gear's margin that keep the title `headerTitleSlack` before the first target. The title's
   /// end counts from where the title stands: `headerTitleInset` past the list box's leading edge, which stands
-  /// `boxInset` in from the column's edge (`ControlMetrics.Box.screenInset` beside a session, 0 in the stack). The
-  /// title line (`headerMinWidth`) and the button group pass the same inset, so both size the same circles. In the
-  /// stack the margin gives way first, from `headerGearMargin` down to the least `headerGearCentreMin` allows; then
+  /// `boxInset` in from the column's edge (`ControlMetrics.Box.screenInset` beside a session, 0 alone). The title
+  /// line (`headerMinWidth`) and the button group pass the same inset, so both size the same circles. In the list
+  /// alone the margin gives way first, from `headerGearMargin` down to the least `headerGearCentreMin` allows; then
   /// the circles shrink to the compact size, which takes the largest margin that fits again. Beside a session the
   /// full-size circles never take a margin below `headerGearMargin`, so the gear stays in line with the Inbox circle
   /// under it in the box: the circles shrink first, and only compact ones give the margin way. Where even that does
   /// not fit, compact circles at the least margin: the title runs under the first target. With four buttons at the
-  /// largest standard text size that happens in a 320 pt column (by 14 pt in the stack, 22 pt beside a session) and
+  /// largest standard text size that happens in a 320 pt column (by 14 pt alone, 22 pt beside a session) and
   /// in a 340 pt column beside a session (by 2 pt); the circles keep their least size and the column its width.
   /// Column unmeasured (0): full size at the full margin.
   static func headerBar(

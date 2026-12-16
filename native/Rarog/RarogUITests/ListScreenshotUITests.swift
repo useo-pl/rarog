@@ -67,7 +67,7 @@ final class ListScreenshotUITests: XCTestCase {
       sleep(1)
       try request("sesja-obok-lista-aktywna", app)
     } else {
-      app.navigationBars.buttons.element(boundBy: 0).tap()
+      DemoServer.returnToList(app)
       try request("po-powrocie-od-razu", app)
       sleep(3)
       try request("rec-stop", app)

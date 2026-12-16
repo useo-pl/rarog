@@ -1,12 +1,14 @@
 import XCTest
 
-/// The list as a drawer on a phone at regular size classes too narrow for the list beside the session (an unfolded
-/// foldable in portrait): the simulator's phone in portrait with regular size classes forced
-/// (`RAROG_UI_TEST_SIZE_CLASS`). With no session the list fills the window; a session opens with the list hidden and
-/// the toggle's badge with the finished, waiting and working counts; the toggle opens the drawer over the session; a
-/// tap on the session beside it, a leftward swipe there and a session picked in it close it. The header carries the
-/// app's toggle alone: the split view's own sidebar button never stands beside it, also after a rotation from the
-/// column (landscape) to the drawer (portrait). Screenshots go to `RAROG_SCREENSHOT_DIR` when it is set.
+/// The list as a drawer on a phone: at a compact width (the simulator's phone in portrait as it is) and at regular
+/// size classes too narrow for the list beside the session (an unfolded foldable in portrait: the same phone with
+/// regular size classes forced, `RAROG_UI_TEST_SIZE_CLASS`). With no session the list fills the window; a session
+/// opens with the list hidden and the toggle's badge with the finished, waiting and working counts; the toggle opens
+/// the drawer over the session; a tap on the session beside it, a leftward swipe there and a session picked in it
+/// close it, and the picked session takes the screen; "Open session" on an Inbox card replaces the Inbox, and the
+/// drawer's Inbox button brings it back. The header carries the app's toggle alone, where a system Back
+/// would stand: no Back, and the split view's own sidebar button never stands beside it, also after a rotation from
+/// the column (landscape) to the drawer (portrait). Screenshots go to `RAROG_SCREENSHOT_DIR` when it is set.
 final class ListDrawerUITests: XCTestCase {
   private let showList = "Pokaż listę sesji"
   private let hideList = "Ukryj listę sesji"
@@ -77,6 +79,136 @@ final class ListDrawerUITests: XCTestCase {
     XCTAssertTrue(waitLabel(toggle, showList), "picking a session closes the drawer")
     XCTAssertTrue(waitGone(list), "the list leaves the screen")
     shot("drawer-picked")
+    app.terminate()
+  }
+
+  /// A phone at its own compact width: the session opens under a closed drawer with the list toggle where Back stood,
+  /// the toggle opens the drawer over the session, and a session picked in it takes the screen.
+  @MainActor
+  func testCompactWidthDrawerOpensFromToggleAndOpensAnotherSession() throws {
+    guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("a phone layout") }
+    let port = try DemoServer.requirePort()
+    XCUIDevice.shared.orientation = .portrait
+    let app = DemoServer.launch(port: port, environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    let window = app.windows.firstMatch.frame
+    guard window.width < 600 else { throw XCTSkip("a phone wide enough for the list's column: \(window)") }
+    let list = element(app, "session.list")
+    XCTAssertEqual(list.frame.width, window.width, accuracy: 1, "no session: the list fills the window")
+
+    try open(app, "demo-rarog")
+    let toggle = element(app, "header.listToggle")
+    XCTAssertTrue(toggle.waitForAppearance(timeout: 10), "list toggle in the header")
+    XCTAssertTrue(toggle.isHittable, "list toggle on screen")
+    shot("compact-drawer-closed")
+    XCTAssertEqual(toggle.label, showList, "the session opens with the list hidden")
+    XCTAssertFalse(app.buttons["BackButton"].exists, "no system Back")
+    assertOnlyAppToggle(app, "a session at a compact width")
+    XCTAssertFalse(list.exists && list.isHittable, "no list over the session")
+
+    toggle.tap()
+    XCTAssertTrue(waitHittable(list), "the toggle opens the drawer")
+    XCTAssertEqual(toggle.label, hideList)
+    XCTAssertLessThan(list.frame.maxX, window.maxX - 40, "the drawer leaves the session's strip uncovered")
+    XCTAssertTrue(app.textViews["composer.field"].exists, "the session stays under the drawer")
+    shot("compact-drawer-open")
+
+    // The row stands below the first screen of the list, and a row off screen is not in the tree until scrolled to.
+    let other = DemoServer.reveal(app, "demo-willow")
+    XCTAssertTrue(waitHittable(other), "another session's row in the drawer")
+    other.tap()
+    XCTAssertTrue(waitLabel(toggle, showList), "picking a session closes the drawer")
+    XCTAssertTrue(waitGone(list), "the list leaves the screen")
+    let tab = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier == 'tab.demo-willow' AND selected == true")).firstMatch
+    XCTAssertTrue(tab.waitForAppearance(timeout: 10), "the picked session takes the screen")
+    shot("compact-drawer-picked")
+    app.terminate()
+  }
+
+  /// The closed drawer waits off screen with its list built, but out of the accessibility tree: VoiceOver cannot reach
+  /// its rows and a query of the session screen does not walk the whole list. The toggle brings the list back into
+  /// the tree and a tap beside the drawer takes it out again.
+  @MainActor
+  func testClosedDrawerKeepsTheListOutOfTheAccessibilityTree() throws {
+    guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("a phone layout") }
+    let port = try DemoServer.requirePort()
+    XCUIDevice.shared.orientation = .portrait
+    let app = DemoServer.launch(port: port, environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    let window = app.windows.firstMatch.frame
+    guard window.width < 600 else { throw XCTSkip("a phone wide enough for the list's column: \(window)") }
+    let list = element(app, "session.list")
+    let title = element(app, "list.title")
+
+    try open(app, "demo-rarog")
+    let toggle = element(app, "header.listToggle")
+    XCTAssertTrue(toggle.waitForAppearance(timeout: 10), "list toggle in the header")
+    XCTAssertEqual(toggle.label, showList, "the session opens with the drawer closed")
+    XCTAssertFalse(list.exists, "the closed drawer's list is not in the tree")
+    XCTAssertFalse(title.exists, "nor the list's title")
+
+    toggle.tap()
+    XCTAssertTrue(waitHittable(list), "the toggle opens the drawer with its list in the tree")
+    XCTAssertTrue(title.exists, "and the list's title")
+
+    tapBeside(app, list)
+    XCTAssertTrue(waitLabel(toggle, showList), "a tap on the session closes the drawer")
+    XCTAssertTrue(waitGone(list), "the list leaves the screen")
+    XCTAssertFalse(list.exists, "the closed drawer's list leaves the tree again")
+    app.terminate()
+  }
+
+  /// A phone at its own compact width: "Open session" on an Inbox card replaces the Inbox with the session, whose
+  /// header has the list toggle and no Back, and the Inbox button in the drawer brings the Inbox back.
+  @MainActor
+  func testOpenSessionFromTheInboxReplacesItAndTheDrawersInboxBringsItBack() throws {
+    guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("a phone layout") }
+    let port = try DemoServer.requirePort()
+    XCUIDevice.shared.orientation = .portrait
+    let app = DemoServer.launch(port: port, environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    let window = app.windows.firstMatch.frame
+    guard window.width < 600 else { throw XCTSkip("a phone wide enough for the list's column: \(window)") }
+    let list = element(app, "session.list")
+
+    let inboxButton = element(app, "list.inbox")
+    XCTAssertTrue(inboxButton.waitForAppearance(timeout: 10), "the Inbox button on the list")
+    inboxButton.tap()
+    let inbox = element(app, "inbox.screen")
+    XCTAssertTrue(inbox.waitForAppearance(timeout: 10), "the Inbox")
+    let open = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'inbox.open.'")).firstMatch
+    XCTAssertTrue(open.waitForAppearance(timeout: 10), "a card's Open session on the Inbox")
+    let session = String(open.identifier.dropFirst("inbox.open.".count))
+    XCTAssertFalse(session.isEmpty, "the card names its session: \(open.identifier)")
+    shot("inbox-phone")
+    open.tap()
+
+    // The toggle stands on the session screen also while the session has a consent card open.
+    let toggle = element(app, "header.listToggle")
+    XCTAssertTrue(waitHittable(toggle, timeout: 10), "the session's header with the list toggle")
+    XCTAssertTrue(waitGone(inbox), "the session replaces the Inbox")
+    XCTAssertFalse(app.buttons["BackButton"].exists, "no system Back to the Inbox")
+    assertOnlyAppToggle(app, "a session opened from the Inbox")
+    XCTAssertEqual(toggle.label, showList, "the session opens under the closed drawer")
+    let tab = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier == %@ AND selected == true", "tab.\(session)")).firstMatch
+    XCTAssertTrue(tab.waitForAppearance(timeout: 10), "the card's own session takes the screen: \(session)")
+    shot("inbox-phone-session")
+
+    toggle.tap()
+    XCTAssertTrue(waitHittable(list), "the toggle opens the drawer")
+    let drawerInbox = element(app, "list.inbox")
+    XCTAssertTrue(waitHittable(drawerInbox), "the Inbox button in the drawer")
+    drawerInbox.tap()
+    XCTAssertTrue(inbox.waitForAppearance(timeout: 10), "the drawer's Inbox button brings the Inbox back")
+    XCTAssertTrue(waitLabel(toggle, showList), "the Inbox picked in the drawer closes it")
+    XCTAssertTrue(waitGone(list), "the list leaves the screen")
+    shot("inbox-phone-back")
     app.terminate()
   }
 
@@ -153,6 +285,49 @@ final class ListDrawerUITests: XCTestCase {
     return own + snapshot.children.flatMap { buttons(in: $0) }
   }
 
+  /// The terminal window (Cmd+F) presented as a sheet over the open drawer, then closed with its "×": the drawer's
+  /// key responder has the keys again, so Esc closes it without a tap. The UIKit rig cannot present a sheet (its
+  /// window has no scene), so the app runs here.
+  @MainActor
+  func testTerminalWindowOverTheOpenDrawerLeavesItTheKeys() throws {
+    guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("a phone layout") }
+    let port = try DemoServer.requirePort()
+    XCUIDevice.shared.orientation = .portrait
+    let app = DemoServer.launch(
+      port: port, environment: ["RAROG_UI_TEST_FAKE_TERMINAL": "1", "RAROG_UI_TEST_PROBE": "1"])
+    DemoServer.pair(app)
+    XCTAssertTrue(DemoServer.listShown(app), "session list")
+    guard app.windows.firstMatch.frame.width < 600 else { throw XCTSkip("a phone wide enough for the list's column") }
+    try open(app, "demo-rarog")
+    let toggle = element(app, "header.listToggle")
+    let list = element(app, "session.list")
+    let popup = element(app, "terminal.popup")
+    XCTAssertTrue(toggle.waitForAppearance(timeout: 10), "list toggle in the header")
+    toggle.tap()
+    XCTAssertTrue(waitHittable(list), "the toggle opens the drawer")
+    // A first Cmd shortcut of the app process can be lost: an idle arrow goes before it, and it is sent again.
+    for _ in 0..<3 where !popup.exists {
+      app.typeKey(XCUIKeyboardKey.rightArrow, modifierFlags: [])
+      app.typeKey("f", modifierFlags: .command)
+      _ = popup.waitForAppearance(timeout: 4)
+    }
+    XCTAssertTrue(popup.exists, "Cmd+F opens the terminal window over the drawer")
+    settle(1)
+    element(app, "terminal.popup.close").tap()
+    XCTAssertTrue(popup.waitForDisappearance(timeout: 5), "the window closes")
+    settle(1)
+    XCTAssertEqual(toggle.label, hideList, "the drawer stays open")
+    // The simulator does not deliver a hardware Esc to the app: the probe runs the Esc command the responder chain
+    // offers, as the keyboard would.
+    let escape = probe(app, "escape")
+    XCTAssertTrue(
+      escape.hasPrefix("esc=InspectorDrawerKeyResponder") && escape.contains("sent=true"),
+      "the drawer's responder has Esc: \(escape)")
+    XCTAssertTrue(waitLabel(toggle, showList), "Esc closes the drawer without a tap")
+    XCTAssertTrue(waitGone(list), "the list leaves the screen")
+    app.terminate()
+  }
+
   @MainActor
   private func open(_ app: XCUIApplication, _ id: String) throws {
     DemoServer.hideKeyboard(app)
@@ -201,6 +376,13 @@ final class ListDrawerUITests: XCTestCase {
   private func waitLabel(_ element: XCUIElement, _ label: String) -> Bool {
     let state = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
     return XCTWaiter.wait(for: [state], timeout: 5) == .completed
+  }
+
+  private func probe(_ app: XCUIApplication, _ action: String) -> String {
+    let button = element(app, "probe.\(action)")
+    guard button.waitForAppearance(timeout: 3) else { return "probe: no button \(action)" }
+    button.tap()
+    return (element(app, "probe.state").value as? String) ?? "probe: no state"
   }
 
   private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {

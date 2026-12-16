@@ -18,6 +18,8 @@ struct ListJumpPillView: View {
   let tracker: ListJumpPillTracker
   let direction: ListJumpPill.Direction
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The open list drawer's gate: the pill does not jump on the lift of a drag that took the drawer along.
+  @Environment(\.listDrawerTapGate) private var tapGate
   /// The touch frame's distance from the edge (`ListJumpPill.frameOffset`), from the measured one-line capsule.
   @State private var offset = ListJumpPill.frameOffset(capsule: 36, minFrame: ListJumpPillButton.minHeight)
 
@@ -28,6 +30,7 @@ struct ListJumpPillView: View {
       ListJumpPillTallest(tracker: tracker, direction: direction, offset: $offset)
       if let side {
         let button = ListJumpPillButton(side: side, direction: direction) {
+          guard tapGate?.passes() != false else { return }
           tracker.jump(direction, reduceMotion: reduceMotion)
         }
         .onGeometryChange(for: CGRect.self) { proxy in proxy.frame(in: .global) } action: { frame in

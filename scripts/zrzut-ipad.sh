@@ -13,7 +13,7 @@
 # lists at the end comes from this run.
 # Exit code: the code of `ios-test.sh` when it is red; 1 when no PNG came out or a PNG has another size; 0 otherwise.
 # Variables: RAROG_IOS_TEST_LIMIT is passed to `ios-test.sh`; ZRZUT_IPAD_WAIT (seconds to wait for the simulator
-# line, default 900) covers the build before the clone starts.
+# line, default 900) starts after the wait for a simulator slot (the queue of `ios-test.sh`).
 set -euo pipefail
 
 SIMULATOR="iPad Pro 13-inch (M5)"
@@ -84,6 +84,8 @@ while [[ -z "$udid" ]]; do
     wait "$test_pid" && exit 1
     exit $?
   fi
+  # Still in the queue for a simulator slot (`ios-test.sh` has its own limit for that): the wait starts later.
+  if tail -n 1 "$log" | grep -q '^ios-test: waiting for a simulator slot'; then start=$SECONDS; fi
   if ((SECONDS - start >= WAIT_SIMULATOR)); then
     cat "$log"
     zrzut_die "no simulator line after ${WAIT_SIMULATOR} s"

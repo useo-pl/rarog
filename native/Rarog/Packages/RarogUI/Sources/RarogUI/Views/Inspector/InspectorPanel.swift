@@ -4,8 +4,8 @@ import RarogCore
 import SwiftUI
 import UIKit
 
-/// Prawy panel sesji na iPadzie, a na telefonie ten sam panel w arkuszu
-/// (`InspectorPanel+Sheet.swift`): W TLE (te same wiersze co popover pigułki, ta
+/// Prawy panel sesji na iPadzie, a na telefonie ten sam panel w szufladzie
+/// (`InspectorDrawer.swift`): W TLE (te same wiersze co popover pigułki, ta
 /// sama reguła zamrożenia `BackgroundFreeze`), SKOŃCZONE OSTATNIO (notki zakończenia zadań z ogona transkryptu),
 /// SCHEDULED TASKS (`SessionSummary.scheduledTasks`, `InspectorScheduledSection.swift`),
 /// ARTEFAKTY (`SessionSummary.artifacts`), PULL REQUESTY (`SessionSummary.pullRequests`), THREADS of a coordinator
@@ -23,7 +23,7 @@ struct InspectorPanel: View {
   let sessionId: String
   /// Strumień sesji bez kontaktu: zmiany w katalogu to ostatni znany stan.
   let gitStale: Bool
-  /// Kolumna obok transkryptu (iPad) albo arkusz (telefon, `InspectorPanel+Sheet.swift`).
+  /// The column beside the transcript (the iPad) or the drawer over the session (a phone, `InspectorDrawer.swift`).
   var placement: InspectorPlacement = .column
   @Environment(RarogNavigation.self) private var navigation
   /// Zamrożenie zegarów sekcji W TLE. Trzyma je panel, a liczy zegar w tle panelu — POZA leniwym stosem, więc
@@ -155,8 +155,8 @@ struct InspectorPanel: View {
   }
 
   /// Column: the box (`ColumnBox`) in the width from `RarogInspector.boxWidth`, and the panel's own keyboard
-  /// measurement; its place and width handle stand in `MainSplitView`. Drawer: the same box at the default width,
-  /// with no handle (`InspectorDrawer.swift`). Sheet: the container provides all of that (`InspectorPanel+Sheet.swift`).
+  /// measurement; its place and width handle stand in `MainSplitView`. Drawer: the same box in the drawer's width,
+  /// with no handle (`InspectorDrawer.swift`).
   @ViewBuilder
   private func placed(_ scroll: some View) -> some View {
     switch placement {
@@ -167,15 +167,13 @@ struct InspectorPanel: View {
         .frame(maxHeight: .infinity)
         .background { KeyboardProbe { keyboard = $0 } }
         .modifier(ColumnBox())
-    case .drawer:
+    case let .drawer(width):
       scroll
         .safeAreaPadding(.bottom, keyboard)
-        .frame(width: InspectorModel.boxWidth(of: InspectorModel.defaultWidth))
+        .frame(width: InspectorModel.boxWidth(of: width))
         .frame(maxHeight: .infinity)
         .background { KeyboardProbe { keyboard = $0 } }
         .modifier(ColumnBox())
-    case .sheet:
-      scroll
     }
   }
 
@@ -399,4 +397,14 @@ private struct KeyboardProbe: UIViewRepresentable {
     }
   }
 }
+
+/// Where the panel stands: the column beside the transcript (the iPad) or the drawer over the session (a phone).
+enum InspectorPlacement: Equatable {
+  /// Kolumna 320 pt z kreską od transkryptu; panel sam odmierza klawiaturę.
+  case column
+  /// The drawer over the session (a phone): the box in the drawer's frame `width`; the panel measures the keyboard
+  /// itself.
+  case drawer(width: Double)
+}
+
 #endif

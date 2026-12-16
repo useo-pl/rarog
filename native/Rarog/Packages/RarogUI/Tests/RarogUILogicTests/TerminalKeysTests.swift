@@ -12,11 +12,12 @@ private let esc = "\u{1B}"
 
 @Suite("terminal: pasek klawiszy — skład, bajty, modyfikatory jednorazowe")
 struct TerminalKeyBarTests {
-  @Test("skład jak PWA, pad przy prawym skraju, Historia na końcu: Esc, Tab, Ctrl, Cmd, Kopiuj, Wklej, pad, Historia")
+  @Test("order: Esc, Tab, Ctrl, Cmd, Copy, Paste, pad, Enter right after the pad, History last")
   func order() {
-    #expect(TerminalBarKey.allCases == [.esc, .tab, .ctrl, .cmd, .copy, .paste, .pad, .history])
+    #expect(TerminalBarKey.allCases == [.esc, .tab, .ctrl, .cmd, .copy, .paste, .pad, .enter, .history])
     #expect(TerminalBarKey.esc.bytes == esc)
     #expect(TerminalBarKey.tab.bytes == "\t")
+    #expect(TerminalBarKey.enter.bytes == "\r")
     for key in [TerminalBarKey.ctrl, .cmd, .pad, .copy, .paste, .history] {
       #expect(key.bytes == nil, "\(key) nic nie wysyła sam")
     }
@@ -26,10 +27,15 @@ struct TerminalKeyBarTests {
     #expect(TerminalBarKey.pad.hint?.contains("tapnięcie") == true)
   }
 
-  @Test("osiem celów po 44 pt mieści się bez przewijania na najwęższym iPhonie (375 pt)")
-  func fitsNarrowestPhone() {
+  @Test("targets of at least 44 pt; the bar scrolls exactly below its minimum width, so on the narrowest iPhone")
+  func scrollsBelowMinimumWidth() {
+    let minimum = TerminalKeyBarMetrics.minimumWidth
     #expect(TerminalKeyBarMetrics.target >= 44)
-    #expect(TerminalKeyBarMetrics.minimumWidth <= TerminalKeyBarMetrics.narrowestPhone)
+    #expect(!TerminalKeyBarMetrics.needsScrolling(width: minimum))
+    #expect(!TerminalKeyBarMetrics.needsScrolling(width: minimum + 300))
+    #expect(TerminalKeyBarMetrics.needsScrolling(width: minimum - 1))
+    #expect(minimum > TerminalKeyBarMetrics.narrowestPhone)
+    #expect(TerminalKeyBarMetrics.needsScrolling(width: TerminalKeyBarMetrics.narrowestPhone))
   }
 
   @Test("Ctrl: C0 dla liter i @[\\]^_, spacja → NUL, ? → DEL; reszta bez zmian (PWA `ctrlChunk`)")
@@ -90,6 +96,18 @@ struct TerminalKeyBarTests {
     mods.disarm()
     #expect(!mods.isArmed)
     #expect(mods.toggle(.esc) == false, "klawisz nie-modyfikator niczego nie uzbraja")
+    #expect(!mods.isArmed)
+  }
+
+  @Test("Enter under modifiers: Ctrl leaves CR as it is, Cmd gives Meta+Enter (ESC + CR)")
+  func enterUnderModifiers() throws {
+    let enter = try #require(TerminalBarKey.enter.bytes)
+    var mods = TerminalModifiers()
+    mods.toggle(.ctrl)
+    #expect(mods.apply(enter) == "\r")
+    #expect(!mods.isArmed)
+    mods.toggle(.cmd)
+    #expect(mods.apply(enter) == "\u{1B}\r")
     #expect(!mods.isArmed)
   }
 }

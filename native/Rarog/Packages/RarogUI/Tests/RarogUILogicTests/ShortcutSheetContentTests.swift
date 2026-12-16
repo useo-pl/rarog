@@ -9,7 +9,8 @@ import Testing
 
 private typealias Content = ShortcutSheetContent
 
-private let everything = ShortcutSheetCapabilities(notes: true, terminal: true, voiceAgent: true, wideIPad: true)
+private let everything = ShortcutSheetCapabilities(
+  notes: true, terminal: true, voiceAgent: true, listToggle: true, inspectorToggle: true)
 
 private func items(_ content: Content) -> [Content.Item] {
   ([content.here].compactMap { $0 } + content.columns.flatMap { $0 }).flatMap { $0.rows.map(\.item) }
@@ -81,8 +82,11 @@ struct ShortcutSheetContentTests {
     let notesOnly = Set(items(Content(
       place: nil, capabilities: ShortcutSheetCapabilities(notes: true), language: .en)))
     #expect(notesOnly.contains(.note) && !notesOnly.contains(.newTerminal))
-    let wide = Set(items(Content(place: nil, capabilities: ShortcutSheetCapabilities(wideIPad: true), language: .en)))
-    #expect(wide.contains(.toggleList) && wide.contains(.toggleInspector) && !wide.contains(.voiceAgent))
+    let list = Set(items(Content(place: nil, capabilities: ShortcutSheetCapabilities(listToggle: true), language: .en)))
+    #expect(list.contains(.toggleList) && !list.contains(.toggleInspector) && !list.contains(.voiceAgent))
+    let panel = Set(items(Content(
+      place: nil, capabilities: ShortcutSheetCapabilities(inspectorToggle: true), language: .en)))
+    #expect(panel.contains(.toggleInspector) && !panel.contains(.toggleList))
     let voice = Set(items(Content(place: nil, capabilities: ShortcutSheetCapabilities(voiceAgent: true), language: .en)))
     #expect(voice.contains(.voiceAgent) && !voice.contains(.toggleList))
   }
@@ -193,17 +197,43 @@ struct ShortcutSheetPlaceTests {
     #expect(navigation.shortcutSheetPlace(state) == nil)
   }
 
-  @Test("capabilities: notes and terminal from the server, the voice agent by its rule, ⌘B and ⌘I on a wide iPad")
+  // Catches: a phone with a hardware keyboard whose sheet left out ⌘I and ⌘B, which both work there.
+  @Test("⌘B and ⌘I are listed where their menu commands work: every phone on a session; a narrow iPad lists no ⌘I")
+  func listAndPanelRowsFollowTheMenu() {
+    let state = state()
+    func listed(_ navigation: RarogNavigation) -> Set<Content.Item> {
+      let capabilities = navigation.shortcutSheetCapabilities(state, voiceAgentEnabled: false, sonioxAllowed: false)
+      return Set(items(Content(place: navigation.shortcutSheetPlace(state), capabilities: capabilities, language: .en)))
+    }
+    let devices: [(String, Double, Bool, Bool)] = [
+      ("a compact phone", 402, false, true), ("a large phone in landscape", 956, true, true),
+      ("a wide iPad", 1000, true, false), ("a narrow iPad window", 390, false, false)]
+    for (device, width, eligible, phone) in devices {
+      let navigation = RarogNavigation(prefs: MemoryPreferences())
+      navigation.detail = .session("s1")
+      navigation.inspector.noteLayout(columnWidth: width, eligible: eligible, phone: phone)
+      let menu = navigation.shortcutMenu(state)
+      let rows = listed(navigation)
+      #expect(rows.contains(.toggleList) == menu.canToggleList, "\(device): ⌘B as in the menu")
+      #expect(rows.contains(.toggleInspector) == menu.canToggleInspector, "\(device): ⌘I as in the menu")
+      #expect(rows.contains(.toggleList), "\(device): ⌘B works on a session screen")
+      #expect(rows.contains(.toggleInspector) == (eligible || phone), "\(device): ⌘I")
+    }
+  }
+
+  @Test("capabilities: notes and terminal from the server, the voice agent by its rule, ⌘B and ⌘I as their menu commands")
   func capabilities() {
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     let off = navigation.shortcutSheetCapabilities(state(), voiceAgentEnabled: true, sonioxAllowed: true)
     #expect(off == ShortcutSheetCapabilities())
 
     let on = state(notes: true, term: true, companion: true)
+    navigation.detail = .session("s1")
     navigation.inspector.noteLayout(columnWidth: 1000, eligible: true)
     #expect(
       navigation.shortcutSheetCapabilities(on, voiceAgentEnabled: true, sonioxAllowed: true)
-        == ShortcutSheetCapabilities(notes: true, terminal: true, voiceAgent: true, wideIPad: true))
+        == ShortcutSheetCapabilities(
+          notes: true, terminal: true, voiceAgent: true, listToggle: true, inspectorToggle: true))
     #expect(!navigation.shortcutSheetCapabilities(on, voiceAgentEnabled: false, sonioxAllowed: true).voiceAgent)
     #expect(!navigation.shortcutSheetCapabilities(on, voiceAgentEnabled: true, sonioxAllowed: false).voiceAgent)
   }

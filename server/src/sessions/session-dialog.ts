@@ -57,14 +57,15 @@ export async function decideHerdrDialog(
    * tap) w oknie, w którym driver czyta ekran, wysłałoby DRUGĄ cyfrę do panelu, który
    * zdążył już ruszyć dalej — czyli w środek następnego dialogu.
    *
-   * Po `refused` rozpoznanie wraca WYŁĄCZNIE dla `send-failed` — warunki przy samym
-   * przywróceniu niżej.
+   * After `refused` the recognition comes back only when no driver event wrote it while the decision waited; the rule
+   * stands at the restore below.
    */
   const dialog = session.herdrDialog;
   if (decision === 'allow') {
     session.herdrDialog = undefined;
     port.emitSessionChanged(session);
   }
+  const sets = session.herdrDialogSets;
   // `reqId` jest dla drivera herdr nieznaczący (nie ma prośby o zgodę, jest dialog na
   // ekranie), ale kontrakt `SessionDriver` go wymaga — przekazujemy id sesji. Driver
   // rozpoznaje po tym kartę ekranową i szuka cyfry u siebie, nie po `reqId`.
@@ -72,23 +73,15 @@ export async function decideHerdrDialog(
     ?? Promise.resolve<DecisionOutcome>(STALE));
   if (outcome.kind === 'refused') {
     /*
-     * Rozpoznanie WRACA tylko po `send-failed`: to jedyna odmowa, przy której z Raroga nie
-     * wyszedł ani jeden bajt, driver karty nie wycofał (`refuseSend` świadomie nie woła ani
-     * `#clearActive`, ani `#scheduleEvaluate`) i dialog na pewno stoi dalej na ekranie.
-     *
-     * Pozostałe powody (`screen-changed`, `no-digit`, `multi-select`, `terminal-only`,
-     * `form-submit`) idą przez `#clearActive`, czyli przez zdarzenie `permission-cleared`,
-     * po którym handler managera zeruje `herdrDialog` — i to zerowanie jest PRAWDĄ NOWSZĄ niż
-     * migawka sprzed `await`. Bezwarunkowe przywracanie cofało je i zostawiało „Zatwierdź"
-     * dla dialogu, którego driver się przed chwilą wyparł. Odbudowę karty robi
-     * `#scheduleEvaluate()` w driverze — jedna ścieżka, nie druga mechanika tutaj;
-     * kosztem jest przycisk znikający na jeden debounce oceny.
-     *
-     * Warunek `herdrDialog === undefined` domyka drugą stronę: gdyby w oknie `await`
-     * wszedł ŚWIEŻY `screen-dialog`, migawka sprzed decyzji nadpisałaby nowe rozpoznanie.
+     * A refusal sent no key and leaves the decision open, so the card stays (the `DecisionOutcome` contract): the
+     * recognition comes back when the driver kept its card, whatever the reason (a failed send, a fresh screen that did
+     * not prove the dialog alone, a live card key that decided the dialog a moment ago). A driver that withdrew its card
+     * sends `permission-cleared`, whose manager handler clears the field: that write is newer than the snapshot taken
+     * before the `await`, so the recognition stays gone and the driver's next evaluation builds the card again. A fresh
+     * `screen-dialog` and a state other than `blocked` write the field too. A clearing event handled only after this
+     * restore clears the field again.
      */
-    if (decision === 'allow' && outcome.reason === 'send-failed'
-      && session.herdrDialog === undefined) {
+    if (decision === 'allow' && session.herdrDialogSets === sets) {
       session.herdrDialog = dialog;
       port.emitSessionChanged(session);
     }

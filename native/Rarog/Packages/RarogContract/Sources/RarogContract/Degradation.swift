@@ -64,6 +64,7 @@ public enum DegradationKey: String, CaseIterable, Sendable {
   case folderAccessBlock = "folder-access.block"
   case coordination
   case herdrDialogLive
+  case herdrDialogLiveExtraKeys = "herdrDialogLive.extraKeys"
 
   /// Wartość zapasowa na drucie albo `nil` = pole znika (przy `*.kind` obiektu: CAŁY obiekt).
   ///
@@ -77,7 +78,8 @@ public enum DegradationKey: String, CaseIterable, Sendable {
     case .herdrMode, .noticeKind: "unknown"
     case .herdrDialog, .herdrDialogReason, .cliDialog, .contextKind, .activityKind, .waitingForKind,
       .backgroundTasksOwnCommandWait, .blockDetailKind, .channel, .blockInputKind, .permissionInputKind, .noticeOutcome,
-      .pullRequestsState, .pullRequestsReview, .seenBy, .inboxHead, .folderAccessBlock, .coordination, .herdrDialogLive:
+      .pullRequestsState, .pullRequestsReview, .seenBy, .inboxHead, .folderAccessBlock, .coordination, .herdrDialogLive,
+      .herdrDialogLiveExtraKeys:
       nil
     case .messageRole: "system"
     case .attachmentsKind: "file"

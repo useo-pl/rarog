@@ -14,7 +14,10 @@ import UIKit
 // po swojemu (ślad, decyzja w locie).
 extension SessionViewController {
   func questionCardView(_ card: QuestionCardModel) -> some View {
-    QuestionCardView(card: card, drafts: ui.questions.drafts, actions: questionActions)
+    QuestionCardView(
+      card: card, drafts: ui.questions.drafts, actions: questionActions,
+      press: { [weak self] key in if let live = card.live { self?.cardTapped { self?.pressLiveKey(live, key) } } },
+      showOperation: { [weak self] in if let live = card.live { self?.openLiveOperation(live) } })
   }
 
   private var questionActions: QuestionCardActions {

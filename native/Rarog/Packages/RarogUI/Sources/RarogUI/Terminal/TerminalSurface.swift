@@ -87,6 +87,11 @@ public protocol TerminalSurface: AnyObject {
   /// below the cursor. While the on-screen keyboard comes up the screen moves the surface up by exactly these rows, so
   /// the shrink at the end of the slide moves no text. Default: every dropped row (the cursor on the last row).
   func rowsLeavingTop(shrinkingTo rows: Int) -> Int
+  /// Something over the screen holds the keys (a drawer over the terminal), read each time bytes would go out: while
+  /// it returns `true`, nothing the user types leaves the surface through ``onInput``, including the keys and repeats
+  /// the renderer encodes itself, and the emulator's own bytes (replies to the program's queries, focus reports) still
+  /// go out. Default: none.
+  var keysHeld: (@MainActor () -> Bool)? { get set }
 }
 
 extension TerminalSurface {
@@ -112,6 +117,11 @@ extension TerminalSurface {
   }
 
   public func rowsLeavingTop(shrinkingTo rows: Int) -> Int { max(0, gridSize.rows - rows) }
+
+  public var keysHeld: (@MainActor () -> Bool)? {
+    get { nil }
+    set {}
+  }
 }
 
 /// Ustawienia powierzchni z ekranu: pismo i kolory motywu (PWA: `--bg`, `--text`).

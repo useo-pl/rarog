@@ -39,7 +39,10 @@ final class ShortcutSheetUIKitTests: XCTestCase {
       pressed: { rig.pressed },
       conditions: conditions ?? { rig.conditions },
       place: { rig.place },
-      capabilities: { ShortcutSheetCapabilities(notes: true, terminal: true, voiceAgent: true, wideIPad: true) },
+      capabilities: {
+        ShortcutSheetCapabilities(
+          notes: true, terminal: true, voiceAgent: true, listToggle: true, inspectorToggle: true)
+      },
       window: { window },
       trace: { rig.lines.append($0) }))
   }

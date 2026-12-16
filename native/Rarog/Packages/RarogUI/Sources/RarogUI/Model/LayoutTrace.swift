@@ -15,13 +15,12 @@ struct LayoutTrace: Equatable {
     case compact, regular, unknown
   }
 
-  /// The list column: beside the session with its width, collapsed beside it, or a screen of the stack. Where the list
-  /// is a drawer (`ListPlacement.drawer`): the open drawer with its width, or the list over the whole window with no
-  /// screen open; a closed drawer is `hidden`.
+  /// The list column: beside the session with its width, or collapsed beside it. Where the list is a drawer
+  /// (`ListPlacement.drawer`): the open drawer with its width, or the list over the whole window with no screen open;
+  /// a closed drawer is `hidden`.
   enum List: Equatable {
     case beside(CGFloat)
     case hidden
-    case stack
     case drawer(CGFloat)
     case full
   }
@@ -53,7 +52,6 @@ struct LayoutTrace: Equatable {
       switch list {
       case let .beside(width): Self.points(width)
       case .hidden: "hidden"
-      case .stack: "stack"
       case let .drawer(width): "drawer\(Self.points(width))"
       case .full: "full"
       }

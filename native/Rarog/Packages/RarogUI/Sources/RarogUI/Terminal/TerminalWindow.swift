@@ -178,6 +178,14 @@ final class TerminalPopupController: UIViewController {
   private var parkedFor: Duration?
   /// Okno oddało ekran (dismantle): od tej chwili niczego na nim nie robi.
   private var released = false
+  /// The current first responder — injected in tests (the test process has no `UIApplication`).
+  var currentResponder: @MainActor () -> UIResponder? = { FirstResponder.current() }
+  /// Who held the keyboard under the window when it first appeared (the open list drawer's responder, the message
+  /// field); it gets the keyboard back when the window goes (``giveKeyboardBack()``).
+  private weak var previous: UIResponder?
+  /// The window ``previous`` stood in: an open drawer there takes the keyboard back when ``previous`` takes none.
+  private weak var previousWindow: UIWindow?
+  private var rememberedPrevious = false
 
   init(
     screen: TerminalScreenViewController, request: TerminalPopupRequest, parking: TerminalScreenParking? = nil,
@@ -276,6 +284,18 @@ final class TerminalPopupController: UIViewController {
     takeKeyboard()
   }
 
+  override func viewWillAppear(_ animated: Bool) {
+    rememberPrevious()
+    super.viewWillAppear(animated)
+  }
+
+  /// UIKit can make the window the first responder itself during its first appearance, before `viewIsAppearing`: the
+  /// holder under it is read before that.
+  override func becomeFirstResponder() -> Bool {
+    rememberPrevious()
+    return super.becomeFirstResponder()
+  }
+
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     guard holdsScreen else { return }
@@ -332,6 +352,37 @@ final class TerminalPopupController: UIViewController {
   private func takeKeyboard() {
     guard holdsScreen, !screen.surface.view.isFirstResponder, !isFirstResponder else { return }
     becomeFirstResponder()
+  }
+
+  /// Once, on the first appearance, before anything in the window takes the keyboard: a return from the history page
+  /// finds the window's own responders holding it. Nothing of the window itself counts as the holder under it.
+  private func rememberPrevious() {
+    guard !rememberedPrevious else { return }
+    rememberedPrevious = true
+    guard let before = currentResponder(), before !== self else { return }
+    if let held = before as? UIView, held.isDescendant(of: navigationController?.view ?? view) { return }
+    previous = before
+    previousWindow = (before as? UIView)?.window ?? (before as? UIViewController)?.viewIfLoaded?.window
+  }
+
+  /// The window went: whoever held the keyboard under it gets it back on the next turn of the main loop, as every
+  /// window of the app does (`SheetKeyboardAnchor`), only if nobody took the keyboard meanwhile and it still stands in
+  /// a window. Nobody held it before: nobody gets it. A holder that went meanwhile or takes no keys (a rename field in
+  /// the list's drawer, which the window's taking the keys ended) leaves them to the open drawer under the window
+  /// (`InspectorDrawerKeyResponder.reclaim(in:)`).
+  private func giveKeyboardBack() {
+    let previous = self.previous
+    let window = previousWindow
+    self.previous = nil
+    previousWindow = nil
+    if isFirstResponder { _ = resignFirstResponder() }
+    guard previous != nil || window != nil else { return }
+    let currentResponder = currentResponder
+    DispatchQueue.main.async {
+      guard currentResponder() == nil else { return }
+      if let previous, FirstResponder.standsInWindow(previous), previous.becomeFirstResponder() { return }
+      if let window { InspectorDrawerKeyResponder.reclaim(in: window) }
+    }
   }
 
   override var canBecomeFirstResponder: Bool { true }
@@ -426,6 +477,7 @@ final class TerminalPopupController: UIViewController {
   func dismantle() {
     guard !released else { return }
     released = true
+    defer { giveKeyboardBack() }
     if screen.parent === self {
       screen.willMove(toParent: nil)
       screen.view.removeFromSuperview()

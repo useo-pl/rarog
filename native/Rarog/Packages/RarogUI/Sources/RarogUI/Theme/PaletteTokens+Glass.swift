@@ -51,8 +51,8 @@ extension PaletteTokens {
     /// The worst ground measured under the light footer glass, list text beneath.
     public static let footerWorstLight: UInt32 = 0xEFEFF1
 
-    /// The edge at rest: the header is the list itself (the box beside a session, the phone's list ground in the
-    /// stack), the footer a step off it.
+    /// The edge at rest: the header is the list itself (the box beside a session, the phone's list ground while the
+    /// list stands alone), the footer a step off it.
     public static func rest(_ place: Place, phone: Bool) -> Pair {
       switch place {
       case .header: phone ? listPhone : box

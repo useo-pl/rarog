@@ -80,10 +80,17 @@ public enum RefuseReason: String, ContractEnum {
   case consentDialog = "consent-dialog"
 }
 
-/// `DIALOG_LIVE_KEYS`: a key the live dialog card sends to the dialog (`HerdrDialogLive.keys`, `DialogKeyBody.key`).
+/// `DIALOG_LIVE_KEYS`: a key the live dialog card sends to the dialog (`HerdrDialogLive.keys`, `DialogKeyName`).
 /// An unknown key drops the whole live card (`DegradationKey.herdrDialogLive`).
 public enum DialogLiveKey: String, ContractEnum {
   case escape, up, down, enter
+}
+
+/// `DIALOG_LIVE_SIDE_KEYS`: a side key of the live dialog card (`HerdrDialogLive.extraKeys`), the arrows that switch
+/// the tab of a question form. An unknown side key drops out of that list alone
+/// (`DegradationKey.herdrDialogLiveExtraKeys`); the card stays.
+public enum DialogLiveSideKey: String, ContractEnum {
+  case left, right
 }
 
 /// Silnik panelu. Brak pola = Claude; nieznany silnik NIGDY nie jest czytany jak Claude.

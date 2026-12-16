@@ -14,6 +14,8 @@ struct InboxButton: View {
   let navigation: RarogNavigation
   /// The ground the circle stands on, the filter row's.
   var ground: ControlGround = .box
+  /// The open list drawer's gate: the button does not open the Inbox on the lift of a drag that took the drawer along.
+  @Environment(\.listDrawerTapGate) private var tapGate
 
   var body: some View {
     let state = store.state
@@ -21,6 +23,7 @@ struct InboxButton: View {
       let count = state.inboxCount
       let active = navigation.detail == .inbox
       Button {
+        guard tapGate?.passes() != false else { return }
         navigation.openInbox()
       } label: {
         Label(UICopy.inboxTitle, systemImage: "tray")

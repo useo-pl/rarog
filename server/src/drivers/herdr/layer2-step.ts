@@ -7,10 +7,15 @@
  * Order (each refusal sends no key):
  * 1. the occurrence is known and its card stands; the answer is one label of it (the parallel-tap lock is
  *    `PendingInteractions`);
- * 2. the flag and the engine (`layer2Off`); the pane scope is the facade's, herdr send and read-only are the socket's;
+ * 2. the flag and the engine (`layer2Off`), then the driver alive and the pane blocked; the pane scope is the facade's,
+ *    herdr send and read-only are the socket's;
  * 3. `keyShield('dialog')` is `null`, else `hook` or `class-unknown`;
  * 4. a fresh read gives the same print and the same label with the same digit or key, else `screen-changed`;
- * 5. with no `await` up to the key: no hook registration, the same engine session, the driver alive, the card standing;
+ * 5. with no `await` up to the key: no hook registration, the same engine session, the card standing, the driver
+ *    alive and the pane blocked, and no Enter or Esc of the live dialog card within its re-issue block to the dialog on
+ *    the fresh screen (`LiveDialogCards.usedOn`, a refusal that keeps the card).
+ * `stale` (410) only once the driver let go of the card: the card no longer stands or the driver is disposed. A pane
+ * out of the block while the card stands keeps the card (`screen-changed`).
  * 6. one key; 7. `applied` ends the question by today's cycle; 8. the verify read after {@link VERIFY_AFTER_MS}.
  */
 import type { CliWaitingSignal } from '../../cli-version.ts';
@@ -100,6 +105,11 @@ export interface Layer2StepConfig {
   readonly registryRead?: (engineSessionId: string) => Promise<CliWaitingSignal>;
   /** Default {@link VERIFY_AFTER_MS}; tests pass their own. */
   readonly verifyAfterMs?: number;
+  /**
+   * Whether Enter or Esc of the live dialog card decided the dialog on `screen` within its re-issue block
+   * (`LiveDialogCards.usedOn`); without it no live key counts.
+   */
+  readonly liveDecided?: (screen: string | null) => boolean;
 }
 
 /** What a tap asks for: a label of the card, or Esc (`deny` over the card). */
@@ -218,7 +228,7 @@ export class Layer2Step {
     // 2. Today's driver gates: the flag and the engine.
     const off = layer2Off(this.#config);
     if (off !== null) return this.#refuse(id, 'terminal-only', off, TERMINAL_DIALOG_MESSAGE);
-    if (!port.live()) return this.#stale(id);
+    if (!port.live()) return this.#notLive(id);
     // 3. The send shield: no hook consent request, and the registry says `waiting` with class `dialog`.
     const shield = await port.keyShield();
     if (shield !== null) return this.#changed(id, shield === 'hook' ? 'hook' : LAYER2_CLASS_UNKNOWN);
@@ -234,7 +244,11 @@ export class Layer2Step {
     // 5. No `await` from here to the key.
     if (port.keyHookWaits()) return this.#changed(id, 'hook');
     if (port.engineSession() !== occurrence.engineSession) return this.#changed(id, LAYER2_SESSION_MOVED);
-    if (!port.live() || this.#config.cards.occurrence(id) === null) return this.#stale(id);
+    if (this.#config.cards.occurrence(id) === null) return this.#stale(id);
+    if (!port.live()) return this.#notLive(id);
+    // A live Enter or Esc decided this dialog a moment ago: on a screen not repainted yet the key would go to whatever
+    // comes next, while a live key that failed may have left the dialog standing, so the card stays.
+    if (this.#config.liveDecided?.(text) === true) return this.#changed(id, 'screen-changed');
     // 6. One key.
     const { key, kind } = keyOf(choice.send);
     const keys = key.via === 'keys' ? key.keys : [key.key];
@@ -277,6 +291,17 @@ export class Layer2Step {
   #stale(id: string): DecisionOutcome {
     this.#audit(id, 'stale-card', 'stale-card');
     return STALE;
+  }
+
+  /**
+   * The driver is disposed or the pane is not blocked while the occurrence stands. A disposed driver let go of the card
+   * (`stale`). Otherwise the driver still holds it in the same registry episode and engine session, and a pane out of
+   * the block for a moment does not prove its dialog gone: no key, the card stays. It answers again once the pane is
+   * blocked in that episode; the evaluation clears it when the dialog is gone or a new episode gives the dialog a new
+   * card.
+   */
+  #notLive(id: string): DecisionOutcome {
+    return this.#port.disposed() ? this.#stale(id) : this.#changed(id, 'screen-changed');
   }
 
   /** The screen, the hook or the CLI session changed under the card: no key, the card stays until evaluated again. */

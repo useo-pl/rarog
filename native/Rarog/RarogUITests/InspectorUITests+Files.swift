@@ -158,12 +158,12 @@ extension InspectorUITests {
     try await control.reset()
   }
 
-  /// iPhone: the panel sheet carries the toggle and the search field; Esc in the non-empty field clears it and the
-  /// sheet stays, Esc in the empty field closes the sheet as before.
+  /// iPhone: the panel's drawer carries the toggle and the search field; Esc in the non-empty field clears it and the
+  /// drawer stays, Esc in the empty field closes the drawer.
   @MainActor
-  func testPhoneSheetSearchField() async throws {
+  func testPhoneDrawerSearchField() async throws {
     guard UIDevice.current.userInterfaceIdiom == .phone else {
-      throw XCTSkip("the panel is a sheet only on a phone; an iPad keeps it as a column")
+      throw XCTSkip("the panel is a drawer only on a phone; an iPad keeps it as a column")
     }
     let port = try DemoServer.requirePort()
     let control = DemoControl(port: port)
@@ -180,10 +180,10 @@ extension InspectorUITests {
     XCTAssertTrue(button.waitForAppearance(timeout: 10), "the panel button")
     button.tap()
     let panel = element(app, "inspector.panel")
-    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "the panel sheet")
+    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "the panel's drawer")
     let field = app.textFields["inspector.files.search"]
-    XCTAssertTrue(field.waitForAppearance(timeout: 10), "the search field in the sheet")
-    XCTAssertTrue(element(app, "inspector.files.mode").exists, "the toggle in the sheet")
+    XCTAssertTrue(field.waitForAppearance(timeout: 10), "the search field in the drawer")
+    XCTAssertTrue(element(app, "inspector.files.mode").exists, "the toggle in the drawer")
     if !field.isHittable { panel.swipeUp() }
     field.tap()
     field.typeText("notes")
@@ -197,10 +197,10 @@ extension InspectorUITests {
     let escape = probe(app, "escape")
     XCTAssertTrue(escape.hasPrefix("esc=FileSearchTextFieldView") && escape.contains("sent=true"), "Esc: \(escape)")
     XCTAssertTrue(element(app, "inspector.git.file.package.json").waitForAppearance(timeout: 5), "cleared")
-    XCTAssertTrue(panel.exists, "the sheet stays")
+    XCTAssertTrue(panel.exists, "the drawer stays")
     let empty = probe(app, "escape")
     XCTAssertTrue(empty.contains("sent=true") && !empty.hasPrefix("esc=FileSearchTextFieldView"), "Esc: \(empty)")
-    XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "Esc in the empty field closes the sheet")
+    XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "Esc in the empty field closes the drawer")
     app.terminate()
     try await control.reset()
   }

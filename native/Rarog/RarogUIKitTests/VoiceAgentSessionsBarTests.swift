@@ -9,8 +9,8 @@ import XCTest
 /// The voice conversation across sessions over the real split view (`MainSplitView` with
 /// `VoiceAgentSessionsBarSlot`, as the root mounts it), with a fixed state: on the list screen the header keeps
 /// "AGENTS (N)" and the lit circle stands in place of the waveform glyph, in the state's tone with bars in the
-/// background colour that follow the levels, so the list does not move; over a session screen and the Inbox at the
-/// root of the iPhone's stack the lit circle stands in that screen's header
+/// background colour that follow the levels, so the list does not move; over a session screen and the Inbox with the
+/// list's drawer closed the lit circle stands in that screen's header
 /// (`VoiceAgentSessionsBarTests+SessionHeader.swift`), and above the navigation bar stand only a waiting prompt's card
 /// and the end sentence's line; the screen under them is not rebuilt when they or the strip under the header come and
 /// go; the circle has a 44 pt target. With
@@ -300,11 +300,11 @@ final class VoiceAgentSessionsBarTests: XCTestCase {
 
     rig.navigation.openPushTarget(PushTarget(sessionId: "p1-a"), state: rig.store.state)
     ProjectTreeListTests.spin()
-    XCTAssertTrue(rig.navigation.compactShowsDetail, "the session screen on top")
+    XCTAssertEqual(rig.navigation.detail, .session("p1-a"), "the session screen on top")
     XCTAssertEqual(
       try XCTUnwrap(rig.barTop), listTop, accuracy: 0.5, "no bar over the session screen while it only runs")
 
-    rig.navigation.compactReturnedToList()
+    rig.navigation.openList()
     ProjectTreeListTests.spin()
     XCTAssertEqual(try XCTUnwrap(rig.barTop), listTop, accuracy: 1, "back on the list the header carries it again")
   }

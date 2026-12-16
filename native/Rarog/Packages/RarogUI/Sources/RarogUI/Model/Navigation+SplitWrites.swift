@@ -1,13 +1,14 @@
 import Foundation
 
 // The split view's own writes (`MainSplitView`'s `columns` and `compactColumn` bindings) and when they count. The
-// list's stored visibility and the open route change through the owner's actions (the toggle, Cmd+B, the menu, a
-// link) or through the split view's write while the app is active: a visibility write only at a regular width, the
-// stack's Back only at a compact one. The system flips the size classes for the snapshot it takes while the app is in
-// the background, and a fold passes through a compact width while the app is active; each collapse to the stack
-// writes the list as shown, which stored as the owner's choice would bring a hidden list back. A stable compact height
-// (a phone in landscape) is a regular width, so the owner's edge gesture there still counts. Where the list is a
-// drawer the split view stands at the screen alone and none of its visibility writes count. Owner: app shell.
+// list's stored visibility changes through the owner's actions (the toggle, Cmd+B, the menu, a link) or through the
+// split view's visibility write while the app is active and at a regular width. The system flips the size classes for
+// the snapshot it takes while the app is in the background, and a fold passes through a compact width while the app is
+// active; each collapse writes the list as shown, which stored as the owner's choice would bring a hidden list back. A
+// stable compact height (a phone in landscape) is a regular width, so the owner's edge gesture there still counts.
+// Where the list is a drawer the split view stands at the screen alone and none of its visibility writes count. The
+// collapsed split view keeps the screen on top, so its write to the list column never takes the route. Owner: app
+// shell.
 
 /// The moment a split view's write arrives: the app's state and the window's width class, read at that moment.
 public struct SplitWriteMoment: Sendable, Equatable {
@@ -45,16 +46,10 @@ extension RarogNavigation {
     }
   }
 
-  /// The collapsed stack wrote its top column; `toList` for the list. Back to the list takes the route off the right
-  /// column only while the app is active and at a compact width.
-  public func stackWroteColumn(toList: Bool, at moment: SplitWriteMoment) {
-    guard toList, compactShowsDetail else { return }
-    if !moment.appActive {
-      changeTrace?(.splitWriteIgnored("stack back", .appNotActive))
-    } else if !moment.compactWidth {
-      changeTrace?(.stackBackIgnored)
-    } else {
-      compactReturnedToList()
-    }
+  /// The collapsed split view wrote its top column; `toList` for its list column. The split view has no Back, so the
+  /// write takes nothing, whatever the list's placement; one that would take a route off is traced.
+  public func splitWroteCompactColumn(toList: Bool) {
+    guard toList, detail != nil else { return }
+    changeTrace?(.splitWriteIgnored("compact column list", .routeStays))
   }
 }

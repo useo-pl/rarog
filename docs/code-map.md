@@ -99,10 +99,10 @@ Directories:
 - `server/src/demo/content/` — demo content sets per language (`en`, `pl`), their contract and the loader of named
   sets (`RAROG_DEMO_CONTENT`), chosen once at start.
 - `server/src/drivers/` — session drivers: the herdr driver facade, the mock driver, runtime helpers, tool text.
-- `server/src/drivers/herdr/` — modules of the herdr driver: sending to the pane, the queue of messages sent while a
-  turn runs, the turn watchdog and send numbers, the form and CLI registry fallbacks, the transcript follower, pull
-  request refresh, CLI registry reads of the consent channel, the prompt Claude Code hands back to its field after Esc,
-  refusals of a decision and their audit funnel.
+- `server/src/drivers/herdr/` — modules of the herdr driver: the dependencies it is built with, sending to the pane, the
+  queue of messages sent while a turn runs, the turn watchdog and send numbers, the form and CLI registry fallbacks, the
+  transcript follower, pull request refresh, CLI registry reads of the consent channel, the prompt Claude Code hands
+  back to its field after Esc, refusals of a decision and their audit funnel.
 - `server/src/files/` — session files: the session gate, one path rule for listing a directory and opening a file
   in the session directory, the listing of one directory with git's `ignored` labels, the index of the session's
   files (a walk by that listing, narrowed by `git ls-files`), the download of one file (the limit, the sender, the

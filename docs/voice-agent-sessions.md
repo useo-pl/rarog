@@ -56,18 +56,17 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
   Tests: `VoiceAgentSessionsConsentFlowTests`, and the button and the flow over the owner in
   `VoiceAgentSessionsConversationTests`. The list header ("AGENTS (N)") keeps room for the glyph or the lit circle
   while either stands (`SessionListMetrics.headerMinWidth`, `voiceButton`).
-- **Where the state stands.** Three headers, decided by the root's slot with one rule
+- **Where the state stands.** Two headers, decided by the root's slot with one rule
   (`VoiceAgentSessionsPlacement` in `VoiceAgentSessionsBarPlacement.swift`), so a running conversation shows its lit
   circle once, and an end sentence and a waiting prompt's card stay reachable once:
-  - where the session list's header is on screen, the list header carries the conversation (below); on iPad with
-    both columns the session header shows no circle;
-  - where it is not, the header of the screen on top of the detail column carries the lit circle: the session
-    header (below) on every route of `DetailView` (a session, a terminal, a project, the Inbox on iPad, a session
-    opened from an Inbox card; on iPhone and a narrow iPad window over the list, on iPad while the list column is
-    hidden), or the Inbox's own header at the root of the iPhone's stack (`InboxStackRoot`, below). Above the screen
-    stand only a waiting prompt's card and the end sentence's line, so the screen does not move while the
-    conversation only runs. The list column can be hidden only with a detail route standing. Sheets do not count:
-    the screen under them keeps its place.
+  - where the session list's header is on screen (the list alone with no screen open, the list's column beside the
+    screen, or the list's open drawer over it), the list header carries the conversation (below); with both on
+    screen the session header shows no circle;
+  - where it is not (the list's drawer closed, the list column hidden), the session header (below) carries the lit
+    circle, on every route of `DetailView` (a session, a terminal, a project, the Inbox, a session opened from an
+    Inbox card). Above the screen stand only a waiting prompt's card and the end sentence's line, so the screen
+    does not move while the conversation only runs. The list can be hidden only with a detail route standing.
+    Sheets do not count: the screen under them keeps its place.
 
   The slot hands the conversation and its place to the views below as `voiceAgentSessionsFeed`. Tests:
   `VoiceAgentSessionsBarPlacementTests` (the header of every layout and route, and that on each of them, with the
@@ -79,18 +78,12 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
   VoiceOver and pointer tip. The group holds at most three icons (`HeaderTrailingIcons`): with four the system hides
   the whole group in the bar's overflow, which does not show it. So on a terminal screen without a tab bar (Pop-Up
   Terminal, "⋯", "×") Pop-Up Terminal gives way while the conversation runs, and Cmd+F still opens the window; the
-  rule holds on iPad too. The title's ceiling already counts three icons, so a long title does not push the group
-  with the circle into the overflow. The icons beside the circle keep their places when it comes and goes. While a
+  rule holds on iPad too. On a phone the title's ceiling counts the icons that stand, the circle among them, so the
+  title narrows while the circle stands and a long title does not push the group into the overflow; on iPad it keeps
+  room for three icons. The icons beside the circle keep their places when it comes and goes. While a
   prompt waits, its card stands above the screen alone, with the caption of the list header's strip ("Send the
   prompt? · <project> · <name>"); after an end with a sentence, the end sentence's line of the list header's strip
   (below) stands above the screen until a tap.
-- **The Inbox's header.** The Inbox at the root of the iPhone's stack (`InboxStackRoot`) has a header of its own,
-  the title "Inbox" with its count. While the conversation runs, the same lit circle (`VoiceAgentSessionsHeaderCircle`,
-  added by `InboxHeaderVoiceSlot`) stands after the title as the header's only trailing item, with the same tap,
-  VoiceOver and pointer tip. The title's ceiling on the phone's bar (`HeaderMetrics.phoneTitleMaxWidth`) keeps room
-  for it. The circle also stands in that header while a session opened from a card covers the Inbox (a stack shows
-  the top screen's bar alone), so it does not appear late when Back uncovers the Inbox. A waiting prompt's card and
-  the end sentence's line stand above the Inbox as above a session screen.
 - **The list header.** `VoiceAgentSessionsListHeader` decides what the list header shows
   (`VoiceAgentSessionsHeader.swift`, `VoiceAgentSessionsListButton`). "AGENTS (N)" stands in every state. While a
   conversation runs or its opening list is read, the waveform glyph's place holds the lit circle
@@ -114,7 +107,7 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
   pt high, with the dot in the state's tone; a tap removes it (`dismissNotice()`). VoiceOver reads the line as "Voice
   conversation about all sessions" with the sentence as its value, with a hint and an action that remove it.
 - **The time left.** In the conversation's last 300 s the lit circle of the conversation across sessions shows the
-  time left inside itself, in the list header, the session header and the Inbox's header alike
+  time left inside itself, in the list header and the session header (on the Inbox too) alike
   (`VoiceAgentSessionsCircleFace`): the circle is filled with the error tone (`Palette.err`) and, instead of the bars,
   shows the system's countdown ("4:32") in monospaced digits in the background colour, scaled down to fit the circle
   on one line. The circle keeps its size, place and tap, so no other header control moves or goes, and the bars' level
@@ -125,7 +118,7 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
   conversation that holds the microphone (`0 < left < 301 s`: the margin covers the microphone's notice, which runs on
   the conversation's clock, against the wall-clock end). Showing the time does not move the screen, and the end of the
   conversation removes it (`VoiceAgentTimeLeftText`). Tests: `VoiceAgentTimeLeftTests`, the circle's face in
-  `VoiceAgentSessionsBarContentTests`, the digits' contrast in `PaletteContrastTests`, the three headers in
+  `VoiceAgentSessionsBarContentTests`, the digits' contrast in `PaletteContrastTests`, both headers in
   `VoiceAgentSessionsBarTests`, `VoiceAgentStatusRowTests`.
 - **Above the screen.** Where the list header is not on screen, the root stacks above the split view
   (`VoiceAgentSessionsBar.swift`: `VoiceAgentSessionsBarHost` over the owner, `VoiceAgentSessionsBarSlot`) what the

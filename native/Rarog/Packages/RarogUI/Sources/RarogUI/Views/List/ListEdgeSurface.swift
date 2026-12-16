@@ -27,7 +27,7 @@ struct ListEdgeSurface: View {
   typealias Edge = PaletteTokens.FooterEdge
   let place: PaletteTokens.ListEdge.Place
   let edges: ListEdgeFlags
-  /// The list stands in the stack (the phone's list ground), not in the box beside a session.
+  /// The list stands alone (the phone's list ground), not in the box beside a session.
   let phone: Bool
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.accessibilityReduceMotion) private var reduceMotion

@@ -10,18 +10,26 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DIALOG_LIVE_KEYS, herdrDialogLiveSchema } from '@rarog/shared';
-import type { CliDialogClass, DialogLiveKey } from '@rarog/shared';
+import type { CliDialogClass, DialogLiveKey, QuestionOption } from '@rarog/shared';
 import type { LiveSight } from '../src/drivers/herdr/live-dialog.ts';
+import type { DriverEvent } from '../src/drivers/types.ts';
+import { kindOf, standingOf } from '../src/drivers/herdr/live-standing.ts';
+import type { Shown } from '../src/drivers/herdr/live-standing.ts';
 import { liveVerifyOutcome } from '../src/drivers/herdr/live-step.ts';
+import type { ActiveReq } from '../src/herdr/dialogs/cards/build.ts';
 import { readBlock } from '../src/herdr/dialogs/layer2/read-block.ts';
 import { layer2Verdict } from '../src/herdr/dialogs/layer2/verdict.ts';
 import {
-  LIVE_ENTER_KEY, LIVE_ESCAPE_KEY, LIVE_NAVIGATION_KEYS, liveDialogView, liveDialogWire,
+  LIVE_ENTER_KEY, LIVE_ESCAPE_KEY, LIVE_NAVIGATION_KEYS, LIVE_SCREEN_WHYS, liveDialogView, liveDialogWhy, liveDialogWire,
+  promptFieldTakesKeys,
 } from '../src/herdr/dialogs/live/model.ts';
 import type { LiveDialogInput, LiveDialogView } from '../src/herdr/dialogs/live/model.ts';
 import { LIVE_ENTER_WHYS, LIVE_REFUSE } from '../src/herdr/dialogs/live/policy.ts';
 import type { LiveConsentFacts } from '../src/herdr/dialogs/live/policy.ts';
 import { resolveOptions } from '../src/herdr/dialogs/screen/resolve.ts';
+import {
+  DRAFT, FORM_TABS, FORM_TABS_NEXT, NOTES, SCREEN_WHY_CASES, promptWith,
+} from './helpers/live-dialog-atrapy.ts';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures', 'herdr');
 const DUMP_MARK = '\n--- ekran ---\n';
@@ -71,12 +79,11 @@ function dropLines(text: string, ...parts: string[]): string {
   return lines(text).filter((line) => !parts.some((part) => line.includes(part))).join('\n');
 }
 
-const CLEAR: LiveConsentFacts = {
-  mode: 'main', judged: true, trace: false, hookWaits: false, hookRunning: false, foreignHook: false,
-  restarting: false, toolUse: true,
-};
+/** Channel mode `main`, no channel card holding an answer for the hook. */
+const CLEAR: LiveConsentFacts = { mode: 'main' };
 
-const OFF: LiveConsentFacts = { ...CLEAR, mode: 'off', judged: false, trace: null, toolUse: false };
+/** Channel mode `off`. */
+const OFF: LiveConsentFacts = { mode: 'off' };
 
 interface Args {
   readonly level?: 0 | 1 | 2;
@@ -122,7 +129,6 @@ const FORM = screen('live/multi-form-2.1.332.txt');
 const FORM_CHECKED = screen('live/multi-form-checked-2.1.332.txt');
 const FORM_FREE_TEXT = screen('live/multi-form-free-text-2.1.332.txt');
 const FORM_SUBMIT = screen('dialog-askuserquestion-multi-live-submit.txt');
-const NOTES = screen('dialog-askuserquestion-notes.txt');
 const PREVIEW = screen('dialog-askuserquestion-preview.txt');
 const QUESTION = { cls: 'input', level: 1 } as const;
 
@@ -141,19 +147,13 @@ describe('live dialog keys: one list from the contract', () => {
 });
 
 describe('live dialog model: permissions', () => {
-  it('`Edit` with the cursor on "1. Yes": Enter at level 2, not at level 1 (Esc only)', () => {
-    const two = view(EDIT, { cls: 'permission', level: 2 });
-    expect(two.cursorLabel).toBe('Yes');
-    expect(hasEnter(two)).toBe(true);
+  it('`Edit` in channel mode `main`, the cursor on "1. Yes": Esc ↑ ↓ Enter at level 2, Enter sends "Yes"', () => {
+    const two = view(EDIT, { cls: 'permission', level: 2, consent: CLEAR });
     expect(two.keys).toEqual([LIVE_ESCAPE_KEY, ...LIVE_NAVIGATION_KEYS, LIVE_ENTER_KEY]);
+    expect(two.cursorLabel).toBe('Yes');
+    expect(two.why).toBeUndefined();
     expect(two.lasting).toBeUndefined();
     expect(two.hiddenAbove).toBeUndefined();
-    const one = view(EDIT, { cls: 'permission', level: 1 });
-    expect(hasEnter(one)).toBe(false);
-    expect(one.keys).toEqual([LIVE_ESCAPE_KEY]);
-    expect(one.cursorLabel).toBeNull();
-    expect(one.refuse).toBe('terminal-only');
-    expect(one.why).toBe('level');
   });
 
   it('`Write` with the cursor on the wrapped option 2: the whole label, Enter, `lasting`', () => {
@@ -306,49 +306,57 @@ describe('live dialog model: permissions', () => {
     expect(model.why).toBe('cursor-off-options');
   });
 
-  it('a permission look without a registry class: consent guards', () => {
-    expect(hasEnter(view(EDIT, { cls: null, level: 1 }))).toBe(false);
+  it('a permission look without a registry class: the consent guards at level 2', () => {
     expect(hasEnter(view(EDIT, { cls: null, level: 2, consent: CLEAR }))).toBe(true);
-    const waits = view(EDIT, { cls: null, level: 2, consent: { ...CLEAR, hookWaits: true } });
-    expect(hasEnter(waits)).toBe(false);
-    expect(waits.refuse).toBe('consent-dialog');
     // An input class needs a readable channel mode for the light guards.
     expect(hasEnter(view(EDIT, { cls: 'input', level: 1, consent: { ...OFF, mode: null } }))).toBe(false);
   });
 });
 
-describe('live dialog model: consent guards in channel modes main and all', () => {
+describe('live dialog model: Enter on a consent dialog', () => {
+  const SUBAGENT = screen('dialog-bash-subagent-naglowek-2.1.302.txt');
+  const ALL_KEYS = [LIVE_ESCAPE_KEY, ...LIVE_NAVIGATION_KEYS, LIVE_ENTER_KEY];
+  const NO_ENTER = [LIVE_ESCAPE_KEY, ...LIVE_NAVIGATION_KEYS];
   const guarded = (consent: Partial<LiveConsentFacts>): LiveDialogView =>
     view(EDIT, { cls: 'permission', level: 2, consent: { ...CLEAR, ...consent } });
 
   it.each([
-    ['unreadable mode', { mode: null }, 'channel-mode', 'consent-dialog'],
-    ['episode not judged', { judged: false }, 'unjudged', 'consent-dialog'],
-    ['hook trace now', { trace: true }, 'hook-trace', 'consent-dialog'],
-    ['trace unreadable', { trace: null }, 'hook-trace', 'consent-dialog'],
-    ['a hook registration waits', { hookWaits: true }, 'hook-waits', 'consent-dialog'],
-    ['a hook process in ps', { hookRunning: true }, 'hook-process', 'consent-dialog'],
-    ['ps unavailable', { hookRunning: null }, 'hook-process', 'consent-dialog'],
-    ['a foreign hook', { foreignHook: true }, 'foreign-hook', 'consent-dialog'],
-    ['foreign hook unknown', { foreignHook: null }, 'foreign-hook', 'consent-dialog'],
-    ['restart grace', { restarting: true }, 'restart-grace', 'consent-dialog'],
-    ['no tool_use entry', { toolUse: false }, 'no-tool-use', 'no-jsonl'],
-  ] as const)('%s: no Enter', (_name, consent, why, refuse) => {
-    const model = guarded(consent);
-    expect(hasEnter(model)).toBe(false);
+    ['class `other`', EDIT, { cls: 'other' }],
+    ['no registry class', EDIT, { cls: null }],
+    ['class `sandbox`', EDIT, { cls: 'sandbox' }],
+    ['a subagent\'s dialog', SUBAGENT, { cls: 'permission' }],
+    ['an unreadable channel mode', EDIT, { cls: 'permission', consent: { ...CLEAR, mode: null } }],
+    ['an unreadable channel mode on class `input`', EDIT, { cls: 'input', consent: { ...CLEAR, mode: null } }],
+    ['mode `all`', EDIT, { cls: 'permission', consent: { ...CLEAR, mode: 'all' } }],
+  ] as const)('%s at level 2: Esc ↑ ↓ Enter, Enter sends "Yes"', (_name, text, args) => {
+    const model = view(text, { consent: CLEAR, ...args, level: 2 });
+    expect(model.keys).toEqual(ALL_KEYS);
+    expect(model.cursorLabel).toBe('Yes');
+  });
+
+  it.each([
+    ['the cursor off the options',
+      EDIT.replace('❯ 1. Yes', '  1. Yes').replace(' 1 +nowa wartosc', '❯ 1 +nowa wartosc'), 'cursor-off-options'],
+    ['a label cut by `…`', EDIT.replace('❯ 1. Yes', '❯ 1. Yes…'), 'options-cut'],
+    ['a hidden character in the label', EDIT.replace('❯ 1. Yes', '❯ 1. Y‮es'), 'hidden-char'],
+  ])('%s at level 2: Esc ↑ ↓ and the screen reason', (_name, text, why) => {
+    const model = view(text, { cls: 'permission', level: 2, consent: CLEAR });
+    expect(model.keys).toEqual(NO_ENTER);
     expect(model.why).toBe(why);
-    expect(model.refuse).toBe(refuse);
-    expect(model.keys).toEqual([LIVE_ESCAPE_KEY, ...LIVE_NAVIGATION_KEYS]);
+    expect(model.refuse).toBe('unreadable');
   });
 
-  it('mode `all`, every guard clear: Enter; modes `off` and `shadow` keep only the screen rules', () => {
-    expect(hasEnter(guarded({ mode: 'all' }))).toBe(true);
-    expect(hasEnter(guarded({ mode: 'off', hookWaits: true, toolUse: false }))).toBe(true);
-    expect(hasEnter(guarded({ mode: 'shadow', trace: true }))).toBe(true);
+  it('modes `off` and `shadow` keep only the screen rules: the hook answers no dialog there', () => {
+    expect(hasEnter(guarded({ mode: 'off' }))).toBe(true);
+    expect(hasEnter(guarded({ mode: 'shadow' }))).toBe(true);
   });
 
-  it('`sandbox` goes as consent', () => {
-    expect(hasEnter(view(EDIT, { cls: 'sandbox', level: 1 }))).toBe(false);
+  it.each([['permission'], ['sandbox'], ['other'], [null]] as const)('class %s at level 1: Esc ↑ ↓', (cls) => {
+    const model = view(EDIT, { cls, level: 1, consent: CLEAR });
+    expect(model.keys).toEqual(NO_ENTER);
+    expect(model.why).toBe('level');
+    expect(model.refuse).toBe('terminal-only');
+    expect(model.cursorLabel).toBeNull();
   });
 });
 
@@ -493,6 +501,56 @@ describe('live dialog model: questions', () => {
   });
 });
 
+describe('live dialog model: side keys under the tab switch footer of a question form', () => {
+  /** A tab of a several-question form in the `Ask` look (CLI 2.1.341): its footer reads `←/→ to switch`. */
+  const TABS = screen('measured/wielopytaniowy-jednokrotne-2.1.341.txt');
+  const SIDE = ['left', 'right'];
+  const ARROWS = expect.arrayContaining(['up', 'down']);
+
+  it.each([
+    ['a question at level 1', { cls: 'input', level: 1 }],
+    ['a consent dialog at level 2', { cls: 'permission', level: 2 }],
+    ['class `other` at level 2', { cls: 'other', level: 2 }],
+  ] as const)('`←/→ to switch` in the footer, %s: the arrows and the side keys, also on the wire', (_name, args) => {
+    const model = view(TABS, args);
+    expect(model.keys).toEqual(ARROWS);
+    expect(model.extraKeys).toEqual(SIDE);
+    expect(herdrDialogLiveSchema.parse(liveDialogWire(model, 'lv:0123456789ab', 0)).extraKeys).toEqual(SIDE);
+  });
+
+  it('a footer wrapped right before the dot after the segment keeps the side keys', () => {
+    const wrapped = TABS.replace('←/→ to switch · ', '←/→ to switch\n  · ');
+    expect(wrapped).not.toBe(TABS);
+    expect(view(wrapped, QUESTION).extraKeys).toEqual(SIDE);
+  });
+
+  it.each([
+    ['`←/→ to adjust`', TABS.replace('←/→ to switch', '←/→ to adjust')],
+    ['`← to change usage`', TABS.replace('←/→ to switch', '← to change usage')],
+    ['no arrow segment', TABS.replace(' · ←/→ to switch', '')],
+    ['the segment in an option description, not in the footer',
+      TABS.replace(' · ←/→ to switch', '').replace('       Czekolada\n', '       ←/→ to switch\n')],
+    ['the segment split by a wrap over two footer rows', TABS.replace('←/→ to switch', '←/→ to\n  switch')],
+    ['a longer segment wrapped right after the words', TABS.replace('←/→ to switch', '←/→ to switch\n  modes')],
+    ['the auto mode teaching dialog (`←/→ to change usage`)', screen('dialog-automode-teach-2.1.258.txt')],
+  ])('%s: the arrows without side keys', (_name, text) => {
+    expect(text).not.toBe(TABS);
+    const model = view(text, QUESTION);
+    expect(model.keys).toEqual(ARROWS);
+    expect(model.extraKeys).toBeUndefined();
+    expect(liveDialogWire(model, 'lv:0123456789ab', 0)).not.toHaveProperty('extraKeys');
+  });
+
+  it.each([['permission'], ['other'], [null]] as const)(
+    'class %s at level 1 under `←/→ to switch`: the arrows without Enter, and the side keys',
+    (cls) => {
+      const model = view(TABS, { cls, level: 1 });
+      expect(model.keys).toEqual([LIVE_ESCAPE_KEY, ...LIVE_NAVIGATION_KEYS]);
+      expect(model.extraKeys).toEqual(SIDE);
+    },
+  );
+});
+
 describe('live dialog model: the free-text row and the `ctrl+g` footer of a question form', () => {
   it('the cursor on "Type something" with "ctrl+g to edit in Vim" in the footer: a model with Esc and arrows', () => {
     const model = view(FORM_FREE_TEXT, QUESTION);
@@ -571,6 +629,26 @@ describe('live dialog verify read after a key on a question form', () => {
   it('a form with another tab label after the key: `other-dialog`', () => {
     const other = replaceLine(FORM_CHECKED, '←  ☒ Parts  ✔ Submit  →', '←  ☒ Sides  ✔ Submit  →');
     expect(liveVerifyOutcome(before(), other, sight(other))).toBe('other-dialog');
+  });
+
+  it('the `Ask` look: the next tab with the tab before it marked answered (` ✔`) is the same form, `changed`', () => {
+    const after = FORM_TABS_NEXT.replace('Ask  Flavor   Cup', 'Ask  Flavor ✔   Cup');
+    expect(after).not.toBe(FORM_TABS_NEXT);
+    expect(liveVerifyOutcome(view(FORM_TABS, QUESTION), after, sight(after))).toBe('changed');
+  });
+
+  it('the `Ask` look: the same words split into other tabs after the key: `other-dialog`', () => {
+    const before = FORM_TABS.replace('Ask  Flavor   Cup', 'Ask  Red   Blue Cup');
+    const after = FORM_TABS_NEXT.replace('Ask  Flavor   Cup', 'Ask  Red Blue   Cup');
+    expect(before).not.toBe(FORM_TABS);
+    expect(after).not.toBe(FORM_TABS_NEXT);
+    expect(liveVerifyOutcome(view(before, QUESTION), after, sight(after))).toBe('other-dialog');
+  });
+
+  it('the `Ask` look: a tab bar with another tab name after the key: `other-dialog`', () => {
+    const after = FORM_TABS_NEXT.replace('Ask  Flavor   Cup', 'Ask  Color ✔   Cup');
+    expect(after).not.toBe(FORM_TABS_NEXT);
+    expect(liveVerifyOutcome(view(FORM_TABS, QUESTION), after, sight(after))).toBe('other-dialog');
   });
 
   it('a consent dialog after the form: `other-dialog`', () => {
@@ -656,7 +734,7 @@ describe('live dialog model: dialogs with their own card and start dialogs', () 
     expect(one.bind).toBe('pane');
     expect(hasEnter(one)).toBe(false);
     expect(hasEnter(view(BYPASS, { start: null, level: 2, consent: OFF }))).toBe(true);
-    expect(hasEnter(view(BYPASS, { start: null, level: 2, consent: { ...CLEAR, toolUse: false } }))).toBe(false);
+    expect(hasEnter(view(BYPASS, { start: null, level: 2, consent: CLEAR }))).toBe(true);
     expect(view(EDIT, { cls: 'permission' }).bind).toBe('session');
   });
 
@@ -747,5 +825,186 @@ describe('live dialog model: fingerprint and wire', () => {
       const keys: readonly DialogLiveKey[] = wire.keys;
       expect(wire.cursorLabel === null).toBe(!keys.includes(LIVE_ENTER_KEY));
     }
+  });
+});
+
+describe('live dialog model: a numbered draft in the prompt field', () => {
+  /** The registry classes and levels under which a numbered dialog gets Enter today. */
+  const CLASSES = [['permission', 2], ['dialog', 1], ['input', 1]] as const;
+  /** A reply above the prompt field whose top rule carries `header`, and the field rows under it. */
+  const headedField = (header: string, ...field: string[]): string => (
+    ['⏺ Done.', '', header, ...field, '─'.repeat(60)].join('\n')
+  );
+  /**
+   * A measured prompt field (CLI 2.1.328) with its entry replaced by `entry`: the rows between the field header (a
+   * history entry, or lines hidden above) and the closing rule. A field whose first row is its `❯` keeps the `❯` and
+   * the character after it (a no-break space in the wide capture), so only the entry text changes.
+   */
+  const fieldWith = (name: string, ...entry: string[]): string => {
+    const rows = lines(screen(join('queue', 'measured', name)));
+    const header = rows.findLastIndex((row) => /History \d+\/\d+|↑ \d+ more/u.test(row));
+    const end = rows.findLastIndex((row) => row.startsWith('────'));
+    if (header === -1 || end <= header) throw new Error(`no prompt field with a header in ${name}`);
+    const first = rows[header + 1] ?? '';
+    const [head = '', ...rest] = entry;
+    const kept = first.startsWith('❯') ? first.slice(0, 2) : '';
+    return [...rows.slice(0, header + 1), `${kept}${head}`, ...rest, ...rows.slice(end)].join('\n');
+  };
+  /**
+   * A measured prompt field with `entry` typed into it and nothing on screen from the field's second row down (no
+   * bottom rule): the `❯` keeps the character after it, a no-break space on CLI 2.1.283 and 2.1.328.
+   */
+  const openField = (name: string, ...entry: string[]): string => {
+    const rows = lines(screen(name));
+    const prompt = rows.findLastIndex((row) => row.startsWith('❯'));
+    if (prompt === -1) throw new Error(`no prompt field in ${name}`);
+    const [head = '', ...rest] = entry;
+    return [...rows.slice(0, prompt), `${(rows[prompt] ?? '').slice(0, 2)}${head}`, ...rest].join('\n');
+  };
+  const DRAFTS = [
+    ['nothing under the field', DRAFT],
+    ['a line under the field that starts with a key', `${DRAFT}\n  esc to interrupt`],
+    ['the status line under the field', `${DRAFT}\n  ⏵⏵ auto mode on (shift+tab to cycle)`],
+    ['a question above the options', promptWith('❯ Do you want to proceed?', '  1. Yes', '  2. No')],
+    ['the draft ends on a declining option', promptWith('❯ 1. Yes, proceed', '  2. No')],
+    ['a history entry in the field', headedField(`─── History 3/3 ${'─'.repeat(44)}`, '❯ 1. Yes', '  2. No')],
+    ['the field cut at the top', headedField(`─── ↑ 3 more ${'─'.repeat(47)}`, '  ❯ 1. Yes', '    2. No')],
+    ['a measured field cut at the top', fieldWith('zabranie-dlugie-po-up-2.1.328.txt', '  ❯ 1. Yes', '    2. No')],
+    [
+      'a measured field cut at the top, the draft without `❯`',
+      fieldWith('zabranie-dlugie-po-up-2.1.328.txt', '  1. Yes', '  2. No'),
+    ],
+    [
+      'a measured history entry cut at the top (26 columns)',
+      fieldWith('zabranie-historia-po-up-2.1.328.txt', '  ❯ 1. Yes', '    2. No'),
+    ],
+    [
+      'a measured history entry under a sent prompt that starts with `❯`',
+      fieldWith('zabranie-historia-szeroki-po-up-2.1.328.txt', '1. Yes', '  2. No'),
+    ],
+    ['the bottom rule off screen', DRAFT.slice(0, DRAFT.lastIndexOf('\n'))],
+    ['the bottom rule off screen, a name on the top rule', `⏺ Done.\n\n──── atlas ${'─'.repeat(49)}\n❯ 1. Yes\n  2. No`],
+    [
+      'a measured field with a no-break space after `❯`, the bottom rule off screen',
+      openField(join('queue', 'measured', 'zabranie-szeroki-po-up-2.1.328.txt'), '1. Yes', '  2. No'),
+    ],
+    [
+      'a measured field read with attributes, the bottom rule off screen',
+      openField('composer-region-one-line-2.1.283.ansi.txt', '1. Yes', '  2. No'),
+    ],
+  ] as const;
+
+  it.each(DRAFTS)('%s: no live card under any class, `prompt-field`, a key goes to the field', (_name, text) => {
+    for (const [cls, level] of CLASSES) {
+      expect(liveDialogView(text, input({ cls, level })), cls).toBeNull();
+      expect(liveDialogWhy(text, { level, place: { kind: 'session', cliDialog: cls }, consent: OFF }), cls)
+        .toBe('prompt-field');
+    }
+    expect(promptFieldTakesKeys(text)).toBe(true);
+  });
+
+  // Dialogs that draw their cursor in column 0, with the key footer off screen as under an open prompt field.
+  const COLUMN_ZERO = [
+    ['the plan dialog on its first option', dropLines(screen('dialog-exitplanmode.txt'), 'ctrl+g to edit')],
+    [
+      'a question form on its first option',
+      dropLines(screen('measured/pytanie-jednokrotne-2.1.328.txt'), 'Enter to select'),
+    ],
+    [
+      'a question form on the option right under its inner rule',
+      dropLines(screen('queue/measured/zabranie-formularz-po-down-2.1.328.txt'), 'Enter to select', 'navigate ·', 'in Nvim'),
+    ],
+  ] as const;
+
+  it.each(COLUMN_ZERO)('%s, its footer off screen: the card stands under any class, a key goes to it',
+    (_name, text) => {
+      for (const [cls, level] of CLASSES) expect(liveDialogView(text, input({ cls, level })), cls).not.toBeNull();
+      expect(promptFieldTakesKeys(text)).toBe(false);
+    });
+});
+
+describe('live dialog model: why a screen gives no live card', () => {
+  const ON_SCREEN = { level: 2, place: { kind: 'session', cliDialog: 'input' }, consent: OFF } as const;
+  const cases = SCREEN_WHY_CASES;
+
+  it.each(cases)('%s', (why, text) => {
+    expect(liveDialogWhy(text, ON_SCREEN)).toBe(why);
+  });
+
+  it('every reason of the closed list has its case', () => {
+    expect(cases.map(([why]) => why).sort()).toEqual([...LIVE_SCREEN_WHYS].sort());
+  });
+});
+
+describe('live dialog model: the adapter passes its input on as it is', () => {
+  // An input whose fields come from a class prototype: a copy by spread would drop `place` and `consent`.
+  class Input {
+    readonly level = 2 as const;
+    readonly ownCard = false;
+    get place(): LiveDialogInput['place'] { return { kind: 'session', cliDialog: 'input' }; }
+    get consent(): LiveConsentFacts { return OFF; }
+  }
+
+  it('reads the getters of a class instance like the fields of a plain object', () => {
+    const text = ' Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel';
+    const plain: LiveDialogInput = { level: 2, ownCard: false, place: { kind: 'session', cliDialog: 'input' }, consent: OFF };
+    const view = liveDialogView(text, plain);
+    expect(view).not.toBeNull();
+    expect(liveDialogView(text, new Input())).toEqual(view);
+  });
+});
+
+describe('live card standing: the driver facts are read in order', () => {
+  it('reads the shown card after the active card, so a hold made while reading it counts', () => {
+    const active = {} as ActiveReq;
+    let shown: Shown | null = null;
+    const standing = standingOf({
+      channel: () => ({ read: false, holds: false }),
+      activeReq: () => {
+        shown = { active, kind: 'held', toolUse: false, at: 0 };
+        return null;
+      },
+      shown: () => shown,
+      now: () => 1,
+    });
+    expect(standing).toEqual({ kind: 'held' });
+  });
+});
+
+describe('live card standing: a card the phone cannot operate is a card without buttons', () => {
+  const terminal = (label: string): QuestionOption => ({ label, terminalOnly: true, role: 'answer' });
+  const TEXT_ROW: QuestionOption = { label: 'Type something else', role: 'custom' };
+  const EXIT: QuestionOption = { label: 'Chat about this', role: 'exit' };
+  const question = (...options: QuestionOption[]) => (
+    { question: 'Which one?', header: 'Pick', multiSelect: false, options }
+  );
+  const asked = (channel: 'keys' | 'hook', ...questions: ReturnType<typeof question>[]): DriverEvent => (
+    { type: 'question-request', reqId: 'q', questions, channel }
+  );
+  const plan = (alwaysLabel?: string): DriverEvent => ({
+    type: 'permission-request', reqId: 'p', toolName: 'ExitPlanMode', input: {}, displayText: 'Exit plan mode?',
+    ...(alwaysLabel === undefined ? {} : { alwaysLabel }),
+  });
+
+  const CASES: readonly [string, Shown['kind'], DriverEvent][] = [
+    ['an option of the author without a role', 'own', asked('keys', question({ label: 'First' }))],
+    ['answers in the terminal only and the free-text row, answered by a key', 'terminal',
+      asked('keys', question(terminal('A'), TEXT_ROW))],
+    ['answers in the terminal only, answered through the hook, which takes free text', 'own',
+      asked('hook', question(terminal('A'), terminal('B')))],
+    ['answers in the terminal only and the exit of a one-question card', 'own',
+      asked('keys', question(terminal('A'), EXIT))],
+    ['the exit in the terminal only', 'terminal', asked('keys', question(terminal('A'), { ...EXIT, terminalOnly: true }))],
+    ['the exit on a card of two questions', 'terminal',
+      asked('keys', question(terminal('A'), EXIT), question(terminal('B')))],
+    ['a plan card with its auto option', 'own', plan('Yes, and use auto mode')],
+    ['a plan card whose auto option is blank', 'degraded', plan('  ')],
+    ['a plan card without it', 'degraded', plan()],
+    ['a permission card of another tool without an "always" option', 'own',
+      { type: 'permission-request', reqId: 'b', toolName: 'Bash', input: { command: 'ls' }, displayText: 'ls' }],
+  ];
+
+  it.each(CASES)('%s: %s', (_name, kind, event) => {
+    expect(kindOf({} as ActiveReq, event)).toBe(kind);
   });
 });

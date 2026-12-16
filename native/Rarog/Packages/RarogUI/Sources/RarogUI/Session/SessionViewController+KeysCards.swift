@@ -9,7 +9,8 @@ import UIKit
 //   a Tab idzie na nią przed kartami w transkrypcie;
 // - Tab poza polem edycji: przy stojącej karcie idzie najpierw na kartę, bez karty — do pola wiadomości;
 // - Esc z fokusem na karcie zgody albo dialogu = „Odrzuć" i tylko to; zgody nie daje żaden klawisz;
-//   Esc na karcie pytania nie jest decyzją i należy do ekranu;
+//   Esc on a question card is not a decision and belongs to the screen, unless the card shows the live dialog card:
+//   then Esc goes to the dialog, as on a permission card;
 // - gdy karta z fokusem znika, fokus wraca do transkryptu, nie do pola.
 // Lista `cardKeyCommands` i `cardKeyVerdict` wchodzą do `keyCommands` i `canPerformAction`
 // kontrolera. Właściciel: karty.
@@ -71,15 +72,22 @@ extension SessionViewController {
       return
     }
     if takeEscapeForDrawer() { return }
-    // Okno łaski: Esc tuż po zamknięciu prezentacji Esc-em karty nie odrzuca.
-    guard !EscapeGrace.swallows() else { return }
-    switch focusedCard() {
-    case let .permission(card)? where card.phase == .idle && card.lockedReason == nil:
-      decide(card, .deny)
-    case let .herdrDialog(card)? where card.phase == .idle && card.lockedReason == nil && !card.channelDead:
-      decideDialog(card, .deny)
-    default:
-      break
+    // No card is denied by Esc right after one closed a presentation (the grace window), nor under a drawer with a
+    // window over it that kept its Esc.
+    guard !EscapeGrace.swallows(), !drawerCovers else { return }
+    escape(on: focusedCard())
+  }
+
+  /// The hardware Esc on the focused card `row` (`nil` = no card has the focus), by the same rule that claims the key
+  /// (``CardKeys/escapeDenies(_:)``): a card showing the live dialog card follows its Esc whatever the phase of the card
+  /// it replaces, and `decide` sends it as the live card's Esc; any other card denies only while idle and unlocked.
+  func escape(on row: TranscriptRow?) {
+    guard let row, CardKeys.escapeDenies(row) else { return }
+    switch row {
+    case let .permission(card): decide(card, .deny)
+    case let .herdrDialog(card): decideDialog(card, .deny)
+    case let .question(card): if let live = card.live { pressLiveKey(live, .escape) }
+    default: break
     }
   }
 
@@ -153,10 +161,14 @@ extension SessionViewController {
   /// nie miałyby adresata. Ekran bierze klawisze sam, ale nigdy nie zabiera ich polu edycji, które ktoś
   /// właśnie trzyma (arkusz, inne okno), ani elementowi z fokusem klawiatury. Gdy kart już nie ma,
   /// a pole znów przyjmuje tekst, klawiatura wraca do pola (karta pytania: z klawiaturą sprzętową od razu się pisze).
+  /// The message field put away for the card (hidden or read-only) holds nothing to type in: it gives way too, as when
+  /// a drawer that closed over a card that came under it gave the field back the caret it had before.
   func claimKeyboardForCards() {
     guard view.window?.isKeyWindow == true, hardwareKeyboard() else { return }
     if hasFocusableCard {
-      guard !isFirstResponder, currentResponder() == nil,
+      let holder = currentResponder()
+      let fieldPutAway = holder === composer.textView && (composer.isHidden || !composer.isEditable)
+      guard !isFirstResponder, holder == nil || fieldPutAway,
         UIFocusSystem.focusSystem(for: view)?.focusedItem == nil
       else { return }
       becomeFirstResponder()
@@ -400,6 +412,13 @@ enum FirstResponder {
     UIApplication.shared.sendAction(#selector(UIResponder.rarogReportFirstResponder(_:)), to: nil, from: nil, for: nil)
     guard let responder = found, !(responder is UIWindow), !(responder is UIApplication) else { return nil }
     return responder
+  }
+
+  /// A remembered responder that can take the keyboard back: a view in a window, a controller whose view is in one.
+  static func standsInWindow(_ responder: UIResponder) -> Bool {
+    if let view = responder as? UIView { return view.window != nil }
+    if let controller = responder as? UIViewController { return controller.viewIfLoaded?.window != nil }
+    return true
   }
 }
 

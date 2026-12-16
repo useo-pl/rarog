@@ -58,7 +58,9 @@ extension SessionViewController {
   }
 
   private func handleAnswerKey(_ key: QuestionKey, input: String) {
-    guard !typingInTextField, let card = keyQuestionCard() else { return }
+    // Under a drawer the key neither picks nor answers, and leaves no stamp that would hold back the first key after
+    // the drawer closes.
+    guard !drawerCovers, !typingInTextField, let card = keyQuestionCard() else { return }
     let now = Date()
     let accepted = QuestionKeyRepeat.accepts(input, previous: ui.questions.lastKey, now: now)
     ui.questions.lastKey = QuestionKeyRepeat.Stamp(input: input, at: now)

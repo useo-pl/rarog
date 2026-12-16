@@ -69,12 +69,24 @@ export type RefuseReason = (typeof REFUSE_REASONS)[number];
 export const refuseReasonSchema = z.enum(REFUSE_REASONS);
 
 /**
- * Keys the live dialog card sends to the dialog in the pane: a closed list, the only keys
- * `POST /api/sessions/:id/dialog-key` takes.
+ * Keys the live dialog card sends to the dialog in the pane (`HerdrDialogLive.keys`): a closed list. An app decodes
+ * the whole card only when it knows every key of it, so this list does not grow; a new key goes to a list of its own.
  */
 export const DIALOG_LIVE_KEYS = ['escape', 'up', 'down', 'enter'] as const;
 export type DialogLiveKey = (typeof DIALOG_LIVE_KEYS)[number];
 export const dialogLiveKeySchema = z.enum(DIALOG_LIVE_KEYS);
+
+/**
+ * Side keys of the live dialog card (`HerdrDialogLive.extraKeys`): the left and right arrows that switch the tab of a
+ * question form. A closed list; an app drops a side key it does not know and keeps the card.
+ */
+export const DIALOG_LIVE_SIDE_KEYS = ['left', 'right'] as const;
+export type DialogLiveSideKey = (typeof DIALOG_LIVE_SIDE_KEYS)[number];
+export const dialogLiveSideKeySchema = z.enum(DIALOG_LIVE_SIDE_KEYS);
+
+/** Every key `POST /api/sessions/:id/dialog-key` takes: the keys of both lists. */
+export const dialogKeyNameSchema = z.enum([...DIALOG_LIVE_KEYS, ...DIALOG_LIVE_SIDE_KEYS]);
+export type DialogKeyName = z.infer<typeof dialogKeyNameSchema>;
 
 /**
  * The live dialog card (`SessionSummary.herdrDialogLive`): the dialog region of the pane as text, refreshed while the
@@ -96,6 +108,8 @@ export const herdrDialogLiveSchema = z.object({
   cursorLabel: z.string().nullable(),
   /** The keys the server takes now. */
   keys: z.array(dialogLiveKeySchema),
+  /** The side keys the server takes now as well; absent = none. */
+  extraKeys: z.array(dialogLiveSideKeySchema).optional(),
   /** Why Enter is not available. */
   refuse: refuseReasonSchema.optional(),
   /** The option under the cursor has a lasting effect (settings, a mode). */
@@ -111,7 +125,7 @@ export type HerdrDialogLive = z.infer<typeof herdrDialogLiveSchema>;
 export const dialogKeyBodySchema = z.object({
   id: z.string().min(1).max(64),
   rev: z.number().int().nonnegative(),
-  key: dialogLiveKeySchema,
+  key: dialogKeyNameSchema,
 });
 export type DialogKeyBody = z.infer<typeof dialogKeyBodySchema>;
 

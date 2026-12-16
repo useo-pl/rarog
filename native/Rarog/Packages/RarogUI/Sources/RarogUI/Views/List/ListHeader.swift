@@ -85,7 +85,7 @@ struct ListHeaderLine: View {
   /// The list column's width (`ListColumnGeometry`).
   let columnWidth: CGFloat
   /// How far the list box stands in from the column's leading edge (`ControlMetrics.Box.screenInset` beside a
-  /// session, 0 in the stack): the navigation bar keeps the column's width, so the title moves by it to stand
+  /// session, 0 alone): the navigation bar keeps the column's width, so the title moves by it to stand
   /// `SessionListMetrics.headerTitleInset` inside the box.
   var boxInset: CGFloat = 0
   @Environment(\.voiceAgentSessionsFeed) private var feed
@@ -132,7 +132,7 @@ struct ListHeaderLine: View {
 /// title it takes the whole slot (`LeadingInBarSlot`); where the voice conversation's button stays in the bar, the
 /// row ends the filter row's gap before that circle.
 struct ListFilterBarLine<Row: View>: View {
-  /// The list column's width (`ListColumnGeometry`); the stack's column starts at the window's leading edge.
+  /// The list column's width (`ListColumnGeometry`); the list alone starts at the window's leading edge.
   let columnWidth: CGFloat
   @ViewBuilder let row: Row
   /// The slot's leading edge in the window, measured.

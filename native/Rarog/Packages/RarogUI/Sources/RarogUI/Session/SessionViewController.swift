@@ -270,8 +270,9 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
-    // Po przejściu, nie przed nim: cofnięty gest powrotu nie kończy dyktowania (`+Voice`).
-    leaveVoice()
+    // After the transition, not before it: a cancelled back gesture does not end the dictation, nor does a layout
+    // change that puts the same screen back in the window (`+Voice`).
+    leaveVoiceUnlessBack()
   }
 
   // MARK: - Klawiatura
@@ -289,9 +290,9 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
       .flatMap { $0 }
   }
 
-  /// Ekran przyjmuje klawisze, gdy nikt nie pisze (pole wygaszone przy decyzji): Tab na kartę i Esc
-  /// muszą do niego dojść (`+KeysCards`).
-  override var canBecomeFirstResponder: Bool { true }
+  /// The screen takes the keys when nobody types (the field dimmed for a decision), so Tab to a card and Esc reach it
+  /// (`+KeysCards`); not while a drawer covers it (`drawerCovers`), which holds the keys meanwhile.
+  override var canBecomeFirstResponder: Bool { !drawerCovers }
 
   override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
     // Obszar, który zna akcję, rozstrzyga; `nil` = nie jego akcja. Lista jak w `keyCommands`.

@@ -30,7 +30,8 @@ interface World {
   mode: ConsentEffectiveMode | null;
   cliDialog: CliDialogClass | null;
   screen: string | null;
-  standing: NoHookStanding | null;
+  /** An `Error`: the read of the standing episode throws it. */
+  standing: NoHookStanding | null | Error;
   trace: boolean | null;
   hookWaits: boolean;
   restarting: boolean;
@@ -72,7 +73,10 @@ function setup(overrides: Partial<World> = {}, sources: Partial<ConsentNoHookSou
     agentSessionId: () => SESSION,
     cliWaiting: () => world.cliDialog,
     screenText: () => world.screen,
-    standing: () => world.standing,
+    standing: () => {
+      if (world.standing instanceof Error) throw world.standing;
+      return world.standing;
+    },
     keyHookWaits: () => world.hookWaits,
     pendingCallId: () => world.pending,
   });
@@ -164,19 +168,6 @@ describe('a card that waits through the grace', () => {
     };
     expect(setup({ standing: grace }).module.waits(cut())).toBe(false);
     expect(setup().module.stamp(cut()).active.screenFallback).toBeUndefined();
-  });
-});
-
-describe('the facts of the live dialog card', () => {
-  it('the judgement of the standing episode; none for a dialog another card\'s episode stands for', () => {
-    const { module } = setup();
-    const now = { mode: 'all', hookWaits: false, restarting: false };
-    expect(module.liveFacts(true, true)).toEqual({
-      ...now, judged: true, trace: false, hookRunning: false, foreignHook: false, toolUse: true,
-    });
-    expect(module.liveFacts(false, false)).toEqual({
-      ...now, judged: false, trace: null, hookRunning: null, foreignHook: null, toolUse: false,
-    });
   });
 });
 

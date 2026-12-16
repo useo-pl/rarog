@@ -10,7 +10,7 @@ extension SessionViewController {
   /// One key on the card the gesture saw. The store refuses a key while another waits or when the card shows another
   /// view, and never resends; the card's keys are off until the answer. The answer belongs to the card's occurrence:
   /// once the session shows another one, its sentence is neither kept nor said.
-  func pressLiveKey(_ card: LiveDialogCardModel, _ key: DialogLiveKey) {
+  func pressLiveKey(_ card: LiveDialogCardModel, _ key: DialogKeyName) {
     guard card.enabled(key) else { return }
     ui.liveDialogNote = nil
     scheduleRender()

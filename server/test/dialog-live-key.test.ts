@@ -10,8 +10,9 @@ import type { CliDialogClass, HerdrDialogLive } from '@rarog/shared';
 import type { CliWaitingSignal } from '../src/cli-version.ts';
 import type { ConsentNoHookSources, NoHookStanding } from '../src/drivers/herdr/consent-no-hook.ts';
 import { LIVE_REISSUE_BLOCK_MS, LiveDialogCards } from '../src/drivers/herdr/live-dialog.ts';
+import type { LiveCardFields } from '../src/drivers/herdr/live-dialog.ts';
 import { LiveStep } from '../src/drivers/herdr/live-step.ts';
-import type { LiveSendResult, LiveStepEntry } from '../src/drivers/herdr/live-step.ts';
+import type { LiveDenyBinding, LiveSendResult, LiveStepEntry } from '../src/drivers/herdr/live-step.ts';
 import { ScreenFallback } from '../src/drivers/herdr/screen-fallback.ts';
 import { APPLIED, STALE, refused } from '../src/drivers/types.ts';
 import type { DialogKeyOutcome, DriverEvent } from '../src/drivers/types.ts';
@@ -21,8 +22,15 @@ import { parseOptions } from '../src/herdr/dialogs/index.ts';
 import type { ConsentEffectiveMode } from '../src/herdr/dialogs/layer1/mode.ts';
 import type { ConsentScreenKey } from '../src/herdr/dialogs/layer1/screen-key.ts';
 import type { LiveConsentFacts } from '../src/herdr/dialogs/live/policy.ts';
+import { liveRegion } from '../src/herdr/dialogs/live/view.ts';
 import type { HerdrEngine } from '../src/herdr/types.ts';
-import { BASH, BASH_CALL, BASH_INPUT, PROMPT, UNKNOWN, UNKNOWN_DOWN } from './helpers/live-dialog-atrapy.ts';
+import {
+  BASH, BASH_CALL, BASH_INPUT, DRAFT, FORM, FORM_TABS, FORM_TABS_NEXT, NO_DIGITS, OTHER, PROMPT, SUBAGENT, UNKNOWN,
+  UNKNOWN_DOWN, screenOf,
+} from './helpers/live-dialog-atrapy.ts';
+
+/** A refusal before the key that keeps the card (422): the screen did not prove the dialog. */
+const SCREEN_CHANGED = refused('screen-changed');
 
 /** The main thread's `Bash` permission for its transcript entry, its text cut by the presentation limit. */
 const CUT_ACTIVE: ActiveReq = {
@@ -33,11 +41,8 @@ const CUT_EVENT: DriverEvent = {
   type: 'permission-request', reqId: 'toolu_live', toolName: 'Bash', input: BASH_INPUT,
   displayText: BASH_CALL.command, truncation: { cut: 40, footer: 1 },
 };
-/** Channel mode `main`, the no-hook episode judged and nothing in the way: Enter needs only the transcript entry. */
-const JUDGED: Partial<LiveConsentFacts> = {
-  mode: 'main', judged: true, trace: false, hookWaits: false, hookRunning: false, foreignHook: false,
-  restarting: false,
-};
+/** Channel mode `main`. */
+const MAIN: Partial<LiveConsentFacts> = { mode: 'main' };
 
 interface ModuleOpts {
   readonly level?: 1 | 2;
@@ -57,21 +62,33 @@ interface World {
   blocked: boolean;
   shielded: boolean;
   consent: Partial<LiveConsentFacts>;
+  /**
+   * The call the transcript holds as waiting; absent = the transcript entry the card the driver holds was built from
+   * (its `callId`, or the `toolUseId` of an origin from the transcript).
+   */
+  pending?: string | null;
 }
 
 interface ModuleRig {
   readonly live: LiveDialogCards;
   readonly sent: (HerdrDialogLive | null)[];
+  /** The `live-card` lines of the module. */
+  readonly cardLines: LiveCardFields[];
   readonly world: World;
   readonly reserve: { cliWaiting: CliDialogClass | null; cliEpisode: number };
 }
 
+/** The transcript entry a card was built from, as the driver holds it while the card stands; `null` = none. */
+const entryOf = (active: ActiveReq | null): string | null => active?.callId
+  ?? (active?.origin?.source === 'jsonl' ? active.origin.toolUseId ?? null : null);
+
 /**
- * The module on a fake port: a blocked pane (the driver's own poll evaluates it), no grace, ids `lv:` and a counter;
- * by default on {@link UNKNOWN} of registry class `dialog` with no card.
+ * The module on a fake port: a blocked pane (the driver's own poll evaluates it), no grace of the block, ids `lv:` and
+ * a counter; by default on {@link UNKNOWN} of registry class `dialog` with no card, channel mode `off`.
  */
 function cards(opts: ModuleOpts = {}): ModuleRig {
   const sent: (HerdrDialogLive | null)[] = [];
+  const cardLines: LiveCardFields[] = [];
   const world: World = {
     screen: opts.screen ?? UNKNOWN, active: opts.active ?? null, now: 1_000, channel: false, session: 'session-test',
     blocked: true, shielded: false, consent: opts.consent ?? {},
@@ -81,19 +98,18 @@ function cards(opts: ModuleOpts = {}): ModuleRig {
   const live = new LiveDialogCards({
     level: opts.level ?? 1, inScope: true, engine: 'claude', graceMs: 0, pollMs: 100,
     scheduler: { now: () => world.now, setTimeout: () => 0, clearTimeout: () => undefined },
-    cliReserve: reserve, channelCard: () => world.channel, startDialog: () => null,
+    cliReserve: reserve, channel: () => ({ read: false, holds: world.channel }), startDialog: () => null,
     newId: () => `lv:${String((issued += 1)).padStart(12, '0')}`,
-    consentFacts: (toolUse) => ({
-      mode: 'off', judged: false, trace: false, hookWaits: false, hookRunning: false, foreignHook: false,
-      restarting: false, ...world.consent, toolUse,
-    }),
+    consentMode: () => (world.consent.mode === undefined ? 'off' : world.consent.mode),
   }, {
     disposed: () => false, blocked: () => world.blocked, consentDialog: () => null, evaluate: () => Promise.resolve(),
     blockedAt: () => 0, activeReq: () => world.active, engineSession: () => world.session,
-    shielded: () => world.shielded, readDialog: () => Promise.resolve(world.screen),
-    emit: (field) => { sent.push(field); }, audit: () => undefined,
+    shielded: () => world.shielded, readDialog: () => Promise.resolve(world.screen), screenCache: () => null,
+    emit: (field) => { sent.push(field); },
+    audit: (line) => { if (line.method === 'live-card') cardLines.push(line); },
+    pendingCallId: () => (world.pending === undefined ? entryOf(world.active) : world.pending),
   });
-  return { live, sent, world, reserve };
+  return { live, sent, cardLines, world, reserve };
 }
 
 describe('live card occurrence: the view of a fresh screen', () => {
@@ -116,7 +132,7 @@ describe('live card occurrence: the view of a fresh screen', () => {
   });
 
   it('a permission card the screen proves: its call; another dialog on screen: none', async () => {
-    const { live, world } = cards({ level: 2, cliWaiting: 'permission', consent: JUDGED, screen: BASH,
+    const { live, world } = cards({ level: 2, cliWaiting: 'permission', consent: MAIN, screen: BASH,
       active: CUT_ACTIVE });
     live.cardShown(CUT_ACTIVE, CUT_EVENT);
     await live.observe();
@@ -166,18 +182,18 @@ describe('live card occurrence: Enter or Esc uses it', () => {
       expect(live.recentlyUsed()).toBeNull();
     });
 
-  it('Enter that changes the dialog (a checkbox, another option): a new occurrence at once, the field returned',
-    async () => {
-      const { live, sent, world } = cards();
-      await live.observe();
-      const first = live.current()?.id ?? '';
-      live.use(first);
-      world.shielded = true;
-      const field = live.refresh(UNKNOWN_DOWN);
-      expect(field?.id).not.toBe(first);
-      expect(field).toMatchObject({ rev: 0, cursorLabel: 'Stop' });
-      expect(sent.at(-1)).toEqual(field);
-    });
+  it('Enter that toggles a check box: a new occurrence for the toggled form at once, the field returned', async () => {
+    const multi = screenOf('live/multi-form-2.1.332.txt');
+    const { live, sent, world } = cards({ screen: multi, cliWaiting: 'input' });
+    await live.observe();
+    const first = live.current()?.id ?? '';
+    live.use(first, multi, false);
+    world.shielded = true;
+    const field = live.refresh(multi.replace('❯ 1. [ ] Header', '❯ 1. [✔] Header'));
+    expect(field?.id).not.toBe(first);
+    expect(field).toMatchObject({ rev: 0, cursorLabel: '[✔] Header' });
+    expect(sent.at(-1)).toEqual(field);
+  });
 
   it('the read after the key fails or shows no dialog: a used occurrence ends', async () => {
     const failed = cards();
@@ -201,6 +217,47 @@ describe('live card occurrence: Enter or Esc uses it', () => {
       expect(live.refresh(UNKNOWN)).toMatchObject({ id, rev: 0 });
       expect(live.refresh(UNKNOWN_DOWN)).toMatchObject({ id, rev: 1, cursorLabel: 'Stop' });
       expect(live.refresh(null)).toMatchObject({ id, rev: 1 });
+    });
+
+  it('another dialog gets an occurrence within the block, then the dialog the key went to is back: that occurrence '
+    + 'ends and shows it at no revision; the first look past the block issues a new one', async () => {
+    const { live, sent, world } = cards();
+    await live.observe();
+    const first = live.current()?.id ?? '';
+    live.use(first);
+    live.refresh(null);
+    world.screen = OTHER;
+    await live.observe();
+    const other = live.current()?.id;
+    expect(sent.at(-1)).toMatchObject({ id: other, rev: 0, cursorLabel: 'Continue' });
+    world.screen = UNKNOWN;
+    await live.observe();
+    expect(live.current()).toBeNull();
+    expect(sent.at(-1)).toBeNull();
+    world.now += LIVE_REISSUE_BLOCK_MS;
+    await live.observe();
+    const next = live.current()?.id;
+    expect([first, other]).not.toContain(next);
+    expect(sent.at(-1)).toMatchObject({ id: next, rev: 0, cursorLabel: 'Continue' });
+  });
+});
+
+describe('live card occurrence: the `live-card` line', () => {
+  const ALL = ['escape', 'up', 'down', 'enter'];
+  const keysOf = (rig: ModuleRig): unknown[] => rig.cardLines.map((line) => [line.liveKeys, line.liveExtraKeys]);
+
+  it('the side keys alone change: a new line with the side keys of the card; a new tab with the same keys: none',
+    async () => {
+      const rig = cards({ screen: FORM_TABS });
+      await rig.live.observe();
+      expect(keysOf(rig)).toEqual([[ALL, ['left', 'right']]]);
+      // The same keys under a footer without the tab switch segment: the side keys go.
+      expect(rig.live.refresh(FORM_TABS.replace(' · ←/→ to switch', ''))).toMatchObject({ rev: 1, keys: ALL });
+      expect(keysOf(rig)).toEqual([[ALL, ['left', 'right']], [ALL, undefined]]);
+      expect(rig.live.refresh(FORM_TABS)).toMatchObject({ rev: 2 });
+      expect(rig.live.refresh(FORM_TABS_NEXT)).toMatchObject({ rev: 3 });
+      expect(keysOf(rig)).toEqual([[ALL, ['left', 'right']], [ALL, undefined], [ALL, ['left', 'right']]]);
+      expect(new Set(rig.cardLines.map((line) => line.reqId)).size).toBe(1);
     });
 });
 
@@ -305,7 +362,7 @@ async function stepOn(opts: StepOpts = {}): Promise<StepRig> {
       return Promise.resolve(result);
     },
     audit: (entry) => { lines.push(entry); }, reevaluate: () => undefined, sleep: () => Promise.resolve(),
-    enqueue: (run) => run(),
+    enqueue: (run) => run(), card: () => null, cardPrint: () => undefined,
   });
   return { ...rig, step, keys, lines, noted, signals, id: rig.live.current()?.id ?? '' };
 }
@@ -346,6 +403,25 @@ describe('live card key step: one key for the card on screen', () => {
     expect(r.sent.at(-1)).toMatchObject({ id: r.id, rev: 1 });
   });
 
+  it('the fresh screen before the key shows the prompt field with the region of the card: no key, the card ends',
+    async () => {
+      // The draft rows with neither rule of the field on screen: no field reads, the region is the one of the draft.
+      const rows = DRAFT.split('\n').filter((line) => line.startsWith('❯') || line.startsWith('  ')).join('\n');
+      expect(liveRegion(rows)?.print).toBe(liveRegion(DRAFT)?.print);
+      const r = await stepOn({ screen: rows, onRead: (rig) => { rig.world.screen = DRAFT; } });
+      expect(r.live.current()?.view.keys).toContain('enter');
+      expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual(REFUSED('screen-changed'));
+      expect(r.keys).toEqual([]);
+      expect(r.sent.at(-1)).toBeNull();
+    });
+
+  it('a numbered draft in the prompt field whose bottom rule is off screen: no card, no key', async () => {
+    const r = await stepOn({ screen: DRAFT.slice(0, DRAFT.lastIndexOf('\n')) });
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual({ kind: 'not-shown' });
+    expect(r.keys).toEqual([]);
+    expect(r.live.current()).toBeNull();
+  });
+
   it('no card in the session: not shown; an id the module never issued while a card stands: stale', async () => {
     const none = await stepOn({ screen: PROMPT });
     expect(await none.step.key({ id: 'lv:00000000ffff', rev: 0, key: 'escape' })).toEqual({ kind: 'not-shown' });
@@ -383,6 +459,24 @@ describe('live card key step: one key per occurrence', () => {
       expect(r.keys).toEqual(['enter']);
     });
 
+  it('the fresh screen shows the dialog Enter or Esc decided within the re-issue block, whatever occurrence the key '
+    + 'names: screen-changed, no key; past the block the next occurrence of that dialog takes it', async () => {
+    const r = await stepOn();
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'escape' })).toEqual({ kind: 'sent', live: null });
+    // No look gives an occurrence to a dialog within its block, so the clock goes past the block for one to stand on
+    // the decided dialog and back into the block for the key: the step's own check of its fresh read refuses it.
+    r.world.now += LIVE_REISSUE_BLOCK_MS;
+    await r.live.observe();
+    const standing = r.live.current()?.id ?? '';
+    r.world.now -= 1;
+    expect(await r.step.key({ id: standing, rev: 0, key: 'escape' })).toEqual(REFUSED('screen-changed'));
+    expect(r.keys).toEqual(['escape']);
+    r.world.now += 1;
+    await r.live.observe();
+    expect(await r.step.key({ id: r.live.current()?.id ?? '', rev: 0, key: 'escape' })).toMatchObject({ kind: 'sent' });
+    expect(r.keys).toEqual(['escape', 'escape']);
+  });
+
   it('a second key while one is in flight: in-flight', async () => {
     let open = (): void => undefined;
     const gate = new Promise<void>((resolve) => { open = resolve; });
@@ -405,20 +499,19 @@ describe('live card key step: one key per occurrence', () => {
       expect([...session.keys, ...episode.keys, ...channel.keys]).toEqual([]);
     });
 
-  it('a key the card does not take, or Enter the fresh view no longer takes (a hook waits now): no key',
-    async () => {
-      const escOnly = await stepOn({ cliWaiting: 'permission' });
-      expect(escOnly.live.current()?.view.keys).toEqual(['escape']);
-      expect(await escOnly.step.key({ id: escOnly.id, rev: 0, key: 'enter' })).toEqual(REFUSED('terminal-only'));
-      expect(await escOnly.step.key({ id: escOnly.id, rev: 0, key: 'down' })).toEqual(REFUSED('terminal-only'));
-      const hook = await stepOn({
-        level: 2, cliWaiting: 'permission', consent: JUDGED, screen: BASH, shown: [CUT_ACTIVE, CUT_EVENT],
-        onRead: (rig) => { rig.world.consent = { ...JUDGED, hookWaits: true }; },
-      });
-      expect(hook.live.current()?.view.keys).toContain('enter');
-      expect(await hook.step.key({ id: hook.id, rev: 0, key: 'enter' })).toEqual(REFUSED('terminal-only'));
-      expect([...escOnly.keys, ...hook.keys]).toEqual([]);
+  it('Enter on a card without it, or Enter the fresh view no longer takes (the channel mode turns unreadable, so '
+    + 'class `input` counts as a consent dialog at level 1): no key', async () => {
+    const noEnter = await stepOn({ cliWaiting: 'permission' });
+    expect(noEnter.live.current()?.view.keys).toEqual(['escape', 'up', 'down']);
+    expect(await noEnter.step.key({ id: noEnter.id, rev: 0, key: 'enter' })).toEqual(REFUSED('terminal-only'));
+    const unread = await stepOn({
+      level: 1, cliWaiting: 'input', consent: MAIN,
+      onRead: (rig) => { rig.world.consent = { mode: null }; },
     });
+    expect(unread.live.current()?.view.keys).toContain('enter');
+    expect(await unread.step.key({ id: unread.id, rev: 0, key: 'enter' })).toEqual(REFUSED('terminal-only'));
+    expect([...noEnter.keys, ...unread.keys]).toEqual([]);
+  });
 
   it('the client call fails after it started: send-failed, the occurrence used, the key never goes again',
     async () => {
@@ -439,6 +532,427 @@ describe('live card key step: one key per occurrence', () => {
   });
 });
 
+describe('live card key step: the side keys of a form tab', () => {
+  const SIDE = ['left', 'right'];
+  const refusal = (lines: readonly LiveStepEntry[]): unknown[] => lines.map((line) => [
+    line.method, line.liveKey, line.liveResult, line.reason,
+  ]);
+
+  it('`left` on a card without side keys: terminal-only, no key', async () => {
+    const r = await stepOn();
+    expect(r.live.current()?.view.extraKeys).toBeUndefined();
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'left' })).toEqual(REFUSED('terminal-only'));
+    expect(r.keys).toEqual([]);
+    expect(refusal(r.lines)).toEqual([['live-key', 'left', 'refused', 'terminal-only']]);
+  });
+
+  it('`right` with a stale rev: screen-changed, no key', async () => {
+    const r = await stepOn({ screen: FORM_TABS });
+    expect(await r.step.key({ id: r.id, rev: 1, key: 'right' })).toEqual(REFUSED('screen-changed'));
+    expect(r.keys).toEqual([]);
+    expect(refusal(r.lines)).toEqual([['live-key', 'right', 'refused', 'screen-changed']]);
+  });
+
+  it('`right` taken: the next tab in the same occurrence at the next rev, which takes the next key', async () => {
+    const r = await stepOn({ screen: FORM_TABS, after: FORM_TABS_NEXT });
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'right' })).toMatchObject({
+      kind: 'sent', live: { id: r.id, rev: 1, cursorLabel: 'Always small', extraKeys: SIDE },
+    });
+    expect(r.keys).toEqual(['right']);
+    expect(methods(r.lines)).toEqual(['send_keys', 'live-key', 'live-verify']);
+    expect(r.lines[0]).toMatchObject({ keys: ['right'], reqId: r.id });
+    expect(r.lines[1]).toMatchObject({ reqId: r.id, liveKey: 'right', liveRev: 0, liveResult: 'sent' });
+    expect(await r.step.key({ id: r.id, rev: 1, key: 'left' })).toMatchObject({
+      kind: 'sent', live: { id: r.id, rev: 1 },
+    });
+    expect(r.keys).toEqual(['right', 'left']);
+  });
+
+  it('`left` on the first tab, the screen unchanged: sent, the same card, `live-verify` `same`', async () => {
+    const r = await stepOn({ screen: FORM_TABS });
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'left' })).toMatchObject({
+      kind: 'sent', live: { id: r.id, rev: 0, extraKeys: SIDE },
+    });
+    expect(r.keys).toEqual(['left']);
+    expect(r.lines.at(-1)).toMatchObject({ method: 'live-verify', liveKey: 'left', liveOutcome: 'same' });
+  });
+});
+
+/** The next call of the same command after the desk answered the first: an identical dialog under another card. */
+const NEXT_ACTIVE: ActiveReq = { ...CUT_ACTIVE, reqId: 'toolu_next', callId: 'toolu_next' };
+const NEXT_EVENT: DriverEvent = {
+  type: 'permission-request', reqId: 'toolu_next', toolName: 'Bash', input: BASH_INPUT,
+  displayText: BASH_CALL.command, truncation: { cut: 40, footer: 1 },
+};
+
+/** A card of transcript entry `id` without the call input (the screen does not confirm it): a degraded card. */
+const degraded = (id: string): readonly [ActiveReq, DriverEvent] => [
+  { reqId: `${id}:d:0`, toolName: 'Bash', options: [], callId: id, bodyPrint: parseOptions(BASH)?.bodyPrint ?? '' },
+  { type: 'permission-request', reqId: `${id}:d:0`, toolName: 'Bash', input: null, displayText: '' },
+];
+
+describe('live card key step: the call of the card that stands', () => {
+  /** A permission at level 2 with nothing in the way of Enter but its transcript entry. */
+  const ON_BASH: StepOpts = { level: 2, cliWaiting: 'permission', consent: MAIN, screen: BASH };
+  /** A permission card of a transcript entry next to the live card, which takes Enter. */
+  const ON_CALL: StepOpts = { ...ON_BASH, shown: [CUT_ACTIVE, CUT_EVENT] };
+  /** The desk answered the first call, and the card of the next call stands over an identical screen. */
+  const nextCall = (rig: ModuleRig): void => {
+    rig.world.active = NEXT_ACTIVE;
+    rig.live.cardShown(NEXT_ACTIVE, NEXT_EVENT);
+  };
+
+  it('the next call over an identical screen: a new occurrence, a key with the old id stale, no key', async () => {
+    const r = await stepOn(ON_CALL);
+    expect(r.live.current()?.view.keys).toContain('enter');
+    nextCall(r);
+    await r.live.observe();
+    const next = r.live.current()?.id;
+    expect(next).toBeDefined();
+    expect(next).not.toBe(r.id);
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual({ kind: 'stale' });
+    expect(r.keys).toEqual([]);
+  });
+
+  it('the next call comes during the read before the key: stale, no key, the phone gets the new occurrence',
+    async () => {
+      const r = await stepOn({ ...ON_CALL, onRead: nextCall });
+      expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual({ kind: 'stale' });
+      expect(r.keys).toEqual([]);
+      expect(r.noted).toEqual([]);
+      expect(r.sent.at(-1)?.id).not.toBe(r.id);
+    });
+
+  it.each([
+    ['the next call', 'toolu_next'],
+    ['no call', null],
+  ] as const)('the transcript holds %s during the read before the key, before any card for it: stale, no key',
+    async (_name, pending) => {
+      const r = await stepOn({ ...ON_CALL, onRead: (rig) => { rig.world.pending = pending; } });
+      expect(r.live.current()?.view.keys).toContain('enter');
+      expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual({ kind: 'stale' });
+      expect(r.keys).toEqual([]);
+      expect(r.noted).toEqual([]);
+    });
+
+  it.each([
+    ['the only evaluation since began while the call still waited', 'stale', (r: StepRig): void => {
+      r.live.evaluated('toolu_live');
+    }],
+    ['an evaluation with no call waiting came before the card was shown again', 'stale', (r: StepRig): void => {
+      r.live.evaluated(null);
+      r.live.cardShown(CUT_ACTIVE, CUT_EVENT);
+    }],
+    ['an evaluation since with no call waiting kept the card', 'sent', (r: StepRig): void => {
+      r.live.evaluated(null);
+    }],
+  ] as const)('the call ended and a dialog without digits stands, %s: Esc of the live card %s',
+    async (_name, outcome, since) => {
+      const r = await stepOn(ON_CALL);
+      r.world.pending = null;
+      r.world.screen = NO_DIGITS;
+      since(r);
+      await r.live.observe();
+      const field = r.live.current();
+      expect(field).toMatchObject({ id: r.id, rev: 1 });
+      expect((await r.step.key({ id: r.id, rev: field?.rev ?? -1, key: 'escape' })).kind).toBe(outcome);
+      expect(r.keys).toEqual(outcome === 'sent' ? ['escape'] : []);
+    });
+
+  it('the call ended and an evaluation since kept its card over the same dialog: Enter, with no call from that card',
+    async () => {
+      const r = await stepOn(ON_CALL);
+      expect(r.live.current()?.view.keys).toContain('enter');
+      r.world.pending = null;
+      r.live.evaluated(null);
+      await r.live.observe();
+      expect(r.live.current()?.view.keys).toEqual(['escape', 'up', 'down', 'enter']);
+      const sight = r.live.viewOf(BASH);
+      expect(sight === null || sight === 'channel' ? sight : sight.call ?? null).toBeNull();
+    });
+
+  it('a Deny bound to the card of a call, the transcript holds the next call before its Esc: stale, no Esc',
+    async () => {
+      const r = await stepOn(ON_CALL);
+      const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+      expect(binding.id).toBe(r.id);
+      r.world.pending = 'toolu_next';
+      expect(await r.step.denyKey(binding, r.world.screen)).toEqual(STALE);
+      expect(r.live.current()?.id, 'the occurrence stays unused').toBe(r.id);
+      r.step.release(binding, STALE);
+    });
+
+  it('a Deny bound to the card of a call: its Esc goes while that card stands, none once the next call stands',
+    async () => {
+      const same = await stepOn(ON_CALL);
+      const kept = same.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+      expect(kept.id).toBe(same.id);
+      expect(same.step.denyKey(kept, same.world.screen)).toBeNull();
+      expect(same.live.current()).toBeNull();
+      same.step.release(kept, APPLIED);
+
+      const r = await stepOn(ON_CALL);
+      const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+      expect(binding.id).toBe(r.id);
+      nextCall(r);
+      expect(await r.step.denyKey(binding, r.world.screen)).toEqual(STALE);
+      expect(r.live.current()?.id, 'the occurrence stays unused').toBe(r.id);
+      r.step.release(binding, STALE);
+    });
+
+  it('the next call over an identical screen, both cards without the call input: a new occurrence, the old key stale',
+    async () => {
+      // Level 2 with the consent channel off: Enter needs no call input.
+      const r = await stepOn({ level: 2, cliWaiting: 'permission', screen: BASH, shown: degraded('toolu_live') });
+      expect(r.live.current()?.view.keys).toContain('enter');
+      const [active, event] = degraded('toolu_next');
+      r.world.active = active;
+      r.live.cardShown(active, event);
+      await r.live.observe();
+      expect(r.live.current()?.id).not.toBe(r.id);
+      expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual({ kind: 'stale' });
+      expect(r.keys).toEqual([]);
+    });
+
+  it('a card with a call comes for the dialog of a live card that stood without one: a new occurrence', async () => {
+    const r = await stepOn(ON_BASH);
+    expect(r.id).not.toBe('');
+    r.world.active = CUT_ACTIVE;
+    r.live.cardShown(CUT_ACTIVE, CUT_EVENT);
+    await r.live.observe();
+    expect(r.live.current()).toMatchObject({ rev: 0 });
+    expect(r.live.current()?.id).not.toBe(r.id);
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'escape' })).toEqual({ kind: 'stale' });
+    expect(r.keys).toEqual([]);
+  });
+
+  it('two identical dialogs with no card and nothing but `blocked` between them: one occurrence, the key goes',
+    async () => {
+      // The desk answered the first dialog and an identical one stands: no fact tells the two apart.
+      const r = await stepOn();
+      await r.live.observe();
+      expect(r.live.current()?.id).toBe(r.id);
+      expect(await r.step.key({ id: r.id, rev: 0, key: 'escape' })).toMatchObject({ kind: 'sent' });
+      expect(r.keys).toEqual(['escape']);
+    });
+});
+
+describe('live card key step: every kind of card tells its call apart', () => {
+  const BASH_PRINT = parseOptions(BASH)?.bodyPrint ?? '';
+  /** An MCP permission: no operation frame, so its dialog has no fingerprint. */
+  const MCP = screenOf('dialog-permission-mcp.txt');
+  /** The `/model` confirmation, a dialog of the closed list of signatures (CLI 2.1.319). */
+  const MODEL = screenOf('kontrolny/potwierdzenie-model-haiku-2.1.319.txt');
+  /** The first tab of a multi-question form. */
+  const TAB = screenOf('dialog-askuserquestion-multiq-tab1-jednokrotne.txt');
+
+  /** What the card of call `n` knows of its call. */
+  type CallOf = (n: number) => Pick<ActiveReq, 'callId' | 'origin'>;
+  /** The transcript entry the card was built from. */
+  const entry: CallOf = (n) => {
+    const id = `toolu_call${String(n)}`;
+    return { callId: id, origin: { source: 'jsonl', toolUseId: id } };
+  };
+  /** A `PermissionRequest` hook dump with its per-call key. */
+  const dump: CallOf = (n) => ({
+    origin: { source: 'hook', promptId: 'prompt-1', callKey: `prompt-1-${String(n).padStart(32, '0')}` },
+  });
+  /** A hook dump of the question form: it carries the call's `tool_use_id`, never a per-call key. */
+  const questionDump: CallOf = (n) => ({
+    origin: { source: 'hook', promptId: 'prompt-1', toolUseId: `toolu_ask${String(n)}` },
+  });
+  /** The transcript entry the card names only in its origin, as the card of a form tab no question matches. */
+  const entryOrigin: CallOf = (n) => ({ origin: { source: 'jsonl', toolUseId: `toolu_call${String(n)}` } });
+  /** The screen alone. */
+  const screenAlone: CallOf = () => ({ origin: { source: 'screen' } });
+
+  /** The card the driver publishes for call `n`; two cards of the same `n` stand for the same call. */
+  type Card = (n: number) => readonly [ActiveReq, DriverEvent];
+  const withButtons = (call: CallOf): Card => (n) => [
+    { reqId: `bash${String(n)}`, toolName: 'Bash', options: [], bodyPrint: BASH_PRINT, ...call(n) },
+    {
+      type: 'permission-request', reqId: `bash${String(n)}`, toolName: 'Bash', input: BASH_INPUT,
+      displayText: BASH_CALL.command,
+    },
+  ];
+  const withoutApprove = (call: CallOf): Card => (n) => [
+    { reqId: `bash${String(n)}`, toolName: 'Bash', options: [], bodyPrint: BASH_PRINT, ...call(n) },
+    {
+      type: 'permission-request', reqId: `bash${String(n)}`, toolName: 'Bash', input: BASH_INPUT,
+      displayText: BASH_CALL.command, canAllow: false,
+    },
+  ];
+  /** A form tab on screen that no question of the call matches: a card without buttons, its input withheld. */
+  const formTab = (call: CallOf): Card => (n) => [
+    { reqId: `tab${String(n)}`, toolName: 'AskUserQuestion', options: [], ...call(n) },
+    {
+      type: 'permission-request', reqId: `tab${String(n)}`, toolName: 'AskUserQuestion', input: null,
+      displayText: 'Answer in the terminal', reason: 'no-digit',
+    },
+  ];
+  const mcpWithoutPrint = (call: CallOf): Card => (n) => [
+    { reqId: `mcp${String(n)}`, toolName: 'mcp__catalog__tree', options: [], ...call(n) },
+    {
+      type: 'permission-request', reqId: `mcp${String(n)}`, toolName: 'mcp__catalog__tree', input: { depth: 2 },
+      displayText: 'catalog — Get Project Tree Layout', truncation: { cut: 40, footer: 1 },
+    },
+  ];
+  const screenDialog = (call: CallOf): Card => (n) => [
+    { reqId: `screen${String(n)}`, toolName: 'dialog', options: [], screen: true, ...call(n) },
+    { type: 'screen-dialog' },
+  ];
+  const knownDialog = (call: CallOf): Card => (n) => [
+    { reqId: `model${String(n)}`, toolName: 'dialog:model', options: [], screen: true, ...call(n) },
+    { type: 'screen-dialog', knownDialog: 'model' },
+  ];
+  const question = (terminalOnly: boolean) => (call: CallOf): Card => (n) => [
+    { reqId: `ask${String(n)}`, toolName: 'AskUserQuestion', options: [], ...call(n) },
+    {
+      type: 'question-request', reqId: `ask${String(n)}`, channel: 'keys',
+      questions: [{
+        question: 'Which flavour?', header: 'Flavour', multiSelect: false,
+        options: [{ label: 'Always vanilla', terminalOnly }, { label: 'Always cocoa', terminalOnly }],
+      }],
+    },
+  ];
+
+  /**
+   * Under an identical screen: the live card after the card of the next call (`next`), Esc with the id of the first
+   * call's live card (`old`: its outcome and the keys that reached the pane), the live card after the card of the same
+   * call again (`same`), and Esc with the first id then (`again`).
+   */
+  interface Gives {
+    readonly next: string | null;
+    readonly old: readonly [string, readonly string[]];
+    readonly same: string | null;
+    readonly again: readonly [string, readonly string[]];
+  }
+  const NEW_ID: Gives = {
+    next: 'lv:000000000002', old: ['stale', []], same: 'lv:000000000001', again: ['sent', ['escape']],
+  };
+  /** Nothing tells the two calls apart: one occurrence, and the old key goes to the dialog the card shows. */
+  const ONE: Gives = {
+    next: 'lv:000000000001', old: ['sent', ['escape']], same: 'lv:000000000001', again: ['sent', ['escape']],
+  };
+  /** No occurrence: no live card for either call. */
+  const NONE: Gives = { next: null, old: ['not-shown', []], same: null, again: ['not-shown', []] };
+
+  interface Row {
+    readonly kind: string;
+    readonly from: string;
+    readonly card: Card;
+    readonly cls: CliDialogClass;
+    /** The card's own dialog; the other dialog on top is a subagent's `Bash` permission. */
+    readonly own: string;
+    readonly ownGives: Gives;
+    readonly topGives: Gives;
+  }
+  // The kinds and sources that exist: a question card is never without approve, an MCP card or a screen dialog card,
+  // and a screen dialog card is never built from a transcript entry. A card with key buttons and no fingerprint (a
+  // question, a known dialog) proves no other dialog on top, so no live card stands next to it.
+  const ROWS: readonly Row[] = [
+    {
+      kind: 'a permission with key buttons', from: 'a transcript entry', card: withButtons(entry), cls: 'permission',
+      own: BASH, ownGives: NONE, topGives: NEW_ID,
+    },
+    {
+      kind: 'a permission with key buttons', from: 'a hook dump', card: withButtons(dump), cls: 'permission', own: BASH,
+      ownGives: NONE, topGives: NEW_ID,
+    },
+    {
+      kind: 'a question with key buttons', from: 'a transcript entry', card: question(false)(entry), cls: 'dialog',
+      own: FORM, ownGives: NONE, topGives: NONE,
+    },
+    {
+      kind: 'a known dialog with key buttons', from: 'the screen alone', card: knownDialog(screenAlone), cls: 'dialog',
+      own: MODEL, ownGives: NONE, topGives: NONE,
+    },
+    {
+      kind: 'a permission without approve', from: 'a transcript entry', card: withoutApprove(entry), cls: 'permission',
+      own: BASH, ownGives: NEW_ID, topGives: NEW_ID,
+    },
+    {
+      kind: 'a permission without approve', from: 'a hook dump', card: withoutApprove(dump), cls: 'permission',
+      own: BASH, ownGives: NEW_ID, topGives: NEW_ID,
+    },
+    {
+      // The screen denied the dump, so the card has no buttons and comes from the screen, under the dump's call.
+      kind: 'a screen dialog', from: 'a hook dump', card: screenDialog(dump), cls: 'permission', own: UNKNOWN,
+      ownGives: NEW_ID, topGives: NEW_ID,
+    },
+    {
+      kind: 'a screen dialog', from: 'the screen alone', card: screenDialog(screenAlone), cls: 'dialog', own: UNKNOWN,
+      ownGives: ONE, topGives: ONE,
+    },
+    {
+      kind: 'a terminal-only question', from: 'a transcript entry', card: question(true)(entry), cls: 'dialog',
+      own: FORM, ownGives: NEW_ID, topGives: NEW_ID,
+    },
+    {
+      kind: 'a terminal-only question', from: 'a hook dump', card: question(true)(questionDump), cls: 'dialog',
+      own: FORM, ownGives: ONE, topGives: ONE,
+    },
+    {
+      kind: 'a form tab without buttons', from: 'a transcript entry in its origin', card: formTab(entryOrigin),
+      cls: 'dialog', own: TAB, ownGives: NEW_ID, topGives: NEW_ID,
+    },
+    {
+      kind: 'MCP without a fingerprint', from: 'a transcript entry', card: mcpWithoutPrint(entry), cls: 'permission',
+      own: MCP, ownGives: NEW_ID, topGives: NEW_ID,
+    },
+    {
+      kind: 'MCP without a fingerprint', from: 'a hook dump', card: mcpWithoutPrint(dump), cls: 'permission', own: MCP,
+      ownGives: NEW_ID, topGives: NEW_ID,
+    },
+  ];
+  const CELLS = ROWS.flatMap((row) => [
+    { ...row, top: 'its own dialog on screen', screen: row.own, gives: row.ownGives },
+    { ...row, top: 'a subagent dialog on top', screen: SUBAGENT, gives: row.topGives },
+  ]);
+
+  /** The driver publishes the card for the dialog. */
+  const publish = (rig: ModuleRig, [active, event]: readonly [ActiveReq, DriverEvent]): void => {
+    rig.world.active = active;
+    rig.live.cardShown(active, event);
+  };
+  const OLD_ESC = { id: 'lv:000000000001', rev: 0, key: 'escape' } as const;
+
+  it.each(CELLS)('$kind, from $from, $top: the next call and the same call', async ({ card, cls, screen, gives }) => {
+    const opts: StepOpts = { cliWaiting: cls, screen, shown: card(1) };
+    const next = await stepOn(opts);
+    publish(next, card(2));
+    await next.live.observe();
+    expect(next.live.current()?.id ?? null).toBe(gives.next);
+    expect([(await next.step.key(OLD_ESC)).kind, next.keys]).toEqual(gives.old);
+    const same = await stepOn(opts);
+    publish(same, card(1));
+    await same.live.observe();
+    expect(same.live.current()?.id ?? null).toBe(gives.same);
+    expect([(await same.step.key(OLD_ESC)).kind, same.keys]).toEqual(gives.again);
+  });
+
+  it('a card of a hook dump, the transcript holds another call during the read before the key: the key goes',
+    async () => {
+      // The main thread's call is the waiting one in the transcript; the card stands for a subagent's dump.
+      const r = await stepOn({
+        cliWaiting: 'permission', screen: BASH, shown: withoutApprove(dump)(1),
+        onRead: (rig) => { rig.world.pending = 'toolu_main'; },
+      });
+      expect(r.id).toBe('lv:000000000001');
+      expect(await r.step.key(OLD_ESC)).toMatchObject({ kind: 'sent' });
+      expect(r.keys).toEqual(['escape']);
+    });
+
+  it('a card of a hook dump with its call input, no transcript entry: Enter at level 2, with no call', async () => {
+    const r = await stepOn({
+      level: 2, cliWaiting: 'permission', consent: MAIN, screen: BASH, shown: withoutApprove(dump)(1),
+    });
+    const sight = r.live.viewOf(BASH);
+    expect(sight === null || sight === 'channel' ? sight : { keys: sight.view.keys, call: sight.call ?? null })
+      .toEqual({ keys: ['escape', 'up', 'down', 'enter'], call: null });
+  });
+});
+
 describe('live card key step: the fresh registry read before the key', () => {
   it('a read that agrees goes to the driver as a registry signal, and the key goes', async () => {
     const r = await stepOn({ after: PROMPT });
@@ -451,11 +965,10 @@ describe('live card key step: the fresh registry read before the key', () => {
     ['no reader', null],
     ['a failed read', () => Promise.reject(new Error('registry unreadable'))],
     ['a read that knows no class of the session', () => Promise.resolve({ kind: 'unknown' })],
-  ])('%s: judged with no registry class, so at level 1 only Esc goes, and no signal reaches the driver',
+  ])('%s: judged with no registry class, so at level 1 Enter does not go, and no signal reaches the driver',
     async (_name, registryRead) => {
       const r = await stepOn({ registryRead, after: PROMPT });
       expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual(REFUSED('terminal-only'));
-      expect(await r.step.key({ id: r.id, rev: 0, key: 'down' })).toEqual(REFUSED('terminal-only'));
       expect(await r.step.key({ id: r.id, rev: 0, key: 'escape' })).toEqual({ kind: 'sent', live: null });
       expect(r.keys).toEqual(['escape']);
       expect(r.signals).toEqual([]);
@@ -479,7 +992,7 @@ describe('live card key step: the fresh registry read before the key', () => {
 describe('live card key step: Enter on a permission', () => {
   it('the late hook noted before the key; approve with the label, live-key with the call, live-verify', async () => {
     const r = await stepOn({
-      level: 2, cliWaiting: 'permission', consent: JUDGED, screen: BASH, shown: [CUT_ACTIVE, CUT_EVENT], after: PROMPT,
+      level: 2, cliWaiting: 'permission', consent: MAIN, screen: BASH, shown: [CUT_ACTIVE, CUT_EVENT], after: PROMPT,
     });
     const label = r.live.current()?.view.cursorLabel;
     expect(label).toEqual(expect.any(String));
@@ -496,7 +1009,7 @@ describe('live card key step: Enter on a permission', () => {
 
   it('Esc or an arrow on it: no late hook note', async () => {
     const r = await stepOn({
-      level: 2, cliWaiting: 'permission', consent: JUDGED, screen: BASH, shown: [CUT_ACTIVE, CUT_EVENT], after: PROMPT,
+      level: 2, cliWaiting: 'permission', consent: MAIN, screen: BASH, shown: [CUT_ACTIVE, CUT_EVENT], after: PROMPT,
     });
     expect(await r.step.key({ id: r.id, rev: 0, key: 'escape' })).toEqual({ kind: 'sent', live: null });
     expect(r.noted).toEqual([]);
@@ -509,11 +1022,11 @@ describe('live card key step: a bound Deny of today\'s card', () => {
     async () => {
       const r = await stepOn();
       const binding = r.step.bindDeny();
-      expect(binding).toEqual({ id: r.id, holds: true, decided: null });
+      expect(binding).toEqual({ id: r.id, holds: true, decided: [] });
       expect(await r.step.key({ id: r.id, rev: 0, key: 'down' })).toEqual(REFUSED('in-flight'));
-      expect(r.step.denyKey(binding ?? { id: null, holds: false, decided: null }, r.world.screen)).toBeNull();
+      expect(r.step.denyKey(binding ?? { id: null, holds: false, decided: [] }, r.world.screen)).toBeNull();
       expect(r.sent.at(-1)?.id, 'the field stays while the Esc is on its way').toBe(r.id);
-      r.step.release(binding ?? { id: null, holds: false, decided: null }, APPLIED);
+      r.step.release(binding ?? { id: null, holds: false, decided: [] }, APPLIED);
       expect(r.sent.at(-1)).toBeNull();
       expect(await r.step.key({ id: r.id, rev: 0, key: 'escape' })).toEqual({ kind: 'stale' });
       expect(r.keys).toEqual([]);
@@ -523,21 +1036,21 @@ describe('live card key step: a bound Deny of today\'s card', () => {
     async () => {
       const r = await stepOn({ screen: PROMPT });
       const binding = r.step.bindDeny();
-      expect(binding).toEqual({ id: null, holds: false, decided: null });
+      expect(binding).toEqual({ id: null, holds: false, decided: [] });
       r.world.screen = UNKNOWN;
       await r.live.observe();
       const id = r.live.current()?.id;
       expect(id).toBeDefined();
-      expect(r.step.denyKey(binding ?? { id: null, holds: false, decided: null }, r.world.screen)).toBeNull();
+      expect(r.step.denyKey(binding ?? { id: null, holds: false, decided: [] }, r.world.screen)).toBeNull();
       expect(r.live.current()).toBeNull();
-      r.step.release(binding ?? { id: null, holds: false, decided: null }, APPLIED);
+      r.step.release(binding ?? { id: null, holds: false, decided: [] }, APPLIED);
       expect(r.sent.at(-1)).toBeNull();
     });
 
   it('bound to the standing card, the registry episode changes before its Esc: stale, the card stays unused',
     async () => {
       const r = await stepOn();
-      const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: null };
+      const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
       r.reserve.cliEpisode = 2;
       expect(await r.step.denyKey(binding, r.world.screen)).toEqual(STALE);
       expect(r.live.current()?.id).toBe(r.id);
@@ -546,17 +1059,17 @@ describe('live card key step: a bound Deny of today\'s card', () => {
     });
 
   it.each([
-    ['the dialog the live key decided', UNKNOWN, STALE],
-    ['no dialog', PROMPT, STALE],
-    ['no read', null, STALE],
+    ['the dialog the live key decided', UNKNOWN, SCREEN_CHANGED],
+    ['no dialog', PROMPT, SCREEN_CHANGED],
+    ['no read', null, SCREEN_CHANGED],
     ['another dialog', BASH, null],
   ] as const)('bound to none in the re-issue block that runs out before its Esc, %s on screen', async (_n, screen, out) => {
     const r = await stepOn();
     r.live.use(r.id);
     r.live.refresh(UNKNOWN);
     r.world.now += LIVE_REISSUE_BLOCK_MS - 1;
-    const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: null };
-    expect(binding.decided).not.toBeNull();
+    const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+    expect(binding.decided).not.toEqual([]);
     r.world.now += 2;
     expect(r.live.recentlyUsed()).toBeNull();
     const outcome = r.step.denyKey(binding, screen);
@@ -565,9 +1078,202 @@ describe('live card key step: a bound Deny of today\'s card', () => {
 
   it('a Deny that sent no Esc (refused before its key) leaves the card standing', async () => {
     const r = await stepOn();
-    const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: null };
+    const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
     r.step.release(binding, refused('terminal-only'));
     expect(r.sent.at(-1)?.id).toBe(r.id);
     expect(r.live.current()?.id).toBe(r.id);
   });
+});
+
+describe('live card key step: a Deny whose dialog moved its cursor since the card\'s last revision', () => {
+  it('its Esc goes; within the re-issue block the screen it went to gets no second Esc and no new card, a key of the '
+    + 'old card none either; past the block a Deny of the dialog still standing goes', async () => {
+    const r = await stepOn();
+    // The cursor moved on the terminal and no look gave the card its next revision.
+    r.world.screen = UNKNOWN_DOWN;
+    const first = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+    expect(first.id).toBe(r.id);
+    expect(r.step.denyKey(first, UNKNOWN_DOWN, true)).toBeNull();
+    r.step.release(first, APPLIED);
+    // The CLI has not repainted yet: the screen still shows the dialog the Esc went to, which may still stand.
+    const second = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+    expect(await r.step.denyKey(second, UNKNOWN_DOWN, true)).toEqual(SCREEN_CHANGED);
+    r.step.release(second, SCREEN_CHANGED);
+    expect(r.live.refresh(UNKNOWN_DOWN), 'no new occurrence for the dialog the Esc went to').toBeNull();
+    expect(await r.step.key({ id: r.id, rev: 1, key: 'escape' })).toEqual({ kind: 'stale' });
+    expect(r.keys).toEqual([]);
+    r.world.now += LIVE_REISSUE_BLOCK_MS;
+    await r.live.observe();
+    const later = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+    expect(later.id).not.toBeNull();
+    expect(r.step.denyKey(later, UNKNOWN_DOWN, true)).toBeNull();
+    r.step.release(later, APPLIED);
+  });
+});
+
+describe('live card key step: a Deny bound to none within the re-issue block, the call moves on', () => {
+  /** Enter of the live card went to the dialog of a call, on a screen the CLI has not repainted; then a Deny came. */
+  async function denyAfterEnter(): Promise<StepRig & { readonly binding: LiveDenyBinding }> {
+    const r = await stepOn({
+      level: 2, cliWaiting: 'permission', consent: MAIN, screen: BASH, shown: [CUT_ACTIVE, CUT_EVENT],
+    });
+    expect(r.live.current()?.view.keys).toContain('enter');
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual({ kind: 'sent', live: null });
+    const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+    expect(binding).toMatchObject({ id: null, decided: [liveRegion(BASH)?.dialogPrint] });
+    return { ...r, binding };
+  }
+
+  it('the transcript holds the next call before its Esc, the card of the answered call still stands: stale, no Esc',
+    async () => {
+      const r = await denyAfterEnter();
+      r.world.pending = 'toolu_next';
+      expect(await r.step.denyKey(r.binding, UNKNOWN)).toEqual(STALE);
+    });
+
+  it('the card of the next call stands before its Esc: stale, no Esc, and an occurrence issued since stays unused',
+    async () => {
+      const r = await denyAfterEnter();
+      r.world.active = NEXT_ACTIVE;
+      r.live.cardShown(NEXT_ACTIVE, NEXT_EVENT);
+      r.live.evaluated('toolu_next');
+      r.world.screen = UNKNOWN;
+      await r.live.observe();
+      const issued = r.live.current()?.id;
+      expect(issued).toBeDefined();
+      expect(await r.step.denyKey(r.binding, UNKNOWN)).toEqual(STALE);
+      expect(r.live.current()?.id).toBe(issued);
+    });
+
+  it('the same call, another dialog on screen: its Esc goes', async () => {
+    const r = await denyAfterEnter();
+    expect(r.step.denyKey(r.binding, UNKNOWN)).toBeNull();
+  });
+
+  it('past the re-issue block a Deny over the next call gets today\'s Esc', async () => {
+    const r = await denyAfterEnter();
+    r.world.pending = 'toolu_next';
+    r.world.now += LIVE_REISSUE_BLOCK_MS;
+    const later = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+    expect(later).toMatchObject({ id: null, decided: [] });
+    expect(r.step.denyKey(later, UNKNOWN)).toBeNull();
+  });
+});
+
+describe('live card key step: a Deny over the prompt field', () => {
+  it.each([
+    ['in the field', DRAFT],
+    ['in a field whose bottom rule is off screen', DRAFT.slice(0, DRAFT.lastIndexOf('\n'))],
+  ])('bound to the standing card, the screen before its Esc shows a numbered draft %s: refused, no Esc',
+    async (_name, screen) => {
+      const r = await stepOn();
+      const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+      expect(binding.id).toBe(r.id);
+      expect(await r.step.denyKey(binding, screen)).toEqual(SCREEN_CHANGED);
+      expect(r.live.current()?.id, 'the occurrence is not used').toBe(r.id);
+      r.step.release(binding, SCREEN_CHANGED);
+    });
+
+  it.each(['enter', 'escape'] as const)(
+    'bound to none within the re-issue block after a live `%s`, a numbered draft in the field now: refused, no Esc',
+    async (key) => {
+      const r = await stepOn({ after: DRAFT });
+      expect(await r.step.key({ id: r.id, rev: 0, key })).toEqual({ kind: 'sent', live: null });
+      const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+      expect(binding).toMatchObject({ id: null, decided: [expect.any(String)] });
+      expect(await r.step.denyKey(binding, DRAFT)).toEqual(SCREEN_CHANGED);
+    },
+  );
+});
+
+describe('live card key step: a Deny whose read before the Esc failed', () => {
+  it('bound to the standing card: refused, no Esc, the card unused; the next Deny whose read succeeds uses it',
+    async () => {
+      const r = await stepOn();
+      const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+      expect(binding.id).toBe(r.id);
+      expect(await r.step.denyKey(binding, null, true)).toEqual(SCREEN_CHANGED);
+      expect(r.live.current()?.id, 'the occurrence is not used').toBe(r.id);
+      r.step.release(binding, SCREEN_CHANGED);
+      const next = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+      expect(next.id).toBe(r.id);
+      expect(r.step.denyKey(next, UNKNOWN, true)).toBeNull();
+      expect(r.live.current()).toBeNull();
+    });
+
+  it('bound to none: refused, no Esc; the next Deny whose read succeeds gets today\'s Esc', async () => {
+    const r = await stepOn({ screen: PROMPT });
+    const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+    expect(binding).toMatchObject({ id: null, decided: [] });
+    expect(await r.step.denyKey(binding, null, true)).toEqual(SCREEN_CHANGED);
+    expect(r.step.denyKey(binding, UNKNOWN, true)).toBeNull();
+  });
+
+  it('no read before the Esc (the pane is not blocked), bound to none: today\'s Esc', async () => {
+    const r = await stepOn({ screen: PROMPT });
+    const binding = r.step.bindDeny() ?? { id: null, holds: false, decided: [] };
+    expect(r.step.denyKey(binding, null, false)).toBeNull();
+  });
+});
+
+describe('live card key step: an answer of today\'s card', () => {
+  it('on the dialog the occurrence shows: it uses the occurrence, the field ends as the answer settles, and a live '
+    + 'key for it is stale', async () => {
+    const r = await stepOn();
+    expect(r.step.answerKey(UNKNOWN)).toBeNull();
+    expect(r.live.current()).toBeNull();
+    expect(r.sent.at(-1)?.id, 'the field stays while the digit is on its way').toBe(r.id);
+    expect(r.step.answerSettled(APPLIED)).toEqual(APPLIED);
+    expect(r.sent.at(-1)).toBeNull();
+    expect(await r.step.key({ id: r.id, rev: 0, key: 'enter' })).toEqual({ kind: 'stale' });
+    expect(r.keys).toEqual([]);
+  });
+
+  it('the occurrence moved to another dialog before the answer\'s key: it stays, and its key goes', async () => {
+    const r = await stepOn();
+    r.world.screen = BASH;
+    await r.live.observe();
+    const moved = r.live.current();
+    expect(moved?.view.print).toBe(liveRegion(BASH)?.print);
+    expect(r.step.answerKey(UNKNOWN)).toBeNull();
+    r.step.answerSettled(APPLIED);
+    expect(r.live.current()?.id).toBe(moved?.id);
+    expect((await r.step.key({ id: moved?.id ?? '', rev: moved?.rev ?? -1, key: 'escape' })).kind).toBe('sent');
+    expect(r.keys).toEqual(['escape']);
+  });
+
+  it('a read during the answer moves the used occurrence to another dialog: the new one stays as the answer settles, '
+    + 'and its key goes', async () => {
+    const r = await stepOn();
+    expect(r.step.answerKey(UNKNOWN)).toBeNull();
+    r.world.screen = OTHER;
+    await r.live.observe();
+    const next = r.live.current();
+    expect(next?.id).toBeDefined();
+    expect(next?.id).not.toBe(r.id);
+    r.step.answerSettled(APPLIED);
+    expect(r.live.current()?.id).toBe(next?.id);
+    expect((await r.step.key({ id: next?.id ?? '', rev: 0, key: 'enter' })).kind).toBe('sent');
+  });
+
+  it('no occurrence stands: the key goes and nothing ends', async () => {
+    const r = await stepOn({ screen: PROMPT });
+    expect(r.live.current()).toBeNull();
+    expect(r.step.answerKey(UNKNOWN)).toBeNull();
+    const before = r.sent.length;
+    r.step.answerSettled(APPLIED);
+    expect(r.sent.length).toBe(before);
+  });
+
+  it.each(['enter', 'escape'] as const)(
+    'a live `%s` went to the dialog the answer\'s screen still shows: refused, no use; past the re-issue block the '
+    + 'key goes', async (key) => {
+      const r = await stepOn();
+      expect(await r.step.key({ id: r.id, rev: 0, key })).toEqual({ kind: 'sent', live: null });
+      expect(r.step.answerKey(UNKNOWN)).toEqual(SCREEN_CHANGED);
+      expect(r.step.answerKey(BASH), 'another dialog on screen is not decided by that key').toBeNull();
+      r.world.now += LIVE_REISSUE_BLOCK_MS;
+      expect(r.step.answerKey(UNKNOWN)).toBeNull();
+    },
+  );
 });

@@ -136,8 +136,16 @@ final class ProjectTreeUITests: XCTestCase {
       let note = DemoServer.headerMoreItem(app, project: project, item: "note", label: "Notatka projektu, \(value)")
       XCTAssertTrue(note.waitForAppearance(timeout: 5), "\(project): Project Note in the \"⋯\" menu")
       XCTAssertEqual(note.label, "Notatka projektu, \(value)", "\(project): the note's state as the subtitle")
-      // A tap outside the menu, at the top of the detail column, closes it (Escape does not reach a system menu).
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.04)).tap()
+      // A tap outside the menu closes it (Escape does not reach a system menu): on the iPad at the top of the detail
+      // column; on the iPhone the list's drawer fills the screen and a tap on the status bar leaves the menu open,
+      // so the tap goes to the empty part of the list's title row, between the title and its buttons.
+      if pad {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.04)).tap()
+      } else {
+        let title = element(app, "list.title").frame
+        app.coordinate(withNormalizedOffset: .zero)
+          .withOffset(CGVector(dx: app.frame.width * 0.45, dy: title.midY)).tap()
+      }
       // The closed menu's items can linger in the accessibility tree for a while; the circle hittable again is the
       // sign that no menu stands over the list.
       XCTAssertTrue(wait("hittable == true", circles[2]), "\(project): the menu closes")
@@ -228,7 +236,12 @@ final class ProjectTreeUITests: XCTestCase {
       XCTAssertTrue(notices.firstMatch.waitForDisappearance(timeout: 5), "tap zamyka zdanie")
     } else {
       XCTAssertTrue(again.exists, "lista zostaje na wierzchu")
-      XCTAssertFalse(app.textViews["composer.field"].exists, "bez wejścia w sesję")
+      // The list is the drawer over the session, which stays under it: the refusal opens no other session, and its
+      // card stands over the list rather than in the covered header.
+      XCTAssertTrue(element(app, "tab.\(id)").isSelected, "the refusal leaves the session under the drawer")
+      let drawer = element(app, "list.drawer").frame.insetBy(dx: -1, dy: -1)
+      let card = notices.firstMatch.frame
+      XCTAssertTrue(drawer.contains(card), "the notice stands over the list: \(card) in \(drawer)")
       // Zdanie nad listą gaśnie samo po swoim czasie (5 s), jak w szczególe.
       XCTAssertTrue(notices.firstMatch.waitForDisappearance(timeout: 10), "zdanie nad listą gaśnie samo")
     }
@@ -387,13 +400,11 @@ final class ProjectTreeUITests: XCTestCase {
     return app
   }
 
-  /// Systemowy „wstecz” w pasku nawigacji szczegółu (iPhone; jak w `PhoneTabsUITests`).
+  /// Back to the session list on the iPhone (`DemoServer.returnToList`).
   @MainActor
   private func back(_ app: XCUIApplication) {
     DemoServer.hideKeyboard(app)
-    let button = app.navigationBars.buttons.element(boundBy: 0)
-    XCTAssertTrue(button.waitForAppearance(timeout: 5), "przycisk „wstecz”")
-    button.tap()
+    DemoServer.returnToList(app)
     DemoServer.expectList(app)
   }
 

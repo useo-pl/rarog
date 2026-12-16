@@ -63,6 +63,18 @@ extension SessionViewController {
     renderVoiceAgent(state)
   }
 
+  /// The screen disappeared. A change of the window's width (a foldable folded or unfolded, a large phone turned across
+  /// the list column's width) takes the same screen out of the window and puts it back before the main actor runs the
+  /// next queued job: the recording and the voice conversation run on. A screen still out of the window at that job
+  /// left for good (another session, the session closed, a logout) and ends them. The job holds the screen, so a
+  /// screen released meanwhile still ends its recording.
+  func leaveVoiceUnlessBack() {
+    Task { @MainActor [self] in
+      guard viewIfLoaded?.window == nil else { return }
+      leaveVoice()
+    }
+  }
+
   /// Ekran zniknął (inna sesja, wylogowanie, lista): nagranie kończy się, tekst zostaje w szkicu.
   /// The voice conversation ends too.
   func leaveVoice() {

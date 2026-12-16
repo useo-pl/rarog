@@ -46,9 +46,9 @@ public struct DialogLiveView: Sendable, Equatable, Hashable {
 public struct DialogLiveWait: Sendable, Equatable {
   public let attempt: UUID
   public let view: DialogLiveView
-  public let key: DialogLiveKey
+  public let key: DialogKeyName
 
-  public init(attempt: UUID = UUID(), view: DialogLiveView, key: DialogLiveKey) {
+  public init(attempt: UUID = UUID(), view: DialogLiveView, key: DialogKeyName) {
     self.attempt = attempt
     self.view = view
     self.key = key

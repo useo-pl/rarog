@@ -46,7 +46,7 @@ final class StandbyAgentUITests: XCTestCase {
     XCTAssertEqual(pill.label, "1 zadanie w tle: subagent \(agentName) czeka na własne zadanie")
     revealPanelRoom(app)
     guard UIDevice.current.userInterfaceIdiom == .pad else {
-      throw XCTSkip("telefon: pigułka „w tle” otwiera panel sesji jako arkusz, dymek jest tylko na iPadzie")
+      throw XCTSkip("phone: the background pill opens the session's panel drawer, the popover is on the iPad only")
     }
     pill.tap()
     let panel = element(app, "header.background.panel")

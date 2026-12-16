@@ -26,6 +26,18 @@ final class ComposerTextView: UITextView {
   /// screen has a queue to take now, and the take-back. An open suggestion list keeps ↑ first.
   var canTakeBackQueue: (() -> Bool)?
   var onTakeBackQueue: (() -> Void)?
+  /// Something over the screen holds the keyboard (a drawer, the list's or the right panel's, `+KeysInterrupt`): the
+  /// field takes no focus until it lets go. Every focus from code passes here, so none of them (the entry's, a queue
+  /// take-back's, a blank send's, a card's key) puts the caret into the covered field, and the keys that reach the
+  /// field anyway act on nothing: Return sends nothing and Shift/Cmd+Return adds no line (both stay the field's, so
+  /// the text editor never gets them), ↑ takes no queue back, ↑, ↓ and Tab leave the suggestion list alone (they
+  /// are not the field's then and go on as with no list), and Cut and Paste (Cmd+X, Cmd+V, the edit menu) change
+  /// nothing in the hidden draft.
+  var focusHeld: (() -> Bool)?
+
+  override var canBecomeFirstResponder: Bool {
+    super.canBecomeFirstResponder && !(focusHeld?() ?? false)
+  }
 
   override var bounds: CGRect {
     didSet {
@@ -69,14 +81,15 @@ final class ComposerTextView: UITextView {
   }
 
   override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+    if held, action == #selector(cut(_:)) || action == #selector(paste(_:)) { return false }
     if action == #selector(hardwareReturn) { return isEditable && markedTextRange == nil }
     if action == #selector(lineBreak) { return isEditable && markedTextRange == nil }
     if action == #selector(escapeKey) { return markedTextRange == nil && (canEscape?() ?? false) }
     if action == #selector(suggestionUp), !(suggestionTakes?(.up) ?? false) {
-      return isEditable && markedTextRange == nil && takesBackQueue
+      return !held && isEditable && markedTextRange == nil && takesBackQueue
     }
     if let key = Self.suggestionKeys[action] {
-      return isEditable && markedTextRange == nil && (suggestionTakes?(key) ?? false)
+      return !held && isEditable && markedTextRange == nil && (suggestionTakes?(key) ?? false)
     }
     // Zdjęcie i plik w schowku też da się wkleić (Cmd+V, menu) — sama obecność elementów, bez
     // czytania treści (odczyt treści przy sprawdzaniu pytałby człowieka o zgodę na schowek).
@@ -155,7 +168,10 @@ final class ComposerTextView: UITextView {
   }
 
   /// Return z otwartą listą podpowiedzi wstawia zaznaczoną komendę; drugi Return (lista już zamknięta) wysyła.
+  /// Under a drawer that holds the keyboard (``focusHeld``) the key is swallowed: no send, and no new line in the
+  /// hidden draft.
   @objc private func hardwareReturn() {
+    guard !held else { return }
     if markedTextRange == nil, suggestionTakes?(.enter) == true {
       onSuggestionKey?(.enter)
       return
@@ -167,8 +183,12 @@ final class ComposerTextView: UITextView {
     #selector(suggestionUp): .up, #selector(suggestionDown): .down, #selector(suggestionTab): .tab,
   ]
 
+  /// A drawer over the screen holds the keyboard (``focusHeld``): the field's keys act on nothing.
+  private var held: Bool { focusHeld?() == true }
+
   /// ↑ belongs to an open suggestion list first; otherwise, on an empty field with a queue, it takes the queue back.
   @objc private func suggestionUp() {
+    guard !held else { return }
     if suggestionTakes?(.up) ?? false {
       onSuggestionKey?(.up)
     } else if takesBackQueue {
@@ -180,10 +200,17 @@ final class ComposerTextView: UITextView {
   private var takesBackQueue: Bool {
     (text ?? "").isEmpty && markedTextRange == nil && (canTakeBackQueue?() ?? false)
   }
-  @objc private func suggestionDown() { onSuggestionKey?(.down) }
-  @objc private func suggestionTab() { onSuggestionKey?(.tab) }
+  @objc private func suggestionDown() {
+    guard !held else { return }
+    onSuggestionKey?(.down)
+  }
+  @objc private func suggestionTab() {
+    guard !held else { return }
+    onSuggestionKey?(.tab)
+  }
 
   @objc private func lineBreak() {
+    guard !held else { return }
     insertFromCode("\n")
   }
 

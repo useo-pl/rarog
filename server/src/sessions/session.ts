@@ -374,7 +374,22 @@ export class Session {
    * wariant domyślny oraz bezpieczny (sam „Odrzuć (Esc)"). Ustawia je WYŁĄCZNIE zdarzenie
    * `screen-dialog` z drivera, kasuje `permission-cleared` i każde wyjście z blokady.
    */
-  herdrDialog: KnownDialogId | undefined;
+  get herdrDialog(): KnownDialogId | undefined {
+    return this.#herdrDialog;
+  }
+
+  set herdrDialog(dialog: KnownDialogId | undefined) {
+    this.#herdrDialog = dialog;
+    this.#herdrDialogSets += 1;
+  }
+
+  /**
+   * How many times {@link herdrDialog} was set, by any writer: a decision on the dialog addressed by the session tells
+   * by it whether a driver event (a new card, the card cleared, the block left) wrote the field while it waited.
+   */
+  get herdrDialogSets(): number {
+    return this.#herdrDialogSets;
+  }
   /**
    * DLACZEGO karta dialogu nie ma przycisków — powód z `REFUSE_REASONS` („Refusal diagnostics” w `docs/dialogs.md`).
    *
@@ -710,6 +725,8 @@ export class Session {
   readonly #messages: TranscriptMessage[] = [];
   /** Suma wag wiadomości w `#messages` — drugi sufit transkryptu (bajty, nie sztuki). */
   #messageBytes = 0;
+  #herdrDialog: KnownDialogId | undefined;
+  #herdrDialogSets = 0;
   /** Ring `seq` of the messages in memory with the "not from the owner" mark ({@link MessageExtra.notFromOwner}). */
   readonly #notFromOwner = new Set<number>();
   /** Ring `seq` of the messages in memory that asked the owner when appended, before the size cap (`owner-turn.ts`). */

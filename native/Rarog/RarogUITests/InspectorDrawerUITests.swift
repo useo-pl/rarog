@@ -1,14 +1,18 @@
 import XCTest
 
-/// The right panel on an unfolded foldable phone: a drawer over the session from the trailing edge, in landscape and in
-/// portrait. The simulator's phone with regular size classes forced (`RAROG_UI_TEST_SIZE_CLASS`) stands in for the
-/// unfolded phone; its window is narrower than an unfolded phone's in both orientations, so its list is a drawer in
-/// both (the list's column beside the panel's drawer: `MainSplitViewTests`). The panel button and a swipe from the
-/// right edge open it; a tap on the session and a rightward swipe close it; the list's drawer and another session take
-/// it down; a diff opened from it presents and returns to it; with the keyboard up its first section header and its
-/// last row stay in reach. Screenshots go to `RAROG_SCREENSHOT_DIR` when it is set.
+/// The right panel on a phone: a drawer over the session from the trailing edge, in landscape and in portrait, on an
+/// unfolded foldable and on an ordinary phone alike. The simulator's phone with regular size classes forced
+/// (`RAROG_UI_TEST_SIZE_CLASS`) stands in for the unfolded phone; its window is narrower than an unfolded phone's in
+/// both orientations, so its list is a drawer in both (the list's column beside the panel's drawer:
+/// `MainSplitViewTests`). The same phone at its own size classes is the ordinary phone. The panel button and a swipe
+/// from the right edge open it; a tap on the session and a rightward swipe close it, and a tap beside it, also where the
+/// message field or the list toggle stands under the dim, reaches nothing under it; the list's drawer and another
+/// session take it down; a diff opened from it presents and returns to it; with the keyboard up its first section
+/// header and its last row stay in reach. Screenshots go to `RAROG_SCREENSHOT_DIR` when it is set.
 final class InspectorDrawerUITests: XCTestCase {
   private let environment = ["RAROG_UI_TEST_SIZE_CLASS": "regular", "RAROG_UI_TEST_NO_HW_KEYBOARD": "1"]
+  /// The phone at its own size classes: an ordinary phone.
+  private let ownClasses = ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"]
 
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -55,16 +59,49 @@ final class InspectorDrawerUITests: XCTestCase {
     app.terminate()
   }
 
+  /// An ordinary phone in portrait: the panel opens as the drawer, never a sheet, and a tap beside it reaches nothing
+  /// under the dim.
+  @MainActor
+  func testOrdinaryPhonePortraitOpensTheDrawer() throws {
+    try phoneOnly()
+    XCUIDevice.shared.orientation = .portrait
+    let app = try launchOnSession(environment: ownClasses)
+    try checkTapsBesideReachNothing(app, prefix: "phone-portrait")
+    app.terminate()
+  }
+
+  /// An ordinary phone in landscape (a compact height): the panel opens as the drawer there too.
+  @MainActor
+  func testOrdinaryPhoneLandscapeOpensTheDrawer() throws {
+    try phoneOnly()
+    XCUIDevice.shared.orientation = .landscapeLeft
+    addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+    let app = try launchOnSession(environment: ownClasses)
+    try checkTapsBesideReachNothing(app, prefix: "phone-landscape")
+    app.terminate()
+  }
+
   /// A file of the panel's tree opens the diff window over the drawer; closing the diff returns to the drawer.
   @MainActor
   func testDiffFromTheDrawerReturnsToIt() async throws {
+    try await checkDiffReturnsToTheDrawer(environment: environment)
+  }
+
+  /// The same on an ordinary phone: the diff window over the drawer returns to it.
+  @MainActor
+  func testDiffFromTheOrdinaryPhonesDrawerReturnsToIt() async throws {
+    try await checkDiffReturnsToTheDrawer(environment: ownClasses)
+  }
+
+  @MainActor
+  private func checkDiffReturnsToTheDrawer(environment: [String: String]) async throws {
     try phoneOnly()
     XCUIDevice.shared.orientation = .portrait
     let control = DemoControl(port: try DemoServer.requirePort())
     try await control.reset()
     let id = try await control.create("idle", label: "Tidy the parser")
     addTeardownBlock { try? await control.reset() }
-    let app = try launchOnSession(id)
+    let app = try launchOnSession(id, environment: environment)
     let panel = element(app, "inspector.panel")
     tap(app, "header.inspector")
     XCTAssertTrue(panel.waitForAppearance(timeout: 10), "the panel opens")
@@ -81,6 +118,50 @@ final class InspectorDrawerUITests: XCTestCase {
     XCTAssertTrue(diff.waitForDisappearance(timeout: 10), "the diff window closes")
     XCTAssertTrue(panel.waitForAppearance(timeout: 5) && waitHittable(panel), "back to the open drawer")
     app.terminate()
+  }
+
+  /// The button opens the drawer at the trailing edge, at full height and with a strip of the session beside it,
+  /// never a sheet. A tap on that strip where the message field stands under the dim closes the drawer and leaves the
+  /// field without the caret and the keyboard; a tap where the list toggle stands under it closes the drawer and opens
+  /// no list. The field starts without the caret, so a caret after the tap could only come from the tap.
+  @MainActor
+  private func checkTapsBesideReachNothing(_ app: XCUIApplication, prefix: String) throws {
+    let field = app.textViews["composer.field"]
+    let toggle = element(app, "header.listToggle")
+    XCTAssertTrue(toggle.waitForAppearance(timeout: 10), "\(prefix): the list toggle")
+    let fieldRow = field.frame, toggleFrame = toggle.frame, list = toggle.label
+    XCTAssertFalse(hasFocus(field), "\(prefix): the field starts without the caret")
+    // A compact phone keeps the list in the hierarchy under the session, so only a hittable list counts as open. A
+    // large phone in landscape stands the list as a column beside the session: the tap keeps whichever it was.
+    let sessions = element(app, "session.list")
+    let listShown = sessions.exists && sessions.isHittable
+    let panel = element(app, "inspector.panel")
+    let window = app.windows.firstMatch.frame
+    for (target, point) in [("the message field", CGPoint(x: fieldRow.minX + 12, y: fieldRow.midY)),
+                            ("the list toggle", CGPoint(x: toggleFrame.midX, y: toggleFrame.midY))] {
+      tap(app, "header.inspector")
+      XCTAssertTrue(panel.waitForAppearance(timeout: 10) && waitHittable(panel), "\(prefix): the button opens it")
+      settle(1)
+      shot("\(prefix)-drawer")
+      let frame = panel.frame
+      XCTAssertGreaterThan(frame.maxX, window.maxX - 80, "\(prefix): at the trailing edge \(frame)")
+      XCTAssertGreaterThan(frame.height, window.height * 0.8, "\(prefix): at full height, not a sheet \(frame)")
+      XCTAssertGreaterThanOrEqual(frame.minX, window.minX + 63, "\(prefix): a strip of the session stays \(frame)")
+      XCTAssertLessThan(point.x, frame.minX, "\(prefix): \(target) stands beside the drawer")
+      app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+      XCTAssertTrue(panel.waitForDisappearance(timeout: 10), "\(prefix): a tap over \(target) closes the drawer")
+      settle(1.5)
+      XCTAssertFalse(hasFocus(field), "\(prefix): the tap over \(target) gives the field no caret")
+      XCTAssertFalse(app.keyboards.firstMatch.exists, "\(prefix): and no keyboard")
+      XCTAssertEqual(
+        sessions.exists && sessions.isHittable, listShown, "\(prefix): the tap over \(target) leaves the list as it was")
+      XCTAssertEqual(toggle.label, list, "\(prefix): the list stays as it was")
+    }
+  }
+
+  @MainActor
+  private func hasFocus(_ field: XCUIElement) -> Bool {
+    field.value(forKey: "hasKeyboardFocus") as? Bool ?? false
   }
 
   /// Portrait: the drawer takes the keyboard from the message field (the on-screen keyboard goes down, so typing
@@ -244,9 +325,11 @@ final class InspectorDrawerUITests: XCTestCase {
   }
 
   @MainActor
-  private func launchOnSession(_ id: String = "demo-rarog") throws -> XCUIApplication {
+  private func launchOnSession(
+    _ id: String = "demo-rarog", environment: [String: String]? = nil
+  ) throws -> XCUIApplication {
     let port = try DemoServer.requirePort()
-    let app = DemoServer.launch(port: port, environment: environment)
+    let app = DemoServer.launch(port: port, environment: environment ?? self.environment)
     DemoServer.pair(app)
     XCTAssertTrue(DemoServer.listShown(app), "session list")
     DemoServer.hideKeyboard(app)

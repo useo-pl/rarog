@@ -79,7 +79,7 @@ import {
 } from './turn-tally.ts';
 import { DialogTimings } from './dialog-timing.ts';
 import { decideHerdrDialog } from './session-dialog.ts';
-import { applyDialogLive, denyUnderLock, pressDialogKey } from './live-dialog.ts';
+import { answerUnderLock, applyDialogLive, pressDialogKey } from './live-dialog.ts';
 import { ClaimWindows } from './claim-window.ts';
 import * as seenMarks from './seen-marks.ts';
 import * as heldEcho from './held-echo.ts';
@@ -1923,7 +1923,7 @@ class RarogManager implements Manager {
         assertHerdrWritable: () => { this.#assertHerdrWritable(); },
         emitSessionChanged: (changed) => { this.#emitSessionChanged(changed); },
       });
-      return decision === 'deny' ? denyUnderLock(session, decide) : decide();
+      return answerUnderLock(session, decision === 'deny', decide);
     }
     // Karta z jsonl, ale bez cyfr z ekranu (rozjazd nazw narzędzia albo nieudane parsowanie
     // po ponowieniu): driver nie ma czym zatwierdzić, więc mówimy to WPROST zamiast oddawać
@@ -1944,8 +1944,8 @@ class RarogManager implements Manager {
       this.#assertHerdrWritable();
     }
     const resolve = (): Promise<ResolveResult> => this.#pending.resolvePermission(id, permId, decision, message);
-    // A live card key and today's deny take the same per-session lock: one key at a time (`live-dialog.ts`).
-    const result = await (decision === 'deny' ? denyUnderLock(session, resolve) : resolve());
+    // A live card key and the session's answers take the same per-session lock: one at a time (`live-dialog.ts`).
+    const result = await answerUnderLock(session, decision === 'deny', resolve);
     /*
      * Odmowa drivera NIE zużywa pendingu (kontrakt `DecisionOutcome`): karta zostaje na
      * telefonie, bo dialog stoi dalej w terminalu. Odbudową karty zajmuje się driver —
@@ -2061,9 +2061,9 @@ class RarogManager implements Manager {
      */
     const checked = checkAnswerNotes(request, answers, notes);
     if ('error' in checked) throw new BadRequestError(checked.error);
-    const result = await this.#pending.resolveQuestion(
+    const result = await answerUnderLock(session, false, () => this.#pending.resolveQuestion(
       id, qId, answers, checked.notes === null ? undefined : checked.notes,
-    );
+    ));
     // Jak przy zgodzie: `refused` zostawia pytanie na ekranie razem z powodem (422).
     if (result.outcome !== 'ok') return result;
 

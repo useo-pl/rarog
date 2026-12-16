@@ -165,20 +165,25 @@ final class InspectorUITests: XCTestCase {
     button.tap()
     let panel = element(app, "inspector.panel")
     XCTAssertTrue(panel.waitForAppearance(timeout: 5))
-    XCTAssertEqual(panel.frame.width, 312, accuracy: 1, "default box width")
+    let before = panel.frame.width
+    XCTAssertGreaterThan(before, 280, "the default box is wider than the minimum")
     let handle = element(app, "inspector.resize")
     XCTAssertTrue(handle.exists, "handle on the divider")
+    // The box slides in for some 0.4 s after the tap; a press at the handle's frame read during the slide lands beside
+    // the handle, on the panel's content, once the box has moved on.
+    DemoServer.waitUntilStill(handle)
     let start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)),
                 withVelocity: .slow, thenHoldForDuration: 0.2)
     settle()
-    XCTAssertEqual(panel.frame.width, 412, accuracy: 12, "the drag widened the panel")
+    XCTAssertEqual(panel.frame.width, before + 100, accuracy: 12, "the drag widened the panel")
     // The other way, past the minimum.
     let edge = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     edge.press(forDuration: 0.2, thenDragTo: edge.withOffset(CGVector(dx: 200, dy: 0)),
                withVelocity: .slow, thenHoldForDuration: 0.2)
     settle()
-    XCTAssertEqual(panel.frame.width, 272, accuracy: 1, "a drag past the minimum stops at the 280 pt panel")
+    // The default panel is 320 pt and the minimum 280 pt; the box keeps the same inset at both widths.
+    XCTAssertEqual(panel.frame.width, before - 40, accuracy: 1, "a drag past the minimum stops at the 280 pt panel")
     element(app, "header.inspector").tap()
     setList(app, visible: true)
     app.terminate()

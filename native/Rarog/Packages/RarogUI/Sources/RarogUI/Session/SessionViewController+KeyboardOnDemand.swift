@@ -59,7 +59,7 @@ extension SessionViewController {
   }
 
   /// The list's drawer opened over the screen: a requested keyboard goes down (it would cover the list) and stays
-  /// down after the drawer closes; the field keeps its focus.
+  /// down after the drawer closes. The drawer holds the keys meanwhile and gives the field its focus back on close.
   func listDrawerChanged(open: Bool) {
     guard open, isViewLoaded else { return }
     composer.hideRequestedKeyboard()

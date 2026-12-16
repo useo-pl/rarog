@@ -403,8 +403,27 @@ public final class SessionSearch {
   @ObservationIgnored public var onTakeFocus: ((SessionSearchFocus) -> Bool)?
   /// The window gives the focus up; the flag: back to the responder from before the window.
   @ObservationIgnored public var onReleaseFocus: ((Bool) -> Void)?
+  /// Calls off the give-back of the focus the window's close has under way and returns the responder it was for;
+  /// `nil` = none under way.
+  @ObservationIgnored var onHandOverFocus: (() -> AnyObject?)?
+  /// The responder from before the window, handed to the drawer that the command closing the window opened over the
+  /// screen (``handOverFocus()``), until that drawer takes it (``takeHandedOverFocus()``) or the window opens again.
+  @ObservationIgnored private weak var handedOverFocus: AnyObject?
 
   public init() {}
+
+  /// A command closed the window and opened a drawer over the screen (Cmd+I, Cmd+B): the responder the window was
+  /// giving the focus back to stands covered and would refuse it. It does not get it now; the drawer takes it over as
+  /// the responder it gives the keyboard back to when it closes.
+  func handOverFocus() {
+    handedOverFocus = onHandOverFocus?()
+  }
+
+  /// The responder handed over to the drawer that opened as the window closed, once.
+  func takeHandedOverFocus() -> AnyObject? {
+    defer { handedOverFocus = nil }
+    return handedOverFocus
+  }
 
   public var phase: SessionSearchMachine.Phase { machine.phase }
   public var windowShown: Bool { machine.isOpen }
@@ -454,6 +473,8 @@ public final class SessionSearch {
       case let .watch(on):
         onWatch?(on)
       case let .takeFocus(target):
+        // The window holds the focus again: a hand-over from an earlier close is void.
+        handedOverFocus = nil
         if onTakeFocus?(target) != true { machine.focusRefused() }
       case let .releaseFocus(restore):
         onReleaseFocus?(restore)

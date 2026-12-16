@@ -29,7 +29,7 @@ struct HeaderTabsSlot: ViewModifier {
   /// tab the window over every project.
   @Environment(SessionSearch.self) private var search: SessionSearch?
   @Environment(\.scenePhase) private var scenePhase
-  /// The stack (compact width) puts the bar's first tab in line with the system back button.
+  /// A compact width puts the bar's first tab on the bar's margin.
   @Environment(\.horizontalSizeClass) private var sizeClass
   /// Klawiatura sprzętowa: dymek notatki pokazuje przy niej „⌘J”.
   @State private var hardwareKeyboard = TerminalKeyboard.isConnected()
@@ -52,10 +52,14 @@ struct HeaderTabsSlot: ViewModifier {
     content
       // The card under the bar: the error notice if one stands, else the arming card of the session or the terminal
       // (`closeArmCard` is nil while a notice stands). It is laid out in the room the bar leaves, so it never covers
-      // the current tab's "×": a notice there would take, with its tap-to-dismiss, the taps meant for the "×".
+      // the current tab's "×": a notice there would take, with its tap-to-dismiss, the taps meant for the "×". Under
+      // the drawer's list (open over a screen, or filling the window with no screen open) the notice stands over the
+      // list (`ListNoticeOverlay`) and not here.
       .overlay(alignment: .top) {
         if let notice = navigation.notice {
-          NavigationNoticeCard(notice: notice) { navigation.clearNotice($0) }
+          if !navigation.listCoversDetail {
+            NavigationNoticeCard(notice: notice) { navigation.clearNotice($0) }
+          }
         } else if let card = navigation.closeArmCard(state, terminal: terminalClose) {
           CloseArmCard(card: card)
         }

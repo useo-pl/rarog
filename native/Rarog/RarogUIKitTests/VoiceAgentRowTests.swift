@@ -121,6 +121,30 @@ final class VoiceAgentRowTests: XCTestCase {
     XCTAssertEqual(offered.controller.voiceAgentKeyCommands.count, 1)
   }
 
+  /// ⌥⌘V that reaches the screen while the list's drawer covers it starts no conversation: the drawer holds the keys,
+  /// and a conversation started under it would talk about a session the user cannot see. Once the drawer closes, the
+  /// shortcut is the screen's again.
+  func testTheShortcutUnderADrawerStartsNothing() throws {
+    let rig = try Rig()
+    defer { rig.close() }
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.noteListPlacement(.drawer)
+    navigation.detail = .session(rig.controller.sessionId)
+    rig.controller.navigation = navigation
+    let command = try XCTUnwrap(rig.controller.voiceAgentKeyCommands.first, "⌥⌘V")
+    let action = try XCTUnwrap(command.action)
+    XCTAssertTrue(rig.controller.canPerformAction(action, withSender: command), "⌥⌘V is the uncovered screen's")
+
+    navigation.setDrawerOpen(true, cause: .toggle)
+    XCTAssertTrue(navigation.drawerCoversScreen(rig.store.state), "the drawer covers the session")
+    XCTAssertFalse(rig.controller.canPerformAction(action, withSender: command), "⌥⌘V is not the covered screen's")
+    rig.controller.perform(action, with: command)
+    XCTAssertNil(rig.controller.voiceAgentChrome.session, "no conversation under the drawer")
+
+    navigation.setDrawerOpen(false, cause: .outside)
+    XCTAssertTrue(rig.controller.canPerformAction(action, withSender: command), "⌥⌘V is the screen's again")
+  }
+
   /// During a conversation the composer mic mutes it instead of dictating: a crossed microphone, lit while muted,
   /// "Muted" in the row, no microphone audio to OpenAI; after the end it dictates again.
   func testComposerMicMutesTheConversation() async throws {

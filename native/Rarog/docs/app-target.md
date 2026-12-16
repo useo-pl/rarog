@@ -277,7 +277,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   the `ScriptedVoice` scenario; the key comes from the demo server), `RAROG_UI_TEST_VOICE_SCRIPT=en` (an English text
   of that scenario, for English screenshots; without it the scenario has its default Polish text in every
   app language), `RAROG_UI_TEST_HIDE_MODEL=1` (no model pill under the message field, for screenshots of demo
-  sessions that name no model; `ModelPillModel.hiddenForUITests`),
+  sessions that name no model; `ModelPillModel.hiddenForUITests`), `RAROG_UI_TEST_DRAWER_PUSH=1` (the list drawer's
+  accessibility value says, in whole points, how far the last leftward drag took the open drawer out while the finger
+  was down; `ListDrawer`, read by `PanelSwipeUITests`),
   `RAROG_UI_TEST_DICTATION=none|system|soniox` (the dictation choice in memory, never in `UserDefaults`; without it
   `RAROG_UI_TEST_VOICE` means `soniox`),
   `RAROG_UI_TEST_PUSH=1` (the APNs channel faked on the app side: the demo has none, and the Turn On banner and the

@@ -27,8 +27,8 @@ enum HeaderMetrics {
   /// is the visible gap between the circles. One group keeps it; separate toolbar items would stand 12 pt apart
   /// (the system spacing).
   static let iconSpacing: CGFloat = 8
-  /// Ikony prawego górnego rogu, pod które liczy się sufit tytułu („Terminal w oknie", „⋯" terminala, „×"),
-  /// i najwięcej ikon na telefonie (``HeaderTrailingIcons``).
+  /// The most icons of the top right corner on a phone (``HeaderTrailingIcons``); the title's ceiling beside the column
+  /// (the iPad) always keeps room for this many.
   static let trailingIconsMax = 3
 
   // MARK: - Lewy górny róg
@@ -41,7 +41,7 @@ enum HeaderMetrics {
   /// puts its own item spacing between them; the title stands this much closer to keep ``titleSpacing``.
   static let titleLeadingPull: CGFloat = barItemSpacing - titleSpacing
   /// Margines paska nawigacji od krawędzi kolumny, z każdej strony, i najmniejszy luz między tytułem a ikonami
-  /// (iPad; telefon: ``phoneTitleMaxWidth(columnWidth:closeArmed:)``).
+  /// (iPad; telefon: ``phoneTitleMaxWidth(columnWidth:icons:closeArmed:badgeOverhang:verticalBar:)``).
   static let barSideInset: CGFloat = contentInset
   static let titleTrailingGap: CGFloat = contentInset
 
@@ -52,10 +52,10 @@ enum HeaderMetrics {
   /// "Sure?" and "Close?" are narrower.
   static let armedCloseExtra: CGFloat = 64
 
-  /// Najszerszy tytuł (nazwa projektu i ścieżka) obok przycisku zwijania: szerokość kolumny bez przycisku,
-  /// kompletu ikon prawego rogu (zawsze trzech, żeby tytuł nie skakał, gdy któraś znika), napisu
-  /// uzbrojonego „×” i marginesów paska. Długi tytuł ucina się, zamiast wchodzić pod ikony. Kolumna jeszcze
-  /// niezmierzona (0) — bez limitu. `badgeOverhang`: how far the toggle's badge capsule stands past the circle
+  /// The widest title (project name and path) beside the list toggle where the list is a column (the iPad): the column
+  /// less the toggle, the full set of icons of the top right corner (always three, so the title does not jump when one
+  /// goes), the armed "×"'s text and the bar's margins. A long title truncates rather than run under the icons. A
+  /// column not measured yet (0) has no ceiling. `badgeOverhang`: how far the toggle's badge capsule stands past the circle
   /// (`ListToggleBadge.overhang`); the title moves aside by that much, so its ceiling loses it too.
   static func titleMaxWidth(
     columnWidth: CGFloat, toggle: Bool, closeArmed: Bool = false, badgeOverhang: CGFloat = 0
@@ -66,10 +66,16 @@ enum HeaderMetrics {
     return max(0, columnWidth - 2 * barSideInset - leading - trailingIconsWidth - armed - titleTrailingGap)
   }
 
-  /// Komplet ikon prawego rogu, pod który liczy się sufit tytułu.
-  static let trailingIconsWidth = CGFloat(trailingIconsMax) * iconTarget + CGFloat(trailingIconsMax - 1) * iconSpacing
+  /// The full set of icons of the top right corner, which the iPad title's ceiling keeps room for.
+  static let trailingIconsWidth = iconsWidth(count: trailingIconsMax)
 
-  // MARK: - Tytuł na telefonie (stos, za systemowym „wstecz")
+  /// The width of `count` icons of the top right corner standing ``iconSpacing`` apart; none take no room.
+  static func iconsWidth(count: Int) -> CGFloat {
+    let count = max(0, count)
+    return CGFloat(count) * iconTarget + CGFloat(max(0, count - 1)) * iconSpacing
+  }
+
+  // MARK: - Title on a phone (after the list toggle)
 
   /// Odstęp, który pasek nawigacji trzyma między swoimi elementami: za „wstecz" przed tytułem i między tytułem
   /// a grupą ikon. Zmierzone na iOS 27 (iPhone Air i 17): tytuł szerszy o 1 pt od miejsca z tym odstępem
@@ -81,21 +87,64 @@ enum HeaderMetrics {
   static let phoneWideBarMinWidth: CGFloat = 414
   static func phoneBarSideInset(columnWidth: CGFloat) -> CGFloat { columnWidth >= phoneWideBarMinWidth ? 20 : 16 }
 
-  /// The tab bar's side inset: in the stack (compact width) the first tab's target starts in line with the system
-  /// back button, on the bar's margin (``phoneBarSideInset(columnWidth:)``); beside the list ``tabBarInset``, the
+  /// The phone bar's margins on both sides of its row of toggle, title and `icons`. An ordinary phone keeps
+  /// ``phoneBarSideInset(columnWidth:)`` on each side. Under a vertical bar (a folded foldable's strip on the trailing
+  /// edge) the bar spans the window: it keeps the wide phone's margin before the toggle, and a row that ends with an
+  /// icon ends at the column's edge, beside the strip. A row that ends with the title takes the ordinary margins.
+  /// Measured on the folded iPhone Duo simulator (iOS 27.2, window 466 pt, column 382 pt): the list toggle stands at
+  /// x 20, the row's lit circle or terminal "×" at x 338-382; beside a badge 58 pt past the toggle a title alone in the
+  /// row stood with a 232 pt ceiling (ending at x 363) and went with the toggle to the bar's overflow "⋯" with 234 pt,
+  /// while the ordinary margins give it 224 pt. The list's filter row there measures its slot (`ListFilterBarLine`)
+  /// and finds the same 20 pt.
+  static func phoneBarMargins(columnWidth: CGFloat, verticalBar: Bool, icons: Int) -> CGFloat {
+    guard verticalBar, icons > 0 else { return 2 * phoneBarSideInset(columnWidth: columnWidth) }
+    return verticalBarLeadingInset
+  }
+  static let verticalBarLeadingInset: CGFloat = 20
+
+  /// The tab bar's side inset: at a compact width the first tab's target starts on the bar's margin, in line with the
+  /// bar's leading item (``phoneBarSideInset(columnWidth:)``); beside the list ``tabBarInset``, the
   /// first tab's content on the shared inset. A column not measured yet (0) takes ``tabBarInset``.
   static func tabBarSideInset(compact: Bool, columnWidth: CGFloat) -> CGFloat {
     compact && columnWidth > 0 ? phoneBarSideInset(columnWidth: columnWidth) : tabBarInset
   }
 
-  /// Najszerszy tytuł na telefonie: kolumna bez marginesów paska z obu stron, „wstecz", kompletu ikon i dwóch
-  /// odstępów paska (wzór iPada z marginesem 16 pt i odstępami 2 i 16 pt chowałby ikony w „⋯" przy długiej nazwie
-  /// albo ścieżce projektu).
-  static func phoneTitleMaxWidth(columnWidth: CGFloat, closeArmed: Bool = false) -> CGFloat? {
+  /// The widest title on a phone: the column less the bar's margins on both sides, the list toggle (a 44 pt target
+  /// where the system Back stood), the `icons` that stand in the top right corner and two of the bar's item gaps (the
+  /// iPad formula, with a 16 pt margin and gaps of 2 and 16 pt, sent the icons to "⋯" with a long project name or
+  /// path). The row of toggle, title and those icons fills the bar, so the icons stay out of its overflow "⋯" while the
+  /// ceiling is above zero; the badge capsule's counts give way before it would reach zero (`ListToggleBadge.fitting`
+  /// with the ceiling at `badgeOverhang` 0 as its room). The
+  /// count comes from the corner's own value (`HeaderTrailingIcons.standing`): a session shows two, so the title has
+  /// room for one icon more, and narrows by it while the lit circle of a voice conversation stands as the third.
+  /// `badgeOverhang`: how far the toggle's badge capsule stands past the circle (`ListToggleBadge.overhang`); the title
+  /// moves aside by that much. `verticalBar`: the window has a vertical bar, whose horizontal bar keeps other margins
+  /// (``phoneBarMargins(columnWidth:verticalBar:icons:)``); `icons` then counts only those left in the title's row
+  /// (``HeaderTrailingIcons/inTitleRow(verticalBar:)``).
+  static func phoneTitleMaxWidth(
+    columnWidth: CGFloat, icons: Int, closeArmed: Bool = false, badgeOverhang: CGFloat = 0, verticalBar: Bool = false
+  ) -> CGFloat? {
     guard columnWidth > 0 else { return nil }
-    let side = phoneBarSideInset(columnWidth: columnWidth)
+    let margins = phoneBarMargins(columnWidth: columnWidth, verticalBar: verticalBar, icons: icons)
     let armed = closeArmed ? armedCloseExtra : 0
-    return max(0, columnWidth - 2 * side - iconTarget - 2 * barItemSpacing - trailingIconsWidth - armed)
+    let leading = iconTarget + max(0, badgeOverhang)
+    return max(0, columnWidth - margins - leading - 2 * barItemSpacing - iconsWidth(count: icons) - armed)
+  }
+
+  /// The session header's title ceiling: at a compact width the phone bar's with the `icons` that stand
+  /// (``phoneTitleMaxWidth(columnWidth:icons:closeArmed:badgeOverhang:verticalBar:)``), beside the column the full
+  /// set's (``titleMaxWidth(columnWidth:toggle:closeArmed:badgeOverhang:)``), so the iPad title does not move as an
+  /// icon comes and goes. Without the toggle there is no badge capsule. The title and the badge's room
+  /// (`ListToggleBadge.fitting`) both take it, so they keep the same bar margins.
+  static func headerTitleMaxWidth(
+    compact: Bool, columnWidth: CGFloat, toggle: Bool, icons: Int, closeArmed: Bool = false,
+    badgeOverhang: CGFloat = 0, verticalBar: Bool = false
+  ) -> CGFloat? {
+    compact
+      ? phoneTitleMaxWidth(
+        columnWidth: columnWidth, icons: icons, closeArmed: closeArmed, badgeOverhang: toggle ? badgeOverhang : 0,
+        verticalBar: verticalBar)
+      : titleMaxWidth(columnWidth: columnWidth, toggle: toggle, closeArmed: closeArmed, badgeOverhang: badgeOverhang)
   }
 }
 
@@ -108,7 +157,8 @@ enum HeaderMetrics {
 /// of the list. The lit circle of a running voice conversation across sessions stands first where the session header
 /// shows it (`VoiceAgentSessionsPlacement`); where it would be a fourth icon (a terminal without a tab bar: "Pop-Up
 /// Terminal", "⋯", "×"), "Pop-Up Terminal" gives way while the conversation runs, and Cmd+F still opens the window.
-/// The rule holds on the iPad too, whose title ceiling also counts three icons.
+/// The rule holds on the iPad too, whose title ceiling keeps room for three icons whatever stands; the phone's counts
+/// the icons that stand (``count``).
 struct HeaderTrailingIcons: Equatable {
   /// The lit circle that shows and ends the voice conversation across sessions (`VoiceAgentSessionsHeaderCircle`).
   let voiceSessions: Bool
@@ -132,5 +182,13 @@ struct HeaderTrailingIcons: Equatable {
   /// Icons in the bar.
   var count: Int {
     [voiceSessions, popup, inspector, terminalMenu, terminalClose].filter { $0 }.count
+  }
+
+  /// The icons that stand in the title's row, which the phone title's ceiling counts. Without a vertical bar all of
+  /// them. With one (a folded foldable's strip, `HeaderStripItems`) the standard items move to the strip, and only the
+  /// custom views, which stand only in a horizontal bar, stay beside the title: the lit circle and the terminal's
+  /// corner "×".
+  func inTitleRow(verticalBar: Bool) -> Int {
+    verticalBar ? [voiceSessions, terminalClose].filter { $0 }.count : count
   }
 }

@@ -141,16 +141,17 @@ struct PresentationSourceTests {
     #expect(host.contains("navigation.sheetDismissed(shown: shown)"), "gest zamyka arkusz, który stoi")
     #expect(host.contains("navigation.orphanedSheet(store.state)"), "diff bez sesji schodzi")
     #expect(host.contains(".id(sheet.id)"), "nowe otwarcie = nowa prezentacja")
-    let split = try Self.code("Views/RarogRootView.swift")
+    let split = try Self.code("Views/MainSplitView.swift")
     #expect(split.contains(".modifier(SheetHost(store: store, navigation: navigation))"))
-    #expect(split.contains("if !loggedIn { navigation.dropSheet() }"), "arkusz nie przeżywa wylogowania")
+    let rootView = try Self.code("Views/RarogRootView.swift")
+    #expect(rootView.contains("if !loggedIn { navigation.dropSheet() }"), "arkusz nie przeżywa wylogowania")
     // Okno diffa pobiera samo i tylko to, co człowiek rozwinie; prezentujący nie pobierają niczego.
     let diff = try Self.code("Views/Header/DiffSheet.swift")
     #expect(diff.contains("@State private var model: DiffWindowModel"), "okno diffa pobiera samo")
     #expect(diff.contains("store.sessionDiffFiles(") && diff.contains("store.sessionDiffFile("), "lista i patch pliku")
     #expect(diff.contains(".task {") && !diff.contains(".task(id:"), "jeden przebieg odczytów; zamknięcie go anuluje")
     for file in ["Views/Header/DiffSheet.swift", "Views/Header/GitDetailsPanel.swift", "Views/Header/SessionStatusBar.swift",
-                 "Views/Inspector/InspectorPanel.swift", "Views/Inspector/InspectorPanel+Sheet.swift", "Model/AppSheet.swift"] {
+                 "Views/Inspector/InspectorPanel.swift", "Model/AppSheet.swift"] {
       let code = try Self.code(file)
       #expect(!code.contains("store.sessionDiff("), "\(file): bez diffa całej sesji jednym żądaniem")
       #expect(!code.contains("DiffSeed") && !code.contains("GitDiffLoader"), "\(file): bez ziarna i dawnego loadera")
@@ -318,8 +319,7 @@ struct PresentationSourceTests {
       #expect(!code.contains("idealWidth:") && !code.contains("idealHeight:"), "\(file): bez własnej ramy")
       #expect(code.contains("PopoverLayout.contentInset"), "\(file): wcięcie treści 20 pt")
     }
-    for file in ["Views/Header/SessionStatusBar.swift", "Views/Header/SessionPills.swift", "Session/ComposerPills.swift",
-                 "Views/Inspector/InspectorPanel+Sheet.swift"] {
+    for file in ["Views/Header/SessionStatusBar.swift", "Views/Header/SessionPills.swift", "Session/ComposerPills.swift"] {
       let code = try Self.code(file)
       #expect(code.contains(".popoverSheetChrome(title:"), "\(file): na telefonie pasek arkusza z tytułem")
       #expect(!code.contains(".presentationDetents("), "\(file): detenty daje wspólny modyfikator")

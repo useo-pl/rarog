@@ -153,11 +153,9 @@ final class InboxScreenTests: XCTestCase {
     XCTAssertTrue(dismissed, "Esc went out: \(values)")
   }
 
-  /// iPhone: the app's split collapsed to a stack. "Open session" pushes the session above the Inbox, so the stack's
-  /// pop (Back, the edge swipe) uncovers the Inbox. When the session replaced the Inbox in place, the pop went to the
-  /// list and the Inbox was pushed back over it a moment later: the list flashed.
-  func testOpenSessionOnThePhoneIsPushedAboveTheInbox() throws {
-    let rig = try Rig(cards: [Rig.Card("a", minute: 2), Rig.Card("b", minute: 1)])
+  /// The phone's window: the list a drawer over the collapsed split view, the app's root view mirroring the Inbox
+  /// into the core as `RarogRootView` does (`mirror`: leaving the Inbox ends the holds).
+  private func phoneWindow(_ rig: Rig) -> UIWindow {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
     window.traitOverrides.horizontalSizeClass = .compact
     window.rootViewController = UIHostingController(rootView: MainSplitView(
@@ -165,74 +163,100 @@ final class InboxScreenTests: XCTestCase {
       transcriptLink: TranscriptConnectionMemory(), drafts: ComposerDrafts()
     ).environment(rig.navigation).environment(rig.toasts))
     window.makeKeyAndVisible()
-    defer { window.isHidden = true }
-    rig.navigation.openInbox()
-    rig.store.inboxOpened()
-    Self.spin()
-    let stack = try XCTUnwrap(Self.stack(in: window), "the collapsed split's stack")
-    let depth = stack.viewControllers.count
-    let inbox = try XCTUnwrap(rig.controller(in: window), "the Inbox on screen")
-
-    inbox.actions.open("a")
-    Self.spin()
-    XCTAssertEqual(rig.navigation.detail, .session("a"), "the session stays on the route")
-    XCTAssertEqual(stack.viewControllers.count, depth + 1, "the session is pushed above the Inbox")
-    XCTAssertTrue(rig.navigation.inboxStands)
-
-    stack.popViewController(animated: true)
-    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-    XCTAssertEqual(stack.viewControllers.count, depth, "the pop uncovers the Inbox, not the list")
-    Self.spin()
-    XCTAssertEqual(rig.navigation.detail, .inbox, "Back from the session returns to the Inbox")
-    XCTAssertEqual(stack.viewControllers.count, depth, "the Inbox stays without a second push")
-    XCTAssertTrue(rig.controller(in: window) === inbox, "the same Inbox screen, not a new one")
+    return window
   }
 
-  /// iPhone: a Claude session standing in a Rarog terminal takes the terminal's route right after it opens
-  /// (`settleHostedRoute`, the root's observer). The pushed screen stays, and Back still uncovers the Inbox with its
-  /// held cards. When the route change dropped the Inbox origin, the stack popped to the list and the holds ended.
-  func testHostedSessionFromTheInboxKeepsTheInboxBehindIt() throws {
-    let terminal = "0123456789abcdef"
-    let rig = try Rig(cards: [
-      Rig.Card("a", minute: 2, session: #","termId":"\#(terminal)""#), Rig.Card("b", minute: 1),
-    ])
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-    window.traitOverrides.horizontalSizeClass = .compact
-    window.rootViewController = UIHostingController(rootView: MainSplitView(
-      store: rig.store, navigation: rig.navigation, memory: ConnectionMemory(),
-      transcriptLink: TranscriptConnectionMemory(), drafts: ComposerDrafts()
-    ).environment(rig.navigation).environment(rig.toasts))
-    window.makeKeyAndVisible()
+  /// The root's mirror of the route into the core, then a layout pass.
+  private func mirror(_ rig: Rig) {
+    if rig.navigation.inboxStands { rig.store.inboxOpened() } else { rig.store.inboxClosed() }
+    Self.spin()
+  }
+
+  /// Catches, on the phone: a session opened from a card pushed above the Inbox (a Back to the Inbox in a header that
+  /// has the list's toggle in its place), a held card that the drawer opening or closing over that session drops,
+  /// and a way back through the list's Inbox entry that comes without the held card.
+  func testOpenSessionOnThePhoneReplacesTheInboxAndTheListsEntryBringsItBack() throws {
+    let rig = try Rig(cards: [Rig.Card("a", minute: 2), Rig.Card("b", minute: 1)])
+    let window = phoneWindow(rig)
     defer { window.isHidden = true }
     rig.navigation.openInbox()
-    rig.store.inboxOpened()
-    Self.spin()
+    mirror(rig)
+    XCTAssertEqual(rig.navigation.listPlacement, .drawer, "the phone's list is a drawer")
     let stack = try XCTUnwrap(Self.stack(in: window), "the collapsed split's stack")
     let depth = stack.viewControllers.count
     let inbox = try XCTUnwrap(rig.controller(in: window), "the Inbox on screen")
 
     rig.store.holdInboxCard("b")
     inbox.actions.open("a")
-    Self.spin()
-    XCTAssertEqual(stack.viewControllers.count, depth + 1, "the session is pushed above the Inbox")
-    let pushed = stack.topViewController
-    rig.navigation.settleHostedRoute(rig.store.state)
-    // The root's mirror of the route (`RarogRootView`): leaving the Inbox ends the holds.
-    if !rig.navigation.inboxStands { rig.store.inboxClosed() }
-    Self.spin()
-    XCTAssertEqual(rig.navigation.detail, .terminal(terminal), "the screen stands on its terminal's route")
-    XCTAssertTrue(rig.navigation.inboxStands, "the Inbox still stands behind the terminal")
-    XCTAssertEqual(stack.viewControllers.count, depth + 1, "the pushed screen stays")
-    XCTAssertTrue(stack.topViewController === pushed, "the same pushed screen, not a pop and a push")
+    mirror(rig)
+    XCTAssertEqual(rig.navigation.detail, .session("a"), "the session stays on the route")
+    XCTAssertEqual(stack.viewControllers.count, depth, "the session replaces the Inbox, nothing is pushed")
+    XCTAssertNil(rig.controller(in: window), "the Inbox left the screen")
+    XCTAssertNotNil(rig.store.state.inbox.held["b"], "the held card stays under the session")
 
-    stack.popViewController(animated: true)
-    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-    Self.spin()
-    if !rig.navigation.inboxStands { rig.store.inboxClosed() }
-    XCTAssertEqual(rig.navigation.detail, .inbox, "Back from the terminal returns to the Inbox")
+    rig.navigation.toggleList()
+    mirror(rig)
+    XCTAssertTrue(rig.navigation.drawerOpen, "the list's drawer over the session")
+    rig.navigation.closeDrawerFromOutside()
+    mirror(rig)
+    XCTAssertEqual(rig.navigation.detail, .session("a"))
+    XCTAssertNotNil(rig.store.state.inbox.held["b"], "the drawer opening and closing keeps the held card")
+
+    rig.navigation.toggleList()
+    rig.navigation.openInbox()
+    mirror(rig)
+    XCTAssertFalse(rig.navigation.drawerOpen, "the Inbox picked in the drawer stands uncovered")
     XCTAssertEqual(stack.viewControllers.count, depth)
-    XCTAssertTrue(rig.controller(in: window) === inbox, "the same Inbox screen, not a new one")
+    XCTAssertNotNil(rig.controller(in: window), "the list's Inbox entry brings the Inbox back")
+    XCTAssertNotNil(rig.store.state.inbox.held["b"], "the held card stands on the Inbox again")
+  }
+
+  /// Catches, on the phone: a Claude session standing in a Rarog terminal, which takes the terminal's route right
+  /// after it opens (`settleHostedRoute`, the root's observer), dropping the Inbox origin, so the held cards end while
+  /// the screen opened from a card still stands, also when that session is picked again in the drawer; and another
+  /// screen that keeps them.
+  func testHostedSessionFromTheInboxOnThePhoneKeepsTheHoldsUntilAnotherScreen() throws {
+    let terminal = "0123456789abcdef"
+    let rig = try Rig(cards: [
+      Rig.Card("a", minute: 2, session: #","termId":"\#(terminal)""#), Rig.Card("b", minute: 1),
+    ])
+    let window = phoneWindow(rig)
+    defer { window.isHidden = true }
+    rig.navigation.openInbox()
+    mirror(rig)
+    let inbox = try XCTUnwrap(rig.controller(in: window), "the Inbox on screen")
+
+    rig.store.holdInboxCard("b")
+    inbox.actions.open("a")
+    mirror(rig)
+    rig.navigation.settleHostedRoute(rig.store.state)
+    mirror(rig)
+    XCTAssertEqual(rig.navigation.detail, .terminal(terminal), "the screen stands on its terminal's route")
+    XCTAssertTrue(rig.navigation.inboxStands, "the Inbox origin follows the terminal's route")
     XCTAssertNotNil(rig.store.state.inbox.held["b"], "the held card stays")
+
+    rig.navigation.toggleList()
+    mirror(rig)
+    rig.navigation.toggleList()
+    mirror(rig)
+    XCTAssertEqual(rig.navigation.detail, .terminal(terminal))
+    XCTAssertNotNil(rig.store.state.inbox.held["b"], "the drawer over the terminal keeps the held card")
+
+    // The same session picked again in the drawer: its route, which the terminal's route takes back at once.
+    rig.navigation.toggleList()
+    rig.navigation.selectSession("a")
+    mirror(rig)
+    rig.navigation.settleHostedRoute(rig.store.state)
+    mirror(rig)
+    XCTAssertEqual(rig.navigation.detail, .terminal(terminal), "the same screen on its terminal's route")
+    XCTAssertTrue(rig.navigation.inboxStands, "the same session picked again keeps the Inbox origin")
+    XCTAssertNotNil(rig.store.state.inbox.held["b"], "the same session picked again keeps the held card")
+
+    rig.navigation.toggleList()
+    rig.navigation.selectSession("b")
+    mirror(rig)
+    XCTAssertFalse(rig.navigation.inboxStands, "another screen leaves the Inbox")
+    XCTAssertNil(rig.store.state.inbox.held["b"], "another screen ends the holds")
   }
 
   func testSwipeAndRemoveTakeTheCardAtOnce() async throws {

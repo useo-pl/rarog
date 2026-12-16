@@ -106,7 +106,9 @@ import UIKit
 /// Pad na pasku: przytrzymanie i przesunięcie palca daje strzałkę i serię. Dla czytnika ekranu cztery akcje
 /// (gest pada jest dla VoiceOvera niedostępny).
 final class TerminalArrowPadView: UIView {
-  var onArrow: ((PadDirection) -> Void)?
+  /// Sends an arrow. `false`: the screen takes no arrows now (a drawer covers the terminal), so the series stops
+  /// and the touch sends nothing more until the finger lifts.
+  var onArrow: ((PadDirection) -> Bool)?
 
   private var tracker = TerminalPadTracker()
   private var start: CGPoint = .zero
@@ -150,8 +152,7 @@ final class TerminalArrowPadView: UIView {
     accessibilityTraits = .allowsDirectInteraction
     accessibilityCustomActions = PadDirection.allCases.map { direction in
       UIAccessibilityCustomAction(name: direction.label) { [weak self] _ in
-        self?.onArrow?(direction)
-        return true
+        self?.onArrow?(direction) ?? false
       }
     }
   }
@@ -161,32 +162,52 @@ final class TerminalArrowPadView: UIView {
 
   @objc private func handlePress(_ gesture: UILongPressGestureRecognizer) {
     switch gesture.state {
-    case .began:
-      stop()
-      start = gesture.location(in: self)
-    case .changed:
-      let point = gesture.location(in: self)
-      guard let fire = tracker.move(dx: point.x - start.x, dy: point.y - start.y) else { return }
-      showDirection(fire)
-      onArrow?(fire)
-      scheduleSeries()
-    default:
-      stop()
+    case .began: pressBegan(at: gesture.location(in: self))
+    case .changed: pressMoved(to: gesture.location(in: self))
+    default: pressEnded()
     }
   }
 
-  /// Seria: pauza `repeatDelay`, potem strzałka co takt z bieżącego wychylenia — aż palec puści.
+  /// The finger went down on the pad at `point` (in the pad's coordinates).
+  func pressBegan(at point: CGPoint) {
+    stop()
+    start = point
+  }
+
+  /// The finger at `point`: an arrow when it crosses the threshold or turns, and the series from it.
+  func pressMoved(to point: CGPoint) {
+    guard let fire = tracker.move(dx: point.x - start.x, dy: point.y - start.y) else { return }
+    guard onArrow?(fire) == true else { return refused() }
+    showDirection(fire)
+    scheduleSeries()
+  }
+
+  /// The finger lifted or the gesture was cancelled: the series stops.
+  func pressEnded() {
+    stop()
+  }
+
+  /// The series: a pause of `repeatDelay`, then an arrow every beat from the current reach, until the finger lifts
+  /// or the screen refuses an arrow.
   private func scheduleSeries() {
     repeatTask?.cancel()
     repeatTask = Task { @MainActor [weak self] in
       try? await Task.sleep(for: TerminalPad.repeatDelay)
       while !Task.isCancelled {
         guard let self, let direction = self.tracker.direction else { return }
-        self.onArrow?(direction)
+        guard self.onArrow?(direction) == true else { return self.refused() }
         let interval = self.tracker.repeatInterval
         try? await Task.sleep(for: interval)
       }
     }
+  }
+
+  /// The screen refused an arrow: the series stops and the touch is cancelled (a recognizer disabled while it
+  /// tracks a touch cancels it), so a finger still on the pad sends nothing until it lifts and touches again.
+  private func refused() {
+    stop()
+    press.isEnabled = false
+    press.isEnabled = true
   }
 
   private func stop() {

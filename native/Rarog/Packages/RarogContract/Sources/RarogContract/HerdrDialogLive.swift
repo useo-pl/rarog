@@ -19,6 +19,8 @@ public struct HerdrDialogLive: Sendable, Equatable, Codable, TolerantDecodable {
   /// The full label of the option under the cursor; `nil` = Enter is not available.
   public var cursorLabel: String?
   public var keys: [DialogLiveKey]
+  /// The side keys the server takes now as well; `nil` = none.
+  public var extraKeys: [DialogLiveSideKey]?
   /// Why Enter is not available.
   public var refuse: RefuseReason?
   /// The option under the cursor has a lasting effect (settings, a mode).
@@ -29,11 +31,12 @@ public struct HerdrDialogLive: Sendable, Equatable, Codable, TolerantDecodable {
   public var operation: String?
 
   enum CodingKeys: String, CodingKey {
-    case id, rev, text, cursorLabel, keys, refuse, lasting, hiddenAbove, operation
+    case id, rev, text, cursorLabel, keys, extraKeys, refuse, lasting, hiddenAbove, operation
   }
 
   /// In the session summary: an unknown key or refusal reason drops the whole card (each unknown value is recorded),
-  /// so the app shows the card without buttons; any other broken field still rejects the frame.
+  /// so the app shows the card without buttons; any other broken field still rejects the frame. An unknown side key
+  /// drops out of `extraKeys` alone (recorded too), in both decoders.
   static func decodeTolerant(from decoder: any Decoder) throws -> HerdrDialogLive? {
     var unknown: [(path: [any CodingKey], raw: String)] = []
     let live = try HerdrDialogLive(decoder, unknown: &unknown)
@@ -45,7 +48,8 @@ public struct HerdrDialogLive: Sendable, Equatable, Codable, TolerantDecodable {
     return live
   }
 
-  /// Strict: an unknown key or refusal reason rejects (the answer of `POST /api/sessions/:id/dialog-key`).
+  /// Strict: an unknown key or refusal reason rejects (the answer of `POST /api/sessions/:id/dialog-key`); an unknown
+  /// side key drops out of `extraKeys` and the card stays.
   public init(from decoder: any Decoder) throws {
     var unknown: [(path: [any CodingKey], raw: String)] = []
     try self.init(decoder, unknown: &unknown)
@@ -71,6 +75,19 @@ public struct HerdrDialogLive: Sendable, Equatable, Codable, TolerantDecodable {
       }
     }
     keys = known
+    if let rawSide: [String] = try c.optional(.extraKeys) {
+      var side: [DialogLiveSideKey] = []
+      for (index, raw) in rawSide.enumerated() {
+        if let key = DialogLiveSideKey.wire(raw) {
+          side.append(key)
+        } else {
+          c.sink?.record(path: jsonPointer(c.codingPath + [CodingKeys.extraKeys, ContractIndexKey(index)]), value: raw)
+        }
+      }
+      extraKeys = side
+    } else {
+      extraKeys = nil
+    }
     refuse = nil
     if let raw: String = try c.optional(.refuse) {
       if let reason = RefuseReason.wire(raw) {
@@ -101,6 +118,7 @@ public struct HerdrDialogLive: Sendable, Equatable, Codable, TolerantDecodable {
     try c.encode(text, forKey: .text)
     try c.encode(cursorLabel, forKey: .cursorLabel)
     try c.encode(keys, forKey: .keys)
+    try c.encodeIfPresent(extraKeys, forKey: .extraKeys)
     try c.encodeIfPresent(refuse, forKey: .refuse)
     try c.encodeIfPresent(lasting, forKey: .lasting)
     switch hiddenAbove {

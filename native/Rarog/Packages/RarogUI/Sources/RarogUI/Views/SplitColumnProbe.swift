@@ -9,8 +9,7 @@ import UIKit
 // goes through the `columns` binding (`Navigation+SplitWrites.swift`) and agrees with the navigation. Owner: app shell.
 
 struct SplitColumnProbe: UIViewRepresentable {
-  /// The list column hidden beside the screen; `nil` where the split view's column is not the list (the drawer, the
-  /// stack).
+  /// The list column hidden beside the screen; `nil` where the split view's column is not the list (the drawer).
   var listHidden: Bool?
 
   func makeUIView(context: Context) -> SplitColumnProbeView {

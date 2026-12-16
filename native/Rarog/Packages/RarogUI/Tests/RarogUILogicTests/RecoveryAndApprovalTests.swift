@@ -159,7 +159,9 @@ struct ApprovalGateTests {
     let owners = Self.buttonOwners(of: "press(.enter)", in: code)
     #expect(!owners.isEmpty, "press(.enter) is gone from the card: the guard has nothing to watch")
     #expect(owners.allSatisfy { $0 == "GestureOnlyButton" }, "press(.enter) in buttons: \(owners)")
-    // The outlined keys are system buttons that send any key they get; Enter never goes through them.
+    // The outlined keys are system buttons that send any key they get; Enter never goes through them: they come only
+    // from the model's list of keys before Enter, which drops Enter (`LiveDialogCardTests`).
+    #expect(code.contains("card.keysBeforeEnter.map"))
     #expect(!code.contains("keyButton(.enter)"))
     #expect(!code.contains(".keyboardShortcut"))
   }

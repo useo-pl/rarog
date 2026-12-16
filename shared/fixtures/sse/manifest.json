@@ -636,6 +636,18 @@
     "strip": ["/session/herdrDialogLive/tabs"]
   },
   "session-changed.live-dialog-no-cursor.json": { "expect": "ok" },
+  "session-changed.live-dialog-side-keys.json": { "expect": "ok" },
+  "session-changed.live-dialog-unknown-side-key.json": {
+    "expect": "degraded",
+    "base": "session-changed.live-dialog-side-keys.json",
+    "patch": [
+      { "path": "/session/herdrDialogLive/extraKeys/0", "value": "home" }
+    ],
+    "result": [
+      { "path": "/session/herdrDialogLive/extraKeys/0", "remove": true }
+    ],
+    "degrades": ["herdrDialogLive.extraKeys"]
+  },
   "session-changed.live-dialog-unknown-key.json": {
     "expect": "degraded",
     "base": "session-changed.live-dialog.json",

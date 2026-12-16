@@ -327,8 +327,8 @@ struct ProjectTreeRows: View {
     }
   }
 
-  /// The selection plate of an agent row (`ListRowHighlight`): the session open beside the list, in the stack the last
-  /// opened one; a header never.
+  /// The selection plate of an agent row (`ListRowHighlight`): the session open beside the list, on the list alone the
+  /// last opened one; a header never.
   private func highlighted(_ row: ProjectTreeRow, selected: String?) -> Bool {
     // A terminal's row while the detail shows it; the terminals row above it never.
     if navigation.showsTerminalSelection(row, state: store.state) { return true }
@@ -340,7 +340,7 @@ struct ProjectTreeRows: View {
   /// „Nowa sesja” i „Nowy terminal” na górze menu nagłówka: te same akcje i bramki co menu
   /// „+” paska zakładek (`ProjectTabBar.addMenu`), w katalogu nagłówka — `ProjectRowModel.cwd` ma kształt
   /// `ProjectPath.normalized`, jak `currentProjectCwd` paska. Zakładanie w toku wygasza obie pozycje, jak całe „+”.
-  /// Blokada startu „Nowej sesji” nie wygasza: `createSession` mówi powód zdaniem, w stosie nad listą.
+  /// Blokada startu „Nowej sesji” nie wygasza: `createSession` mówi powód zdaniem nad listą.
   /// Sesja startuje od razu z zapamiętanymi ustawieniami i apka w nią wchodzi; zwiniętego projektu nie rozwija —
   /// zaznaczony wiersz stoi i tak (`AppState.treeShows`).
   @ViewBuilder private func newTabMenu(_ cwd: String, state: AppState) -> some View {

@@ -468,8 +468,9 @@ export class SessionRestart {
    * The worktree key on the exit dialog (`keepWorktreeOnExit`), with the gates of the resume it commits to checked dry
    * right before it: work area, permission mode, launch switch and pane cap, and the argv with `--worktree`.
    *
-   * @returns `true` when the key went or its send failed: the name is on the restart record, the card and the start
-   *   options, so the resume after the process ends, and the card's resume after a failed start, carry `--worktree`
+   * @returns `true` when the key went, its send failed or the driver held it back over a dialog that may be answered
+   *   already: the name is on the restart record, the card and the start options, so the resume after the process
+   *   ends, and the card's resume after a failed start, carry `--worktree`
    */
   async #keepWorktree(
     session: Session, op: RestartOp, driver: SessionDriver, engineSessionId: string,

@@ -30,22 +30,26 @@ extension UICopy {
   static var liveDialogKeyEnter: String { L("liveDialog.keyEnter") }
 
   /// The key's name in a sentence: Esc and Enter as on the keyboard, the arrows as glyphs.
-  static func liveDialogKeyName(_ key: DialogLiveKey) -> String {
+  static func liveDialogKeyName(_ key: DialogKeyName) -> String {
     switch key {
     case .escape: liveDialogKeyEsc
     case .enter: liveDialogKeyEnter
     case .up: "↑"
     case .down: "↓"
+    case .left: "←"
+    case .right: "→"
     }
   }
 
   /// The key's VoiceOver name: Escape and the arrows spoken as words.
-  static func liveDialogKeySpoken(_ key: DialogLiveKey) -> String {
+  static func liveDialogKeySpoken(_ key: DialogKeyName) -> String {
     switch key {
     case .escape: terminalKeyEsc
     case .enter: liveDialogKeyEnter
     case .up: terminalArrowUp
     case .down: terminalArrowDown
+    case .left: terminalArrowLeft
+    case .right: terminalArrowRight
     }
   }
 

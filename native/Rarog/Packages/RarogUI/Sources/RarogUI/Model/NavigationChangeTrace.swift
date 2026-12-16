@@ -14,8 +14,6 @@ public enum NavigationChange: Sendable, Equatable {
   case listCollapsed(Bool, cause: ListCause)
   /// The split view wrote a visibility with no route on screen, so it was not stored (`canToggleList`).
   case splitVisibilityIgnored(String)
-  /// The collapsed stack's Back write arrived at a regular width with a route on screen, so it was not taken.
-  case stackBackIgnored
   /// A split view's write with a route on screen that was not taken (`Navigation+SplitWrites.swift`): what it wrote
   /// and why.
   case splitWriteIgnored(String, SplitWriteIgnore)
@@ -27,12 +25,14 @@ public enum NavigationChange: Sendable, Equatable {
 
 /// Why a split view's write with a route on screen was not taken.
 public enum SplitWriteIgnore: Sendable, Equatable {
-  /// A visibility write at a compact width: the split view collapsed to the stack.
+  /// A visibility write at a compact width: the split view collapsed.
   case compactWidth
   /// The app was not active: the background snapshot flips the size classes.
   case appNotActive
   /// The list is a drawer: the split view stands at the screen alone.
   case drawer
+  /// A write of the collapsed split view to its list column: it never takes the route, whatever the placement.
+  case routeStays
 }
 
 /// The path that emptied the right column.
@@ -41,8 +41,6 @@ public enum RouteCause: String, Sendable, Equatable {
   case link
   /// The list's selection written to none.
   case listDeselect = "list deselect"
-  /// The collapsed stack went back to the list (`compactReturnedToList`).
-  case stackBack = "stack back"
   /// The session on screen was closed and no sibling took its place.
   case sessionClosed = "session closed"
   /// The project on screen was closed.
@@ -61,6 +59,8 @@ public enum ListCause: Sendable, Equatable {
   case toggle
   /// The Live Activity link or a tally with no session of its kind (`openList`).
   case link
+  /// A rightward swipe on the session beside the hidden column (`PanelSwipe`).
+  case swipe
   /// The split view's own write (the edge gesture, a collapse or expansion), with the visibility it wrote.
   case splitVisibility(String)
   /// A writer that does not name itself.
@@ -76,7 +76,7 @@ extension RarogNavigation {
 }
 
 extension DiagnosticsTrace {
-  /// "navigation: route session …8b1746 → none (stack back); h=regular v=regular, app inactive".
+  /// "navigation: route session …8b1746 → none (session closed); h=regular v=regular, app inactive".
   static func navigation(
     _ change: NavigationChange, horizontal: LayoutTrace.SizeClass, vertical: LayoutTrace.SizeClass, app: String
   ) -> String {
@@ -85,10 +85,10 @@ extension DiagnosticsTrace {
       case let .routeEmptied(from, cause): "route \(routeName(from)) → none (\(cause.rawValue))"
       case let .listCollapsed(collapsed, cause): "list \(collapsed ? "hidden" : "shown") (\(listCauseName(cause)))"
       case let .splitVisibilityIgnored(visibility): "split visibility \(visibility) ignored, no route"
-      case .stackBackIgnored: "stack back ignored at a regular width"
       case let .splitWriteIgnored(write, .compactWidth): "\(write) ignored at a compact width"
       case let .splitWriteIgnored(write, .appNotActive): "\(write) ignored, app not active"
       case let .splitWriteIgnored(write, .drawer): "\(write) ignored, the list is a drawer"
+      case let .splitWriteIgnored(write, .routeStays): "\(write) ignored, the route stays"
       case .sizeClasses: "size classes changed"
       case let .drawer(open, cause): "drawer \(open ? "open" : "closed") (\(cause.rawValue))"
       }
@@ -109,6 +109,7 @@ extension DiagnosticsTrace {
     switch cause {
     case .toggle: "toggle"
     case .link: "link"
+    case .swipe: "swipe"
     case let .splitVisibility(visibility): "split visibility \(visibility)"
     case .unnamed: "unnamed"
     }

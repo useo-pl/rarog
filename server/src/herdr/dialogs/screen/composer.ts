@@ -167,6 +167,30 @@ export function composerFieldView(screenText: string): ComposerFieldView | null 
 }
 
 /**
+ * Whether the screen shows the prompt field in any shape the readers here know: between its two rules
+ * ({@link composerRegionText}), or cut at the top or showing a history entry ({@link composerFieldView}). Neither
+ * reader covers the other: the first fails on the header shapes, the second on a header standing below the `❯` line
+ * with no rule after it.
+ */
+export function promptFieldShown(screenText: string): boolean {
+  return composerRegionText(screenText) !== null || composerFieldView(screenText) !== null;
+}
+
+/**
+ * The first line of the prompt field under its top rule: the last line with `❯` in column 0, when a field rule stands
+ * right above it, as the text after `❯` and the gap after it (a space, or the no-break space CLI 2.1.283 and 2.1.328
+ * draw), dimmed characters too; `null` otherwise. Unlike {@link composerRegionText} it needs no bottom rule, so it
+ * also reads a field whose bottom rule is off screen (the screen ends inside the field, or the read caught the field
+ * before that rule), which {@link promptFieldShown} does not take for the field: the live card reads it there.
+ */
+export function promptFieldFirstLine(screenText: string): string | null {
+  const lines = screenText.split('\n').map((line) => visibleCells(line).plain);
+  const start = lines.findLastIndex((line) => COMPOSER_PROMPT_PATTERN.test(line));
+  if (start < 1 || !COMPOSER_RULE_RE.test(lines[start - 1] ?? '')) return null;
+  return (lines[start] ?? '').replace(COMPOSER_PROMPT_PATTERN, '').trim();
+}
+
+/**
  * Sekwencje sterujące terminala: SGR (`ESC[…m`), inne CSI, OSC (tytuł okna) — do zdjęcia
  * z linii ekranu. Zrzut `visible` herdr to wyrenderowana siatka, więc w praktyce trafia się
  * wyłącznie SGR; reszta jest tu na wypadek, gdyby herdr kiedyś oddał więcej.

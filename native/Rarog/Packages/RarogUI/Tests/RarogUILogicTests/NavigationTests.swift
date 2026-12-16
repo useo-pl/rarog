@@ -151,6 +151,7 @@ struct NavigationTests {
   func listFilterKeys() {
     let state = twoProjects()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.noteListPlacement(.drawer)
     #expect(navigation.listFilterKeysWork(state), "the list alone on screen")
     #expect(navigation.shortcutMenu(state).canListFilter)
     var loading = state
@@ -158,17 +159,15 @@ struct NavigationTests {
     #expect(!navigation.listFilterKeysWork(loading), "segments disabled before the first list")
 
     navigation.detail = .session("p1")
-    #expect(!navigation.listFilterKeysWork(state), "a compact window's stack covers the list with the session")
+    #expect(!navigation.listFilterKeysWork(state), "the closed drawer")
+    navigation.toggleList()
+    #expect(navigation.listFilterKeysWork(state), "the open drawer over the session")
+    navigation.toggleList()
     navigation.noteListPlacement(.column)
     #expect(navigation.listFilterKeysWork(state), "a window that is not compact shows the list beside the session")
     navigation.toggleList()
     #expect(!navigation.listFilterKeysWork(state), "the list folded with Cmd+B")
     #expect(!navigation.shortcutMenu(state).canListFilter)
-    navigation.toggleList()
-    navigation.noteListPlacement(.drawer)
-    #expect(!navigation.listFilterKeysWork(state), "the closed drawer")
-    navigation.toggleList()
-    #expect(navigation.listFilterKeysWork(state), "the open drawer over the session")
     navigation.toggleList()
 
     navigation.openNote(cwd: "/Users/demo/Projects/rarog")
@@ -208,12 +207,21 @@ struct NavigationTests {
 
   @Test("Cmd+X: zaznaczenie w polu z fokusem wycina i nie uzbraja; bez zaznaczenia zamyka zakładkę z „×”")
   func cmdXCutsSelection() {
-    #expect(CloseTabKey(composerFocused: true, selectionLength: 4, canClose: true) == .cut, "wycina, nie uzbraja")
-    #expect(CloseTabKey(composerFocused: true, selectionLength: 4, canClose: false) == .cut, "wycinanie bez „×”")
-    #expect(CloseTabKey(composerFocused: true, selectionLength: 0, canClose: true) == .close)
-    #expect(CloseTabKey(composerFocused: false, selectionLength: 4, canClose: true) == .close,
+    #expect(CloseTabKey(covered: false, composerFocused: true, selectionLength: 4, canClose: true) == .cut,
+            "wycina, nie uzbraja")
+    #expect(CloseTabKey(covered: false, composerFocused: true, selectionLength: 4, canClose: false) == .cut,
+            "wycinanie bez „×”")
+    #expect(CloseTabKey(covered: false, composerFocused: true, selectionLength: 0, canClose: true) == .close)
+    #expect(CloseTabKey(covered: false, composerFocused: false, selectionLength: 4, canClose: true) == .close,
             "zaznaczenie w polu bez fokusu nie wycina")
-    #expect(CloseTabKey(composerFocused: true, selectionLength: 0, canClose: false) == .unavailable)
+    #expect(CloseTabKey(covered: false, composerFocused: true, selectionLength: 0, canClose: false) == .unavailable)
+  }
+
+  // Catches: a cut picked from the focused field's selection before the cover is read, which cuts the hidden draft.
+  @Test("Cmd+X under a drawer neither cuts nor closes")
+  func cmdXUnderADrawer() {
+    #expect(CloseTabKey(covered: true, composerFocused: true, selectionLength: 4, canClose: true) == .unavailable)
+    #expect(CloseTabKey(covered: true, composerFocused: false, selectionLength: 0, canClose: true) == .unavailable)
   }
 
   @Test("zdanie pod paskiem: czytnik słyszy je raz, przy powstaniu; gaszenie innego zdania nic nie zmienia")

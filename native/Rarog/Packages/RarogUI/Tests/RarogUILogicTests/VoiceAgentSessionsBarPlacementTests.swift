@@ -3,103 +3,54 @@ import Foundation
 import Testing
 
 // Where the voice conversation across sessions stands (`VoiceAgentSessionsPlacement`), what stands above the screen
-// and in the session screen's and the Inbox's header, and what the session list's header shows of it
+// and in the session screen's header, and what the session list's header shows of it
 // (`VoiceAgentSessionsListHeader`), without a view. The content itself: `VoiceAgentSessionsBarContentTests`.
 // Owner: voice agent.
 
-@Suite("voice conversation across sessions: the list header, the session header or the Inbox header")
+@Suite("voice conversation across sessions: the list header or the session header")
 struct VoiceAgentSessionsBarPlacementTests {
   static let running = VoiceAgentSessionsBarContent(indicator: .listening, running: true)
   static let prompt = VoiceAgentShownPrompt(project: "atlas", name: "demo", text: "Run the tests\nthen report")
 
-  struct Layout: Sendable, CustomTestStringConvertible {
-    let name: String
-    let stacked: Bool
-    let detailOnTop: Bool
-    let listHidden: Bool
-    let headerOnScreen: Bool
-    var testDescription: String { name }
-  }
-
-  // Catches: a bar that stands over the list whose header already shows the state (the state twice and the list
-  // pushed down), and a state that vanishes where the list header is off screen: a session pushed on iPhone keeps
-  // `listHidden` false, so reading only that flag would lose the state there.
-  @Test("the list header carries the conversation only where it is on screen", arguments: [
-    Layout(name: "iPhone list", stacked: true, detailOnTop: false, listHidden: false, headerOnScreen: true),
-    Layout(name: "iPhone session", stacked: true, detailOnTop: true, listHidden: false, headerOnScreen: false),
-    Layout(name: "iPhone session, list collapsed", stacked: true, detailOnTop: true, listHidden: true,
-           headerOnScreen: false),
-    Layout(name: "iPad list beside the session", stacked: false, detailOnTop: true, listHidden: false,
-           headerOnScreen: true),
-    Layout(name: "iPad list alone", stacked: false, detailOnTop: false, listHidden: false, headerOnScreen: true),
-    Layout(name: "iPad list column hidden", stacked: false, detailOnTop: true, listHidden: true,
-           headerOnScreen: false),
-  ])
-  func placement(layout: Layout) {
-    let onScreen = VoiceAgentSessionsPlacement.listHeaderOnScreen(
-      stacked: layout.stacked, detailOnTop: layout.detailOnTop, listHidden: layout.listHidden)
-    #expect(onScreen == layout.headerOnScreen)
-  }
-
-  /// A screen of the app: the window's layout, the detail route, and which headers stand on screen there. A stack
-  /// shows its top screen alone; beside the list (iPad) the detail column always stands, and every route of
-  /// `DetailView` (also the Inbox there) has the session header. In the stack the Inbox at the root has its own header,
-  /// covered by the session header of a session opened from a card.
+  /// A screen of the app: whether a screen is open, whether the list is hidden beside or over it, and which headers
+  /// stand on screen there. Every route of `DetailView` (the Inbox's too) has the session header; the list stands
+  /// alone with no screen open, beside the screen in its column, or as the open drawer over it.
   struct Screen: Sendable, CustomTestStringConvertible {
     let name: String
-    let stacked: Bool
     let detailOnTop: Bool
     let listHidden: Bool
-    let inboxOnTop: Bool
     let place: VoiceAgentSessionsPlacement
     var testDescription: String { name }
 
-    var listVisible: Bool { stacked ? !detailOnTop : !listHidden }
-    var sessionVisible: Bool { stacked ? detailOnTop && !inboxOnTop : true }
-    var inboxVisible: Bool { stacked && detailOnTop && inboxOnTop }
+    var listVisible: Bool { !listHidden }
+    var sessionVisible: Bool { detailOnTop }
   }
 
-  /// Every layout and route: the list on top or a detail route, the list column shown or hidden (a stack keeps
-  /// `listHidden` from the wide window), the Inbox on the route or a session (also one opened from an Inbox card, and
-  /// a terminal route, which stand on the session header alike).
+  /// Every layout and route: the list alone, a screen with the drawer closed or open, the column shown or hidden,
+  /// the Inbox on the route or a session (also one opened from an Inbox card, and a terminal route, which stand on the
+  /// session header alike).
   static let screens: [Screen] = [
-    Screen(name: "iPhone list", stacked: true, detailOnTop: false, listHidden: false, inboxOnTop: false,
-           place: .listHeader),
-    Screen(name: "iPhone list, list collapsed before", stacked: true, detailOnTop: false, listHidden: true,
-           inboxOnTop: false, place: .listHeader),
-    Screen(name: "iPhone session or terminal", stacked: true, detailOnTop: true, listHidden: false, inboxOnTop: false,
+    Screen(name: "phone list alone", detailOnTop: false, listHidden: false, place: .listHeader),
+    Screen(name: "phone session or terminal, drawer closed", detailOnTop: true, listHidden: true,
            place: .sessionHeader),
-    Screen(name: "iPhone session, list collapsed before", stacked: true, detailOnTop: true, listHidden: true,
-           inboxOnTop: false, place: .sessionHeader),
-    Screen(name: "iPhone Inbox at the stack's root", stacked: true, detailOnTop: true, listHidden: false,
-           inboxOnTop: true, place: .inboxHeader),
-    Screen(name: "iPhone Inbox, list collapsed before", stacked: true, detailOnTop: true, listHidden: true,
-           inboxOnTop: true, place: .inboxHeader),
-    Screen(name: "iPad list beside a session", stacked: false, detailOnTop: true, listHidden: false,
-           inboxOnTop: false, place: .listHeader),
-    Screen(name: "iPad list beside the Inbox", stacked: false, detailOnTop: true, listHidden: false, inboxOnTop: true,
-           place: .listHeader),
-    Screen(name: "iPad list beside nothing chosen", stacked: false, detailOnTop: false, listHidden: false,
-           inboxOnTop: false, place: .listHeader),
-    Screen(name: "iPad session, list column hidden", stacked: false, detailOnTop: true, listHidden: true,
-           inboxOnTop: false, place: .sessionHeader),
-    Screen(name: "iPad Inbox, list column hidden", stacked: false, detailOnTop: true, listHidden: true,
-           inboxOnTop: true, place: .sessionHeader),
+    Screen(name: "phone session, drawer open", detailOnTop: true, listHidden: false, place: .listHeader),
+    Screen(name: "phone Inbox, drawer closed", detailOnTop: true, listHidden: true, place: .sessionHeader),
+    Screen(name: "phone Inbox, drawer open", detailOnTop: true, listHidden: false, place: .listHeader),
+    Screen(name: "iPad list beside a session or the Inbox", detailOnTop: true, listHidden: false, place: .listHeader),
+    Screen(name: "iPad list beside nothing chosen", detailOnTop: false, listHidden: false, place: .listHeader),
+    Screen(name: "iPad session or Inbox, list column hidden", detailOnTop: true, listHidden: true,
+           place: .sessionHeader),
   ]
 
   // Catches: a screen without a header that carries the circle (the running conversation could not be ended there),
-  // the Inbox at the stack's root sent to the session header it does not have, and the iPad Inbox sent to the
-  // Inbox's own header, which only the stack builds.
+  // and the circle in the session header where the list header stands beside or over it.
   @Test("every screen: the header on screen that shows the conversation", arguments: screens)
   func place(screen: Screen) {
-    let place = VoiceAgentSessionsPlacement.of(
-      stacked: screen.stacked, detailOnTop: screen.detailOnTop, listHidden: screen.listHidden,
-      inboxOnTop: screen.inboxOnTop)
+    let place = VoiceAgentSessionsPlacement.of(listHidden: screen.listHidden)
     #expect(place == screen.place)
     switch place {
     case .listHeader: #expect(screen.listVisible, "the list header on screen")
     case .sessionHeader: #expect(screen.sessionVisible && !screen.listVisible, "the session header alone")
-    case .inboxHeader: #expect(screen.inboxVisible && !screen.listVisible, "the Inbox's header alone")
     }
   }
 
@@ -119,7 +70,6 @@ struct VoiceAgentSessionsBarPlacementTests {
       var circles = 0, sentences = 0, cards = 0
       if case .circle = list?.trailing { circles += 1 }
       if screen.sessionVisible, place.sessionHeaderCircle(content) != nil { circles += 1 }
-      if screen.inboxVisible, place.inboxHeaderCircle(content) != nil { circles += 1 }
       switch list?.strip {
       case .prompt: cards += 1
       case .notice: sentences += 1
@@ -145,26 +95,12 @@ struct VoiceAgentSessionsBarPlacementTests {
     }
   }
 
-  // Catches: an Inbox at the stack's root whose header loses the circle while a session opened from a card covers it
-  // and while Back pops that session (the route names the session until the pop ends), so the circle would appear
-  // late on the uncovered Inbox; and a circle in the Inbox's header where the list header carries it.
-  @Test("the Inbox's header keeps the circle under a session opened from a card, not beside the list header")
-  func inboxHeaderUnderAPushedSession() {
-    let covered = VoiceAgentSessionsPlacement.of(stacked: true, detailOnTop: true, listHidden: false, inboxOnTop: false)
-    #expect(covered == .sessionHeader)
-    #expect(covered.inboxHeaderCircle(Self.running) == .listening)
-    #expect(covered.sessionHeaderCircle(Self.running) == .listening)
-    #expect(VoiceAgentSessionsPlacement.listHeader.inboxHeaderCircle(Self.running) == nil)
-    #expect(VoiceAgentSessionsPlacement.inboxHeader.sessionHeaderCircle(Self.running) == nil)
-  }
-
-  @Test("the headers' circle takes the state's indicator")
+  @Test("the session header's circle takes the state's indicator")
   func headerCircleIndicator() {
     let answering = VoiceAgentSessionsBarContent(indicator: .answering, running: true)
     #expect(VoiceAgentSessionsPlacement.sessionHeader.sessionHeaderCircle(answering) == .answering)
-    #expect(VoiceAgentSessionsPlacement.inboxHeader.inboxHeaderCircle(answering) == .answering)
+    #expect(VoiceAgentSessionsPlacement.listHeader.sessionHeaderCircle(answering) == nil)
   }
-
 
   // Catches: a header that swaps the title for the state or leaves the waveform glyph while the conversation runs,
   // so the lit circle that ends it is nowhere on the list screen, and a strip that pushes the list down while the

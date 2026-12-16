@@ -34,6 +34,8 @@ public enum CardKeys {
       card.live.map { $0.enabled(.escape) } ?? (card.phase == .idle && card.lockedReason == nil)
     case let .herdrDialog(card):
       card.live.map { $0.enabled(.escape) } ?? (card.phase == .idle && card.lockedReason == nil && !card.channelDead)
+    case let .question(card):
+      card.live.map { $0.enabled(.escape) } ?? false
     default: false
     }
   }

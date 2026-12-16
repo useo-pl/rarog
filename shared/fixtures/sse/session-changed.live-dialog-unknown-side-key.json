@@ -1,0 +1,33 @@
+{
+  "type": "session-changed",
+  "session": {
+    "id": "herdr-w9-p23",
+    "cwd": "/Users/demo/atlas",
+    "title": "atlas",
+    "state": "waiting-permission",
+    "stateSince": "2026-10-03T11:00:00.000Z",
+    "createdAt": "2026-10-03T11:00:00.000Z",
+    "lastActivityAt": "2026-10-03T11:00:00.000Z",
+    "label": "ice cream poll",
+    "paneId": "w9:p23",
+    "herdrDialogReason": "mismatch",
+    "herdrDialogScreen": "  Ask  Flavor   Cup   Submit\n\n  Which flavor?\n  ❯ 1. Vanilla\n       Classic\n    2. Chocolate\n       Rich\n    3. Type something else\n\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+    "cliDialog": "input",
+    "herdrDialogLive": {
+      "id": "lv:5c1e9a7d2b40",
+      "rev": 1,
+      "text": "  Ask  Flavor   Cup   Submit\n\n  Which flavor?\n  ❯ 1. Vanilla\n       Classic\n    2. Chocolate\n       Rich\n    3. Type something else\n\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+      "cursorLabel": "Vanilla",
+      "keys": [
+        "escape",
+        "up",
+        "down",
+        "enter"
+      ],
+      "extraKeys": [
+        "home",
+        "right"
+      ]
+    }
+  }
+}

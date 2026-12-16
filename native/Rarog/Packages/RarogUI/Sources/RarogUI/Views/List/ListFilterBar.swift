@@ -24,6 +24,8 @@ struct ListFilterBar: View {
   /// The row's width, measured; the segments spread over it when they fit.
   @State private var width: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The open list drawer's gate: a segment does not switch on the lift of a drag that took the drawer along.
+  @Environment(\.listDrawerTapGate) private var tapGate
 
   var body: some View {
     let state = store.state
@@ -82,6 +84,7 @@ struct ListFilterBar: View {
     let lit = active || hovered
     let label = UICopy.listFilterLabel(filter)
     return Button {
+      guard tapGate?.passes() != false else { return }
       navigation.selectListFilter(filter, state: store.state)
     } label: {
       HStack(spacing: 5) {

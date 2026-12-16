@@ -20,8 +20,10 @@
 import { appendFile, chmod, mkdir, rename, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { CLI_DIALOG_CLASSES, DIALOG_LIVE_KEYS, REFUSE_REASONS } from '@rarog/shared';
-import type { DialogLiveKey, HerdrMode, RefuseReason } from '@rarog/shared';
+import {
+  CLI_DIALOG_CLASSES, DIALOG_LIVE_KEYS, DIALOG_LIVE_SIDE_KEYS, REFUSE_REASONS, dialogKeyNameSchema,
+} from '@rarog/shared';
+import type { DialogKeyName, DialogLiveKey, DialogLiveSideKey, HerdrMode, RefuseReason } from '@rarog/shared';
 import type { MessageSource } from '@rarog/shared/rest';
 import { REDACTED, redact } from '../auth/index.ts';
 import type { CliDialogClass } from '../cli-version.ts';
@@ -37,6 +39,8 @@ import type {
 } from './dialogs/index.ts';
 import { LIVE_CARD_SHAPES, LIVE_VERIFY_OUTCOMES } from './dialogs/live/model.ts';
 import type { LiveCardShape, LiveVerifyOutcome } from './dialogs/live/model.ts';
+import { LIVE_EPISODE_PATTERN, LIVE_FOOTERS, LIVE_NONE_WHYS, OWN_KINDS, OWN_PROOFS } from './dialogs/live/none.ts';
+import type { LiveFooter, LiveNoneWhy, OwnKind, OwnProof } from './dialogs/live/none.ts';
 import { LIVE_ENTER_WHYS } from './dialogs/live/policy.ts';
 import type { LiveEnterWhy } from './dialogs/live/policy.ts';
 import { NO_PROOF_REASONS } from './dialogs/shadow/evidence.ts';
@@ -287,10 +291,18 @@ export interface AuditCaseShape {
   liveShape?: LiveCardShape;
   /** For `live-card`: the keys the server takes on the live card now, from the closed list `DIALOG_LIVE_KEYS`. */
   liveKeys?: readonly DialogLiveKey[];
+  /**
+   * For `live-card`: the side keys the server takes on the live card as well, from the closed list
+   * `DIALOG_LIVE_SIDE_KEYS`; absent = none.
+   */
+  liveExtraKeys?: readonly DialogLiveSideKey[];
   /** For `live-card`: why Enter is not among the keys, from the closed list `LIVE_ENTER_WHYS`. */
   liveWhy?: LiveEnterWhy;
-  /** For `live-key`: the key of the live card the phone asked for, from the closed list `DIALOG_LIVE_KEYS`. */
-  liveKey?: DialogLiveKey;
+  /**
+   * For `live-key`: the key of the live card the phone asked for, from the keys the route takes (`DIALOG_LIVE_KEYS`
+   * and `DIALOG_LIVE_SIDE_KEYS`).
+   */
+  liveKey?: DialogKeyName;
   /** For `live-key`: the view revision the key named. */
   liveRev?: number;
   /** For `live-key`: whether the key went, from the closed list {@link LIVE_KEY_RESULTS}. */
@@ -298,9 +310,30 @@ export interface AuditCaseShape {
   /** For `live-verify`: what the verify read after the key saw, from the closed list `LIVE_VERIFY_OUTCOMES`. */
   liveOutcome?: LiveVerifyOutcome;
   /**
+   * For `live-card` and `live-none`: the waiting episode the line belongs to (`le:<12 hex>`, random per episode), so a
+   * card and the episode without one join by key, not by time.
+   */
+  liveEpisode?: string;
+  /** For `live-none`: the last reason the episode had no live card, from the closed list `LIVE_NONE_WHYS`. */
+  liveNoneWhy?: LiveNoneWhy;
+  /** For `live-none`: how long the episode lasted, in milliseconds. */
+  liveNoneMs?: number;
+  /** For `live-none`, from the last screen read in the episode: a line starts with the cursor `❯`. */
+  liveCursor?: boolean;
+  /** For `live-none`, from the last screen read: the key footer, from the closed list `LIVE_FOOTERS`. */
+  liveFooter?: LiveFooter;
+  /** For `live-none`, from the last screen read: a numbered option row stands on it. */
+  liveNumbered?: boolean;
+  /** For `live-none`, from the last screen read: the prompt field stands on it. */
+  livePrompt?: boolean;
+  /** For `live-none` with `own-card`: the card that stood, from the closed list `OWN_KINDS`. */
+  ownKind?: OwnKind;
+  /** For `live-none` with `own-card`: its fingerprint against the screen's, from the closed list `OWN_PROOFS`. */
+  ownProof?: OwnProof;
+  /**
    * For `live-key`: the engine session of the pane at the key, the one its transcript is named after (the line's
-   * `sessionId` is Rarog's), so the key can be tied to the call result it answered. For `report_session`: the session
-   * reported to herdr for the pane.
+   * `sessionId` is Rarog's), so the key can be tied to the call result it answered. For `live-none`: the engine
+   * session at the episode's last reason. For `report_session`: the session reported to herdr for the pane.
    */
   engineSessionId?: string;
 }
@@ -315,9 +348,12 @@ export type LiveKeyResult = (typeof LIVE_KEY_RESULTS)[number];
 
 /** The fields of the live card lines, those set: the driver copies them into its entry in one step. */
 export function pickLiveFields(shape: AuditCaseShape): AuditCaseShape {
-  const { liveShape, liveKeys, liveWhy, liveKey, liveRev, liveResult, liveOutcome, engineSessionId } = shape;
+  const { liveShape, liveKeys, liveExtraKeys, liveWhy, liveKey, liveRev, liveResult, liveOutcome } = shape;
+  const { engineSessionId, liveEpisode, liveNoneWhy, liveNoneMs, liveCursor, liveFooter, liveNumbered } = shape;
+  const { livePrompt, ownKind, ownProof } = shape;
   const all: AuditCaseShape = {
-    liveShape, liveKeys, liveWhy, liveKey, liveRev, liveResult, liveOutcome, engineSessionId,
+    liveShape, liveKeys, liveExtraKeys, liveWhy, liveKey, liveRev, liveResult, liveOutcome, engineSessionId,
+    liveEpisode, liveNoneWhy, liveNoneMs, liveCursor, liveFooter, liveNumbered, livePrompt, ownKind, ownProof,
   };
   return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined));
 }
@@ -432,14 +468,29 @@ export function auditShapeFields(shape: AuditCaseShape): Record<string, string |
     ? shape.liveShape : undefined);
   put('liveWhy', shape.liveWhy !== undefined && (LIVE_ENTER_WHYS as readonly string[]).includes(shape.liveWhy)
     ? shape.liveWhy : undefined);
-  put('liveKey', shape.liveKey !== undefined && (DIALOG_LIVE_KEYS as readonly string[]).includes(shape.liveKey)
-    ? shape.liveKey : undefined);
+  put('liveKey', shape.liveKey !== undefined
+    && (dialogKeyNameSchema.options as readonly string[]).includes(shape.liveKey) ? shape.liveKey : undefined);
   put('liveRev', auditCount(shape.liveRev));
   put('liveResult', shape.liveResult !== undefined && (LIVE_KEY_RESULTS as readonly string[]).includes(shape.liveResult)
     ? shape.liveResult : undefined);
   put('liveOutcome', shape.liveOutcome !== undefined
     && (LIVE_VERIFY_OUTCOMES as readonly string[]).includes(shape.liveOutcome) ? shape.liveOutcome : undefined);
   put('engineSessionId', auditId(shape.engineSessionId));
+  put('liveEpisode', typeof shape.liveEpisode === 'string' && LIVE_EPISODE_PATTERN.test(shape.liveEpisode)
+    ? shape.liveEpisode : undefined);
+  put('liveNoneWhy', shape.liveNoneWhy !== undefined
+    && (LIVE_NONE_WHYS as readonly string[]).includes(shape.liveNoneWhy) ? shape.liveNoneWhy : undefined);
+  put('liveNoneMs', Number.isSafeInteger(shape.liveNoneMs) && (shape.liveNoneMs ?? -1) >= 0
+    ? shape.liveNoneMs : undefined);
+  put('liveCursor', typeof shape.liveCursor === 'boolean' ? shape.liveCursor : undefined);
+  put('liveFooter', shape.liveFooter !== undefined && (LIVE_FOOTERS as readonly string[]).includes(shape.liveFooter)
+    ? shape.liveFooter : undefined);
+  put('liveNumbered', typeof shape.liveNumbered === 'boolean' ? shape.liveNumbered : undefined);
+  put('livePrompt', typeof shape.livePrompt === 'boolean' ? shape.livePrompt : undefined);
+  put('ownKind', shape.ownKind !== undefined && (OWN_KINDS as readonly string[]).includes(shape.ownKind)
+    ? shape.ownKind : undefined);
+  put('ownProof', shape.ownProof !== undefined && (OWN_PROOFS as readonly string[]).includes(shape.ownProof)
+    ? shape.ownProof : undefined);
   return out;
 }
 
@@ -526,11 +577,18 @@ export interface HerdrAuditEvent extends AuditCaseShape {
    * (`layer2Key`) and what the read saw (`layer2Outcome`). No key goes with it and no screen text; the key itself is
    * the `approve` line before it, with `layer2: true` and the same `reqId`.
    *
-   * `live-card` is the live dialog card (`docs/dialogs.md`, "Live dialog card") at its issue and whenever its keys
-   * change: the occurrence id (`reqId`), the class the card was judged by (`cliDialog`: the registry class, or the
-   * one of a start dialog), what stands next to it (`liveShape`), the keys the server takes (`liveKeys`) and why Enter
-   * is not among them (`liveWhy`). No key goes with it and no screen text; `liveShape: "no-card"` counts the dialogs
-   * that had no card at all.
+   * `live-card` is the live dialog card (`docs/dialogs.md`, "Live dialog card") at its issue and whenever its keys or
+   * side keys change: the occurrence id (`reqId`), the class the card was judged by (`cliDialog`: the registry class,
+   * or the one of a start dialog), what stands next to it (`liveShape`), the keys the server takes (`liveKeys`), the
+   * side keys it takes as well (`liveExtraKeys`, absent when none) and why Enter is not among the keys (`liveWhy`). No
+   * key goes with it and no screen text; `liveShape: "no-card"` counts the dialogs
+   * that had no card at all. `liveEpisode` names the waiting episode the card stood in.
+   *
+   * `live-none` is one line at the end of a waiting episode in which no live card stood: the episode (`liveEpisode`),
+   * the engine session (`engineSessionId`), the class (`cliDialog`), the last reason (`liveNoneWhy`), how long the
+   * episode lasted (`liveNoneMs`), the shape of the last screen read in it (`liveCursor`, `liveFooter`, `liveNumbered`,
+   * `livePrompt`) and, for a card with buttons, its kind and fingerprint proof (`ownKind`, `ownProof`). No key goes
+   * with it and no screen text.
    *
    * `live-key` is one key request of the live card that reached the driver: the occurrence id (`reqId`), the revision
    * (`liveRev`), the key (`liveKey`), the class the key was judged by (`cliDialog`), the call of the card when the
@@ -546,7 +604,7 @@ export interface HerdrAuditEvent extends AuditCaseShape {
    */
   method: 'prompt' | 'send_keys' | 'approve' | 'launch' | 'close_tab' | 'close_pane' | 'model_change'
   | 'answer-hook' | 'refuse' | 'degrade' | 'restart' | 'block-card' | 'layer2-episode' | 'layer2-verify'
-  | 'live-card' | 'live-key' | 'live-verify' | 'report_session';
+  | 'live-card' | 'live-none' | 'live-key' | 'live-verify' | 'report_session';
   /** For `report_session`: the session herdr held for the pane before the report. */
   fromSessionId?: string;
   /**
@@ -653,6 +711,10 @@ function toLine(event: HerdrAuditEvent, at: string, secrets: readonly string[]):
   if (event.keys !== undefined) entry['keys'] = [...event.keys];
   if (event.liveKeys !== undefined) {
     entry['liveKeys'] = event.liveKeys.filter((key) => (DIALOG_LIVE_KEYS as readonly string[]).includes(key));
+  }
+  if (event.liveExtraKeys !== undefined) {
+    entry['liveExtraKeys'] = event.liveExtraKeys
+      .filter((key) => (DIALOG_LIVE_SIDE_KEYS as readonly string[]).includes(key));
   }
   /*
    * Kontekst decyzji (`docs/security-model.md`, „Starting sessions from the phone: three powers”).

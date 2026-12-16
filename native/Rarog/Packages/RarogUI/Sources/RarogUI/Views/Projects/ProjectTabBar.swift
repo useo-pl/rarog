@@ -131,8 +131,8 @@ struct ProjectTabBar: View {
         }
         // Only a change of the current tab within the same row moves it: other changes switch at once.
         .animation(roomAnimation, value: currentId)
-        // Beside the list the first tab's content on the header's shared inset (16 pt); in the stack the scrolling
-        // row starts with the first tab's target in line with the system back button (`HeaderMetrics.tabBarSideInset`).
+        // Beside the list the first tab's content on the header's shared inset (16 pt); at a compact width the
+        // scrolling row starts with the first tab's target on the bar's margin (`HeaderMetrics.tabBarSideInset`).
         .padding(.horizontal, sideInset)
       }
     }
@@ -429,8 +429,9 @@ private struct ChipPlate: ViewModifier {
 }
 
 /// Zdanie pod paskiem (powód blokady „+", odmowa serwera): karta, nigdy modal; gaśnie sama. Czytnikowi ogłasza je
-/// `RarogNavigation.post` w chwili powstania, nie karta. Stoi w szczególe (`HeaderTabsSlot`), a w stosie przy liście na
-/// wierzchu — u góry listy (`ListNoticeOverlay`).
+/// `RarogNavigation.post` w chwili powstania, nie karta. Stoi w szczególe (`HeaderTabsSlot`), a przy liście na
+/// wierzchu — u góry listy (`ListNoticeOverlay`). Over the open list drawer it stands at the top of the list, not in
+/// the header under the drawer.
 struct NavigationNoticeCard: View {
   let notice: RarogNavigation.Notice
   let dismiss: (UUID) -> Void
@@ -442,7 +443,7 @@ struct NavigationNoticeCard: View {
       .accessibilityIdentifier("tabs.notice")
       .task(id: notice.id) {
         // Anulowane zadanie (karta zeszła z ekranu albo nie weszła) zdania nie gasi: gasi je karta, która dostała pełny
-        // czas. W stosie przy liście na wierzchu zdanie gasło w tej samej chwili, w której powstało (zmierzone
+        // czas. Przy liście na wierzchu zdanie gasło w tej samej chwili, w której powstało (zmierzone
         // XCUITest): zadanie którejś karty SwiftUI od razu anulował, a `try?` przepuszczał wtedy `dismiss`.
         guard (try? await Task.sleep(for: .seconds(notice.lifetime))) != nil else { return }
         dismiss(notice.id)

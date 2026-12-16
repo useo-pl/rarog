@@ -520,20 +520,89 @@ describe('odmowy (`method: "refuse"`)', () => {
     audit.log({
       ...baseEvent, method: 'live-key', reqId: 'lv:0123456789ab',
       // Casts fake values outside the unions that a bug in the code could bring in.
-      liveKey: 'right' as unknown as 'up', liveRev: -1, liveResult: 'maybe' as unknown as 'sent',
+      liveKey: 'tab' as unknown as 'up', liveRev: -1, liveResult: 'maybe' as unknown as 'sent',
       liveOutcome: 'moved' as unknown as 'gone', engineSessionId: 'not an id',
     });
+    audit.log({ ...baseEvent, method: 'live-key', reqId: 'lv:0123456789ab', liveKey: 'left', liveResult: 'refused' });
     await audit.flush();
-    const [key, verify, foreign] = await readEntries(dataDir);
+    const [key, verify, foreign, side] = await readEntries(dataDir);
     expect(key).toMatchObject({
       method: 'live-key', reqId: 'lv:0123456789ab', toolUseId: 'toolu_01abc', engineSessionId: engine,
       liveKey: 'enter', liveRev: 2, liveResult: 'sent',
     });
     expect(key).not.toHaveProperty('liveShape');
     expect(verify).toMatchObject({ method: 'live-verify', liveKey: 'up', liveOutcome: 'cursor' });
+    expect(side).toMatchObject({ method: 'live-key', liveKey: 'left', liveResult: 'refused' });
     for (const field of ['liveKey', 'liveRev', 'liveResult', 'liveOutcome', 'engineSessionId']) {
       expect(foreign?.[field], field).toBeUndefined();
     }
+  });
+
+  it('`live-card` keeps the keys and the side keys of the card from their closed lists', async () => {
+    const audit = createHerdrAuditLog({ dataDir });
+    audit.log({
+      ...baseEvent, method: 'live-card', reqId: 'lv:0123456789ab',
+      ...pickLiveFields({
+        liveShape: 'screen-dialog', liveKeys: ['escape', 'up', 'down', 'enter'],
+        // A cast fakes a value outside the union that a bug in the code could bring in.
+        liveExtraKeys: ['left', 'tab' as unknown as 'right', 'right'],
+      }),
+    });
+    audit.log({ ...baseEvent, method: 'live-card', reqId: 'lv:0123456789ab', liveKeys: ['escape'] });
+    await audit.flush();
+    const [side, plain] = await readEntries(dataDir);
+    expect(side).toMatchObject({
+      method: 'live-card', liveKeys: ['escape', 'up', 'down', 'enter'], liveExtraKeys: ['left', 'right'],
+    });
+    expect(plain).toMatchObject({ method: 'live-card', liveKeys: ['escape'] });
+    expect(plain).not.toHaveProperty('liveExtraKeys');
+  });
+
+  it('`live-none` keeps the episode, its reason, length and screen shape from closed lists and drops anything else',
+    async () => {
+      const audit = createHerdrAuditLog({ dataDir });
+      audit.log({
+        ...baseEvent, method: 'live-none', cliDialog: 'dialog',
+        ...pickLiveFields({
+          liveEpisode: 'le:0123456789ab', liveNoneWhy: 'own-card', liveNoneMs: 125_000, liveCursor: true,
+          liveFooter: 'key-segment', liveNumbered: true, livePrompt: false, ownKind: 'layer2', ownProof: 'different',
+        }),
+      });
+      audit.log({
+        ...baseEvent, method: 'live-none',
+        // Casts fake values outside the unions that a bug in the code could bring in.
+        liveEpisode: 'not an id', liveNoneWhy: 'tired' as unknown as 'held', liveNoneMs: -5,
+        liveCursor: 'yes' as unknown as boolean, liveFooter: 'key-last' as unknown as 'none',
+        liveNumbered: 1 as unknown as boolean, livePrompt: 'no' as unknown as boolean,
+        ownKind: 'plan' as unknown as 'trust', ownProof: 'maybe' as unknown as 'same',
+      });
+      await audit.flush();
+      const [none, foreign] = await readEntries(dataDir);
+      expect(none).toMatchObject({
+        method: 'live-none', cliDialog: 'dialog', liveEpisode: 'le:0123456789ab', liveNoneWhy: 'own-card',
+        liveNoneMs: 125_000, liveCursor: true, liveFooter: 'key-segment', liveNumbered: true, livePrompt: false,
+        ownKind: 'layer2', ownProof: 'different',
+      });
+      const fields = ['liveEpisode', 'liveNoneWhy', 'liveNoneMs', 'liveCursor', 'liveFooter', 'liveNumbered',
+        'livePrompt', 'ownKind', 'ownProof'];
+      for (const field of fields) expect(foreign?.[field], field).toBeUndefined();
+    });
+
+  it('`liveEpisode` keeps only an episode key: `le:` and 12 hex digits, as a string', async () => {
+    const audit = createHerdrAuditLog({ dataDir });
+    const values: unknown[] = [
+      'le:0123456789ab', 'lv:0123456789ab', 'toolu_0123456789ab', 'le:0123456789a', 'le:0123456789abc',
+      'le:0123456789AB', 123, ['le:0123456789ab'],
+    ];
+    for (const value of values) {
+      // Casts values outside the type that a bug in the code could bring in.
+      audit.log({ ...baseEvent, method: 'live-none', liveEpisode: value as string });
+    }
+    await audit.flush();
+    const entries = await readEntries(dataDir);
+    expect(entries.map((entry) => entry?.liveEpisode)).toEqual([
+      'le:0123456789ab', undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    ]);
   });
 
   it('`summarizeDegradeShapes` rozkłada kształt osobno dla projektów i `.claude/worktrees/`', () => {

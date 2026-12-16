@@ -124,6 +124,41 @@ enum DemoServer {
     XCTAssertTrue(title.waitForAppearance(timeout: 15), "tytuł listy", file: file, line: line)
   }
 
+  /// The control a phone test taps to go from a session to the session list: the list toggle in the session header,
+  /// which opens the list as a drawer over the session. Tests that time the tap themselves take it from here.
+  @MainActor
+  static func returnToListButton(_ app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any)["header.listToggle"].firstMatch
+  }
+
+  /// The one way a phone test goes from a session to the session list: a tap on the list toggle, then a wait for the
+  /// list's rows in reach in the drawer. The session stays open under the drawer; the closed drawer keeps its rows
+  /// in the tree off screen, so only a row in reach says the list is there. Any row counts: the list keeps its scroll,
+  /// so the first row in the tree may stand above the drawer's visible part. Hiding the keyboard before stays with
+  /// the caller.
+  @MainActor
+  static func returnToList(
+    _ app: XCUIApplication, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    let toggle = returnToListButton(app)
+    XCTAssertTrue(toggle.waitForAppearance(timeout: timeout), "the list toggle", file: file, line: line)
+    toggle.tap()
+    XCTAssertTrue(listRowInReach(app, timeout: timeout), "the list's rows in the drawer", file: file, line: line)
+  }
+
+  /// Whether a row of the session list is in reach (on screen and taking a touch) within `timeout`.
+  @MainActor
+  static func listRowInReach(_ app: XCUIApplication, timeout: TimeInterval) -> Bool {
+    let rows = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'session.' AND identifier != 'session.list'"))
+    let deadline = Date().addingTimeInterval(timeout)
+    repeat {
+      if rows.allElementsBoundByIndex.contains(where: { $0.exists && $0.isHittable }) { return true }
+      RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+    } while Date() < deadline
+    return false
+  }
+
   /// „+" w pasku zakładek to menu: „Nowa sesja" albo „Nowy terminal". Tap w „+" i w pozycję.
   @MainActor
   static func addFromPlus(_ app: XCUIApplication, terminal: Bool = false) {

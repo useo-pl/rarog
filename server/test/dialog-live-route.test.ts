@@ -165,8 +165,19 @@ describe('dialog-key route: the outcome of the key as a status', () => {
     },
   );
 
+  it.each(['left', 'right'] as const)('the side key `%s`: it reaches the driver, which judges it by the card',
+    async (key) => {
+      const rig = await build();
+      rig.driver.keyOutcome = { kind: 'refused', reason: 'terminal-only' };
+      const reply = await rig.key({ ...ENTER, key });
+      expect(reply.status).toBe(422);
+      expect(decisionRefusedBodySchema.parse(reply.body)).toMatchObject({ error: 'refused', reason: 'terminal-only' });
+      expect(rig.driver.calls.filter((c) => c.method === 'dialogKey'))
+        .toEqual([{ method: 'dialogKey', key: makeAgent().key, body: { ...ENTER, key } }]);
+    });
+
   it.each<[string, unknown]>([
-    ['a key outside the list', { ...ENTER, key: 'tab' }],
+    ['a key outside both lists', { ...ENTER, key: 'tab' }],
     ['no rev', { id: LIVE.id, key: 'enter' }],
     ['a negative rev', { ...ENTER, rev: -1 }],
     ['an empty id', { ...ENTER, id: '' }],
@@ -285,5 +296,126 @@ describe('dialog-key route: one key per session at a time', () => {
     rig.driver.keyOutcome = { kind: 'sent', live: null };
     expect((await rig.key(ENTER)).status).toBe(200);
     expect(rig.driver.dziennik.sterowanie()).toEqual(['dialogKey:enter', 'respondPermission:deny', 'dialogKey:enter']);
+  });
+});
+
+describe('answer routes: one answer of a session at a time while the driver issues live cards', () => {
+  const QUESTION: DriverEvent = {
+    type: 'question-request', reqId: 'q-1',
+    questions: [{ question: 'Which flavor?', header: 'Flavor', multiSelect: false, options: [{ label: 'Mint' }] }],
+  };
+  const FAILED = { kind: 'refused', reason: 'send-failed' } as const;
+
+  /** One route of an answer: what it posts, the hold of the fake driver it reaches, and the call it leaves there. */
+  interface Route {
+    readonly send: (rig: Rig, device?: Device) => Promise<Reply>;
+    readonly hold: (driver: FakeHerdrDriver, on: boolean) => void;
+    readonly settle: (driver: FakeHerdrDriver) => void;
+    readonly call: string;
+  }
+  const session = (rig: Rig): string => `/api/sessions/${encodeURIComponent(rig.id)}`;
+  const holdDecision = (driver: FakeHerdrDriver, on: boolean): void => { driver.holdDecision = on; };
+  const settleDecision = (driver: FakeHerdrDriver): void => { driver.settleDecision(); };
+  const ROUTES: Readonly<Record<string, Route>> = {
+    'a live card key': {
+      send: (rig, device) => rig.key(ENTER, device),
+      hold: (driver, on) => { driver.holdKey = on; }, settle: (driver) => { driver.settleKey(); },
+      call: 'dialogKey:enter',
+    },
+    'the consent digit of a card with `permId`': {
+      send: (rig, device) => rig.post(`${session(rig)}/permissions/tool-1`, { decision: 'allow' }, device),
+      hold: holdDecision, settle: settleDecision, call: 'respondPermission:allow',
+    },
+    'a question answer': {
+      send: (rig, device) => rig.post(`${session(rig)}/answers/q-1`, { answers: [['Mint']] }, device),
+      hold: (driver, on) => { driver.holdAnswer = on; }, settle: (driver) => { driver.settleAnswer(); },
+      call: 'answerQuestion:q-1',
+    },
+    'the approval of a dialog addressed by the session': {
+      send: (rig, device) => rig.post(`${session(rig)}/permission`, { decision: 'allow' }, device),
+      hold: holdDecision, settle: settleDecision, call: 'respondPermission:allow',
+    },
+    'today\'s deny': {
+      send: (rig, device) => rig.post(`${session(rig)}/permission`, { decision: 'deny' }, device),
+      hold: holdDecision, settle: settleDecision, call: 'respondPermission:deny',
+    },
+  };
+  const NAMES = Object.keys(ROUTES);
+  const PAIRS = NAMES.flatMap((first) => NAMES.map((second) => [first, second] as const));
+  const route = (name: string): Route => {
+    const found = ROUTES[name];
+    if (found === undefined) throw new Error(`no route ${name}`);
+    return found;
+  };
+
+  /**
+   * The pane with a recognized trust dialog, a consent card `tool-1`, a question `q-1` and the live card; every answer
+   * the driver gets ends `send-failed`, so the card it answered stands again for the next request.
+   */
+  async function answering(level: 0 | 1): Promise<Rig> {
+    const rig = await build();
+    rig.driver.dialogLive = level;
+    rig.driver.queue.push({ type: 'screen-dialog', knownDialog: 'trust' });
+    rig.driver.queue.push(PERMISSION);
+    rig.driver.queue.push(QUESTION);
+    await flush();
+    rig.driver.keyOutcome = FAILED;
+    rig.driver.decisionOutcome = FAILED;
+    rig.driver.answerOutcome = FAILED;
+    return rig;
+  }
+
+  /**
+   * Sends `first` held in the driver and waits until it stands there: the request in flight. A test that fails before
+   * it settles the request leaves it to the teardown, before the manager goes.
+   */
+  async function inFlight(rig: Rig, first: Route): Promise<{ readonly reply: Promise<Reply> }> {
+    closers.unshift(() => {
+      try {
+        first.settle(rig.driver);
+      } catch {
+        // Settled by the test.
+      }
+      return Promise.resolve();
+    });
+    first.hold(rig.driver, true);
+    const reply = first.send(rig);
+    for (let round = 0; round < 200 && rig.driver.dziennik.sterowanie().length === 0; round += 1) await flush(1);
+    expect(rig.driver.dziennik.sterowanie()).toEqual([first.call]);
+    first.hold(rig.driver, false);
+    return { reply };
+  }
+
+  it.each(PAIRS)('%s in flight, then %s from the other device: 422 `in-flight`, nothing reaches the driver; '
+    + 'once the first settles the second goes', async (firstName, secondName) => {
+    const first = route(firstName);
+    const second = route(secondName);
+    const rig = await answering(1);
+    const { reply } = await inFlight(rig, first);
+    const refused = await second.send(rig, 'second');
+    expect([refused.status, refused.body['reason']]).toEqual([422, 'in-flight']);
+    expect(rig.driver.dziennik.sterowanie()).toEqual([first.call]);
+    first.settle(rig.driver);
+    const settled = await reply;
+    expect([settled.status, settled.body['reason']]).toEqual([422, 'send-failed']);
+    const after = await second.send(rig, 'second');
+    expect([after.status, after.body['reason']]).toEqual([422, 'send-failed']);
+    expect(rig.driver.dziennik.sterowanie()).toEqual([first.call, second.call]);
+  });
+
+  it.each([
+    ['the consent digit of a card with `permId`', 'a live card key'],
+    ['a question answer', 'the approval of a dialog addressed by the session'],
+    ['the approval of a dialog addressed by the session', 'the consent digit of a card with `permId`'],
+    ['today\'s deny', 'a question answer'],
+  ] as const)('a driver without live cards: %s in flight, then %s reaches the driver as before', async (a, b) => {
+    const first = route(a);
+    const second = route(b);
+    const rig = await answering(0);
+    const { reply } = await inFlight(rig, first);
+    expect((await second.send(rig, 'second')).body['reason']).toBe('send-failed');
+    expect(rig.driver.dziennik.sterowanie()).toEqual([first.call, second.call]);
+    first.settle(rig.driver);
+    expect((await reply).body['reason']).toBe('send-failed');
   });
 });

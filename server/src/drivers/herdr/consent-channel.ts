@@ -13,6 +13,7 @@ import { consentChannelOpen, consentSubagentsOpen } from '../../herdr/dialogs/ho
 import type { CliReserve } from './cli-reserve.ts';
 import { cliWaitsForPermission, readConsentRegistry } from './consent-registry-read.ts';
 import type { ConsentRegistryPort } from './consent-registry-read.ts';
+import type { LiveChannel, LiveChannelRead } from './live-standing.ts';
 
 /**
  * Najdłuższy odstęp obserwacji kanału zgód przy trybie `all`, gdy w sesji czeka prośba subagenta (5.6):
@@ -54,6 +55,7 @@ export interface ConsentChannelDeps extends ConsentGateSource, ConsentRegistryPo
   readonly consentSubagentPending?: (engineSessionId: string) => boolean;
   readonly consentCardLive?: (engineSessionId: string) => boolean;
   readonly consentCardAwaited?: (engineSessionId: string) => number | null;
+  readonly consentLiveChannel?: (engineSessionId: string) => LiveChannelRead;
 }
 
 export interface ConsentChannelConfig {
@@ -279,6 +281,25 @@ export class ConsentChannel {
     } catch {
       return onError;
     }
+  }
+
+  /**
+   * The consent channel of the session as the live dialog card reads it
+   * ({@link ConsentChannelDeps.consentLiveChannel}): the cards of one read. With no source, no engine session or an
+   * exception, only whether a channel card holds the dialog ({@link consentCardStands}, an exception counting as one),
+   * which the live card takes as a card with the approve button: no live card while it holds.
+   */
+  liveChannel(): LiveChannel {
+    const read = this.#deps.consentLiveChannel;
+    const session = this.#port.agentSessionId();
+    if (read !== undefined && session !== '') {
+      try {
+        return { read: true, ...read(session) };
+      } catch {
+        // No read: the card that holds the dialog, if any, counts as one with the approve button.
+      }
+    }
+    return { read: false, holds: this.consentCardStands(true) };
   }
 
   /** Both timers of the channel off: the driver is detached. */

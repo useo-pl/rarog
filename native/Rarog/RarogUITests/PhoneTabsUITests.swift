@@ -40,14 +40,14 @@ final class PhoneTabsUITests: XCTestCase {
       XCTAssertTrue(element(app, created).waitForDisappearance(timeout: 10), "the test's own session closed")
     }
     back(app)
-    XCTAssertTrue(DemoServer.listShown(app), "lista po „wstecz”")
+    XCTAssertTrue(DemoServer.listShown(app), "the list in its drawer")
 
     // The oldest and the youngest seed of the project: each stands whole as the current tab, the other behind the chip.
     for id in [first, project, first] {
       enter(app, id)
       assertBarWhole(app, id)
       back(app)
-      XCTAssertTrue(DemoServer.listShown(app), "lista po „wstecz”")
+      XCTAssertTrue(DemoServer.listShown(app), "the list in its drawer")
     }
   }
 
@@ -84,13 +84,11 @@ final class PhoneTabsUITests: XCTestCase {
     row.tap()
   }
 
-  /// Systemowy „wstecz” w pasku nawigacji szczegółu (pierwszy przycisk paska, jak w `PhoneTerminalUITests`).
+  /// Back to the session list (`DemoServer.returnToList`).
   @MainActor
   private func back(_ app: XCUIApplication) {
     DemoServer.hideKeyboard(app)
-    let button = app.navigationBars.buttons.element(boundBy: 0)
-    XCTAssertTrue(button.waitForAppearance(timeout: 5), "przycisk „wstecz”")
-    button.tap()
+    DemoServer.returnToList(app)
   }
 
   @MainActor

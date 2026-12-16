@@ -3,8 +3,8 @@ import XCTest
 /// The list's drawer pulled out by a swipe from the left edge on a phone at regular size classes too narrow for the
 /// list beside the session (an unfolded foldable in portrait): the simulator's phone in portrait with regular size
 /// classes forced (`RAROG_UI_TEST_SIZE_CLASS`). A swipe from the edge past the threshold opens the drawer, a short one
-/// springs back, and a drag that starts away from the edge leaves the drawer closed and the transcript's own scroll
-/// and text selection working. The toggle's value reads the badge's counts. Screenshots go to `RAROG_SCREENSHOT_DIR`
+/// springs back, and a rightward drag that starts away from the edge opens it too, while the transcript keeps its own
+/// scroll and text selection. The toggle's value reads the badge's counts. Screenshots go to `RAROG_SCREENSHOT_DIR`
 /// when it is set.
 final class ListDrawerEdgeSwipeUITests: XCTestCase {
   private let showList = "Pokaż listę sesji"
@@ -51,17 +51,22 @@ final class ListDrawerEdgeSwipeUITests: XCTestCase {
   }
 
   @MainActor
-  func testDragAwayFromTheEdgeLeavesTheTranscriptItsGestures() throws {
+  func testDragAwayFromTheEdgeOpensTheDrawerAndLeavesTheTranscriptItsGestures() throws {
     let app = try launchOnSession()
     let toggle = element(app, "header.listToggle")
     let window = app.windows.firstMatch.frame
     let transcript = app.collectionViews["transcript"]
     XCTAssertTrue(transcript.waitForAppearance(timeout: 10), "transcript")
 
-    // A rightward drag that starts on the transcript, away from the edge.
+    // A rightward drag that starts on the transcript, away from the edge, opens the drawer as one from the edge does.
     swipe(app, from: window.minX + 120, by: 200, window: window)
+    XCTAssertTrue(waitLabel(toggle, hideList), "a drag away from the edge opens the drawer")
+    let list = element(app, "session.list")
+    XCTAssertTrue(waitHittable(list), "the list in the opened drawer")
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: (list.frame.maxX + window.maxX) / 2, dy: window.midY)).tap()
+    XCTAssertTrue(waitLabel(toggle, showList), "a tap on the session closes it")
     settle(1)
-    XCTAssertEqual(toggle.label, showList, "a drag away from the edge does not open the drawer")
 
     // The transcript still scrolls under a drag near, but not at, the edge.
     // The session opens at the bottom of its transcript; a drag down moves it off the bottom, which the jump bar shows.

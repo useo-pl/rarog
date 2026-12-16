@@ -98,9 +98,13 @@ public struct QuestionCardModel: Sendable, Equatable {
   public let lockedReason: String?
   /// Pytania nie ma już w kolejce serwera — karta stoi samym potwierdzeniem.
   public let held: Bool
+  /// The session's live dialog card, drawn in place of this card when the phone cannot answer it
+  /// (``answerable(_:)``); `nil` = the card as is.
+  public var live: LiveDialogCardModel?
 
   /// Karta przyjmuje gest i klawisz.
-  public var interactive: Bool { phase == .choose && lockedReason == nil && !held }
+  /// A card showing the live dialog card does not: its keys go to the dialog.
+  public var interactive: Bool { phase == .choose && lockedReason == nil && !held && live == nil }
 
   /// Karta ma „Odpowiedz" (każda poza `instant`).
   public var hasSubmit: Bool { !instant }
@@ -181,6 +185,14 @@ public struct QuestionCardModel: Sendable, Equatable {
     return trimmed.contains(/\((?:recommended|rekomendacja)\)\s*[.!]?$/.ignoresCase())
   }
 
+  /// Whether the phone can answer the question from its card: some question has an option it may pick, the card
+  /// has an exit, or the custom answer field. A question without any of them (every option terminal-only, as in the
+  /// pause after an API refusal) carries the session's live dialog card instead.
+  static func answerable(_ request: QuestionRequest) -> Bool {
+    request.customAnswer == true || exitLabel(request) != nil
+      || request.questions.contains { visibleOptions($0).contains(where: \.selectable) }
+  }
+
   /// Wyjście z formularza: dokładnie jedno pytanie z opcją `role: exit`, którą wolno wybrać.
   /// Przy kilku pytaniach i na karcie bez chrome CLI wyjścia nie ma (serwer nie zna jego cyfry).
   static func exitLabel(_ request: QuestionRequest) -> String? {
@@ -216,12 +228,15 @@ extension TranscriptRows {
   /// Karty pytań pod treścią: najpierw te z kolejki serwera (w jej kolejności), potem karty
   /// trzymane samym potwierdzeniem — trzymana karta nie przesuwa kolejnych. Karta w doku (`docked`)
   /// stoi w miejscu pola, nie tutaj.
+  /// `state`: with it, the question that carries the session's live card gets it
+  /// (``liveQuestionCarrier(view:session:ui:locked:)``).
   static func questionRows(
-    view: TranscriptState, ui: TranscriptUIState, locked: String?, docked: DecisionCard? = nil
+    view: TranscriptState, ui: TranscriptUIState, locked: String?, docked: DecisionCard? = nil,
+    state: AppState? = nil, session: SessionSummary? = nil
   ) -> [TranscriptRow] {
     var rows: [TranscriptRow] = view.pendingQuestions
       .filter { docked != .question(qId: $0.qId) }
-      .map { questionRow($0, view: view, ui: ui, locked: locked) }
+      .map { questionRow($0, view: view, ui: ui, locked: locked, state: state, session: session) }
     let live = Set(view.pendingQuestions.map(\.qId))
     let held = ui.questions.flights.values
       .filter { !live.contains($0.card.qId) && docked != .heldQuestion(qId: $0.card.qId) }
@@ -231,8 +246,11 @@ extension TranscriptRows {
   }
 
   /// Karta pytania z kolejki serwera — w transkrypcie i w doku ten sam model.
+  /// `state`: with it, the question that carries the session's live card gets it; without it the card is built without
+  /// the live card.
   static func questionRow(
-    _ request: QuestionRequest, view: TranscriptState, ui: TranscriptUIState, locked: String?
+    _ request: QuestionRequest, view: TranscriptState, ui: TranscriptUIState, locked: String?,
+    state: AppState? = nil, session: SessionSummary? = nil
   ) -> TranscriptRow {
     let cards = ui.questions
     let phase: QuestionCardModel.Phase
@@ -244,7 +262,13 @@ extension TranscriptRows {
     } else {
       phase = .choose
     }
-    return .question(QuestionCardModel.make(request, phase: phase, error: cards.errors[request.qId], locked: locked))
+    var card = QuestionCardModel.make(request, phase: phase, error: cards.errors[request.qId], locked: locked)
+    if let state, state.liveDialog(for: request.sessionId) != nil,
+      liveQuestionCarrier(view: view, session: session, ui: ui, locked: locked) == request.qId {
+      card.live = LiveDialogCards.make(
+        state: state, sessionId: request.sessionId, note: ui.liveDialogNote, locked: locked)
+    }
+    return .question(card)
   }
 
   /// Karta trzymana samym potwierdzeniem odpowiedzi (pytania nie ma już w kolejce serwera).

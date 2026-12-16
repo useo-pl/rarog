@@ -2,16 +2,20 @@
  * The layer 2 step through the real driver (`server/src/drivers/herdr/layer2-step.ts`, `docs/dialog-card.md`,
  * "Answer"): a tap on a choice of a layer 2 card sends exactly one key, only after the checks of the step, and Esc
  * over the card (`deny`) goes the same way; a verify read after the key goes to the audit. The driver runs on a
- * driven clock, the registry and the hook registration are switches of the test. The manager side (parallel taps,
- * an id from before a restart, `allow` over the card) is in `herdr-integration.test.ts`.
+ * driven clock, the registry and the hook registration are switches of the test; the live dialog card is off (level
+ * `0`) except where a live key comes before the layer 2 card. The manager side (parallel taps, an id from before a
+ * restart, `allow` over the card) is in `herdr-integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { foreign } from '@rarog/shared/sentences';
+import type { HerdrDialogLive } from '@rarog/shared';
 import type { CliWaitingSignal } from '../src/cli-version.ts';
+import { ESC_SETTLE_MS } from '../src/drivers/herdr/commands.ts';
 import { VERIFY_AFTER_MS } from '../src/drivers/herdr/layer2-step.ts';
-import type { DriverEvent } from '../src/drivers/types.ts';
+import { LIVE_REISSUE_BLOCK_MS } from '../src/drivers/herdr/live-dialog.ts';
+import type { DialogKeyOutcome, DriverEvent } from '../src/drivers/types.ts';
 import { STABILITY_GAP_MS } from '../src/herdr/dialogs/layer2/stability.ts';
 import { DECIDED_SHIELD_MS } from '../src/herdr/dialogs/timing.ts';
 import { HerdrOutOfScopeError, HerdrReadOnlyError } from '../src/herdr/types.ts';
@@ -20,6 +24,7 @@ import {
   FIXTURES, drivenClock, makeDriver, systemCodes, useDriverSandbox, userLine, waitFor,
 } from './helpers/herdr-driver-atrapy.ts';
 import type { Fixture } from './helpers/herdr-driver-atrapy.ts';
+import { fieldOf, ledgerOf } from './helpers/live-dialog-atrapy.ts';
 
 useDriverSandbox();
 
@@ -80,16 +85,21 @@ const sent = (fx: Fixture): string[] => fx.client.calls
   .filter((call) => call.method !== 'read' && call.method !== 'history')
   .map((call) => `${call.method}:${(call.keys ?? [call.text ?? '']).join(',')}`);
 
-/** A pane blocked on `screen` under flag `1`, with its layer 2 card standing (`card: false`: not issued yet). */
+/**
+ * A pane blocked on `screen` under flag `1`, with its layer 2 card standing (`card: false`: not issued yet); `live`:
+ * the level of the live dialog card, `0` by default.
+ */
 async function blockedOn(
-  screen: string, opts: { agent?: NonNullable<Parameters<typeof makeDriver>[0]>['agent']; card?: boolean } = {},
+  screen: string,
+  opts: { agent?: NonNullable<Parameters<typeof makeDriver>[0]>['agent']; card?: boolean; live?: 1 } = {},
 ): Promise<Pane> {
   const clock = drivenClock();
   const pane = { registry: WAITING_DIALOG, hookWaits: false, registryReads: 0, logs: [] } as unknown as Pane;
   const fx = await makeDriver({
     transcript: userLine('work'), screen, ...(opts.agent === undefined ? {} : { agent: opts.agent }),
     deps: {
-      dialogLayer2: true, screenCacheMs: 0, sessionId: 'session-test', scheduler: clock.scheduler,
+      dialogLayer2: true, dialogLive: opts.live ?? 0, screenCacheMs: 0, sessionId: 'session-test',
+      scheduler: clock.scheduler,
       consentRegistryRead: () => {
         pane.registryReads += 1;
         return typeof pane.registry === 'function' ? pane.registry() : Promise.resolve(pane.registry);
@@ -351,6 +361,16 @@ function duringRead(pane: Pane, during: () => void): void {
   };
 }
 
+/** No key, the card and its pending entry kept: the manager's result of a `screen-changed` refusal. */
+const KEPT = { outcome: 'refused', reason: 'screen-changed' } as const;
+
+/** The pane leaves the block: the registry says no dialog waits, then herdr reports the pane `working`. */
+function outOfBlock(pane: Pane): void {
+  pane.fx.driver.noteCliWaiting?.({ kind: 'unknown' });
+  pane.registry = { kind: 'unknown' };
+  pane.fx.emit({ type: 'status', status: 'working', stateChangeSeq: 9, title: '' });
+}
+
 describe('layer 2 step: each check refuses without a key', () => {
   it('another label under `2` now: `screen-changed`, no key', async () => {
     const pane = await blockedOn(MODEL);
@@ -384,6 +404,66 @@ describe('layer 2 step: each check refuses without a key', () => {
     expect(await tapNo(pane)).toEqual(SCREEN_CHANGED);
     expect(sent(pane.fx)).toEqual([]);
     expect(refuseLines(pane.fx).at(-1)).toEqual(expect.objectContaining({ layer2Why: 'session-moved' }));
+  });
+
+  it('herdr reports the pane `working` and the registry says no dialog, the card standing: 422 `screen-changed`, the '
+    + 'card kept; back in the block, the same card takes the answer', async () => {
+    const pane = await blockedOn(MODEL);
+    const { fx } = pane;
+    const ledger = ledgerOf(fx);
+    const card = lastCard(fx).reqId;
+    outOfBlock(pane);
+    expect(await settle(pane, ledger.answer(card, [['No, go back']]))).toEqual(KEPT);
+    expect(sent(fx)).toEqual([]);
+    pane.registry = WAITING_DIALOG;
+    fx.emit({ type: 'status', status: 'blocked', stateChangeSeq: 10, title: '' });
+    expect(await settle(pane, ledger.answer(card, [['No, go back']]))).toEqual({ outcome: 'ok' });
+    expect(sent(fx)).toEqual(['send_keys:2']);
+  });
+
+  it('herdr reports the pane `working` and the registry says no dialog: 422; the registry and herdr then report the '
+    + 'dialog again, a new registry episode, and the evaluation gives the dialog a new card that takes the answer',
+  async () => {
+    const pane = await blockedOn(MODEL);
+    const { fx } = pane;
+    const ledger = ledgerOf(fx);
+    const card = lastCard(fx).reqId;
+    outOfBlock(pane);
+    expect(await settle(pane, ledger.answer(card, [['No, go back']]))).toEqual(KEPT);
+    pane.registry = WAITING_DIALOG;
+    fx.driver.noteCliWaiting?.(WAITING_DIALOG);
+    fx.emit({ type: 'status', status: 'blocked', stateChangeSeq: 10, title: '' });
+    await pane.advance(ISSUE_MS);
+    const next = lastCard(fx).reqId;
+    expect(next).not.toBe(card);
+    expect(await ledger.answer(card, [['No, go back']])).toEqual({ outcome: 'gone' });
+    expect(await settle(pane, ledger.answer(next, [['No, go back']]))).toEqual({ outcome: 'ok' });
+    expect(sent(fx)).toEqual(['send_keys:2']);
+  });
+
+  it('the pane leaves the block during the fresh read, the card standing: 422 `screen-changed`, the card kept, no '
+    + 'key', async () => {
+    const pane = await blockedOn(MODEL);
+    const { fx } = pane;
+    const ledger = ledgerOf(fx);
+    duringRead(pane, () => { outOfBlock(pane); });
+    expect(await settle(pane, ledger.answer(lastCard(fx).reqId, [['No, go back']]))).toEqual(KEPT);
+    expect(sent(fx)).toEqual([]);
+  });
+
+  it('herdr reports the pane `working` and the registry says no dialog, and the pane stays so: 422, then the '
+    + 'evaluation clears the card and its next answer is `gone`, no key', async () => {
+    const pane = await blockedOn(MODEL);
+    const { fx } = pane;
+    const ledger = ledgerOf(fx);
+    const card = lastCard(fx).reqId;
+    outOfBlock(pane);
+    expect(await settle(pane, ledger.answer(card, [['No, go back']]))).toEqual(KEPT);
+    const seen = fx.events.length;
+    await pane.advance(ISSUE_MS);
+    expect(fx.events.slice(seen).map((event) => event.type)).toContain('permission-cleared');
+    expect(await ledger.answer(card, [['No, go back']])).toEqual({ outcome: 'gone' });
+    expect(sent(fx)).toEqual([]);
   });
 
   it('two taps on the same card in a row: one key, the second finds the card answered', async () => {
@@ -496,5 +576,75 @@ describe('layer 2 step: the verify read', () => {
     await pane.advance(VERIFY_AFTER_MS);
     expect(verifyLines(fx)).toEqual([expect.objectContaining({ layer2Outcome: 'other-dialog' })]);
     expect(pane.logs.filter((line) => line.includes(card.reqId))).toHaveLength(1);
+  });
+});
+
+/** The `/model` picker: "Enter to set as default" gives it no layer 2 card, so the live dialog card stands for it. */
+const MODEL_PICKER = screenOf('kontrolny/picker-model-klucz-api-2.1.319.txt');
+/** "Background work is running" of `/exit` under the status rule: three numbered options and "Esc to cancel". */
+const EXIT = screenOf('kontrolny/wyjscie-tlo-2.1.322.txt');
+
+/** A key of the live dialog card `live`, with the clock moved past the settle before the read after the key. */
+async function liveKey(
+  pane: Pane, live: HerdrDialogLive | null | undefined, key: 'enter' | 'escape',
+): Promise<DialogKeyOutcome> {
+  const send = pane.fx.driver.dialogKey?.bind(pane.fx.driver);
+  if (live === undefined || live === null || send === undefined) throw new Error('no live card');
+  const outcome = send({ id: live.id, rev: live.rev, key });
+  await pane.advance(pane.fx.deps.escSettleMs ?? ESC_SETTLE_MS);
+  return outcome;
+}
+
+/**
+ * A pane at live level `1` whose live Enter on the `/model` picker brought `next`: the read after the key gives `next`
+ * a live card before the pair of reads of layer 2 completes, and that card is returned.
+ */
+async function liveCardAfterPicker(next: string): Promise<{ pane: Pane; live: HerdrDialogLive | null }> {
+  const pane = await blockedOn(MODEL_PICKER, { card: false, live: 1 });
+  await pane.advance(ISSUE_MS);
+  const { client } = pane.fx;
+  const send = client.sendDialogKey;
+  client.sendDialogKey = async (paneId, key) => {
+    await send(paneId, key);
+    client.screenText = next;
+  };
+  const picked = await liveKey(pane, fieldOf(pane.fx), 'enter');
+  return { pane, live: picked.kind === 'sent' ? picked.live : null };
+}
+
+describe('layer 2 step: Enter or Esc of the live dialog card went to the dialog on screen', () => {
+  it('a live Enter on "Switch model?" before its layer 2 card, on a screen the CLI has not repainted yet: the answer '
+    + 'of that card is refused with no digit and the card stays; past the re-issue block its next answer sends the '
+    + 'digit', async () => {
+    const { pane, live } = await liveCardAfterPicker(MODEL);
+    const { fx } = pane;
+    expect(await liveKey(pane, live, 'enter')).toMatchObject({ kind: 'sent' });
+    await pane.advance(ISSUE_MS);
+    const card = lastCard(fx);
+    const ledger = ledgerOf(fx);
+    const yes = [['Yes, switch to Haiku 5.5']];
+    expect(await settle(pane, ledger.answer(card.reqId, yes)))
+      .toEqual({ outcome: 'refused', reason: 'screen-changed' });
+    expect(sent(fx)).toEqual(['dialog_key:enter', 'dialog_key:enter']);
+    await pane.advance(LIVE_REISSUE_BLOCK_MS);
+    expect(await settle(pane, ledger.answer(card.reqId, yes))).toEqual({ outcome: 'ok' });
+    expect(sent(fx)).toEqual(['dialog_key:enter', 'dialog_key:enter', 'send_keys:1']);
+  });
+
+  it('a live Esc on the exit dialog before its layer 2 card, on a screen the CLI has not repainted yet: Esc of that '
+    + 'card, by its label and by `deny`, is refused with no key and the card stays; past the re-issue block `deny` '
+    + 'sends Esc', async () => {
+    const { pane, live } = await liveCardAfterPicker(EXIT);
+    const { fx } = pane;
+    expect(await liveKey(pane, live, 'escape')).toMatchObject({ kind: 'sent' });
+    await pane.advance(ISSUE_MS);
+    const card = lastCard(fx);
+    expect(await settle(pane, ledgerOf(fx).answer(card.reqId, [['Esc to cancel']])))
+      .toEqual({ outcome: 'refused', reason: 'screen-changed' });
+    expect(await settle(pane, fx.driver.respondPermission('session-test', 'deny'))).toEqual(SCREEN_CHANGED);
+    expect(sent(fx)).toEqual(['dialog_key:enter', 'send_keys:escape']);
+    await pane.advance(LIVE_REISSUE_BLOCK_MS);
+    expect(await settle(pane, fx.driver.respondPermission('session-test', 'deny'))).toEqual({ kind: 'applied' });
+    expect(sent(fx)).toEqual(['dialog_key:enter', 'send_keys:escape', 'send_keys:escape']);
   });
 });

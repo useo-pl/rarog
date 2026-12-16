@@ -66,8 +66,9 @@ its footer names `←/→`: Enter acts on the row under the cursor and an arrow 
 dialog card, which draws the cursor and sends Esc, ↑, ↓ and Enter (`docs/dialogs.md`, "Live dialog card"); other
 keys its footer names (Tab) stay in the terminal. Examples: the session account dialog ("This session belongs to
 another account", CLI 2.1.337) and its copy step. A cursor list whose footer names `←/→` keeps the buttons from its
-footer, because the live dialog card sends no left or right arrow: the auto mode teaching dialog (CLI 2.1.258, footer
-"←/→ to change usage · Enter to continue · Esc to cancel") gets ←, →, Enter and Esc.
+footer, because the live dialog card sends a left or right arrow only under the tab switch footer of a question form
+(`←/→ to switch`): the auto mode teaching dialog (CLI 2.1.258, footer "←/→ to change usage · Enter to continue · Esc
+to cancel") gets ←, →, Enter and Esc.
 
 ## Occurrence
 
@@ -101,21 +102,36 @@ The step checks, in this order; each refusal sends no key:
 1. The occurrence is known, its card stands, and the answer is exactly one of its labels. Otherwise `stale-card`
    (HTTP 410) or `no-digit` (HTTP 422). A second tap while the first is in flight gets HTTP 422 `in-flight` from the
    lock of parallel attempts in the manager (`server/src/permissions.ts`); a tap after it gets HTTP 409.
-2. The flag and the engine (`layer2-off`, `engine-not-claude`). The pane scope, herdr send (`RAROG_HERDR_SEND`) and a
-   read-only supervisor are gates of the driver and of the socket; they refuse without a key too.
+2. The flag and the engine (`layer2-off`, `engine-not-claude`), then the driver alive and the pane blocked (by herdr
+   or by the registry hold). The pane scope, herdr send (`RAROG_HERDR_SEND`) and a read-only supervisor are gates of
+   the driver and of the socket; they refuse without a key too.
 3. The send shield of class `dialog` (`keyShield` in `server/src/drivers/herdr/prompt-queue.ts`): no hook consent
    request waits, and a fresh registry read says `waiting` with class `dialog`. Otherwise `hook` or `class-unknown`.
 4. A fresh screen read past the cache gives the same block fingerprint, and the tapped label stands with the same digit
    or key. Otherwise `screen-changed`.
 5. With no `await` up to the key: no hook registration, the same engine session (`/clear` or `/resume` give
-   `session-moved`), the driver alive and the card still standing.
+   `session-moved`), the card still standing, the driver alive and the pane blocked, and the fresh screen shows no
+   dialog decided within `LIVE_REISSUE_BLOCK_MS` (8 s) by Enter or Esc of the live dialog card or by today's card
+   (`screen-changed`; `LiveDialogCards.usedOn` in `server/src/drivers/herdr/live-dialog.ts`).
+
+The live card check of 5 is for a live dialog card that stood for the dialog before its layer 2 card
+(`docs/dialogs.md`, "Live dialog card"): its Enter or Esc decided the dialog, and on a screen the CLI has not repainted
+yet the key of the layer 2 card would go to whatever comes next, while a live key that failed may have left the dialog
+standing. Past the block the next answer of a dialog still standing goes. A screen without a dialog region the live
+card reads (the `/help` view, the `/effort` slider) cannot be told from the one a live key decided, so within the block
+after any live Enter or Esc of the pane its key is refused too.
 
 A refusal in checks 3–5 answers HTTP 422 `screen-changed` and writes the check's reason as `layer2Why` on the `refuse`
-entry of the audit log; the card stays until the next evaluation. Then one key goes through the client method of its
-path: digits and Esc through `sendKeys` (`ALLOWED_KEYS`), arrows, Tab and Enter through `sendDialogKey`, which asserts
-exactly one key from `KEY_ROW_KEYS` (`server/src/herdr/dialogs/send/key-row.ts`) before it touches the socket. The
-`approve` entry carries `layer2: true`, the occurrence id (`reqId`), the label and `layer2Key` (`digit`, `key` or
-`escape`).
+entry of the audit log; the card stays until the next evaluation. HTTP 410 `stale-card` comes only once the driver let
+go of the card: a card no longer standing (check 1, and in check 5 a card answered, a newer card in its place, or a
+new registry episode, whose dialog gets a new card from the next evaluation), or a disposed driver (checks 2 and 5).
+A pane out of the block while the driver still holds the card does not prove its dialog gone, so checks 2 and 5
+refuse it with HTTP 422 `screen-changed` and the pane is evaluated again: the card answers again once the pane is
+blocked in the same registry episode, a new episode gives the dialog a new card after a new pair of reads, and the
+card clears when the dialog is gone. Then one key goes through the client method of its path: digits and Esc
+through `sendKeys` (`ALLOWED_KEYS`), arrows, Tab and Enter through `sendDialogKey`, which asserts exactly one key from
+`KEY_ROW_KEYS` (`server/src/herdr/dialogs/send/key-row.ts`) before it touches the socket. The `approve` entry carries
+`layer2: true`, the occurrence id (`reqId`), the label and `layer2Key` (`digit`, `key` or `escape`).
 
 An applied key ends the question with the usual cycle (`question-resolved`). A `deny` has no answer call in the manager
 that would end it, so right after its key the driver reports the card gone (`permission-cleared`), as for any card
@@ -174,7 +190,8 @@ The entry carries no screen text and no key.
 - `server/test/dialogi-warstwa2-karta-driver.test.ts`: the card, the log entries, a tap refused without a registry
   read, the new id of a reopened dialog and the pair after a scope change during a read, through the driver.
 - `server/test/layer2-step-driver.test.ts`: the step through the driver: one key per tap, the key row and Esc, each
-  check refusing without a key, a `deny` bound to the card standing when it is accepted, the verify read.
+  check refusing without a key, a `deny` bound to the card standing when it is accepted, the verify read, a key on a
+  dialog decided within the re-issue block of the live dialog card.
 - `server/test/herdr-integration.test.ts`: the step through the manager: HTTP 410, 409 and 422 `in-flight`, `deny` as
   one Esc.
 - `server/test/key-row.test.ts`: the key row assertion, `sendDialogKey` and the guard on its callers.

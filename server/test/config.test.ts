@@ -910,10 +910,11 @@ describe('loadConfig — integracja herdr', () => {
     expect([both.dialogLayer2, both.consentChannel]).toEqual([true, 'shadow']);
   });
 
-  it('RAROG_DIALOG_LIVE: level `1` by default, `0` turns it off, `2` is the higher level, any other value stops the start', () => {
+  it('RAROG_DIALOG_LIVE: level `2` by default and when empty, `1` is the fallback, `0` turns it off, any other value stops the start', () => {
     const env = { RAROG_ORIGINS: 'https://rarog.example' };
-    expect(loadConfig(env).dialogLive).toBe(1);
-    expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: '' }).dialogLive).toBe(1);
+    expect(loadConfig(env).dialogLive).toBe(2);
+    expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: '' }).dialogLive).toBe(2);
+    expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: '1' }).dialogLive).toBe(1);
     expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: '0' }).dialogLive).toBe(0);
     expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: ' 1 ' }).dialogLive).toBe(1);
     expect(loadConfig({ ...env, RAROG_DIALOG_LIVE: '2' }).dialogLive).toBe(2);

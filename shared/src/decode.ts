@@ -30,6 +30,8 @@ import {
   contextLimitStateSchema,
   deltaEventSchema,
   dialogLiveKeySchema,
+  dialogLiveSideKeySchema,
+  type DialogLiveSideKey,
   folderAccessEventSchema,
   gitFileDetailSchema,
   gitStatusEventSchema,
@@ -126,6 +128,11 @@ export const DEGRADATIONS = {
    * the app shows the card without buttons the server sends next to it, never a key row it cannot read in full.
    */
   herdrDialogLive: undefined,
+  /**
+   * An unknown side key in `SessionSummary.herdrDialogLive.extraKeys`: that key drops out of the list and the card
+   * stays, so a side key added later leaves an older app the card with the keys it knows.
+   */
+  'herdrDialogLive.extraKeys': undefined,
   /** Nie `undefined`: brak pola znaczy „Claude", a nieznanego silnika nie wolno czytać jak Claude. */
   engine: UNSUPPORTED,
   'context.kind': undefined,
@@ -317,13 +324,22 @@ function buildSchemas(raw: boolean) {
 
   /*
    * The live dialog card: an unknown string in `keys` or `refuse` drops the whole field (in the raw view the field
-   * keeps its markers, so the degradation names the key). Any other broken field still rejects the frame.
+   * keeps its markers, so the degradation names the key); an unknown side key in `extraKeys` drops out of that list
+   * alone and the card stays. Any other broken field still rejects the frame.
    */
+  const unreadableSideKey = z.string()
+    .transform(or(undefined satisfies Fallback<'herdrDialogLive.extraKeys'>))
+    .transform((key) => new Dropped(key));
+  const extraKeys = z.array(z.union([dialogLiveSideKeySchema, unreadableSideKey]))
+    .transform((keys) => (raw ? keys : keys.filter((key) => !(key instanceof Dropped))) as DialogLiveSideKey[])
+    .optional();
   const dialogLive = z.union([
     herdrDialogLiveSchema,
+    herdrDialogLiveSchema.extend({ extraKeys }),
     herdrDialogLiveSchema.extend({
       keys: z.array(lenient(dialogLiveKeySchema, undefined satisfies Fallback<'herdrDialogLive'>)),
       refuse: lenientOpt(herdrDialogLiveSchema.shape.refuse, undefined satisfies Fallback<'herdrDialogLive'>),
+      extraKeys,
     }).transform((live) => (raw ? live : undefined)),
   ]);
 

@@ -1,8 +1,8 @@
 /**
  * The layer 2 step (`server/src/drivers/herdr/layer2-step.ts`, `docs/dialog-card.md`, "Answer") on a fake port: the
- * gates of its second check (the flag, the engine, the driver alive) refuse before the send shield, the fresh read and
- * the key. In the driver these gates are fixed when the occurrence is issued, so only a fake port reaches them; the
- * other checks run through the real driver in `layer2-step-driver.test.ts`.
+ * gates of its second check (the flag, the engine, the driver alive and the pane blocked) refuse before the send
+ * shield, the fresh read and the key. In the driver the flag and the engine are fixed when the occurrence is issued,
+ * so only a fake port reaches them; the other checks run through the real driver in `layer2-step-driver.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,6 +33,8 @@ interface Run {
   audit: Layer2StepEntry[];
   /** Port calls past the second check: the send shield and the fresh read. */
   probes: string[];
+  /** The step asked for a new evaluation of the pane. */
+  reevaluated: boolean;
 }
 
 /** Pane and driver state the port reports; a test flips it between the key and the verify read. */
@@ -42,7 +44,7 @@ function stepWith(
   config: Partial<Layer2StepConfig>, live = true, gates: Gates = { live, disposed: false },
 ): { step: Layer2Step; run: Run } {
   const occurrence = occurrenceOf(MODEL);
-  const run: Run = { keys: [], audit: [], probes: [] };
+  const run: Run = { keys: [], audit: [], probes: [], reevaluated: false };
   const step = new Layer2Step({
     enabled: true, engine: 'claude', key: 'w1:p1', verifyAfterMs: 0,
     cards: {
@@ -63,7 +65,7 @@ function stepWith(
     },
     audit: (entry) => { run.audit.push(entry); },
     system: () => undefined,
-    reevaluate: () => undefined,
+    reevaluate: () => { run.reevaluated = true; },
     sleep: () => Promise.resolve(),
     enqueue: (body) => body(),
     warn: () => undefined,
@@ -94,12 +96,26 @@ describe('layer 2 step on a fake port: the second check', () => {
     }));
   });
 
-  it('the driver no longer blocked or disposed: stale, no shield, no read, no key', async () => {
-    const { step, run } = stepWith({}, false);
+  it('the driver disposed: stale, no shield, no read, no key', async () => {
+    const { step, run } = stepWith({}, false, { live: false, disposed: true });
     expect(await step.answer('l2:0123456789ab', [['No, go back']])).toEqual({ kind: 'stale' });
     expect(run.keys).toEqual([]);
     expect(run.probes).toEqual([]);
+    expect(run.reevaluated).toBe(false);
     expect(run.audit).toEqual([expect.objectContaining({ method: 'refuse', reason: 'stale-card' })]);
+  });
+
+  it('the pane no longer blocked while its card stands: `screen-changed`, the pane evaluated again, no shield, no '
+    + 'read, no key', async () => {
+    const { step, run } = stepWith({}, false);
+    expect(await step.answer('l2:0123456789ab', [['No, go back']]))
+      .toEqual({ kind: 'refused', reason: 'screen-changed' });
+    expect(run.keys).toEqual([]);
+    expect(run.probes).toEqual([]);
+    expect(run.reevaluated).toBe(true);
+    expect(run.audit).toEqual([expect.objectContaining({
+      method: 'refuse', reason: 'screen-changed', layer2Why: 'screen-changed',
+    })]);
   });
 });
 

@@ -127,12 +127,14 @@ final class EnglishScreenshotUITests: XCTestCase {
     app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
   }
 
-  /// Na iPhonie sesja zasłania listę: wstecz w pasku. Na iPadzie lista stoi obok.
+  /// At every compact width, on a phone or a narrow iPad window, the list is a drawer over the session: the list
+  /// toggle opens it (`DemoServer.returnToList`). Where the list's rows are already in reach, it stands beside the
+  /// session.
   @MainActor
   private func backToList(_ app: XCUIApplication) {
-    guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-    app.navigationBars.buttons.element(boundBy: 0).tap()
-    XCTAssertTrue(DemoServer.listShown(app), "powrót do listy")
+    guard !DemoServer.listRowInReach(app, timeout: 0) else { return }
+    DemoServer.returnToList(app)
+    XCTAssertTrue(DemoServer.listShown(app), "the list in its drawer")
   }
 
   /// Zrzut ekranu do katalogu i do wyniku testu.

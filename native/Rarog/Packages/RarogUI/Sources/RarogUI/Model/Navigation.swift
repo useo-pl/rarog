@@ -8,7 +8,8 @@ import RarogCore
 // (drzewo). Reguły (cel wejścia w projekt, cel
 // Cmd+L, kto ma „×", co widać w zwiniętym projekcie) liczy rdzeń; tu jest stan widoku i jego zapis
 // w preferencjach urządzenia. Trasa terminala, okna Cmd+F/Cmd+G i historia terminala:
-// `Navigation+Terminal.swift`. Właściciel: projekty i zakładki.
+// `Navigation+Terminal.swift`. The list toggle: `Navigation+ListToggle.swift`.
+// Właściciel: projekty i zakładki.
 
 /// Powiadomienie o drugim (albo pierwszym) Cmd+X z ekranu sesji: `cut:` dochodzi do kontrolera
 /// transkryptu, a stan uzbrojenia żyje tutaj. `object` = identyfikator sesji.
@@ -65,19 +66,23 @@ public final class RarogNavigation {
       let cause = routeCause
       routeCause = nil
       guard oldValue != detail else {
-        // The screen already open picked again (its row in the drawer, a link) uncovers it as a new one does.
-        if !adopting, detail != nil, drawerOpen { setDrawerOpen(false, cause: .route) }
+        // The screen already open picked again (its row in the drawer, a link, a push) uncovers it as a new one does:
+        // neither drawer stays over it. The app's sheet stays: the screen under it is the same one.
+        if !adopting, detail != nil {
+          if inspector.sheet != nil { inspector.sheet = nil }
+          if drawerOpen { setDrawerOpen(false, cause: .route) }
+        }
         return
       }
       if detail == nil, let oldValue { changeTrace?(.routeEmptied(from: oldValue, cause: cause ?? .unnamed)) }
       screenChangedAt = Date()
-      // Recorded here, at the change itself: on a system pop the list re-enters the window and lays out before any
-      // SwiftUI `onChange` runs, and that layout is the last moment to scroll before the list appears.
+      // Recorded here, at the change itself: the list grows over the window and lays out before any SwiftUI
+      // `onChange` runs, and that layout is the last moment to scroll before the list appears.
       listReturn = ListReturnScroll.isReturn(from: oldValue, to: detail) ? oldValue : nil
       closeArm = nil
       if !adopting {
         if sheet?.isWindow == true { sheet = nil }
-        // Arkusz panelu na telefonie jest oknem tego ekranu: zmiana ekranu go zamyka.
+        // The phone's panel drawer belongs to this screen: a change of screen closes it.
         if inspector.sheet != nil { inspector.sheet = nil }
         // A screen picked in the drawer (or opened from anywhere else) stands uncovered.
         if drawerOpen { setDrawerOpen(false, cause: .route) }
@@ -105,10 +110,11 @@ public final class RarogNavigation {
   @ObservationIgnored var lastShortcutPress: (shortcut: RarogShortcut, at: Date)?
 
   /// Zwinięcie listy (Cmd+B) — przeżywa obrót i ponowne uruchomienie.
-  public private(set) var listCollapsed: Bool
-  /// Where the list stands for the window: a screen of the stack, a column beside the screen or a drawer over it. The
-  /// root view notes it (``noteListPlacement(_:)``, `Navigation+ListPlacement.swift`).
-  public internal(set) var listPlacement: ListPlacement = .stack
+  public internal(set) var listCollapsed: Bool
+  /// Where the list stands for the window: a column beside the screen or a drawer over it. The root view notes it
+  /// (``noteListPlacement(_:)``, `Navigation+ListPlacement.swift`); until then the column, as
+  /// ``ListPlacement/of(phone:compactWidth:compactHeight:width:)`` answers a regular width before it is measured.
+  public internal(set) var listPlacement: ListPlacement = .column
   /// The drawer over the open screen is open (``ListPlacement/drawer`` only). In memory: a drawer starts closed, and
   /// it never writes the stored ``listCollapsed``, which is the column's.
   public internal(set) var drawerOpen = false
@@ -187,7 +193,7 @@ public final class RarogNavigation {
   /// Przepięcie trasy na id terminala tego samego ekranu — nie zamyka okna ani historii.
   @ObservationIgnored var adopting = false
   /// Ujście czytnika dla zdania pod paskiem: `post` ogłasza je raz, w chwili powstania. Karta tego nie
-  /// robi, bo w stosie to samo zdanie przechodzi ze szczegółu nad listę i druga karta ogłaszałaby je drugi raz.
+  /// robi, bo to samo zdanie przechodzi ze szczegółu nad listę i druga karta ogłaszałaby je drugi raz.
   /// Testy podają własne ujście.
   @ObservationIgnored var announce: @MainActor (String) -> Void = { Announcer.shared.say($0) }
   /// Widok, który pierwszy narysował „Nowy terminal" (token → instancja widoku): tylko on prosi o `next`.
@@ -244,8 +250,8 @@ public final class RarogNavigation {
     }
   }
 
-  /// Tło kafla Live Activity (`rarog://list`) albo liczba, której sesji już nie ma: lista agentów. Na
-  /// iPhonie stos schodzi do listy, na iPadzie zwinięta lista wraca obok, a prawa kolumna nie trzyma żadnej trasy.
+  /// Tło kafla Live Activity (`rarog://list`) albo liczba, której sesji już nie ma: lista agentów. Zwinięta lista
+  /// wraca obok, a prawa kolumna nie trzyma żadnej trasy.
   public func openList() {
     setListCollapsed(false, cause: .link)
     routeCause = .link
@@ -437,36 +443,6 @@ public final class RarogNavigation {
     }
   }
 
-  // MARK: - Lista
-
-  /// Na ekranie listy (bez szczegółu) skrót nic nie robi: zwinięta lista obok zaproszenia
-  /// „Wybierz sesję z listy obok." byłaby pułapką.
-  public var canToggleList: Bool { detail != nil }
-
-  /// No list beside or over the open screen: the column collapsed (Cmd+B) or the drawer closed. With no screen open
-  /// the list always stands.
-  public var listHidden: Bool {
-    guard detail != nil else { return false }
-    return listPlacement == .drawer ? !drawerOpen : listCollapsed
-  }
-
-  public func setListCollapsed(_ collapsed: Bool, cause: ListCause = .unnamed) {
-    guard collapsed != listCollapsed else { return }
-    listCollapsed = collapsed
-    prefs.set(collapsed, forKey: NavigationPreferences.listCollapsed)
-    changeTrace?(.listCollapsed(collapsed, cause: cause))
-  }
-
-  /// The header's toggle, Cmd+B and the menu command: the column hides or shows (stored), the drawer opens or closes.
-  public func toggleList() {
-    guard canToggleList else { return }
-    if listPlacement == .drawer {
-      setDrawerOpen(!drawerOpen, cause: .toggle)
-    } else {
-      setListCollapsed(!listCollapsed, cause: .toggle)
-    }
-  }
-
   // MARK: - Drzewo projektów
 
   /// Zwija albo rozwija projekty drzewa (strzałka, „Zwiń wszystkie”, „Rozwiń wszystkie”); `true` = zmiana. Ostatnio
@@ -497,20 +473,6 @@ public final class RarogNavigation {
     guard expandedCoordinators.set(cwd, expanded: expanded, present: present) else { return false }
     NavigationPreferences.save(expandedCoordinators, key: NavigationPreferences.expandedCoordinators, to: prefs)
     return true
-  }
-
-  // MARK: - Stos (iPhone, wąskie okno)
-
-  /// W stosie (`compact`) na wierzchu stoi szczegół, dopóki jest w nim trasa — także taka, której lista nie
-  /// zaznacza: terminal, „Nowy terminal", projekt bez sesji. Samo zaznaczenie listy (``listSelection(_:)``)
-  /// cofałoby stos do listy przy każdej trasie bez wiersza.
-  public var compactShowsDetail: Bool { detail != nil }
-
-  /// System zszedł w stosie do listy („wstecz", gest krawędzi): trasa szczegółu znika — każda, nie tylko sesja,
-  /// inaczej następna zmiana stanu wepchnęłaby zostawiony terminal z powrotem na wierzch.
-  public func compactReturnedToList() {
-    routeCause = .stackBack
-    detail = inboxBehindSession ? .inbox : nil
   }
 
   // MARK: - Zamknięcie

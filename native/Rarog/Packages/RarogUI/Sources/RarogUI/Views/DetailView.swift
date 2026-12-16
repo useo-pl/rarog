@@ -22,7 +22,7 @@ struct DetailView: View {
   /// „⋯" i „×" ekranu terminala w grupie ikon paska nawigacji.
   @State private var terminalChrome = TerminalChrome()
 
-  /// The list's column stands beside this column (not collapsed with Cmd+B, not a stack, not a drawer over it): it
+  /// The list's column stands beside this column (not collapsed with Cmd+B, not a drawer over it): it
   /// carries the app's banners then, and this column only the session's.
   private var listVisible: Bool {
     navigation.listBeside
@@ -34,7 +34,8 @@ struct DetailView: View {
       if let route = navigation.terminalRoute(state) {
         TerminalRouteView(store: store, navigation: navigation, route: route, chrome: terminalChrome)
           // Agent stojący w tym terminalu: wejście na ekran jest odbiorem jego wyniku.
-          .modifier(ResultViewedReporter(store: store, sessionId: navigation.listSelection(state)))
+          .modifier(ResultViewedReporter(
+            store: store, sessionId: navigation.listSelection(state), covered: navigation.drawerOpen))
       } else {
         content(state)
       }
@@ -57,10 +58,6 @@ struct DetailView: View {
     // Nagłówek ze slotami per obszar (`Views/Header/`). Na trasie terminala sesją nagłówka jest agent, który
     // w nim stoi — linia statusu wygląda tak samo po wejściu z wiersza listy i z zakładki terminala.
     .modifier(SessionHeader(store: store, selection: navigation.listSelection(state), terminal: terminalChrome))
-    // Telefon: ten sam panel jako arkusz, otwierany z linii statusu i pigułki „w tle”.
-    .inspectorSheet(store: store, navigation: navigation) { [transcriptLink] id in
-      inspectorGitStale(store.state, id, transcriptLink: transcriptLink)
-    }
   }
 
   @ViewBuilder
@@ -71,7 +68,7 @@ struct DetailView: View {
         if let engine = session.stateOnlyEngine {
           StateOnlyView(session: session, engine: engine)
             // The result is received on the state-only screen.
-            .modifier(ResultViewedReporter(store: store, sessionId: id))
+            .modifier(ResultViewedReporter(store: store, sessionId: id, covered: navigation.drawerOpen))
         } else {
           // Ta sama instancja kontrolera przy otwieraniu i zamykaniu panelu: tożsamość z sesji, nie z panelu —
           // przypięcie, kotwica, fokus, szkic i dyktowanie przeżywają.

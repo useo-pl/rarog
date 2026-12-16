@@ -205,21 +205,28 @@ public final class ToastCenter {
 /// wtedy milczy; dymek nie ginie przy zmianie ekranu, tylko zmienia osadzenie. Otwarte okno terminala Cmd+F/Cmd+G
 /// ma dymek u siebie, u dołu arkusza: arkusz przykrywa kolumnę, a dymek w niej
 /// (np. „Skopiowano do schowka." z tego okna) byłby pod nim; nakładka kolumny wtedy milczy.
-/// The phone's session panel sheet does the same: while it stands, the toast (a refused file preview, a signal of
-/// another session) stands at the bottom of the sheet, and the session screen and the column under it stay silent.
+/// The phone's session panel drawer does the same: while it stands, the toast (a refused file preview, a signal of
+/// another session) stands at the bottom of the drawer, and the session screen and the column under it stay silent.
+/// The list over the detail column (`RarogNavigation.listCoversDetail`: the open drawer over a screen, or the drawer's
+/// list filling the window with no screen open) has it over the list, which draws only a toast with an action (Undo
+/// after a note cleared from the drawer's menu); the column under the list stays silent, so a toast without one is not
+/// drawn there (the rows show the sessions' states).
 public enum ToastPlacement: Sendable, Equatable {
   case sessionScreen
   case overlay
   case terminalWindow
   case inspectorSheet
+  case listDrawer
 
   /// Ta sama reguła co `DetailView`: ekran sesji stoi, gdy na trasie nie ma terminala, a wybrana sesja jest
   /// na liście i nie jest wpisem Codexa. Okno terminala nad kolumną wygrywa z oboma.
-  /// The panel sheet wins over both under it; only a phone opens it, so an iPad never gets this placement.
+  /// The panel drawer wins over both under it; only a phone opens it, so an iPad never gets this placement. The open
+  /// list over the detail column wins over the column; a window or a sheet over the list wins over the list.
   @MainActor
   public static func resolve(navigation: RarogNavigation, state: AppState) -> ToastPlacement {
     if navigation.popup != nil { return .terminalWindow }
     if navigation.inspectorSheetSession(state) != nil { return .inspectorSheet }
+    if navigation.listCoversDetail { return .listDrawer }
     guard navigation.terminalRoute(state) == nil, let id = navigation.selectedSessionId,
       let session = state.sessions[id], !session.isStateOnly
     else { return .overlay }

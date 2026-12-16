@@ -12,7 +12,7 @@ struct HerdrDialogCardView: View {
   let card: HerdrDialogCardModel
   let decide: (PermissionDecision) -> Void
   /// A key on the live dialog card that stands in place of this card (``HerdrDialogCardModel/live``).
-  var press: (DialogLiveKey) -> Void = { _ in }
+  var press: (DialogKeyName) -> Void = { _ in }
   /// Opens the full operation of the live dialog card.
   var showOperation: () -> Void = {}
   @Environment(\.dynamicTypeSize) private var typeSize

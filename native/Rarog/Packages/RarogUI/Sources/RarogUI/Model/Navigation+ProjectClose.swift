@@ -109,7 +109,7 @@ extension RarogNavigation {
 
   /// After the answer, judged on the route and the state at that moment. The project's pop-up terminal window closes
   /// with a full close. A route of the project whose target the close ended leaves it: a full close empties the right
-  /// column (the phone's stack goes back to the list); a partial close, whose project stays open, opens the project's
+  /// column (the list stands alone); a partial close, whose project stays open, opens the project's
   /// screen. What the close ended is read from the answer (`left` lists what outlived a partial close), so the list
   /// catching up before or after the answer moves the same way. After a refusal or a failure the target counts as
   /// ended only when the list no longer has it. A route elsewhere moves nothing. Any outcome but a full close says

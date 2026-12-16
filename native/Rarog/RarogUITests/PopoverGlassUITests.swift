@@ -12,6 +12,9 @@ final class PopoverGlassUITests: XCTestCase {
   /// about 4 (the blur turns the lines into soft bands, the tint at 0.72 keeps 0.28 of what is left); an opaque
   /// ground, the system material at full strength or a second blur over the first keep under 1.
   private static let minSwing = 2.0
+  /// The swing that a glass without its blur keeps: the tint alone keeps 0.28 of the stripes' 80, about 22 levels.
+  /// A blur that fell back to no effect passes `minSwing`, so the glass must also stay well under that.
+  private static let maxSwing = 10.0
 
   override func setUpWithError() throws {
     // The probe lays a 360 pt card beside a 200 pt reference field, and on the phone a popover adapts to a sheet that
@@ -69,6 +72,9 @@ final class PopoverGlassUITests: XCTestCase {
       line += ", \(id) \(String(format: "%.1f", swing)) (\(String(format: "%.2f", share)))"
       XCTAssertGreaterThanOrEqual(
         swing, Self.minSwing, "\(id): \(String(format: "%.1f", swing)) of \(String(format: "%.1f", reference)) levels")
+      XCTAssertLessThanOrEqual(
+        swing, Self.maxSwing,
+        "\(id) without its blur: \(String(format: "%.1f", swing)) of \(String(format: "%.1f", reference)) levels")
     }
     print("popover glass: \(line)")
     let note = XCTAttachment(string: line)

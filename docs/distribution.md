@@ -690,10 +690,10 @@ The app knows the server version it ships with: `ServerRelease.version` in
 `native/Rarog/Packages/RarogCore/Sources/RarogCore/ServerRelease.swift`. It compares this value with `version` from
 `GET /api/version` by semver: `major.minor.patch`, then a pre-release (`1.0.0-rc.1`) is lower than the release, and
 `+…` is ignored. When the server is lower, the list footer shows the row "Server update available" in link ink. A
-tap opens the update steps (`ServerUpdateSheet`; a popover beside the detail, a sheet in the stack): both versions,
-where to run the command (Mac or VPS), the command on its own line with a copy button, and what it does. The Usage
-sheet's machine section names the same command. The command is `ServerRelease.updateCommand(server:release:)`, and
-it follows the channel of the app's own `ServerRelease.version`:
+tap opens the update steps (`ServerUpdateSheet`; a popover at a regular width, a sheet in a compact window): both
+versions, where to run the command (Mac or VPS), the command on its own line with a copy button, and what it does. The
+Usage sheet's machine section names the same command. The command is `ServerRelease.updateCommand(server:release:)`,
+and it follows the channel of the app's own `ServerRelease.version`:
 
 - Stable app: `rarog update` for a server from version 0.1.1 on (only `major.minor.patch` is compared, so
   `0.1.1-local.…` counts), `npm i -g @rarog/server@latest && rarog update` below it.

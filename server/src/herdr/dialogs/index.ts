@@ -177,13 +177,18 @@
  *                           rows, or the reason for none (pure function; the server calls it through `layer2Gate`).
  * - `live/view.ts`         — the live dialog card, screen half (`liveRegion`): the dialog region of a raw screen from
  *                           the top rule to the last footer line, its options, the cursor, the cut and scroll marks,
- *                           the text under the presentation ceiling and the fingerprint.
+ *                           the text under the presentation ceiling and the fingerprint; `liveRegionWhy` gives the
+ *                           reason when there is none.
  * - `live/policy.ts`       — the Enter rule of the live card (`liveEnterWhy`, the closed list `LIVE_ENTER_WHYS`) and
  *                           the keys the server takes (`liveKeys`); Esc is always among them.
  * - `live/model.ts`        — the live card of a screen (`liveDialogView`): the label under the cursor, its lasting
  *                           effect, the whole option set of a dialog without a key footer, and the wire field
- *                           `herdrDialogLive` (`liveDialogWire`). Pure functions; `drivers/herdr/live-dialog.ts`
- *                           calls them.
+ *                           `herdrDialogLive` (`liveDialogWire`); `liveDialogWhy` gives the reason a screen yields no
+ *                           card (`LIVE_SCREEN_WHYS`). Pure functions; `drivers/herdr/live-dialog.ts` calls them.
+ * - `live/none.ts`         — why a waiting pane got no live card, as the `live-none` audit line counts it: the closed
+ *                           lists (`LIVE_NONE_WHYS`, `OWN_KINDS`, `OWN_PROOFS`), the shape of a screen
+ *                           (`liveScreenShape`) and the fingerprint a fresh screen gives per kind of card with buttons
+ *                           (`ownScreenPrint`). Measures only; `drivers/herdr/live-episode.ts` writes the line.
  *
  * ── Jak importować
  *
@@ -227,7 +232,7 @@ export type {
 } from './screen-fallback.ts';
 export type { ConsentDeskRelease } from './layer1/desk-reason.ts';
 export {
-  applyMultiSelectOverride, competingHook, hookMatchesPending, hookPendingFrom, olderBashHook,
+  applyMultiSelectOverride, competingHook, foldWhitespace, hookMatchesPending, hookPendingFrom, olderBashHook,
 } from './cross-check.ts';
 export { affirmativeOption, alwaysOption } from './policy/options.ts';
 export { optionPolicy } from './policy/option-policy.ts';

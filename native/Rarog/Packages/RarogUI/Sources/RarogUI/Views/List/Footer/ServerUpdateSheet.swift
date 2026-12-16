@@ -5,13 +5,14 @@ import SwiftUI
 
 // Popover of the list footer's "Server update available" row: how to update the server. One sentence with both
 // versions and where to run the command (Mac or VPS), the command on its own selectable monospaced line with a copy
-// button, and one sentence on what the command does. Beside the detail a popover sized to its content, in the stack a
-// sheet with the title bar (`popoverSheetChrome`). Owner: list.
+// button, and one sentence on what the command does. A popover sized to its content at a regular width, a sheet with
+// the title bar in a compact window (`popoverSheetChrome`). Owner: list.
 
 struct ServerUpdateSheet: View {
   let update: ServerUpdate
   let machine: ServerMachine
-  /// The popover stands as a sheet (stacked window): the detent gives the height, not the content.
+  /// The list stands alone (no screen open), so the popover stands as a sheet: the detent gives the height, not the
+  /// content.
   var compact = false
   let dismiss: () -> Void
   @State private var contentHeight: CGFloat = 0

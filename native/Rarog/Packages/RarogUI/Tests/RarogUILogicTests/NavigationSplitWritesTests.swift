@@ -3,9 +3,9 @@ import RarogCore
 @testable import RarogUI
 import Testing
 
-// When the split view's own writes change the list's stored visibility and the route (`Navigation+SplitWrites.swift`):
-// only while the app is active, a visibility write only at a regular width, Back in the stack only at a compact one.
-// Owner: app shell.
+// When the split view's own writes change the list's stored visibility (`Navigation+SplitWrites.swift`): only while
+// the app is active and at a regular width; the collapsed split view's write to its list column never takes the
+// route. Owner: app shell.
 
 @MainActor
 @Suite("split view writes")
@@ -77,21 +77,16 @@ struct NavigationSplitWritesTests {
     #expect(recorder.changes == [.splitVisibilityIgnored("detail only"), .splitVisibilityIgnored("automatic")])
   }
 
-  @Test("Back in the stack clears the route only while the app is active and at a compact width")
-  func stackBack() {
+  // Catches: a write of the collapsed split view to its list column (a pop the app did not ask for) taking the session
+  // off screen: the list is the drawer over the screen, so the empty list column would stand alone, also in the update
+  // before the navigation learns that the window gives the list a drawer.
+  @Test("the collapsed split view's write to its list column keeps the route", arguments: [false, true])
+  func compactColumnWriteKeepsRoute(drawer: Bool) {
     let (navigation, _, recorder) = rig(hidden: false)
-    navigation.stackWroteColumn(toList: true, at: SplitWriteMoment(appActive: false, compactWidth: true))
-    #expect(navigation.detail == .session("s1"), "the background snapshot's collapse is not Back")
-    navigation.stackWroteColumn(toList: true, at: Self.owner)
-    #expect(navigation.detail == .session("s1"), "a regular width is not the stack")
-    navigation.stackWroteColumn(toList: false, at: Self.stackOwner)
-    #expect(navigation.detail == .session("s1"), "the session column on top is no Back")
-    navigation.stackWroteColumn(toList: true, at: Self.stackOwner)
-    #expect(navigation.detail == nil)
-    #expect(recorder.changes == [
-      .splitWriteIgnored("stack back", .appNotActive),
-      .stackBackIgnored,
-      .routeEmptied(from: .session("s1"), cause: .stackBack),
-    ])
+    if drawer { navigation.noteListPlacement(.drawer) }
+    navigation.splitWroteCompactColumn(toList: false)
+    navigation.splitWroteCompactColumn(toList: true)
+    #expect(navigation.detail == .session("s1"))
+    #expect(recorder.changes == [.splitWriteIgnored("compact column list", .routeStays)])
   }
 }

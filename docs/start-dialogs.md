@@ -73,7 +73,8 @@ adds the sentence `dialogs.start-dialog.refused` to the transcript.
 - **Key of the live dialog card (`POST /api/sessions/:id/dialog-key`):** goes past the gate after the checks of the
   key step (the occurrence bound to the pane and its start dialog, the same region fingerprint on a fresh read). The
   start dialog signature gives the class: a known start dialog (the imports dialog) asks like a dialog, so Enter is
-  possible at level `1`; an unknown one asks like a consent, Esc only at level `1`.
+  possible at level `1`; an unknown one asks like a consent: Esc and the arrows without Enter at level `1`, Enter at
+  level `2` under the consent rule of the live dialog card (`docs/dialogs.md`, "Live dialog card").
 
 - **Deny (`POST /api/sessions/:id/permission`, `deny`):** 422 `refused`, reason `terminal-only`; the card is judged
   again.

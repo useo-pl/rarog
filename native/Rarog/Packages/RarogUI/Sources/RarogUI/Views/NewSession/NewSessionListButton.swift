@@ -4,15 +4,17 @@ import RarogCore
 import SwiftUI
 import UIKit
 
-// „Nowa sesja" w pasku listy. Prośbę o arkusz niesie `NewSessionPresenter` ze środowiska
-// (`Model/AppSheet.swift`), pokazuje `SheetHost`. Właściciel: sterowanie sesją.
+// New Session in the list bar. The request for the sheet travels through `NewSessionPresenter` from the environment
+// (`Model/AppSheet.swift`); `SheetHost` shows it. Owner: session control.
 
-/// „Nowa sesja" w pasku listy, przed nią the session search magnifier and the voice conversation across sessions
-/// (`VoiceAgentSessionsListButton`, only where that mode is offered), a za nią „Ustawienia” (`SettingsListButton`) —
+/// New Session in the list bar, after the session search magnifier and the voice conversation across sessions
+/// (`VoiceAgentSessionsListButton`, only where that mode is offered) and before Settings (`SettingsListButton`) —
 /// one toolbar item; separate items would stand the system's spacing apart. Every button is a filled circle
 /// (`ListBarCircleStyle`) on the list's ground, without the bar's glass capsule; the circle of an open window (New
-/// Session, Settings) has the selected fill with the selection rim. Przy zakazie zakładania przycisk jest
-/// przygaszony, ale klikalny: formularz mówi powód zdaniem serwera pod „Uruchom". The list alone under a vertical bar
+/// Session, Settings) has the selected fill with the selection rim. While launching is blocked the button is dimmed
+/// but still taps: the form gives the reason in the server's sentence under Launch. In the open list drawer every
+/// button waits on the drawer's tap gate (`listDrawerTapGate`), so the lift of a drag that took the drawer along opens
+/// nothing. The list alone under a vertical bar
 /// on the trailing edge (a folded foldable) gives the magnifier, New Session and Settings to the strip
 /// (`ListStripItems`), after the mode menu of "AGENTS (N)"; the bar keeps only the voice conversation's button, after
 /// the filter row that stands in the title's place there (`ListFilterBarLine`).
@@ -22,15 +24,18 @@ struct NewSessionListButton: ViewModifier {
   /// The ground the circles stand on: the box beside a session, the column while the list stands alone.
   var ground: ControlGround = .box
   /// How far the list box stands in from the column's leading edge (`ControlMetrics.Box.screenInset` beside a
-  /// session, 0 in the stack), where "AGENTS (N)" moves by it (`ListHeaderLine`): the circles are sized from where
+  /// session, 0 alone), where "AGENTS (N)" moves by it (`ListHeaderLine`): the circles are sized from where
   /// the title stands.
   var boxInset: CGFloat = 0
-  /// The list stands alone (the phone's stack), not beside a session.
+  /// The list stands alone (no screen open), not beside a session.
   var stacked = false
   @Environment(NewSessionPresenter.self) private var presenter: NewSessionPresenter?
   @Environment(SessionSearch.self) private var search: SessionSearch?
   @Environment(\.voiceAgentSessionsFeed) private var feed
   @Environment(VoiceAgentSessionsConversation.self) private var owner: VoiceAgentSessionsConversation?
+  /// The open list drawer's gate: the magnifier and New Session do not open on the lift of a drag that took the drawer
+  /// along. Set again on the bar's group for the voice conversation's button and Settings.
+  @Environment(\.listDrawerTapGate) private var tapGate
   /// The list column's width, measured on the content this modifier is applied to.
   @State private var columnWidth: CGFloat = 0
   /// The window's vertical bar (`VerticalBarProbe`): under a trailing strip (a folded foldable) the list alone gives
@@ -69,6 +74,7 @@ struct NewSessionListButton: ViewModifier {
                 // its place.
                 if !inStrip {
                   Button {
+                    guard tapGate?.passes() != false else { return }
                     if let search { SessionSearchHost.openGlobal(search: search, store: store, navigation: navigation) }
                   } label: {
                     Label(UICopy.shortcutSearch, systemImage: "magnifyingglass")
@@ -81,6 +87,7 @@ struct NewSessionListButton: ViewModifier {
                 VoiceAgentSessionsListButton(store: store, navigation: navigation, circle: circle)
                 if !inStrip {
                   Button {
+                    guard tapGate?.passes() != false else { return }
                     presenter?.openNewSession()
                   } label: {
                     Label(UICopy.newSessionTitle, systemImage: "square.and.pencil")
@@ -96,6 +103,8 @@ struct NewSessionListButton: ViewModifier {
                 }
               }
             }
+            // Set here, on the toolbar item's content, so it does not depend on the bar inheriting it.
+            .environment(\.listDrawerTapGate, tapGate)
           }
           // Circles on the list's ground, without the bar's glass capsule, like the session header's circles.
           .sharedBackgroundVisibility(.hidden)

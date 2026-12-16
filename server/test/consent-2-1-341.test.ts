@@ -204,10 +204,7 @@ describe('`Bash` of Claude Code 2.1.340 and 2.1.341: the card of the 2.1.328 twi
     }
     expect(shapeOf(decideOver(text, raw), raw)).toEqual(shapeOf(decideOver(old, raw), raw));
     expect(topKind(text)).toBe(topKind(old));
-    const off: LiveConsentFacts = {
-      mode: 'off', judged: false, trace: null, hookWaits: false, hookRunning: false, foreignHook: false,
-      restarting: false, toolUse: false,
-    };
+    const off: LiveConsentFacts = { mode: 'off' };
     const live = (shown: string) => liveDialogView(shown, {
       level: 2, place: { kind: 'session', cliDialog: 'permission' }, ownCard: false, consent: off,
     });

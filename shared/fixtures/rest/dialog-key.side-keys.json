@@ -1,0 +1,18 @@
+{
+  "live": {
+    "id": "lv:5c1e9a7d2b40",
+    "rev": 2,
+    "text": "  Ask  Flavor   Cup   Submit\n\n  Which cup?\n  ❯ 1. Small\n       Light\n    2. Large\n       Big\n    3. Type something else\n\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+    "cursorLabel": "Small",
+    "keys": [
+      "escape",
+      "up",
+      "down",
+      "enter"
+    ],
+    "extraKeys": [
+      "left",
+      "right"
+    ]
+  }
+}

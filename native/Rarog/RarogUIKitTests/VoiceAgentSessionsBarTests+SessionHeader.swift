@@ -7,11 +7,11 @@ import UIKit
 import XCTest
 
 /// The voice conversation across sessions in the session screen's header and in the Inbox's header, over the real
-/// split view of the class's rig: where the list header is off screen (a session pushed on iPhone, the list column
-/// hidden on iPad) the lit circle stands first in the session header's icon group, and on the Inbox at the root of
-/// the iPhone's stack after its title, in the state's tone with bars in the background colour, and the screen does not
-/// move; a waiting prompt's card and the end sentence's line stand above the screen, and a tap removes the line;
-/// beside the list column the circle stands in the list header only. Owner: voice agent.
+/// split view of the class's rig: where the list header is off screen (a session or the Inbox on the phone with the
+/// list's drawer closed, the list column hidden on iPad) the lit circle stands first in the header's icon group, in
+/// the state's tone with bars in the background colour, and the screen does not move; a waiting prompt's card and the
+/// end sentence's line stand above the screen, and a tap removes the line; beside the list column the circle stands
+/// in the list header only. Owner: voice agent.
 extension VoiceAgentSessionsBarTests {
   /// Stands for the owner's removal of the end sentence.
   @MainActor
@@ -61,7 +61,7 @@ extension VoiceAgentSessionsBarTests {
     defer { rig.close() }
     rig.navigation.openPushTarget(PushTarget(sessionId: "p1-a"), state: rig.store.state)
     rig.show(nil)
-    XCTAssertTrue(rig.navigation.compactShowsDetail, "the session screen on top")
+    XCTAssertEqual(rig.navigation.detail, .session("p1-a"), "the session screen on top")
     let top = try XCTUnwrap(rig.sessionBarTop, "the session screen's navigation bar")
     let quiet = rig.sessionItemViews.map { $0.convert($0.bounds, to: nil) }
     let title = try XCTUnwrap(quiet.first, "the title's item: \(quiet)")
@@ -147,10 +147,11 @@ extension VoiceAgentSessionsBarTests {
     XCTAssertNotEqual(try rig.pixels(group), quiet, "a louder microphone raises the bars in the session header")
   }
 
-  /// Catches a running conversation on the Inbox at the root of the iPhone's stack shown in a bar that pushes the
-  /// Inbox down at every start, a circle missing from the Inbox's own header or drawn white by its navigation bar, a
-  /// title that moves when the circle comes, and a circle whose tap does not end the owner's conversation.
-  func testOnIPhoneTheInboxAtTheStacksRootCarriesTheLitCircleInItsHeader() async throws {
+  /// Catches a running conversation on the phone's Inbox shown in a bar that pushes the Inbox down at every start, a
+  /// circle missing from the Inbox's header or drawn white by its navigation bar, a title that moves when the circle
+  /// comes, and a circle whose tap does not end the owner's conversation. The Inbox is one screen of the detail
+  /// column there, so its header is the session header with the list's toggle by the title.
+  func testOnThePhoneTheInboxCarriesTheLitCircleInItsHeader() async throws {
     InboxScreenTests.enableAccessibility()
     // The opening list's read waits in the hold until the test releases it, so the end comes while it is read.
     let reached = expectation(description: "the opening list is read")
@@ -166,70 +167,96 @@ extension VoiceAgentSessionsBarTests {
     rig.store.voiceAgent.acceptSessionsConsent()
     rig.navigation.openInbox()
     rig.show(nil)
-    XCTAssertTrue(rig.navigation.compactShowsDetail, "the Inbox on top")
+    XCTAssertTrue(rig.navigation.listHidden, "the Inbox on screen, the list's drawer closed")
     let top = try XCTUnwrap(rig.sessionBarTop, "the Inbox's navigation bar")
-    let title = try XCTUnwrap(rig.sessionItemViews.first, "the Inbox's title").convert(CGPoint.zero, to: nil)
+    let quiet = rig.sessionItemViews.map { $0.convert($0.bounds, to: nil) }
+    let title = try headerTitle(rig)
 
     rig.show(Self.listening)
     XCTAssertEqual(
       try XCTUnwrap(rig.sessionBarTop), top, accuracy: 0.5, "nothing above the Inbox while the conversation runs")
-    XCTAssertEqual(rig.sessionItemViews.count, 2, "the title and the circle in the Inbox's header")
-    XCTAssertEqual(
-      try XCTUnwrap(rig.sessionItemViews.first).convert(CGPoint.zero, to: nil), title, "the title keeps its place")
+    let items = rig.sessionItemViews.map { $0.convert($0.bounds, to: nil) }
+    XCTAssertEqual(items.count, quiet.count + 1, "the circle's group joins the Inbox's header: \(quiet) → \(items)")
+    XCTAssertEqual(try headerTitle(rig), title, "the title keeps its place")
     try assertSessionHeaderCircle(rig, .listening, "the Inbox")
 
     // A start whose opening list is read runs; the circle's tap ends it through the owner.
     let started = Task { await rig.owner.start() }
     await fulfillment(of: [reached], timeout: 5)
     XCTAssertTrue(rig.owner.isActive, "the owner's conversation runs")
-    try InboxScreenTests.activate("inbox.voiceAgentSessions.end", in: rig.window)
+    try InboxScreenTests.activate("header.voiceAgentSessions.end", in: rig.window)
     XCTAssertFalse(rig.owner.isActive, "the circle in the Inbox's header ends the conversation")
     await hold.release()
     let outcome = await started.value
     XCTAssertEqual(outcome, .cancelled, "the end came while the opening list was read")
   }
 
-  /// The spans of `tone` drawn in the navigation bars on screen (one per bar that shows the tone: two circles in one
-  /// bar make one span wider than a circle), and the waiting prompt's cards.
-  private func shown(_ rig: Rig, tone indicator: VoiceAgentIndicator) throws -> (circles: [CGRect], cards: Int) {
-    let pixels = try rig.rendered()
-    let tone = Self.rgb(VoiceStatusView.color(indicator.tone), in: rig.window)
-    let circles = rig.navigationBars.compactMap { bar in
-      Self.circle(in: pixels, around: bar.convert(bar.bounds, to: nil), tone: tone)
-    }
-    let getter = #selector(getter: UIAccessibilityIdentification.accessibilityIdentifier)
-    let cards = InboxScreenTests.elements(in: rig.window).filter { element in
-      element.responds(to: getter)
-        && element.value(forKey: "accessibilityIdentifier") as? String == "voiceAgent.sessions.bar.prompt"
-    }.count
-    return (circles, cards)
+  /// The frame of the title's item in the detail column's bar: the first item host after the list's toggle, which is
+  /// an item of its own before the title.
+  private func headerTitle(_ rig: Rig) throws -> CGRect {
+    let toggle = try XCTUnwrap(
+      InboxScreenTests.element("header.listToggle", in: rig.window), "the list's toggle in the header"
+    ).accessibilityFrame
+    let items = rig.sessionItemViews.map { $0.convert($0.bounds, to: nil) }
+    let centre = CGPoint(x: toggle.midX, y: toggle.midY)
+    XCTAssertTrue(items.contains { $0.contains(centre) }, "the toggle's item: \(items)")
+    return try XCTUnwrap(items.first { $0.minX > toggle.midX }, "the title's item after the toggle \(toggle): \(items)")
   }
 
-  /// Catches the circle missing or twice on the way from the Inbox to a session opened from a card and back (the
-  /// Inbox's header under the pushed session's, or neither after the pop), and a waiting prompt's card lost or shown
-  /// twice.
-  func testOnIPhoneTheCircleAndThePromptCardStandOnceFromTheInboxToASessionAndBack() throws {
+  /// The spans of `tone` drawn in the navigation bars on screen (one per place that shows the tone: two circles in one
+  /// bar make one span wider than a circle), and the waiting prompt's cards on screen. The closed drawer keeps the
+  /// list, with the card in its header's strip, off the window's leading edge and out of VoiceOver's reach; that card
+  /// is not on screen.
+  private func shown(
+    _ rig: Rig, tone indicator: VoiceAgentIndicator
+  ) throws -> (circles: [CGRect], cards: [CGRect], all: [CGRect]) {
+    let pixels = try rig.rendered()
+    let tone = Self.rgb(VoiceStatusView.color(indicator.tone), in: rig.window)
+    // The open drawer's list bar stands over the detail's bar, and the row through both can find one circle twice.
+    let circles = rig.navigationBars.compactMap { bar in
+      Self.circle(in: pixels, around: bar.convert(bar.bounds, to: nil), tone: tone)
+    }.reduce(into: [CGRect]()) { found, circle in
+      if !found.contains(where: { $0.intersects(circle) }) { found.append(circle) }
+    }
+    let getter = #selector(getter: UIAccessibilityIdentification.accessibilityIdentifier)
+    let all = InboxScreenTests.elements(in: rig.window).filter { element in
+      element.responds(to: getter)
+        && element.value(forKey: "accessibilityIdentifier") as? String == "voiceAgent.sessions.bar.prompt"
+    }.map(\.accessibilityFrame)
+    let window = rig.window.convert(rig.window.bounds, to: nil)
+    let cards = all.filter { $0.intersects(window) }
+    return (circles, cards, all)
+  }
+
+  /// Catches the circle missing or twice on the way from the Inbox to a session opened from a card, under the list's
+  /// drawer opened over that session, and back through the list's Inbox entry, and a waiting prompt's card lost or
+  /// shown twice (the list header's strip in the open drawer beside the card over the screen).
+  func testOnThePhoneTheCircleAndThePromptCardStandOnceFromTheInboxToASessionAndBack() throws {
     InboxScreenTests.enableAccessibility()
     let rig = try Rig(style: .dark)
     defer { rig.close() }
     rig.navigation.openInbox()
     rig.show(Self.prompting(Self.threeLinePrompt))
-    let steps: [(String, () -> Void)] = [
-      ("the Inbox", {}),
-      ("a session opened from a card", { rig.navigation.openSessionFromInbox("p1-a") }),
-      ("back on the Inbox", { rig.navigation.compactInboxPopped() }),
+    let steps: [(String, () -> Void, Bool)] = [
+      ("the Inbox", {}, false),
+      ("a session opened from a card", { rig.navigation.openSessionFromInbox("p1-a") }, false),
+      ("the drawer open over that session", { rig.navigation.toggleList() }, true),
+      ("back on the Inbox through the drawer's entry", { rig.navigation.openInbox() }, false),
     ]
-    for (step, move) in steps {
+    for (step, move, open) in steps {
       move()
       ProjectTreeListTests.spin()
+      // The drawer's slide ends before the screen is read.
+      RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+      XCTAssertEqual(rig.navigation.drawerOpen, open, "\(step): the drawer")
       let shown = try shown(rig, tone: .listening)
-      XCTAssertEqual(shown.circles.count, 1, "\(step): the circle in one navigation bar: \(shown.circles)")
+      XCTAssertEqual(shown.circles.count, 1, "\(step): one lit circle on screen: \(shown.circles)")
       XCTAssertLessThanOrEqual(
         shown.circles.first?.width ?? .infinity, VoiceAgentSessionsLitCircle.diameter + 1.5,
         "\(step): one lit circle in that bar, no second beside it: \(shown.circles)")
-      XCTAssertEqual(shown.cards, 1, "\(step): one prompt card")
+      XCTAssertEqual(shown.cards.count, 1, "\(step): one prompt card on screen: \(shown.cards) of \(shown.all)")
     }
-    XCTAssertEqual(rig.navigation.detail, .inbox, "the pop put the Inbox back on the route")
+    XCTAssertEqual(rig.navigation.detail, .inbox, "the list's Inbox entry put the Inbox back on the route")
   }
 
   /// Catches an end sentence over the session screen or the Inbox that stands in a framed bar with a label row
@@ -280,7 +307,7 @@ extension VoiceAgentSessionsBarTests {
   /// Catches a title at the ceiling that, with the circle standing, pushes the whole icon group into the bar's
   /// overflow "⋯", which does not show it: the ceiling reserves three icons and the circle takes one of them.
   func testALongTitleKeepsTheGroupWithTheCircleInTheBar() throws {
-    // The phone's bar margins and the right panel's sheet button (the third icon) stand only on an iPhone; run it
+    // The phone's bar margins and the right panel's button (the third icon) stand only on an iPhone; run it
     // with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`, whose screen is the rig's 402 pt window.
     try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "the phone's navigation bar needs an iPhone")
     let rig = try Rig(terminals: true)
@@ -346,7 +373,7 @@ extension VoiceAgentSessionsBarTests {
     phone.close()
   }
 
-  /// The Inbox at the root of the iPhone's stack while the conversation runs, with a waiting prompt, and after the end
+  /// The phone's Inbox while the conversation runs, with a waiting prompt, and after the end
   /// with the long sentence (a phone picture with `RAROG_IOS_SIMULATOR="iPhone 17 Pro"`).
   func testInboxHeaderScreenshotsPhone() throws {
     let dir = try snapshotDirectory()

@@ -2,7 +2,8 @@
  * Exit dialog of a worktree session ("Exiting worktree session") on the screen: the closed match of title and both
  * options (`worktreeKeepDigit`), and the driver reads around the restart's one key (`readWorktreeExit`,
  * `keepWorktreeOnExit`): the key goes only when a fresh read still shows that dialog, and it is the digit of "Keep
- * worktree".
+ * worktree". While the live dialog card works for the pane, that read must also show no prompt field that would take
+ * the key and not the dialog an Enter or Esc of the live card decided within the re-issue block.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +11,10 @@ import { describe, expect, it } from 'vitest';
 import { worktreeKeepDigit } from '../src/herdr/dialogs/policy/worktree-exit.ts';
 import { keepWorktreeKey } from '../src/drivers/herdr/worktree-exit-key.ts';
 import { FIXTURES, NIE_DIALOG, makeDriver, useDriverSandbox } from './helpers/herdr-driver-atrapy.ts';
+import { ESC_SETTLE_MS } from '../src/drivers/herdr/commands.ts';
+import { LIVE_REISSUE_BLOCK_MS } from '../src/drivers/herdr/live-dialog.ts';
+import type { Fixture } from './helpers/herdr-driver-atrapy.ts';
+import { PROMPT, WAITING_DIALOG, fieldOf, waitingOn } from './helpers/live-dialog-atrapy.ts';
 
 const screen = (file: string): string => readFileSync(join(FIXTURES, file), 'utf8');
 
@@ -64,7 +69,7 @@ describe('worktreeKeepDigit: the exit dialog of a worktree session', () => {
 });
 
 describe('keepWorktreeKey: one key after a fresh read', () => {
-  function port(screens: readonly (string | Error)[], sendResult = true, valid = true): {
+  function port(screens: readonly (string | Error)[], sendResult = true, valid = true, blocked = false): {
     readonly keys: string[];
     readonly reads: () => number;
     readonly io: Parameters<typeof keepWorktreeKey>[0];
@@ -81,6 +86,7 @@ describe('keepWorktreeKey: one key after a fresh read', () => {
           return next instanceof Error ? Promise.reject(next) : Promise.resolve(next ?? '');
         },
         valid: () => valid,
+        keyBlocked: () => blocked,
         sendKey: (digit) => { keys.push(digit); return Promise.resolve(sendResult); },
       },
     };
@@ -116,6 +122,20 @@ describe('keepWorktreeKey: one key after a fresh read', () => {
     await expect(keepWorktreeKey(fake.io)).resolves.toBe('absent');
     expect(fake.keys).toEqual([]);
     expect(fake.reads()).toBe(1);
+  });
+
+  it('the dialog stands but the driver blocks a key on that read → no key, failed (it may be answered already)',
+    async () => {
+      const fake = port([NAMED], true, true, true);
+      await expect(keepWorktreeKey(fake.io)).resolves.toBe('failed');
+      expect(fake.keys).toEqual([]);
+      expect(fake.reads()).toBe(1);
+    });
+
+  it('a blocked key for a caller that no longer holds it → absent: an ended restart keeps no worktree', async () => {
+    const fake = port([NAMED], true, false, true);
+    await expect(keepWorktreeKey(fake.io)).resolves.toBe('absent');
+    expect(fake.keys).toEqual([]);
   });
 });
 
@@ -155,5 +175,50 @@ describe('herdr driver: reads around the key that keeps the worktree', () => {
     const fx = await makeDriver({ screen: NAMED });
     fx.client.sendKeys = () => Promise.reject(new Error('socket closed'));
     await expect(fx.driver.keepWorktreeOnExit?.(() => true)).resolves.toBe('failed');
+  });
+});
+
+describe('herdr driver: the key that keeps the worktree and the live dialog card', () => {
+  useDriverSandbox();
+
+  /** The dialog text over the prompt field: what is left once the dialog closed, and a digit would go to the field. */
+  const OVER_FIELD = `${NAMED}${PROMPT}`;
+
+  const digits = (fx: Fixture): (readonly string[] | undefined)[] => fx.client.calls
+    .filter((call) => call.method === 'send_keys').map((call) => call.keys);
+
+  it('a prompt field that would take the key under the dialog → no key, failed, so the restart sends no Esc either; '
+    + 'the dialog alone → "1"', async () => {
+    expect(worktreeKeepDigit(OVER_FIELD)).toBe('1');
+    const fx = await makeDriver({ screen: OVER_FIELD, deps: { dialogLive: 1 } });
+    await expect(fx.driver.keepWorktreeOnExit?.(() => true)).resolves.toBe('failed');
+    expect(fx.client.mutations).toBe(0);
+    fx.client.screenText = NAMED;
+    await expect(fx.driver.keepWorktreeOnExit?.(() => true)).resolves.toBe('kept');
+    expect(digits(fx)).toEqual([['1']]);
+  });
+
+  it('`RAROG_DIALOG_LIVE=0`: the key goes over the same screen as without the live card', async () => {
+    const fx = await makeDriver({ screen: OVER_FIELD, deps: { dialogLive: 0 } });
+    await expect(fx.driver.keepWorktreeOnExit?.(() => true)).resolves.toBe('kept');
+    expect(digits(fx)).toEqual([['1']]);
+  });
+
+  it('an Enter of the live card on the dialog whose send failed (it may have answered it): within the re-issue block '
+    + 'no key, failed; past the block the dialog still standing gets "1"', async () => {
+    const pane = await waitingOn(NAMED, {
+      registry: WAITING_DIALOG, deps: { consentRegistryRead: () => Promise.resolve(WAITING_DIALOG) },
+    });
+    const field = fieldOf(pane.fx);
+    expect(field?.keys).toContain('enter');
+    pane.fx.client.sendDialogKey = () => Promise.reject(new Error('socket closed'));
+    const enter = pane.fx.driver.dialogKey?.({ id: field?.id ?? '', rev: field?.rev ?? -1, key: 'enter' });
+    await pane.advance(pane.fx.deps.escSettleMs ?? ESC_SETTLE_MS);
+    expect(await enter).toEqual({ kind: 'refused', reason: 'send-failed' });
+    await expect(pane.fx.driver.keepWorktreeOnExit?.(() => true)).resolves.toBe('failed');
+    expect(digits(pane.fx)).toEqual([]);
+    await pane.advance(LIVE_REISSUE_BLOCK_MS);
+    await expect(pane.fx.driver.keepWorktreeOnExit?.(() => true)).resolves.toBe('kept');
+    expect(digits(pane.fx)).toEqual([['1']]);
   });
 });

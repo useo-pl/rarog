@@ -256,10 +256,10 @@ struct InspectorToggleTests {
       #expect(navigation.toggleInspector(state) == .unavailable, "\(detail)")
     }
     #expect(!navigation.inspector.open)
-    let phone = RarogNavigation(prefs: MemoryPreferences())
-    phone.detail = .session("s1")
-    phone.inspector.noteLayout(columnWidth: 1200, eligible: false)
-    #expect(phone.toggleInspector(state) == .unavailable, "telefon: bez dymka o szerokości")
+    let narrow = RarogNavigation(prefs: MemoryPreferences())
+    narrow.detail = .session("s1")
+    narrow.inspector.noteLayout(columnWidth: 1200, eligible: false)
+    #expect(narrow.toggleInspector(state) == .unavailable, "a narrow iPad window: no panel, no room sentence")
   }
 
   @Test("menu skrótów: Cmd+I aktywne przy sesji Claude na iPadzie, tytuł mówi, co zrobi")

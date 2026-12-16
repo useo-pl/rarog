@@ -24,6 +24,10 @@ import UIKit
 ///   `TerminalKeyMap`), nie przewijają lokalnego bufora; Cmd SwiftTerm pomija sam i oddaje apce;
 /// - strzałki klawiatury sprzętowej wysyła i powtarza powierzchnia, nie SwiftTerm (`TerminalKeyRepeat`: 300 ms,
 ///   potem ~30/s zamiast 0,4 s i 10/s); seria staje na puszczeniu, które dochodzi przez kontener ekranu;
+/// - while something over the screen holds the keys (``keysHeld``, a drawer over the terminal) nothing the user types
+///   leaves the surface, also the keys and repeats SwiftTerm encodes itself, and an arrow series ends at its next
+///   beat; a letter and Backspace stop before SwiftTerm's input buffer; the emulator's own bytes (replies to the
+///   program, focus reports) still go out (``output(_:)``);
 /// - KAŻDA wklejka (menu edycji, Cmd+V, `UIPasteControl`, przeciągnięcie tekstu) idzie surowym tekstem do
 ///   ``onPaste`` — własny `paste(_:)` SwiftTerm, który owija tekst w `ESC[200~…ESC[201~` według
 ///   `bracketedPasteMode`, nie biegnie NIGDY, więc żaden bajt wklejki nie trafia do ramek `in`;
@@ -70,6 +74,7 @@ public final class SwiftTermSurface: TerminalView, TerminalSurface, UIGestureRec
   public var onFocus: (() -> Void)?
   public var onKeyRepeatEnded: ((TerminalKeyRepeatEnd) -> Void)?
   public var onLayoutSkipped: ((CGFloat) -> Void)?
+  public var keysHeld: (@MainActor () -> Bool)?
   /// Czy scena widoku jest aktywna — w testach atrapa (gospodarz testów nie ma `connectedScenes`); `nil` = stan
   /// sceny okna (``sceneInactive``).
   var sceneIsActive: (@MainActor () -> Bool)?
@@ -118,6 +123,8 @@ public final class SwiftTermSurface: TerminalView, TerminalSurface, UIGestureRec
 
   let configuration: TerminalSurfaceConfiguration
   private let bridge = SurfaceDelegate()
+  /// The emulator is sending its own bytes (``send(source:data:)``): they pass held keys (``output(_:)``).
+  private var emulatorSending = false
   /// Model parsera SwiftTerm dla odcięcia trybów plikowych Kitty; `reset()` go nie zeruje, bo nie zeruje parsera.
   private var kittyFilter = KittyFileTransmissionFilter()
   let scrollPan = UIPanGestureRecognizer()
@@ -278,6 +285,49 @@ public final class SwiftTermSurface: TerminalView, TerminalSurface, UIGestureRec
     if hoverPoint != nil { updateLinkUnderline() }
   }
 
+  // MARK: - Bytes for the program
+
+  /// What the emulator sends itself: replies to the program's queries (cursor position, device attributes, Kitty
+  /// graphics) and focus reports (`ESC[I`/`ESC[O`, once the program asked for them; SwiftTerm sends them when the
+  /// surface takes or gives up the keys, also to a drawer). Marked, so they pass held keys. Everything else reaches
+  /// SwiftTerm's delegate from what the user typed (`send(data:)`).
+  public override func send(source: Terminal, data: ArraySlice<UInt8>) {
+    let outer = emulatorSending
+    emulatorSending = true
+    defer { emulatorSending = outer }
+    super.send(source: source, data: data)
+  }
+
+  /// The one way out to ``onInput``: SwiftTerm's delegate (its key encoding, its key repeat, letters, Backspace, the
+  /// emulator's replies) and the keys the surface sends itself. While something over the screen holds the keys
+  /// (``keysHeld``) only the emulator's own bytes go.
+  fileprivate func output(_ text: String) {
+    if !emulatorSending, keysHeld?() == true { return }
+    onInput?(text)
+  }
+
+  /// SwiftTerm keeps typed text in its own input buffer before it sends it, and composes the next letter with it
+  /// (a Korean syllable sends a Backspace and the joined letter). Dropping only at ``output(_:)`` would leave text the
+  /// program never got in that buffer, so while the keys are held a letter and Backspace stop before SwiftTerm.
+  public override func insertText(_ text: String) {
+    if refusesTextInput() { return }
+    super.insertText(text)
+  }
+
+  public override func deleteBackward() {
+    if refusesTextInput() { return }
+    super.deleteBackward()
+  }
+
+  /// SwiftTerm's `setMarkedText` cannot be overridden and sends nothing; a composition marked under the cover is
+  /// committed through ``insertText(_:)``, so the refusal drops it here. Only with a marked range: without one,
+  /// `setMarkedText(nil…)` would remove the selected text from the buffer.
+  private func refusesTextInput() -> Bool {
+    guard keysHeld?() == true else { return false }
+    if markedTextRange != nil { setMarkedText(nil, selectedRange: NSRange(location: 0, length: 0)) }
+    return true
+  }
+
   // MARK: - Krawędzie siatki
 
   public var gridFrame: CGRect { getOptimalFrameSize() }
@@ -382,7 +432,7 @@ public final class SwiftTermSurface: TerminalView, TerminalSurface, UIGestureRec
     // wciśnięcia drugiego klawisza nie zobaczy. Sam modyfikator (Shift, Ctrl…) serii nie przerywa.
     if arrowRepeat != nil, presses.contains(where: { !Self.isModifier($0.key) }) { stopArrowRepeat(.newKey) }
     if let bytes = Self.programKey(presses) {
-      onInput?(bytes)
+      output(bytes)
       return
     }
     if presses.count == 1, let key = presses.first?.key,
@@ -434,6 +484,8 @@ public final class SwiftTermSurface: TerminalView, TerminalSurface, UIGestureRec
   /// (echo rysuje się od razu, bez dławika 16 ms). Zadanie na głównym aktorze; każda droga zatrzymania je anuluje.
   /// Sufit liczy REALNY czas od wciśnięcia przed każdym wysłaniem: obrót spóźniony przez zajęty główny aktor nie
   /// wysyła już nic (suma nominalnych taktów rośnie wolniej niż zegar).
+  /// A beat while something over the screen holds the keys (``keysHeld``) ends the series with `.resigned`, the reason
+  /// it gets when the drawer then takes the keys, instead of beating on bytes ``output(_:)`` drops.
   func beginArrowRepeat(keyCode: UIKeyboardHIDUsage, bytes: String) {
     stopArrowRepeat(nil)
     stopSwiftTermKeyRepeat()
@@ -451,6 +503,7 @@ public final class SwiftTermSurface: TerminalView, TerminalSurface, UIGestureRec
       try? await Task.sleep(for: timing.delay)
       while !Task.isCancelled {
         guard let self, self.arrowRepeat?.token == token else { return }
+        if self.keysHeld?() == true { return self.stopArrowRepeat(.resigned) }
         guard ContinuousClock.now < deadline else { return self.stopArrowRepeat(.ceiling) }
         if let pressed = self.keyIsPressed(keyCode) {
           if pressed {
@@ -789,6 +842,7 @@ public final class SwiftTermSurface: TerminalView, TerminalSurface, UIGestureRec
     onKeyRepeatEnded = nil
     onEdgesChanged = nil
     onLayoutSkipped = nil
+    keysHeld = nil
   }
 
   public override func didMoveToWindow() {
@@ -1144,7 +1198,7 @@ private final class SurfaceDelegate: @preconcurrency TerminalViewDelegate {
   }
 
   func send(source: TerminalView, data: ArraySlice<UInt8>) {
-    surface?.onInput?(String(decoding: data, as: UTF8.self))
+    surface?.output(String(decoding: data, as: UTF8.self))
   }
 
   func setTerminalTitle(source: TerminalView, title: String) {}

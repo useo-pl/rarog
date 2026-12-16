@@ -24,14 +24,6 @@ public enum PopoverLayout {
   public static let maxWidth: CGFloat = 560
   /// Sufit wysokości dymka na iPadzie.
   public static let ceiling: CGFloat = 600
-  /// The height ceiling of a popover that opens downward into `room` pt (from its source to the bottom of the safe
-  /// area): the iPad's ceiling where it fits, otherwise the room less a content inset, so the popover stays inside
-  /// the window instead of the system moving it above the window's top. Never below one touch target.
-  public static func ceiling(room: CGFloat) -> CGFloat {
-    let room = room.isFinite ? room : 0
-    return max(min(ceiling, room - contentInset), minHeight)
-  }
-
   /// Wcięcie treści dymka od krawędzi.
   public static let contentInset: CGFloat = 20
   /// Najniższy dymek: jeden cel dotyku.

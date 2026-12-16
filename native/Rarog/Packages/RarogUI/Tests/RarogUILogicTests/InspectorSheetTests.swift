@@ -4,8 +4,8 @@ import RarogCore
 @testable import RarogUI
 import Testing
 
-// Prawy panel na telefonie jako arkusz: kiedy linia statusu i pigułka „w tle” go
-// otwierają, z jaką kotwicą, i że nic nie otwiera go samo. iPad zostaje przy dymku gita i stojącym panelu.
+// The phone's right panel as the drawer: when the status line and the background pill open it, at which anchor, and
+// that nothing opens it by itself. The iPad keeps the git popover and the standing panel.
 
 /// Sesja Claude `s1` (repo na gałęzi `main`), Claude bez repozytorium `nr`, wpis Codexa `cx`.
 @MainActor
@@ -25,6 +25,15 @@ private func phone(on id: String = "s1") -> RarogNavigation {
   return navigation
 }
 
+/// A phone at a compact width on session `s1` (an ordinary phone, in portrait or landscape): `noteLayout` says phone.
+@MainActor
+private func compactPhone(columnWidth: Double) -> RarogNavigation {
+  let navigation = RarogNavigation(prefs: MemoryPreferences())
+  navigation.detail = .session("s1")
+  navigation.inspector.noteLayout(columnWidth: columnWidth, eligible: false, phone: true)
+  return navigation
+}
+
 /// iPad na sesji `s1` z miejscem na panel.
 @MainActor
 private func pad() -> RarogNavigation {
@@ -37,7 +46,7 @@ private func pad() -> RarogNavigation {
 @MainActor
 @Suite("prawy panel na telefonie: wejścia i kotwice")
 struct InspectorSheetEntryTests {
-  @Test("telefon: linia gita bez pigułki „w tle” otwiera arkusz na GÓRZE panelu")
+  @Test("phone: the git line without the background pill opens the drawer at the TOP of the panel")
   func phoneGitWithRepo() throws {
     let state = sheetState()
     let session = try #require(state.sessions["s1"])
@@ -47,7 +56,7 @@ struct InspectorSheetEntryTests {
     #expect(!GitLineTap.gitPopover.opensSheet && !GitLineTap.scrollPanel.opensSheet && !GitLineTap.none.opensSheet)
   }
 
-  @Test("telefon: przy pigułce „w tle” (ona prowadzi na górę) linia gita otwiera arkusz na ZMIANACH W KATALOGU")
+  @Test("phone: beside the background pill (which leads to the top) the git line opens the drawer at the CHANGES")
   func phoneGitBesidePill() throws {
     var state = sheetState()
     state.sessions["bg"] = Sample.session(
@@ -89,12 +98,12 @@ struct InspectorSheetEntryTests {
     navigation.toggleInspector(state)
     #expect(navigation.inspectorVisible(state))
     #expect(navigation.gitLineTap(state, session: session, isRepo: true, phone: false) == .scrollPanel)
-    // Wąskie okno iPada to nie telefon: dalej dymek, nie arkusz panelu.
+    // A narrow iPad window is not a phone: still the popover, not the panel's drawer.
     let narrow = phone()
     #expect(narrow.gitLineTap(state, session: session, isRepo: true, phone: false) == .gitPopover)
   }
 
-  @Test("pigułka „w tle”: na telefonie arkusz panelu na górze, na iPadzie i przy Codexie dymek jak dotąd")
+  @Test("background pill: on a phone the panel's drawer at the top, on the iPad and for Codex the popover")
   func backgroundPill() {
     let state = sheetState()
     #expect(phone().backgroundPillTap(state, sessionId: "s1", phone: true) == .panelSheet(anchor: InspectorModel.backgroundAnchor))
@@ -106,16 +115,16 @@ struct InspectorSheetEntryTests {
 @MainActor
 @Suite("prawy panel na telefonie: otwarcie, kotwica sesji i zamknięcie")
 struct InspectorSheetStateTests {
-  @Test("nic nie otwiera arkusza samo: świeża nawigacja i powrót do sesji go nie mają")
+  @Test("nothing opens the drawer by itself: a fresh navigation and a return to the session have none")
   func neverOpensByItself() {
     let state = sheetState()
     let navigation = phone()
     #expect(navigation.inspectorSheetSession(state) == nil)
     navigation.inspector.anchors["s1"] = InspectorModel.changesAnchor
-    #expect(navigation.inspectorSheetSession(state) == nil, "sama kotwica nie stawia arkusza")
+    #expect(navigation.inspectorSheetSession(state) == nil, "an anchor alone opens no drawer")
   }
 
-  @Test("otwarcie stawia kotwicę TEJ sesji i arkusz przy niej; inna sesja zachowuje swoją kotwicę")
+  @Test("opening sets THIS session's anchor and the drawer at it; another session keeps its anchor")
   func openSetsAnchor() {
     let state = sheetState()
     let navigation = phone()
@@ -129,7 +138,7 @@ struct InspectorSheetStateTests {
     #expect(navigation.inspector.anchors["s1"] == InspectorModel.changesAnchor, "kotwica zostaje na następne otwarcie")
   }
 
-  @Test("zmiana sesji zamyka arkusz jak każde okno apki, a powrót do sesji go nie wskrzesza")
+  @Test("a change of session closes the drawer like every app window, and a return to the session does not revive it")
   func sessionChangeCloses() {
     let state = sheetState()
     let navigation = phone()
@@ -144,7 +153,7 @@ struct InspectorSheetStateTests {
     #expect(navigation.inspectorSheetSession(state) == nil, "powrót do listy w stosie też zamyka")
   }
 
-  @Test("wylogowanie zdejmuje arkusz: po ponownym zalogowaniu na tej samej sesji nie wraca sam")
+  @Test("signing out drops the drawer: after signing in again on the same session it does not come back by itself")
   func logoutDrops() {
     let state = sheetState()
     let navigation = phone()
@@ -154,7 +163,7 @@ struct InspectorSheetStateTests {
     #expect(navigation.inspectorSheetSession(state) == nil)
   }
 
-  @Test("arkusz cudzej sesji nie stoi: prośba o sesję, której nie ma na ekranie, nic nie pokazuje")
+  @Test("no drawer for another session: a request for a session not on the screen shows nothing")
   func onlyForScreenSession() {
     let state = sheetState()
     let navigation = phone()
@@ -164,7 +173,7 @@ struct InspectorSheetStateTests {
 }
 
 @MainActor
-@Suite("przycisk panelu w nagłówku: telefon otwiera arkusz, iPad bez zmian")
+@Suite("the panel button in the header: a phone opens the drawer, the iPad as before")
 struct InspectorHeaderButtonTests {
   @Test("telefon: przycisk stoi przy sesji z panelem; Codex i brak sesji — bez przycisku")
   func phoneShown() {
@@ -176,7 +185,7 @@ struct InspectorHeaderButtonTests {
     #expect(!none.inspectorButtonShown(state, phone: true))
   }
 
-  @Test("telefon: tap otwiera arkusz na górze panelu i jest zaznaczony, drugi tap zamyka; kotwica zostaje")
+  @Test("phone: a tap opens the drawer at the panel's top and is selected, a second tap closes it; the anchor stays")
   func phoneToggle() {
     let state = sheetState()
     let navigation = phone()
@@ -200,6 +209,49 @@ struct InspectorHeaderButtonTests {
     #expect(navigation.inspector.sheet == nil)
   }
 
+  // Catches: an ordinary phone whose panel opened as a sheet, and Cmd+I left out of the menu at a compact width.
+  @Test("a phone at a compact width, in portrait or landscape: the button and Cmd+I open the drawer and close it")
+  func compactPhoneOpensDrawer() {
+    let state = sheetState()
+    for width in [402.0, 874.0] {
+      let navigation = compactPhone(columnWidth: width)
+      #expect(navigation.inspectorPresentation(phone: true) == .drawer, "\(width) pt")
+      navigation.pressInspectorButton(state, phone: true)
+      #expect(navigation.inspectorSheetSession(state) == "s1", "\(width) pt: the button opens the drawer")
+      navigation.pressInspectorButton(state, phone: true)
+      #expect(navigation.inspectorSheetSession(state) == nil, "\(width) pt: the button closes it")
+      #expect(navigation.shortcutMenu(state).canToggleInspector, "\(width) pt: Cmd+I in the menu")
+      #expect(navigation.toggleInspector(state) == .opened, "\(width) pt")
+      #expect(navigation.inspectorSheetSession(state) == "s1", "\(width) pt: Cmd+I opens the drawer")
+      #expect(navigation.inspector.anchors["s1"] == InspectorModel.backgroundAnchor, "at the top, as the button")
+      #expect(navigation.toggleInspector(state) == .closed, "\(width) pt")
+      #expect(navigation.inspectorSheetSession(state) == nil, "\(width) pt: Cmd+I closes it")
+      #expect(!navigation.inspector.open, "the iPad's open preference stays off")
+    }
+  }
+
+  // Catches: the menu offering "Show panel" over the open drawer, which Cmd+I then closes.
+  @Test("a phone: the menu's Cmd+I says it hides the panel while the drawer is open, as the button shows it selected")
+  func phoneMenuTitleFollowsTheDrawer() {
+    let state = sheetState()
+    for navigation in [compactPhone(columnWidth: 402), regularPhone(columnWidth: 956)] {
+      #expect(!navigation.shortcutMenu(state).inspectorVisible, "closed: Cmd+I shows the panel")
+      navigation.pressInspectorButton(state, phone: true)
+      #expect(navigation.shortcutMenu(state).inspectorVisible, "open: Cmd+I hides the panel")
+      navigation.toggleInspector(state)
+      #expect(!navigation.shortcutMenu(state).inspectorVisible, "closed again by Cmd+I")
+    }
+  }
+
+  @Test("a narrow iPad window has no panel: Cmd+I stays out of the menu and does nothing")
+  func narrowPadWithoutPanel() {
+    let state = sheetState()
+    let narrow = phone()
+    #expect(!narrow.shortcutMenu(state).canToggleInspector)
+    #expect(narrow.toggleInspector(state) == .unavailable)
+    #expect(narrow.inspectorSheetSession(state) == nil)
+  }
+
   @Test("iPad bez zmian: przycisk tam, gdzie panel się mieści, zaznaczony przy stojącym panelu; wąskie okno — bez")
   func padUnchanged() {
     let state = sheetState()
@@ -215,13 +267,10 @@ struct InspectorHeaderButtonTests {
 
 /// A phone at a regular width (an unfolded foldable, a large phone in landscape) on session `s1`.
 @MainActor
-private func regularPhone(
-  columnWidth: Double, compactHeight: Bool = false, prefs: MemoryPreferences = MemoryPreferences()
-) -> RarogNavigation {
+private func regularPhone(columnWidth: Double, prefs: MemoryPreferences = MemoryPreferences()) -> RarogNavigation {
   let navigation = RarogNavigation(prefs: prefs)
   navigation.detail = .session("s1")
-  navigation.inspector.noteLayout(
-    columnWidth: columnWidth, eligible: true, phone: true, compactHeight: compactHeight)
+  navigation.inspector.noteLayout(columnWidth: columnWidth, eligible: true, phone: true)
   return navigation
 }
 
@@ -241,39 +290,32 @@ struct InspectorRegularPhoneTests {
     }
   }
 
-  @Test("the presentation: the drawer at a regular width and height, the sheet at a compact width or height")
+  @Test("the presentation: every phone opens the panel as the drawer, at any width and height; the iPad as the column")
   func presentationRule() {
-    #expect(phone().inspectorPresentation(phone: true) == .sheet, "an ordinary phone in portrait")
+    #expect(compactPhone(columnWidth: 402).inspectorPresentation(phone: true) == .drawer, "an ordinary phone, portrait")
+    #expect(compactPhone(columnWidth: 874).inspectorPresentation(phone: true) == .drawer, "and in landscape")
     #expect(regularPhone(columnWidth: 669).inspectorPresentation(phone: true) == .drawer, "unfolded, portrait")
     #expect(regularPhone(columnWidth: 951).inspectorPresentation(phone: true) == .drawer, "unfolded, landscape")
     #expect(regularPhone(columnWidth: 2000).inspectorPresentation(phone: true) == .drawer, "never the column")
     #expect(
-      regularPhone(columnWidth: 956, compactHeight: true).inspectorPresentation(phone: true) == .sheet,
-      "a large phone in landscape keeps the sheet")
+      regularPhone(columnWidth: 956).inspectorPresentation(phone: true) == .drawer,
+      "a large phone in landscape")
     #expect(pad().inspectorPresentation(phone: false) == .column)
   }
 
-  @Test("a phone at a compact height: the button opens the sheet, and a saved open panel never stands beside it")
-  func compactHeightKeepsSheet() {
+  // Catches: a large phone in landscape whose panel opened as a sheet, and a panel stored open standing beside it.
+  @Test("a large phone in landscape: the button opens the drawer, and a saved open panel never stands beside it")
+  func largePhoneInLandscapeOpensDrawer() {
     let state = sheetState()
     let prefs = MemoryPreferences()
     prefs.set(true, forKey: NavigationPreferences.inspectorOpen)
-    let navigation = regularPhone(columnWidth: 956, compactHeight: true, prefs: prefs)
+    let navigation = regularPhone(columnWidth: 956, prefs: prefs)
     #expect(!navigation.inspectorVisible(state))
+    #expect(navigation.inspectorPresentation(phone: true) == .drawer)
     navigation.pressInspectorButton(state, phone: true)
     #expect(navigation.inspectorSheetSession(state) == "s1")
     #expect(!navigation.inspectorVisible(state))
-    navigation.pressInspectorButton(state, phone: true)
+    #expect(navigation.toggleInspector(state) == .closed, "Cmd+I closes it")
     #expect(navigation.inspectorSheetSession(state) == nil)
-  }
-
-  @Test("a phone at a compact width keeps the sheet for the button, and Cmd+I stays silent")
-  func compactPhoneUnchanged() {
-    let state = sheetState()
-    let navigation = phone()
-    #expect(navigation.inspectorSheetMode(phone: true))
-    #expect(navigation.toggleInspector(state) == .unavailable)
-    navigation.pressInspectorButton(state, phone: true)
-    #expect(navigation.inspectorSheetSession(state) == "s1")
   }
 }

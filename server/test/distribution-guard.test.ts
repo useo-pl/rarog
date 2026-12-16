@@ -48,6 +48,7 @@ const ALLOWED: Allowed = {
   'native/Rarog/Packages/RarogUI/Sources/RarogUI/Model/DraftsDisk.swift': { 'pl.useo.rarog': 1 },
   'native/Rarog/Packages/RarogUI/Sources/RarogUI/Model/Navigation.swift': { 'pl.useo.rarog': 1 },
   'native/Rarog/Packages/RarogUI/Sources/RarogUI/Model/ToastCenter.swift': { 'pl.useo.rarog': 1 },
+  'native/Rarog/Packages/RarogUI/Sources/RarogUI/Views/Inspector/InspectorDrawer.swift': { 'pl.useo.rarog': 1 },
   'native/Rarog/Rarog/SystemSignals.swift': { 'pl.useo.rarog': 1 },
   // Zespół podpisu w projekcie Xcode (`DEVELOPMENT_TEAM` w Debug i Release pięciu celów; piąty — NSE).
   'native/Rarog/Rarog.xcodeproj/project.pbxproj': { '97TDXJ84WH': 10 },

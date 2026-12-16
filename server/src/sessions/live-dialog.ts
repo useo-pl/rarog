@@ -3,8 +3,9 @@
  * session summary and the manager's side of its keys. The driver owns the card's lifetime
  * (`drivers/herdr/live-dialog.ts`) and sends each new occurrence, revision and end as a `dialog-live` event; this
  * module puts it on the session and sends `session-changed`. A key of the card goes to the driver's key step under a
- * per-session lock that today's `deny` of the session holds too, so one key per session is in flight at a time. It
- * builds no card, checks no screen and does not import `manager.ts`. A card swap leaves the field; leaving the
+ * per-session lock that today's `deny` of the session holds too, and, while the driver issues live cards, every other
+ * answer of the session (a consent digit, a question answer, a dialog addressed by the session), so one answer per
+ * session is in flight at a time. It builds no card, checks no screen and does not import `manager.ts`. A card swap leaves the field; leaving the
  * blocked state clears it (`driver-events.ts`).
  */
 import type { DialogKeyBody, HerdrDialogLive } from '@rarog/shared';
@@ -41,7 +42,7 @@ function sameRevision(a: HerdrDialogLive | undefined, b: HerdrDialogLive | undef
 }
 
 /**
- * Sessions with a live card key or a `deny` in flight. Keyed by the session object, so a session that a restart
+ * Sessions with a live card key or an answer in flight. Keyed by the session object, so a session that a restart
  * replaced starts unlocked and two managers in one process never share a lock.
  */
 const inFlight = new WeakSet<Session>();
@@ -52,7 +53,7 @@ const NOT_SHOWN: DialogKeyOutcome = { kind: 'not-shown' };
 const SEND_OFF: DialogKeyOutcome = { kind: 'send-off' };
 
 /**
- * Runs `step` holding the session's lock; `busy` when another key or deny of the session is in flight. The lock is
+ * Runs `step` holding the session's lock; `busy` when another key or answer of the session is in flight. The lock is
  * taken before `step` starts and goes when its promise settles, also when `step` throws on the call.
  */
 function holding<T>(session: Session, busy: T, step: () => Promise<T>): Promise<T> {
@@ -82,9 +83,15 @@ export function pressDialogKey(session: Session, body: DialogKeyBody, writable: 
 }
 
 /**
- * Today's `deny` of the session that goes to its driver (`POST /api/sessions/:id/permission` and
- * `/permissions/:permId`), under the same lock as a live key: `in-flight` while a key or another deny is in flight.
+ * An answer of the session that goes to its driver, registered from the moment the manager accepts it: today's `deny`
+ * (`POST /api/sessions/:id/permission` and `/permissions/:permId`) always under the same lock as a live key; a consent
+ * digit, a question answer (`/answers/:qId`) and the approval of a dialog addressed by the session too while the driver
+ * works at a live card level above `0`, whether a live card stands now or not. `in-flight` while a key or another
+ * answer of the session is in flight; at level `0` those answers go as they did before the live card.
  */
-export function denyUnderLock(session: Session, deny: () => Promise<ResolveResult>): Promise<ResolveResult> {
-  return holding(session, IN_FLIGHT_DECISION, deny);
+export function answerUnderLock(
+  session: Session, deny: boolean, answer: () => Promise<ResolveResult>,
+): Promise<ResolveResult> {
+  if (!deny && (session.driver?.dialogLive ?? 0) === 0) return answer();
+  return holding(session, IN_FLIGHT_DECISION, answer);
 }

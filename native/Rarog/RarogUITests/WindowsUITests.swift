@@ -254,12 +254,11 @@ final class WindowsUITests: XCTestCase {
     XCTAssertEqual(typed(), "bg", "do pola trafiły tylko litery wpisane bez arkusza")
   }
 
-  /// Dymki: dymek gita jest tak wysoki jak treść (trzy pliki nie zostawiają pustego pasa pod listą), „Pokaż
-  /// diff” stoi w stopce i otwiera okno; przycisku zamknięcia dymek nie ma ani na iPadzie, ani na telefonie, gdzie
-  /// jest arkuszem z tytułem i uchwytem — zamyka go przeciągnięcie w dół od uchwytu.
+  /// Popovers: the git popover is as tall as its content (three files leave no empty band under the list), "Show
+  /// diff" stands in the footer and opens the window, and the popover has no close button.
   /// Pliki w dymku przychodzą ramką `git-status` (dymek diffa nie pobiera), której sesja demo z seeda nie
-  /// dostaje przy wejściu — stąd sesja odbioru i ramka wysłana przez test. Telefon dymka gita nie ma:
-  /// linia otwiera tam panel sesji w arkuszu z tym samym paskiem, uchwytem i gestem zamknięcia.
+  /// dostaje przy wejściu — stąd sesja odbioru i ramka wysłana przez test. A phone has no git popover: the line opens
+  /// the session's panel there as the drawer, which a tap beside it closes.
   @MainActor
   func testPopoverFitsContentAndClosesOnPhone() async throws {
     let control = DemoControl(port: try DemoServer.requirePort())
@@ -271,7 +270,7 @@ final class WindowsUITests: XCTestCase {
     DemoServer.hideKeyboard(app)
     git.tap()
     if !isPad {
-      try phoneInspectorSheet(app)
+      try phoneInspectorDrawer(app)
       app.terminate()
       try await control.reset()
       return
@@ -297,37 +296,40 @@ final class WindowsUITests: XCTestCase {
     try await control.reset()
   }
 
-  /// Telefon po tapnięciu linii gita: panel sesji w arkuszu przewinięty do zmian w katalogu, bez dymka gita; pasek
-  /// z tytułem bez „×”, systemowy uchwyt u góry, przeciągnięcie od niego zamyka
-  /// arkusz. Tytuł z `UICopy.inspectorSheetTitle`.
+  /// A phone after a tap on the git line: the session's panel as the drawer, scrolled to the changes in the directory,
+  /// with no git popover. A file's preview stands over the drawer and closing it returns to the panel; a tap on the
+  /// dimmed session beside the drawer closes it.
   @MainActor
-  private func phoneInspectorSheet(_ app: XCUIApplication) throws {
+  private func phoneInspectorDrawer(_ app: XCUIApplication) throws {
     let panel = element(app, "inspector.panel")
-    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "panel sesji w arkuszu")
-    XCTAssertFalse(element(app, "header.git.panel").exists, "telefon nie ma dymka gita")
+    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "the session's panel in the drawer")
+    XCTAssertFalse(element(app, "header.git.panel").exists, "a phone has no git popover")
     let files = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'inspector.git.file.'"))
-    XCTAssertTrue(files.firstMatch.waitForAppearance(timeout: 10), "pliki w panelu")
-    XCTAssertTrue(element(app, "inspector.git.title").isHittable, "kotwica na zmianach w katalogu")
-    if ProcessInfo.processInfo.environment["RAROG_SCREENSHOT_DIR"] != nil { try shot(app, "arkusz-panelu") }
-    // A tap on an existing file: the preview stands over the sheet, and closing it returns to the panel.
+    XCTAssertTrue(files.firstMatch.waitForAppearance(timeout: 10), "the files in the panel")
+    XCTAssertTrue(element(app, "inspector.git.title").isHittable, "the anchor at the changes in the directory")
+    if ProcessInfo.processInfo.environment["RAROG_SCREENSHOT_DIR"] != nil { try shot(app, "panel-drawer") }
+    // A tap on an existing file: the preview stands over the drawer, and closing it returns to the panel.
     let file = element(app, "inspector.git.file.src/notes.ts")
-    XCTAssertTrue(file.waitForAppearance(timeout: 10), "an existing file in the sheet")
+    XCTAssertTrue(file.waitForAppearance(timeout: 10), "an existing file in the drawer")
     file.tap()
     let close = element(app, "QLOverlayDoneButtonAccessibilityIdentifier")
-    XCTAssertTrue(close.waitForAppearance(timeout: 10), "the file preview over the sheet")
+    XCTAssertTrue(close.waitForAppearance(timeout: 10), "the file preview over the drawer")
     if ProcessInfo.processInfo.environment["RAROG_SCREENSHOT_DIR"] != nil { settle(1.5); try shot(app, "podglad-arkusz") }
     close.tap()
     XCTAssertTrue(close.waitForDisappearance(timeout: 5), "the file preview closed")
-    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "closing the preview returns to the panel sheet")
-    let bar = app.navigationBars["Panel sesji"]
-    XCTAssertTrue(bar.waitForAppearance(timeout: 5), "tytuł panelu w pasku arkusza")
-    let barButtons = bar.buttons.allElementsBoundByIndex
-    XCTAssertTrue(barButtons.isEmpty, "pasek arkusza bez przycisków: \(barButtons.map(\.label))")
-    let grabber = sheetGrabber(app)
-    XCTAssertTrue(grabber.waitForAppearance(timeout: 5), "uchwyt arkusza")
-    let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 500)))
-    XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "przeciągnięcie od uchwytu zamyka arkusz")
+    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "closing the preview returns to the panel's drawer")
+    settle(1)
+    XCTAssertFalse(sheetGrabber(app).exists, "the drawer, not a sheet: no grabber")
+    tapBeside(app, panel)
+    XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "a tap beside the drawer closes it")
+  }
+
+  /// A tap on the dimmed session left of the open panel's drawer, at the window's middle height.
+  @MainActor
+  private func tapBeside(_ app: XCUIApplication, _ panel: XCUIElement) {
+    let window = app.windows.firstMatch.frame
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: (window.minX + panel.frame.minX) / 2, dy: window.midY)).tap()
   }
 
   /// iPhone: okno terminala nie ma przycisku zamknięcia, a zamyka je
@@ -403,17 +405,19 @@ final class WindowsUITests: XCTestCase {
     XCTAssertTrue(probe(app, "axescape").hasPrefix("axesc="), "sonda")
     XCTAssertTrue(popup.waitForDisappearance(timeout: 5))
 
-    let git = element(app, "header.git")
-    try await control.emitGitStatus(sessionId: id) { git.exists }
-    // Telefon: linia gita otwiera panel sesji jako arkusz, ten sam kontener co dymek.
-    let panel = element(app, isPad ? "header.git.panel" : "inspector.panel")
-    for action in ["axescape", "axescapebar"] where isPad == false || action == "axescape" {
+    // The git line's popover is a presentation on the iPad only. On a phone the git line opens the panel's drawer,
+    // which stands in the session's own view: the probe starts from the top presentation, so it cannot reach the
+    // drawer's escape action.
+    if isPad {
+      let git = element(app, "header.git")
+      try await control.emitGitStatus(sessionId: id) { git.exists }
+      let panel = element(app, "header.git.panel")
       DemoServer.hideKeyboard(app)
       git.tap()
-      XCTAssertTrue(panel.waitForAppearance(timeout: 5), "\(action): dymek gita albo arkusz panelu")
+      XCTAssertTrue(panel.waitForAppearance(timeout: 5), "axescape: the git popover")
       settle(1.5)
-      let result = probe(app, action)
-      XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "\(action): gest zamyka dymek (\(result))")
+      let result = probe(app, "axescape")
+      XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "axescape: the gesture closes the popover (\(result))")
     }
     app.terminate()
     try await control.reset()
@@ -422,9 +426,9 @@ final class WindowsUITests: XCTestCase {
   /// iPhone w poziomie bez klawiatury sprzętowej (bez „×” nie byłoby dotykowej drogi
   /// odpięcia). System stawia wtedy okno na cały ekran, bez uchwytu, ale przeciągnięcie w dół od pustego paska dalej
   /// je zamyka (pasek na telefonie dotyku terminalowi nie oddaje), a w treści — nie. Pomiar (iPhone 17 Pro,
-  /// iOS 27.0) tak samo dla okna otwartego w pionie i obróconego oraz otwartego od razu w poziomie. Dymek w poziomie
-  /// zostaje arkuszem z uchwytem i też schodzi gestem. Gest startuje poniżej górnej krawędzi: przeciągnięcie od samej
-  /// krawędzi łapie system (Centrum powiadomień) i psuje kolejne gesty testu.
+  /// iOS 27.0) tak samo dla okna otwartego w pionie i obróconego oraz otwartego od razu w poziomie. The session's
+  /// panel from the git line is the drawer in landscape too, and a tap beside it closes it. Gest startuje poniżej
+  /// górnej krawędzi: przeciągnięcie od samej krawędzi łapie system (Centrum powiadomień) i psuje kolejne gesty testu.
   @MainActor
   func testLandscapeDragClosesWindowOnPhone() async throws {
     guard !isPad else { throw XCTSkip("poziom bez uchwytu dotyczy telefonu") }
@@ -454,16 +458,16 @@ final class WindowsUITests: XCTestCase {
       XCTAssertTrue(popup.waitForDisappearance(timeout: 5), "\(round): przeciągnięcie z pustego paska zamyka okno")
     }
 
-    // Linia gita na telefonie otwiera panel sesji w kontenerze dymku.
+    // The git line on a phone opens the session's panel as the drawer in landscape too.
     let git = element(app, "header.git")
     try await control.emitGitStatus(sessionId: id) { git.exists }
     let panel = element(app, "inspector.panel")
     git.tap()
-    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "panel sesji w poziomie")
+    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "the session's panel in landscape")
     settle(1.5)
-    XCTAssertTrue(sheetGrabber(app).exists, "panel w poziomie zostaje arkuszem z uchwytem")
-    drag(panel.frame.midX, panel.frame.minY + 30)
-    XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "przeciągnięcie zamyka arkusz panelu w poziomie")
+    XCTAssertFalse(sheetGrabber(app).exists, "the panel in landscape is the drawer, not a sheet with a grabber")
+    tapBeside(app, panel)
+    XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "a tap beside the drawer closes it in landscape")
     app.terminate()
     try await control.reset()
   }

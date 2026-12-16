@@ -136,7 +136,7 @@ extension RarogNavigation {
   }
 
   /// Whether Option+Cmd+1…4 choose a segment: the list is on screen (beside a screen in a window that is not compact,
-  /// unless folded with Cmd+B; alone on the stack of a compact window) and its segments take taps. A hidden list stays
+  /// unless folded with Cmd+B; alone, or as the open drawer) and its segments take taps. A hidden list stays
   /// as it is, so a key never hides sessions where the human cannot see it happen.
   public func listFilterKeysWork(_ state: AppState) -> Bool {
     listOnScreen && state.listFilterReady

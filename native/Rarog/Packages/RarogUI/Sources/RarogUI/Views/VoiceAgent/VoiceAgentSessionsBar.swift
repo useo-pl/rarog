@@ -2,14 +2,13 @@
 import SwiftUI
 
 // What the voice conversation across sessions puts above the screen. Owner: voice agent. Where the session list's
-// header is on screen the header carries the conversation (`VoiceAgentSessionsHeader.swift`). Where the header of
-// the detail column's screen carries it instead (the session header, or the Inbox's own header at the root of the
-// iPhone's stack), the lit circle in that header shows the running state, and above the screen stand only the
-// waiting prompt's card and the end sentence's line (`VoiceAgentSessionsPlacement`). The root stacks them above the
-// split view (`VoiceAgentSessionsBarSlot`). The split view starts under them, so they take room instead of covering
-// the navigation bars and their buttons (a top `safeAreaInset` on the split view does not move its navigation bars:
-// a view there stood over them on iOS 27); the keyboard does not reach the top of the window. What they show:
-// `VoiceAgentSessionsBarContent`.
+// header is on screen the header carries the conversation (`VoiceAgentSessionsHeader.swift`). Where the session
+// header of the detail column's screen carries it instead, the lit circle in that header shows the running state, and
+// above the screen stand only the waiting prompt's card and the end sentence's line (`VoiceAgentSessionsPlacement`).
+// The root stacks them above the split view (`VoiceAgentSessionsBarSlot`). The split view starts under them, so they
+// take room instead of covering the navigation bars and their buttons (a top `safeAreaInset` on the split view does
+// not move its navigation bars: a view there stood over them on iOS 27); the keyboard does not reach the top of the
+// window. What they show: `VoiceAgentSessionsBarContent`.
 
 /// The root's slot over the owner. It reads the owner in its own body, so a change of the conversation's state
 /// redraws the slot and not the root.
@@ -25,20 +24,15 @@ struct VoiceAgentSessionsBarHost: ViewModifier {
 
 /// The waiting prompt's card or the end sentence's line over the screen while the place of the conversation puts
 /// one there (`VoiceAgentSessionsPlacement.above`); the screen under it keeps its identity when it comes and goes
-/// (an optional first child of the stack). The same conversation and its place go to the list header, the session
-/// header and the Inbox's header below as `voiceAgentSessionsFeed`; the lit circle there ends it through the owner
+/// (an optional first child of the stack). The same conversation and its place go to the list header and the
+/// session header below as `voiceAgentSessionsFeed`; the lit circle there ends it through the owner
 /// (`VoiceAgentSessionsListAction`).
 struct VoiceAgentSessionsBarSlot: ViewModifier {
   let content: VoiceAgentSessionsBarContent?
   let navigation: RarogNavigation
   let dismiss: @MainActor @Sendable () -> Void
-  /// The window's size class, as the split view reads it: `compact` collapses it to a stack.
-  @Environment(\.horizontalSizeClass) private var sizeClass
-
   func body(content screen: Content) -> some View {
-    let placement = VoiceAgentSessionsPlacement.of(
-      stacked: sizeClass == .compact, detailOnTop: navigation.compactShowsDetail,
-      listHidden: navigation.listHidden, inboxOnTop: navigation.detail == .inbox)
+    let placement = VoiceAgentSessionsPlacement.of(listHidden: navigation.listHidden)
     VStack(spacing: 0) {
       switch placement.above(content) {
       case let .notice(indicator)?:

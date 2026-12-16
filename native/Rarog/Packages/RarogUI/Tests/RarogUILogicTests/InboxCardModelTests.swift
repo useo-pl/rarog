@@ -128,74 +128,66 @@ struct InboxCardModelTests {
     #expect(pill.side(atTop) == nil)
   }
 
-  @Test("Open session keeps the Inbox behind the session: Back returns to it, another screen leaves it")
-  func route() {
+  // Catches: holds that end when the drawer opens or closes over the session opened from a card, a way back through
+  // the list's Inbox entry that ends them for a moment (the core would drop the held cards and their texts), and
+  // holds that outlive another screen.
+  @Test("the list as a drawer: Open session replaces the Inbox, the drawer keeps the holds, the Inbox entry returns")
+  func drawerReplacesTheInbox() {
     let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.noteListPlacement(.drawer)
     navigation.openInbox()
-    #expect(navigation.inboxStands)
-    #expect(navigation.detail == .inbox)
-
     navigation.openSessionFromInbox("s1")
+    #expect(navigation.detail == .session("s1"), "the session replaces the Inbox")
+    #expect(navigation.inboxStands, "the holds of the Inbox stay")
+
+    navigation.toggleList()
+    #expect(navigation.drawerOpen)
+    #expect(navigation.inboxStands, "the open drawer keeps the holds")
+    navigation.toggleList()
+    #expect(navigation.inboxStands, "the toggle's close keeps the holds")
+    navigation.toggleList()
+    navigation.closeDrawerFromOutside()
+    #expect(navigation.inboxStands, "a tap beside the drawer keeps the holds")
+    navigation.toggleList()
+    navigation.selectSession("s1")
+    #expect(navigation.inboxStands, "the same session picked in the drawer keeps the holds")
     #expect(navigation.detail == .session("s1"))
-    #expect(navigation.inboxStands)
-    navigation.compactReturnedToList()
-    #expect(navigation.detail == .inbox)
-    navigation.compactReturnedToList()
-    #expect(navigation.detail == nil)
-    #expect(!navigation.inboxStands)
 
+    navigation.toggleList()
     navigation.openInbox()
+    #expect(navigation.detail == .inbox, "the list's Inbox entry brings the Inbox back")
+    #expect(navigation.inboxStands)
+    #expect(!navigation.drawerOpen, "the screen picked in the drawer stands uncovered")
+
     navigation.openSessionFromInbox("s1")
+    navigation.toggleList()
     navigation.selectSession("s2")
-    #expect(!navigation.inboxStands)
-    navigation.compactReturnedToList()
-    #expect(navigation.detail == nil)
+    #expect(!navigation.inboxStands, "another screen ends the holds")
   }
 
-  @Test("iPhone: the session opened from a card is pushed above the Inbox; popping it uncovers the Inbox")
-  func compactStack() {
-    let navigation = RarogNavigation(prefs: MemoryPreferences())
-    navigation.openInbox()
-    #expect(navigation.compactInboxPath.isEmpty, "the Inbox alone: nothing above it")
-
-    navigation.openSessionFromInbox("s1")
-    #expect(navigation.compactInboxPath == [InboxSessionPush(sessionId: "s1")])
-    navigation.compactInboxPopped()
-    #expect(navigation.detail == .inbox, "Back uncovers the Inbox")
-    #expect(navigation.compactInboxPath.isEmpty)
-    #expect(navigation.inboxStands)
-
-    navigation.openSessionFromInbox("s1")
-    navigation.selectSession("s2")
-    #expect(navigation.compactInboxPath.isEmpty, "a session from the list is not above the Inbox")
-    navigation.compactInboxPopped()
-    #expect(navigation.detail == .session("s2"), "a pop with no Inbox below changes nothing")
-  }
-
-  @Test("a session opened from a card that stands in a Rarog terminal keeps the Inbox behind its terminal route")
-  func hostedSessionKeepsTheInbox() {
+  // Catches: the session opened from a card that stands in a Rarog terminal losing the holds when its screen takes
+  // the terminal's route, and the same screen picked again in the list (its session route, which the terminal's route
+  // takes back at once) ending them for that moment.
+  @Test("the session opened from a card keeps the holds on its terminal's route, also picked again in the drawer")
+  func hostedSessionPickedAgainKeepsTheInbox() {
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     var state = AppState(clientBuild: 1)
     state.sessions["s1"] = Sample.session(state: "waiting-input", extra: #""termId":"0123456789abcdef""#)
+    navigation.noteListPlacement(.drawer)
     navigation.openInbox()
     navigation.openSessionFromInbox("s1")
     navigation.settleHostedRoute(state)
+    #expect(navigation.detail == .terminal("0123456789abcdef"), "the screen takes its terminal's route")
+    #expect(navigation.inboxBehindSession, "the holds of the Inbox stay on the terminal's route")
+    navigation.toggleList()
+    navigation.selectSession("s1")
+    #expect(navigation.inboxStands, "the same session picked again keeps the holds")
+    navigation.settleHostedRoute(state)
     #expect(navigation.detail == .terminal("0123456789abcdef"))
-    #expect(navigation.inboxStands, "the holds of the Inbox stay")
-    #expect(navigation.inboxBehindSession)
-    #expect(navigation.compactInboxPath == [InboxSessionPush(sessionId: "s1")], "the same push: no pop and re-push")
-    navigation.compactInboxPopped()
-    #expect(navigation.detail == .inbox, "Back from the terminal returns to the Inbox")
+    #expect(navigation.inboxStands, "back on the terminal's route the holds stay")
 
-    navigation.openSessionFromInbox("s1")
-    navigation.settleHostedRoute(state)
-    navigation.compactReturnedToList()
-    #expect(navigation.detail == .inbox)
-
-    navigation.openSessionFromInbox("s1")
-    navigation.settleHostedRoute(state)
     navigation.selectSession("s2")
-    #expect(!navigation.inboxStands, "another screen leaves the Inbox")
+    #expect(!navigation.inboxStands, "another session ends the holds")
   }
 
   @Test("the transcript stream follows the voice target only while the Inbox is on screen; a session on screen wins")
@@ -208,7 +200,7 @@ struct InboxCardModelTests {
     #expect(navigation.selectedSessionId == nil, "the list selection and the session screen do not follow it")
     navigation.openSessionFromInbox("s2")
     #expect(navigation.transcriptSessionId == "s2")
-    navigation.compactInboxPopped()
+    navigation.openInbox()
     #expect(navigation.transcriptSessionId == "s1")
     navigation.openList()
     #expect(navigation.transcriptSessionId == nil, "off the Inbox a stale target opens nothing")

@@ -12,13 +12,14 @@ extension RarogStore {
   /// (``AppState/liveDialogKeys(for:)`` is empty); the 200 ends the wait and its card replaces the one the key was aimed
   /// at. A key whose result is unknown marks the view uncertain (``AppState/liveDialogUncertain(for:)``) and is never
   /// sent again by the store.
-  public func pressDialogKey(_ key: DialogLiveKey, sessionId: String, card: HerdrDialogLive) async -> DialogKeyOutcome {
+  public func pressDialogKey(_ key: DialogKeyName, sessionId: String, card: HerdrDialogLive) async -> DialogKeyOutcome {
     guard state.auth == .loggedIn else { return .loggedOut }
     guard state.liveDialogWait(for: sessionId) == nil else { return .inFlight }
     guard let current = state.liveDialog(for: sessionId) else { return .notShown }
     let view = DialogLiveView(card)
     guard DialogLiveView(current) == view else { return .screenChanged }
-    let allowed = state.liveDialogKeys(for: sessionId)
+    let allowed = state.liveDialogKeys(for: sessionId).map(DialogKeyName.init)
+      + state.liveDialogSideKeys(for: sessionId).map(DialogKeyName.init)
     guard allowed.contains(key) else { return .notAllowed }
     guard state.global == .online else { return .offline }
 

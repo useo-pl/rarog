@@ -53,8 +53,8 @@ final class PushUITests: XCTestCase {
     XCTAssertTrue(start.waitForAppearance(timeout: 5), "cel nie omija parowania")
     DemoServer.pair(app, waitForList: false)
     XCTAssertTrue(waitSelected(element(app, "tab.demo-map-view"), timeout: 15), "po zalogowaniu apka wchodzi w cel")
-    // Lista dopiero po powrocie: na iPhonie zalogowanie weszło w szczegół, „wstecz” wraca do listy.
-    if UIDevice.current.userInterfaceIdiom == .phone { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    // On the iPhone the login entered the session, so the list comes from the list toggle, in its drawer.
+    if UIDevice.current.userInterfaceIdiom == .phone { DemoServer.returnToList(app) }
     DemoServer.expectList(app)
   }
 

@@ -140,9 +140,7 @@ final class SessionRenameUITests: XCTestCase {
     XCTAssertTrue(field.waitForAppearance(timeout: 5), "the row became a field again")
     let other = try XCTUnwrap(anotherRow(app, besides: id), "another row on screen")
     other.tap()
-    let back = app.navigationBars.buttons.element(boundBy: 0)
-    XCTAssertTrue(back.waitForAppearance(timeout: 10), "the other session opened")
-    back.tap()
+    DemoServer.returnToList(app, timeout: 10)
     XCTAssertTrue(DemoServer.listShown(app), "the list after back")
     XCTAssertTrue(DemoServer.reveal(app, id).waitForAppearance(timeout: 10), "the row after back")
     XCTAssertFalse(field.exists, "no field after back")
@@ -231,14 +229,23 @@ final class SessionRenameUITests: XCTestCase {
 
   private static let returnKeys = ["Gotowe", "Done", "Return", "Powrót", "Wróć"]
 
-  /// A session row other than `id` that a finger can tap now (the keyboard covers part of the list).
+  /// A session row other than `id` that a finger can tap now (the keyboard covers part of the list). A row scrolled
+  /// under the list's header or a jump pill still reports itself hittable while a tap on it lands on the header or
+  /// the pill, so only a row below the filter strip and clear of the pills counts.
   @MainActor
   private func anotherRow(_ app: XCUIApplication, besides id: String) -> XCUIElement? {
-    app.descendants(matching: .any)
+    let filter = app.descendants(matching: .any)["list.filter"].firstMatch
+    let top = filter.exists ? filter.frame.maxY : 0
+    let pills = ["list.jump.above", "list.jump.below"].map { app.descendants(matching: .any)[$0].firstMatch }
+      .filter(\.exists).map(\.frame)
+    return app.descendants(matching: .any)
       .matching(NSPredicate(
         format: "identifier BEGINSWITH %@ AND NOT identifier IN %@", "session.", ["session.list", "session.\(id)"]))
       .allElementsBoundByIndex
-      .first { $0.isHittable }
+      .first { row in
+        let frame = row.frame
+        return frame.minY >= top && !pills.contains { $0.intersects(frame) } && row.isHittable
+      }
   }
 
   /// Types `text` (lowercase letters) with the keys of the on-screen keyboard when it is up, as a finger does;

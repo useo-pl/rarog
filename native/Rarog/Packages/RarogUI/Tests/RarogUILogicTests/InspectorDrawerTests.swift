@@ -116,6 +116,34 @@ struct InspectorDrawerTests {
     #expect(navigation.inspectorSheetSession(state) == nil)
   }
 
+  // Catches: a push or a link to the session already on screen closing only the list's drawer, so the panel's drawer
+  // stayed over the screen the push meant to show.
+  @Test("the session already on screen picked again closes the drawer; a form stays")
+  func samePickCloses() {
+    let state = claudeState()
+    for landscape in [false, true] {
+      let navigation = unfolded(landscape: landscape)
+      let open = {
+        if navigation.inspectorSheetSession(state) == nil { navigation.pressInspectorButton(state, phone: true) }
+        #expect(navigation.inspectorSheetSession(state) == "s1", "landscape \(landscape): the drawer stands")
+      }
+      open()
+      navigation.openPushTarget(PushTarget(sessionId: "s1"), state: state)
+      #expect(navigation.inspectorSheetSession(state) == nil, "landscape \(landscape): a push to the open session")
+      #expect(navigation.detail == .session("s1"))
+
+      open()
+      navigation.selectSession("s1")
+      #expect(navigation.inspectorSheetSession(state) == nil, "landscape \(landscape): its row picked again")
+
+      open()
+      navigation.openSheet(.newSession(NewSessionRequest(cwd: "/Users/demo/rarog")))
+      navigation.selectSession("s1")
+      #expect(navigation.inspectorSheetSession(state) == nil, "landscape \(landscape): under a form too")
+      #expect(navigation.sheet?.isForm == true, "landscape \(landscape): the form stays")
+    }
+  }
+
   @Test("the split view's writes count as before: the drawer does not hold the list")
   func splitWrites() {
     let state = claudeState()
@@ -134,21 +162,32 @@ struct InspectorDrawerTests {
   @Test("the box's travel takes it and its shadow past the screen's trailing edge, with and without a strip")
   func travelClearsScreen() {
     // An unfolded Duo in landscape (951 pt, the system strip in about 88 pt of trailing safe area) and in portrait
-    // (669 pt, none).
-    for (screen, leading, trailing) in [(951.0, 0.0, 88.0), (669.0, 0.0, 0.0)] {
-      let boxMinX = screen - trailing - InspectorDrawerMotion.frameWidth
-      let end = boxMinX + InspectorDrawerMotion.travel(trailingSafeArea: trailing)
+    // (669 pt, none), an iPhone 17 in landscape (874 pt, 62 pt of safe area at each side) and a 375 pt phone.
+    for (screen, leading, trailing) in [(951.0, 0.0, 88.0), (669.0, 0.0, 0.0), (874.0, 62.0, 62.0), (375.0, 0.0, 0.0)] {
+      let width = InspectorDrawerMotion.frameWidth(window: screen)
+      let boxMinX = screen - trailing - width
+      let end = boxMinX + InspectorDrawerMotion.travel(width: width, trailingSafeArea: trailing)
       let shadow = end - InspectorDrawerMotion.shadowReach
       #expect(boxMinX >= leading, "\(screen) pt: the box stands inside the safe area")
       #expect(shadow >= screen, "\(screen) pt: the box ends at \(end), its shadow at \(shadow)")
     }
   }
 
+  // Catches: the drawer at its full default width on a narrow phone, which left less of the dimmed session to tap
+  // than the list's drawer leaves.
+  @Test("the drawer leaves 64 pt of the session beside it on a narrow phone, and keeps 320 pt where there is room")
+  func widthLeavesAStrip() {
+    #expect(InspectorDrawerMotion.frameWidth(window: 375) == 311, "a 375 pt phone")
+    #expect(InspectorDrawerMotion.frameWidth(window: 384) == 320, "the narrowest window at the full width")
+    #expect(InspectorDrawerMotion.frameWidth(window: 402) == 320, "an iPhone 17 in portrait")
+    #expect(InspectorDrawerMotion.frameWidth(window: 874) == 320, "an iPhone 17 in landscape")
+  }
+
   // Catches: a box that jumps to its place or off screen under the finger instead of following it from beyond the
   // trailing edge, and a dim that does not deepen with it.
   @Test("a swipe from the right edge brings the box in with the finger from beyond the trailing edge")
   func pullFollowsTheFinger() {
-    let travel = CGFloat(InspectorDrawerMotion.travel(trailingSafeArea: 88))
+    let travel = CGFloat(InspectorDrawerMotion.travel(width: 320, trailingSafeArea: 88))
     #expect(InspectorDrawerMotion.pulled(inward: 0, travel: travel) == travel, "the swipe's start: off screen")
     #expect(InspectorDrawerMotion.pulled(inward: -15, travel: travel) == travel, "never back past the start")
     #expect(InspectorDrawerMotion.pulled(inward: travel / 2, travel: travel) == travel / 2, "halfway with the finger")
@@ -164,7 +203,7 @@ struct InspectorDrawerTests {
   // drag takes its direction, and a lift that closes on a finger brought back.
   @Test("a rightward drag on the open drawer pushes the box out with the finger; a vertical one leaves it")
   func pushFollowsTheFinger() {
-    let travel = CGFloat(InspectorDrawerMotion.travel(trailingSafeArea: 0))
+    let travel = CGFloat(InspectorDrawerMotion.travel(width: 320, trailingSafeArea: 0))
     let opens = ListDrawerPull.opens
 
     let scroll = InspectorDrawerPush(first: CGSize(width: 6, height: 20))

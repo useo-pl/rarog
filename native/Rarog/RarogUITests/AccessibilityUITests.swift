@@ -206,17 +206,15 @@ class AccessibilityAudit: XCTestCase {
     close.tap()
     close.tap()
 
-    // Formularz nowej sesji z paska listy. Wejście w projekt na pionowym iPadzie zwija listę — Cmd+B
-    // ją rozwija (jałowa strzałka przed skrótem: symulator zjada pierwszy klawisz sprzętowy). iPhone (lista jako
-    // stos) po zamknięciu sesji staje na pozostałej zakładce projektu, a Cmd+B nic tam nie daje — do listy wraca
-    // systemowy „wstecz” (padało tak samo na `main`).
+    // The New Session form from the list's bar. Entering a project on an iPad in portrait collapses the list, and
+    // Cmd+B brings it back (an idle arrow first: the simulator eats the first hardware key). On the iPhone the list is
+    // a drawer: after the session closes the phone stays on the project's other tab, and the list toggle opens the
+    // drawer. The closed drawer keeps the list's bar in the tree off screen, so only a button in reach counts.
     let newSession = element(app, "list.newSession")
-    if !newSession.waitForAppearance(timeout: 3) {
+    if !(newSession.waitForAppearance(timeout: 3) && newSession.isHittable) {
       if UIDevice.current.userInterfaceIdiom == .phone {
         DemoServer.hideKeyboard(app)
-        let back = app.navigationBars.buttons.element(boundBy: 0)
-        XCTAssertTrue(back.waitForAppearance(timeout: 5), "przycisk „wstecz” do listy")
-        back.tap()
+        DemoServer.returnToList(app)
       } else {
         app.typeKey(XCUIKeyboardKey.leftArrow, modifierFlags: [])
         app.typeKey("b", modifierFlags: .command)
@@ -321,7 +319,8 @@ class AccessibilityAudit: XCTestCase {
       let element = issue.element
       let id = element?.identifier ?? ""
       var facts = Facts(modal: modal, keyboard: keyboard, largestText: largestText, hasElement: element != nil)
-      facts.phoneModelSheet = UIDevice.current.userInterfaceIdiom == .phone && screen.hasPrefix("arkusz-modelu")
+      facts.phone = UIDevice.current.userInterfaceIdiom == .phone
+      facts.phoneModelSheet = facts.phone && screen.hasPrefix("arkusz-modelu")
       let frame = element?.frame
       if let frame {
         facts.inSummary = summaries.contains { $0.contains(frame) }
@@ -392,7 +391,7 @@ class AccessibilityAudit: XCTestCase {
     var inSummary = false
     /// Element leży w wierszu listy sesji.
     var inRow = false
-    /// Element leży w tytule nagłówka sesji (`header.title`, iPad): nazwa projektu albo ścieżka.
+    /// The element lies in the session header's title (`header.title`): the project name or the path.
     var inHeaderTitle = false
     /// Element leży w rzędzie zakładek paska projektu (`tab.<id>`).
     var inTab = false
@@ -410,6 +409,8 @@ class AccessibilityAudit: XCTestCase {
     var underFooter = false
     /// Arkusz modelu na iPhonie (ekran `arkusz-modelu…` na telefonie).
     var phoneModelSheet = false
+    /// The app runs on a phone.
+    var phone = false
     /// A text of a list row that lies whole under the list's footer card (`listCover`).
     var underListFooter = false
     /// A text of a list row that reaches into a jump pill or its shadow (`listCover`).

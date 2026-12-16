@@ -3,23 +3,24 @@
  * with buttons, consent channel facts), the card the server shows and the keys it takes, and its wire form.
  *
  * The region and its fingerprint come from `view.ts`, the Enter decision and the keys from `policy.ts`; here stand the
- * label under the cursor, its lasting effect and what Enter does on it. No I/O and no occurrence state: the `id` and
- * the `rev` of a card come from the caller.
+ * label under the cursor, its lasting effect, what Enter does on it and whether the key footer switches tabs with the
+ * side keys. No I/O and no occurrence state: the `id` and the `rev` of a card come from the caller.
  */
-import type { CliDialogClass, DialogLiveKey, HerdrDialogLive, RefuseReason } from '@rarog/shared';
+import type { CliDialogClass, DialogLiveKey, DialogLiveSideKey, HerdrDialogLive, RefuseReason } from '@rarog/shared';
 import { standingConsentDialog } from '../policy/consent.ts';
 import { contentEscalates } from '../policy/escalation.ts';
 import { optionPolicy } from '../policy/option-policy.ts';
 import { matchTerminalDialog } from '../policy/terminal.ts';
+import { promptFieldFirstLine, promptFieldShown } from '../screen/composer.ts';
 import { NOTES_EDITING_MARKER, formFooter, formSubmitMode } from '../screen/form.ts';
 import { askBarOf, dialogKind, questionNavigation } from '../screen/kinds.ts';
 import { OPTION_BOX_GLYPH_PATTERN } from '../screen/options.ts';
 import { HORIZONTAL_RULE_PATTERN } from '../screen/region.ts';
 import { SCREEN_SIGNATURES } from '../screen/signatures.ts';
 import type { StartDialogId } from '../screen/start-dialog.ts';
-import { LIVE_REFUSE, liveEnterWhy, liveKeys } from './policy.ts';
+import { LIVE_REFUSE, liveEnterWhy, liveKeys, liveSideKeys } from './policy.ts';
 import type { LiveConsentFacts, LiveEnterWhy } from './policy.ts';
-import { LIVE_CURSOR, liveRegion } from './view.ts';
+import { LIVE_CURSOR, LIVE_REGION_WHYS, liveRegionWhy } from './view.ts';
 import type { LiveRegion } from './view.ts';
 
 export { LIVE_ENTER_KEY, LIVE_ESCAPE_KEY, LIVE_NAVIGATION_KEYS } from './policy.ts';
@@ -35,9 +36,13 @@ const CUSTOM_ANSWER = SCREEN_SIGNATURES.customAnswerOption.pattern;
 const CUSTOM_ANSWER_ELSE = SCREEN_SIGNATURES.customAnswerOptionElse.pattern;
 /** The `Ask` look footer while the cursor stands on the free-text row. */
 const FREE_TEXT_FOOTER = SCREEN_SIGNATURES.questionFreeTextFooter.pattern;
+const TAB_SWITCH = SCREEN_SIGNATURES.askTabSwitchSegment.pattern;
+const SEGMENT_SEPARATOR = SCREEN_SIGNATURES.footerSegmentSeparator.pattern;
 
 /** The checkbox glyphs of the form tab bar (☐ ☒ ☑), all of them: checking a box of the form turns ☐ into ☒. */
 export const LIVE_TAB_GLYPHS = new RegExp(SCREEN_SIGNATURES.tabGlyph.pattern.source, 'gu');
+/** The answered-tab marks of a tab bar in the `Ask` look (` ✔` after a tab name), all of them. */
+export const LIVE_ANSWERED_TABS = new RegExp(SCREEN_SIGNATURES.askTabAnswered.pattern.source, 'gu');
 
 /**
  * Where the dialog stands: in a session (with the registry class, `null` = the registry does not say `waiting`), or
@@ -48,7 +53,10 @@ export type LivePlace =
   | { readonly kind: 'start'; readonly startDialog: StartDialogId | null };
 
 export interface LiveDialogInput {
-  /** `RAROG_DIALOG_LIVE`: `0` no live card, `1` Enter only with light guards, `2` Enter on consent dialogs too. */
+  /**
+   * `RAROG_DIALOG_LIVE`: `0` no live card, `1` no Enter on a consent dialog, `2` (the default) Enter on a consent
+   * dialog too.
+   */
   readonly level: 0 | 1 | 2;
   readonly place: LivePlace;
   /** The dialog has a card with buttons (the trust card, a layer 2 card): that card wins. */
@@ -80,9 +88,13 @@ export interface LiveDialogView {
   readonly text: string;
   /** Fingerprint of the whole region with the cursor; it stays on the server with the view revision. */
   readonly print: string;
+  /** The same fingerprint with the cursor glyph blanked (`LiveRegion.dialogPrint`): one value for one dialog. */
+  readonly dialogPrint: string;
   /** The full label under the cursor; `null` exactly when Enter is not among the keys. */
   readonly cursorLabel: string | null;
   readonly keys: readonly DialogLiveKey[];
+  /** The side keys the server takes as well; absent = none. */
+  readonly extraKeys?: readonly DialogLiveSideKey[];
   /** Why Enter is not among the keys. */
   readonly why?: LiveEnterWhy;
   readonly refuse?: RefuseReason;
@@ -195,6 +207,25 @@ function questionForm(region: LiveRegion): boolean {
 }
 
 /**
+ * Whether the key footer of the region switches the tabs of a question form with the left and right arrows: one footer
+ * row has the segment `←/→ to switch` between the middle dots, exactly. Only the footer counts, because an option
+ * description may carry the words; a segment a wrap splits over two rows gives none. A segment that ends its row is
+ * whole only when the footer ends there or the next row starts with a dot: otherwise the row may wrap a longer
+ * segment right after the words.
+ */
+function tabSwitchFooter(region: LiveRegion): boolean {
+  if (region.footer === null) return false;
+  const rows = region.rows.slice(region.footer);
+  const endsSegment = (next: string | undefined): boolean =>
+    next === undefined || next.trim() === '' || next.trim().split(SEGMENT_SEPARATOR)[0]?.trim() === '';
+  return rows.some((row, i) => {
+    const segments = row.split(SEGMENT_SEPARATOR);
+    return segments.some((segment, j) =>
+      segment.trim() === TAB_SWITCH && (j < segments.length - 1 || endsSegment(rows[i + 1])));
+  });
+}
+
+/**
  * Whether the cursor stands on the free-text row of a question form: the last numbered option of its block (no
  * numbered option under it above the next rule) whose label, without its checkbox, reads "Type something"
  * (`live/multi-form-free-text-2.1.332.txt`) or, in the `Ask` look, "Type something else". The row takes typed text, so Enter on it does not answer the form. The
@@ -235,15 +266,65 @@ function previewForm(region: LiveRegion): boolean {
 }
 
 /**
- * The live card of a screen, or `null`: level `0`, a dialog with its own card, no dialog with options on the screen,
- * or a question form in notes editing (a key would type into the note).
+ * A numbered draft in a prompt field whose bottom rule is off screen (the screen ends inside the field, or the read
+ * caught it before that rule; with that rule on screen `promptFieldShown` answers first): the field's first line,
+ * right under its top rule, reads `1. …` after `❯` (`promptFieldFirstLine`) and no key footer stands under the
+ * options. A dialog that draws its cursor in column 0 (a question form, the plan dialog) has its question between its
+ * top rule and its first option, so its `❯` row right under a rule is a later option. Not recognised: a draft that
+ * starts with another line (a question above the options), and a field whose top rule is off screen too. The region
+ * is read only when that line reads `1. …`.
+ */
+function openDraft(screen: string): boolean {
+  if (OPTION_ROW.exec(promptFieldFirstLine(screen) ?? '')?.[1] !== '1') return false;
+  const region = liveRegionWhy(screen);
+  return typeof region !== 'string' && region.footer === null;
+}
+
+/**
+ * Whether a key now would go to the prompt field rather than to a dialog: the screen shows the field
+ * (`promptFieldShown`: `❯` in column 0 between the two field rules, or a field cut at the top or showing a history
+ * entry) or a numbered draft in a field whose bottom rule is off screen ({@link openDraft}). The one test of the live
+ * card ({@link liveDialogWhy}) and of a Deny of today's card while the live card works for the pane.
+ */
+export function promptFieldTakesKeys(screen: string): boolean {
+  return promptFieldShown(screen) || openDraft(screen);
+}
+
+/**
+ * Why a screen gives no live card: the prompt field stands on it (`prompt-field`), the reasons of the region
+ * (`LIVE_REGION_WHYS`), or a question form in notes editing (`notes-editing`: a key would type into the note). A closed
+ * list.
+ */
+export const LIVE_SCREEN_WHYS = ['prompt-field', ...LIVE_REGION_WHYS, 'notes-editing'] as const;
+export type LiveScreenWhy = (typeof LIVE_SCREEN_WHYS)[number];
+
+/** The input of {@link liveDialogWhy}: a level above `0`; whether another card wins is the caller's to decide. */
+export type LiveScreenInput = Omit<LiveDialogInput, 'level' | 'ownCard'> & { readonly level: 1 | 2 };
+
+/**
+ * The live card of a screen, or `null`: level `0`, a dialog with its own card, the prompt field on the screen, no
+ * dialog with options on it, or a question form in notes editing (a key would type into the note).
  */
 export function liveDialogView(screen: string, input: LiveDialogInput): LiveDialogView | null {
   if (input.level === 0 || input.ownCard) return null;
-  const region = liveRegion(screen);
-  if (region === null) return null;
+  const view = liveDialogWhy(screen, input as LiveScreenInput);
+  return typeof view === 'string' ? null : view;
+}
+
+/**
+ * The live card of a screen, or why the screen gives none. A screen whose prompt field would take a key gives none
+ * ({@link promptFieldTakesKeys}: the field shown, or a numbered draft in a field whose bottom rule is off screen): a
+ * numbered draft or entry in the field reads like the options of a dialog, while a key would go to the field (Enter
+ * sends the draft as a prompt). No screen of the fixture corpus that gives a live card shows the field. Still read as
+ * a dialog: a numbered draft in a field whose top rule is off screen, with its bottom rule on screen (the field starts
+ * at the pane's top edge) or without it, and a draft that starts with another line in a field without its bottom rule.
+ */
+export function liveDialogWhy(screen: string, input: LiveScreenInput): LiveDialogView | LiveScreenWhy {
+  if (promptFieldTakesKeys(screen)) return 'prompt-field';
+  const region = liveRegionWhy(screen);
+  if (typeof region === 'string') return region;
   const question = questionForm(region);
-  if (question && notesEditing(region)) return null;
+  if (question && notesEditing(region)) return 'notes-editing';
 
   const cls = liveClass(input.place);
   const labelRows = region.cursorRow === -1 ? [] : cursorLabelRows(region, question);
@@ -251,7 +332,6 @@ export function liveDialogView(screen: string, input: LiveDialogInput): LiveDial
   const why = liveEnterWhy({
     level: input.level,
     light: (cls === 'input' || cls === 'dialog') && input.consent.mode !== null,
-    consent: input.consent,
     region,
     labelRows,
     closedSet: region.footer === null && closedSet(region),
@@ -261,11 +341,15 @@ export function liveDialogView(screen: string, input: LiveDialogInput): LiveDial
   const enter: LiveEnterAction = CHECKBOX.test(label)
     ? 'toggle'
     : multiSelect && SUBMIT_ROW.test(label) ? 'submit' : 'choose';
+  const keys = liveKeys(why);
+  const extraKeys = liveSideKeys(keys, tabSwitchFooter(region));
   return {
     text: region.text,
     print: region.print,
+    dialogPrint: region.dialogPrint,
     cursorLabel: why === null ? label : null,
-    keys: liveKeys(why),
+    keys,
+    ...(extraKeys.length === 0 ? {} : { extraKeys }),
     ...(why === null ? {} : { why, refuse: LIVE_REFUSE[why] }),
     ...(why === null && lasting(region, label) ? { lasting: true } : {}),
     ...(region.hiddenAbove === undefined ? {} : { hiddenAbove: region.hiddenAbove }),
@@ -282,6 +366,7 @@ export function liveDialogWire(view: LiveDialogView, id: string, rev: number): H
     text: view.text,
     cursorLabel: view.cursorLabel,
     keys: [...view.keys],
+    ...(view.extraKeys === undefined ? {} : { extraKeys: [...view.extraKeys] }),
     ...(view.refuse === undefined ? {} : { refuse: view.refuse }),
     ...(view.lasting === undefined ? {} : { lasting: view.lasting }),
     ...(view.hiddenAbove === undefined ? {} : { hiddenAbove: view.hiddenAbove }),

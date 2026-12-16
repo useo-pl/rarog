@@ -134,16 +134,20 @@ rest. The quote bar above the transcript wears the same plate.
 
 ### Layout
 
-- iPhone: one column on a navigation stack (list → session). iPad: the list and session columns, with the session
-  inspector (the right-hand panel) on demand. Actions sit low (the message field, decision cards at the bottom of the
-  transcript), touch targets are ≥ 44 pt (exceptions: "Shape, surfaces and density"), safe-area insets apply.
+- Where the list stands follows the window's width (`ListPlacement`, described in `native/Rarog/docs/rarog-ui.md`).
+  At a narrow width (a phone, a folded foldable, an unfolded foldable in portrait, a narrow iPad window) the open
+  screen fills the window and the list is a drawer over it, opened from the list toggle in the header's top left
+  corner or by a swipe from the left edge; with no screen open the list fills the window. At a wide width (the iPad, a
+  large phone in landscape) the list and session columns stand side by side, with the session inspector (the
+  right-hand panel) on demand. Actions sit low (the message field, decision cards at the bottom of the transcript),
+  touch targets are ≥ 44 pt (exceptions: "Shape, surfaces and density"), safe-area insets apply.
 - Beside a session (iPad, Mac) the list and the inspector stand in boxes on the `--bg` column ground: the `box` fill,
   the `Radius.box` corner, 8 pt from the top, bottom and outer edges of the window (`docs/design-controls.md`,
   "Metrics"), flush with the session column and with no line between the columns. The box clips what scrolls in it
   and carries a rim: a light inner ring, a dark outer line and a shadow (`docs/design-controls.md`, "Box rim").
   The list's 320 pt column holds a 312 pt box; the rows keep their 4 pt and 8 pt margins and the 8 pt plate edge from
-  the box's edges. Code: `ColumnBox` in `Views/RarogRootView.swift`. On the phone the list is a screen of its own,
-  without a box.
+  the box's edges. Code: `ColumnBox` in `Views/RarogRootView.swift`. The list's drawer over a screen stands in the
+  same box; the list alone, with no screen open, fills the window without a box.
 - An agent row has NO state rail on its left edge: the dot carries state, and words stand only where the dot alone
   does not say enough. The row is the 9 pt dot, 10 pt of air, then one line, two at most besides the title's own
   wrap. The first line: the title in `--text` at weight 500 (an idle row: regular, `--idle-ink`), up to two lines,
@@ -300,7 +304,8 @@ gesture (touch, pointer click, VoiceOver action).
 - **With the server's live dialog field, a card without buttons becomes the terminal.** The live dialog card stands in
   its place: the header "screen dialog · live", the dialog region as monospaced text that scrolls under the finger,
   "Enter sends: <option>" with "· saves permanently" in amber for a lasting option, and the keys Esc ↑ ↓ Enter as
-  44 pt capsules. Esc ↑ ↓ stand on the neutral control fill; Enter is the only key filled in amber, and it is
+  44 pt capsules, with ← → before Enter when the server lists side keys (a question form with tabs). The keys
+  before Enter stand on the neutral control fill; Enter is the only key filled in amber, and it is
   gesture-only; it is greyed without fill whenever
   the server does not take it, also between a key and its answer. A dialog cut at the top says so in one line, with
   "Show" for the full operation from the transcript, marked as possibly different from the dialog. A refusal before
@@ -349,21 +354,22 @@ gesture (touch, pointer click, VoiceOver action).
 
 ## Motion
 
-Minimal and deliberate. On the phone a screen change is the system navigation stack transition. On the iPad only the
-inspector moves: opening or closing it, its box slides in from the right edge or out to it (`surface`, 0.42 s),
-while the session column takes its new width at once, at the start of the move, so the transcript is laid out once
-and its text does not re-wrap during the slide; opening, the box slides over the freed ground, and closing, it slides
-away from over the widened column. Under Reduce Motion the box fades instead. A session switch with the inspector
-open, a drag of its edge and a new column width change it at once, and the list column has no motion of its own
-(`PanelMotion` in `Views/RarogRootView.swift`). On an unfolded phone the inspector's drawer slides in from beyond the
-screen's right edge and leaves past it, safe area and shadow included, so the slow end of the move is off screen
-(`InspectorDrawerMotion` in `Views/Inspector/InspectorDrawer.swift`). A swipe from the right edge and a rightward drag
-on the open drawer move its box along the same path under the finger, the dim deepening or fading with it; on the
-lift the box settles open or closed from where it stands, with the same curve, as the list's drawer does. The activity row's glyph ticks
-once when the session's own stream brings an event, and while dictation records, the wave after its sentence in the
-field card's band is a moving history of the voice level: each microphone frame (100 ms) adds a bar on the right and
-the older bars slide left, a bar's height follows the frame's loudness in decibels, and a frame under the silence
-threshold is a dot, so silence is a flat line of dots (under
+Minimal and deliberate. Where the list is a drawer (a narrow width) a new screen replaces the open one in place, and
+the list's drawer slides in from the left edge over the dimmed screen and out past it (`surface`; under Reduce Motion
+it fades). Beside the list column (a wide width) only the inspector moves: opening or closing it, its box slides in
+from the right edge or out to it (`surface`, 0.42 s), while the session column takes its new width at once, at the
+start of the move, so the transcript is laid out once and its text does not re-wrap during the slide; opening, the box
+slides over the freed ground, and closing, it slides away from over the widened column. Under Reduce Motion the box
+fades instead. A session switch with the inspector open, a drag of its edge and a new column width change it at once,
+and the list column has no motion of its own (`PanelMotion` in `Views/MainSplitView.swift`). On a phone the
+inspector's drawer slides in from beyond the screen's right edge and leaves past it, safe area and shadow included, so
+the slow end of the move is off screen (`InspectorDrawerMotion` in `Views/Inspector/InspectorDrawer.swift`). A swipe
+from the right edge and a rightward drag on the open drawer move its box along the same path under the finger, the dim
+deepening or fading with it; on the lift the box settles open or closed from where it stands, with the same curve, as
+the list's drawer does. The activity row's glyph ticks once when the session's own stream brings an event, and while
+dictation records, the wave after its sentence in the field card's band is a moving history of the voice level: each
+microphone frame (100 ms) adds a bar on the right and the older bars slide left, a bar's height follows the frame's
+loudness in decibels, and a frame under the silence threshold is a dot, so silence is a flat line of dots (under
 Reduce Motion the bars stand still; `VoiceWave` in `Session/Voice/VoiceWaveView.swift`); nothing in the activity row
 moves on its own.
 
@@ -600,16 +606,16 @@ label limit and the scroll: `Model/TabBarTerminals.swift`, the chip: `TabSibling
   wait of a subagent on its own command does not change the tab: it warns on the hourglass of the session row's stage
   line (`subagent-long-wait.md`, "Session row"). The mark is ALWAYS there and the tab width does not depend on state
   (`HeaderChromeTests`); only being the current tab adds width (the "×", below).
-- **"You are here" is the plate and the label.** The current tab sits on a capsule 32 pt high (8 pt under the
-  target's top, 4 pt over its bottom), the plate of where you are (`rowSelected`, white 6 % over the column in dark
-  mode, `tabPlate`) with the flat `selectedRowRim`, and has a semibold `--text` label. In light mode the plate is
+- **"You are here" is the plate and the label.** The current tab sits on a capsule 32 pt high (8 pt under the target's
+  top, 4 pt over its bottom), the plate of where you are (`rowSelected`, white 6 % over the column in dark mode,
+  `tabPlate`) with the flat `selectedRowRim`, and has a semibold `--text` label. In light mode the plate is
   `surface2`, a step lighter than the column, and the rim draws its edge (`docs/design-controls.md`, "Selection and
   hover"). Other tabs have no background and a `--muted-2` label; under the pointer such a tab and the note get
   `hoverFill` (ink 4 %) without a rim, so hover never reads as the current tab. A tapped tab dims and comes back in
   one step: a smooth return would look like a new tab lighting up. The tab's content stands 12 pt in from its target
-  (`HeaderMetrics.tabLabelInset`). Beside the list the first tab's content stands on the header's 16 pt inset; in
-  the phone's stack the first tab's target starts on the navigation bar's margin, in line with the system back button
-  (20 pt on a wide phone, 16 pt on a narrower one, `HeaderMetrics.tabBarSideInset`).
+  (`HeaderMetrics.tabLabelInset`). Beside the list the first tab's content stands on the header's 16 pt inset; at a
+  compact width the first tab's target starts on the navigation bar's margin (20 pt on a wide phone, 16 pt on a
+  narrower one, `HeaderMetrics.tabBarSideInset`).
 - **Terminals and + are ORDINARY items at the end of the one row**: items pinned to the right edge would split the bar
   in two. A 1 × 18 pt line (ink 10 %, `TabTokens.separatorAlpha`) stands between the sessions (the current tab and the
   chip) and the terminals. A terminal carries its glyph and a mono label (the process name), no square
@@ -649,12 +655,12 @@ label limit and the scroll: `Model/TabBarTerminals.swift`, the chip: `TabSibling
   exception: a terminal opened from a link before the list knows its project has no tab bar, so its "×" stands in
   the header icon group, where an armed press asks "Sure?" in text.
 - **A running voice conversation across sessions lights a circle first in the header icon group** where the list
-  header is off screen (iPhone with a detail screen over the list, iPad with the list column hidden): the list
+  header is off screen (the list's drawer closed over a screen, the list column hidden): the list
   header's circle at the size of the circles beside it (44 pt) filled with the state's tone, with the voice bars
   inside, in the same 44 pt target; a tap
   ends the conversation. The group holds three icons at most, so on a terminal without a tab bar Pop-Up Terminal
-  gives way to it (`HeaderTrailingIcons`). The Inbox at the root of the iPhone's stack shows the same circle after
-  its title. Beside the list column it stands in the list header only. After an end, the end sentence stands in one
+  gives way to it (`HeaderTrailingIcons`). With the list column beside it or the list's drawer open it stands in
+  the list header only. After an end, the end sentence stands in one
   line, a dot in the state's tone and the whole sentence, under the list header or above the screen; a tap removes
   it.
 - **The current tab is wider by the "×", and only by it.** The place for the "×" depends on
@@ -998,7 +1004,7 @@ anatomy:
 - The line shows no line sums for the WHOLE session: they would say nothing the diff does not, and grow to four
   digits. Lines are PER FILE: on iPad a tap on the status line opens the Changes popover with the changed files (the
   status letter, the path, `+a −b`) and a Diff footer; with the inspector open the tap scrolls the inspector to the
-  changes instead. On iPhone the tap opens the session inspector as a sheet ("Session inspector (iPad)").
+  changes instead. On iPhone the tap opens the session inspector as a drawer ("Session inspector (iPad)").
 
 ### Diff window and git popover
 
@@ -1093,7 +1099,7 @@ box's width); the device remembers it, and a narrower column narrows the inspect
 The room for it is the session column without the inspector, so it does not change when the inspector opens.
 The box, a step from the `--bg` ground, sets the work in the middle apart from the sides; the header, tabs and
 status line stay on `--bg`. Opening and closing move it ("Motion"). Code: `MainSplitView` in
-`Views/RarogRootView.swift` (place, motion, width handle), `Views/Inspector/InspectorPanel.swift`, the background rows
+`Views/MainSplitView.swift` (place, motion, width handle), `Views/Inspector/InspectorPanel.swift`, the background rows
 in `Views/Header/BackgroundTasksSection.swift`.
 
 - The sections stack under eyebrow labels (2 pt larger than the rest of the app's, on an 18 pt line,
@@ -1228,34 +1234,32 @@ in `Views/Header/BackgroundTasksSection.swift`.
   result: no match, "Showing 500 of N", an invalid or too slow expression (in `--err`), a cut index with the number of
   files searched, a server without the index ("Searching only the open directories."), the index on its way, and a
   failed index with Try Again. Esc in a non-empty field clears it and does nothing else; in an empty field it does
-  nothing on the iPad and closes the sheet on iPhone; the field never hands Esc to the session screen, so it never
+  nothing on the iPad and closes the drawer on iPhone; the field never hands Esc to the session screen, so it never
   interrupts the turn.
 - The inspector button (`sidebar.right`) in the header icon group looks pressed while the inspector is open.
 
 **On iPhone the inspector opens over the session**, because a phone has no room for a column beside the transcript.
-A phone at a regular width and height (an unfolded foldable, in both orientations) gets it as a drawer from the
-trailing edge: the panel's box at its default width, full height, without the width handle, over a dimmed session
-that keeps its width; the list stays as it is. Besides the openings below, a leftward swipe from the right edge of
-the window opens it while nothing else (a popover, a sheet, the session search) stands over the session, and a tap
-or a rightward swipe on the dimmed session or the panel, Esc and VoiceOver's escape gesture close it. Both swipes
-move the box with the finger, and a short one leaves the drawer as it was; a swipe that starts on a file row moves
-the drawer and does not open the file. The open drawer holds the
+Every phone, at any width and in both orientations, gets it as a drawer from the trailing edge: the panel's box at
+its default width, cut on a narrow phone so 64 pt of the session stay beside it, as beside the list's drawer, full
+height, without the width handle, over a dimmed session that keeps its width; the list stays as it is. Besides the
+openings below, a leftward swipe from the right edge of the window opens it while nothing else (a popover, a sheet,
+the session search) stands over the session, and a tap or a rightward swipe on the dimmed session or the panel, Esc
+and VoiceOver's escape gesture close it; a tap on the dim reaches nothing under it, also where the message field
+stands. Both swipes move the box with the finger, and a short one leaves the drawer as it was; a swipe that starts on
+a file row moves the drawer and does not open the file. The open drawer holds the
 keyboard: Esc closes it and never interrupts the turn, the covered message field takes no keys, and the field gets
 its focus back when the drawer closes, without the on-screen keyboard where the keyboard comes on demand. Opening
-the list's drawer takes the panel's drawer down, and the reverse. Any other phone, also a large phone in
-landscape (its window is too low), gets a sheet, at the panel's width and as tall as the window allows in landscape.
-It is the same view with the same sections, anchor per session, folds and diff window; the sheet stands in the phone
-popover container ("Windows, popovers and forms in the native app": a title bar, Session Inspector, a grabber, half
-and full height) on `--surface`, without the fixed width and the box. The inspector button in the header icon group
-opens it at the top and closes it again, and looks pressed while it is open. A tap on the left part of the status
-line (the context ring and git) also opens it at the top, so on a Claude session that part of the line is always a
-button.
+the list's drawer takes the panel's drawer down, and the reverse.
+It is the same view with the same sections, anchor per session, folds and diff window. The inspector button in the
+header icon group and Cmd+I open it at the top and close it again, and the button looks pressed while it is open. A
+tap on the left part of the status line (the context ring and git) also opens it at the top, so on a Claude session
+that part of the line is always a button.
 Only while the background pill stands beside it, and git has an expansion, does the line open at CHANGES: the pill
 already leads to the top, and without it a jump to the bottom of the panel gets in the way. A tap on the background
 pill opens the same panel at BACKGROUND instead of the background tasks popover. The phone has no git popover, and
 with it no last commit row. Only a person opens the panel; a screen change closes it like any window, and coming
-back to the session does not reopen it. Code: `Views/Inspector/InspectorDrawer.swift` and
-`Views/Inspector/InspectorPanel+Sheet.swift`, rules in `Model/InspectorSheet.swift`.
+back to the session does not reopen it. Code: `Views/Inspector/InspectorDrawer.swift`, rules in
+`Model/InspectorSheet.swift`.
 
 ### Transcript and sidebar
 
@@ -1367,10 +1371,10 @@ Readability rules for the transcript and the list. They live on the client; the 
   ends, 12 pt from the box's edge: where the title does not fit, the circles shrink to 40 pt first (four circles in
   a 340 pt column at the default text size), and the gear's margin gives way only where 40 pt circles at 12 pt
   still leave the title less than its 16 pt, down to 3.5 pt (four circles beside a two-digit count in a 320 pt
-  column: 6.5 pt). In the stack the gear's margin gives way first (a 44 pt circle down to 1.5 pt), and then the
+  column: 6.5 pt). On the list alone the gear's margin gives way first (a 44 pt circle down to 1.5 pt), and then the
   circles shrink to 40 pt (four circles in a 320 pt column at the default text size).
   With four buttons at the largest standard text size the title still runs under the magnifier's target: by 14 pt
-  in a 320 pt column in the stack, and beside a session by 22 pt in a 320 pt column and 2 pt in a 340 pt one. These
+  in a 320 pt column on the list alone, and beside a session by 22 pt in a 320 pt column and 2 pt in a 340 pt one. These
   overlaps are accepted: the circles keep their least size, gap and margin, and the column keeps its width. While
   that conversation runs, the title stays and a circle of the bar's circles' size filled with the state's tone, with
   the voice bars inside, stands where the waveform stood and ends the conversation on a tap
@@ -1516,10 +1520,10 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   act). The rows under the terminals row are no list selection (a terminal's plate
   follows the detail, not the list), and VoiceOver hears the project's terminals named once, on the first terminal's
   row.
-- **A sentence under the bar in the stack.** A sentence card (a refused start of a session or a terminal, a refused
-  close, a rename that did not take) sits under the tab bar; when the list is on top of the stack it lands at the top
-  of the list instead, so a refusal never vanishes without a word. VoiceOver hears it once (`RarogNavigation.post`);
-  it goes out after 5 s or on a tap.
+- **A sentence under the bar over the list.** A sentence card (a refused start of a session or a terminal, a refused
+  close, a rename that did not take) sits under the tab bar; when the list covers the screen (alone or as the open
+  drawer) it lands at the top of the list instead, so a refusal never vanishes without a word. VoiceOver hears it once
+  (`RarogNavigation.post`); it goes out after 5 s or on a tap.
 - **Project cards**: every project is a card with a 16 pt corner, 8 pt from both sides of the column, from its
   header to its last row on screen (a folded card keeps its selected row, and a selected thread's coordinator, inside
   it). On a folded foldable the phone's list runs under the trailing strip: the cards end 8 pt from the screen's edge,
@@ -1611,7 +1615,7 @@ Code: `Views/List/Footer/` and `Views/List/ListEdgeSurface.swift`; geometry in `
 - **Place**: the surface reaches the column sides and the bottom edge of the screen. The content stands 16 pt from the
   column sides (10 + 6 pt), 12 pt under the top line (9 pt padding plus `contentDrop` 3 pt), and beside a session
   15 pt over the bottom edge (4 pt padding plus `ListFooterMetrics.bottomGap` 14 pt minus the same 3 pt), on one line
-  with the message field card; in the stack (the phone) 30 pt (`ListFooterMetrics.barBottomGap`), clear of the home
+  with the message field card; on the list alone (the phone) 30 pt (`ListFooterMetrics.barBottomGap`), clear of the home
   indicator; lines 8 pt apart.
   Neither the keyboard nor the iPadOS shortcut bar of a hardware keyboard lifts it; an on-screen keyboard covers it.
 - **Lines**: on the left the account e-mail (cut at the end), under it the machine line ("Mac · tailnet", mono, cut
@@ -1633,8 +1637,8 @@ Code: `Views/List/Footer/` and `Views/List/ListEdgeSurface.swift`; geometry in `
   static element: one sentence of limits and machine, no hint. The details (per-model window, reading times, what
   each machine number means, stale notes) are in the Usage sheet of the `/usage` app command.
 - **Server update**: when the server is older than the app, the bar's first line is a quiet update row, the bar's
-  one tap target (≥ 44 pt). It opens the Usage sheet, the only place that shows the update command: a popover
-  beside the detail, a sheet in the stack.
+  one tap target (≥ 44 pt). It opens the update steps (`ServerUpdateSheet`) with the update command: a popover at a
+  regular width, a sheet in a compact window.
 
 ### Session search
 
@@ -1812,7 +1816,7 @@ radius, no glass, no shadow, no animation.
 ### Inbox (native app)
 
 The last message of every agent that stopped, one card per session, newest first, in the right column (on the iPhone
-a screen on the stack). Code: `Views/Inbox/`. The card reads like a short turn of the transcript, not like a
+too, as one screen). Code: `Views/Inbox/`. The card reads like a short turn of the transcript, not like a
 notification: the agent's own words carry it.
 
 - **Button:** the tray glyph in a 44 pt circle of the control fill (`RoundIconButtonStyle`: `ctl` with `--muted`

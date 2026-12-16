@@ -1,11 +1,11 @@
 import CoreGraphics
 import RarogCore
 
-// Coming back from a session or terminal screen to the stacked list: the rule that decides whether the row of the last
+// Coming back from a session or terminal screen to the list alone: the rule that decides whether the row of the last
 // opened session is scrolled into view, and to which offset. Pure numbers, tested on macOS (`ListReturnScrollTests`);
 // the scroll on the live collection: `Views/List/TreeReturnScroll.swift`. Owner: list.
 
-/// The stacked list marks the last opened session with the selection plate (`ListRowHighlight`). When that session was
+/// The list alone marks the last opened session with the selection plate (`ListRowHighlight`). When that session was
 /// entered another way than its row (a notification, the Live Activity, the session search, a tab in the header),
 /// its row can stand far off screen, and the plate shows nothing. On the way back the list then centers that row,
 /// once, before it appears. A row visible even partly stays where it is; a row hidden in a collapsed project (not in

@@ -1339,15 +1339,17 @@ changes with an entry in `env` and a restart.
   a card with its choices, and each such episode a `layer2-episode` entry (`docs/dialog-card.md`). The start log says
   `dialogs: layer 2 RAROG_DIALOG_LAYER2=<0|1>`.
   The server reads it once, at start; it and the consent channel do not affect each other.
-- `RAROG_DIALOG_LIVE=1` (default) is the level of the live dialog card (`docs/dialogs.md`, "Live dialog card"): `0`,
-  `1` or `2`, empty means `1`, surrounding whitespace is ignored, anything else stops the start
-  (`RAROG_DIALOG_LIVE takes 0, 1 or 2 (got: …)`). At `0` there is no live card and no `live-card` entry. At `1` a
-  dialog the pane waits on without a card with key buttons gets the live card next to its card
-  (`SessionSummary.herdrDialogLive`), and each issue a `live-card` entry in `herdr-audit.log`; Enter is among its
-  keys only on a question or a dialog, a consent dialog gets Esc only. At `2` Enter on a consent dialog follows the
-  consent guards of the rule. The card's keys go only through `POST /api/sessions/:id/dialog-key`, one per request.
+- `RAROG_DIALOG_LIVE=2` (default) is the level of the live dialog card (`docs/dialogs.md`, "Live dialog card"): `0`,
+  `1` or `2`, empty means `2`, surrounding whitespace is ignored, anything else stops the start
+  (`RAROG_DIALOG_LIVE takes 0, 1 or 2 (got: …)`). At `0` there is no live card and no `live-card` entry. At `1` and
+  `2` a dialog the pane waits on without a card with key buttons gets the live card next to its card
+  (`SessionSummary.herdrDialogLive`), and each issue a `live-card` entry in `herdr-audit.log`; Esc and the arrows are
+  always among its keys. At `2` Enter is among them on every dialog the screen guards let through, a consent dialog
+  too, unless a consent channel card holds an answer for it; at `1` only on a question or a dialog, never on a
+  consent dialog. The card's keys go only through `POST /api/sessions/:id/dialog-key`, one per request.
   The start log says `dialogs: live card RAROG_DIALOG_LIVE=<0|1|2>`.
-  The server reads it once, at start. Rollback: `0` in `env` in `~/.config/rarog/config.json`, then `rarog restart`.
+  The server reads it once, at start. Rollback: `1` (no Enter on a consent dialog) or `0` (no live card) in `env` in
+  `~/.config/rarog/config.json`, then `rarog restart`.
 - `RAROG_SSE_GZIP=1` (default) is the flag of SSE stream compression: `1` or `0`, empty means `1`, surrounding
   whitespace is ignored, anything else stops the start (`RAROG_SSE_GZIP takes 1 or 0 (got: …)`). At `1` the server
   compresses `GET /api/stream` and `GET /api/sessions/:id/stream` with gzip for a client whose `Accept-Encoding`

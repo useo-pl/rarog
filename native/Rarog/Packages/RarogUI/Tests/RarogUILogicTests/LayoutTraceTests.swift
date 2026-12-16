@@ -18,14 +18,13 @@ struct LayoutTraceTests {
       == "layout: phone h=regular v=regular window=734x902 split=734 list=320 bar=414 status=0,0,734x54 safe=54,0,34,0")
   }
 
-  @Test("a hidden list, a stacked list and an unknown bar")
+  @Test("a hidden list, a drawer, the list alone and an unknown bar")
   func listStates() {
-    var stack = unfolded
-    stack.horizontal = .compact
-    stack.list = .stack
-    stack.bar = nil
-    #expect(stack.line.contains(" h=compact "))
-    #expect(stack.line.contains(" list=stack bar=? "))
+    var unknownBar = unfolded
+    unknownBar.horizontal = .compact
+    unknownBar.bar = nil
+    #expect(unknownBar.line.contains(" h=compact "))
+    #expect(unknownBar.line.contains(" bar=? "))
     var hidden = unfolded
     hidden.list = .hidden
     #expect(hidden.line.contains(" list=hidden "))

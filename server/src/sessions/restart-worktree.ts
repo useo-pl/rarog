@@ -76,8 +76,9 @@ export interface WorktreeExitPort {
  * The driver reads the screen once more right before the key and sends it only if the dialog still stands and
  * `port.valid()` holds within the time limit.
  *
- * @returns the name when the key went or its send failed (it may have reached the pane, so the caller latches and sends
- *   no Esc), `null` when no key went: the caller then treats the dialog like any other question on exit
+ * @returns the name when the key went, its send failed (it may have reached the pane) or the driver held it back over a
+ *   dialog that may be answered already (`failed`), so the caller latches and sends no Esc; `null` when no key went
+ *   otherwise: the caller then treats the dialog like any other question on exit
  */
 export async function keepWorktreeOnExit(
   cwd: string, driver: Pick<SessionDriver, 'readWorktreeExit' | 'keepWorktreeOnExit'>, port: WorktreeExitPort,

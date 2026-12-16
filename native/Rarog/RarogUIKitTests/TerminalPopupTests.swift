@@ -39,6 +39,7 @@ final class TerminalPopupTests: XCTestCase {
     popup.onDismiss = { dismissals.value += 1 }
     let navigation = TerminalPopupController.window(popup)
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 900, height: 700))
+    popup.currentResponder = { [weak window] in window.flatMap(SessionSearchUIKitTests.firstResponder(in:)) }
     window.rootViewController = navigation
     window.makeKeyAndVisible()
     // Kontener ładuje widok korzenia dopiero przy układzie: bez tego pasek i reguła Esc jeszcze nie istnieją.
@@ -292,6 +293,65 @@ final class TerminalPopupTests: XCTestCase {
         XCTAssertEqual(h.dismissals.value, 0)
       }
       XCTAssertEqual(dismissed.count, 1)
+    }
+  }
+
+  /// The window takes the keyboard from whoever held it under it and gives it back when the sheet goes, if nobody took
+  /// it meanwhile, as every window of the app does. Over the open list drawer that is the drawer's key responder, so
+  /// the next Esc closes the drawer. The window stands as a child of the root here, since the test process presents no
+  /// sheet; the sheet's going is the removal and `dismantle`, as SwiftUI does it. The window holds the keys itself, or
+  /// its terminal holds them.
+  func testWindowGivesTheKeyboardBackToTheDrawerUnderIt() async throws {
+    for surfaceKeys in [false, true] {
+      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 900, height: 700))
+      let current: @MainActor () -> UIResponder? = { [weak window] in
+        window.flatMap(SessionSearchUIKitTests.firstResponder(in:))
+      }
+      let root = UIViewController()
+      window.rootViewController = root
+      window.makeKeyAndVisible()
+      defer { window.isHidden = true }
+      let drawer = InspectorDrawerKeyResponder()
+      drawer.currentResponder = current
+      var closes = 0
+      drawer.onEscape = { closes += 1 }
+      root.view.addSubview(drawer)
+      await waitUntil { drawer.isFirstResponder }
+      XCTAssertTrue(drawer.isFirstResponder, "\(surfaceKeys): the open drawer holds the keys")
+
+      let cwd = "/Users/demo/Projects/rarog"
+      let target = try XCTUnwrap(TerminalTarget.popup(cwd: cwd, role: .popup))
+      let wire = FakeWire()
+      let session = TerminalSession(
+        target: target, transport: wire, timing: TerminalTiming(backoff: [.milliseconds(20)]))
+      let surface = FakeSurface()
+      surface.takesKeys = surfaceKeys
+      let screen = TerminalScreenViewController(session: session, surface: surface) { _ in .closed }
+      screen.hardwareKeyboard = { true }
+      screen.sceneIsActive = { true }
+      let popup = TerminalPopupController(screen: screen, request: TerminalPopupRequest(cwd: cwd, role: .popup))
+      popup.currentResponder = current
+      let sheet = TerminalPopupController.window(popup)
+      root.addChild(sheet)
+      sheet.view.frame = root.view.bounds
+      root.view.addSubview(sheet.view)
+      sheet.didMove(toParent: root)
+      await waitUntil { surfaceKeys ? surface.isFirstResponder : popup.isFirstResponder }
+      XCTAssertTrue(
+        surfaceKeys ? surface.isFirstResponder : popup.isFirstResponder,
+        "\(surfaceKeys): the terminal or the window holds the keys")
+      XCTAssertEqual(surface.isFirstResponder, surfaceKeys, "\(surfaceKeys): the terminal holds the keys or the window")
+      XCTAssertFalse(drawer.isFirstResponder, "\(surfaceKeys): the window takes the keys")
+
+      sheet.willMove(toParent: nil)
+      sheet.view.removeFromSuperview()
+      sheet.removeFromParent()
+      popup.dismantle()
+      await waitUntil { drawer.isFirstResponder }
+      XCTAssertTrue(drawer.isFirstResponder, "\(surfaceKeys): the drawer gets the keys back")
+      SessionSearchUIKitTests.press(UIKeyCommand.inputEscape, in: window)
+      EscapeGrace.reset()
+      XCTAssertEqual(closes, 1, "\(surfaceKeys): the next Esc closes the drawer")
     }
   }
 

@@ -3,9 +3,9 @@ import QuickLook
 import SwiftUI
 import UIKit
 
-// QuickLook for a file of the Files tree. The preview stands from the panel's own view controller: on the phone that
-// is the panel sheet, so the preview covers the sheet and closing it returns to the panel (a sheet from the root
-// would take the panel down). The copy belongs to the preview from the moment it stands until it closes.
+// QuickLook for a file of the Files tree. The preview stands from the view controller that holds the panel (on the
+// phone, the one under the panel's drawer), so the preview covers the panel and closing it returns to the open panel.
+// The copy belongs to the preview from the moment it stands until it closes.
 // Owner: panel.
 
 /// Presents ``FilePreviewCopy`` from the view controller that holds ``anchor``, a view inside the panel.

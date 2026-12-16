@@ -25,6 +25,10 @@
 # (sekundy na jedną komendę xcodebuild albo swift, domyślnie 3600; po nim kod 124), RAROG_IOS_BOOT_LIMIT (sekundy na
 # start symulatora, domyślnie 300; po nim przebieg idzie dalej). Zatrzymanie własnego procesu
 # (limit, sprzątanie): SIGTERM do jego drzewa, po KILL_GRACE s SIGKILL dla tego, co z drzewa zostało.
+#
+# Queue: at most SIM_SLOTS runs with a simulator at once on this Mac, whatever worktree they come from; the next one
+# waits for a free slot, at most RAROG_IOS_SLOT_WAIT seconds (7200 by default), and says so every minute. The wait
+# does not count into RAROG_IOS_TEST_LIMIT. `--package` and `--build` start no simulator and do not wait.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,6 +38,8 @@ XCODE_PROJECT="$ROOT/native/Rarog/Rarog.xcodeproj"
 DEVICE_TYPE="${RAROG_IOS_SIMULATOR:-iPad Pro 11-inch (M5)}"
 LIMIT="${RAROG_IOS_TEST_LIMIT:-3600}"
 KILL_GRACE=5
+SIM_SLOTS=2
+SLOT_WAIT="${RAROG_IOS_SLOT_WAIT:-7200}"
 # Sekundy na start symulatora do końca `simctl bootstatus` (zmierzony start: 5–30 s przy load ponad 300).
 BOOT_LIMIT="${RAROG_IOS_BOOT_LIMIT:-300}"
 APP_TARGETS=(RarogUIKitTests RarogUITests)
@@ -70,6 +76,7 @@ done
 [[ -n "$mode" ]] || usage
 [[ "$LIMIT" =~ ^[1-9][0-9]*$ ]] || ios_test_die "RAROG_IOS_TEST_LIMIT: a number of seconds greater than zero"
 [[ "$BOOT_LIMIT" =~ ^[1-9][0-9]*$ ]] || ios_test_die "RAROG_IOS_BOOT_LIMIT: a number of seconds greater than zero"
+[[ "$SLOT_WAIT" =~ ^[1-9][0-9]*$ ]] || ios_test_die "RAROG_IOS_SLOT_WAIT: a number of seconds greater than zero"
 
 NAME='[A-Za-z_][A-Za-z0-9_]*'
 app_only=()
@@ -134,6 +141,7 @@ STEP_PID=""
 PORT_LOCK=""
 TEMPLATE_PREP=""
 TEMPLATE_LOCK=""
+SLOT_LOCK=""
 
 # Proces i wszyscy jego potomkowie (pid w wierszu) — nic poza tym drzewem.
 tree_pids() {
@@ -224,6 +232,8 @@ cleanup() {
   sim_delete "$TEMPLATE_PREP"
   TEMPLATE_PREP=""
   if [[ -n "$TEMPLATE_LOCK" ]]; then dir_unlock "$TEMPLATE_LOCK"; TEMPLATE_LOCK=""; fi
+  # The slot goes last: the next run starts only when this run's simulator is gone.
+  if [[ -n "$SLOT_LOCK" ]]; then dir_unlock "$SLOT_LOCK"; SLOT_LOCK=""; fi
 }
 sim_delete() {
   [[ -n "$1" ]] || return 0
@@ -328,6 +338,40 @@ fi
 UDID_RE='^[0-9A-Fa-f-]{36}$'
 TEMPLATE_LOCK_DIR="${TMPDIR%/}/rarog-ios-test/template.lock"
 
+# Simulator slot: the lock `$SLOT_LOCKS/<1..SIM_SLOTS>`, held from before the template until the simulator is deleted.
+SLOT_LOCKS="${TMPDIR%/}/rarog-ios-test/slots"
+slot_take() {
+  local slot
+  for slot in $(seq 1 "$SIM_SLOTS"); do
+    if dir_lock "$SLOT_LOCKS/$slot"; then
+      SLOT_LOCK="$SLOT_LOCKS/$slot"
+      return 0
+    fi
+  done
+  return 1
+}
+slot_wait() {
+  local start=$SECONDS next=$SECONDS waited="" slot holders
+  until slot_take; do
+    if ((SECONDS - start >= SLOT_WAIT)); then
+      ios_test_die "no simulator slot after ${SLOT_WAIT} s (RAROG_IOS_SLOT_WAIT)"
+    fi
+    if ((SECONDS >= next)); then
+      holders=""
+      for slot in $(seq 1 "$SIM_SLOTS"); do
+        holders="$holders${holders:+, }pid $(cat "$SLOT_LOCKS/$slot/pid" 2>/dev/null || echo "?")"
+      done
+      echo "ios-test: waiting for a simulator slot (at most $SIM_SLOTS runs at once on this Mac; held by $holders)," \
+        "$((SECONDS - start)) s so far"
+      waited=1
+      next=$((SECONDS + 60))
+    fi
+    sleep 1
+  done
+  # Ends the queue in the log: `zrzut-ipad.sh` holds its own limit while the queue message is the last line.
+  [[ -z "$waited" ]] || echo "ios-test: simulator slot taken after $((SECONDS - start)) s"
+}
+
 # UDID symulatora o dokładnie tej nazwie z `simctl list devices` (wiersz `    <nazwa> (<udid>) (<stan>)`).
 sim_named() {
   local name="$1" line
@@ -403,6 +447,7 @@ template_make() {
   return 1
 }
 
+slot_wait
 sim_kind=""
 if template_ready; then
   SIM_UDID="$(xcrun simctl clone "$TEMPLATE_UDID" "rarog-ios-test-$$" 2>/dev/null)" || SIM_UDID=""

@@ -11,7 +11,7 @@ import XCTest
 /// width of a question and a permission card writes PNGs to `RAROG_CARD_SNAPSHOT_DIR` when set. Owner: cards.
 @MainActor
 final class LiveDialogCardViewTests: XCTestCase {
-  /// The golden snapshot with two live cards: `herdr-w9-p21` a permission with every key, `herdr-w9-p22` a question
+  /// The golden snapshot of live cards: `herdr-w9-p21` a permission with every key, `herdr-w9-p22` a question
   /// without Enter.
   static let golden = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
@@ -28,9 +28,11 @@ final class LiveDialogCardViewTests: XCTestCase {
   /// The key route's answer in a test: by default a 200 without a next card.
   typealias KeyHandler = @Sendable (_ body: DialogKeyBody) async throws(TransportError) -> DialogKeyResponse
 
-  /// A store with the golden sessions and `sessionId` on screen; `permission`: its card without an approve action.
+  /// A store with the golden sessions and `sessionId` on screen; `permission`: its card without an approve action, with
+  /// the wire fields `extra` (a consent channel card: its channel and state); `questions`: its pending questions, JSON.
   private static func store(
-    _ sent: Sent, sessionId: String, permission: Bool, onKey: KeyHandler? = nil
+    _ sent: Sent, sessionId: String, permission: Bool, extra: String = "", questions: String = "",
+    onKey: KeyHandler? = nil
   ) throws -> RarogStore {
     var transport = UIKitTransport()
     transport.onPressDialogKey = { _, body throws(TransportError) in
@@ -51,11 +53,11 @@ final class LiveDialogCardViewTests: XCTestCase {
     store.dispatch(.streamOpened(.session(id: sessionId), resumedWithCursor: false))
     let pending = permission ? #"""
       {"permId":"q1","sessionId":"\#(sessionId)","toolName":"Edit","displayText":"src/config.ts","risk":"normal",
-       "cwd":"/Users/demo/project","createdAt":"2026-10-03T11:00:00.000Z","canAllow":false}
+       "cwd":"/Users/demo/project","createdAt":"2026-10-03T11:00:00.000Z","canAllow":false\#(extra)}
       """# : ""
     try frame(store, Data(#"""
       {"type":"transcript-snapshot","sessionId":"\#(sessionId)","messages":[],
-       "pendingPermissions":[\#(pending)],"pendingQuestions":[]}
+       "pendingPermissions":[\#(pending)],"pendingQuestions":[\#(questions)]}
       """#.utf8), source: .session(sessionId))
     return store
   }
@@ -131,6 +133,86 @@ final class LiveDialogCardViewTests: XCTestCase {
     XCTAssertEqual(keys.map(\.key), [.escape])
     let decisions = await sent.decisions
     XCTAssertEqual(decisions, [], "no permission decision")
+  }
+
+  /// The hardware Esc on a consent channel card that carries the live card after a decision on it went out (the card is
+  /// no longer idle, its hook still waits): Esc is the live card's Esc on the key route, as the on-screen Esc, and no
+  /// channel decision leaves. Catches the hardware Esc swallowed by the phase of the card the live card replaces.
+  func testHardwareEscapeOnChannelCardAfterDecision() async throws {
+    let sent = Sent()
+    let sid = "herdr-w9-p21"
+    let store = try Self.store(
+      sent, sessionId: sid, permission: true,
+      extra: #","channel":"\#(PermissionChannel.hook.rawValue)","state":"sent""#)
+    store.dispatch(.decisionStarted(sessionId: sid, cardId: "q1", choice: PermissionDecision.deny.rawValue))
+    let (controller, window) = Self.screen(store, sessionId: sid)
+    defer { window.isHidden = true }
+    let card = try XCTUnwrap(TranscriptRows.build(state: store.state, sessionId: sid, ui: controller.ui).compactMap {
+      if case let .permission(card) = $0 { card } else { nil }
+    }.first)
+    XCTAssertTrue(card.hookChannel)
+    XCTAssertNotEqual(card.phase, .idle, "a decision on the card went out")
+    XCTAssertNotNil(card.live)
+
+    controller.escape(on: .permission(card))
+    let arrived = await Self.waitUntil { await !sent.keys.isEmpty }
+    XCTAssertTrue(arrived, "the hardware Esc reached the key route")
+    for _ in 0..<20 { await Task.yield() }
+    let keys = await sent.keys
+    XCTAssertEqual(keys.map(\.key), [.escape])
+    let decisions = await sent.decisions
+    XCTAssertEqual(decisions, [], "no channel decision")
+  }
+
+  /// A question the phone cannot answer (every option terminal-only, the shape of the pause after an API refusal)
+  /// carries the live card: the hardware Esc on it is Esc on the key route. Catches a question carrier whose Esc the
+  /// screen keeps, leaving the dialog without a key.
+  func testHardwareEscapeOnQuestionCarrier() async throws {
+    let sent = Sent()
+    let sid = "herdr-w9-p22"
+    let pause = #"""
+      {"qId":"q1","sessionId":"\#(sid)","createdAt":"2026-10-03T11:00:00.000Z",
+       "channel":"\#(QuestionChannel.keys.rawValue)","customAnswer":false,
+       "questions":[{"question":"Session paused","header":"Paused","multiSelect":false,
+       "options":[{"label":"Stop and wait for a limit reset","terminalOnly":true,"role":"answer"}]}]}
+      """#
+    let store = try Self.store(sent, sessionId: sid, permission: false, questions: pause)
+    let (controller, window) = Self.screen(store, sessionId: sid)
+    defer { window.isHidden = true }
+    let card = try XCTUnwrap(TranscriptRows.build(state: store.state, sessionId: sid, ui: controller.ui).compactMap {
+      if case let .question(card) = $0 { card } else { nil }
+    }.first)
+    XCTAssertNotNil(card.live)
+
+    controller.escape(on: .question(card))
+    let arrived = await Self.waitUntil { await !sent.keys.isEmpty }
+    XCTAssertTrue(arrived, "the hardware Esc reached the key route")
+    let keys = await sent.keys
+    XCTAssertEqual(keys.map(\.key), [.escape])
+  }
+
+  /// A consent channel card with the sandbox switched off that carries the live card still shows the sandbox warning
+  /// (the error tone), because Enter on the live card approves the request; the same card without the note shows no
+  /// error tone. Catches the live card hiding the warning of the card it replaces.
+  func testChannelCardKeepsSandboxWarningUnderLiveCard() async throws {
+    let sid = "herdr-w9-p21"
+    let channel = #","channel":"\#(PermissionChannel.hook.rawValue)","state":"pending""#
+    func card(_ extra: String) throws -> PermissionCardModel {
+      let store = try Self.store(Sent(), sessionId: sid, permission: true, extra: channel + extra)
+      return try XCTUnwrap(TranscriptRows.build(state: store.state, sessionId: sid).compactMap {
+        if case let .permission(card) = $0 { card } else { nil }
+      }.first)
+    }
+    let warned = try card(#","notes":["\#(ConsentNote.sandboxDisabled.rawValue)"]"#)
+    XCTAssertNotNil(warned.live)
+    XCTAssertNotNil(warned.sandboxWarning)
+    let plain = try card("")
+    XCTAssertNotNil(plain.live)
+    let err = PaletteTokens.err.dark
+    let shown = try await PermissionCardTileTests.render(warned, name: "live-card-sandbox-warning")
+    XCTAssertNotNil(shown.box(of: err, tolerance: 4), "the sandbox warning stands on the live card")
+    let quiet = try await PermissionCardTileTests.render(plain, name: "live-card-no-sandbox-warning")
+    XCTAssertNil(quiet.box(of: err, tolerance: 4), "no error tone without the note")
   }
 
   private static let questionSession = "herdr-w9-p22"
@@ -281,7 +363,7 @@ final class LiveDialogCardViewTests: XCTestCase {
       if case let .permission(card) = $0 { card } else { nil }
     }.first)
     let live = try XCTUnwrap(permission.live)
-    XCTAssertTrue([DialogLiveKey.escape, .up, .down].allSatisfy(live.enabled), "the golden card takes every key")
+    XCTAssertTrue([DialogKeyName.escape, .up, .down].allSatisfy(live.enabled), "the golden card takes every key")
     let idle = Self.withKeys(live, [])
     for style in [UIUserInterfaceStyle.dark, .light] {
       let theme = style == .dark ? "dark" : "light"
@@ -309,11 +391,112 @@ final class LiveDialogCardViewTests: XCTestCase {
   }
 
   /// `card` with only `keys` on (none: every key off, as while a key waits for its answer, without the waiting line).
-  private static func withKeys(_ card: LiveDialogCardModel, _ keys: [DialogLiveKey]) -> LiveDialogCardModel {
+  private static func withKeys(_ card: LiveDialogCardModel, _ keys: [DialogKeyName]) -> LiveDialogCardModel {
     LiveDialogCardModel(
       sessionId: card.sessionId, live: card.live, title: card.title, since: nil, lead: card.lead,
       enterLine: card.enterLine, lasting: card.lasting, hiddenLine: card.hiddenLine, operation: card.operation,
       refusal: card.refusal, keys: keys, waiting: nil, uncertain: false, note: nil, cursorLine: card.cursorLine)
+  }
+
+  /// The live card of `sessionId` in the golden snapshot, as the session screen builds it.
+  private static func liveCard(_ sessionId: String, permission: Bool) throws -> LiveDialogCardModel {
+    let store = try Self.store(Sent(), sessionId: sessionId, permission: permission)
+    let live = TranscriptRows.build(state: store.state, sessionId: sessionId).compactMap { row -> LiveDialogCardModel? in
+      switch row {
+      case let .herdrDialog(card): card.live
+      case let .permission(card): card.live
+      default: nil
+      }
+    }.first
+    return try XCTUnwrap(live, "\(sessionId): the live card")
+  }
+
+  /// The key row of `card` at a text size.
+  private static func keyRow(_ card: LiveDialogCardModel, _ size: DynamicTypeSize) -> some View {
+    LiveKeyRow(card: card) { _ in }.environment(\.dynamicTypeSize, size)
+  }
+
+  /// The keys drawn in `bitmap`: in each band of rows that holds any key, each run of columns with a pixel that differs
+  /// from the background of the render's margin (a column through a label still crosses the key's fill).
+  private static func keyBoxes(_ bitmap: PendingMediaRowTests.Bitmap) -> [CGRect] {
+    let scale = Double(bitmap.width) / bitmap.size.width
+    func pixel(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(bitmap.bytes[(y * bitmap.width + x) * 4 + $0]) } }
+    let ground = pixel(1, 1)
+    func drawn(_ x: Int, _ y: Int) -> Bool { zip(pixel(x, y), ground).contains { abs($0 - $1) > 6 } }
+    let rows = (0..<bitmap.height).filter { y in (0..<bitmap.width).contains { drawn($0, y) } }
+    var bands: [ClosedRange<Int>] = []
+    for y in rows {
+      if let last = bands.last, last.upperBound == y - 1 { bands[bands.count - 1] = last.lowerBound...y } else {
+        bands.append(y...y)
+      }
+    }
+    return bands.flatMap { band -> [CGRect] in
+      var boxes: [CGRect] = []
+      var start: Int?
+      for x in 0...bitmap.width {
+        let on = x < bitmap.width && band.contains { drawn(x, $0) }
+        if on, start == nil { start = x }
+        if !on, let from = start {
+          boxes.append(CGRect(
+            x: Double(from) / scale, y: Double(band.lowerBound) / scale, width: Double(x - from) / scale,
+            height: Double(band.count) / scale))
+          start = nil
+        }
+      }
+      return boxes
+    }
+  }
+
+  /// The key row on a 375 pt iPhone, at the default text size and at a large accessibility size: a card with the side
+  /// keys draws six keys (Esc ↑ ↓ ← → Enter), a card without them the four of before; every key at least 44 × 44 pt,
+  /// all of them inside the card's padding, Enter (the waiting tone) the last one, nothing to scroll. Catches side keys
+  /// drawn without the server's list, a row that pushes Enter past the card's edge or squeezes a key under the touch
+  /// target. The whole card with six keys is rendered once at that width too.
+  func testSideKeysFitTheNarrowPhone() async throws {
+    let width: CGFloat = 375
+    let inner = PermissionCardTileTests.margin + 12
+    let form = try Self.liveCard("herdr-w9-p23", permission: false)
+    let consent = try Self.liveCard("herdr-w9-p21", permission: true)
+    for (card, count) in [(form, 6), (consent, 4)] {
+      for size in [DynamicTypeSize.large, .accessibility3] {
+        let image = try await PermissionCardTileTests.render(
+          view: Self.keyRow(card, size), name: "live-card-\(count)-keys-\(size)", width: width)
+        let boxes = Self.keyBoxes(image)
+        XCTAssertEqual(boxes.count, count, "\(size): \(count) keys drawn, none cut or merged: \(boxes)")
+        for box in boxes {
+          XCTAssertGreaterThanOrEqual(box.width, 43.5, "\(size): key \(box) at least 44 pt wide")
+          XCTAssertGreaterThanOrEqual(box.height, 43.5, "\(size): key \(box) at least 44 pt tall")
+          XCTAssertGreaterThanOrEqual(box.minX, inner - 0.5, "\(size): key \(box) inside the card")
+          XCTAssertLessThanOrEqual(box.maxX, width - inner + 0.5, "\(size): key \(box) inside the card")
+        }
+        let enter = try XCTUnwrap(image.box(of: PaletteTokens.wait.dark), "\(size): Enter drawn")
+        XCTAssertLessThanOrEqual(enter.maxX, width - inner + 0.5, "\(size): Enter inside the card")
+        XCTAssertEqual(boxes.last.map { $0.intersects(enter) }, true, "\(size): Enter closes the row")
+      }
+    }
+    let whole = try await PermissionCardTileTests.render(
+      view: LiveDialogCardView(card: form, press: { _ in }, showOperation: {}), name: "live-card-side-keys-375",
+      width: width)
+    XCTAssertGreaterThan(whole.height, 200)
+  }
+
+  /// The ← key of a question form on the session screen: VoiceOver names it, and a tap sends `left` on the key route
+  /// with the card's occurrence and view. Catches a side key that speaks its glyph or leaves as another key.
+  func testLeftKeySpeaksAndGoesThroughKeyRoute() async throws {
+    InboxScreenTests.enableAccessibility()
+    let sent = Sent()
+    let sid = "herdr-w9-p23"
+    let store = try Self.store(sent, sessionId: sid, permission: false)
+    let (_, window) = Self.screen(store, sessionId: sid)
+    defer { window.isHidden = true }
+    InboxScreenTests.spin()
+    let left = try XCTUnwrap(InboxScreenTests.element("liveDialog.key.left", in: window), "the ← key")
+    XCTAssertEqual(left.accessibilityLabel, "Strzałka w lewo")
+    XCTAssertTrue(left.accessibilityActivate(), "← activates")
+    let arrived = await Self.waitUntil { await !sent.keys.isEmpty }
+    XCTAssertTrue(arrived, "← reached the key route")
+    let keys = await sent.keys
+    XCTAssertEqual(keys, [DialogKeyBody(id: "lv:5c1e9a7d2b40", rev: 1, key: .left)])
   }
 
   /// One render each of the question card and the permission card at the iPhone width, dark theme.

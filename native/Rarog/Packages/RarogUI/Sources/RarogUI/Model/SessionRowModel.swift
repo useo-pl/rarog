@@ -352,11 +352,11 @@ extension ActivityText {
 }
 
 /// The list row's selection plate and full ink. Beside the detail (iPad, wide window) it marks the session open
-/// beside the list. In the stack (iPhone, narrow window) the list is on screen only without a session, so it marks
-/// where the human just was: the last opened session the app still knows (`RarogNavigation.lastVisitedSession`).
-/// While a session is being pushed, the selected one wins over the history: the visit reaches the history one view
-/// update after the tap, and the plate must not jump to the previous row for that pass. The pop clears the selection
-/// while the history already holds the same session, so the plate stays put through the back animation.
+/// beside the list, also from the drawer over it. Alone (no screen open) it marks where the human just was: the last
+/// opened session the app still knows (`RarogNavigation.lastVisitedSession`). While a session opens, the selected one
+/// wins over the history: the visit reaches the history one view update after the tap, and the plate must not jump to
+/// the previous row for that pass. A cleared route leaves the history holding the same session, so the plate stays
+/// put.
 public enum ListRowHighlight {
   public static func isHighlighted(rowId: String, selectedId: String?, lastVisitedId: String?, besideDetail: Bool) -> Bool {
     if besideDetail { return rowId == selectedId }

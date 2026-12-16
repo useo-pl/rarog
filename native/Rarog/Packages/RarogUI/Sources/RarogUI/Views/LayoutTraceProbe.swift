@@ -86,7 +86,9 @@ final class LayoutTraceProbeView: UIView {
     let list: LayoutTrace.List
     let session: UIViewController?
     if split.isCollapsed {
-      list = .stack
+      // Collapsed the split view shows the screen alone: the list is the drawer the root view draws, or none while
+      // the navigation has not yet learned the window's placement.
+      list = drawn ?? .hidden
       session = split.viewController(for: .compact) ?? split.viewControllers.first
     } else {
       let primary = split.viewController(for: .primary) ?? split.viewControllers.first

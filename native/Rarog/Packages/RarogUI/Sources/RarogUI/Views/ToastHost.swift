@@ -7,18 +7,19 @@ import UIKit
 
 /// Dymek u DOŁU prawej kolumny na ekranach bez transkryptu (terminal, Codex, projekt, pusta kolumna); ekran sesji
 /// ma go u siebie, nad promptem (`SessionViewController+Toast`) — wtedy nakładka
-/// milczy (`ToastPlacement`). Na liście iPada go nie ma — tam stan mówi kropka wiersza; lista iPhone'a (stos bez
-/// kolumny szczegółu) pokazuje tylko dymki z akcją (`actionsOnly`: „Cofnij" po skasowaniu notatki nie może przepaść
+/// milczy (`ToastPlacement`). Na liście iPada go nie ma — tam stan mówi kropka wiersza; lista iPhone'a
+/// pokazuje tylko dymki z akcją (`actionsOnly`: „Cofnij" po skasowaniu notatki nie może przepaść
 /// tylko dlatego, że formularz zamknięto nad listą). Okno terminala Cmd+F/Cmd+G stawia ten sam modyfikator u dołu
 /// arkusza (`slot: .terminalWindow`); kolumna pod nim wtedy milczy. Zegar i ogłoszenie czytnika prowadzi `ToastCenter`.
-/// The phone's panel sheet puts it at the bottom of the sheet (`slot: .inspectorSheet`).
+/// The phone's panel drawer puts it at its bottom (`slot: .inspectorSheet`), and the open list drawer over
+/// a screen over the list (`slot: .listDrawer`, with an action only).
 struct ToastOverlay: ViewModifier {
   let navigation: RarogNavigation
   /// Gdzie dymek stoi teraz (`ToastPlacement.resolve`).
   let placement: ToastPlacement
   var actionsOnly = false
-  /// Which embedding this modifier draws: the column (`overlay`), the terminal window (`terminalWindow`) or the phone's
-  /// panel sheet (`inspectorSheet`).
+  /// Which embedding this modifier draws: the column (`overlay`), the terminal window (`terminalWindow`), the phone's
+  /// panel drawer (`inspectorSheet`) or the open list drawer (`listDrawer`).
   var slot: ToastPlacement = .overlay
   /// Opcjonalnie: ekran hostowany bez centrum dymków (testy) rysuje się bez nakładki.
   @Environment(ToastCenter.self) private var toasts: ToastCenter?

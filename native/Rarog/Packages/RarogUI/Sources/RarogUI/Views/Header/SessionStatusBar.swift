@@ -44,7 +44,7 @@ struct SessionStatusBar: View {
   let session: SessionSummary
   @Environment(RarogNavigation.self) private var navigation
   /// Klasa szerokości PREZENTUJĄCEGO: w wąskiej (zwężone okno iPada) dymek gita jest arkuszem, więc wysokość daje
-  /// detent. Telefon dymka gita nie ma: linia otwiera tam panel sesji jako arkusz.
+  /// detent. A phone has no git popover: there the line opens the session's panel drawer.
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var gitOpen = false
 
@@ -59,7 +59,7 @@ struct SessionStatusBar: View {
     let panel = navigation.inspectorVisible(state)
     let restarting = state.restartInProgress(session.id)
     let pills = StatusPills.visible(session, backgroundInPanel: panel, restarting: restarting)
-    // Telefon: linia i pigułka „w tle” otwierają panel jako arkusz (`Model/InspectorSheet.swift`).
+    // Phone: the line and the background pill open the panel's drawer (`Model/InspectorSheet.swift`).
     let phone = PopoverLayout.sheetBar
     let tap = navigation.gitLineTap(state, session: session, isRepo: meta.isRepo, phone: phone)
     let pillTap = navigation.backgroundPillTap(state, sessionId: session.id, phone: phone)
@@ -98,7 +98,7 @@ struct SessionStatusBar: View {
   }
 
   /// Co robi tap, mówi `RarogNavigation.gitLineTap`: dymek gita i przewinięcie stojącego panelu na iPadzie (rozwinięcie
-  /// tylko tam, gdzie ma pokrycie w danych, `StatusLine.gitExpands`), arkusz panelu na telefonie.
+  /// tylko tam, gdzie ma pokrycie w danych, `StatusLine.gitExpands`); on a phone, the panel's drawer.
   @ViewBuilder
   private func gitLine(meta: GitMeta, context: ContextGauge?, segments: [GitSegment], tap: GitLineTap) -> some View {
     let line = GitStatusLine(context: context, segments: segments).frame(minHeight: 32)

@@ -224,6 +224,26 @@ struct StoreDialogLiveTests {
     #expect(transport.dialogLive.calls.isEmpty)
   }
 
+  @Test("a side key goes only to a card that lists it, aimed at the card's occurrence and view like any key")
+  func sideKeys() async throws {
+    let (store, transport) = try await liveStore()
+    #expect(await store.pressDialogKey(.left, sessionId: sid, card: try card(store)) == .notAllowed)
+    #expect(transport.dialogLive.calls.isEmpty, "a card without side keys sends none")
+
+    // The third session of the golden list: a question form with the side keys ← →; the golden 200 after a side
+    // key brings its next view (`rev` 2).
+    let form = "herdr-w9-p23"
+    let url = try GoldenFrames.repoRoot().appending(path: "shared/fixtures/rest/dialog-key.side-keys.json")
+    transport.dialogLive.reply(String(decoding: try Data(contentsOf: url), as: UTF8.self))
+    #expect(await store.pressDialogKey(.left, sessionId: form, card: try #require(store.state.liveDialog(for: form)))
+      == .sent)
+    #expect(await store.pressDialogKey(.right, sessionId: form, card: try #require(store.state.liveDialog(for: form)))
+      == .sent)
+    #expect(transport.dialogLive.calls.map(\.body) == [
+      DialogKeyBody(id: "lv:5c1e9a7d2b40", rev: 1, key: .left), DialogKeyBody(id: "lv:5c1e9a7d2b40", rev: 2, key: .right),
+    ])
+  }
+
   @Test("refusals: nothing sent and back to choosing; a lost answer is uncertain", arguments: [
     (TransportError.http(APIFailure(status: 409, code: "conflict")), DialogKeyOutcome.expired),
     (.http(APIFailure(status: 410, code: "gone", reason: "stale-card")), .expired),
@@ -246,7 +266,7 @@ struct StoreDialogLiveTests {
   }
 }
 
-/// The golden list with both live cards, applied to a bare state.
+/// The golden list of live cards, applied to a bare state.
 private func liveState() throws -> AppState {
   var state = AppState(clientBuild: 1)
   let snapshot = try #require(EventDecoder.decodeEvent(try GoldenFramesData.data("sessions-snapshot.live-dialog.json")))
@@ -332,6 +352,26 @@ struct DialogLiveSelectorTests {
     #expect(state.liveDialogKeys(for: sid) == all)
     state.sessions[sid]?.stale = true
     #expect(state.liveDialogKeys(for: sid).isEmpty, "a session without contact with its source")
+  }
+
+  @Test("side keys: the server's side keys under the same conditions; none on a card without them")
+  func sideKeys() throws {
+    var state = try liveState()
+    let form = "herdr-w9-p23"
+    #expect(state.liveDialogSideKeys(for: sid).isEmpty)
+    #expect(state.liveDialogSideKeys(for: form) == [.left, .right])
+
+    let live = try #require(state.liveDialog(for: form))
+    let wait = DialogLiveWait(view: DialogLiveView(live), key: .left)
+    state.apply(.dialogLive(.keyStarted(sessionId: form, wait: wait)), now: Date())
+    #expect(state.liveDialogSideKeys(for: form).isEmpty, "none while a key waits")
+    state.apply(.dialogLive(.keySettled(sessionId: form, attempt: wait.attempt, uncertain: false)), now: Date())
+    state.herdr = HerdrStatus(available: true, agentCount: 1, readOnly: true, canLaunch: false)
+    #expect(state.liveDialogSideKeys(for: form).isEmpty, "read-only: a key would not arrive")
+    state.herdr = HerdrStatus(available: true, agentCount: 1, readOnly: false, canLaunch: false)
+    #expect(state.liveDialogSideKeys(for: form) == [.left, .right])
+    state.sessions[form]?.stale = true
+    #expect(state.liveDialogSideKeys(for: form).isEmpty, "a session without contact with its source")
   }
 
   @Test("an unknown refusal reason in a frame drops the card; the card without buttons stays")

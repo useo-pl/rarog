@@ -5,9 +5,10 @@ import SwiftUI
 import UIKit
 import XCTest
 
-/// Coming back from a session to the stacked list (`TreeReturnScroll`): the real `SessionListView` in a
-/// `NavigationSplitView` collapsed to a stack (compact width, the compact column bound to the route as in the app).
-/// The rule itself: `RarogUILogicTests/ListReturnScrollTests`.
+/// Coming back from a session to the list alone (`TreeReturnScroll`): the real `SessionListView` in the list's drawer
+/// (`ListDrawer`) over an empty screen, with the list's look as `MainSplitView` gives it. The route is cleared by code
+/// (a closed session, the Live Activity link), and the drawer's list grows over the whole window. The rule itself:
+/// `RarogUILogicTests/ListReturnScrollTests`.
 @MainActor
 final class TreeListReturnScrollTests: XCTestCase {
   private struct Host: View {
@@ -15,27 +16,24 @@ final class TreeListReturnScrollTests: XCTestCase {
     let navigation: RarogNavigation
 
     var body: some View {
-      NavigationSplitView(preferredCompactColumn: Binding(
-        get: { navigation.compactShowsDetail ? .detail : .sidebar },
-        set: { column in
-          guard column == .sidebar, navigation.compactShowsDetail else { return }
-          navigation.compactReturnedToList()
-        })
-      ) {
-        SessionListView(store: store, navigation: navigation, memory: ConnectionMemory(), besideDetail: false)
-      } detail: {
-        Text("detail")
+      ZStack {
+        Color.clear
+        ListDrawer(
+          navigation: navigation, width: ListDrawerMetrics.width(window: 393, ideal: 320), followers: PanelSwipeFollowers()
+        ) {
+          SessionListView(
+            store: store, navigation: navigation, memory: ConnectionMemory(), besideDetail: navigation.listLooksBeside)
+        }
       }
     }
   }
 
   @MainActor
-  private struct Stack {
+  private struct Rig {
     let store: RarogStore
     let navigation: RarogNavigation
     let window: UIWindow
     let list: UICollectionView
-    let stack: UINavigationController
     let rows: [ProjectTreeRow]
 
     var insets: UIEdgeInsets { list.adjustedContentInset }
@@ -56,83 +54,78 @@ final class TreeListReturnScrollTests: XCTestCase {
       ProjectTreeListTests.spin()
     }
 
-    /// Back to the list: the system pop (back button) or the route cleared by code (Live Activity, a closed session).
-    func goBack(system: Bool) {
-      if system {
-        stack.popViewController(animated: true)
-      } else {
-        navigation.detail = nil
-      }
+    /// Back to the list: the route cleared by code (Live Activity, a closed session).
+    func goBack() {
+      navigation.detail = nil
     }
 
     func close() { window.isHidden = true }
   }
 
-  private func stacked() throws -> Stack {
-    let store = try ProjectTreeListTests.store()
-    let navigation = RarogNavigation(prefs: MemoryPreferences())
+  private static func window(store: RarogStore, navigation: RarogNavigation) -> UIWindow {
+    navigation.noteListPlacement(.drawer)
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
     window.traitOverrides.horizontalSizeClass = .compact
     window.overrideUserInterfaceStyle = .light
     window.rootViewController = UIHostingController(rootView: Host(store: store, navigation: navigation))
     window.makeKeyAndVisible()
+    return window
+  }
+
+  private func alone() throws -> Rig {
+    let store = try ProjectTreeListTests.store()
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    let window = Self.window(store: store, navigation: navigation)
     ProjectTreeListTests.spin()
     let rows = store.state.projectTreeRows(collapsed: navigation.collapsedProjects, openCwd: nil, jumpCwd: nil)
     let list = try XCTUnwrap(
       ProjectTreeListTests.views(UICollectionView.self, in: window).first {
         $0.numberOfSections > 0 && $0.numberOfItems(inSection: 0) == rows.count
       }, "tree list in the window")
-    var responder: UIResponder? = list
-    var stack: UINavigationController?
-    while let current = responder, stack == nil {
-      stack = current as? UINavigationController
-      responder = current.next
-    }
-    return Stack(
-      store: store, navigation: navigation, window: window, list: list,
-      stack: try XCTUnwrap(stack, "the stack of the collapsed split"), rows: rows)
+    return Rig(store: store, navigation: navigation, window: window, list: list, rows: rows)
   }
 
-  /// The last opened session entered another way than its row (a notification, the search window), its row far below the
-  /// screen: on the way back the list already stands on that row while the pop slides in, and stays there after it.
-  /// If the scroll came only after the pop (a SwiftUI `onChange`, a later layout), the row would be off screen during
-  /// the transition; if the return were not taken once, the human's scroll away would be undone by the next layout.
-  func testReturnBringsFarRowIntoViewBeforePopEnds() throws {
-    for system in [true, false] {
-      let s = try stacked()
-      defer { s.close() }
-      let target = try XCTUnwrap(s.rows.last?.sessionId, "last agent row")
-      XCTAssertFalse(try s.visibility(target).any, "precondition: the row is entirely below the visible part")
-      s.open(target)
-      XCTAssertNil(s.list.window, "the pushed session takes the list out of the window")
+  /// The last opened session entered another way than its row (a notification, the search window), its row far below
+  /// the screen: the first frame that draws the list over the whole window already shows that row, and the list stays
+  /// there. A scroll after that frame (a SwiftUI `onChange`, a later layout) would show the list off the row first; if
+  /// the return were not taken once, the human's scroll away would be undone by the next layout.
+  func testReturnBringsFarRowIntoViewOnce() throws {
+    let s = try alone()
+    defer { s.close() }
+    let target = try XCTUnwrap(s.rows.last?.sessionId, "last agent row")
+    XCTAssertFalse(try s.visibility(target).any, "precondition: the row is entirely below the visible part")
+    s.open(target)
+    XCTAssertFalse(s.navigation.listOnScreen, "the session covers the closed drawer's list")
+    XCTAssertFalse(try s.visibility(target).any, "precondition: the closed drawer's list does not stand on the row")
 
-      s.goBack(system: system)
-      // A short run of the loop: the pop transition (~0.35 s) is still under way.
-      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-      XCTAssertNotNil(s.stack.transitionCoordinator, "still in the pop transition (system: \(system))")
-      XCTAssertNotNil(s.list.window)
-      XCTAssertTrue(try s.visibility(target).whole, "the row is on screen while the list slides in (system: \(system))")
-      let during = s.list.contentOffset.y
-
-      ProjectTreeListTests.spin()
-      XCTAssertNil(s.stack.transitionCoordinator)
-      XCTAssertTrue(try s.visibility(target).whole, "the row stays on screen after the pop (system: \(system))")
-      XCTAssertEqual(s.list.contentOffset.y, during, accuracy: 0.5, "no jump after the pop (system: \(system))")
-
-      // The human scrolls back to the top; a later layout does not scroll for the same return again.
-      s.list.setContentOffset(CGPoint(x: 0, y: -s.insets.top), animated: false)
-      let helper = try XCTUnwrap(
-        ProjectTreeListTests.views(TreeReturnScrollView.self, in: s.list).first, "return helper in the collection")
-      helper.setNeedsLayout()
-      s.list.layoutIfNeeded()
-      ProjectTreeListTests.spin()
-      XCTAssertEqual(s.list.contentOffset.y, -s.insets.top, accuracy: 0.5, "one scroll per return (system: \(system))")
+    let probe = CommitProbe { [s] in
+      ListSample(width: s.list.bounds.width, whole: (try? s.visibility(target).whole) ?? false)
     }
+    s.goBack()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    probe.stop()
+    let first = try XCTUnwrap(probe.first(atLeast: s.window.bounds.width), "the list grew over the window")
+    XCTAssertTrue(first.whole, "the first frame of the list over the whole window already shows the row")
+    let during = s.list.contentOffset.y
+
+    ProjectTreeListTests.spin()
+    XCTAssertTrue(try s.visibility(target).whole, "the row stays on screen")
+    XCTAssertEqual(s.list.contentOffset.y, during, accuracy: 0.5, "no jump after the first layouts")
+
+    // The human scrolls back to the top; a later layout does not scroll for the same return again.
+    s.list.setContentOffset(CGPoint(x: 0, y: -s.insets.top), animated: false)
+    let helper = try XCTUnwrap(
+      ProjectTreeListTests.views(TreeReturnScrollView.self, in: s.list).first, "return helper in the collection")
+    helper.setNeedsLayout()
+    s.list.layoutIfNeeded()
+    ProjectTreeListTests.spin()
+    XCTAssertEqual(s.list.contentOffset.y, -s.insets.top, accuracy: 0.5, "one scroll per return")
   }
 
   /// The app launched straight into a session (a notification tap): the list has never been on screen, and the first
-  /// return still finds it laid out with the tree rows and scrolls before the pop's first frame. If the collection
-  /// only got its rows after the first layout back in the window, the return would be spent without a scroll.
+  /// return still finds it laid out with the tree rows and scrolls before the first frame of the list over the
+  /// window. If the collection only got its rows after the first layout over the whole window, the return would be
+  /// spent without a scroll.
   func testReturnAfterLaunchIntoSessionBringsRowIntoView() throws {
     let store = try ProjectTreeListTests.store()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -140,43 +133,36 @@ final class TreeListReturnScrollTests: XCTestCase {
     let target = try XCTUnwrap(rows.last?.sessionId, "last agent row")
     navigation.detail = .session(target)
     navigation.noteSessionVisit(store.state)
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
-    window.traitOverrides.horizontalSizeClass = .compact
-    window.rootViewController = UIHostingController(rootView: Host(store: store, navigation: navigation))
-    window.makeKeyAndVisible()
+    let window = Self.window(store: store, navigation: navigation)
     defer { window.isHidden = true }
     ProjectTreeListTests.spin()
     XCTAssertNotNil(navigation.detail, "the session is on screen")
-
-    navigation.detail = nil
-    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     let list = try XCTUnwrap(
       ProjectTreeListTests.views(UICollectionView.self, in: window).first {
         $0.numberOfSections > 0 && $0.numberOfItems(inSection: 0) == rows.count
-      }, "tree list back in the window")
+      }, "tree list in the closed drawer")
     let index = try XCTUnwrap(rows.firstIndex { $0.sessionId == target })
-    let insets = list.adjustedContentInset
     func whole() throws -> Bool {
+      let insets = list.adjustedContentInset
       let frame = try XCTUnwrap(list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame)
       return frame.minY >= list.contentOffset.y + insets.top - 0.5
         && frame.maxY <= list.contentOffset.y + list.bounds.height - insets.bottom + 0.5
     }
-    var responder: UIResponder? = list
-    var stack: UINavigationController?
-    while let current = responder, stack == nil {
-      stack = current as? UINavigationController
-      responder = current.next
-    }
-    XCTAssertNotNil(stack?.transitionCoordinator, "still in the pop transition")
-    XCTAssertTrue(try whole(), "the row is on screen while the list slides in")
+
+    let probe = CommitProbe { ListSample(width: list.bounds.width, whole: (try? whole()) ?? false) }
+    navigation.detail = nil
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    probe.stop()
+    let first = try XCTUnwrap(probe.first(atLeast: window.bounds.width), "the list grew over the window")
+    XCTAssertTrue(first.whole, "the first frame of the list over the whole window already shows the row")
     ProjectTreeListTests.spin()
-    XCTAssertTrue(try whole(), "the row stays on screen after the pop")
+    XCTAssertTrue(try whole(), "the row stays on screen")
   }
 
   /// A return while the list has no tree rows yet (the skeleton before the first session list, e.g. after a new
   /// login with the session route kept): there is nothing to scroll, so the return is spent. The skeleton rows report
   /// no collection, so the helper view only mounts with the first tree rows; if the return were still pending then,
-  /// the list would jump to the row long after the pop.
+  /// the list would jump to the row long after the return.
   func testReturnOverSkeletonIsNotReplayedWhenRowsArrive() throws {
     let loaded = try ProjectTreeListTests.store()
     let target = try XCTUnwrap(
@@ -192,10 +178,7 @@ final class TreeListReturnScrollTests: XCTestCase {
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     navigation.detail = .session(target)
     navigation.noteSessionVisit(store.state)
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
-    window.traitOverrides.horizontalSizeClass = .compact
-    window.rootViewController = UIHostingController(rootView: Host(store: store, navigation: navigation))
-    window.makeKeyAndVisible()
+    let window = Self.window(store: store, navigation: navigation)
     defer { window.isHidden = true }
     ProjectTreeListTests.spin()
 
@@ -223,17 +206,25 @@ final class TreeListReturnScrollTests: XCTestCase {
 
   /// A last opened row already on screen keeps the list where it was: the return does not move the content offset.
   func testReturnLeavesVisibleRowInPlace() throws {
-    for system in [true, false] {
-      let s = try stacked()
-      defer { s.close() }
-      let target = try XCTUnwrap(s.rows.first { $0.sessionId != nil }?.sessionId, "first agent row")
-      XCTAssertTrue(try s.visibility(target).whole, "precondition: the row is on screen")
-      let before = s.list.contentOffset.y
-      s.open(target)
-      s.goBack(system: system)
-      ProjectTreeListTests.spin()
-      XCTAssertNotNil(s.list.window)
-      XCTAssertEqual(s.list.contentOffset.y, before, accuracy: 0.5, "visible row: no scroll (system: \(system))")
-    }
+    let s = try alone()
+    defer { s.close() }
+    let target = try XCTUnwrap(s.rows.first { $0.sessionId != nil }?.sessionId, "first agent row")
+    XCTAssertTrue(try s.visibility(target).whole, "precondition: the row is on screen")
+    let before = s.list.contentOffset.y
+    s.open(target)
+    s.goBack()
+    ProjectTreeListTests.spin()
+    XCTAssertEqual(s.list.contentOffset.y, before, accuracy: 0.5, "visible row: no scroll")
   }
+}
+
+/// The tree list as one committed frame drew it: its width and whether the target row stands whole in view.
+private struct ListSample {
+  let width: CGFloat
+  let whole: Bool
+}
+
+private extension CommitProbe<ListSample> {
+  /// The first frame that drew the list at `width` or wider: the list over the whole window.
+  func first(atLeast width: CGFloat) -> ListSample? { samples.first { $0.width >= width - 0.5 } }
 }

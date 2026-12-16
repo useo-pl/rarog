@@ -27,7 +27,9 @@ extension SessionSearchHost {
 extension RarogShortcutContext {
   /// The scene's shortcuts as the root view gives them to the command menu (`RarogCommands`). Cmd+S goes to the
   /// search host, a key press proves the hardware keyboard; every other menu shortcut, the tab shortcuts Cmd+1–9
-  /// included, closes the search window and does its own thing. `blocked`: the presentation gate.
+  /// included, closes the search window and does its own thing. A shortcut that opens a drawer over the screen
+  /// (Cmd+I, Cmd+B) hands the drawer the responder the window held the keyboard for: covered, it would refuse the
+  /// keyboard the window gives back, and the drawer gives it back when it closes. `blocked`: the presentation gate.
   @MainActor
   static func live(
     store: RarogStore, navigation: RarogNavigation, search: SessionSearch,
@@ -36,8 +38,10 @@ extension RarogShortcutContext {
     RarogShortcutContext(
       menu: navigation.shortcutMenu(store.state),
       perform: { [store, navigation, search] shortcut in
+        let covered = navigation.drawerCoversScreen(store.state)
         search.cancel(.otherCommand)
         navigation.perform(shortcut, store: store)
+        if !covered, navigation.drawerCoversScreen(store.state) { search.handOverFocus() }
       },
       search: { [store, navigation, search] in
         SessionSearchHost.openGlobal(

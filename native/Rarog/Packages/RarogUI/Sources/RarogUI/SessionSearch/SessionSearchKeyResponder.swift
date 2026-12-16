@@ -24,15 +24,18 @@ final class SessionSearchFocusLink {
 struct SessionSearchKeyAnchor: UIViewRepresentable {
   let search: SessionSearch
   var link: SessionSearchFocusLink?
+  @Environment(\.firstResponderLookup) private var lookup
 
   func makeUIView(context: Context) -> SessionSearchKeyResponder {
     let view = SessionSearchKeyResponder()
+    if let lookup { view.currentResponder = lookup }
     view.attach(to: search)
     link?.receiver = view
     return view
   }
 
   func updateUIView(_ view: SessionSearchKeyResponder, context: Context) {
+    if let lookup { view.currentResponder = lookup }
     view.attach(to: search)
     link?.receiver = view
   }
@@ -115,6 +118,10 @@ final class SessionSearchKeyResponder: UIView {
   private weak var search: SessionSearch?
   /// Who held the keyboard before the window (the message field, the terminal); set once per opening.
   private weak var previous: UIResponder?
+  /// The responder from before the window that a close gives the keyboard back to on the next turn of the main loop,
+  /// until then: a command that opened a drawer over the screen as it closed the window takes it for that drawer
+  /// (``handOver()``).
+  private weak var returning: UIResponder?
   /// The window holds the keyboard (this receiver or the field): the key commands work, and losing the first
   /// responder to anybody else closes the window.
   private(set) var holding = false
@@ -145,6 +152,7 @@ final class SessionSearchKeyResponder: UIView {
     onFocusMoved = { [weak search] target in search?.focusMoved(target) }
     search.onTakeFocus = { [weak self] target in self?.take(target) ?? false }
     search.onReleaseFocus = { [weak self] restore in self?.release(restore: restore) }
+    search.onHandOverFocus = { [weak self] in self?.handOver() }
   }
 
   override var canBecomeFirstResponder: Bool { accepting || holding }
@@ -168,22 +176,38 @@ final class SessionSearchKeyResponder: UIView {
 
   /// Gives the keyboard up. `restore`: back to the responder from before the window — read only on the next turn of
   /// the main loop, so the key that closed the window does not reach it, and only if nobody took the keyboard
-  /// meanwhile and the previous responder is still in a window.
+  /// meanwhile, the previous responder is still in a window and no drawer took it over (``handOver()``). A previous
+  /// responder that went (freed, or out of the window) or takes no keys (a rename field in an open drawer, which the
+  /// window's taking the keys ended) leaves them to the open drawer under the window
+  /// (`InspectorDrawerKeyResponder.reclaim(in:)`).
   func release(restore: Bool) {
     let previous = self.previous
     self.previous = nil
     wantsField = false
     guard holding else { return }
     holding = false
+    let window = self.window
     if isFirstResponder { _ = resignFirstResponder() }
     if let field, field.isFirstResponder { _ = field.resignFirstResponder() }
-    guard restore, let previous else { return }
+    guard restore, previous != nil || window != nil else { return }
+    returning = previous
     let currentResponder = currentResponder
-    DispatchQueue.main.async {
+    DispatchQueue.main.async { [weak self] in
+      if let self {
+        guard self.returning === previous else { return }
+        self.returning = nil
+      }
       guard currentResponder() == nil else { return }
-      if let view = previous as? UIView, view.window == nil { return }
-      previous.becomeFirstResponder()
+      if let previous, FirstResponder.standsInWindow(previous), previous.becomeFirstResponder() { return }
+      if let window { InspectorDrawerKeyResponder.reclaim(in: window) }
     }
+  }
+
+  /// A command that closed the window opened a drawer over the screen: the give-back under way is called off, and the
+  /// responder it was for goes to that drawer, without the focus in between.
+  private func handOver() -> UIResponder? {
+    defer { returning = nil }
+    return returning
   }
 
   override func resignFirstResponder() -> Bool {

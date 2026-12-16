@@ -27,8 +27,8 @@
  * to `/hooks` wpisane w cudzy panel. `send()` jest z kontraktu `void`, więc błędy z gniazda
  * raportujemy strumieniem, nigdy wyjątkiem.
  */
-import type { ContextLimitState, DialogKeyBody, DialogLiveKey, FileAttachment, HerdrMode } from '@rarog/shared';
-import type { MessageSource, ServerSystem } from '@rarog/shared/rest';
+import type { ContextLimitState, DialogKeyBody, DialogKeyName, FileAttachment, HerdrMode } from '@rarog/shared';
+import type { MessageSource } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
 import type { OwnText } from '@rarog/shared/sentences';
 import {
@@ -43,7 +43,7 @@ import { APPLIED, STALE, refused } from './types.ts';
 import { AsyncEventQueue, systemScheduler } from './runtime.ts';
 import type { Scheduler, TimerHandle } from './runtime.ts';
 import type {
-  HerdrAgentHandle, HerdrAgentStatus, HerdrClient, HerdrEngine, HerdrPaneEvent, HerdrStartPhase,
+  HerdrAgentHandle, HerdrAgentStatus, HerdrEngine, HerdrPaneEvent,
 } from '../herdr/types.ts';
 import { HerdrOutOfScopeError, reasonOfError } from '../herdr/types.ts';
 import type { FollowEvent, JsonlFollower } from '../herdr/jsonl-follow.ts';
@@ -55,10 +55,7 @@ import {
   createScheduledTaskFileReader, createTasksState, createWorkflowRunReader, forgetSession, noteTasks, phaseCounts, runName,
   stopTasks,
 } from '../herdr/background/index.ts';
-import type {
-  AgentFileReader, PullRequestFilesReader, PullRequestFilesReaderOptions, ScheduledTaskFileReader,
-  ScheduledTaskFileReaderOptions, TasksDeps, TasksState, WorkflowRunReader,
-} from '../herdr/background/index.ts';
+import type { AgentFileReader, TasksDeps, TasksState, WorkflowRunReader } from '../herdr/background/index.ts';
 import {
   BLOCKED_INTERRUPT_MESSAGE, BLOCKED_SEND_MESSAGE, CLI_DIALOG_SEND_MESSAGE, COMPOSER_CLEAR_ATTEMPTS,
   CONSENT_DIALOG_SEND_MESSAGE, ESC_SETTLE_MS, FORM_STANDS_SEND_MESSAGE,
@@ -71,23 +68,22 @@ import {
 import { composerRegionState, composerRegionText, composerStateFrom } from '../herdr/dialogs/screen/composer.ts';
 import type { ModelCommandOutcome } from './herdr/commands.ts';
 import { HerdrCommandRefusedError, registryCatalog, sameSlash, silentInTurn } from '../herdr/commands/index.ts';
-import type { CommandCatalog, SendableText, SlashCommand } from '../herdr/commands/index.ts';
+import type { CommandCatalog, SlashCommand } from '../herdr/commands/index.ts';
 import {
   NO_TRANSCRIPT_MESSAGE, createPulseEcho, metaInitEvent, openFollower, openPulse, pulseActivity,
   resetPulseEcho,
 } from './herdr/transcript.ts';
-import type { FollowerFactory, PulseFactory } from './herdr/transcript.ts';
 import { createPullRequestPollState, schedulePullRequests } from './herdr/pull-request-poll.ts';
 import type { PullRequestPollDeps, PullRequestPollState } from './herdr/pull-request-poll.ts';
 import * as crons from './herdr/scheduled-task-poll.ts';
 import { cliWaitsForPermission, noteConsentRegistryRead } from './herdr/consent-registry-read.ts';
 import { PromptQueue, promptEntry } from './herdr/prompt-queue.ts';
 import type { DriverHold } from './herdr/prompt-gates.ts';
-import type { PromptQueueDeps, PromptQueuePort, SendTicket } from './herdr/prompt-queue.ts';
+import type { PromptQueuePort, SendTicket } from './herdr/prompt-queue.ts';
 import { QueueTakeBack } from './herdr/queue-take-back.ts';
-import type { QueueTakeBackDeps, QueueTakeBackPort } from './herdr/queue-take-back.ts';
+import type { QueueTakeBackPort } from './herdr/queue-take-back.ts';
 import { PauseGate } from './herdr/pause-gate.ts';
-import { ReturnedPrompt, type ReturnedPromptDeps } from './herdr/returned-prompt.ts';
+import { ReturnedPrompt } from './herdr/returned-prompt.ts';
 import { StartDialogGate, clientNotingScreens } from './herdr/start-dialog-gate.ts';
 import { TurnGuard } from './herdr/turn-guard.ts';
 import { WORKTREE_EXIT_TOOL, keepWorktreeKey } from './herdr/worktree-exit-key.ts';
@@ -98,10 +94,9 @@ import { CliReserve } from './herdr/cli-reserve.ts';
 import type { CliReservePort } from './herdr/cli-reserve.ts';
 import { CommandDialogSettle } from './herdr/command-dialog-settle.ts';
 import { ConsentChannel } from './herdr/consent-channel.ts';
+import { ConsentDialogCard } from './herdr/consent-dialog-card.ts';
 import { ConsentNoHook } from './herdr/consent-no-hook.ts';
-import type { ConsentNoHookSources } from './herdr/consent-no-hook.ts';
 import { ScreenFallback } from './herdr/screen-fallback.ts';
-import type { ConsentObserveRequest } from './herdr/consent-channel.ts';
 import { Layer2Cards, isLayer2Id, layer2HoldsKeys } from './herdr/layer2-card.ts';
 import type { Layer2CardPort } from './herdr/layer2-card.ts';
 import { Layer2Step } from './herdr/layer2-step.ts';
@@ -129,24 +124,23 @@ import {
 } from '../herdr/dialogs/index.ts';
 import type {
   ActiveReq, CardOrigin, DecideAction, DecideInput, DecidedShield, DecisionCard, HookAnswerChannel,
-  HookAnswerTarget, PendingHookTool, RefusalDumper,
+  HookAnswerTarget, PendingHookTool,
 } from '../herdr/dialogs/index.ts';
 import type { JsonlMeta, PendingTool } from '../herdr/jsonl-pending.ts';
 import type { AnswerShape, HerdrRefuseReason } from '../herdr/audit.ts';
 import { pickLiveFields, shadowAuditFields } from '../herdr/audit.ts';
 import { diagnosisFields, originFields } from './herdr/audit-fields.ts';
-import type { AuditDetails, HerdrAuditEntry, HerdrAuditLog } from './herdr/audit-fields.ts';
+import type { AuditDetails, HerdrAuditEntry } from './herdr/audit-fields.ts';
 import {
-  ASK_USER_QUESTION_TOOL, SANDBOX_NETWORK_TOOL, canonicalLabel, exitDialogTasks, worktreeKeepDigit,
-  matchKnownDialog, parseOptions, resolveOptions, sameDialogIdentity, sessionPausedDialog, standingConsentDialog,
+  ASK_USER_QUESTION_TOOL, SANDBOX_NETWORK_TOOL, canonicalLabel, exitDialogTasks, foldWhitespace, worktreeKeepDigit,
+  matchKnownDialog, parseOptions, resolveOptions, sameDialogIdentity, sessionPausedDialog,
 } from '../herdr/dialogs/index.ts';
 import { SHADOW_DEADLINE_MS, registryEvidenceFromSignal, shadowCardEligible } from '../herdr/dialogs/index.ts';
 import type {
-  DecisionResolution, DialogIdentityStamp, ExpectedDecision, KnownDialogId, Layer2Mark, ScreenConsentDialogId,
+  DialogIdentityStamp, KnownDialogId, Layer2Mark,
   ScreenDialog, ScreenOption, ShadowConsentChannel, ShadowOutcome,
 } from '../herdr/dialogs/index.ts';
-import type { ConsentEffectiveMode } from '../herdr/dialogs/layer1/mode.ts';
-import type { ConsentDeskRelease, ScreenFallbackGuard } from '../herdr/dialogs/index.ts';
+import type { ScreenFallbackGuard } from '../herdr/dialogs/index.ts';
 import { consentDigitRefused, consentModeNow, consentOnlyEvent } from '../herdr/dialogs/index.ts';
 import { collapseFooterMode, parseModeFooter } from '../herdr/dialogs/screen/mode-footer.ts';
 import type { HerdrFooterMode } from '../herdr/dialogs/screen/mode-footer.ts';
@@ -160,7 +154,7 @@ import {
 } from '../herdr/mode-cycle.ts';
 import type { ModeCycleTarget } from '../herdr/mode-cycle.ts';
 import { UploadError, appendAttachmentPaths } from '../herdr/uploads.ts';
-import type { HerdrUploads } from '../herdr/uploads.ts';
+import type { HerdrDriverDeps, OptionResolver, ScreenSnippet } from './herdr/driver-deps.ts';
 import type { CliDialogClass, CliWaitingSignal } from '../cli-version.ts';
 import { serverSystem } from '../version.ts';
 
@@ -191,6 +185,8 @@ export {
 
 /** The audit entry types live in `drivers/herdr/audit-fields.ts`. */
 export type { HerdrAuditEntry, HerdrAuditLog } from './herdr/audit-fields.ts';
+/** The driver dependencies and the function types injected through them live in `drivers/herdr/driver-deps.ts`. */
+export type { HerdrDriverDeps, OptionResolver, PromptGuard, ScreenSnippet } from './herdr/driver-deps.ts';
 
 /**
  * Czego dotyczy nieudana mutacja — rozróżnienie potrzebne WYŁĄCZNIE zdaniom o błędzie.
@@ -198,311 +194,9 @@ export type { HerdrAuditEntry, HerdrAuditLog } from './herdr/audit-fields.ts';
  */
 type SendOp = 'message' | 'interrupt';
 
-/**
- * `assertSendable` z `herdr/commands/guard.ts`: zwraca tekst po sanityzacji z klasyfikacją komendy
- * wobec katalogu sesji albo rzuca.
- */
-export type PromptGuard = (
-  text: string,
-  opts: { mode: HerdrMode; cwd: string; yoloRoots: readonly string[]; catalog: CommandCatalog },
-) => SendableText;
-
-/**
- * `snippet` z `herdr/dialogs/screen/`: wycinek dialogu na KARTĘ.
- *
- * `hash` został w kontrakcie, choć nikt go tu nie czyta: służył deduplikacji
- * wycinków dopisywanych do transkryptu, a wycinek jest dziś polem karty i żyje tak długo,
- * jak ona. Zdejmowanie pola z funkcji w `herdr/dialogs/screen/` byłoby zmianą jej kontraktu
- * wyłącznie dla estetyki tej deklaracji.
- */
-export type ScreenSnippet = (text: string) => { text: string; hash: string } | null;
-
-/**
- * `resolveOptions` z `herdr/dialogs/screen/`: cross-check EKRANU z JSONL.
- *
- * Wstrzykiwane, choć domyślnie wskazuje na prawdziwą implementację — to jest jedyna funkcja
- * w tym pliku, której wynik decyduje o tym, czy karta dostanie przyciski, więc test musi umieć
- * podstawić za nią rozjazd i nieczytelny ekran bez budowania całego ekranu terminala.
- */
-export type OptionResolver = (
-  screenText: string, expected: ExpectedDecision | null,
-) => DecisionResolution;
-
 /** The channel observation's subagent pace and its input live in `drivers/herdr/consent-channel.ts`. */
 export { CONSENT_SUBAGENT_OBSERVE_MS } from './herdr/consent-channel.ts';
 export type { ConsentObserveRequest } from './herdr/consent-channel.ts';
-
-export interface HerdrDriverDeps extends Pick<PromptQueueDeps, 'promptStore'>, Pick<QueueTakeBackDeps, 'takeBackPopWaitMs'>,
-  Pick<ReturnedPromptDeps, 'returnedPromptWaitMs' | 'fieldReadBeforeEscapeMs'> {
-  client: HerdrClient;
-  audit: HerdrAuditLog;
-  /**
-   * Bez tego `send` z załącznikami rzuca — zdjęcie i plik mają dojść albo nie dojść JAWNIE,
-   * nigdy po cichu (prompt „przeczytaj ten log" bez logu jest gorszy niż brak wysyłki).
-   */
-  uploads?: HerdrUploads;
-  /** Strażnik tekstu. Nieobecny = wołający gwarantuje, że tekst jest już zwalidowany. */
-  guard?: PromptGuard;
-  /**
-   * Katalog komend sesji dla wysyłki BEZ klasyfikacji managera (`SendOptions.command`) — tylko
-   * strażnik go czyta. Nieobecny = migawka z samego rejestru (`registryCatalog`): skille z dysku dostają
-   * wtedy odmowę, nigdy przepuszczenie.
-   */
-  commandCatalog?: (cwd: string) => CommandCatalog;
-  /** System maszyny serwera do słowa maszyny w zdaniach (Mac albo VPS). Nieobecny = `serverSystem()`. */
-  system?: ServerSystem;
-  yoloRoots: readonly string[];
-  now: () => number;
-  /** Parser ekranu (S-herdr). Nieobecny = wbudowany minimalny wycinek. */
-  snippet?: ScreenSnippet;
-  /** Cross-check ekran ↔ jsonl. Nieobecny = `resolveOptions` z `herdr/dialogs/screen/`. */
-  resolveOptions?: OptionResolver;
-  /** Start karencji `idle` w supervisorze po udanej wysyłce (`HerdrSupervisor.markSent`). */
-  markSent?: (key: string) => void;
-  /**
-   * WYMUSZONY odczyt stopki trybu przez nadzorcę — po każdym `shift+tab` w pętli
-   * `setMode`. Nadzorca jest właścicielem trybu (jego wpis karmi bramkę wysyłki), więc odczyt
-   * ma iść przez niego, a nie obok. Nieobecny = driver czyta ekran sam (`parseMode`).
-   */
-  refreshMode?: () => Promise<HerdrFooterMode>;
-  /**
-   * „W tym panelu stoi (albo właśnie stał) dialog ZAUFANIA KATALOGU"
-   *
-   * Po zatwierdzeniu zaufania `claude` RE-EKSEKUUJE się: herdr na moment gubi agenta, a nadzorca
-   * bez tej wiedzy ogłosiłby `gone` i zamknął kartę sesji, która za sekundę wraca. Driver jest
-   * jedynym miejscem, które wie, CO stoi na ekranie — więc to on melduje, a karencję zniknięcia
-   * trzyma nadzorca. Brak zależności = natychmiastowe `gone`.
-   */
-  markTrustDialog?: () => void;
-  /** The launch before herdr knows its engine session (`HerdrAttachContext.startPhase`); absent = never. */
-  startPhase?: () => HerdrStartPhase | null;
-  /** Identyfikator sesji Raroga — tylko do dziennika (driver nie zna managera). */
-  sessionId?: string;
-  /**
-   * Limit okna kontekstu, gdy RAROG sam podał `--model` z `KNOWN_CONTEXT_LIMITS`
-   * („Session fields and herdr frames” w `docs/implementation-spec.md`).
-   * Brak = okno `unknown` do pierwszej automatycznej kompakcji — nigdy zgadywane.
-   */
-  knownContextLimit?: number;
-  /** Fabryka followera transkryptu (testy podstawiają katalog tymczasowy). */
-  follow?: FollowerFactory;
-  /** Fabryka pulsu katalogu sesji (S-live) — driver włącza go tylko na czas tury. */
-  pulse?: PulseFactory;
-  /**
-   * Fabryka czytnika rozkładu workflow. Trzecie źródło obok followera i pulsu: czyta
-   * skrypt i journal przebiegu, ale dopiero gdy follower zobaczył start z `runId`.
-   */
-  workflowRuns?: (opts: { cwd: string; agentSessionId: string }) => WorkflowRunReader;
-  /**
-   * Fabryka czytnika plików subagentów. Czwarte źródło: plik `subagents/agent-<id>.jsonl`
-   * każdego OTWARTEGO subagenta, z którego wynika, że agent w postoju sam ruszył.
-   */
-  agentFiles?: (opts: { cwd: string; agentSessionId: string }) => AgentFileReader;
-  /**
-   * Czy wolno czytać pliki rozmów subagentów (`RAROG_AGENT_FILES`). `false` = czytnik nie
-   * powstaje wcale, jak dla panelu poza zasięgiem: żaden plik subagenta nie jest otwierany, agent
-   * po postoju stoi na „czeka" do wznowienia albo końca i nie ma `ownTasks`. Nieobecne = wolno.
-   */
-  readAgentFiles?: boolean;
-  /**
-   * Rozpoznanie promptu zablokowanego przez hook `UserPromptSubmit` (`RAROG_PROMPT_BLOCK`). `false` = follower
-   * pomija wpis blokady, więc driver nie dostaje zdarzenia i żadnej flagi blokady nie ustawia: stall-guard,
-   * watchdog i czyszczenie pola jak przed rozpoznaniem. Nieobecne = włączone.
-   */
-  promptBlock?: boolean;
-  /**
-   * Flaga warstwy 2 dialogów (`RAROG_DIALOG_LAYER2`), przeczytana raz przy starcie serwera (`config.dialogLayer2`).
-   * Driver podaje ją decyzji polem `DecideInput.layer2`. `true` = karta ekranu bez opcji z cyframi niesie blok
-   * z sufitem warstwy 2, ta sama karta z innym blokiem odświeża wycinek (`refresh`, zdarzenie `dialog-screen`), a wpis
-   * `block-card` dostaje `layer2` i `layer2Why`. Nieobecne albo `false` = driver bez warstwy 2.
-   */
-  dialogLayer2?: boolean;
-  /** `RAROG_DIALOG_LIVE` (`config.dialogLive`): level of the live dialog card, `drivers/herdr/live-dialog.ts`. */
-  dialogLive?: 0 | 1 | 2;
-  /**
-   * Odstęp odczytu plików obok transkryptu: rozkładów workflow i plików subagentów (testy
-   * skracają do milisekund). Domyślnie `TASKS_POLL_MS`.
-   */
-  tasksPollMs?: number;
-  /**
-   * Factory of the main conversation file reader for pull requests (`docs/pull-requests.md`): the linked set and the
-   * conversation window. Tests give a temporary store.
-   */
-  pullRequestFiles?: (opts: PullRequestFilesReaderOptions) => PullRequestFilesReader;
-  /** Odstęp odczytu plików rozmowy pod kątem PR-ów po sygnale (testy skracają). Domyślnie `PULL_REQUESTS_POLL_MS`. */
-  pullRequestsPollMs?: number;
-  /** Factory of the main file reader for scheduled tasks (`docs/scheduled-tasks.md`); tests give a temporary store. */
-  scheduledTaskFiles?: (opts: ScheduledTaskFileReaderOptions) => ScheduledTaskFileReader;
-  /** Delay of a scheduled task read after a signal (tests shorten it). Default `SCHEDULED_TASKS_POLL_MS`. */
-  scheduledTasksPollMs?: number;
-  /**
-   * Czytnik zrzutu hooka `PreToolUse` (warstwa 1 uniwersalnej karty).
-   *
-   * jsonl NIE ZNA stojącego dialogu zgody (wpis `tool_use` powstaje po decyzji), ale pasywny
-   * hook zrzuca czekające narzędzie do pliku ZANIM dialog stanie — Rarog dostaje wtedy pełny
-   * `tool_input` na kartę, a nie tylko treść z ekranu. Nieobecny (hook niezainstalowany —
-   * to świadoma decyzja operatora przy biurku, patrz `docs/security-model.md`) = karta
-   * ekranowa z warstwy 2. Cross-check nazwy narzędzia z ekranem obowiązuje tak samo jak dla
-   * jsonl: stęchły zrzut z cudzym narzędziem kończy się rozjazdem, nigdy złą cyfrą.
-   */
-  readPendingHook?: (engineSessionId: string) => PendingHookTool | null;
-  /**
-   * Sprzątnięcie zrzutu hooka po wysłanej decyzji — plik nie ma przeżyć dialogu.
-   *
-   * `answerKey` zawęża kasowanie do JEDNEJ generacji zrzutu: po odpowiedzi plikiem
-   * kasujemy dokładnie ten zrzut, na który odpowiadaliśmy, a nie „plik tej sesji" — hook zapisuje
-   * następne pytanie tej samej tury natychmiast i bezwarunkowe kasowanie zabierało mu treść.
-   * Bez klucza (Esc, cyfra) zostaje kasowanie bezwarunkowe: tam dialog już nie stoi.
-   */
-  clearPendingHook?: (engineSessionId: string, answerKey?: string) => void;
-  /**
-   * Kanał ODPOWIEDZI na `AskUserQuestion` — kierunek odwrotny niż
-   * `readPendingHook`: Rarog pisze plik, a śpiący hook `PermissionRequest` oddaje go CLI jako
-   * `allow` z `updatedInput.answers`.
-   *
-   * Nieobecny = odpowiedź idzie CYFRĄ z ekranu i tak zostaje dla każdej
-   * sesji bez hooka. Fabryka jest też miejscem killswitcha (`RAROG_HERDR_SEND=0`): kanał
-   * omija klienta herdr, więc bramka „widzę, nie ruszam" musi stać U ŹRÓDŁA, a nie na gnieździe.
-   */
-  hookAnswers?: HookAnswerChannel;
-  /**
-   * Kanał cienia (`RAROG_CONSENT_CHANNEL=shadow`, `docs/dialogs.md`, „Server in shadow mode”): przed klawiszem
-   * zgody albo odmowy z telefonu plik cienia pod kluczem prośby z dowodem „dialog stoi”. Brak = tryb `off`:
-   * driver nie czyta zrzutów per wywołanie i nie pisze plików cienia. Kanał nie zmienia ani klawisza, ani jego
-   * kolejności — błąd albo sufit czasu kroku daje wynik `error` w dzienniku, a klawisz idzie jak przy `off`.
-   */
-  shadow?: ShadowConsentChannel;
-  /**
-   * Tryb efektywny kanału zgód (`layer1/mode.ts`, `ConsentModeSource.current().effective`), czytany przy każdym
-   * kroku. Kanał cienia ({@link shadow}) działa wyłącznie przy `shadow`; przy `main` i `all` klasa
-   * `permission`/`sandbox` nie dostaje cyfry na żadnej ścieżce (`consentDigitBlocked`), a karta zgody z ekranu albo
-   * jsonl idzie bez przycisku zgody. Wyjątek źródła = tryb nieznany, liczony jak `main` dla cyfry i cienia (bez cyfry,
-   * bez cienia), a obserwacji kanału nie ma. Brak pola = kanał cienia działa, gdy jest, i cyfra jak przy `off`.
-   */
-  consentMode?: () => ConsentEffectiveMode;
-  /**
-   * Kanał zgód (warstwa 1) przy efektywnym `main` albo `all`: obserwacja zrzutów per wywołanie sesji w rytmie
-   * odczytu rejestru (co 1,5 s), z sygnałami dowodu trybu cienia (rejestr, otwarte `tool_use`, ekran) i ostatnimi
-   * zamkniętymi `tool_use` (czy transkrypt poszedł dalej niż prośba). Cykl zakłada z nich karty kanału i zdejmuje
-   * je sygnałem. Nie rzuca i nie czeka: wynik idzie do cyklu. Brak = bez kanału.
-   */
-  consentObserve?: (request: ConsentObserveRequest) => Promise<void>;
-  /**
-   * Status rejestru sesji silnika `engineSessionId` bez `waiting: permission` z chwilą jego odczytu `at`: cykl
-   * zdejmuje od razu dowód z kanału z odczytów rejestru nie późniejszych, także gdy obserwacja z takim odczytem trwa.
-   * Wołany przy każdym takim odczycie, w każdym trybie: z taktu ({@link SessionDriver.noteCliWaiting}), ze
-   * szturchnięcia i z odczytu obserwacji ({@link consentRegistryRead}, przed dalszą obserwacją). Wyjątek nic nie zmienia.
-   */
-  consentRegistryNotWaiting?: (engineSessionId: string, at: number) => void;
-  /**
-   * Czy w sesji silnika czeka prośba subagenta (rekord kanału z `agentId` w `pending`, `ConsentCycle.subagentPending`).
-   * Przy trybie efektywnym `all` driver obserwuje wtedy kanał co najwyżej co {@link CONSENT_SUBAGENT_OBSERVE_MS},
-   * także bez `waiting: permission`, a każda obserwacja czyta rejestr od nowa ({@link consentRegistryRead}).
-   * Wyjątek = nie czeka. Brak = bez tej obserwacji (rytm odczytu rejestru managera jak przy `main`).
-   */
-  consentSubagentPending?: (engineSessionId: string) => boolean;
-  /**
-   * Odczyt rejestru sesji CLI dla obserwacji kanału przy czekającej prośbie subagenta i trybie `all`
-   * ({@link consentSubagentPending}): sygnał rozmowy z odczytu rozpoczętego przy wywołaniu (ten sam czytnik co szybki
-   * tik managera). Wyjątek albo brak = ostatni sygnał od managera z chwilą jego nadejścia. Ten sam świeży odczyt
-   * sprawdza wysyłka w trakcie tury przed wklejeniem i przed Enterem: tik managera bywa
-   * starszy o 1,5 s, a rejestr pokazuje dialog najszybciej ze wszystkich sygnałów (pomiar 0a).
-   * A message to a Claude pane herdr reports idle reads it too, to choose that path (`PromptQueue.registryInTurn`).
-   */
-  consentRegistryRead?: (engineSessionId: string) => Promise<CliWaitingSignal>;
-  /** Linia `server.log` wysyłki w trakcie tury. Brak = bez linii (testy). */
-  logger?: (line: string) => void;
-  /** Sufit czekania na wklejony tekst w polu promptu (testy go skracają; domyślnie {@link PROMPT_FIELD_WAIT_MS}). */
-  promptFieldWaitMs?: number;
-  /** Odstęp odczytów pola po wklejeniu (testy go skracają; domyślnie {@link PROMPT_FIELD_POLL_MS}). */
-  promptFieldPollMs?: number;
-  /** Odstęp ponownej próby wiadomości czekającej na koniec dialogu (domyślnie {@link PROMPT_RETRY_MS}). */
-  promptRetryMs?: number;
-  /** Sufit czekania na rozstrzygnięcie poprzedniego Entera z kolejki (domyślnie {@link PROMPT_SUBMIT_SETTLE_MS}). */
-  promptSubmitSettleMs?: number;
-  /**
-   * Czy dialog sesji silnika trzyma karta kanału zgód (`pending`, `sent`: hook czeka na plik odpowiedzi). Wtedy karta
-   * zgody z ekranu albo jsonl nie idzie do managera („jedna karta na dialog”), a klawisz decyzji z ekranu (`escape`
-   * odmowy, cyfra zgody) nie idzie do panelu. Wyjątek = brak karty, poza cyfrą zgody (bez zgody przy wątpliwości).
-   * Wysyłka w trakcie tury liczy taką kartę jak czekającą prośbę hooka: bez wklejenia i bez Entera;
-   * wyjątek liczy jak kartę.
-   */
-  consentCardLive?: (engineSessionId: string) => boolean;
-  /**
-   * Chwila przyjęcia (ms epoki) najnowszej żywej rejestracji kanału zgód sesji silnika, która nie ma jeszcze karty
-   * kanału; `null` = takiej nie ma. Karta zgody bez przycisku zgody (z ekranu albo jsonl) czeka wtedy na kartę kanału,
-   * najwyżej {@link HERDR_CONSENT_CARD_WAIT_MS} od tej chwili, więc dialog nie dostaje najpierw karty „tylko Odrzuć”,
-   * którą karta kanału zaraz zdejmuje. Wyjątek portu = karta nie czeka. Wysyłka w trakcie tury liczy taką rejestrację
-   * w tym samym sufice jak czekającą prośbę hooka; wyjątek liczy jak rejestrację.
-   */
-  consentCardAwaited?: (engineSessionId: string) => number | null;
-  /**
-   * Whether the engine session has a live channel registration without a channel card, a subagent's too and of any age
-   * (`registrationWithoutCard`, `layer1/registry.ts`): the "Yes" digit of a measured consent dialog does not go
-   * out then (`PromptQueue.keyHookWaits`). An exception counts as waiting; absent = only a channel card blocks it.
-   */
-  consentRegistrationWaits?: (engineSessionId: string) => boolean;
-  /**
-   * What the desk release of a subagent request kept (`ConsentCycle.deskRelease`), by the per-call key of the hook dump
-   * a card came from: the reason of a consent card without the approve button (`screen-unavailable.ts`). Absent or an
-   * exception = no release known (`no-channel`).
-   */
-  consentDeskRelease?: (engineSessionId: string, key: string) => ConsentDeskRelease | null;
-  /** Sources of the consent-without-hook detector (`drivers/herdr/consent-no-hook.ts`); absent = no `no hook` line. */
-  consentNoHook?: ConsentNoHookSources;
-  /** Sufit czekania na kartę kanału (testy skracają go; domyślnie {@link HERDR_CONSENT_CARD_WAIT_MS}). */
-  consentCardWaitMs?: number;
-  /** Ile czekamy na zużycie pliku odpowiedzi przez hook (testy skracają do zera). */
-  hookAnswerWaitMs?: number;
-  /** Odstęp sprawdzania pliku odpowiedzi (testy skracają go). */
-  hookAnswerPollMs?: number;
-  /**
-   * Zrzut diagnostyczny odmowy („Refusal diagnostics” w `docs/dialogs.md`) — tekst ekranu i stan obu źródeł treści, na dysk.
-   *
-   * Nieobecny (albo wyłączony przez `RAROG_REFUSAL_DUMPS=0`) = zostaje sam wpis w dzienniku:
-   * powód bez ani jednego znaku z ekranu, po którym dałoby się
-   * odtworzyć, CO Rarogowi nie wyszło.
-   */
-  dumpRefusal?: RefusalDumper;
-  scheduler?: Scheduler;
-  /** Okno uzgadniania jsonl ↔ herdr (testy skracają je do milisekund). */
-  pendingDebounceMs?: number;
-  /** Odstęp przed JEDYNYM ponownym odczytem ekranu. */
-  pendingRetryMs?: number;
-  /** Termin ważności zrzutu ekranu stojącego dialogu (testy skracają do zera). */
-  screenCacheMs?: number;
-  /** Odstęp ponownej oceny STOJĄCEGO dialogu (testy skracają go). */
-  blockedPollMs?: number;
-  /** Odstęp między próbami odczytu dialogu potwierdzenia `/model` (testy skracają go). */
-  modelConfirmPollMs?: number;
-  /** Pauza `shift+tab` → odczyt stopki w pętli zmiany trybu (testy skracają ją). */
-  modeCycleSettleMs?: number;
-  /** Odstęp „stalled → decyzja o ponowieniu" (testy skracają go). */
-  stallSettleMs?: number;
-  /** Pauza po parze `esc esc` czyszczącej composer (testy skracają ją). */
-  escSettleMs?: number;
-  /** Watchdog tury po wysyłce (testy skracają go). */
-  turnWatchdogMs?: number;
-  /** Life of the echo of a command sent inside a turn (`IN_TURN_COMMAND_ECHO_MS`; tests shorten it). */
-  inTurnCommandEchoMs?: number;
-  /** Opóźnienia sondy stanu po przerwaniu (testy skracają je albo dają `[]`). */
-  interruptProbeDelaysMs?: readonly number[];
-  /** Odstępy ponownej oceny po cyfrze w dialog z ekranu (testy skracają je). */
-  screenAnswerRearmDelaysMs?: readonly number[];
-  /** Termin osłony po własnej decyzji (`DECIDED_SHIELD_MS`; testy go skracają). */
-  decidedShieldMs?: number;
-  /**
-   * Pauza cyfra → odczyt weryfikujący w formularzu z preview, a w dialogu zaufania bez cyfr `down` → odczyt przed
-   * `enter`. Testy skracają ją do zera.
-   */
-  formSubmitConfirmDelayMs?: number;
-  /** Katalog domowy do rozwinięcia `~` w folderze dialogu zaufania; domyślnie `os.homedir()`. */
-  homeDir?: string;
-  /** Ile wpis `degrade` czeka na wiersze panelu (`HERDR_PANE_ROWS_WAIT_MS`; testy go skracają). */
-  paneRowsWaitMs?: number;
-  /** Ponowienia wejścia w rezerwę formularza (testy skracają je albo dają `[]`). */
-  formFallbackRetryDelaysMs?: readonly number[];
-}
 
 // ---------------------------------------------------------------------------
 // Pomocnicze
@@ -709,6 +403,12 @@ export class HerdrDriver implements SessionDriver {
    * Osłonę zdejmuje nowa blokada, nowy wpis jsonl i termin — patrz `DecideInput.decided`.
    */
   #decided: (DecidedShield & { at: number }) | null = null;
+  /**
+   * The block and time of the last own decision or answer the live card's re-issue block could not take by its dialog
+   * (`LiveDialogCards.decided`, no screen at hand that shows it): it holds the live card in that block for the decided
+   * shield's term. A decision that block took holds only the live card of its dialog. `null` = none.
+   */
+  #liveHeld: { readonly seq: number; readonly at: number } | null = null;
   /** Kiedy weszliśmy w bieżącą blokadę — bez tego „dialog spoza jsonl" bywa przedwczesny. */
   #blockedAt = 0;
   /** Ostatnio przeczytany ekran; `null` = trzeba przeczytać. Ważny przez `#screenCacheMs`. */
@@ -731,13 +431,13 @@ export class HerdrDriver implements SessionDriver {
    */
   #activeReq: ActiveReq | null = null;
   /**
-   * Dialog ZGODY CLI stojący w panelu, którego herdr NIE widzi jako blokady. Dopóki jest
-   * ustawiony, stan sesji jedzie jako `blocked`, karta „zgoda CLI" wisi, a wysyłki są
-   * wstrzymane. Gaśnie: gdy ekran przestaje go pokazywać (nadzorca albo odczyt przed wysyłką),
-   * po udanym `escape` z karty i z wejściem panelu w turę.
+   * The consent card without the approve button a consent channel card keeps unpublished (`#showCard`); it counts only
+   * while it is {@link #activeReq}. The manager never had it, so once no channel card holds its dialog and nobody
+   * answered the dialog on screen the evaluation builds it again and it goes out.
    */
-  #consentDialog: ScreenConsentDialogId | null = null;
-  #consentSeq = 0;
+  #channelHidden: ActiveReq | null = null;
+  /** The CLI consent dialog herdr does not block on and its card: `drivers/herdr/consent-dialog-card.ts`. */
+  readonly #consentCard: ConsentDialogCard;
   /** The form fallback: `drivers/herdr/form-reserve.ts`. */
   readonly #formReserve: FormReserve;
   /** The CLI registry fallback: `drivers/herdr/cli-reserve.ts`. */
@@ -826,6 +526,21 @@ export class HerdrDriver implements SessionDriver {
     this.#formReserve = new FormReserve({ deps, scheduler: this.#scheduler }, reservePort);
     this.#cliReserve = new CliReserve({ inScope: this.#inScope, form: this.#formReserve }, reservePort);
     this.#refusals = this.#refusalPort();
+    this.#consentCard = new ConsentDialogCard({
+      disposed: () => this.#disposed, refusals: this.#refusals, clearActive: (reason) => { this.#clearActive(reason); },
+      readScreen: async () => (await this.#deps.client.readScreen(this.#paneId, 'detection')).text,
+      noteStartDialog: (text) => { this.#noteStartDialog(text); }, readDialog: (force) => this.#readDialog(force),
+      cacheScreen: (screen) => {
+        this.#screenText = screen;
+        this.#screenAt = this.#scheduler.now();
+        this.#pauseGate.notePause(screen);
+      },
+      showScreenDialog: (reqId, reason, screen, origin) => {
+        this.#showScreenDialog(reqId, null, reason, screen, null, origin);
+      },
+      emitState: () => { this.#emitState(this.#status); }, snippet: (text) => this.#snippet(text)?.text ?? null,
+      activeReq: () => this.#activeReq, decided: (text) => this.#live.decidedOn(text),
+    });
     this.#startGate = new StartDialogGate({
       startPhase: deps.startPhase ?? (() => null),
       readScreen: () => this.#readDialog(true), system: (text) => { this.#system(text); },
@@ -847,6 +562,7 @@ export class HerdrDriver implements SessionDriver {
     this.#layer2Cards = new Layer2Cards({ ...layer2, shieldMs: deps.decidedShieldMs }, this.#layer2CardPort());
     this.#layer2Step = new Layer2Step({
       ...layer2, key: this.#key, cards: this.#layer2Cards, registryRead: deps.consentRegistryRead,
+      liveDecided: (screen) => this.#live.usedOn(screen),
     }, this.#layer2StepPort());
 
     // Panel poza zasięgiem: karta pokazuje stan i projekt, ale transkryptu nie ma. Transkrypt
@@ -892,14 +608,18 @@ export class HerdrDriver implements SessionDriver {
     this.#live = new LiveDialogCards({
       level: deps.dialogLive ?? 0, inScope: this.#inScope, scheduler: this.#scheduler, pollMs: this.#blockedPollMs,
       graceMs: this.#debounceMs * 2, cliReserve: this.#cliReserve, startDialog: () => this.#startGate.standing(),
-      channelCard: (onError) => this.#consentChannel.consentCardStands(onError),
-      consentFacts: (toolUse, episode) => this.#screenFallback.liveFacts(toolUse, episode), engine: this.#engine,
+      channel: () => this.#consentChannel.liveChannel(),
+      consentMode: () => consentModeNow(this.#deps), engine: this.#engine,
     }, {
-      disposed: () => this.#disposed, blocked: () => this.#blockedNow(), consentDialog: () => this.#consentDialog,
+      disposed: () => this.#disposed, blocked: () => this.#blockedNow(), consentDialog: () => this.#consentCard.consentDialog,
       blockedAt: () => this.#blockedAt, activeReq: () => this.#activeReq, engineSession: () => this.#agentSessionId,
-      shielded: () => this.#answerShieldUp() || this.#decidedShield() !== null, readDialog: () => this.#readDialog(false),
+      // Only a decision whose dialog the re-issue block could not take holds the live card of any dialog: in its block.
+      shielded: () => this.#liveHeld?.seq === this.#blockedSeq
+        && this.#scheduler.now() - this.#liveHeld.at < (this.#deps.decidedShieldMs ?? DECIDED_SHIELD_MS),
+      readDialog: () => this.#readDialog(false),
       emit: (live) => { this.#emit({ type: 'dialog-live', ...(live === null ? {} : { live }) }); },
-      audit: (fields) => { this.#audit({ method: 'live-card', ...fields }); }, evaluate: () => this.#evaluate(),
+      audit: (line) => { this.#audit(line); }, evaluate: () => this.#evaluate(),
+      pendingCallId: () => this.#pending?.id ?? null, screenCache: () => (this.#screenCached() ? this.#screenText : null),
     });
     this.#liveStep = new LiveStep({
       cards: this.#live, screenFallback: this.#screenFallback, settleMs: deps.escSettleMs ?? ESC_SETTLE_MS,
@@ -963,6 +683,8 @@ export class HerdrDriver implements SessionDriver {
       this.#syncBlockedPoll();
     }
   }
+
+  get dialogLive(): 0 | 1 | 2 { return this.#deps.dialogLive ?? 0; }
 
   get events(): AsyncIterable<DriverEvent> {
     return this.#queue;
@@ -1146,7 +868,7 @@ export class HerdrDriver implements SessionDriver {
       }
     }
     ticket.chosen(); // Not the paste queue: nothing of this message is on disk, the `202` may go.
-    if (await this.#consentDialogStands()) {
+    if (await this.#consentCard.consentDialogStands()) {
       this.#refuseEcho(echo);
       this.#system(CONSENT_DIALOG_SEND_MESSAGE);
       return;
@@ -1348,7 +1070,7 @@ export class HerdrDriver implements SessionDriver {
     const answered = this.#activeReq;
     if (answered === null) return false;
     const [seq, hookAt, pendingAt, text] = [this.#blockedSeq, this.#hookGeneration(), this.#pending, this.#screenText];
-    const shot = { bodyPrint: parseOptions(text ?? '')?.bodyPrint ?? null, screenReqId: this.#screenIdentity(text) };
+    const shot = { bodyPrint: parseOptions(text ?? '')?.bodyPrint ?? null, screenReqId: this.#screenIdentity(text), text };
     const { client } = this.#deps;
     const sent = await this.#send(() => (key.via === 'keys'
       ? client.sendKeys(this.#paneId, key.keys) : client.sendDialogKey(this.#paneId, key.key)), {
@@ -1365,26 +1087,44 @@ export class HerdrDriver implements SessionDriver {
   #liveStepPort(): LiveStepPort {
     return {
       ...this.#layer2StepPort(), audit: (entry) => { this.#audit(entry); },
-      sendLiveKey: (key, entry) => this.#liveSendKey(key, entry),
-      noteRegistry: (signal) => { this.noteCliWaiting(signal); },
+      sendLiveKey: (key, entry, endsCard, screen) => this.#liveSendKey(key, entry, endsCard, screen),
+      noteRegistry: (signal) => { this.noteCliWaiting(signal); }, card: () => this.#activeReq,
+      cardPrint: () => (this.#activeReq === null ? undefined : this.#live.permissionPrint(this.#activeReq)),
     };
   }
 
   /**
    * One key of the live dialog card: past the start gate and the pause gate (the live card shows the dialog as the
    * terminal does), so not through `#send`. The attempt goes to the audit; a failure tells the transcript as any send.
+   * `endsCard`: once the key went, today's card ends as after a Deny of it (the decided shield from a snapshot of
+   * `text`, the fresh read the key was judged on, the card cleared, the screen cache dropped, a CLI consent dialog
+   * noted gone after an Esc on it), so the phone drops it at once; a failed call leaves it to the next evaluation. That
+   * shield holds no live card: the key's own re-issue block covers the decided dialog.
    */
-  async #liveSendKey(key: DialogLiveKey, entry: LiveStepEntry): Promise<LiveSendResult> {
+  async #liveSendKey(key: DialogKeyName, entry: LiveStepEntry, endsCard: boolean, text: string): Promise<LiveSendResult> {
     const { client } = this.#deps;
+    const card = endsCard ? this.#activeReq : null;
+    const shot = card === null ? null : [this.#blockedSeq, this.#hookGeneration(), this.#pending, {
+      bodyPrint: parseOptions(text)?.bodyPrint ?? null, screenReqId: this.#screenIdentity(text),
+    }] as const;
     try {
       await (key === 'escape' ? client.sendKeys(this.#paneId, [key]) : client.sendDialogKey(this.#paneId, key));
       this.#audit(entry);
-      return 'sent';
     } catch (err) {
       this.#audit(entry);
       this.#reportSendError(err);
       return herdrCode(err) === 'herdr-read-only' ? 'off' : 'failed';
     }
+    if (card !== null && shot !== null && !this.#disposed) {
+      this.#noteDecided(card, ...shot);
+      this.#liveHeld = null;
+      if (this.#activeReq === card) this.#clearActive('live key ended the dialog');
+      this.#dropScreen();
+      // Esc closes a CLI consent dialog it went to, not one under the dialog on `text`; what Enter does on its rows is
+      // not measured, so the supervisor tells.
+      if (key === 'escape') await this.#consentCard.escapeSent(text);
+    }
+    return 'sent';
   }
 
   /** Port of the two fallbacks: each module types only its own part, at most 14 members. */
@@ -1394,7 +1134,7 @@ export class HerdrDriver implements SessionDriver {
       status: () => this.#status,
       stateChangeSeq: () => this.#stateChangeSeq,
       agentSessionId: () => this.#agentSessionId,
-      consentDialog: () => this.#consentDialog,
+      consentDialog: () => this.#consentCard.consentDialog,
       pending: () => this.#pending,
       readDialog: (force) => this.#readDialog(force),
       screenAt: () => this.#screenAt,
@@ -1695,7 +1435,7 @@ export class HerdrDriver implements SessionDriver {
         // Tryb cienia: plik cienia PRZED klawiszem, reszta kroku bez zmian (bez kanału `shadow` = `null`).
         const shadow = this.#shadowChannel() === undefined ? null : await this.#shadowStep('deny', this.#activeReq);
         // Jedyny wyjątek od „deny zawsze”: pauza „Session paused” — świeży ekran tuż przed klawiszem.
-        const pause = await this.#pauseGate.pauseBlocksEscape();
+        const pause = await this.#pauseGate.pauseBlocksEscape(liveBound.id !== null);
         if (pause.blocks) {
           this.#shadowKeySent(shadow, false);
           if (this.#disposed) return STALE;
@@ -1703,7 +1443,11 @@ export class HerdrDriver implements SessionDriver {
             this.#refusals, PAUSE_ESCAPE_MESSAGE, 'Esc na pauzie „Session paused”', 'terminal-only',
           );
         }
-        if (this.#startGate.inPhase() && await this.#startGate.refuses(pause.text)) {
+        // The pause read has noted the start gate already, so the gate judges it with nothing awaited up to the Esc;
+        // with no such read the gate reads itself, and that read is the last one before the Esc.
+        const startRefuses = this.#startGate.inPhase()
+          && (pause.text === null ? await this.#startGate.refuses() : this.#startGate.holds());
+        if (startRefuses) {
           this.#shadowKeySent(shadow, false);
           return this.#startDialogRefused('start dialog: Esc');
         }
@@ -1719,7 +1463,7 @@ export class HerdrDriver implements SessionDriver {
         }
         // The layer 2 occurrence bound above, or a layer 2 card issued since: never today's Esc below. The live
         // occurrence is used right before the Esc, with no `await` up to it.
-        const layer2 = this.#layer2Step.escapeBound(bound) ?? this.#liveStep.denyKey(liveBound, pause.text);
+        const layer2 = this.#layer2Step.escapeBound(bound) ?? this.#liveStep.denyKey(liveBound, pause.text, pause.read);
         if (layer2 !== null) {
           this.#shadowKeySent(shadow, false);
           return layer2;
@@ -1762,13 +1506,13 @@ export class HerdrDriver implements SessionDriver {
             // Odcisk ekranu, w który poszedł `escape`, jak po cyfrze: ten sam dialog przed przemalowaniem trzyma osłona,
             // także przy karcie bez przycisków, która własnego odcisku nie ma.
             bodyPrint: resolvedText === null ? null : parseOptions(resolvedText)?.bodyPrint ?? null,
-            screenReqId: this.#screenIdentity(resolvedText),
+            screenReqId: this.#screenIdentity(resolvedText), text: resolvedText,
           }, keptHookAt);
           if (keptHookAt !== null && this.#activeReq === denied) this.#activeReq = null;
         }
         this.#dropScreen();
-        // Esc zamyka też dialog zgody CLI — karta ma zgasnąć od razu, nie po tiku resyncu.
-        if (this.#consentDialog !== null) await this.#noteConsentDialog(null);
+        // Esc closes a CLI consent dialog it went to as well: its card goes at once, not at the next resync tick.
+        await this.#consentCard.escapeSent(resolvedText);
         return APPLIED;
       });
       // `undefined` = krok wypadł z kolejki (driver zdążył pójść do `dispose`) — nie ma już
@@ -2126,6 +1870,10 @@ export class HerdrDriver implements SessionDriver {
       at: this.#scheduler.now(),
     };
     this.#answeredHookCall = answeredCall;
+    // The screen the card was kept on, when it shows one of the answered questions: the form this answer decides.
+    const shown = parseOptions(this.#screenText ?? '', { multiSelect: false });
+    const asked = shown?.kind === 'question' ? foldWhitespace(shown.question?.question ?? '') : null;
+    const judged = target.questions.some((question) => foldWhitespace(question) === asked) ? this.#screenText : null;
     this.#audit({
       method: 'answer-hook',
       toolName: active.toolName,
@@ -2143,6 +1891,9 @@ export class HerdrDriver implements SessionDriver {
        * rozliczone — `allow` domyka je w całości — ale `tool_result` dojdzie do jsonl dopiero
        * za chwilę, a `tool_use` stoi tam od CLI 2.1.267 od samego początku.
        */
+      // A form of one question is decided on the screen at hand. With more, that screen shows one tab and the desk may
+      // have moved to another unread, whose fingerprint is not at hand: the answer holds the block's live card by time.
+      this.#liveDecided(target.questions.length === 1 ? judged : null, answeredCall.seq);
       // Karta ma zgasnąć od razu: `allow` zamyka formularz bez mignięcia `agent_status`,
       // dokładnie jak cyfra w zakładce (ten sam, fail-closed mechanizm odbudowy).
       if (!this.#disposed) this.#rearmAfterScreenAnswer(active);
@@ -2283,6 +2034,13 @@ export class HerdrDriver implements SessionDriver {
         if (fallback) return this.#fallbackLost(answered, 'hook', shadow);
         return refuseDecision(this.#refusals, SCREEN_CHANGED_MESSAGE, 'measured: hook', 'screen-changed');
       }
+      // A live Enter or Esc decided the dialog on screen a moment ago: no key; else its live occurrence is used now.
+      const decided = this.#liveStep.answerKey(held.text);
+      if (decided !== null) {
+        this.#shadowKeySent(shadow, false);
+        if (fallback) this.#screenFallback.refused(answered, 'screen');
+        return decided;
+      }
       const live = held.dialog;
       // Odświeżamy meldunek o dialogu zaufania w chwili DECYZJI: to od niej liczy się karencja
       // zniknięcia, bo to ona wywołuje re-eksekucję `claude`. Meldunek idzie DOPIERO po
@@ -2297,7 +2055,11 @@ export class HerdrDriver implements SessionDriver {
       const pendingAt = this.#pending;
       // Ekran, w który idzie cyfra: po klawiszu mówi też, który dialog rozstrzygnięto (`#clearHookAfterDecision`).
       const resolvedText = this.#screenText;
-      const shot = { bodyPrint: live.bodyPrint, screenReqId: this.#screenIdentity(resolvedText) };
+      // A form with a preview: the screen before its Enter, after the digit moved the highlight, is not at hand here.
+      const shot = {
+        bodyPrint: live.bodyPrint, screenReqId: this.#screenIdentity(resolvedText),
+        text: live.submit === 'digit-enter' ? null : resolvedText,
+      };
       const sent = await this.#send(
         () => {
           // The emergency key is noted right before it goes, with no await in between. A note of a key that then
@@ -2350,7 +2112,7 @@ export class HerdrDriver implements SessionDriver {
       }
       return APPLIED;
     });
-    return step.then((outcome) => outcome ?? STALE);
+    return step.then((outcome) => this.#liveStep.answerSettled(outcome ?? STALE));
   }
 
   /** The emergency button lost before the key: no key, the refused line, 410, and the card goes out again. */
@@ -2438,7 +2200,7 @@ export class HerdrDriver implements SessionDriver {
     seq: number,
   ): Promise<DecisionOutcome> {
     await this.#sleep(this.#deps.formSubmitConfirmDelayMs ?? FORM_SUBMIT_CONFIRM_DELAY_MS);
-    const abort = (message: OwnText, reason: string): DecisionOutcome => {
+    const abort = (message: OwnText, reason: string, outcome: 'form-submit' | 'screen-changed' = 'form-submit') => {
       // Licznik odmów obejmuje TAKŻE ten krok: `abort` jest wspólną drogą obu ścieżek
       // odmowy (`gone()` też przez nią przechodzi), a wpis znaczy „cyfra poszła, `enter` NIE".
       auditRefusal(this.#refusals, 'form-submit', toolName);
@@ -2449,7 +2211,7 @@ export class HerdrDriver implements SessionDriver {
         this.#clearActive(reason);
         this.#scheduleEvaluate();
       }
-      return refused('form-submit');
+      return refused(outcome);
     };
     /*
      * Dialog przestał stać w tej samej blokadzie — najczęściej dlatego, że rozstrzygnęła go
@@ -2483,6 +2245,8 @@ export class HerdrDriver implements SessionDriver {
         `weryfikacja przed enter: ${verdict.reason}`,
       );
     }
+    // A prompt field under the form (the live card's test) would take the Enter: the form above it is what is left.
+    if (this.#live.promptFieldOn(text)) return abort(FORM_SUBMIT_GONE_MESSAGE, 'form: prompt field', 'screen-changed');
     const sent = await this.#send(
       () => this.#deps.client.sendFormSubmit(this.#paneId),
       // Ten sam kontekst decyzji co przy cyfrze — dziennik ma mówić, CO zatwierdzono.
@@ -2531,8 +2295,11 @@ export class HerdrDriver implements SessionDriver {
       /** Karta, blokada i sesja silnika dalej te z chwili karty; synchronicznie, więc ważne do najbliższego `await`. */
       const holds = (): boolean => this.#blockedNow() && this.#blockedSeq === seq && this.#activeReq === answered
         && this.#agentSessionId === mark.engineSessionId;
+      // The screen of the last read: a status change taken since may have cleared the screen cache.
+      let screen: string | null = null;
       const read = async (allowDown: boolean): Promise<TrustStepVerdict | null> => {
         const text = await this.#readDialog(true);
+        screen = text;
         if (this.#disposed) return null;
         if (!holds() || expectedPrint === undefined) return { ok: false, reason: 'not-trust' };
         return nextTrustStep(text, {
@@ -2552,6 +2319,8 @@ export class HerdrDriver implements SessionDriver {
         // Kontrola tuż przed klawiszem: od niej do wywołania klienta w `#send` nie ma `await`.
         if (this.#disposed) return STALE;
         if (!holds()) return refuse('state');
+        const kept = this.#liveStep.answerKey(screen);
+        if (kept !== null) return kept;
         // `send_keys`, nie `approve`: `down` tylko przesuwa `❯`, niczego nie zatwierdza.
         const moved = await this.#send(
           () => this.#deps.client.sendTrustStep(this.#paneId, TRUST_DOWN_KEY),
@@ -2568,6 +2337,8 @@ export class HerdrDriver implements SessionDriver {
       // Kontrola tuż przed klawiszem, jak przed `down`.
       if (this.#disposed) return STALE;
       if (!holds()) return refuse('state');
+      const kept = this.#liveStep.answerKey(screen);
+      if (kept !== null) return kept;
       // Meldunek o dialogu zaufania w chwili decyzji, po dowodzie z ekranu i po kontroli stanu: od niej liczy się
       // karencja zniknięcia. Meldunek jest synchroniczny (zapis czasu u nadzorcy), więc kontroli nie unieważnia.
       this.#deps.markTrustDialog?.();
@@ -2577,12 +2348,12 @@ export class HerdrDriver implements SessionDriver {
       );
       if (!sent) return refuseSend(this.#refusals);
       this.#noteDecided(answered, seq, this.#hookGeneration(), this.#pending, {
-        bodyPrint: expectedPrint ?? null, screenReqId: answered.reqId,
+        bodyPrint: expectedPrint ?? null, screenReqId: answered.reqId, text: screen,
       });
       if (!this.#disposed) this.#rearmAfterScreenAnswer(answered);
       return APPLIED;
     });
-    return step.then((outcome) => outcome ?? STALE);
+    return step.then((outcome) => this.#liveStep.answerSettled(outcome ?? STALE));
   }
 
   /**
@@ -2693,12 +2464,13 @@ export class HerdrDriver implements SessionDriver {
    *          (nie z karty) wołający bierze tryb zatwierdzania (`preview` jest
    *          własnością POJEDYNCZEGO pytania, a zakładki przełączają się bez mignięcia
    *          statusu, więc karta z cache'u potrafi nieść nieaktualny tryb).
+   *          `text` is the screen of that read: a status change taken since may have cleared the screen cache.
    *          `{ok: false}` = fail-closed: karta zgaszona, a `outcome` mówi managerowi, czy
    *          to odmowa (`screen-changed`, pending zostaje), czy zniknięty driver (`stale`).
    */
   async #digitStillHolds(
     option: ScreenOption, answered: ActiveReq | null,
-  ): Promise<{ ok: true; dialog: ScreenDialog } | { ok: false; outcome: DecisionOutcome }> {
+  ): Promise<{ ok: true; dialog: ScreenDialog; text: string } | { ok: false; outcome: DecisionOutcome }> {
     const text = await this.#readDialog(true);
     if (this.#disposed) return { ok: false, outcome: STALE };
     /*
@@ -2774,14 +2546,14 @@ export class HerdrDriver implements SessionDriver {
     const sameIdentity = dialog !== null && expectedIdentity !== undefined
       && sameDialogIdentity(expectedIdentity, { kind: dialog.kind, identity: dialog.identity });
     if (
-      dialog !== null && fresh !== null && fresh.digit === option.digit && !terminal
+      text !== null && dialog !== null && fresh !== null && fresh.digit === option.digit && !terminal
       && dialog.notesEditing !== true && dialog.multiSelect !== true
       && (expectedPrint === undefined || dialog.bodyPrint === expectedPrint)
       && sameHook
       && sameIdentity && measuredConsentHolds(card?.measuredConsent, text, option.digit)
       && this.#sameScreenPermission(text, answered)
     ) {
-      return { ok: true, dialog };
+      return { ok: true, dialog, text };
     }
     auditRefusal(this.#refusals, 'screen-changed', this.#activeReq?.toolName);
     this.#system(SCREEN_CHANGED_MESSAGE);
@@ -2923,13 +2695,17 @@ export class HerdrDriver implements SessionDriver {
    * klawiszu (`#clearHookAfterDecision`). Zrzut subagenta zapisany w trakcie wysyłki
    * miał inną generację niż migawka i zdejmował osłonę: rozstrzygnięty dialog, wciąż na ekranie, dostawał drugą
    * kartę z przyciskami. Osłona zna tę generację, a dialog zrzutu przechodzi ją innym odciskiem i tożsamością.
+   *
+   * `screen.text`: the screen the decision was judged on, for the live card ({@link #liveDecided}); absent for a live
+   * key, whose re-issue block took its dialog already.
    */
   #noteDecided(
     card: ActiveReq, seq: number, hookAt: number | null, pending: PendingTool | null,
-    screen: { bodyPrint: string | null; screenReqId: string | null } = { bodyPrint: null, screenReqId: null },
+    screen: { bodyPrint: string | null; screenReqId: string | null; text?: string | null },
     keptHookAt: number | null = null,
   ): void {
     const beside = besideAtDecision(card, pending);
+    if (screen.text !== undefined) this.#liveDecided(screen.text, seq);
     this.#decided = {
       reqId: card.reqId,
       callPrint: card.callPrint ?? null,
@@ -2943,6 +2719,11 @@ export class HerdrDriver implements SessionDriver {
       seq,
       at: this.#scheduler.now(),
     };
+  }
+
+  /** An own decision or answer in block `seq` on `text`: the live card's re-issue block takes its dialog, else a hold. */
+  #liveDecided(text: string | null, seq: number): void {
+    this.#liveHeld = this.#live.decided(text) ? null : { seq, at: this.#scheduler.now() };
   }
 
   /**
@@ -2971,7 +2752,7 @@ export class HerdrDriver implements SessionDriver {
     if (this.#disposed) return;
     // The consent check's detection read is the screen before the send: the `/effort <level>` freshness baseline.
     let before: string | null = null;
-    if (await this.#consentDialogStands((text) => { before = text; })) {
+    if (await this.#consentCard.consentDialogStands((text) => { before = text; })) {
       this.#system(CONSENT_DIALOG_SEND_MESSAGE);
       return;
     }
@@ -3026,6 +2807,7 @@ export class HerdrDriver implements SessionDriver {
     if (seq === null) return;
     this.#answeredSeq = seq;
     this.#answeredAt = this.#scheduler.now();
+    this.#liveDecided(null, seq);
   }
 
   /**
@@ -3138,7 +2920,7 @@ export class HerdrDriver implements SessionDriver {
         this.#system(modeCycleStoppedMessage(target, 'busy', current, presses));
         return;
       }
-      if (await this.#consentDialogStands()) {
+      if (await this.#consentCard.consentDialogStands()) {
         this.#system(CONSENT_DIALOG_SEND_MESSAGE);
         return;
       }
@@ -3464,6 +3246,7 @@ export class HerdrDriver implements SessionDriver {
     return this.#enqueue(() => keepWorktreeKey({
       readScreen: async () => (await this.#deps.client.readScreen(this.#paneId, 'detection')).text,
       valid: () => !this.#disposed && valid(),
+      keyBlocked: (screen) => this.#live.promptFieldOn(screen) || this.#live.usedOn(screen),
       sendKey: (digit) => this.#send(() => this.#deps.client.sendKeys(this.#paneId, [digit]),
         { method: 'send_keys', keys: [digit], toolName: WORKTREE_EXIT_TOOL }),
     })).then((result) => result ?? 'absent');
@@ -3562,7 +3345,7 @@ export class HerdrDriver implements SessionDriver {
     // Nowy epizod = nowy budżet prób: wejście w `waiting` albo inna klasa (następny dialog).
     if (was !== waiting) this.#cliReserve.cliEpisode += 1;
     this.#syncUndecidedClass();
-    if (this.#blockedNow() || this.#consentDialog !== null) return;
+    if (this.#blockedNow() || this.#consentCard.consentDialog !== null) return;
     // Osłona po WŁASNEJ odpowiedzi: rejestr stoi na `waiting` jeszcze chwilę po niej (a przy
     // pytaniu przez cały czas czekania hooka na plik) — to nie jest nowy dialog.
     if (this.#cliReserve.cliShieldUp() || !this.#cliReserve.cliProbeLeft()) return;
@@ -3706,7 +3489,7 @@ export class HerdrDriver implements SessionDriver {
         return;
       }
       case 'consent-dialog':
-        void this.#noteConsentDialog(ev.dialog);
+        void this.#consentCard.noteConsentDialog(ev.dialog);
         return;
       case 'pane-changed':
         // `pane move`: ten sam agent pod nowym adresem. Zero zdarzeń do managera — dla sesji
@@ -3759,7 +3542,7 @@ export class HerdrDriver implements SessionDriver {
      */
     if (
       leaving && !this.#cliReserve.cliHold && this.#cliReserve.cliWaiting !== null
-      && this.#inScope && this.#consentDialog === null && !this.#cliReserve.cliShieldUp()
+      && this.#inScope && this.#consentCard.consentDialog === null && !this.#cliReserve.cliShieldUp()
     ) {
       this.#cliReserve.cliHold = true;
       this.#cliReserve.cliMisses = 0;
@@ -3768,7 +3551,7 @@ export class HerdrDriver implements SessionDriver {
     // o poprzedniej turze.
     if (status === 'working' && this.#status !== 'working') {
       // Tura ruszyła = dialog zgody nie stoi (CLI nie startuje tury nad nim).
-      this.#consentDialog = null;
+      this.#consentCard.consentDialog = null;
       this.#lastFollowAt = this.#scheduler.now();
       // Agent PRACUJE, więc plik transkryptu ma prawo istnieć — także wtedy, gdy turę wywołał
       // człowiek przy biurku, a nie Rarog. To drugi z dwóch powodów uzbrojenia strażnika.
@@ -4245,7 +4028,9 @@ export class HerdrDriver implements SessionDriver {
       if (verdict === 'wait') return;
       if (verdict === 'none') {
         // Karta dialogu zgody NIE należy do blokady herdr — gasi ją wyłącznie ekran.
-        if (this.#consentDialog === null) this.#clearActive('agent nie czeka na decyzję');
+        if (this.#consentCard.consentDialog === null) this.#clearActive('agent nie czeka na decyzję');
+        // A card a refused decision cleared comes back once the dialog stands on screen again (with the live card on).
+        else if (this.#live.works()) await this.#consentCard.restoreCard();
         return;
       }
     }
@@ -4318,6 +4103,18 @@ export class HerdrDriver implements SessionDriver {
     // Konkurujące źródła i `Bash` z podwójnym dowodem: tożsamość niesie oba źródła, żeby
     // zmiana któregokolwiek dała nową ocenę, a nie zatrzymała się na bramce „ta sama karta" niżej.
     const reqId = evaluationReqId(pending, hookPending, hookRaw, this.#blockedSeq);
+    /*
+     * The card a channel card kept unpublished is built again once no channel card holds the dialog and the screen
+     * shows no dialog anyone answered (`LiveDialogCards.decidedOn`); a failed read keeps it back. Where the live card
+     * does not work it stays back: without the live card nothing records an answered dialog.
+     */
+    const hidden = this.#activeReq;
+    if (hidden !== null && hidden === this.#channelHidden && this.#live.works()
+      && !this.#consentChannel.consentCardStands()) {
+      const screen = await this.#readDialog(false);
+      if (this.#disposed) return;
+      if (this.#activeReq === hidden && screen !== null && !this.#live.decidedOn(screen)) this.#activeReq = null;
+    }
     const active = this.#activeReq;
     /*
      * A screen card is not invalidated by the block number alone.
@@ -4417,6 +4214,7 @@ export class HerdrDriver implements SessionDriver {
     }, layer2Scope);
     if (this.#disposed || !this.#blockedNow()) return;
     this.#applyDecision(action, pending ?? hookPending);
+    this.#live.evaluated(pending?.id ?? null);
   }
 
   /**
@@ -4513,7 +4311,10 @@ export class HerdrDriver implements SessionDriver {
       // Jedna karta na dialog: przy żywej karcie kanału zgód karta zgody bez przycisku zgody nie idzie do managera.
       if (this.#consentChannel.consentCardStands()) {
         this.#activeReq = card.active;
+        this.#channelHidden = card.active;
         this.#undecided = null;
+        // A card without buttons for the live card: it stands next to the channel card and stays once that one goes.
+        this.#live.cardShown(card.active, event);
         return;
       }
       /*
@@ -4606,82 +4407,6 @@ export class HerdrDriver implements SessionDriver {
     this.#showCard(card);
   }
 
-  /**
-   * Czy w panelu stoi dialog ZGODY CLI — świeży odczyt ekranu przed KAŻDĄ wysyłką.
-   *
-   * Bez tej bramki tekst wpadałby w kolejkę CLI za dialogiem: herdr widzi `idle`, `agent.prompt`
-   * z `wait` kończy się timeoutem, watchdog melduje „utknęła", a wiadomość wychodzi sama po
-   * zgodzie przy biurku (zmierzone na dwóch sesjach). Błąd odczytu = `false`: wysyłka
-   * i tak zaraz odbije się o to samo gniazdo, a stała odmowa przy chwilowej awarii zostawiłaby
-   * telefon bez wysyłki na dobre.
-   *
-   * @param onScreen gets the text of a successful read (a control command keeps it as the screen before its send)
-   */
-  async #consentDialogStands(onScreen?: (text: string) => void): Promise<boolean> {
-    let text: string;
-    try {
-      text = (await this.#deps.client.readScreen(this.#paneId, 'detection')).text;
-    } catch {
-      return false;
-    }
-    if (this.#disposed) return false;
-    this.#noteStartDialog(text);
-    onScreen?.(text);
-    const dialog = standingConsentDialog(text);
-    await this.#noteConsentDialog(dialog, text);
-    return dialog !== null;
-  }
-
-  /**
-   * Zmiana obecności dialogu zgody CLI: karta „zgoda CLI" bez zatwierdzania albo jej
-   * zgaszenie. Idempotentne — ten sam dialog dwa razy nie daje drugiej karty.
-   *
-   * @param screen ekran, z którego pochodzi rozpoznanie (wycinek na kartę); bez niego (zdarzenie
-   *   nadzorcy niesie sam identyfikator) czytamy go tu, świeżo.
-   */
-  async #noteConsentDialog(
-    dialog: ScreenConsentDialogId | null,
-    screen: string | null = null,
-  ): Promise<void> {
-    if (this.#disposed || dialog === this.#consentDialog) return;
-    this.#consentDialog = dialog;
-    if (dialog === null) {
-      this.#clearActive('dialog zgody CLI zniknął z ekranu');
-      this.#emitState(this.#status);
-      return;
-    }
-    let text: string | null;
-    if (screen === null) {
-      text = await this.#readDialog(true);
-    } else {
-      // Ekran z bramki wysyłki wchodzi do cache'u jak każdy odczyt dialogu — zrzut odmowy
-      // (`refusalDump`) bierze go stamtąd.
-      this.#screenText = screen;
-      this.#screenAt = this.#scheduler.now();
-      this.#pauseGate.notePause(screen);
-      text = screen;
-    }
-    if (this.#disposed || this.#consentDialog !== dialog) return;
-    this.#consentSeq += 1;
-    const reqId = `consent:${dialog}:${String(this.#consentSeq)}`;
-    const origin: CardOrigin = { source: 'screen' };
-    // Karta bez zatwierdzania = odmowa w dzienniku: suma odmów ma ją policzyć
-    // razem z resztą „odpowiedz w terminalu", a zrzut ekranu wyjaśnia, co stało.
-    auditRefusal(this.#refusals, 'consent-dialog', `${SCREEN_DIALOG_TOOL}:${dialog}`, 'degrade', undefined, {
-      reqId, origin, diagnosis: { mismatchReason: null, ...dialogShapeOf(text) },
-    });
-    this.#clearActive('dialog zgody CLI');
-    this.#showScreenDialog(
-      reqId,
-      null,
-      'consent-dialog',
-      text === null ? null : this.#snippet(text)?.text ?? null,
-      null,
-      origin,
-    );
-    this.#emitState(this.#status);
-  }
-
   // -------------------------------------------------------------------------
   // Fallbacks: the form herdr does not block and the CLI registry, `form-reserve.ts`, `cli-reserve.ts`
   // -------------------------------------------------------------------------
@@ -4699,7 +4424,7 @@ export class HerdrDriver implements SessionDriver {
 
   /** What holds the pane in the driver's view (`DriverHold`): the paste queue's gates and the stall guard read it. */
   #driverHold(): DriverHold | null {
-    if (this.#consentDialog !== null || this.#formReserve.formFallback !== null) return { kind: 'driver' };
+    if (this.#consentCard.consentDialog !== null || this.#formReserve.formFallback !== null) return { kind: 'driver' };
     if (this.#status !== 'blocked' && !this.#cliReserve.cliHold) return null;
     // Both counters only grow, so the sum changes whenever either hold begins.
     return { kind: 'status', generation: this.#blockedStarts + this.#cliReserve.cliHoldStarts };
@@ -4921,7 +4646,7 @@ export class HerdrDriver implements SessionDriver {
     // blokadę ani turę tym nie nadpisujemy. Rezerwa z rejestru CLI nadpisuje też
     // `working`: to jest właśnie spóźniony (albo ślepy) `working` herdr nad stojącym dialogiem,
     // a manager gasi kartę przy każdym stanie innym niż `blocked`.
-    const standing = this.#consentDialog !== null || this.#formReserve.formFallback !== null;
+    const standing = this.#consentCard.consentDialog !== null || this.#formReserve.formFallback !== null;
     const idleLike = status === 'idle' || status === 'done';
     const effective = (standing && idleLike) || (this.#cliReserve.cliHold && (idleLike || status === 'working'))
       ? 'blocked'

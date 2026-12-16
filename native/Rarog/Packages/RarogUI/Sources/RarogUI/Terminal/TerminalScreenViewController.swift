@@ -125,6 +125,14 @@ public final class TerminalScreenViewController: UIViewController {
   var machine: () -> ServerMachine = { ServerMachine(nil) }
   /// Session search: with its window open, Esc and Cmd+. do not go to the program (`handleKey`, `sendInput`).
   var search: SessionSearch?
+  /// Something over the screen holds the keyboard (a drawer open over the route's terminal,
+  /// `RarogNavigation.drawerCoversScreen`): the surface takes no focus from code until it lets go
+  /// (``takeKeyboardFocus()``), and a hardware key or a paste that reaches the screen meanwhile acts on nothing
+  /// (``handleKey(_:)``, ``paste(_:)``), nor does a key of the key bar but Copy (``barKey(_:)``, ``padArrow(_:)``).
+  /// The surface reads it too (``TerminalSurface/keysHeld``): nothing the user types on it leaves it meanwhile, so
+  /// what still reaches ``sendInput(_:)`` is the emulator's replies to the program and its focus reports. `nil` =
+  /// nothing does (the Cmd+F/Cmd+G window).
+  var focusHeld: (@MainActor () -> Bool)?
   /// Pas wokół siatki w kolorze jej skrajnych komórek: włącza go okno Cmd+F/Cmd+G, trasa nie — u niej
   /// powierzchnia niczego nie liczy, a ekran wygląda jak dotąd.
   public var paintsEdges = false {
@@ -275,7 +283,7 @@ public final class TerminalScreenViewController: UIViewController {
     buildStatus()
     buildSurface()
     keyBar.onKey = { [weak self] key in self?.barKey(key) }
-    keyBar.onArrow = { [weak self] direction in self?.sendInput(direction.bytes) }
+    keyBar.onArrow = { [weak self] direction in self?.padArrow(direction) ?? false }
     stack.axis = .vertical
     stack.translatesAutoresizingMaskIntoConstraints = false
     for part in [container, keyBar] as [UIView] { stack.addArrangedSubview(part) }
@@ -350,11 +358,18 @@ public final class TerminalScreenViewController: UIViewController {
     updateGridHold()
     // Z klawiaturą sprzętową od razu się pisze; na dotyku klawiatura się nie wysuwa (jak pole sesji).
     // Fokus sam ponawia rozmiar (`onFocus`); bez fokusu robi to ekran — jeden `rs`, nie dwa.
-    let focused = hardwareKeyboard() && surface.view.becomeFirstResponder()
+    let focused = hardwareKeyboard() && takeKeyboardFocus()
     if !focused { reassertSize() }
     #if DEBUG
     if demoScreen { surface.feed(TerminalDemoSeam.screen(for: session.role)) }
     #endif
+  }
+
+  /// The surface takes the keyboard from code, unless something over the screen holds it (``focusHeld``). `true` = the
+  /// surface has it.
+  func takeKeyboardFocus() -> Bool {
+    guard focusHeld?() != true else { return false }
+    return surface.view.becomeFirstResponder()
   }
 
   /// Ekran bez połączenia, ze zmyślonym ekranem powłoki — tylko build Debug i szew testów UI (``TerminalDemoSeam``).
@@ -449,6 +464,9 @@ public final class TerminalScreenViewController: UIViewController {
     surface.onFocus = { [weak self] in self?.reassertSize() }
     surface.onKeyRepeatEnded = { [weak self] end in self?.keyRepeatEnded(end) }
     surface.onLayoutSkipped = { [weak self] height in self?.noteReturnSkip(height: height) }
+    // Read when bytes would go out, not when wired: the host sets `focusHeld` again on every update, and a drawer
+    // covers the screen before it takes the keys.
+    surface.keysHeld = { [weak self] in self?.focusHeld?() == true }
   }
 
   private func wireSession() {
@@ -653,9 +671,10 @@ public final class TerminalScreenViewController: UIViewController {
   }
 
   /// Wklejka z dowolnej drogi: surowy tekst schowka ramkami `pa`, NIGDY `in`. Wklejka to nie klawisz —
-  /// gasi uzbrojone modyfikatory.
+  /// gasi uzbrojone modyfikatory. Under a drawer (``focusHeld``) nothing is pasted: Cmd+V reaches the surface or the
+  /// container before the drawer takes the keys, and a paste is never the emulator's reply to the program.
   func paste(_ text: String) {
-    guard !inputSuspended else { return }
+    guard !inputSuspended, focusHeld?() != true else { return }
     modifiers.disarm()
     keyBar.show(modifiers)
     if let sentence = UICopy.terminalPasteOutcome(session.paste(text)) { showNotice(sentence) }
@@ -739,7 +758,11 @@ public final class TerminalScreenViewController: UIViewController {
     if escapeLike, takeEscapeForSearch() { return }
     // Sam klawisz Esc. Cmd+. zostaje Esc-em dla programu — w oknie powłoki to droga do bajtu ESC z klawiatury.
     if key == TerminalHardwareKey(TerminalKeyMap.escape), takeEscape() { return }
-    switch TerminalKeyMap.resolve(key) {
+    let resolution = TerminalKeyMap.resolve(key)
+    // A drawer over the screen (``focusHeld``): a key that still reaches it, before the drawer takes the keys, sends no
+    // byte, pastes nothing, opens no history and arms no close. Copy only reads the screen.
+    if focusHeld?() == true, resolution != .action(.copy) { return }
+    switch resolution {
     case let .bytes(bytes)?: sendInput(bytes)
     case .action(.copy)?: handleCopy()
     case .action(.paste)?: handlePasteCommand()
@@ -764,9 +787,12 @@ public final class TerminalScreenViewController: UIViewController {
     closeTapped()
   }
 
+  /// A key of the bar. Under a drawer (``focusHeld``) it does what a hardware key that reaches the screen does
+  /// (``handleKey(_:)``): Copy only reads the screen, every other key sends, arms, pastes and opens nothing.
   private func barKey(_ key: TerminalBarKey) {
+    if focusHeld?() == true, key != .copy { return }
     switch key {
-    case .esc, .tab:
+    case .esc, .tab, .enter:
       if let bytes = key.bytes { sendInput(bytes) }
     case .ctrl, .cmd:
       let armed = modifiers.toggle(key)
@@ -777,6 +803,14 @@ public final class TerminalScreenViewController: UIViewController {
     case .history: handleHistory()
     case .pad: break  // pad wysyła gestem (`onArrow`)
     }
+  }
+
+  /// An arrow from the key bar's pad, sent like typing. Under a drawer (``focusHeld``) nothing goes and the answer
+  /// is `false`, which ends the pad's series and its touch.
+  private func padArrow(_ direction: PadDirection) -> Bool {
+    guard focusHeld?() != true else { return false }
+    sendInput(direction.bytes)
+    return true
   }
 
   // MARK: - Pasek, menu, „×"

@@ -134,7 +134,8 @@ export interface ActiveReq {
   /**
    * Skąd karta wzięła narzędzie i wejście, z którym porównano ekran — WYŁĄCZNIE do
    * dziennika (`approve`, `refuse`, `degrade`). Niczego nie rozstrzyga: decyzje stoją na polach wyżej. Only the reason
-   * of a card without the approve button reads `agentId` and `callKey` (`CardOrigin.callKey`).
+   * of a card without the approve button reads `agentId` and `callKey` (`CardOrigin.callKey`), and the live dialog
+   * card binds its occurrence to `callKey`, or to `toolUseId` of an origin from the transcript (`callIdentityOf`).
    * Brak pola = karta spoza oceny dialogu (`/model`) — wpis bez źródła.
    */
   origin?: CardOrigin;
@@ -208,7 +209,9 @@ export interface CardOrigin {
   /**
    * Per-call key of the hook dump (`PendingHookTool.callKey` in `hook/dump.ts`), only on a card built from that dump
    * (`source: 'hook'`), never through the Bash double proof of a jsonl card. It and `agentId` also pick the
-   * reason of a card without the approve button (`screen-unavailable.ts`); they never give or take the button.
+   * reason of a card without the approve button (`screen-unavailable.ts`), and it is the call a live dialog card
+   * occurrence binds to when the card has no transcript entry (`callIdentityOf` in `drivers/herdr/live-standing.ts`);
+   * they never give or take the button.
    */
   readonly callKey?: string;
   /**

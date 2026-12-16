@@ -2,8 +2,10 @@ import XCTest
 
 /// The session header's buttons where the window has a vertical bar: on a folded foldable (the `iPhone Duo`
 /// simulator, folded by default) the system strip stands on the trailing edge, and the session's buttons stand in it,
-/// to the right of the session's navigation bar, each reachable and acting. Elsewhere the tests are skipped: the group
-/// stands in the navigation bar as before, which `HeaderChromeUITests` and `PhoneTerminalUITests` cover.
+/// to the right of the session's navigation bar, each reachable and acting. The list toggle stays in the top left
+/// corner by the title, where a system Back would stand, and the strip has neither Back nor a second toggle. Elsewhere
+/// the tests are skipped: the group stands in the navigation bar as before, which `HeaderChromeUITests` and
+/// `PhoneTerminalUITests` cover.
 /// `testHeaderShot` and `testComposerShot` write `session-header-<device>.png` and `session-composer-<device>.png` to
 /// `RAROG_SCREENSHOT_DIR` on any device, for comparing the header and the message field with an earlier build; they
 /// are skipped without the variable.
@@ -44,8 +46,73 @@ final class HeaderSessionSlotUITests: XCTestCase {
     let panel = element(app, "inspector.panel")
     XCTAssertTrue(panel.waitForAppearance(timeout: 10), "a tap in the strip opens the right panel")
     keep(app, "folded-panel")
-    DemoServer.dismissSheet(app, panel)
-    XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "the panel's sheet closes")
+    // A tap on the dimmed session beside the drawer closes it.
+    let screen = app.windows.firstMatch.frame
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: (screen.minX + panel.frame.minX) / 2, dy: screen.midY)).tap()
+    XCTAssertTrue(panel.waitForDisappearance(timeout: 5), "a tap beside the panel's drawer closes it")
+  }
+
+  /// The list toggle stands by the title, not in the strip, with no system Back anywhere, and opens the list's drawer
+  /// over the session.
+  @MainActor
+  func testListToggleByTheTitleOpensTheDrawer() throws {
+    try requireVerticalBar()
+    let app = try launch(environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1"])
+    try requireStrip(app)
+    DemoServer.openRow(app, "demo-rarog", project: "rarog")
+    XCTAssertTrue(app.textViews["composer.field"].waitForAppearance(timeout: 15), "the session screen")
+    let toggle = element(app, "header.listToggle")
+    XCTAssertTrue(waitOnTop(toggle, timeout: 5), "the list toggle reachable")
+    let title = element(app, "header.title").frame
+    XCTAssertLessThanOrEqual(toggle.frame.maxX, title.minX + 1, "the toggle left of the title: \(toggle.frame)")
+    XCTAssertLessThan(toggle.frame.minY, title.maxY, "the toggle in the title's row: \(toggle.frame), \(title)")
+    // The toggle reports more than one element (the button and what SwiftUI puts inside it), all by the title: none
+    // stands in the strip right of it.
+    let inStrip = app.descendants(matching: .any).matching(identifier: "header.listToggle").allElementsBoundByIndex
+      .map(\.frame).filter { $0.minX > title.maxX }
+    XCTAssertEqual(inStrip, [], "no second list toggle in the strip")
+    XCTAssertFalse(app.buttons["BackButton"].exists, "no system Back, in the bar or in the strip")
+    keep(app, "folded-list-toggle")
+
+    toggle.tap()
+    let list = element(app, "session.list")
+    XCTAssertTrue(waitOnTop(list, timeout: 5), "the toggle opens the list's drawer")
+    XCTAssertTrue(app.textViews["composer.field"].exists, "the session stays under the drawer")
+    keep(app, "folded-list-drawer")
+  }
+
+  /// A long project name takes the room of the icons that moved to the strip: the title is cut just before the
+  /// navigation bar's end, not an icon group's width earlier. The session closes with two presses of its "×".
+  @MainActor
+  func testLongTitleTakesTheRoomOfTheIconsInTheStrip() async throws {
+    try requireVerticalBar()
+    // Every skip comes before `create`: a skip after it would leave the session on the demo server for the next tests.
+    // The list takes the new session live.
+    let app = try launch()
+    try requireStrip(app)
+    let control = DemoControl(port: try DemoServer.requirePort())
+    try await control.reset()
+    let id = try await control.create("idle", cwd: Self.longProject)
+    let close = element(app, "header.close")
+    addTeardownBlock { @MainActor in
+      guard close.exists else { return }
+      close.tap()
+      close.tap()
+    }
+    XCTAssertTrue(DemoServer.row(app, id).waitForAppearance(timeout: 10), "the new session's row in the list")
+    DemoServer.reveal(app, id).tap()
+    XCTAssertTrue(app.textViews["composer.field"].waitForAppearance(timeout: 10), "the session screen")
+    let popup = element(app, "header.terminalPopup")
+    XCTAssertTrue(waitOnTop(popup, timeout: 5), "Pop-Up Terminal reachable")
+    assertInStrip(app, popup)
+    let title = element(app, "header.title").frame
+    let gap = popup.frame.minX - title.maxX
+    // Before the strip stand the room a title that ends the row keeps (the ordinary phone bar's margin and item gap),
+    // the strip's own inset (its first item at x 399 beside a 382 pt column on the iPhone Duo simulator,
+    // iOS 27.2) and the cut at a character's edge; room kept for the two icons in the strip would add 96 pt.
+    XCTAssertLessThan(gap, 70, "the title reaches the strip: \(title), strip's first item \(popup.frame)")
+    keep(app, "folded-long-title")
   }
 
   /// Nothing of the session screen stands under the strip: with a draft of about twelve lines the message field's card
@@ -207,6 +274,9 @@ final class HeaderSessionSlotUITests: XCTestCase {
   }
 
   // MARK: - Helpers
+
+  /// A project whose name is far wider than the folded Duo's title row.
+  private static let longProject = "/Users/demo/Projects/a-long-project-name-for-the-folded-header-row"
 
   /// A draft that wraps to about twelve lines in the folded Duo's field.
   private static let tallDraft = Array(repeating: "a draft long enough to wrap over many lines", count: 11)

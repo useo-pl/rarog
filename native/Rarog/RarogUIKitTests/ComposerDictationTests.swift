@@ -447,37 +447,12 @@ private enum Ending: CaseIterable {
   case stop, send, microphoneTaken, background
 }
 
-/// The fakes of a recording on the session screen: the microphone, the Soniox socket and Apple speech.
-@MainActor
-private final class Fakes {
-  let mics = MicLog()
-  let speech = RouteSpeech()
-  private(set) var sockets: [RouteSocket] = []
-
-  func services() -> VoiceServices {
-    var timing = VoiceTiming()
-    timing.reconnectDelays = [0.01, 0.01, 0.01]
-    timing.minMintInterval = 0
-    timing.finalizeTimeout = 0.3
-    timing.stopConnectWait = 0.3
-    return VoiceServices(
-      microphone: { [mics] in RouteMicrophone(tag: "composer", log: mics) },
-      connect: { [weak self] _, _, events in
-        let socket = RouteSocket(events: events)
-        self?.sockets.append(socket)
-        return socket
-      },
-      speech: { [speech] in speech }, scheduler: TaskVoiceScheduler(), timing: timing, language: .pl,
-      open: { _ in }, microphoneGranted: { true })
-  }
-}
-
 /// The session screen (`CommandSuggestionsKeysTests.Fixture`, the field focused) whose dictation runs on the fakes,
 /// with the dictation-first rule set as the test says (`nil`: the screen's own reading).
 @MainActor
 private final class Screen {
   let fixture: CommandSuggestionsKeysTests.Fixture
-  private let fakes = Fakes()
+  private let fakes = SessionVoiceFakes()
 
   init(route: DictationChoice, voiceAgent: Bool, dictationFirst: Bool? = true) throws {
     fixture = try CommandSuggestionsKeysTests.Fixture(

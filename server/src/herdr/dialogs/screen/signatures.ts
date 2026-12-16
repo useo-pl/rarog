@@ -369,6 +369,21 @@ export const SCREEN_SIGNATURES = {
     pattern: /^Ask {2}\S.* {2,}Submit$/u,
     cli: '2.1.339',
   },
+  askTabAnswered: {
+    what: 'mark of an answered tab in the tab bar of a several-question form in the `Ask` look (`Flavor ✔   Cup`): a '
+      + 'space and `✔` right after the tab name',
+    // `measured/wielopytaniowy-przeglad-2.1.341.txt`
+    pattern: / ✔/u,
+    cli: '2.1.341',
+  },
+  askTabSwitchSegment: {
+    what: 'key footer segment of a several-question form that switches its tab with the left and right arrows '
+      + '("←/→ to switch"), one segment exactly as measured; the live dialog card takes the side keys under it',
+    // `measured/wielopytaniowy-jednokrotne-2.1.341.txt`, `measured/wielopytaniowy-multiselect-2.1.341.txt`,
+    // `measured/wielopytaniowy-przeglad-2.1.341.txt`
+    pattern: '←/→ to switch',
+    cli: '2.1.341',
+  },
   optionBoxGlyph: {
     what: 'znak ramki W ŚRODKU linii opcji — granica etykiety w układzie side-by-side',
     pattern: /[│┃║┌┐└┘├┤╭╮╰╯─═━]/,
@@ -1076,6 +1091,13 @@ export const SCREEN_SIGNATURES = {
     // `kontrolny/picker-effort-2.1.319.txt`
     pattern: /^(?:esc|enter|tab|shift\+tab|ctrl\+\S+|space|↑\/↓|←\/→)\s+to\b/i,
     cli: '2.1.319',
+  },
+  dialogKeyFooterSegment: {
+    what: 'a key segment after a middle dot in a line that does not start with a key ("One-time Yes only: places '
+      + 'not shown · Esc to cancel · Tab to amend"); the live card log counts it, no dialog is read from it',
+    // `kontrolny/zgoda-edit-wrap-hunks-99-2.1.330.txt`
+    pattern: /·\s*(?:esc|enter|tab|shift\+tab|ctrl\+\S+|space|↑\/↓|←\/→)\s+to\b/i,
+    cli: '2.1.330',
   },
   /*
    * Warstwa 2 (`layer2/verdict.ts`): reguła nad dosłownym blokiem dialogu, która z linii bloku robi przyciski

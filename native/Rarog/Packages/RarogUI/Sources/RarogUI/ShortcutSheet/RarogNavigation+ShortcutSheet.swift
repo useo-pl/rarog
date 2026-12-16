@@ -18,7 +18,8 @@ extension RarogNavigation {
   }
 
   /// What the app offers now. `voiceAgentEnabled`: the voice agent setting of the app; `sonioxAllowed`: the build
-  /// has Soniox (``VoiceAgentAvailability``).
+  /// has Soniox (``VoiceAgentAvailability``). ⌘B and ⌘I follow their menu commands (``shortcutMenu(_:)``) without
+  /// the sheet gate: a presentation silences them only for a moment.
   public func shortcutSheetCapabilities(
     _ state: AppState, voiceAgentEnabled: Bool, sonioxAllowed: Bool
   ) -> ShortcutSheetCapabilities {
@@ -26,6 +27,7 @@ extension RarogNavigation {
       notes: state.notesAvailable,
       terminal: state.terminalFeature == .on,
       voiceAgent: voiceAgentEnabled && VoiceAgentAvailability.offered(state: state, sonioxAllowed: sonioxAllowed),
-      wideIPad: inspector.eligible)
+      listToggle: canToggleList,
+      inspectorToggle: inspectorToggleAvailable(state))
   }
 }

@@ -432,7 +432,7 @@ export interface RarogConfig {
    */
   readonly dialogLayer2: boolean;
   /**
-   * Level of the live dialog card (`RAROG_DIALOG_LIVE`, default `1`; `docs/dialogs.md`, "Live dialog card"). Read once
+   * Level of the live dialog card (`RAROG_DIALOG_LIVE`, default `2`; `docs/dialogs.md`, "Live dialog card"). Read once
    * at start and passed to the driver (`HerdrDriverDeps.dialogLive`). No effect in demo: the mock has no herdr driver.
    */
   readonly dialogLive: 0 | 1 | 2;
@@ -1095,12 +1095,12 @@ export function parseDialogLayer2(raw: string | undefined): boolean {
   throw new ConfigError(`${DIALOG_LAYER2_ENV} takes 1 or 0 (got: ${value}).`);
 }
 
-/** The live dialog card level: missing, empty or `0` = off, `1` or `2`; any other value stops the start. */
+/** The live dialog card level: missing, empty or `2` = `2`, `1`, `0` = off; any other value stops the start. */
 export function parseDialogLive(raw: string | undefined): 0 | 1 | 2 {
   const value = raw?.trim() ?? '';
   if (value === '0') return 0;
-  if (value === '' || value === '1') return 1;
-  if (value === '2') return 2;
+  if (value === '1') return 1;
+  if (value === '' || value === '2') return 2;
   throw new ConfigError(`${DIALOG_LIVE_ENV} takes 0, 1 or 2 (got: ${value}).`);
 }
 

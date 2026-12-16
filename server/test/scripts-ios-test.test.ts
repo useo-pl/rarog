@@ -217,6 +217,13 @@ const busyExcept = (...free: number[]): string => ALL_PORTS.filter((port) => !fr
 const portLocks = join(sharedTmp, 'rarog-ios-test', 'ports');
 /** Rezerwacje portów demo, które zostały po przebiegach (wspólne dla wszystkich worktree). */
 const reservations = (): string[] => (existsSync(portLocks) ? readdirSync(portLocks).sort() : []);
+/** Simulator slots: `<slot>/pid` names the run that holds it (shared by all worktrees). */
+const slotLocks = join(sharedTmp, 'rarog-ios-test', 'slots');
+const heldSlots = (): string[] => (existsSync(slotLocks) ? readdirSync(slotLocks).sort() : []);
+function holdSlot(slot: string, pid: number): void {
+  mkdirSync(join(slotLocks, slot), { recursive: true });
+  writeFileSync(join(slotLocks, slot, 'pid'), String(pid));
+}
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -384,6 +391,83 @@ describe('ios-test: selected tests of the app', RUN_TIMEOUT, () => {
     expect(simulators(shared)).toEqual([TEMPLATE]);
   });
 
+  it('a third run waits while two live runs hold the slots, says so, and starts when one slot is free', {
+    timeout: 30_000,
+  }, async () => {
+    const wt = makeWorktree();
+    writeFileSync(wt.trace, '');
+    for (const slot of ['1', '2']) holdSlot(slot, process.pid);
+    try {
+      const child = spawn('/bin/bash', [join(wt.root, 'scripts/ios-test.sh'), 'RarogUIKitTests/HeaderChromeTests'], {
+        env: scriptEnv(wt, {}) });
+      let output = '';
+      child.stdout.on('data', (chunk) => { output += String(chunk); });
+      child.stderr.on('data', (chunk) => { output += String(chunk); });
+      const exited = new Promise<number | null>((done) => child.on('close', (code) => done(code)));
+      for (let i = 0; i < 100 && !output.includes('waiting for a simulator slot'); i++) {
+        await new Promise((ready) => setTimeout(ready, 100));
+      }
+      expect(output).toContain(`waiting for a simulator slot (at most 2 runs at once on this Mac; held by pid ${
+        process.pid}, pid ${process.pid})`);
+      // Longer than one poll of the queue: the run still touches no simulator.
+      await new Promise((ready) => setTimeout(ready, 2_500));
+      expect(child.exitCode).toBe(null);
+      expect(readFileSync(wt.trace, 'utf8')).toBe('');
+      rmSync(join(slotLocks, '2'), { recursive: true });
+      expect(await exited, output).toBe(0);
+      expect(output).toContain('test-Rarog — green, 2 tests');
+      // The queue message is not the last line any more once the slot is taken: `zrzut-ipad.sh` starts its limit there.
+      expect(output).toMatch(/^ios-test: waiting for a simulator slot .*\nios-test: simulator slot taken after \d+ s$/m);
+      // Its own slot is free again; the other run's slot stays untouched.
+      expect(heldSlots()).toEqual(['1']);
+      expect(readFileSync(join(slotLocks, '1', 'pid'), 'utf8')).toBe(String(process.pid));
+    } finally {
+      rmSync(slotLocks, { recursive: true, force: true });
+    }
+  });
+
+  it('a wait over RAROG_IOS_SLOT_WAIT ends the run with a sentence, no simulator and both slots untouched', () => {
+    const wt = makeWorktree();
+    for (const slot of ['1', '2']) holdSlot(slot, process.pid);
+    try {
+      const result = run(wt, ['RarogUIKitTests/HeaderChromeTests'], { RAROG_IOS_SLOT_WAIT: '1' });
+      expect(result.status, result.output).toBe(1);
+      expect(result.output).toContain('no simulator slot after 1 s (RAROG_IOS_SLOT_WAIT)');
+      expect(result.calls).toEqual([]);
+      expect(heldSlots()).toEqual(['1', '2']);
+    } finally {
+      rmSync(slotLocks, { recursive: true, force: true });
+    }
+  });
+
+  it('slots of dead runs are taken over; a red run frees its slot', () => {
+    const wt = makeWorktree();
+    const dead = spawnSync('/usr/bin/true').pid;
+    for (const slot of ['1', '2']) holdSlot(slot, dead);
+    try {
+      const result = run(wt, ['RarogUIKitTests/HeaderChromeTests'], { MOCK_XCODE_EXIT: '65' });
+      expect(result.status, result.output).toBe(65);
+      expect(result.output).not.toContain('waiting for a simulator slot');
+      expect(heldSlots()).toEqual(['2']);
+    } finally {
+      rmSync(slotLocks, { recursive: true, force: true });
+    }
+  });
+
+  it('a package run and --build start no simulator, so they do not wait for a slot', () => {
+    const wt = makeWorktree();
+    for (const slot of ['1', '2']) holdSlot(slot, process.pid);
+    try {
+      for (const args of [['--package', 'RarogUI'], ['--build']]) {
+        const result = run(wt, args, { RAROG_IOS_SLOT_WAIT: '1' });
+        expect(result.status, result.output).toBe(0);
+        expect(result.output).not.toContain('waiting for a simulator slot');
+      }
+    } finally {
+      rmSync(slotLocks, { recursive: true, force: true });
+    }
+  });
+
   it('a failed clone falls back to a new simulator of its own and says so in one line', () => {
     const wt = makeWorktree();
     const result = run(wt, ['RarogUIKitTests/HeaderChromeTests'], { MOCK_CLONE_FAIL: '1' });
@@ -503,6 +587,7 @@ describe('ios-test: selected tests of the app', RUN_TIMEOUT, () => {
     expect(calls()).toContain(`simctl:delete ${clone?.[1]}`);
     expect(registry(wt)).toEqual([TEMPLATE]);
     expect(reservations()).toEqual([]);
+    expect(heldSlots()).toEqual([]);
   });
 
   it('XCUITest gets a fresh demo on a free port, never 8930 or 18931, through the environment, stopped at the end', () => {

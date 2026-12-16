@@ -15,6 +15,7 @@ import { inWorkAreaOnDisk } from '../config/work-area.ts';
 import type { ConsentObserveRequest } from '../drivers/herdr-driver.ts';
 import { hookChildRunning, statuslineFreshness } from '../drivers/herdr/consent-no-hook-io.ts';
 import type { ConsentNoHookSources } from '../drivers/herdr/consent-no-hook.ts';
+import type { LiveChannelRead } from '../drivers/herdr/live-standing.ts';
 import { createConsentEvidenceReview, createConsentEvidenceScanner } from '../herdr/consent-evidence.ts';
 import { consentStep } from '../herdr/consent-step.ts';
 import type { SubagentObservation } from '../herdr/consent-subagent.ts';
@@ -82,6 +83,28 @@ export function consentCardAwaitedAt(link: ConsentLink, engineSessionId: string)
 export function consentCardLive(link: ConsentLink, engineSessionId: string): boolean {
   return link.cycle?.cards(engineSessionId)
     .some((card) => (CONSENT_HOLDING_STATES as readonly string[]).includes(card.state)) === true;
+}
+
+/**
+ * The consent channel of an engine session for the live dialog card (`HerdrDriverDeps.consentLiveChannel`), in one
+ * synchronous read of the cycle: each channel card with its wire state, whether it carries the approve button, as the
+ * devices get it (`canAllow` with a presentation), and for a card in `claimed` how long ago the hook took its answer,
+ * from the record's claim time (epoch ms) and `now`.
+ */
+export function consentLiveChannel(
+  link: ConsentLink, engineSessionId: string, now: () => number = Date.now,
+): LiveChannelRead {
+  const { cycle } = link;
+  if (cycle === null) return { cards: [] };
+  return {
+    cards: cycle.cards(engineSessionId).map((card) => {
+      const claimedAt = card.state === 'claimed' ? cycle.record(engineSessionId, card.permId)?.times.claimed : undefined;
+      return {
+        key: card.permId, state: card.state, approve: card.presentation !== null && card.canAllow,
+        ...(claimedAt === undefined ? {} : { claimedAge: Math.max(0, now() - claimedAt) }),
+      };
+    }),
+  };
 }
 
 /**

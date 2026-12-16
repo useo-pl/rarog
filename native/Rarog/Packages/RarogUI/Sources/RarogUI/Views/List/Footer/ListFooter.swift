@@ -16,9 +16,8 @@ import SwiftUI
 /// (`ServerUpdateSheet`).
 struct ListFooter: View {
   let store: RarogStore
-  /// Split view collapsed to a stack (iPhone, narrow iPad window) — the WINDOW size from `MainSplitView` through
-  /// `SessionListView`, like `ListNoticeOverlay.stacked`. `horizontalSizeClass` in the list column is `compact` also
-  /// beside the detail.
+  /// The list stands alone (no screen open), not beside the detail: the window's placement from `MainSplitView`
+  /// through `SessionListView`. `horizontalSizeClass` in the list column is `compact` also beside the detail.
   let stacked: Bool
   /// Distance between the content and the bottom edge of the screen (`ListFooterMetrics.bottomGap`). The bar's
   /// surface reaches the screen edge: the container takes the safe area off it, and the content keeps its distance.
@@ -32,7 +31,7 @@ struct ListFooter: View {
     let mac = MacLoadModel.make(store.state.macLoad, tailnet: store.state.tailnet, machine: store.state.serverMachine)
     let resets = usage.isSkeleton ? [] : usage.slots.compactMap { $0.segment?.resetsAt }
     card(resets: resets, mac: mac)
-      // The update row's steps: beside the detail a popover, in the stack a sheet.
+      // The update row's steps: a popover at a regular width, a sheet in a compact window.
       .popover(isPresented: $sheetOpen, arrowEdge: .bottom) {
         if let sheet = updateSheet {
           sheet
@@ -46,7 +45,7 @@ struct ListFooter: View {
       .padding(.horizontal, ListFooterMetrics.cardSide)
       .padding(.top, ListFooterMetrics.contentDrop)
       .padding(.bottom, bottomGap - ListFooterMetrics.contentDrop)
-      // In the stack the surface reaches the screen's side edges like the list's fill (`SessionListView`).
+      // Alone the surface reaches the screen's side edges like the list's fill (`SessionListView`).
       .background {
         ListEdgeSurface(place: .footer, edges: edges, phone: stacked).ignoresSafeArea(edges: stacked ? .horizontal : [])
       }
@@ -101,8 +100,9 @@ struct ListFooter: View {
     .accessibilityIdentifier("list.serverUpdate")
   }
 
-  /// The update row's steps. Beside the detail a popover sized to its content (600 pt ceiling), in the stack a sheet
-  /// with detents. `nil` = the server is not older than the app.
+  /// The update row's steps: a popover at a regular width, a sheet in a compact window
+  /// (`presentationCompactAdaptation`). `compact` drops the content-sized ceiling on the list alone. `nil` = the
+  /// server is not older than the app.
   var updateSheet: ServerUpdateSheet? {
     store.state.serverUpdate.map { update in
       ServerUpdateSheet(update: update, machine: store.state.serverMachine, compact: stacked) { sheetOpen = false }

@@ -442,6 +442,8 @@ extension SessionSearchUIKitTests {
   func testClosingWindowOverProjectKeepsTerminalPoll() throws {
     let store = try ProjectTreeListTests.store()
     let navigation = RarogNavigation(prefs: MemoryPreferences())
+    // The phone keeps the list in its drawer; the split view tells the navigation so, and there is none here.
+    navigation.noteListPlacement(.drawer)
     navigation.detail = .inbox
     let search = SessionSearch()
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
@@ -451,7 +453,7 @@ extension SessionSearchUIKitTests {
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     ProjectTreeListTests.spin()
-    XCTAssertFalse(store.terminalArea.watching, "the phone's Inbox hides the list: no poll")
+    XCTAssertFalse(store.terminalArea.watching, "the phone's Inbox with the list's drawer closed: no poll")
 
     search.openGlobal(keyboard: false, entries: navigation.searchEntries(store.state), current: nil)
     ProjectTreeListTests.spin()
@@ -470,7 +472,7 @@ extension SessionSearchUIKitTests {
     ProjectTreeListTests.spin()
     XCTAssertTrue(store.terminalArea.watching, "closed over the project screen: the poll runs on")
 
-    // The list alone (the phone's list, no screen beside it) shows the terminals rows of its cards.
+    // The list alone (no screen open, the list fills the window) shows the terminals rows of its cards.
     navigation.detail = nil
     ProjectTreeListTests.spin()
     XCTAssertTrue(store.terminalArea.watching, "the list alone polls")

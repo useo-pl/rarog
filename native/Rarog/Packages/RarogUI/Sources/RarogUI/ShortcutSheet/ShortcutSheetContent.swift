@@ -26,14 +26,21 @@ public struct ShortcutSheetCapabilities: Sendable, Equatable {
   public var terminal: Bool
   /// The voice agent is on and offered (⌥⌘V).
   public var voiceAgent: Bool
-  /// An iPad in regular width: the session list and the inspector can be toggled (⌘B, ⌘I).
-  public var wideIPad: Bool
+  /// The list can be hidden and shown (⌘B), as its menu command can: a screen is open.
+  public var listToggle: Bool
+  /// The right panel can be opened and closed (⌘I), as its menu command can: a Claude session on screen, on a phone
+  /// at any width or on the iPad at a regular width.
+  public var inspectorToggle: Bool
 
-  public init(notes: Bool = false, terminal: Bool = false, voiceAgent: Bool = false, wideIPad: Bool = false) {
+  public init(
+    notes: Bool = false, terminal: Bool = false, voiceAgent: Bool = false, listToggle: Bool = false,
+    inspectorToggle: Bool = false
+  ) {
     self.notes = notes
     self.terminal = terminal
     self.voiceAgent = voiceAgent
-    self.wideIPad = wideIPad
+    self.listToggle = listToggle
+    self.inspectorToggle = inspectorToggle
   }
 }
 
@@ -148,7 +155,8 @@ public struct ShortcutSheetContent: Sendable, Equatable {
         .lastTab:
         capabilities.terminal
       case .voiceAgent: capabilities.voiceAgent
-      case .toggleList, .toggleInspector: capabilities.wideIPad
+      case .toggleList: capabilities.listToggle
+      case .toggleInspector: capabilities.inspectorToggle
       case .search, .newSession, .previousProject, .toggleRead, .sessionTab, .closeTab, .listFilter, .listHidesIdle,
         .send, .stop, .dictation, .launchSession, .closeWindow, .textBigger, .textSmaller, .textActualSize:
         true

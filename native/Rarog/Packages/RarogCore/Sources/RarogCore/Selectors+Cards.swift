@@ -9,11 +9,24 @@ extension AppState {
   /// stoi, ta nie staje obok: dwie karty o jednym dialogu, z których jedna twierdzi, że nie wie.
   /// Przed pełnym stanem transkryptu kart nie znamy, więc karty fallbacku też nie ma (bez mignięcia).
   /// W okresie łaski (``decisionLoading(for:now:)``) karty też nie ma: stoi zastępnik bez przycisków.
+  /// One exception: with the session's live dialog card from the server, consent channel cards left past their
+  /// decision (``isLeftoverHookCard(_:)``) do not count. They neither operate nor carry the dialog that stands now, so
+  /// this card stands next to them and shows the live card's keys.
   public func herdrDialogShown(for sessionId: String, now: Date = Date()) -> Bool {
     guard let session = sessions[sessionId], session.isWaitingForDecision, !sessionStale(sessionId) else { return false }
     guard let view = transcripts[sessionId], view.snapshots > 0 else { return false }
-    guard view.pendingPermissions.isEmpty && view.pendingQuestions.isEmpty else { return false }
+    guard view.pendingQuestions.isEmpty else { return false }
+    let blocking = liveDialog(for: sessionId) == nil
+      ? view.pendingPermissions : view.pendingPermissions.filter { !Self.isLeftoverHookCard($0) }
+    guard blocking.isEmpty else { return false }
     return decisionGraceEnds(for: sessionId, now: now) == nil
+  }
+
+  /// A consent channel card past its decision (`claimed`, `running`, `unknown`…) that the server still keeps: no
+  /// button decides it and it never carries the live dialog card. An unsupported card is not one: it stands for a
+  /// state this app does not know.
+  static func isLeftoverHookCard(_ card: PermissionRequest) -> Bool {
+    card.isHookChannel && !card.isHookAwaitingDecision && !card.isUnsupportedHookCard
   }
 
   /// Okres łaski przed kartą „dialog w terminalu” (``DecisionGraceTiming``): sesja czeka na decyzję, kart z treścią

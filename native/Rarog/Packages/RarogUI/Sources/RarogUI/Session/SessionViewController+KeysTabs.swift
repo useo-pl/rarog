@@ -24,9 +24,14 @@ extension SessionViewController {
     return closeTabKey != .unavailable
   }
 
-  /// Zaznaczony tekst w polu wiadomości z fokusem — Cmd+X należy wtedy do wycinania.
+  /// Zaznaczony tekst w polu wiadomości z fokusem — Cmd+X należy wtedy do wycinania. Under a drawer
+  /// (`drawerCovers`) Cmd+X neither cuts nor closes: the field keeps the caret and its selection until the drawer
+  /// takes the keys, so a cut would take text from the draft the user cannot see, and two presses would close the
+  /// session the user cannot see. The field refuses its own Cut meanwhile (`ComposerTextView.focusHeld`), so the
+  /// disabled shortcut does not fall through to the text editor's Cut.
   private var closeTabKey: CloseTabKey {
     CloseTabKey(
+      covered: drawerCovers,
       composerFocused: composer.textView.isFirstResponder,
       selectionLength: composer.textView.selectedRange.length,
       canClose: store.state.sessions[sessionId]?.canClose == true)

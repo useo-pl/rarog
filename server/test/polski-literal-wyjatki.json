@@ -60,8 +60,6 @@
         "brak odpowiedzi na pytanie z ekranu",
         "dialog z listy terminalowej",
         "dialog z listy terminalowej",
-        "dialog zgody CLI",
-        "dialog zgody CLI zniknął z ekranu",
         "dialog zniknął między cyfrą a enter",
         "ekran zmienił się po odpowiedzi",
         "ekran zmienił się przed wysłaniem decyzji",
@@ -88,6 +86,12 @@
         "dialog CLI zniknął z ekranu",
         "rejestr CLI: dialog zamknięty",
         "rejestr CLI: formularz zamknięty"
+      ]
+    },
+    "server/src/drivers/herdr/consent-dialog-card.ts": {
+      "internal-reason": [
+        "dialog zgody CLI",
+        "dialog zgody CLI zniknął z ekranu"
       ]
     },
     "server/src/drivers/herdr/form-reserve.ts": {

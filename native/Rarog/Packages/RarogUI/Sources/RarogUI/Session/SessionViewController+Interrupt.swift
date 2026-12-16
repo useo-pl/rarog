@@ -222,15 +222,41 @@ extension SessionViewController {
 
   // MARK: - „Obejrzane"
 
+  /// The drawers as the host reads them on every update (the list's open, the panel's set): once neither covers this
+  /// screen, the result standing now is received. `covered` is the host's cheap reading; the receipt checks
+  /// ``RarogNavigation/drawerCoversScreen(_:)`` itself. The app state is read in a task, after SwiftUI's update: read
+  /// inside it, it would make SwiftUI run the update on every change of the state.
+  func noteDrawers(covered: Bool) {
+    guard !covered else { return }
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      self.noteResultViewed(self.store.state)
+    }
+  }
+
   /// Wynik na ekranie na wierzchu = odbiór. Zmiana stanu poza renderem (render czyta magazyn
   /// pod obserwacją), i tylko gdy jest co zmienić — dedup trzyma rdzeń.
+  /// Out of sight (under the list's drawer or the panel's) the screen sends no receipt, but still clears the memory of
+  /// one once no result stands: a result acknowledged and then marked unread elsewhere with the same moment is
+  /// received again when the last drawer closes. Both checks read the state again in the task, so a frame between
+  /// them cannot send a receipt under a drawer.
   private func noteResultViewed(_ state: AppState) {
     guard isViewLoaded, view.window != nil, UIApplication.shared.applicationState == .active else { return }
-    guard state.seenTarget(sessionId) != state.turnControl.seen[sessionId] else { return }
+    let target = state.seenTarget(sessionId)
+    guard target != state.turnControl.seen[sessionId], resultInSight || target == nil else { return }
     Task { @MainActor [weak self] in
       guard let self, self.isViewLoaded, self.view.window != nil else { return }
+      guard self.resultInSight || self.store.state.seenTarget(self.sessionId) == nil else { return }
       self.store.noteResultViewed(self.sessionId)
     }
+  }
+
+  /// The screen shows its result: no drawer covers it, neither the list's nor the panel's (the screen stays in the
+  /// window under an open drawer; one drawer replacing the other keeps it covered throughout), and the route is still
+  /// this session (a session picked in the drawer takes the route before this screen leaves the window).
+  var resultInSight: Bool {
+    guard let navigation else { return true }
+    return !navigation.drawerCoversScreen(store.state) && navigation.detail == .session(sessionId)
   }
 
   // MARK: - Ekran bez wygaszania

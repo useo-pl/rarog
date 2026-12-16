@@ -1,27 +1,32 @@
 /**
  * The live dialog card, key half: one function decides whether the server takes Enter for a dialog region
- * ({@link liveEnterWhy}), and the keys of the card follow from its answer ({@link liveKeys}). Esc is always there.
+ * ({@link liveEnterWhy}), and the keys of the card follow from its answer ({@link liveKeys}): Esc and the arrows on
+ * every card, Enter when the rule takes it. The side keys ({@link liveSideKeys}) join a card that takes the arrows when
+ * its footer switches tabs with them.
  *
- * Every doubt refuses Enter. The consent guards of the emergency approve button (`screenFallbackGuard`) apply to a
- * consent dialog in channel modes `main` and `all`; the guards of the card itself (`card`, `class`, a subagent's
- * dialog in `main`) do not, because the live card shows the dialog as the terminal does. No I/O.
+ * The screen guards refuse Enter on every dialog: they keep the option the card names as the one Enter sends. At level
+ * `2` nothing else refuses it on a consent dialog: Enter is a plain key, and whether the owner uses it on a consent
+ * dialog is his decision, as in the terminal. A dialog someone answered already gets no live card at all (the decided
+ * dialogs of `drivers/herdr/live-dialog.ts`). No I/O.
  */
-import { DIALOG_LIVE_KEYS } from '@rarog/shared';
-import type { DialogLiveKey, RefuseReason } from '@rarog/shared';
+import { DIALOG_LIVE_KEYS, DIALOG_LIVE_SIDE_KEYS } from '@rarog/shared';
+import type { DialogLiveKey, DialogLiveSideKey, RefuseReason } from '@rarog/shared';
 import { hasCardHiddenChar } from '../../../hidden-chars.ts';
-import { screenFallbackGuard } from '../screen-fallback.ts';
-import type { ScreenFallbackFacts, ScreenFallbackGuard } from '../screen-fallback.ts';
+import type { ScreenFallbackFacts } from '../screen-fallback.ts';
 import { SCREEN_SIGNATURES } from '../screen/signatures.ts';
 import type { LiveRegion } from './view.ts';
 
 /** The keys of the contract, named by their position in `DIALOG_LIVE_KEYS`. */
 const [ESCAPE, UP, DOWN, ENTER] = DIALOG_LIVE_KEYS;
+/** The side keys of the contract, named by their position in `DIALOG_LIVE_SIDE_KEYS`. */
+const [LEFT, RIGHT] = DIALOG_LIVE_SIDE_KEYS;
 
 const LABEL_CUT = SCREEN_SIGNATURES.optionLabelCut.pattern;
 
 export const LIVE_ESCAPE_KEY = ESCAPE;
 export const LIVE_NAVIGATION_KEYS = [UP, DOWN] as const;
 export const LIVE_ENTER_KEY = ENTER;
+export const LIVE_SIDE_KEYS = [LEFT, RIGHT] as const;
 
 /**
  * Why the server does not take Enter, in the order the rule checks. A closed list: the audit log and the app read
@@ -29,8 +34,7 @@ export const LIVE_ENTER_KEY = ENTER;
  */
 export const LIVE_ENTER_WHYS = [
   'level', 'no-cursor', 'cursors', 'cursor-off-options', 'options-scrolled', 'options-cut', 'hidden-char',
-  'free-text', 'channel-mode', 'unjudged', 'hook-trace', 'hook-waits', 'hook-process', 'foreign-hook',
-  'restart-grace', 'no-tool-use',
+  'free-text',
 ] as const;
 export type LiveEnterWhy = (typeof LIVE_ENTER_WHYS)[number];
 
@@ -44,23 +48,10 @@ export const LIVE_REFUSE: Readonly<Record<LiveEnterWhy, RefuseReason>> = {
   'options-cut': 'unreadable',
   'hidden-char': 'unreadable',
   'free-text': 'terminal-only',
-  'channel-mode': 'consent-dialog',
-  unjudged: 'consent-dialog',
-  'hook-trace': 'consent-dialog',
-  'hook-waits': 'consent-dialog',
-  'hook-process': 'consent-dialog',
-  'foreign-hook': 'consent-dialog',
-  'restart-grace': 'consent-dialog',
-  'no-tool-use': 'no-jsonl',
 };
 
-/** What the server knows about the consent channel of the session; each `null` is a doubt. */
-export interface LiveConsentFacts extends Pick<
-  ScreenFallbackFacts, 'mode' | 'judged' | 'trace' | 'hookWaits' | 'hookRunning' | 'foreignHook' | 'restarting'
-> {
-  /** The transcript holds the `tool_use` entry of the call the dialog stands for. */
-  readonly toolUse: boolean;
-}
+/** What the server knows of Rarog's consent channel for one Enter decision; a `null` mode is one it cannot read. */
+export type LiveConsentFacts = Pick<ScreenFallbackFacts, 'mode'>;
 
 /** The facts of one Enter decision. */
 export interface LiveEnterFacts {
@@ -68,7 +59,6 @@ export interface LiveEnterFacts {
   readonly level: 1 | 2;
   /** A fresh `input` or `dialog` registry class with a readable channel mode; anything else is a consent dialog. */
   readonly light: boolean;
-  readonly consent: LiveConsentFacts;
   readonly region: LiveRegion;
   /**
    * The rows of the label under the cursor, each trimmed, the cursor row first (none when no cursor stands on the
@@ -87,22 +77,7 @@ export interface LiveEnterFacts {
   readonly freeText: boolean;
 }
 
-/** The reason for a consent guard the emergency button refuses on. */
-function consentWhy(guard: ScreenFallbackGuard): LiveEnterWhy {
-  switch (guard) {
-    case 'judgement': return 'unjudged';
-    case 'trace': return 'hook-trace';
-    case 'hook': return 'hook-waits';
-    case 'hook-running':
-    case 'ps': return 'hook-process';
-    case 'hook-list': return 'foreign-hook';
-    case 'restart': return 'restart-grace';
-    // `mode`, and the guards the fixed facts of `liveEnterWhy` rule out: a doubt about the channel refuses.
-    default: return 'channel-mode';
-  }
-}
-
-/** The first reason Enter is not taken, or `null` when it is. Esc is taken in every case. */
+/** The first reason Enter is not taken, or `null` when it is. Esc and the arrows are taken in every case. */
 export function liveEnterWhy(facts: LiveEnterFacts): LiveEnterWhy | null {
   if (!facts.light && facts.level < 2) return 'level';
   const { region } = facts;
@@ -118,21 +93,20 @@ export function liveEnterWhy(facts: LiveEnterFacts): LiveEnterWhy | null {
     return 'hidden-char';
   }
   if (facts.freeText) return 'free-text';
-  if (facts.light) return null;
-  const { consent } = facts;
-  if (consent.mode === 'off' || consent.mode === 'shadow') return null;
-  // The facts the live card does not have are fixed so that only the channel guards remain.
-  const guard = screenFallbackGuard({ ...consent, cliDialog: 'permission', card: true, thread: 'main' });
-  if (guard !== null) return consentWhy(guard);
-  // The emergency button needs `ps` to answer only for a subagent's dialog; Enter on a consent dialog always does.
-  if (consent.hookRunning === null) return 'hook-process';
-  if (!consent.toolUse) return 'no-tool-use';
   return null;
 }
 
-/** The keys the server takes: all four with Enter, Esc alone on a consent dialog below level 2, else Esc and arrows. */
+/** The keys the server takes: Esc and the arrows, with Enter when the rule takes it. */
 export function liveKeys(why: LiveEnterWhy | null): DialogLiveKey[] {
   if (why === null) return [LIVE_ESCAPE_KEY, ...LIVE_NAVIGATION_KEYS, LIVE_ENTER_KEY];
-  if (why === 'level') return [LIVE_ESCAPE_KEY];
   return [LIVE_ESCAPE_KEY, ...LIVE_NAVIGATION_KEYS];
+}
+
+/**
+ * The side keys the server takes as well: left and right when the key footer switches the tabs of a question form
+ * with them (`tabSwitch`) and the card takes the arrows; none otherwise.
+ */
+export function liveSideKeys(keys: readonly DialogLiveKey[], tabSwitch: boolean): DialogLiveSideKey[] {
+  if (!tabSwitch || !LIVE_NAVIGATION_KEYS.every((key) => keys.includes(key))) return [];
+  return [...LIVE_SIDE_KEYS];
 }

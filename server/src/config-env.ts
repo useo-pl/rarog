@@ -228,10 +228,10 @@ export const CONSENT_RESTART_GRACE_ENV = 'RAROG_CONSENT_RESTART_GRACE';
 export const DIALOG_LAYER2_ENV = 'RAROG_DIALOG_LAYER2';
 
 /**
- * Level of the live dialog card (`docs/dialogs.md`, "Live dialog card"): `0` = no live card (the kill switch), missing
- * or `1` = the live card with Enter only on dialogs with light guards (a question, a dialog), `2` = Enter on a consent
- * dialog too, under the consent guards; any other value is a configuration error at start. Read once at start and
- * passed to the driver (`HerdrDriverDeps.dialogLive`).
+ * Level of the live dialog card (`docs/dialogs.md`, "Live dialog card"): `0` = no live card (the kill switch), `1` =
+ * the live card with Enter only on a question or a dialog (registry class `input` or `dialog`), missing or `2` = Enter
+ * on a consent dialog too; any other value is a configuration error at start. Read once at start and passed to the
+ * driver (`HerdrDriverDeps.dialogLive`).
  */
 export const DIALOG_LIVE_ENV = 'RAROG_DIALOG_LIVE';
 

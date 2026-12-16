@@ -52,7 +52,7 @@ extension TranscriptRows {
       return .herdrDialog(dialog)
     case let .question(qId):
       guard let request = view.pendingQuestions.first(where: { $0.qId == qId }) else { return nil }
-      return questionRow(request, view: view, ui: ui, locked: locked)
+      return questionRow(request, view: view, ui: ui, locked: locked, state: state, session: session)
     case let .heldQuestion(qId):
       guard !view.pendingQuestions.contains(where: { $0.qId == qId }), let flight = ui.questions.flights[qId] else {
         return nil

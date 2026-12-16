@@ -2,28 +2,28 @@
 import RarogCore
 import UIKit
 
-// Coming back from a session to the stacked list: the scroll that brings the last opened row into view, on the live
+// Coming back from a session to the list alone: the scroll that brings the last opened row into view, on the live
 // UIKit collection in which SwiftUI hosts the tree `List`. The rule: `Model/ListReturnScroll.swift`. Owner: list.
 
-/// On the return from a session or terminal screen the stacked list centers the row of the last opened session when
-/// no point of it is on screen (`ListReturnScroll.offset`), once per return.
+/// On the return from a session or terminal screen the list alone (no screen open) centers the row of the last opened
+/// session when no point of it is on screen (`ListReturnScroll.offset`), once per return.
 ///
-/// When: the first layout of the collection back in the window after the route was cleared. In the stack the
-/// navigation controller takes the list out of the window under a pushed screen; on a pop (back button, the route
-/// cleared by code) it puts the list back and lays it out when the transition starts, before the first frame of the
-/// pop is drawn, and the route is already `nil` by then. The offset set in that layout pass is where the list stands
-/// as it slides in, so there is no jump after the pop. A helper view in the collection gets that pass: its
-/// `layoutSubviews` runs after the collection's (parent before children).
+/// When: the first layout of the collection after the route was cleared. Under a screen the list waits in its closed
+/// drawer, still in the window; when the route clears (a session closed, a project closed, a terminal's exit) the
+/// drawer's list grows over the whole window and the collection lays out at its new size, in the same commit that
+/// draws it there. The offset set in that layout pass is where the first frame of the list over the window shows it
+/// (measured on iOS 27.2 by `TreeListReturnScrollTests`), so there is no jump. A helper view in the collection gets
+/// that pass: its `layoutSubviews` runs after the collection's (parent before children).
 ///
 /// The return is taken from the navigation at that first evaluation whatever the verdict (row visible, hidden in a
 /// collapsed project, the collection not holding the tree rows yet), so no later layout (a list refresh, a rotation,
 /// the human's own scroll) scrolls for it again. The body drops the return where no layout would take it: beside the
-/// detail the list never leaves the window (a window narrowed to the stack later must not scroll for an old one), and
+/// detail the list keeps its size (a window narrowed to the drawer later must not scroll for an old one), and
 /// without tree rows (the skeleton, the empty list) no row reports the collection, so the helper only mounts with the
-/// first rows, long after the pop; with no rows there is nothing to scroll to anyway. A return to a loaded list with
-/// sessions keeps its tree rows, so the body leaves it for the layout.
+/// first rows, long after the return; with no rows there is nothing to scroll to anyway. A return to a loaded list
+/// with sessions keeps its tree rows, so the body leaves it for the layout.
 ///
-/// `TreeListAnchor` stays idle on the stacked list after a return: it works only with a selected session, and the
+/// `TreeListAnchor` stays idle on the list alone after a return: it works only with a selected session, and the
 /// cleared route selects none.
 ///
 /// A class in the list's `@State`, without observation: layout and scrolling redraw nothing.

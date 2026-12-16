@@ -267,6 +267,39 @@ describe('start dialog gate in the driver: dialogs Rarog reads work as before', 
     expect(codes(fx).filter((c) => START_CODES.includes(c))).toEqual([]);
   });
 
+  it('Esc on the trust card goes with nothing awaited after the fresh read the start gate judges: a prompt field '
+    + 'drawn right after that judgement does not get it', async () => {
+    // Looks at the start phase since the read before the Esc was served: the first is the note of that read, the
+    // second the gate's judgement of it before the Esc. From the microtask after that judgement the pane shows a field.
+    let looks: number | null = null;
+    let pane: Fixture | null = null;
+    const startPhase = (): HerdrStartPhase => {
+      if (looks !== null && (looks += 1) === 2) {
+        queueMicrotask(() => { if (pane !== null) pane.client.screenText = EMPTY_FIELD; });
+      }
+      return HERDR_BLOCKED_PHASE;
+    };
+    const { fx } = await startPane({ screen: TRUST, phase: HERDR_BLOCKED_PHASE, deps: { startPhase } });
+    pane = fx;
+    const { client } = fx;
+    const read = client.readScreen.bind(client);
+    client.readScreen = (...args) => {
+      client.readScreen = read;
+      return read(...args).then((screen) => {
+        looks = 0;
+        return screen;
+      });
+    };
+    const send = client.sendKeys;
+    const underEsc: string[] = [];
+    client.sendKeys = (paneId, keys) => {
+      underEsc.push(client.screenText);
+      return send(paneId, keys);
+    };
+    expect((await fx.driver.respondPermission('sess-1', 'deny')).kind).toBe('applied');
+    expect(underEsc, 'the screen the Esc went to').toEqual([TRUST]);
+  });
+
   it('the trust step goes: `down`, then `enter`', async () => {
     const { fx } = await startPane({ screen: TRUST, phase: HERDR_BLOCKED_PHASE });
     liveTrust(fx, TRUST_DOWN);

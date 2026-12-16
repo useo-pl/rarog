@@ -60,6 +60,27 @@ export const LIVE_NO_CURSOR: HerdrDialogLive = {
   hiddenAbove: 12,
 };
 
+/** A tab of a several-question form whose footer switches tabs with ←/→: the side keys next to all four keys. */
+export const LIVE_FORM_TAB: HerdrDialogLive = {
+  id: 'lv:5c1e9a7d2b40',
+  rev: 1,
+  text: [
+    '  Ask  Flavor   Cup   Submit',
+    '',
+    '  Which flavor?',
+    '  ❯ 1. Vanilla',
+    '       Classic',
+    '    2. Chocolate',
+    '       Rich',
+    '    3. Type something else',
+    '',
+    '  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel',
+  ].join('\n'),
+  cursorLabel: 'Vanilla',
+  keys: ['escape', 'up', 'down', 'enter'],
+  extraKeys: ['left', 'right'],
+};
+
 const AT = '2026-10-03T11:00:00.000Z';
 
 const consentSession: SessionSummary = makeSummary({
@@ -74,6 +95,13 @@ const questionSession: SessionSummary = makeSummary({
   state: 'waiting-permission', stateSince: AT, createdAt: AT, lastActivityAt: AT,
   herdrDialogReason: 'unreadable', herdrDialogScreen: LIVE_NO_CURSOR.text, cliDialog: 'input',
   herdrDialogLive: LIVE_NO_CURSOR,
+});
+
+const formSession: SessionSummary = makeSummary({
+  id: 'herdr-w9-p23', cwd: '/Users/demo/atlas', title: 'atlas', label: 'ice cream poll', paneId: 'w9:p23',
+  state: 'waiting-permission', stateSince: AT, createdAt: AT, lastActivityAt: AT,
+  herdrDialogReason: 'mismatch', herdrDialogScreen: LIVE_FORM_TAB.text, cliDialog: 'input',
+  herdrDialogLive: LIVE_FORM_TAB,
 });
 
 /** Collects what the hub writes to one stream and reads the data frames back. */
@@ -101,9 +129,9 @@ class LiveSink implements SseResponse {
   }
 }
 
-/** The list with both cards, then one `session-changed` per card. */
+/** The list with the three cards, then one `session-changed` per card. */
 export function produceLiveDialog(out: Produced): Promise<void> {
-  const manager = new FakeManager([consentSession, questionSession]);
+  const manager = new FakeManager([consentSession, questionSession, formSession]);
   const hub = new SseHub({
     manager, serverStartId: '0c7e2a95-4d1b-4f38-8a6e-b2d91f05c347', protocolVersion: PROTOCOL_VERSION, heartbeatMs: 0,
   });
@@ -114,8 +142,10 @@ export function produceLiveDialog(out: Produced): Promise<void> {
     out.set('sessions-snapshot.live-dialog.json', global.only('sessions-snapshot'));
     manager.emit('global', null, { type: 'session-changed', session: consentSession });
     manager.emit('global', null, { type: 'session-changed', session: questionSession });
+    manager.emit('global', null, { type: 'session-changed', session: formSession });
     out.set('session-changed.live-dialog.json', global.only('session-changed', 0));
     out.set('session-changed.live-dialog-no-cursor.json', global.only('session-changed', 1));
+    out.set('session-changed.live-dialog-side-keys.json', global.only('session-changed', 2));
   } finally {
     hub.closeAll();
   }

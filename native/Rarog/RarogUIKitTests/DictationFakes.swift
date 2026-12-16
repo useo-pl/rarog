@@ -3,7 +3,7 @@ import Foundation
 
 // Fakes of a recording's parts for the dictation tests on real hosts (`DictationRouteTests`, `LockScreenSendTests`):
 // the microphones of the hosts with their log, a Soniox socket, and Apple speech recognition with a task whose
-// results the test gives. Owner: dictation.
+// results the test gives; and the session screen's services made of them (`SessionVoiceFakes`). Owner: dictation.
 
 /// Dziennik mikrofonów obu gospodarzy: otwarcia po znaczniku, kolejność, otwarte teraz.
 @MainActor
@@ -217,4 +217,29 @@ final class RouteSpeechTask: SpeechTask {
   }
 
   func fail(_ error: SpeechTaskError) { events.failure(error) }
+}
+
+/// The fakes of a recording on the session screen: the microphone, the Soniox socket and Apple speech.
+@MainActor
+final class SessionVoiceFakes {
+  let mics = MicLog()
+  let speech = RouteSpeech()
+  private(set) var sockets: [RouteSocket] = []
+
+  func services() -> VoiceServices {
+    var timing = VoiceTiming()
+    timing.reconnectDelays = [0.01, 0.01, 0.01]
+    timing.minMintInterval = 0
+    timing.finalizeTimeout = 0.3
+    timing.stopConnectWait = 0.3
+    return VoiceServices(
+      microphone: { [mics] in RouteMicrophone(tag: "composer", log: mics) },
+      connect: { [weak self] _, _, events in
+        let socket = RouteSocket(events: events)
+        self?.sockets.append(socket)
+        return socket
+      },
+      speech: { [speech] in speech }, scheduler: TaskVoiceScheduler(), timing: timing, language: .pl,
+      open: { _ in }, microphoneGranted: { true })
+  }
 }

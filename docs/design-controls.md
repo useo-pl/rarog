@@ -348,10 +348,11 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
 
 - **Glass:** `popoverSurface()` paints `PopoverGlassFill` under the popover's content, with a clear presentation
   background: the `popoverGlass` tint (`#141416` / `#FFFFFF`) at 0.72 / 0.82 (`popoverGlassAlpha`) over a weakened
-  blur, the system's ultra-thin material held at 0.35 of its strength (`popoverGlassBlur`, `PopoverBlurView`: a
-  paused animator, rebuilt when the app comes back to the foreground, the theme changes or the view moves to
-  another window). The full material blurs the text behind into one flat grey, so nothing shows through; at 0.35
-  the lines of text behind melt into soft bands that still show. The contrast is computed over the worst blurred
+  blur, the system's ultra-thin material held at 0.35 of its strength (`popoverGlassBlur`, `PopoverBlurView`: an
+  animator paused at that share and then stopped where it stands, rebuilt when the app comes back to the
+  foreground, the theme changes or the view moves to another window). The full material blurs the text behind
+  into one flat grey, so nothing shows through; at 0.35 the lines of text behind melt into soft bands that still
+  show. The contrast is computed over the worst blurred
   backdrop, `#505050` in the dark theme and `#B4B4B4` in the light one (`popoverGlassBackdrop`), measured on the
   13-inch iPad simulator over the list and the transcript's prose, headings and code with a weaker blur; a stronger
   blur only brings the extremes closer to the middle. The tint turns them into `#252526` and `#F2F2F2`, where the

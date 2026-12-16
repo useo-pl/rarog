@@ -75,7 +75,6 @@ extension VoiceAgentIndicatorTests {
       VoiceAgentSessionsListHeader.make(content: content, action: .running)
         == VoiceAgentSessionsListHeader(trailing: .circle(.standby), strip: .none))
     #expect(VoiceAgentSessionsPlacement.sessionHeader.sessionHeaderCircle(content) == .standby)
-    #expect(VoiceAgentSessionsPlacement.inboxHeader.inboxHeaderCircle(content) == .standby)
   }
 
   // Catches a standby circle whose still bars vanish on its fill or whose fill vanishes on the header, and a strip

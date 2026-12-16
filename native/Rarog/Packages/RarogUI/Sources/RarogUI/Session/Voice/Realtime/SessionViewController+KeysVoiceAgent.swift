@@ -19,11 +19,13 @@ extension SessionViewController {
     return [command]
   }
 
-  /// `nil` = not the voice agent's action. List in the controller's `canPerformAction`.
+  /// `nil` = not the voice agent's action. List in the controller's `canPerformAction`. Under a drawer
+  /// (`drawerCovers`) the shortcut is not the screen's: a conversation started there would talk about a session the
+  /// user cannot see.
   func voiceAgentKeyVerdict(_ action: Selector) -> Bool? {
     guard action == #selector(toggleVoiceAgentShortcut) else { return nil }
     let key = voiceAgentKey()
-    return key == .start || key == .end
+    return !drawerCovers && (key == .start || key == .end)
   }
 
   private func voiceAgentKey() -> VoiceAgentKey? {
@@ -33,6 +35,7 @@ extension SessionViewController {
   }
 
   @objc private func toggleVoiceAgentShortcut() {
+    guard !drawerCovers else { return }
     toggleVoiceAgent()
   }
 }

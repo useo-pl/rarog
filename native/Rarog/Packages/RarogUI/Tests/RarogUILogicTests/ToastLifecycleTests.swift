@@ -206,12 +206,13 @@ struct ToastLifecycleTests {
     navigation.sheet = nil
     #expect(ToastPlacement.resolve(navigation: navigation, state: state()) == .sessionScreen, "okno zamknięte")
     // Zmiana ekranu zamyka okno, więc najpierw trasa terminala, potem okno nad nią.
-    navigation.detail = .terminal("t1")
+    navigation.detail = .terminal("0123456789abcdef")
+    #expect(navigation.terminalRoute(state()) != nil, "a terminal screen stands")
     navigation.sheet = .terminal(TerminalPopupRequest(cwd: "/Users/demo/Projects/willow", role: .popup), token: UUID())
     #expect(ToastPlacement.resolve(navigation: navigation, state: state()) == .terminalWindow, "także nad trasą terminala")
   }
 
-  @Test("placement: the open panel sheet of the phone has the toast at its bottom; closed, the session screen has it")
+  @Test("placement: the phone's open panel drawer has the toast at its bottom; closed, the session screen has it")
   func placementInspectorSheet() {
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     navigation.selectSession("s1")
@@ -223,6 +224,37 @@ struct ToastLifecycleTests {
     // A sheet left for another session (the screen changed under it) stands nowhere, so it takes no toast.
     navigation.openInspectorSheet(sessionId: "s2", anchor: InspectorModel.backgroundAnchor)
     #expect(ToastPlacement.resolve(navigation: navigation, state: state()) == .sessionScreen, "a sheet of another session")
+  }
+
+  @Test("placement: the open list drawer has the toast over any screen under it; a window over the drawer wins")
+  func placementListDrawer() {
+    var state = state()
+    state.sessions["c"] = Sample.session(id: "c", title: "inne", label: nil, extra: #""engine":"codex""#)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.noteListPlacement(.drawer)
+    for detail: RarogNavigation.Detail in [.session("s1"), .session("c"), .terminal("0123456789abcdef")] {
+      navigation.detail = detail
+      if case .terminal = detail { #expect(navigation.terminalRoute(state) != nil, "a terminal screen stands") }
+      navigation.setDrawerOpen(true, cause: .toggle)
+      #expect(ToastPlacement.resolve(navigation: navigation, state: state) == .listDrawer, "\(detail) under the drawer")
+    }
+    navigation.sheet = .terminal(TerminalPopupRequest(cwd: "/Users/demo/Projects/willow", role: .popup), token: UUID())
+    #expect(ToastPlacement.resolve(navigation: navigation, state: state) == .terminalWindow, "the window over it")
+    navigation.sheet = nil
+    navigation.detail = .session("s1")
+    navigation.setDrawerOpen(true, cause: .toggle)
+    navigation.setDrawerOpen(false, cause: .toggle)
+    #expect(ToastPlacement.resolve(navigation: navigation, state: state) == .sessionScreen, "the drawer closed")
+  }
+
+  @Test("placement: the drawer's list filling the window with no screen open has the toast; a window over it wins")
+  func placementListFillingTheWindow() {
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.noteListPlacement(.drawer)
+    #expect(navigation.detail == nil)
+    #expect(ToastPlacement.resolve(navigation: navigation, state: state()) == .listDrawer, "over the empty column")
+    navigation.sheet = .terminal(TerminalPopupRequest(cwd: "/Users/demo/Projects/willow", role: .popup), token: UUID())
+    #expect(ToastPlacement.resolve(navigation: navigation, state: state()) == .terminalWindow, "the window over it")
   }
 
   @Test("osadzenie: ekran sesji z transkryptem ma dymek u siebie; Codex, projekt, terminal i pusta kolumna — nakładka")
@@ -239,7 +271,8 @@ struct ToastLifecycleTests {
     #expect(ToastPlacement.resolve(navigation: navigation, state: state) == .overlay, "sesji nie ma na liście")
     navigation.detail = .project("/Users/demo/Projects/willow")
     #expect(ToastPlacement.resolve(navigation: navigation, state: state) == .overlay, "ekran projektu")
-    navigation.detail = .terminal("t1")
+    navigation.detail = .terminal("0123456789abcdef")
+    #expect(navigation.terminalRoute(state) != nil, "a terminal screen stands")
     #expect(ToastPlacement.resolve(navigation: navigation, state: state) == .overlay, "terminal")
   }
 }

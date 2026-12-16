@@ -108,11 +108,8 @@ public final class RarogInspector {
   /// A regular width, on any device: the panel beside the transcript can stand at all.
   public private(set) var eligible = false
   /// The device is a phone: the panel never stands beside the transcript there; it opens over the session as a drawer
-  /// or a sheet (`RarogNavigation.inspectorPresentation(phone:)`).
+  /// at any width (`RarogNavigation.inspectorPresentation(phone:)`).
   public private(set) var phone = false
-  /// The window is at a compact height (a large phone in landscape). A phone there keeps the panel as a sheet, as an
-  /// ordinary phone does.
-  public private(set) var compactHeight = false
   /// Szerokość kolumny szczegółu z ostatniego pomiaru (pt).
   public private(set) var columnWidth: Double = 0
   /// Otwarty panel stoi w kolumnie: stanął od 920 pt i trzyma się do 880 pt. Zamknięty — nigdy (zamknięcie zeruje
@@ -129,8 +126,8 @@ public final class RarogInspector {
   /// The closed threads of THREADS unfolded under their row: the device preference
   /// `rarog.inspectorClosedThreadsExpanded`, one for all sessions, folded by default.
   public private(set) var closedThreadsExpanded: Bool
-  /// Telefon: sesja, przy której stoi panel jako arkusz (`Model/InspectorSheet.swift`). Otwiera go tylko tap
-  /// człowieka, zamyka gest, okno apki i zmiana ekranu (`RarogNavigation.detail`).
+  /// Phone: the session whose panel stands as the drawer (`Model/InspectorSheet.swift`). Only a human tap opens it; a
+  /// gesture, an app window and a change of screen close it (`RarogNavigation.detail`).
   public internal(set) var sheet: String?
   /// Width the human chose: the device preference `rarog.inspectorWidth`, written at the end of a drag.
   public private(set) var preferredWidth: Double
@@ -241,10 +238,9 @@ public final class RarogInspector {
 
   /// Pomiar kolumny szczegółu (`MainSplitView`: the split view's width less the list beside it, so the value does
   /// not change when the panel stands): szerokość i to, czy panel w ogóle wchodzi w grę.
-  public func noteLayout(columnWidth: Double, eligible: Bool, phone: Bool = false, compactHeight: Bool = false) {
+  public func noteLayout(columnWidth: Double, eligible: Bool, phone: Bool = false) {
     if self.eligible != eligible { self.eligible = eligible }
     if self.phone != phone { self.phone = phone }
-    if self.compactHeight != compactHeight { self.compactHeight = compactHeight }
     if self.columnWidth != columnWidth { self.columnWidth = columnWidth }
     settle()
   }
@@ -299,6 +295,12 @@ extension RarogNavigation {
     inspector.standing && inspectorSession(state) != nil
   }
 
+  /// Cmd+I has something to do: a Claude session on screen, on a phone at any width (its drawer) or at a regular
+  /// width on the iPad (its column, or the sentence saying there is no room). A narrow iPad window has no panel.
+  public func inspectorToggleAvailable(_ state: AppState) -> Bool {
+    (inspector.eligible || inspector.phone) && inspectorSession(state) != nil
+  }
+
   /// Cmd+I i przycisk nagłówka. Stojący panel zamyka zawsze; za wąska kolumna NIE zmienia preferencji (panel,
   /// który człowiek zostawił otwarty, wróci sam, gdy zrobi się miejsce) — zamiast tego ``InspectorToggle/noRoom``.
   @discardableResult
@@ -307,8 +309,8 @@ extension RarogNavigation {
       inspector.setOpen(false)
       return .closed
     }
-    guard inspector.eligible, inspectorSession(state) != nil else { return .unavailable }
-    // A phone at a regular width: the drawer (or the sheet), as its header button opens it. An open one closes.
+    guard inspectorToggleAvailable(state) else { return .unavailable }
+    // A phone: the drawer, as its header button opens it. An open one closes.
     if inspectorSheetMode(phone: inspector.phone) || inspectorSheetSession(state) != nil {
       toggleInspectorSheet(state)
       return inspectorSheetSession(state) == nil ? .closed : .opened

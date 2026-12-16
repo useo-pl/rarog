@@ -1,26 +1,26 @@
 import CoreGraphics
 import Foundation
 
-// Pasek klawiszy terminala: klawisze, których klawiatura ekranowa nie ma,
-// a bez których nie wyjdzie się z vima. Pad
-// przy prawym skraju, Historia na nim; pasek stoi WYŁĄCZNIE bez klawiatury sprzętowej (z Magic Keyboard
-// Kopiuj/Wklej/Historia są pod Cmd+C/V/Y i w menu „⋯" paska nawigacji). Modyfikatory są jednorazowe: tap uzbraja,
-// drugi rozbraja, a pierwszy wysłany fragment rozbraja oba. Część bez UIKit (skład, bajty, modyfikatory,
-// metryka) testuje się na macOS (`TerminalKeyBarTests`). Właściciel: terminal.
+// The terminal key bar: the keys the on-screen keyboard lacks and without which there is no way out of vim. The
+// pad and Enter toward the trailing edge, History last; the bar stands ONLY without a hardware keyboard (with a Magic
+// Keyboard Copy, Paste and History are under Cmd+C/V/Y and in the nav bar's "⋯" menu). Modifiers are one-shot: a tap
+// arms, a second disarms, and the first chunk sent disarms both. The part without UIKit (keys, bytes, modifiers,
+// metrics) is tested on macOS (`TerminalKeyBarTests`). Owner: terminal.
 //
 // Treść terminala nie trafia tu nigdzie poza wywołującym: pasek nie loguje i nie zapisuje.
 
-/// Klawisz paska. Kolejność jest stała i celowa: wyjścia z lewej, schowek w środku, pad strzałek przy prawym skraju
-/// (pod kciukiem; w PWA stoi przed schowkiem), Historia na samym końcu — palec uczy się POZYCJI,
-/// nie rysunku.
+/// A key of the bar. The order is fixed on purpose: the exits on the leading side, the clipboard in the middle, the
+/// arrow pad and right after it Enter (arrows, then confirm, under the thumb), History last. The finger learns the
+/// POSITION, not the glyph, so a new key never moves the keys before it.
 public enum TerminalBarKey: String, CaseIterable, Sendable {
-  case esc, tab, ctrl, cmd, copy, paste, pad, history
+  case esc, tab, ctrl, cmd, copy, paste, pad, enter, history
 
   /// Bajty klawisza, który sam coś wysyła; `nil` = modyfikator albo akcja.
   public var bytes: String? {
     switch self {
     case .esc: "\u{1B}"
     case .tab: "\t"
+    case .enter: "\r"
     case .ctrl, .cmd, .pad, .copy, .paste, .history: nil
     }
   }
@@ -33,6 +33,7 @@ public enum TerminalBarKey: String, CaseIterable, Sendable {
     switch self {
     case .esc: UICopy.terminalKeyEsc
     case .tab: UICopy.terminalKeyTab
+    case .enter: UICopy.terminalKeyEnter
     case .ctrl: UICopy.terminalKeyCtrl
     case .cmd: UICopy.terminalKeyCmd
     case .pad: UICopy.terminalKeyPad
@@ -44,7 +45,7 @@ public enum TerminalBarKey: String, CaseIterable, Sendable {
 
   public var hint: String? {
     switch self {
-    case .esc, .tab: nil
+    case .esc, .tab, .enter: nil
     case .ctrl: UICopy.terminalKeyCtrlHint
     case .cmd: UICopy.terminalKeyCmdHint
     case .pad: UICopy.terminalKeyPadHint
@@ -59,6 +60,7 @@ public enum TerminalBarKey: String, CaseIterable, Sendable {
     switch self {
     case .esc: "escape"
     case .tab: "arrow.right.to.line"
+    case .enter: "return"
     case .ctrl: "control"
     case .cmd: "command"
     case .pad: "dpad"
@@ -136,9 +138,9 @@ public struct TerminalModifiers: Sendable, Equatable {
   }
 }
 
-/// Metryka paska: osiem celów po co najmniej 44 pt w jednym rzędzie, BEZ przewijania — także na najwęższym
-/// iPhonie. Klawisz RYSUJE się mniejszy niż jego
-/// cel dotyku: tło wcięte o `keyInsetY` i `keyInsetX`, cel 44 pt.
+/// Bar metrics: every key a target of at least 44 pt in one row. At `minimumWidth` or wider the keys share the width
+/// equally; below it (most iPhones in portrait) they keep 44 pt and the row scrolls sideways. A key DRAWS smaller
+/// than its touch target: the background is inset by `keyInsetY` and `keyInsetX`, the target is 44 pt.
 public enum TerminalKeyBarMetrics {
   public static let target: CGFloat = 44
   public static let spacing: CGFloat = 2
@@ -154,6 +156,9 @@ public enum TerminalKeyBarMetrics {
     let count = CGFloat(TerminalBarKey.allCases.count)
     return count * target + (count - 1) * spacing + 2 * inset
   }
+
+  /// A bar narrower than `minimumWidth` scrolls its keys sideways; a wider one fits them and does not scroll.
+  public static func needsScrolling(width: CGFloat) -> Bool { width < minimumWidth }
 }
 
 #if os(iOS)
@@ -162,16 +167,20 @@ import UIKit
 /// Pasek klawiszy na dole ekranu terminala (nad klawiaturą ekranową przez `keyboardLayoutGuide` — to robi
 /// ekran). Klawisze wysyłające i akcje idą do `onKey`, pad do `onArrow`.
 /// Tło paska = tło terminala: pasek czyta się jako część ekranu, nie osobna belka.
+/// The keys sit in a horizontal scroll view: below `TerminalKeyBarMetrics.minimumWidth` they keep their 44 pt targets
+/// and the row scrolls (no indicator); at that width or wider they share the bar and the row does not scroll.
 /// "Paste" is a plain key that reads the clipboard in the screen, like "Paste" in "⋯", not a system
 /// `UIPasteControl`: on the phone that control can stop drawing and taking taps for the rest of the process
 /// (a new terminal gets a dead one too, only an app restart brings it back), and nothing in the app can see it.
 final class TerminalKeyBar: UIView {
   var onKey: ((TerminalBarKey) -> Void)?
-  var onArrow: ((PadDirection) -> Void)? {
+  /// The pad's arrows (``TerminalArrowPadView/onArrow``): `false` ends its series and its touch.
+  var onArrow: ((PadDirection) -> Bool)? {
     get { pad.onArrow }
     set { pad.onArrow = newValue }
   }
 
+  private let scroller = TerminalKeyBarScrollView()
   private let stack = UIStackView()
   private var buttons: [TerminalBarKey: UIButton] = [:]
   /// Podpowiedź „Historia (⌘Y)” po najechaniu kursorem: ten sam skrót działa z klawiatury sprzętowej.
@@ -202,12 +211,23 @@ final class TerminalKeyBar: UIView {
     stack.distribution = .fillEqually
     stack.spacing = TerminalKeyBarMetrics.spacing
     stack.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(stack)
+    buildScroller()
+    scroller.addSubview(stack)
+    let content = scroller.contentLayoutGuide
+    let frame = scroller.frameLayoutGuide
+    let inset = TerminalKeyBarMetrics.inset
+    // The row fills the bar while every key keeps its 44 pt; when it cannot, it stays at the keys' minimum and
+    // scrolls. The height follows the keys: the scroll view adds none of its own.
+    let fill = stack.widthAnchor.constraint(equalTo: frame.widthAnchor, constant: -2 * inset)
+    fill.priority = .required - 1
     NSLayoutConstraint.activate([
-      stack.topAnchor.constraint(equalTo: topAnchor, constant: TerminalKeyBarMetrics.inset),
-      stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -TerminalKeyBarMetrics.inset),
-      stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: TerminalKeyBarMetrics.inset),
-      stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -TerminalKeyBarMetrics.inset),
+      stack.topAnchor.constraint(equalTo: content.topAnchor, constant: inset),
+      stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -inset),
+      stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: inset),
+      stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -inset),
+      stack.heightAnchor.constraint(equalTo: frame.heightAnchor, constant: -2 * inset),
+      stack.widthAnchor.constraint(greaterThanOrEqualTo: frame.widthAnchor, constant: -2 * inset),
+      fill,
       stack.heightAnchor.constraint(greaterThanOrEqualToConstant: TerminalKeyBarMetrics.target),
     ])
     for key in TerminalBarKey.allCases {
@@ -227,6 +247,40 @@ final class TerminalKeyBar: UIView {
       item.widthAnchor.constraint(greaterThanOrEqualToConstant: TerminalKeyBarMetrics.target).isActive = true
       stack.addArrangedSubview(item)
     }
+  }
+
+  private func buildScroller() {
+    scroller.translatesAutoresizingMaskIntoConstraints = false
+    scroller.showsHorizontalScrollIndicator = false
+    scroller.showsVerticalScrollIndicator = false
+    scroller.alwaysBounceHorizontal = false
+    scroller.alwaysBounceVertical = false
+    scroller.scrollsToTop = false
+    // The screen places the bar; an automatic safe-area inset would make the row scroll vertically.
+    scroller.contentInsetAdjustmentBehavior = .never
+    // A key reacts at touch down, with no scroll delay; a drag that starts on a key still scrolls.
+    scroller.delaysContentTouches = false
+    scroller.mayBegin = { [weak self] point in self?.scrollMayBegin(at: point) ?? false }
+    addSubview(scroller)
+    NSLayoutConstraint.activate([
+      scroller.topAnchor.constraint(equalTo: topAnchor),
+      scroller.bottomAnchor.constraint(equalTo: bottomAnchor),
+      scroller.leadingAnchor.constraint(equalTo: leadingAnchor),
+      scroller.trailingAnchor.constraint(equalTo: trailingAnchor),
+    ])
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    // A row that fits neither scrolls nor bounces, so no drag on a key turns into a scroll.
+    let scrolls = TerminalKeyBarMetrics.needsScrolling(width: bounds.width)
+    if scroller.isScrollEnabled != scrolls { scroller.isScrollEnabled = scrolls }
+  }
+
+  /// Whether a drag that starts at `point` (in the bar's coordinates) may scroll the row: never from the arrow pad,
+  /// whose drag sends the arrows.
+  func scrollMayBegin(at point: CGPoint) -> Bool {
+    !pad.convert(pad.bounds, to: self).contains(point)
   }
 
   private func makeButton(_ key: TerminalBarKey) -> UIButton {
@@ -279,6 +333,33 @@ final class TerminalKeyBar: UIView {
   static let keyInsets = NSDirectionalEdgeInsets(
     top: TerminalKeyBarMetrics.keyInsetY, leading: TerminalKeyBarMetrics.keyInsetX,
     bottom: TerminalKeyBarMetrics.keyInsetY, trailing: TerminalKeyBarMetrics.keyInsetX)
+}
+
+/// The bar keeps every horizontal move that starts on it, the arrow pad's included, also where its keys fit and do
+/// not scroll: the window's swipe gives way to it.
+extension TerminalKeyBar: PanelSwipeMotionOwner {
+  func panelSwipeClaim(at point: CGPoint) -> PanelSwipe.MotionClaim? { .owner }
+}
+
+/// The bar's scroll view: its pan does not begin where the bar says no (the arrow pad), and a drag that starts on a
+/// key button may scroll (by default a scroll view leaves a control's touch alone once it went to the control).
+private final class TerminalKeyBarScrollView: UIScrollView {
+  var mayBegin: ((CGPoint) -> Bool)?
+
+  override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    guard gestureRecognizer === panGestureRecognizer, let mayBegin, let bar = superview else {
+      return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+    // Where the finger went down, not where it is now: the pan begins only after it moved.
+    let now = panGestureRecognizer.location(in: self)
+    let moved = panGestureRecognizer.translation(in: self)
+    let start = convert(CGPoint(x: now.x - moved.x, y: now.y - moved.y), to: bar)
+    return mayBegin(start) && super.gestureRecognizerShouldBegin(gestureRecognizer)
+  }
+
+  override func touchesShouldCancel(in view: UIView) -> Bool {
+    view is UIControl ? true : super.touchesShouldCancel(in: view)
+  }
 }
 
 #endif

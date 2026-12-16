@@ -43,6 +43,21 @@ struct DialogLiveClientTests {
     #expect(try Self.json(request.body) == (try Self.json(golden)))
   }
 
+  @Test("a side key goes out under the route's names `left` and `right`; the golden 200 keeps the side keys")
+  func pressSideKey() async throws {
+    let card = try goldenRest("dialog-key.side-keys.json")
+    let harness = MockHarness { _ in .json(200, card) }
+    let reply = try await harness.client.pressDialogKey(
+      sessionId: "w0:d4", DialogKeyBody(id: "lv:5c1e9a7d2b40", rev: 1, key: .left))
+    #expect(reply.live?.extraKeys == [.left, .right])
+    _ = try await harness.client.pressDialogKey(
+      sessionId: "w0:d4", DialogKeyBody(id: "lv:5c1e9a7d2b40", rev: 2, key: .right))
+    let bodies = try harness.requests.map { try Self.json($0.body) }
+    #expect(bodies == [
+      ["id": "lv:5c1e9a7d2b40", "rev": 1, "key": "left"], ["id": "lv:5c1e9a7d2b40", "rev": 2, "key": "right"],
+    ])
+  }
+
   /// The key already went out when the answer comes; a card the app cannot read must not pass as a known state, while
   /// the same card in a stream frame only drops the field (the card without buttons stays).
   @Test("a card with an unknown key or refusal reason: the answer is invalidResponse after one request; the frame degrades")

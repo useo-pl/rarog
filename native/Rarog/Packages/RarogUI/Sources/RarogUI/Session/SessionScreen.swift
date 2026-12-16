@@ -32,9 +32,11 @@ struct SessionControllerHost: UIViewControllerRepresentable {
   @Environment(ToastCenter.self) private var toasts: ToastCenter?
   /// Przełącznik sesji: ekran pyta go, czy Esc jest jego.
   @Environment(SessionSearch.self) private var search: SessionSearch?
+  /// The dictation's microphone, speech and clock; `nil` = the app's own.
+  @Environment(\.voiceServices) private var voice
 
   func makeUIViewController(context: Context) -> SessionViewController {
-    let controller = SessionViewController(store: store, sessionId: sessionId, drafts: drafts)
+    let controller = SessionViewController(store: store, sessionId: sessionId, drafts: drafts, voice: voice ?? .current)
     controller.search = search
     // Okno tekstu transkryptu z menu wiadomości staje przez arkusz nawigacji.
     controller.navigation = navigation
@@ -51,10 +53,15 @@ struct SessionControllerHost: UIViewControllerRepresentable {
     return controller
   }
 
-  /// The list's drawer over the screen lowers a requested keyboard (`+KeyboardOnDemand`); reading the drawer's state
-  /// here makes SwiftUI call this again when it changes.
+  /// The list's drawer over the screen lowers a requested keyboard (`+KeyboardOnDemand`), and either drawer, the
+  /// list's or the panel's, holds the result unread until the last one closes (`+Interrupt`) and the messages drawn
+  /// under it unseen (`+Reading`). Reading the drawers' state here makes SwiftUI call this again when it changes; only
+  /// these two values, not the app state, which would call this on every change of the state.
   func updateUIViewController(_ controller: SessionViewController, context: Context) {
     controller.listDrawerChanged(open: navigation.drawerOpen)
+    let covered = navigation.drawerOpen || navigation.inspector.sheet != nil
+    controller.noteDrawers(covered: covered)
+    controller.readingDrawersChanged(covered: covered)
   }
 }
 #endif

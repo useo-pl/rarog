@@ -86,7 +86,7 @@ extension VoiceAgentSessionsBarTests {
     defer { rig.close() }
     rig.navigation.openPushTarget(PushTarget(sessionId: "p1-a"), state: rig.store.state)
     rig.show(Self.listening)
-    XCTAssertTrue(rig.navigation.compactShowsDetail, "the session screen on top")
+    XCTAssertEqual(rig.navigation.detail, .session("p1-a"), "the session screen on top")
     let before = rig.sessionItemViews.map { $0.convert($0.bounds, to: nil) }
     rig.show(Self.lastMinutes())
     let after = rig.sessionItemViews.map { $0.convert($0.bounds, to: nil) }
@@ -107,14 +107,14 @@ extension VoiceAgentSessionsBarTests {
     defer { rig.close() }
     rig.navigation.openInbox()
     rig.show(Self.listening)
-    XCTAssertTrue(rig.navigation.compactShowsDetail, "the Inbox on top")
+    XCTAssertTrue(rig.navigation.listHidden, "the Inbox on screen, the list's drawer closed")
     let before = rig.sessionItemViews.map { $0.convert($0.bounds, to: nil) }
     rig.show(Self.lastMinutes())
     let after = rig.sessionItemViews.map { $0.convert($0.bounds, to: nil) }
     XCTAssertEqual(after, before, "the header's items keep their frames")
     try assertCountdownCircle(
       rig, around: try XCTUnwrap(after.last), diameters: [VoiceAgentSessionsLitCircle.diameter], "Inbox header")
-    let element = try XCTUnwrap(InboxScreenTests.element("inbox.voiceAgentSessions.end", in: rig.window))
+    let element = try XCTUnwrap(InboxScreenTests.element("header.voiceAgentSessions.end", in: rig.window))
     let value = element.value(forKey: "accessibilityValue") as? String ?? ""
     XCTAssertTrue(value.contains(UICopy.voiceAgentTimeLeft), "VoiceOver says the time left: \(value)")
     XCTAssertEqual(

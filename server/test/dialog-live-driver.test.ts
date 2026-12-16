@@ -1,45 +1,48 @@
 /**
  * The live dialog card through the real herdr driver (`server/src/drivers/herdr/live-dialog.ts`, `docs/dialogs.md`,
  * "Live dialog card"): which waiting pane gets the field `herdrDialogLive` next to today's card, when a new occurrence
- * starts, when the field goes out again, and the `live-card` audit line. The view and the key rule are
- * `dialog-live.test.ts`; the manager side is `dialog-live-manager.test.ts`. The driver runs on a driven clock.
+ * starts, when the field goes out again, and the `live-card` audit line; also Deny of today's card bound to the field
+ * of a CLI consent dialog herdr reports `idle` under. The view and the key rule are `dialog-live.test.ts`; the manager
+ * side is `dialog-live-manager.test.ts`. The driver runs on a driven clock.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { herdrDialogLiveSchema } from '@rarog/shared';
-import type { CliDialogClass, HerdrDialogLive } from '@rarog/shared';
-import { LiveDialogCards } from '../src/drivers/herdr/live-dialog.ts';
-import type { LiveCardFields } from '../src/drivers/herdr/live-dialog.ts';
 import type { DriverEvent } from '../src/drivers/types.ts';
 import type { ActiveReq } from '../src/herdr/dialogs/cards/build.ts';
 import { parseOptions } from '../src/herdr/dialogs/index.ts';
 import { STABILITY_GAP_MS } from '../src/herdr/dialogs/layer2/stability.ts';
-import type { LiveConsentFacts } from '../src/herdr/dialogs/live/policy.ts';
+import { LIVE_REISSUE_BLOCK_MS } from '../src/drivers/herdr/live-dialog.ts';
 import {
-  FIXTURES, drivenClock, makeDriver, reads, useDriverSandbox, userLine, waitFor,
+  FIXTURES, drivenClock, makeDriver, questions, quiet, reads, useDriverSandbox, userLine, waitFor,
 } from './helpers/herdr-driver-atrapy.ts';
 import type { Fixture } from './helpers/herdr-driver-atrapy.ts';
 import {
-  BASH, BASH_CALL, BASH_INPUT, IMPORTS, IMPORTS_TITLE, PAUSE, POLL_MS, SETTLE_MS, UNKNOWN, UNKNOWN_DOWN, WAITING_DIALOG,
-  WAITING_PERMISSION, fieldOf, liveEvents, screenOf, startPane, waitingOn,
+  BASH, BASH_CALL, BASH_INPUT, CUT_EDIT, DRAFT, EDIT_INPUT, FORM_INPUT, FORM_TEXT_ROW, IMPORTS, IMPORTS_TITLE, PAUSE,
+  POLL_MS, SETTLE_MS, SUBAGENT, UNKNOWN, UNKNOWN_DOWN, WAITING_DIALOG, WAITING_PERMISSION, cards, fieldOf, ledgerOf, liveEvents, paints,
+  screenOf, startPane, waitingOn,
 } from './helpers/live-dialog-atrapy.ts';
 import type { Pane, PaneOpts } from './helpers/live-dialog-atrapy.ts';
 
 useDriverSandbox();
 
-/** An `Edit` permission whose header is above the pane edge: the card has no buttons (`mismatch`). */
-const CUT_EDIT = screenOf('refusals/zgoda-edit-uciety-naglowek-63x28.txt');
-const EDIT_INPUT = { file_path: '/Users/u/Projects/atlas/config/claude-settings/settings.json', old_string: 'a',
-  new_string: 'b' };
 /** The same dialog while the `⏺` line above it blinks. */
 const UNKNOWN_BLINK = UNKNOWN.replace('⏺ Working on it.', '  Working on it.');
 /** "Switch model?" under the status rule: two numbered options, a layer 2 card. */
 const MODEL = screenOf('kontrolny/potwierdzenie-model-haiku-2.1.319.txt');
 /** "Exit plan mode?" without a plan (CLI 2.1.293): herdr reports `working` over it, the registry `waiting`. */
 const EXIT_PLAN = readFileSync(join(FIXTURES, 'measured', 'exitplanmode-bez-planu-2.1.293.txt'), 'utf8');
-/** A subagent's `Bash` permission (CLI 2.1.302). */
-const SUBAGENT = screenOf('dialog-bash-subagent-naglowek-2.1.302.txt');
+/** "Exit plan mode?" without a plan (CLI 2.1.341): it switches to the default mode or declines, no auto option. */
+const EXIT_PLAN_NO_AUTO = screenOf('measured/exitplanmode-bez-planu-2.1.341.txt');
+/** The plan dialog with a plan (CLI 2.1.341): its first option approves the plan in auto mode. */
+const PLAN_AUTO = screenOf('measured/exitplanmode-2.1.341.txt');
+/** A plan card built from the screen alone or from its transcript entry, at both levels of the live card. */
+const PLAN_ENTRY: PaneOpts = { entry: { name: 'ExitPlanMode', input: {} } };
+const PLAN_PANES: readonly [string, 1 | 2, PaneOpts][] = [
+  ['from the screen', 1, {}], ['from the transcript', 1, PLAN_ENTRY],
+  ['from the screen', 2, {}], ['from the transcript', 2, PLAN_ENTRY],
+];
 
 /** Digitless dialogs whose choice is a list under the `❯` cursor: no footer key names the row under it. */
 const CURSOR_LISTS = [
@@ -167,12 +170,63 @@ describe('live dialog card: which waiting pane carries the field', () => {
     },
   );
 
+  it('a question answered by a key whose only option without `terminalOnly` is the free-text row: the field',
+    async () => {
+      const { fx } = await waitingOn(FORM_TEXT_ROW, {
+        entry: { name: 'AskUserQuestion', input: FORM_INPUT }, registry: WAITING_DIALOG,
+        deps: { consentRegistryRead: () => Promise.resolve(WAITING_DIALOG) },
+      });
+      // The phone hides the free-text row and takes free text only through the hook: the card has no control.
+      expect(questions(fx.events).map((card) => [card.channel, card.questions.flatMap((q) => q.options
+        .map((o) => [o.role ?? 'answer', o.terminalOnly ?? false]))])).toEqual([
+        ['keys', [['answer', true], ['answer', true], ['answer', true], ['custom', false]]],
+      ]);
+      expect(fieldOf(fx)?.keys).toContain('escape');
+    });
+
+  it.each(PLAN_PANES)('a plan card without the auto option (%s) at level %i, channel off: only Deny, so the field',
+    async (_name, level, opts) => {
+      const { fx } = await waitingOn(EXIT_PLAN_NO_AUTO, { ...opts, level, registry: WAITING_PERMISSION });
+      const card = lastCard(fx);
+      // The phone approves a plan card from the screen only with its auto option.
+      expect(card?.type === 'permission-request'
+        ? [card.toolName, card.input !== null, card.canAllow, card.alwaysLabel] : card?.type)
+        .toEqual(['ExitPlanMode', true, undefined, undefined]);
+      // Enter on a consent dialog only at level 2.
+      expect(fieldOf(fx)?.keys).toEqual(level === 2 ? ['escape', 'up', 'down', 'enter'] : ['escape', 'up', 'down']);
+    });
+
+  it.each(PLAN_PANES)('a plan card with the auto option (%s) at level %i: no field', async (_name, level, opts) => {
+    const { fx } = await waitingOn(PLAN_AUTO, { ...opts, level, registry: WAITING_PERMISSION });
+    const card = lastCard(fx);
+    expect(card?.type === 'permission-request' ? [card.toolName, card.alwaysLabel] : card?.type)
+      .toEqual(['ExitPlanMode', 'Yes, and use auto mode']);
+    expect(liveEvents(fx)).toEqual([]);
+  });
+
   it('"Exit plan mode?" held by the registry alone (herdr `working`): the field', async () => {
     const { fx } = await waitingOn(EXIT_PLAN, {
       status: 'working', registry: WAITING_PERMISSION, deps: { consentMode: () => 'main' },
     });
     expect(fieldOf(fx)?.text).toContain('Exit plan mode?');
   });
+
+  it('a numbered draft in the prompt field of a blocked pane of registry class `dialog`: no field', async () => {
+    const { fx } = await waitingOn(DRAFT, { registry: WAITING_DIALOG });
+    expect(liveEvents(fx)).toEqual([]);
+    expect(liveLines(fx)).toEqual([]);
+  });
+
+  it('the registry still holds a dialog that closed, a numbered draft in the prompt field: the field goes out at once',
+    async () => {
+      const { fx, advance } = await waitingOn(UNKNOWN, { registry: WAITING_DIALOG, status: 'done' });
+      expect(fieldOf(fx)?.keys).toContain('enter');
+      fx.client.screenText = DRAFT;
+      await advance(SETTLE_MS);
+      // No revision of the card shows the draft: the first look at it ends the field.
+      expect(liveEvents(fx).map((event) => event.live?.rev)).toEqual([0, undefined]);
+      expect(liveLines(fx)).toHaveLength(1);
+    });
 });
 
 describe('live dialog card: occurrence and refresh', () => {
@@ -240,10 +294,13 @@ describe('live dialog card: a CLI consent dialog herdr does not block on', () =>
   /** The same dialog with the cursor one row down. */
   const TEACH_DOWN = TEACH.replace('   ❯ Also scan shell history', '     Also scan shell history')
     .replace('     Also scan your other repos', '   ❯ Also scan your other repos');
+  /** The same dialog with the cursor on "Continue", where Enter ends it. */
+  const TEACH_CONTINUE = TEACH.replace('   ❯ Also scan shell history', '     Also scan shell history')
+    .replace('     Continue', '   ❯ Continue');
   const PROMPT = `${'─'.repeat(40)}\n❯ \n${'─'.repeat(40)}\n`;
 
   /** An idle pane on a driven clock, whose supervisor reports "Teach auto mode"; no status event follows. */
-  async function teaching(level: 0 | 1): Promise<Pane> {
+  async function teaching(level: 0 | 1 | 2): Promise<Pane> {
     const clock = drivenClock();
     const fx = await makeDriver({
       transcript: userLine('work'),
@@ -263,7 +320,7 @@ describe('live dialog card: a CLI consent dialog herdr does not block on', () =>
     expect(TEACH_DOWN).not.toBe(TEACH);
     const { fx, advance } = await teaching(1);
     const first = fieldOf(fx);
-    expect(first).toMatchObject({ rev: 0, keys: ['escape'] });
+    expect(first).toMatchObject({ rev: 0, keys: ['escape', 'up', 'down'] });
     expect(first?.text).toContain('Teach auto mode about your environment?');
     fx.client.screenText = TEACH_DOWN;
     await advance(SETTLE_MS);
@@ -284,6 +341,294 @@ describe('live dialog card: a CLI consent dialog herdr does not block on', () =>
     expect(reads(fx.client)).toBe(looked);
     expect(liveEvents(fx)).toEqual([]);
   });
+
+  /** Esc keys that reached the pane. */
+  const escapes = (fx: Fixture): number => fx.client.calls.filter((call) => call.method === 'send_keys').length;
+
+  it('Deny bound to the field, a numbered draft in the prompt field before its Esc: refused, no Esc; with the dialog '
+    + 'back on screen the next Deny\'s Esc goes', async () => {
+    const { fx } = await teaching(1);
+    expect(fieldOf(fx)?.keys).toEqual(['escape', 'up', 'down']);
+    fx.client.screenText = DRAFT;
+    expect(await fx.driver.respondPermission('any', 'deny')).toEqual({ kind: 'refused', reason: 'screen-changed' });
+    expect(escapes(fx)).toBe(0);
+    fx.client.screenText = TEACH;
+    expect((await fx.driver.respondPermission('any', 'deny')).kind).toBe('applied');
+    expect(escapes(fx)).toBe(1);
+  });
+
+  it('Esc of the live card goes: today\'s card goes and the pane leaves the wait at once, before the read after the key',
+    async () => {
+      const { fx, advance } = await teaching(1);
+      const field = fieldOf(fx);
+      expect(teachCards(fx)).toHaveLength(1);
+      const key = fx.driver.dialogKey?.({ id: field?.id ?? '', rev: field?.rev ?? -1, key: 'escape' });
+      await waitFor(() => escapes(fx) === 1, 'the Esc');
+      await quiet();
+      expect(fx.events.filter((e) => e.type === 'permission-cleared')).toHaveLength(1);
+      expect(fx.events.filter((e) => e.type === 'agent-state').at(-1)).toMatchObject({ state: 'idle' });
+      await advance(SETTLE_MS);
+      expect(await key).toEqual({ kind: 'sent', live: null });
+    });
+
+  it('Enter of the live card at level `2` goes: today\'s card goes at once, and the dialog stays noted until the '
+    + 'supervisor reports it gone', async () => {
+    const { fx, advance } = await teaching(2);
+    const field = fieldOf(fx);
+    expect(field?.keys).toEqual(['escape', 'up', 'down', 'enter']);
+    const states = (): string[] => fx.events.flatMap((e) => (e.type === 'agent-state' ? [e.state] : []));
+    const before = states().length;
+    const key = fx.driver.dialogKey?.({ id: field?.id ?? '', rev: field?.rev ?? -1, key: 'enter' });
+    await waitFor(() => fx.client.calls.some((call) => call.method === 'dialog_key'), 'the Enter');
+    await quiet();
+    expect(fx.events.filter((e) => e.type === 'permission-cleared')).toHaveLength(1);
+    expect(states().slice(before)).toEqual([]);
+    fx.client.screenText = PROMPT;
+    await advance(SETTLE_MS);
+    expect(await key).toMatchObject({ kind: 'sent' });
+    fx.emit({ type: 'consent-dialog', dialog: null });
+    await advance(SETTLE_MS);
+    expect(states().slice(before).at(-1)).toBe('idle');
+  });
+
+  it('Enter of the live card on "Continue" goes and the screen is not repainted: neither card comes back over that '
+    + 'dialog within the re-issue block; past it the dialog still standing gets both, and Deny of today\'s card goes',
+  async () => {
+    const { fx, advance } = await teaching(2);
+    fx.client.screenText = TEACH_CONTINUE;
+    await advance(SETTLE_MS);
+    const field = fieldOf(fx);
+    expect(field).toMatchObject({ keys: ['escape', 'up', 'down', 'enter'], cursorLabel: 'Continue' });
+    const ledger = ledgerOf(fx);
+    const from = fx.events.length;
+    const key = fx.driver.dialogKey?.({ id: field?.id ?? '', rev: field?.rev ?? -1, key: 'enter' });
+    await waitFor(() => fx.client.calls.some((call) => call.method === 'dialog_key'), 'the Enter');
+    await quiet();
+    expect(fx.events.slice(from).filter((e) => e.type === 'permission-cleared')).toHaveLength(1);
+    await advance(SETTLE_MS);
+    expect(await key).toMatchObject({ kind: 'sent' });
+    expect(teachCards(fx, from), 'no card of the decided dialog').toEqual([]);
+    await advance(LIVE_REISSUE_BLOCK_MS - SETTLE_MS - POLL_MS);
+    expect(teachCards(fx, from), 'none until the block is over').toEqual([]);
+    expect(fieldOf(fx)).toBeUndefined();
+    await advance(SETTLE_MS);
+    expect(teachCards(fx, from)).toHaveLength(1);
+    expect(fieldOf(fx)).toMatchObject({ keys: ['escape', 'up', 'down', 'enter'], cursorLabel: 'Continue' });
+    expect(fieldOf(fx)?.id).not.toBe(field?.id);
+    expect(await ledger.decideDialog('deny')).toEqual({ outcome: 'ok' });
+    expect(escapes(fx)).toBe(1);
+  });
+
+  /** The next screen read fails. */
+  function failNextRead(fx: Fixture): void {
+    const read = fx.client.readScreen.bind(fx.client);
+    let armed = true;
+    fx.client.readScreen = (...args) => {
+      if (!armed) return read(...args);
+      armed = false;
+      return Promise.reject(new Error('herdr read failed'));
+    };
+  }
+
+  it('Deny bound to the field whose read before its Esc fails: refused, no Esc; the next Deny reads the dialog and its '
+    + 'Esc goes', async () => {
+    const { fx } = await teaching(1);
+    expect(fieldOf(fx)?.keys).toEqual(['escape', 'up', 'down']);
+    failNextRead(fx);
+    expect(await fx.driver.respondPermission('any', 'deny')).toEqual({ kind: 'refused', reason: 'screen-changed' });
+    expect(escapes(fx)).toBe(0);
+    expect((await fx.driver.respondPermission('any', 'deny')).kind).toBe('applied');
+    expect(escapes(fx)).toBe(1);
+  });
+
+  it('Deny bound to the field, the pause "Session paused" in its place before the Esc: refused, no Esc, the field '
+    + 'kept; with the dialog back the next Deny\'s Esc goes', async () => {
+    const { fx, advance } = await teaching(1);
+    const field = fieldOf(fx);
+    expect(field?.keys).toEqual(['escape', 'up', 'down']);
+    fx.client.screenText = PAUSE;
+    expect(await fx.driver.respondPermission('any', 'deny')).toEqual({ kind: 'refused', reason: 'terminal-only' });
+    expect(escapes(fx)).toBe(0);
+    await advance(SETTLE_MS);
+    expect(fieldOf(fx)?.id, 'the refusal used no occurrence').toBe(field?.id);
+    fx.client.screenText = TEACH;
+    expect((await fx.driver.respondPermission('any', 'deny')).kind).toBe('applied');
+    expect(escapes(fx)).toBe(1);
+  });
+
+  /** Today's card of the teaching dialog among the driver events from `from` on. */
+  const teachCards = (fx: Fixture, from = 0): DriverEvent[] => fx.events.slice(from).filter((e) => (
+    e.type === 'screen-dialog' && e.reason === 'consent-dialog'
+    && e.screen?.includes('Teach auto mode about your environment?') === true));
+
+  it('Deny of today\'s card over the pause "Session paused" in the dialog\'s place: 422 and the card goes, none while '
+    + 'the pause stands; with the dialog back the next look publishes the card again and its Deny goes', async () => {
+    const { fx, advance } = await teaching(1);
+    const ledger = ledgerOf(fx);
+    expect(teachCards(fx)).toHaveLength(1);
+    fx.client.screenText = PAUSE;
+    expect(await ledger.decideDialog('deny')).toEqual({ outcome: 'refused', reason: 'terminal-only' });
+    expect(fx.events.some((e) => e.type === 'permission-cleared')).toBe(true);
+    const refused = fx.events.length;
+    await advance(SETTLE_MS * 2);
+    expect(fx.events.slice(refused).filter((e) => CARD_TYPES.has(e.type)), 'no card while the pause stands')
+      .toEqual([]);
+    fx.client.screenText = TEACH;
+    await advance(POLL_MS);
+    expect(teachCards(fx, refused)).toHaveLength(1);
+    expect(fieldOf(fx)?.keys).toEqual(['escape', 'up', 'down']);
+    expect(await ledger.decideDialog('deny')).toEqual({ outcome: 'ok' });
+    expect(escapes(fx)).toBe(1);
+  });
+
+  /** Driver states other than `blocked` among the events from `from` on: the pane left the wait. */
+  const leftWait = (fx: Fixture, from: number): DriverEvent[] => fx.events.slice(from)
+    .filter((e) => e.type === 'agent-state' && e.state !== 'blocked');
+  /** Today's card cleared among the events from `from` on. */
+  const cardCleared = (fx: Fixture, from: number): DriverEvent[] => fx.events.slice(from)
+    .filter((e) => e.type === 'permission-cleared');
+
+  it('Deny of today\'s card whose fresh screen shows another dialog in the dialog\'s place: its Esc goes to that '
+    + 'dialog and the dialog stays noted, so the pane keeps waiting and today\'s card stays; once the screen shows the '
+    + 'dialog again the live card stands for it, and the next Deny goes', async () => {
+    const { fx, advance } = await teaching(1);
+    const ledger = ledgerOf(fx);
+    fx.client.screenText = UNKNOWN;
+    paints(fx, { escape: TEACH });
+    const from = fx.events.length;
+    expect(await ledger.decideDialog('deny')).toEqual({ outcome: 'ok' });
+    expect(escapes(fx)).toBe(1);
+    await advance(POLL_MS);
+    expect(leftWait(fx, from)).toEqual([]);
+    expect(cardCleared(fx, from)).toEqual([]);
+    expect(fieldOf(fx)?.text).toContain('Teach auto mode about your environment?');
+    expect(await ledger.decideDialog('deny')).toEqual({ outcome: 'ok' });
+    expect(escapes(fx)).toBe(2);
+  });
+
+  it('Deny of today\'s card whose fresh screen shows the dialog: its Esc closes it, so it is noted gone and the pane '
+    + 'leaves the wait', async () => {
+    const { fx, advance } = await teaching(1);
+    const ledger = ledgerOf(fx);
+    paints(fx, { escape: PROMPT });
+    const from = fx.events.length;
+    expect(await ledger.decideDialog('deny')).toEqual({ outcome: 'ok' });
+    expect(escapes(fx)).toBe(1);
+    await advance(POLL_MS);
+    expect(leftWait(fx, from)).not.toEqual([]);
+    expect(fieldOf(fx)).toBeUndefined();
+  });
+
+  it('Esc of the live card on the pause "Session paused" in the dialog\'s place, the dialog under it: the dialog stays '
+    + 'noted, so the pane keeps waiting, the looks go on and today\'s card and the live card come back over it',
+  async () => {
+    const { fx, advance } = await teaching(1);
+    expect(teachCards(fx)).toHaveLength(1);
+    fx.client.screenText = PAUSE;
+    await advance(SETTLE_MS);
+    const field = fieldOf(fx);
+    expect(field?.text).not.toContain('Teach auto mode about your environment?');
+    paints(fx, { escape: TEACH });
+    const from = fx.events.length;
+    const key = fx.driver.dialogKey?.({ id: field?.id ?? '', rev: field?.rev ?? -1, key: 'escape' });
+    await advance(SETTLE_MS);
+    expect(await key).toMatchObject({ kind: 'sent' });
+    expect(escapes(fx)).toBe(1);
+    await advance(POLL_MS);
+    expect(fx.events.slice(from).filter((e) => e.type === 'agent-state' && e.state !== 'blocked')).toEqual([]);
+    expect(teachCards(fx, from)).toHaveLength(1);
+    expect(fieldOf(fx)?.text).toContain('Teach auto mode about your environment?');
+    const looked = reads(fx.client);
+    await advance(POLL_MS * 3);
+    expect(reads(fx.client), 'the looks go on').toBeGreaterThan(looked);
+  });
+
+  it('the gates of a control command and of a message read the pause "Session paused" in the dialog\'s place, the '
+    + 'dialog under it: the dialog stays noted, so neither goes, the pane keeps waiting and today\'s card stays; once '
+    + 'the pause goes the live card stands for the dialog again and its Deny goes', async () => {
+    const { fx, advance } = await teaching(1);
+    expect(teachCards(fx)).toHaveLength(1);
+    fx.client.screenText = PAUSE;
+    await advance(SETTLE_MS);
+    expect(fieldOf(fx)?.text, 'the live card shows the pause').not.toContain('Teach auto mode about your environment?');
+    const from = fx.events.length;
+    fx.driver.sendCommands?.(['/model opus']);
+    fx.driver.send('hello');
+    await quiet();
+    expect(fx.client.calls.filter((call) => call.method === 'prompt')).toEqual([]);
+    fx.client.screenText = TEACH;
+    await advance(POLL_MS);
+    expect(leftWait(fx, from)).toEqual([]);
+    expect(cardCleared(fx, from)).toEqual([]);
+    expect(fieldOf(fx)?.text).toContain('Teach auto mode about your environment?');
+    expect(await ledgerOf(fx).decideDialog('deny')).toEqual({ outcome: 'ok' });
+    expect(escapes(fx)).toBe(1);
+  });
+
+  it('Esc of the live card on the dialog, the screen not repainted, and a control command\'s gate reads the dialog '
+    + 'again: no card over the decided dialog within the re-issue block; past it the dialog still standing gets both',
+  async () => {
+    const { fx, advance } = await teaching(1);
+    const field = fieldOf(fx);
+    const key = fx.driver.dialogKey?.({ id: field?.id ?? '', rev: field?.rev ?? -1, key: 'escape' });
+    await advance(SETTLE_MS);
+    expect(await key).toMatchObject({ kind: 'sent' });
+    const from = fx.events.length;
+    fx.driver.sendCommands?.(['/model opus']);
+    await quiet();
+    expect(fx.client.calls.filter((call) => call.method === 'prompt')).toEqual([]);
+    expect(teachCards(fx, from), 'no card of the decided dialog').toEqual([]);
+    await advance(LIVE_REISSUE_BLOCK_MS - SETTLE_MS - POLL_MS);
+    expect(teachCards(fx, from), 'none until the block is over').toEqual([]);
+    expect(fieldOf(fx)).toBeUndefined();
+    await advance(SETTLE_MS);
+    expect(teachCards(fx, from)).toHaveLength(1);
+    expect(fieldOf(fx)?.text).toContain('Teach auto mode about your environment?');
+  });
+
+  it('level 0: Deny over the pause makes no read and its Esc goes, and no look or card follows', async () => {
+    const { fx, advance } = await teaching(0);
+    const ledger = ledgerOf(fx);
+    const looked = reads(fx.client);
+    fx.client.screenText = PAUSE;
+    expect(await ledger.decideDialog('deny')).toEqual({ outcome: 'ok' });
+    expect(escapes(fx)).toBe(1);
+    const denied = fx.events.length;
+    fx.client.screenText = TEACH;
+    await advance(POLL_MS * 10);
+    expect(reads(fx.client)).toBe(looked);
+    expect(teachCards(fx, denied)).toEqual([]);
+  });
+
+  it.each([
+    [1, 1],
+    [0, 0],
+  ] as const)('level %s: Deny on the idle pane makes %s screen read before its Esc, which goes', async (level, extra) => {
+    const { fx } = await teaching(level);
+    expect(fieldOf(fx) !== undefined, 'a field to bind to').toBe(level === 1);
+    const looked = reads(fx.client);
+    expect((await fx.driver.respondPermission('any', 'deny')).kind).toBe('applied');
+    expect(reads(fx.client)).toBe(looked + extra);
+    expect(escapes(fx)).toBe(1);
+  });
+
+  it.each([
+    ['a numbered draft in the prompt field', (fx: Fixture): void => { fx.client.screenText = DRAFT; }],
+    ['a read that fails', (fx: Fixture): void => {
+      fx.client.screenText = PROMPT;
+      failNextRead(fx);
+    }],
+  ])('Deny refused over %s after the dialog closed: the supervisor reporting no consent dialog clears the card',
+    async (_name, arrange) => {
+      const { fx, advance } = await teaching(1);
+      arrange(fx);
+      expect(await fx.driver.respondPermission('any', 'deny')).toEqual({ kind: 'refused', reason: 'screen-changed' });
+      const seen = fx.events.length;
+      fx.emit({ type: 'consent-dialog', dialog: null });
+      await advance(POLL_MS);
+      expect(fx.events.slice(seen).map((e) => e.type)).toContain('permission-cleared');
+      expect(escapes(fx)).toBe(0);
+    });
 });
 
 describe('live dialog card: the audit line', () => {
@@ -344,60 +689,14 @@ describe('live dialog card: a start dialog before the session starts', () => {
       expect(fieldOf(fx)?.id).toBe(field?.id);
     });
 
-  it('an unknown start dialog: the field with the consent guards, Esc only at level 1', async () => {
+  it('an unknown start dialog: the field with the consent guards, Esc ↑ ↓ at level 1', async () => {
     const { fx } = await startPane(UNKNOWN_START, { startDialog: { id: null, title: 'Continue with the new setup?' } });
     const field = fieldOf(fx);
-    expect(field).toMatchObject({ rev: 0, cursorLabel: null, keys: ['escape'] });
+    expect(field).toMatchObject({ rev: 0, cursorLabel: null, keys: ['escape', 'up', 'down'] });
     expect(field?.text).toContain('Continue with the new setup?');
     expect(liveLines(fx).map((line) => [line.liveWhy, line.cliDialog])).toEqual([['level', 'permission']]);
   });
 });
-
-/** Consent channel facts without a standing no-hook episode, as `ScreenFallback.liveFacts` gives them. */
-const NO_EPISODE = { judged: false, trace: null, hookRunning: null, foreignHook: null } as const;
-
-interface ModuleOpts {
-  readonly level?: 1 | 2;
-  readonly cliWaiting?: CliDialogClass;
-  /** Consent channel facts over the defaults: mode `off`, nothing in the way. */
-  readonly consent?: Partial<LiveConsentFacts>;
-  readonly screen?: string;
-  readonly active?: ActiveReq | null;
-}
-
-interface ModuleRig {
-  readonly live: LiveDialogCards;
-  readonly sent: (HerdrDialogLive | null)[];
-  readonly lines: LiveCardFields[];
-  /** What the fake port shows now: the screen each read returns and the card the driver holds. */
-  readonly world: { screen: string; active: ActiveReq | null };
-}
-
-/**
- * The module on a fake port: a blocked pane (the driver's own poll evaluates it), no grace; by default on
- * {@link UNKNOWN} of registry class `dialog` with no card.
- */
-function cards(opts: ModuleOpts = {}): ModuleRig {
-  const sent: (HerdrDialogLive | null)[] = [];
-  const lines: LiveCardFields[] = [];
-  const world = { screen: opts.screen ?? UNKNOWN, active: opts.active ?? null };
-  const live = new LiveDialogCards({
-    level: opts.level ?? 1, inScope: true, engine: 'claude', graceMs: 0, pollMs: POLL_MS,
-    scheduler: { now: () => 1_000, setTimeout: () => 0, clearTimeout: () => undefined },
-    cliReserve: { cliWaiting: opts.cliWaiting ?? 'dialog', cliEpisode: 1 },
-    channelCard: () => false, startDialog: () => null, newId: () => 'lv:0123456789ab',
-    consentFacts: (toolUse, episode) => ({
-      mode: 'off', judged: false, trace: false, hookWaits: false, hookRunning: false, foreignHook: false,
-      restarting: false, ...opts.consent, ...(episode ? {} : NO_EPISODE), toolUse,
-    }),
-  }, {
-    disposed: () => false, blocked: () => true, consentDialog: () => null, evaluate: () => Promise.resolve(),
-    blockedAt: () => 0, activeReq: () => world.active, engineSession: () => 'session-test', shielded: () => false,
-    readDialog: () => Promise.resolve(world.screen),
-    emit: (field) => { sent.push(field); }, audit: (fields) => { lines.push(fields); },
-  });
-  return { live, sent, lines, world };
-}
 
 describe('live dialog card: the module after a state the manager heard', () => {
   it('after a state other than `blocked` no field is issued, though the pane still reads as waiting', async () => {
@@ -414,11 +713,6 @@ describe('live dialog card: the module after a state the manager heard', () => {
 });
 
 describe('live dialog card: a card without buttons and another dialog on screen', () => {
-  /** Channel mode `main`, the no-hook episode judged and nothing in the way: Enter needs only the transcript entry. */
-  const JUDGED: Partial<LiveConsentFacts> = {
-    mode: 'main', judged: true, trace: false, hookWaits: false, hookRunning: false, foreignHook: false,
-    restarting: false,
-  };
   /** The main thread's `Bash` permission for its transcript entry, its text cut by the presentation limit. */
   const CUT_ACTIVE: ActiveReq = {
     reqId: 'toolu_live', toolName: 'Bash', options: [], callId: 'toolu_live',
@@ -429,57 +723,24 @@ describe('live dialog card: a card without buttons and another dialog on screen'
     displayText: BASH_CALL.command, truncation: { cut: 40, footer: 1 },
   };
 
-  it('a subagent dialog on top within the block: the card\'s transcript entry and episode do not give it Enter',
+  it('a subagent dialog on top within the block: the card and its call do not stand for it, and it takes Enter',
     async () => {
       expect(CUT_ACTIVE.bodyPrint).not.toBe('');
       const { live, sent, lines, world } = cards({
-        level: 2, cliWaiting: 'permission', consent: JUDGED, screen: BASH, active: CUT_ACTIVE,
+        level: 2, cliWaiting: 'permission', mode: 'main', screen: BASH, active: CUT_ACTIVE,
       });
       live.cardShown(CUT_ACTIVE, CUT_EVENT);
       await live.observe();
-      // The card's own dialog: its transcript entry and its judged episode take Enter.
-      expect(sent.at(-1)?.keys).toContain('enter');
+      expect(sent.at(-1)).toMatchObject({ rev: 0, keys: ['escape', 'up', 'down', 'enter'], cursorLabel: 'Yes' });
       expect(lines.at(-1)?.liveShape).toBe('degraded');
       // The subagent's dialog comes up without its own entry and without leaving the block; the card stays.
       world.screen = SUBAGENT;
       await live.observe();
       const field = sent.at(-1);
       expect(field?.text).toContain('Do you want to proceed?');
-      expect(field?.keys).not.toContain('enter');
-      expect(field).toMatchObject({ rev: 1, cursorLabel: null, refuse: 'consent-dialog' });
-      expect(lines.at(-1)).toMatchObject({ liveShape: 'no-card', liveWhy: 'unjudged' });
-    });
-
-  /** An MCP permission: no operation frame, so its dialog has no fingerprint. */
-  const MCP = screenOf('dialog-permission-mcp.txt');
-  const MCP_ACTIVE: ActiveReq = {
-    reqId: 'toolu_mcp', toolName: 'mcp__catalog__tree', options: [], callId: 'toolu_mcp',
-  };
-  const MCP_EVENT: DriverEvent = {
-    type: 'permission-request', reqId: 'toolu_mcp', toolName: 'mcp__catalog__tree', input: { depth: 2 },
-    displayText: 'catalog — Get Project Tree Layout', truncation: { cut: 40, footer: 1 },
-  };
-
-  it('a card for a dialog without a fingerprint: its transcript entry and episode give Enter to no dialog',
-    async () => {
-      expect(parseOptions(MCP)?.bodyPrint ?? null).toBeNull();
-      const { live, sent, lines, world } = cards({
-        level: 2, cliWaiting: 'permission', consent: JUDGED, screen: MCP, active: MCP_ACTIVE,
-      });
-      live.cardShown(MCP_ACTIVE, MCP_EVENT);
-      await live.observe();
-      expect(sent.at(-1)?.text).toContain('catalog');
-      // The subagent's dialog comes up without its own entry and without leaving the block; the card stays.
-      world.screen = SUBAGENT;
-      await live.observe();
-      expect(sent.at(-1)?.text).toContain('Do you want to proceed?');
-      expect(sent.at(-1)?.keys).not.toContain('enter');
-      expect(sent.at(-1)).toMatchObject({ cursorLabel: null, refuse: 'consent-dialog' });
-      // Back on the card's own dialog the screen still cannot prove it is the card's: no Enter there either.
-      world.screen = MCP;
-      await live.observe();
-      expect(sent.at(-1)?.text).toContain('catalog');
-      expect(sent.at(-1)?.keys).not.toContain('enter');
-      expect(lines.map((line) => line.liveShape)).toEqual(['degraded']);
+      expect(field).toMatchObject({ rev: 1, keys: ['escape', 'up', 'down', 'enter'], cursorLabel: 'Yes' });
+      const sight = live.viewOf(SUBAGENT);
+      expect(sight !== null && sight !== 'channel' ? { shape: sight.shape, call: sight.call } : sight)
+        .toEqual({ shape: 'no-card', call: undefined });
     });
 });

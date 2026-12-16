@@ -64,6 +64,8 @@ struct TerminalControllerHost: UIViewControllerRepresentable {
   @Environment(SessionSearch.self) private var search: SessionSearch?
   /// Dymek „Skopiowano do schowka."; bez centrum — linia stanu.
   @Environment(ToastCenter.self) private var toasts: ToastCenter?
+  /// A drawer open over the route's terminal holds the keyboard (`drawerCoversScreen`).
+  @Environment(RarogNavigation.self) private var navigation: RarogNavigation?
 
   func makeUIViewController(context: Context) -> UIViewController {
     let holder = TerminalScreenHolder.make(target: target, parking: parking) { [store, target, factory, close] in
@@ -92,6 +94,7 @@ struct TerminalControllerHost: UIViewControllerRepresentable {
     screen.onTerminalIdentified = onTerminalIdentified
     screen.onCopied = ToastCenter.confirmation(toasts)
     screen.chrome = chrome
+    screen.focusHeld = { [weak navigation, store] in navigation?.drawerCoversScreen(store.state) ?? false }
   }
 }
 

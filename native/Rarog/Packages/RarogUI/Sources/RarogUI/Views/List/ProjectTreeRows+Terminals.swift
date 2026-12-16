@@ -49,8 +49,8 @@ extension ProjectTreeRows {
   /// One unfolded terminal's row, or its rename field while a rename has turned it into one. The field stands over
   /// the row, which stays in the cell invisible, without touches and hidden from VoiceOver: the cell keeps the row's
   /// height (one line, or two under a name the user gave), so the rename, Return and Esc move no card below. Beside a
-  /// screen a double tap or a double click on the row renames; in the stack the first tap already covers the list with
-  /// the terminal, so the row has no double tap there.
+  /// screen a double tap or a double click on the row renames; alone the first tap already covers the list with the
+  /// terminal, so the row has no double tap there.
   @ViewBuilder func terminalRow(_ model: ProjectTerminalRowModel) -> some View {
     let actions = Self.terminalActions(model.cwd, navigation: navigation, store: store)
     let entry = model.entry
@@ -123,18 +123,24 @@ extension ProjectTreeRows {
     anchor.expect(navigation.treeRows(store.state, openCwd: nil, jumpCwd: nil).map(\.id))
   }
 
-  /// What the terminals' rows do. A terminal opens as a tap on its tab opens it, also from another project's card, but
-  /// not while its close is in flight (`RarogStore.isClosingTerminal`: the row stays until the answer), and closes at
-  /// once from its row (`RarogNavigation.closeListedTerminal`); "New terminal" is the action of Shift+Cmd+N for the
-  /// card's project, with the gates of the header menu's "New terminal" (`newTabMenu`). None of them folds the
-  /// terminals: they stay unfolded as the card stays expanded.
+  /// What the terminals' rows do. A terminal opens as a tap on its tab opens it, also from another project's card (the
+  /// one on screen picked again closes the list's drawer over it), but not while its close is in flight
+  /// (`RarogStore.isClosingTerminal`: the row stays until the answer), and closes at once from its row
+  /// (`RarogNavigation.closeListedTerminal`); "New terminal" is the action of Shift+Cmd+N for the card's project, with
+  /// the gates of the header menu's "New terminal" (`newTabMenu`). None of them folds the terminals: they stay
+  /// unfolded as the card stays expanded.
   @MainActor
   static func terminalActions(_ cwd: String, navigation: RarogNavigation, store: RarogStore) -> TreeTerminalsActions {
     TreeTerminalsActions(
       open: { entry in
         guard !store.isClosingTerminal(entry.id) else { return }
         let tab = ProjectTabRef.terminal(entry.id)
-        if tab != navigation.currentTab(store.state) { navigation.open(tab, state: store.state) }
+        if tab != navigation.currentTab(store.state) {
+          navigation.open(tab, state: store.state)
+        } else {
+          // The terminal on screen picked again stands uncovered, as a session row picked again leaves it.
+          navigation.setDrawerOpen(false, cause: .route)
+        }
       },
       rename: { navigation.terminalMenu?.beginRename($0.id) },
       close: { navigation.closeListedTerminal($0.id, store: store) },

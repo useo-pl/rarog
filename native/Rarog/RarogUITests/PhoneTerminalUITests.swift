@@ -1,10 +1,11 @@
 import XCTest
 
-/// Terminal na iPhonie. W stosie (`compact`) podział lista ↔ szczegół pokazuje szczegół,
-/// dopóki stoi w nim trasa — także taka, która nie jest wierszem listy (terminal, „Nowy terminal", projekt bez
-/// sesji). Demo nie ma terminala, więc trasę stawia adres `rarog://terminal/<id>?session=<id>` (kafel Live
-/// Activity, powiadomienie) z sesją spoza listy: ta sama droga co tap, `openPushTarget` → `.terminal(id)`. Ekran
-/// terminala stoi wtedy bez połączenia — liczy się, że stoi on, a nie lista, i że „wstecz" wraca do listy.
+/// The terminal on the iPhone. The phone's list is a drawer over the open screen, and the screen stays while a route
+/// stands in it, also one that is not a list row (a terminal, "New terminal", a project without sessions). The demo
+/// has no terminal, so the route comes from the address `rarog://terminal/<id>?session=<id>` (the Live Activity
+/// tile, a notification) with a session off the list: the same path as a tap, `openPushTarget` → `.terminal(id)`.
+/// The terminal screen then stands without a connection; what counts is that it stands, not the list, and that the
+/// list toggle brings the list back in its drawer.
 /// Ekran terminala rozpoznaje „×" terminala w pasku nawigacji (wiersza „Terminal 1" nie ma);
 /// zrzuty ekranu sesji i terminala zostają w wyniku testu do porównania nagłówków i paska klawiszy.
 final class PhoneTerminalUITests: XCTestCase {
@@ -14,7 +15,7 @@ final class PhoneTerminalUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  /// Z listy: adres terminala wchodzi w ekran terminala, „wstecz" wraca do listy.
+  /// From the list: the terminal address enters the terminal screen, and the list toggle brings the list back.
   @MainActor
   func testTerminalUrlFromListShowsTerminalOnPhone() throws {
     let app = try launchOnPhone()
@@ -26,8 +27,13 @@ final class PhoneTerminalUITests: XCTestCase {
     assertPasteKeyReadsClipboard(app)
 
     back(app)
-    XCTAssertTrue(waitOnTop(list, timeout: 10), "„wstecz” wraca do listy")
-    XCTAssertFalse(onTop(element(app, "terminal.close")), "ekran terminala zszedł")
+    XCTAssertTrue(waitOnTop(list, timeout: 10), "the list toggle brings the list back")
+    // The terminal stays open under the drawer: the list with no open screen also fills the window as `list.drawer`,
+    // so the open terminal is checked by its close button and the strip of it the drawer leaves uncovered.
+    XCTAssertTrue(element(app, "terminal.close").exists, "the terminal stays open under the drawer")
+    let window = app.windows.firstMatch.frame
+    let drawn = element(app, "session.list").frame
+    XCTAssertLessThan(drawn.maxX, window.maxX - 40, "the drawer leaves the terminal's strip uncovered: \(drawn)")
   }
 
   /// Z ekranu sesji (wiersz listy zaznaczony): trasa terminala nie cofa stosu do listy.
@@ -36,7 +42,9 @@ final class PhoneTerminalUITests: XCTestCase {
     let app = try launchOnPhone()
     let list = DemoServer.reveal(app, "demo-willow")
     list.tap()
-    XCTAssertTrue(app.textViews["composer.field"].waitForAppearance(timeout: 10), "ekran sesji")
+    // The session's own close button, not the message field: `demo-willow` waits for a permission, and its card
+    // stands in place of the field until another test answers it.
+    XCTAssertTrue(waitOnTop(element(app, "header.close"), timeout: 10), "the session screen")
     XCTAssertTrue(waitUntil(timeout: 5) { !self.onTop(list) }, "lista pod ekranem sesji")
     assertLeadingTitle(app, "sesja")
     // Ikony prawego rogu stoją w pasku, nie w systemowym „⋯" przepełnienia, które ich nie pokazuje (regułę
@@ -55,7 +63,7 @@ final class PhoneTerminalUITests: XCTestCase {
     keep(app, "telefon-terminal")
 
     back(app)
-    XCTAssertTrue(waitOnTop(list, timeout: 10), "„wstecz” wraca do listy")
+    XCTAssertTrue(waitOnTop(list, timeout: 10), "the list toggle brings the list back")
   }
 
   /// Długi tytuł stoi na suficie i ikony zostają w pasku. Bez sufitu przy długiej nazwie albo
@@ -88,9 +96,9 @@ final class PhoneTerminalUITests: XCTestCase {
     let title = element(app, "header.title")
     let gap = icons[0].frame.minX - title.frame.maxX
     XCTAssertGreaterThanOrEqual(gap, 12, "tytuł nie wchodzi w odstęp paska: \(title.frame)")
-    // The ceiling keeps room for three icons (terminal screen: popup terminal, "⋯", "×"); the session screen shows
-    // one (its "×" stands in the current tab), so two targets and their spacing (2 × 46 pt) stay free before it.
-    XCTAssertLessThan(gap, 30 + 2 * 46, "tytuł sięga sufitu: \(title.frame), ikona \(icons[0].frame)")
+    // On a phone the ceiling counts only the icons that stand in the corner, so the title reaches the bar's gap
+    // before the first of them: no empty target is kept for an icon that is not there.
+    XCTAssertLessThan(gap, 30, "tytuł sięga sufitu: \(title.frame), ikona \(icons[0].frame)")
     keep(app, "telefon-dlugi-tytul")
   }
 
@@ -132,22 +140,25 @@ final class PhoneTerminalUITests: XCTestCase {
     XCTAssertFalse(onTop(list), "lista dalej pod terminalem \(from)")
   }
 
-  /// Systemowy „wstecz" w pasku nawigacji szczegółu (pierwszy przycisk paska, jak w `ListScreenshotUITests`).
+  /// Back to the session list (`DemoServer.returnToList`).
   @MainActor
   private func back(_ app: XCUIApplication) {
-    let button = app.navigationBars.buttons.element(boundBy: 0)
-    XCTAssertTrue(button.waitForAppearance(timeout: 5), "przycisk „wstecz”")
-    button.tap()
+    DemoServer.returnToList(app)
   }
 
-  /// Tytuł nagłówka przy lewej krawędzi, tuż za „wstecz" — w sesji i w terminalu tak samo.
+  /// The header's title after the list toggle, in the toggle's row: the same in the session and the terminal. Between
+  /// the toggle's frame and the title stand the toggle's count capsule, which hangs past the circle, and the bar's
+  /// 10 pt spacing: 68 pt measured on the terminal screen with the demo's counts, so the bound leaves 4 pt over that.
   @MainActor
   private func assertLeadingTitle(_ app: XCUIApplication, _ screen: String) {
     let title = element(app, "header.title")
-    XCTAssertTrue(title.waitForAppearance(timeout: 5), "tytuł nagłówka: \(screen)")
-    let back = app.navigationBars.buttons.element(boundBy: 0)
-    XCTAssertGreaterThanOrEqual(title.frame.minX, back.frame.maxX, "\(screen): tytuł za „wstecz”")
-    XCTAssertLessThan(title.frame.minX - back.frame.maxX, 24, "\(screen): tytuł przy „wstecz”: \(title.frame)")
+    XCTAssertTrue(title.waitForAppearance(timeout: 5), "header title: \(screen)")
+    let toggle = DemoServer.returnToListButton(app)
+    XCTAssertTrue(toggle.waitForAppearance(timeout: 5), "\(screen): the list toggle")
+    let gap = title.frame.minX - toggle.frame.maxX
+    XCTAssertGreaterThanOrEqual(gap, -1, "\(screen): the title after the list toggle: \(toggle.frame)")
+    XCTAssertLessThanOrEqual(gap, 72, "\(screen): the title by the toggle and its capsule: \(title.frame)")
+    XCTAssertEqual(title.frame.midY, toggle.frame.midY, accuracy: 4, "\(screen): one row: \(title.frame)")
   }
 
   /// The bar's Paste is a live key: a tap reaches the screen's clipboard read. The simulator hands the app nothing

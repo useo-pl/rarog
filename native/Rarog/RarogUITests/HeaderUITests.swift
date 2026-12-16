@@ -34,10 +34,10 @@ final class HeaderUITests: XCTestCase {
     XCTAssertTrue(git.label.contains("2 commity do wypchnięcia"), "rozjazd z upstreamem: \(git.label)")
     snapshot(app, "naglowek-linia")
 
-    // Dymek gita jest tylko na iPadzie: na telefonie linia otwiera panel sesji jako arkusz
+    // The git popover stands on the iPad only: on a phone the line opens the session's panel drawer
     // (`WindowsUITests.testPopoverFitsContentAndClosesOnPhone`).
     guard UIDevice.current.userInterfaceIdiom == .pad else {
-      throw XCTSkip("telefon: linia gita otwiera panel sesji jako arkusz, dymka gita nie ma")
+      throw XCTSkip("phone: the git line opens the session's panel drawer, there is no git popover")
     }
     // Rozwinięcie w sesji odbioru: lista plików przychodzi ramką `git-status` (litera + bilans z `fileDetails`),
     // a dymek NICZEGO nie pobiera (do tego dnia pobierał cały diff sesji po litery i liczby).

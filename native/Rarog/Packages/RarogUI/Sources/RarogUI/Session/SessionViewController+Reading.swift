@@ -65,6 +65,11 @@ final class ReadingChrome {
   /// Ekran stał w oknie przy zejściu w tło (i zapisał wtedy „doczytane"): powrót na wierzch zaczyna nową wizytę
   /// czytania.
   var backgrounded = false
+  /// `at` of the newest message the last render drew, and of the newest one drawn while the human saw the screen
+  /// (`noteSeenNewest`). "Read up to" stores only the second: the screen stays in the window under an open drawer and
+  /// keeps drawing what comes, which nobody reads there.
+  var renderedNewest: String?
+  var seenNewest: String?
   /// Liczniki dla testów UIKit (brak rekursji, przebudowy przy wejściu i powrocie z tła) i śladu wejścia do sesji;
   /// w apce tylko rosną.
   var counters = TranscriptCounters()
@@ -153,6 +158,7 @@ extension SessionViewController {
     let view = state.transcripts[sessionId]
     ui.reading.prepare(
       view, echoed: state.echoed, decision: DecisionDock.dims(foot: footContent, view: view, mode: decisionMode))
+    if let newest = view?.messages.last?.at { readingChrome.renderedNewest = newest }
   }
 
   /// Po nałożeniu migawki: przygaszenie, napis paska, wiersz pod palcem, powrót na miejsce.
@@ -170,6 +176,7 @@ extension SessionViewController {
     restorePosition()
     if ui.reading.takeMoved() { rememberMovedPosition() }
     updateJumpBar()
+    noteSeenNewest()
   }
 
   /// Wyjście z ekranu (także zmiana zakładki): „dotąd przeczytane" i miejsce czytania.
@@ -286,11 +293,27 @@ extension SessionViewController {
     readingChrome.hold = (row.rowId, row.screenY, false)
   }
 
-  /// `at` najnowszej wyrenderowanej wiadomości — wpisy w locie nie mają jeszcze czasu serwera.
+  /// `at` of the newest message drawn while the human saw the screen. Nothing such (the screen came and went under a
+  /// drawer) writes nothing: the device keeps its earlier mark.
   private func rememberLastSeen() {
-    guard let newest = store.state.transcripts[sessionId]?.messages.last?.at else { return }
+    guard let newest = readingChrome.seenNewest else { return }
     var memory = LastSeenMemory.load(from: TranscriptMemory.preferences)
     if memory.note(sessionId, at: newest) { memory.save(to: TranscriptMemory.preferences) }
+  }
+
+  /// The newest drawn message counts as seen while the screen shows its content (`resultInSight`: no drawer over it
+  /// and the route still on this session). Every render asks, and so does the last drawer closing, which shows what
+  /// came under it without a render.
+  private func noteSeenNewest() {
+    guard resultInSight, let newest = readingChrome.renderedNewest else { return }
+    readingChrome.seenNewest = newest
+  }
+
+  /// The drawers as the host reads them on every update (``noteDrawers(covered:)``): once neither covers the screen,
+  /// what it drew under them is seen. The app state is read in a task, after SwiftUI's update.
+  func readingDrawersChanged(covered: Bool) {
+    guard !covered else { return }
+    Task { @MainActor [weak self] in self?.noteSeenNewest() }
   }
 
   // MARK: - Przygaszenie

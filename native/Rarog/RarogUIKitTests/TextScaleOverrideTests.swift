@@ -296,7 +296,8 @@ final class TextScaleOverrideTests: XCTestCase {
   static func shortcutKeyCaps(width: CGFloat) -> Probe {
     let content = ShortcutSheetContent(
       place: .session,
-      capabilities: ShortcutSheetCapabilities(notes: true, terminal: true, voiceAgent: true, wideIPad: width > 640))
+      capabilities: ShortcutSheetCapabilities(
+        notes: true, terminal: true, voiceAgent: true, listToggle: true, inspectorToggle: width > 640))
     // The window holds the panel only while it is on it; the probe keeps it across a detach.
     var panel: ShortcutSheetPanel?
     return Probe(

@@ -15,6 +15,9 @@
   "dialog-key.closed.json": {
     "route": "POST /api/sessions/:id/dialog-key", "status": 200, "schema": "dialogKeyResponse"
   },
+  "dialog-key.side-keys.json": {
+    "route": "POST /api/sessions/:id/dialog-key", "status": 200, "schema": "dialogKeyResponse"
+  },
   "commands.json": { "route": "GET /api/sessions/:id/commands", "status": 200, "schema": "commandList" },
   "commands.disk.json": { "route": "GET /api/sessions/:id/commands", "status": 200, "schema": "commandList" },
   "models.json": { "route": "GET /api/models", "status": 200, "schema": "modelList" },

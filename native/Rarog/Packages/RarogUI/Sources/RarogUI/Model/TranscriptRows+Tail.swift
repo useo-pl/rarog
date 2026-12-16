@@ -22,7 +22,7 @@ extension TranscriptRows {
       rows.append(.permission(permissionCard(request, view: view, session: session, ui: ui, locked: locked, state: state)))
     }
     // Karty pytań (z kolejki i trzymane potwierdzeniem): `Model/QuestionCardModel`.
-    rows += questionRows(view: view, ui: ui, locked: locked, docked: docked)
+    rows += questionRows(view: view, ui: ui, locked: locked, docked: docked, state: state, session: session)
     // Karta „dialog w terminalu" nie staje, gdy odpowiedź na pytanie leci albo stoi jej potwierdzenie:
     // sesja jeszcze czeka, ale to czekanie jest już rozstrzygane z tej karty.
     // Karta w doku stoi w miejscu pola, nie tutaj.
@@ -177,7 +177,7 @@ extension TranscriptRows {
       // A screen card without the approve button: the server's reason, when it sent one (absent = "deny only").
       model.consentUnavailable = request.unavailable
     }
-    if let state, model.primaryDecision == nil, !model.hookChannel, state.liveDialog(for: request.sessionId) != nil,
+    if let state, model.primaryDecision == nil, state.liveDialog(for: request.sessionId) != nil,
       liveCarrier(view: view, session: session, ui: ui, locked: locked) == request.permId {
       model.live = LiveDialogCards.make(
         state: state, sessionId: request.sessionId, note: ui.liveDialogNote, locked: locked)

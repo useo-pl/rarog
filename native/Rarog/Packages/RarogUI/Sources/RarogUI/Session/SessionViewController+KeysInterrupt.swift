@@ -34,7 +34,23 @@ extension SessionViewController {
         EscapeGrace.closedByEscape()
         return
       }
+      // A drawer covers the screen under a window that took its Esc: the turn under both works on.
+      guard !self.drawerCovers else { return }
       self.interruptTurn(trigger: .escape)
+    }
+    // Under either open drawer the field takes no focus: its Esc would interrupt the turn and its Return send.
+    composer.textView.focusHeld = { [weak self] in self?.drawerCovers ?? false }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(drawerReleasedKeys(_:)), name: .rarogDrawerKeysReleased, object: nil)
+  }
+
+  /// A drawer over this screen's window let go of the keyboard. A card that came while it covered the screen could not
+  /// take the keys then, so the screen claims them for it now, once nobody else took them.
+  @objc nonisolated private func drawerReleasedKeys(_ note: Notification) {
+    let window = note.object as? UIWindow
+    MainActor.assumeIsolated {
+      guard let window, window === self.viewIfLoaded?.window else { return }
+      self.claimKeyboardForCards()
     }
   }
 
@@ -74,22 +90,42 @@ extension SessionViewController {
     return true
   }
 
-  /// The right panel's drawer covers this screen (a phone at a regular width and height) with no window above it: Esc
-  /// closes the drawer and does nothing else. `inspector.sheet` is set only on a phone. A safety net, like the
-  /// search's: the drawer's own responder (`InspectorDrawerKeyResponder`) normally holds the keyboard and takes Esc
-  /// first.
+  /// A drawer covers this screen with no window above it: the list's drawer over the screen on the route, or the right
+  /// panel's drawer (a phone at a regular width and height; `inspector.sheet` is set only on a phone). Esc closes the
+  /// drawer and does nothing else. A safety net, like the search's: the drawer's own responder
+  /// (`InspectorDrawerKeyResponder`) normally holds the keyboard and takes Esc first.
   var drawerAbsorbsEscape: Bool {
-    guard let navigation, !overlayPresented, navigation.inspectorSheetSession(store.state) == sessionId else {
-      return false
-    }
+    guard let navigation, !overlayPresented else { return false }
+    if listDrawerCovers { return true }
+    guard navigation.inspectorSheetSession(store.state) == sessionId else { return false }
     return navigation.inspectorPresentation(phone: true) == .drawer
   }
 
-  /// Esc with the drawer over this screen closes it. `true` = Esc taken.
+  /// The list's open drawer stands over this screen: Esc closes this drawer rather than the panel's.
+  var listDrawerCovers: Bool {
+    guard let navigation else { return false }
+    return navigation.listDrawerCoversScreen && navigation.detail == .session(sessionId)
+  }
+
+  /// A drawer, the list's or the right panel's, stands over this screen on the route
+  /// (`RarogNavigation.drawerCoversScreen`). It holds the keyboard meanwhile, so the screen and its message field take
+  /// no focus from code (`canBecomeFirstResponder`, `ComposerTextView.focusHeld`), and the keys that act (Return,
+  /// a digit, Esc on a card or the turn) do nothing if they reach the screen anyway. A screen with no navigation (a
+  /// test fixture's) is never covered.
+  var drawerCovers: Bool {
+    guard let navigation, navigation.detail == .session(sessionId) else { return false }
+    return navigation.drawerCoversScreen(store.state)
+  }
+
+  /// Esc with a drawer over this screen closes it. `true` = Esc taken.
   func takeEscapeForDrawer() -> Bool {
     guard drawerAbsorbsEscape, let navigation else { return false }
     EscapeGrace.closedByEscape()
-    navigation.closeInspectorSheet()
+    if listDrawerCovers {
+      navigation.closeDrawerFromOutside()
+    } else {
+      navigation.closeInspectorSheet()
+    }
     return true
   }
 
@@ -108,7 +144,7 @@ extension SessionViewController {
 
   @objc private func escapeInterrupt() {
     if takeEscapeForSearch() || takeEscapeForDrawer() { return }
-    guard escapeInterrupts else { return }
+    guard escapeInterrupts, !drawerCovers else { return }
     interruptTurn(trigger: .escape)
   }
 }

@@ -35,7 +35,7 @@ enum TreeCardMetrics {
       trailing: plateTrailing)
   }
 
-  /// The list's column under the cards: the box beside the detail, the phone's list ground in the stack.
+  /// The list's column under the cards: the box beside the detail, the phone's list ground alone.
   static func ground(besideDetail: Bool) -> PaletteTokens.Pair {
     besideDetail ? PaletteTokens.box : PaletteTokens.listPhone
   }

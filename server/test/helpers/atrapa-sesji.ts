@@ -1,8 +1,8 @@
 /**
  * Wspólna atrapa drivera sesji i nadzorcy herdr dla testów managera.
  *
- * Atrapa zapisuje WYWOŁANIA (`send`, `respondPermission` z decyzją, `dialogKey`, `interrupt`) i niczego nie tłumaczy
- * na klawisze: to, który klawisz idzie do panelu, jest regułą drivera herdr i ma testy drivera. Testy managera
+ * Atrapa zapisuje WYWOŁANIA (`send`, `respondPermission` z decyzją, `dialogKey`, `answerQuestion`, `interrupt`)
+ * i niczego nie tłumaczy na klawisze: to, który klawisz idzie do panelu, jest regułą drivera herdr i ma testy drivera. Testy managera
  * sprawdzają, co manager kazał driverowi zrobić, więc asercja „poszedł `escape`” jest tu asercją na atrapę,
  * a nie na manager.
  *
@@ -40,6 +40,7 @@ export type WywolanieSesji =
     readonly message?: string | undefined;
   }
   | { readonly method: 'dialogKey'; readonly key: string; readonly body: DialogKeyBody }
+  | { readonly method: 'answerQuestion'; readonly key: string; readonly reqId: string }
   | { readonly method: 'interrupt'; readonly key: string };
 
 /**
@@ -60,6 +61,7 @@ export class DziennikSesji {
       if (call.method === 'send') return [call.text];
       if (call.method === 'respondPermission') return [call.decision];
       if (call.method === 'dialogKey') return [call.body.key];
+      if (call.method === 'answerQuestion') return [call.reqId];
       return [call.key];
     });
   }
@@ -72,6 +74,7 @@ export class DziennikSesji {
     return this.calls.flatMap((call) => {
       if (call.method === 'respondPermission') return [`respondPermission:${call.decision}`];
       if (call.method === 'dialogKey') return [`dialogKey:${call.body.key}`];
+      if (call.method === 'answerQuestion') return [`answerQuestion:${call.reqId}`];
       if (call.method === 'interrupt') return ['interrupt'];
       return [];
     });
@@ -111,9 +114,14 @@ export class AtrapaDrivera implements SessionDriver {
   keyOutcome: DialogKeyOutcome = { kind: 'not-shown' };
   /** When `true`, `dialogKey()` waits for {@link settleKey} (the key stands in the driver queue). */
   holdKey = false;
+  /** When `true`, `answerQuestion()` waits for {@link settleAnswer} (the answer stands in the driver queue). */
+  holdAnswer = false;
+  /** {@link SessionDriver.dialogLive}; absent, as a driver without live cards. */
+  dialogLive?: 0 | 1 | 2;
 
   readonly #heldDecisions: (() => void)[] = [];
   readonly #heldKeys: (() => void)[] = [];
+  readonly #heldAnswers: (() => void)[] = [];
   readonly #heldInterrupts: ((sent: boolean) => void)[] = [];
 
   constructor(readonly key = '', opcje: OpcjeAtrapyDrivera = {}) {
@@ -184,8 +192,19 @@ export class AtrapaDrivera implements SessionDriver {
     resolve();
   }
 
-  answerQuestion(): Promise<DecisionOutcome> {
-    return Promise.resolve(this.answerOutcome);
+  answerQuestion(reqId: string): Promise<DecisionOutcome> {
+    this.zapisz({ method: 'answerQuestion', key: this.key, reqId });
+    if (!this.holdAnswer) return Promise.resolve(this.answerOutcome);
+    return new Promise<DecisionOutcome>((resolve) => {
+      this.#heldAnswers.push(() => { resolve(this.answerOutcome); });
+    });
+  }
+
+  /** Settles the oldest held answer, in driver queue order. */
+  settleAnswer(): void {
+    const resolve = this.#heldAnswers.shift();
+    if (resolve === undefined) throw new Error('no held answer to settle');
+    resolve();
   }
 
   /** Celowo nie `async` i nie domyka kolejki zdarzeń: manager sam odrzuca zdarzenia po przerwaniu. */

@@ -15,6 +15,8 @@ struct VoiceAgentSessionsListButton: View {
   let circle: ListBarCircle
   @Environment(VoiceAgentSessionsConversation.self) private var owner: VoiceAgentSessionsConversation?
   @Environment(\.voiceAgentSessionsFeed) private var feed
+  /// The open list drawer's gate: the lift of a drag that took the drawer along neither starts, ends nor asks.
+  @Environment(\.listDrawerTapGate) private var tapGate
 
   var body: some View {
     let header = VoiceAgentSessionsListHeader.make(
@@ -42,7 +44,7 @@ struct VoiceAgentSessionsListButton: View {
   }
 
   private func tap() {
-    guard let owner else { return }
+    guard let owner, tapGate?.passes() != false else { return }
     let asksLoop = VoiceAgentSessionsConsentFlow.asksLoop(
       store.voiceAgent, loopOffered: store.state.companionLoopOffered(sonioxAllowed: store.dictation.sonioxAllowed))
     VoiceAgentSessionsListAction.tap(owner, navigation: navigation, asksLoop: asksLoop)

@@ -1,6 +1,7 @@
 #if os(iOS)
 import Foundation
 import RarogContract
+import SwiftUI
 import UIKit
 
 /// Zależności dyktowania na urządzeniu: mikrofon, gniazdo Soniox, rozpoznawanie mowy Apple, zegar. Produkcja:
@@ -141,5 +142,10 @@ private final class SystemRecordingTrace {
     trace(
       DictationTrace.systemEnd(segments: stream.segmentEnds, repeats: stream.repeats, tasks: stream.tasksOpened))
   }
+}
+
+extension EnvironmentValues {
+  /// The dictation's services of the session screens below; `nil` = ``VoiceServices/current`` (tests give fakes).
+  @Entry var voiceServices: VoiceServices? = nil
 }
 #endif

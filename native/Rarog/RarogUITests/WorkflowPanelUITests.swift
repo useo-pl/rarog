@@ -5,7 +5,7 @@ import XCTest
 /// przeciw sterowanemu scenariuszowi demo `workflow` (`server/src/demo/scenarios.ts`): sesja
 /// bezczynna z jednym zadaniem w tle, plan Implementacja → Review → Poprawki, 56 skończonych i jeden
 /// żywy agent w Review. Kolejne rozkłady przychodzą zwykłymi ramkami listy po `emit` kontroli demo.
-/// Dymek „w tle” jest tylko na iPadzie: na iPhonie pigułka otwiera panel sesji jako arkusz,
+/// Dymek „w tle” jest tylko na iPadzie: on an iPhone the pill opens the session's panel drawer,
 /// a te same sekcje w panelu sprawdza `InspectorUITests`.
 final class WorkflowPanelUITests: XCTestCase {
   private let task = "m1-workflow"
@@ -20,7 +20,7 @@ final class WorkflowPanelUITests: XCTestCase {
   @MainActor
   func testPanelFollowsRunWithoutJumps() async throws {
     guard UIDevice.current.userInterfaceIdiom == .pad else {
-      throw XCTSkip("telefon: pigułka „w tle” otwiera panel sesji jako arkusz, dymek jest tylko na iPadzie")
+      throw XCTSkip("phone: the background pill opens the session's panel drawer, the popover is on the iPad only")
     }
     let port = try DemoServer.requirePort()
     let control = DemoControl(port: port)
@@ -161,7 +161,7 @@ final class WorkflowPanelUITests: XCTestCase {
   @MainActor
   func testStalePanelSaysLastKnownState() async throws {
     guard UIDevice.current.userInterfaceIdiom == .pad else {
-      throw XCTSkip("telefon: pigułka „w tle” otwiera panel sesji jako arkusz, dymek jest tylko na iPadzie")
+      throw XCTSkip("phone: the background pill opens the session's panel drawer, the popover is on the iPad only")
     }
     let port = try DemoServer.requirePort()
     let control = DemoControl(port: port)
@@ -208,7 +208,7 @@ final class WorkflowPanelUITests: XCTestCase {
       throw XCTSkip("no RAROG_SCREENSHOT_DIR: screenshots are taken by hand, outside the gate")
     }
     guard UIDevice.current.userInterfaceIdiom == .pad else {
-      throw XCTSkip("telefon: pigułka „w tle” otwiera panel sesji jako arkusz, dymek jest tylko na iPadzie")
+      throw XCTSkip("phone: the background pill opens the session's panel drawer, the popover is on the iPad only")
     }
     let port = try DemoServer.requirePort()
     let control = DemoControl(port: port)

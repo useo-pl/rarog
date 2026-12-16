@@ -16,6 +16,7 @@ import { SCREEN_SIGNATURES } from '../screen/signatures.ts';
 import { trimmedLines } from '../screen/text.ts';
 
 const KEY_FOOTER = SCREEN_SIGNATURES.dialogKeyFooter.pattern;
+const KEY_SEGMENT = SCREEN_SIGNATURES.dialogKeyFooterSegment.pattern;
 const OPTION_ROW = SCREEN_SIGNATURES.dialogOptionRow.pattern;
 const SESSION_NAME_EDGE = SCREEN_SIGNATURES.sessionNameEdge.pattern;
 const SCROLL_MARK = SCREEN_SIGNATURES.listScrollMarker.pattern;
@@ -69,6 +70,11 @@ export interface LiveRegion {
   readonly text: string;
   /** sha256 of the whole region with the cursor, without the auto-deny countdown. */
   readonly print: string;
+  /**
+   * sha256 of the whole region with every cursor glyph blanked, without the auto-deny countdown: one value for one
+   * dialog whichever option the cursor stands on.
+   */
+  readonly dialogPrint: string;
 }
 
 const indent = (line: string): number => line.length - line.trimStart().length;
@@ -85,11 +91,10 @@ function digitColumn(line: string, match: RegExpExecArray): number {
 }
 
 /**
- * First line of the key footer under the options, or `-1`. The footer is the highest key footer line in the block of
- * non-empty lines that ends on the last line; an option row, a line with the cursor, a rule or an empty line ends
- * the block.
+ * First line of the block of non-empty lines that ends on the last line: an option row, a line with the cursor, a
+ * rule or an empty line ends the block.
  */
-function footerStart(lines: readonly string[], last: number): number {
+function footerBlockStart(lines: readonly string[], last: number): number {
   let top = last;
   while (top >= 0) {
     const line = lines[top] ?? '';
@@ -99,8 +104,42 @@ function footerStart(lines: readonly string[], last: number): number {
     if (ends) break;
     top -= 1;
   }
-  for (let i = top + 1; i <= last; i += 1) if (KEY_FOOTER.test((lines[i] ?? '').trim())) return i;
+  return top + 1;
+}
+
+/**
+ * First line of the key footer under the options, or `-1`. The footer is the highest key footer line in the block of
+ * non-empty lines that ends on the last line ({@link footerBlockStart}).
+ */
+function footerStart(lines: readonly string[], last: number): number {
+  for (let i = footerBlockStart(lines, last); i <= last; i += 1) if (KEY_FOOTER.test((lines[i] ?? '').trim())) return i;
   return -1;
+}
+
+/**
+ * The key footer of a screen as the live card log counts it: a line that starts with a key (`key-first`, the footer
+ * the region reads), a line whose segment after a middle dot reads `<key> to …` under an option list of the region's
+ * parsers, no further right than the options and with no rule between them (`key-segment`), or neither (`none`). A
+ * closed list. A `key-segment` footer gives no region: it is measured only.
+ */
+export const LIVE_FOOTERS = ['key-first', 'key-segment', 'none'] as const;
+export type LiveFooter = (typeof LIVE_FOOTERS)[number];
+
+/** The key footer of a raw pane screen ({@link LIVE_FOOTERS}); the caller adds what tells a dialog from a field. */
+export function liveFooterOf(screen: string): LiveFooter {
+  const lines = trimmedLines(screen);
+  const last = lines.findLastIndex((line) => !chrome(line));
+  if (last === -1) return 'none';
+  if (footerStart(lines, last) !== -1) return 'key-first';
+  const from = footerBlockStart(lines, last);
+  let at = -1;
+  for (let i = from; i <= last && at === -1; i += 1) if (KEY_SEGMENT.test(lines[i] ?? '')) at = i;
+  if (at === -1) return 'none';
+  const found = optionsAbove(lines, at, true);
+  if (found === null || indent(lines[at] ?? '') > found.column) return 'none';
+  const option = found.options.at(-1)?.line ?? -1;
+  const ruled = lines.slice(option + 1, at).some((line) => HORIZONTAL_RULE_PATTERN.test(line.trim()));
+  return ruled ? 'none' : 'key-segment';
 }
 
 interface Found {
@@ -189,6 +228,17 @@ function digitlessOptions(lines: readonly string[], end: number): Found | null {
 }
 
 /**
+ * The options above line `end`: the numbered ones, or, with `digitless` (a footer starts at `end`), a choice without
+ * digits below the last numbered row, whose numbered rows above it are content or scrollback then.
+ */
+function optionsAbove(lines: readonly string[], end: number, digitless: boolean): Found | null {
+  const numbered = numberedOptions(lines, end);
+  const plain = digitless ? digitlessOptions(lines, end) : null;
+  const below = plain !== null && (plain.options[0]?.line ?? -1) > (numbered?.options.at(-1)?.line ?? -1);
+  return below ? plain : numbered;
+}
+
+/**
  * The top rule of the dialog block above the first option, or `null` when it is off screen. The nearest block rule
  * (the operation frame is passed over) is the top, but the plan dialog draws a second rule of the same width between
  * the plan text and its question: the identical rule right above, with the plan title under it, is the top then. An
@@ -237,26 +287,38 @@ function capped(rows: readonly string[]): { readonly text: string; readonly cut:
   return { text, cut };
 }
 
+/**
+ * Why a screen gives no dialog region: nothing but chrome on it (`empty`), no option rows (`no-options`), options
+ * without digits whose only key line is a hint under an option (`footer-as-hint`), numbered options without a footer
+ * whose last screen line is neither an option nor under the labels (`tail-not-option`). A closed list.
+ */
+export const LIVE_REGION_WHYS = ['empty', 'no-options', 'footer-as-hint', 'tail-not-option'] as const;
+export type LiveRegionWhy = (typeof LIVE_REGION_WHYS)[number];
+
 /** The dialog region of a raw pane screen; `null` = no dialog with options on it. */
 export function liveRegion(screen: string): LiveRegion | null {
+  const region = liveRegionWhy(screen);
+  return typeof region === 'string' ? null : region;
+}
+
+/** The dialog region of a raw pane screen, or why there is none. */
+export function liveRegionWhy(screen: string): LiveRegion | LiveRegionWhy {
   const lines = trimmedLines(screen);
   const last = lines.findLastIndex((line) => !chrome(line));
-  if (last === -1) return null;
+  if (last === -1) return 'empty';
   let footer = footerStart(lines, last);
-  const numbered = numberedOptions(lines, footer === -1 ? last + 1 : footer);
-  const digitless = footer === -1 ? null : digitlessOptions(lines, footer);
-  // A choice without digits below the last numbered row: the numbered rows above it are content or scrollback.
-  const below = digitless !== null
-    && (digitless.options[0]?.line ?? -1) > (numbered?.options.at(-1)?.line ?? -1);
-  const found = below ? digitless : numbered;
-  if (found === null) return null;
+  const found = optionsAbove(lines, footer === -1 ? last + 1 : footer, footer !== -1);
+  if (found === null) return 'no-options';
   // A key line indented past the options is a hint under an option (the plan's "shift+tab to approve…"), no footer.
   if (footer !== -1 && indent(lines[footer] ?? '') > found.column) footer = -1;
   if (footer === -1) {
-    if (!found.digits) return null;
+    // Options without digits are found only above a footer, so here that footer was a hint.
+    if (!found.digits) return 'footer-as-hint';
     const end = lines[last] ?? '';
     const onOption = found.options.some((option) => option.line === last);
-    if (!onOption && (indent(end) < found.labelColumn || HORIZONTAL_RULE_PATTERN.test(end.trim()))) return null;
+    if (!onOption && (indent(end) < found.labelColumn || HORIZONTAL_RULE_PATTERN.test(end.trim()))) {
+      return 'tail-not-option';
+    }
   }
   const firstOption = found.options[0]?.line ?? last;
   const top = topRule(lines, firstOption);
@@ -299,6 +361,9 @@ export function liveRegion(screen: string): LiveRegion | null {
     bodyStart: ruleAbove + 1,
     ...(hidden === undefined ? {} : { hiddenAbove: hidden }),
     text,
-    print: createHash('sha256').update(withoutAutoDeny(rows).join('\n')).digest('hex'),
+    print: sha256(withoutAutoDeny(rows).join('\n')),
+    dialogPrint: sha256(withoutAutoDeny(rows).join('\n').replaceAll(LIVE_CURSOR, ' ')),
   };
 }
+
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');

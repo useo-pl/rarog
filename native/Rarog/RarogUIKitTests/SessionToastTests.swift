@@ -112,9 +112,9 @@ final class SessionToastTests: XCTestCase {
     XCTAssertEqual(fixture.navigation.selectedSessionId, "s2", "dymek prowadzi do swojej sesji")
   }
 
-  /// The phone's panel sheet of this session covers the prompt: the toast stands at the bottom of the sheet, so the
-  /// screen shows none while the sheet stands, and the same toast comes back when the sheet closes.
-  func testPanelSheetSilencesToastAndClosingBringsItBack() throws {
+  /// The phone's panel drawer of this session covers the prompt: the toast stands at the bottom of the drawer, so the
+  /// screen shows none while the drawer stands, and the same toast comes back when the drawer closes.
+  func testPanelDrawerSilencesToastAndClosingBringsItBack() throws {
     let fixture = try Self.make(messages: 2)
     defer { fixture.window.isHidden = true }
     try Self.offer(fixture)
@@ -123,9 +123,9 @@ final class SessionToastTests: XCTestCase {
     fixture.navigation.openInspectorSheet(sessionId: "s1", anchor: InspectorModel.backgroundAnchor)
     Self.until { chrome.shown == nil }
     Self.spin(0.35)
-    XCTAssertNil(chrome.shown, "no toast on the screen under the panel sheet")
+    XCTAssertNil(chrome.shown, "no toast on the screen under the panel drawer")
     XCTAssertEqual(chrome.host?.view.isHidden, true, "the hidden toast has no touch target")
-    XCTAssertEqual(fixture.toasts.current, toast, "the toast itself stays, at the bottom of the sheet")
+    XCTAssertEqual(fixture.toasts.current, toast, "the toast itself stays, at the bottom of the drawer")
 
     fixture.navigation.closeInspectorSheet()
     Self.until { chrome.shown != nil }

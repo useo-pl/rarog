@@ -79,7 +79,9 @@ final class InboxViewController: UIViewController, UICollectionViewDelegate {
       self?.swipeActions(at: indexPath)
     }
     let layout = UICollectionViewCompositionalLayout.list(using: config)
-    collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
+    let list = InboxListView(frame: view.bounds, collectionViewLayout: layout)
+    list.hasSwipeActions = { [weak self] indexPath in self?.swipeActions(at: indexPath) != nil }
+    collectionView = list
     collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     collectionView.backgroundColor = .clear
     collectionView.delegate = self
@@ -222,6 +224,18 @@ final class InboxViewController: UIViewController, UICollectionViewDelegate {
     let config = UISwipeActionsConfiguration(actions: [remove])
     config.performsFirstActionWithFullSwipe = true
     return config
+  }
+}
+
+/// The Inbox's list: a row with the trailing Remove action keeps a swipe in that direction (leftward in a
+/// left-to-right layout) from the window's swipe, and gives the other direction to it.
+final class InboxListView: UICollectionView, PanelSwipeMotionOwner {
+  var hasSwipeActions: (IndexPath) -> Bool = { _ in false }
+
+  func panelSwipeClaim(at point: CGPoint) -> PanelSwipe.MotionClaim? {
+    guard let indexPath = indexPathForItem(at: point), hasSwipeActions(indexPath) else { return nil }
+    let leftToRight = effectiveUserInterfaceLayoutDirection == .leftToRight
+    return .rowActions(right: !leftToRight, left: leftToRight)
   }
 }
 #endif

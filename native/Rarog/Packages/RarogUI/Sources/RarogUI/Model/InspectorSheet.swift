@@ -3,12 +3,12 @@ import RarogContract
 import RarogCore
 
 // The session's right panel on a phone: it never stands beside the transcript there, so the same panel opens over the
-// session, as a drawer from the trailing edge on a phone at a regular width and height (an unfolded foldable, both
-// orientations) and as a sheet on any other phone. Only a person opens it: the panel button in the header (left of
-// "×"), Cmd+I, a swipe from the right edge (the drawer), the left part of the status line (the context ring and git)
-// or the background pill. A phone has no git popover with the last commit. The iPad, also in a narrow window, keeps
-// its popovers and the standing panel. Rules as pure functions, tested on macOS (`InspectorSheetTests`,
-// `InspectorDrawerTests`); views: `Views/Inspector/InspectorDrawer.swift` and `InspectorPanel+Sheet.swift` there.
+// session as a drawer from the trailing edge, on every phone, at any width and in both orientations. Only a person
+// opens it: the panel button in the header (left of "×"), Cmd+I, a leftward swipe on the session, the left part of the
+// status line (the context ring and git) or the background pill. A phone has no git popover with the last commit. The
+// iPad, also in a narrow window, keeps its popovers and the standing panel. The open drawer's state keeps the name of
+// the sheet it replaced (`inspector.sheet`, `openInspectorSheet`, `GitLineTap.panelSheet`). Rules as pure functions,
+// tested on macOS (`InspectorSheetTests`, `InspectorDrawerTests`); view: `Views/Inspector/InspectorDrawer.swift`.
 // Owner: panel.
 
 /// Co robi tap w lewą część linii statusu (pierścień kontekstu i git).
@@ -19,10 +19,10 @@ public enum GitLineTap: Sendable, Equatable {
   case gitPopover
   /// Panel stoi obok transkryptu: tap przewija go do zmian w katalogu (iPad).
   case scrollPanel
-  /// Telefon: panel sesji jako arkusz, przewinięty do kotwicy.
+  /// A phone: the session's panel as the drawer, scrolled to the anchor.
   case panelSheet(anchor: String)
 
-  /// Tap otwiera arkusz panelu (podpowiedź czytnika mówi to zamiast „ostatni commit i zmienione pliki”).
+  /// The tap opens the panel's drawer (the reader's hint says so instead of "last commit and changed files").
   public var opensSheet: Bool {
     if case .panelSheet = self { return true }
     return false
@@ -33,7 +33,7 @@ public enum GitLineTap: Sendable, Equatable {
 public enum BackgroundPillTap: Sendable, Equatable {
   /// Dymek z zadaniami w tle (iPad, Codex).
   case popover
-  /// Telefon: panel sesji jako arkusz, przewinięty do kotwicy.
+  /// A phone: the session's panel as the drawer, scrolled to the anchor.
   case panelSheet(anchor: String)
 }
 
@@ -41,10 +41,8 @@ public enum BackgroundPillTap: Sendable, Equatable {
 public enum InspectorPresentation: Sendable, Equatable {
   /// Beside the transcript (the iPad).
   case column
-  /// A drawer over the session from the trailing edge (a phone at a regular width and height).
+  /// A drawer over the session from the trailing edge (every phone).
   case drawer
-  /// A sheet (any other phone).
-  case sheet
 }
 
 extension RarogNavigation {
@@ -64,20 +62,20 @@ extension RarogNavigation {
     return inspectorVisible(state) ? .scrollPanel : .gitPopover
   }
 
-  /// Tap w pigułkę „w tle” sesji `sessionId`: na telefonie przy sesji z panelem — arkusz panelu na górze (sekcja
-  /// W TLE), inaczej dymek.
+  /// A tap on the background pill of session `sessionId`: on a phone beside a session with a panel, the panel's drawer
+  /// at the top (IN THE BACKGROUND), otherwise the popover.
   public func backgroundPillTap(_ state: AppState, sessionId: String, phone: Bool) -> BackgroundPillTap {
     inspectorSheetMode(phone: phone) && inspectorSession(state) == sessionId ? .panelSheet(anchor: InspectorModel.backgroundAnchor) : .popover
   }
 
-  /// Sesja, przy której stoi arkusz panelu: tylko sesja z panelem na ekranie (`inspectorSession`).
+  /// The session whose panel drawer is open: only the session with a panel on screen (`inspectorSession`).
   public func inspectorSheetSession(_ state: AppState) -> String? {
     // The panel standing beside the transcript and its sheet never show together.
     guard let id = inspector.sheet, id == inspectorSession(state), !inspector.standing else { return nil }
     return id
   }
 
-  /// Tap człowieka: kotwica TEJ sesji (inne zachowują swoje) i arkusz przy niej.
+  /// A person's tap: the anchor of THIS session (others keep theirs) and the drawer open at it.
   public func openInspectorSheet(sessionId: String, anchor: String) {
     inspector.anchors[sessionId] = anchor
     inspector.sheet = sessionId
@@ -85,13 +83,13 @@ extension RarogNavigation {
     if drawerOpen { setDrawerOpen(false, cause: .panel) }
   }
 
-  /// Przycisk panelu w nagłówku sesji. Telefon: przy każdej sesji z panelem, bo arkusz mieści się zawsze. iPad: tylko
+  /// Przycisk panelu w nagłówku sesji. Telefon: przy każdej sesji z panelem, bo szuflada mieści się zawsze. iPad: tylko
   /// gdy panel obok transkryptu ma co zrobić (``inspectorAvailable(_:)``).
   public func inspectorButtonShown(_ state: AppState, phone: Bool) -> Bool {
     phone ? inspectorSession(state) != nil : inspectorAvailable(state)
   }
 
-  /// Przycisk panelu jest „zaznaczony”: arkusz stoi (telefon) albo panel stoi obok transkryptu (iPad).
+  /// The panel button is "selected": the drawer is open (a phone) or the panel stands beside the transcript (the iPad).
   public func inspectorButtonSelected(_ state: AppState, phone: Bool) -> Bool {
     phone && inspectorSheetSession(state) != nil || inspectorVisible(state)
   }
@@ -101,28 +99,26 @@ extension RarogNavigation {
     phone
   }
 
-  /// How the panel shows on this device: beside the transcript on the iPad; on a phone at a regular width and height
-  /// (an unfolded foldable, in both orientations) a drawer over the session from the trailing edge, with the list left
-  /// as it is; on any other phone (an ordinary phone, also a large one in landscape at a compact height) the sheet.
+  /// How the panel shows on this device: beside the transcript on the iPad; on every phone, at any width and in both
+  /// orientations, a drawer over the session from the trailing edge, with the list left as it is.
   public func inspectorPresentation(phone: Bool) -> InspectorPresentation {
-    guard inspectorSheetMode(phone: phone) else { return .column }
-    return inspector.eligible && !inspector.compactHeight ? .drawer : .sheet
+    inspectorSheetMode(phone: phone) ? .drawer : .column
   }
 
-  /// A tap on the header's panel button: the sheet where the panel opens as one, otherwise the panel beside the
-  /// transcript (``toggleInspector(_:)``).
+  /// A tap on the header's panel button: the drawer on a phone, otherwise the panel beside the transcript
+  /// (``toggleInspector(_:)``).
   public func pressInspectorButton(_ state: AppState, phone: Bool) {
     if inspectorSheetMode(phone: phone) { toggleInspectorSheet(state) } else { toggleInspector(state) }
   }
 
-  /// Tap w przycisk panelu na telefonie: arkusz na górze panelu (W TLE), przy stojącym arkuszu zamknięcie.
+  /// A tap on the panel button on a phone: the drawer at the top of the panel (IN THE BACKGROUND); an open one closes.
   public func toggleInspectorSheet(_ state: AppState) {
     if inspectorSheetSession(state) != nil { return closeInspectorSheet() }
     guard let id = inspectorSession(state) else { return }
     openInspectorSheet(sessionId: id, anchor: InspectorModel.backgroundAnchor)
   }
 
-  /// Gest, Esc albo system zdjął arkusz (np. okno diffa stanęło nad nim). Kotwica zostaje na następne otwarcie.
+  /// A gesture, Esc or another screen closed the drawer. The anchor stays for the next opening.
   public func closeInspectorSheet() {
     if inspector.sheet != nil { inspector.sheet = nil }
   }

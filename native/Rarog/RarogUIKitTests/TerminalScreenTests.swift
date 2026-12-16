@@ -182,7 +182,7 @@ final class TerminalScreenTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(barFrame.height, TerminalKeyBarMetrics.target)
     let surfaceFrame = h.surface.convert(h.surface.bounds, to: view)
     XCTAssertEqual(surfaceFrame.maxY, barFrame.minY, accuracy: 0.5, "powierzchnia kończy się na pasku")
-    for key in [TerminalBarKey.esc, .tab, .ctrl, .cmd, .copy, .paste, .history] {
+    for key in [TerminalBarKey.esc, .tab, .ctrl, .cmd, .copy, .paste, .enter, .history] {
       let button = try XCTUnwrap(bar.button(key))
       XCTAssertGreaterThanOrEqual(button.bounds.width, 44, "\(key)")
       XCTAssertGreaterThanOrEqual(button.bounds.height, 44, "\(key)")
@@ -412,6 +412,41 @@ final class TerminalScreenTests: XCTestCase {
     XCTAssertEqual(UIKeyCommand.inputEnd, TerminalKeyMap.end)
     XCTAssertEqual(UIKeyCommand.inputPageUp, TerminalKeyMap.pageUp)
     XCTAssertEqual(UIKeyCommand.inputPageDown, TerminalKeyMap.pageDown)
+  }
+
+  /// Keys that reach the terminal under a drawer (`focusHeld`, before the drawer takes them): Return and Esc send
+  /// nothing, Cmd+V from the surface or the container pastes nothing, Cmd+Y and Cmd+X open and arm nothing; Cmd+C only
+  /// reads and still copies. The emulator's reply to the program still goes out; once the drawer is gone, Return goes.
+  func testKeysUnderADrawerReachNothingButTheEmulatorReplies() async throws {
+    let h = try harness(hardware: true)
+    let socket = try await connect(h)
+    var covered = true
+    h.screen.focusHeld = { covered }
+    var opened: [String] = []
+    h.screen.onHistory = { opened.append($0) }
+    let chrome = TerminalChrome()
+    h.screen.chrome = chrome
+    h.clipboard.text = "make clean"
+    h.surface.screenText = "$ ls"
+    for (input, command) in [(TerminalKeyMap.returnKey, false), (TerminalKeyMap.escape, false), ("y", true), ("x", true),
+                             ("c", true)] {
+      h.screen.handleKey(TerminalHardwareKey(input, command: command))
+    }
+    h.screen.container.paste(nil)
+    h.surface.onPaste?("ls")
+    // A cursor position report: SwiftTerm answers the program through the same `send` as typing.
+    h.surface.onInput?("\u{1B}[5;1R")
+    await waitUntil { !self.inputs(socket).isEmpty }
+    XCTAssertEqual(inputs(socket), ["\u{1B}[5;1R"], "only the emulator's reply reached the program")
+    XCTAssertFalse(socket.sent.contains { if case .paste = $0 { true } else { false } }, "nothing pasted")
+    XCTAssertEqual(opened, [], "no history")
+    XCTAssertEqual(chrome.close, .idle, "Cmd+X armed nothing")
+    XCTAssertEqual(h.clipboard.written, ["$ ls"], "Cmd+C copies")
+
+    covered = false
+    h.screen.handleKey(TerminalHardwareKey(TerminalKeyMap.returnKey))
+    await waitUntil { self.inputs(socket).count == 2 }
+    XCTAssertEqual(inputs(socket), ["\u{1B}[5;1R", "\r"], "Return goes once the drawer is gone")
   }
 
   // MARK: - Seria strzałki
@@ -1274,8 +1309,12 @@ final class FakeSurface: UIView, TerminalSurface {
   var onFocus: (() -> Void)?
   var onKeyRepeatEnded: ((TerminalKeyRepeatEnd) -> Void)?
   var onLayoutSkipped: ((CGFloat) -> Void)?
+  var keysHeld: (@MainActor () -> Bool)?
   /// Układ nie dochodzi do „renderera” (jak `SwiftTermSurface` na nieaktywnej scenie): siatka zostaje.
   var skipsLayout = false
+  /// The surface takes the keyboard like the real one; off by default, as the screens' tests expect.
+  var takesKeys = false
+  override var canBecomeFirstResponder: Bool { takesKeys }
   var view: UIView { self }
   var selection: String?
   var screenText = ""

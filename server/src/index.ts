@@ -35,7 +35,7 @@ import {
 } from './bootstrap/consent.ts';
 import { createAliveSessionsSignal } from './bootstrap/alive-sessions.ts';
 import type { AliveSessionsSignal } from './bootstrap/alive-sessions.ts';
-import { consentNoHookSources, consentSessionEntry } from './bootstrap/consent.ts';
+import { consentLiveChannel, consentNoHookSources, consentSessionEntry } from './bootstrap/consent.ts';
 import type { ConsentLink } from './bootstrap/consent.ts';
 import { createDeviceAuth, startDeviceSweep } from './bootstrap/devices.ts';
 import { startFolderGate } from './bootstrap/folder-gate.ts';
@@ -376,6 +376,8 @@ async function loadHerdr(
         consentCardAwaited: (engineSessionId) => consentCardAwaitedAt(consentLink, engineSessionId),
         // The measured "Yes" digit waits for no registration without a card, a subagent's too, of any age.
         consentRegistrationWaits: (engineSessionId) => registrationWithoutCard(consentLink, engineSessionId),
+        // The live dialog card reads the channel's cards and registrations in one read for each look and key.
+        consentLiveChannel: (engineSessionId) => consentLiveChannel(consentLink, engineSessionId),
         // Zrzut diagnostyczny odmowy (`docs/dialogs.md`, „Refusal diagnostics”): wyłącznik siedzi w fabryce, więc driver ma
         // JEDNĄ ścieżkę odmowy i nie musi wiedzieć, czy diagnostyka jest włączona.
         dumpRefusal,

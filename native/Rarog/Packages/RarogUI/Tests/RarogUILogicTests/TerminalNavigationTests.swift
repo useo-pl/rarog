@@ -259,28 +259,6 @@ struct TerminalNavigationTests {
     #expect(state.projectTabModels(cwd: willow, current: nil).contains { $0.target == .session("cl") })
   }
 
-  @Test("stos na iPhonie: szczegół na wierzchu przy każdej trasie, też bez wiersza listy; „wstecz” zdejmuje trasę")
-  func compactStack() {
-    let state = project()
-    let navigation = RarogNavigation(prefs: MemoryPreferences())
-    #expect(!navigation.compactShowsDetail, "bez trasy: lista")
-    let routes: [RarogNavigation.Detail] = [
-      .session("v-new"), .terminal(termA), .openingTerminal(TerminalOpening(cwd: willow, slot: .next)),
-      .project("/Users/demo/Projects/nowy"),
-    ]
-    for route in routes {
-      navigation.detail = route
-      #expect(navigation.compactShowsDetail, "szczegół na wierzchu: \(route)")
-      navigation.compactReturnedToList()
-      #expect(navigation.detail == nil, "„wstecz” zdejmuje trasę: \(route)")
-    }
-    // Regresja: terminal, „Nowy terminal” i projekt bez sesji nie mają wiersza na liście,
-    // więc samo zaznaczenie listy cofało stos.
-    navigation.detail = .terminal(termA)
-    #expect(navigation.listSelection(state) == nil)
-    #expect(navigation.compactShowsDetail)
-  }
-
   @Test("„×” terminala: ostatnio aktywna sesja projektu bez Codexa z tego terminala; obcy ekran nic nie zmienia")
   func closeReturns() {
     let state = project()

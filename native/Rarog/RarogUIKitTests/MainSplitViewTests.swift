@@ -11,9 +11,10 @@ import XCTest
 /// on screen survive the size classes the system flips for its snapshot while the app is in the background, and a
 /// compact transient while the app is active (a fold): each collapse to the stack writes the list as shown, and that
 /// write stored as the owner's choice brought the list back. The owner's own writes still count: the edge gesture at
-/// a stable compact height (a phone in landscape) and Back in the stack at a compact width. Each case checks the
-/// stored choice, the route and what the split view lays out. Those cases stand at a column's width (840 pt and
-/// wider); narrower, a phone at regular size classes gets the drawer (`ListPlacement`), which the last cases check.
+/// a stable compact height (a phone in landscape). Each case checks the stored choice, the route and what the split
+/// view lays out. Those cases stand at a column's width (840 pt and wider); narrower, a phone at regular size classes
+/// and every compact width get the drawer (`ListPlacement`), which the last cases and
+/// `MainSplitViewTests+NarrowWidth.swift` check.
 @MainActor
 final class MainSplitViewTests: XCTestCase {
   /// The background snapshot flips the width to compact and back.
@@ -71,21 +72,6 @@ final class MainSplitViewTests: XCTestCase {
     XCTAssertTrue(rig.navigation.listCollapsed, "the split view's hide is the owner's choice")
     XCTAssertTrue(rig.prefs.bool(forKey: NavigationPreferences.listCollapsed), "and it is stored")
     XCTAssertEqual(rig.layout?.list, .hidden)
-  }
-
-  /// The stack at a compact width while the app is active: Back takes the session off the route.
-  func testStackBackAtCompactWidthClearsRoute() throws {
-    let rig = try Rig(width: 400, height: 870, horizontal: .compact)
-    defer { rig.close() }
-    rig.navigation.selectSession("a")
-    rig.spin()
-    let stack = try XCTUnwrap(rig.stack, "the collapsed split's stack")
-    XCTAssertGreaterThanOrEqual(stack.viewControllers.count, 2, "the session stands above the list")
-
-    stack.popViewController(animated: false)
-    rig.spin()
-
-    XCTAssertNil(rig.navigation.detail, "Back to the list clears the route")
   }
 
   /// An unfolded phone in portrait: the split view stands at the session alone and the list is a drawer over it, closed
@@ -178,8 +164,8 @@ final class MainSplitViewTests: XCTestCase {
       rig.spin()
       let field = try XCTUnwrap(fields().first(where: \.isFirstResponder), "\(leave): the terminal's focused field")
       if leave {
-        rig.flip(horizontal: .compact, vertical: .regular)
-        XCTAssertEqual(rig.navigation.listPlacement, .stack)
+        rig.resize(width: 900, height: 951, horizontal: .regular, vertical: .regular)
+        XCTAssertEqual(rig.navigation.listPlacement, .column)
       } else {
         rig.navigation.toggleList()
         rig.spin()
@@ -241,14 +227,22 @@ final class MainSplitViewTests: XCTestCase {
     let prefs: MemoryPreferences
     let window: UIWindow
     let app = AppActivity()
+    /// The app's toasts, as the root view reads them from its environment.
+    let toasts = ToastCenter()
+    /// The session search window over the split view, as the root view hosts it.
+    let search = SessionSearch()
 
     /// `listHidden`: the app starts with the list hidden and session `a` open, as after a relaunch. `prefs`: the
     /// device preferences, shared by a second rig as a relaunch. `reduceMotion`: the system's Reduce Motion.
+    /// `voice`: the dictation's services of the session screens (`nil`: the app's own). `activeScene`: the views read
+    /// an active scene (the test host's window has no scene, so SwiftUI's views see none otherwise).
+    /// `terminalSurfaces`: the terminal screens' surfaces (`nil`: a terminal screen says it is unavailable).
     init(
       width: CGFloat, height: CGFloat, horizontal: UIUserInterfaceSizeClass = .regular,
       vertical: UIUserInterfaceSizeClass = .regular, listHidden: Bool = false, phone: Bool = true,
       transport: UIKitTransport = UIKitTransport(), prefs: MemoryPreferences = MemoryPreferences(),
-      reduceMotion: Bool = false
+      reduceMotion: Bool = false, voice: VoiceServices? = nil, activeScene: Bool = false,
+      terminalSurfaces: TerminalSurfaceFactory? = nil
     ) throws {
       self.prefs = prefs
       if listHidden { prefs.set(true, forKey: NavigationPreferences.listCollapsed) }
@@ -269,11 +263,19 @@ final class MainSplitViewTests: XCTestCase {
       window.traitOverrides.horizontalSizeClass = horizontal
       window.traitOverrides.verticalSizeClass = vertical
       let app = app
+      let host = window
+      let search = search
       window.rootViewController = UIHostingController(rootView: MainSplitView(
         store: store, navigation: navigation, memory: ConnectionMemory(),
         transcriptLink: TranscriptConnectionMemory(), drafts: ComposerDrafts(), appIsActive: { app.active },
         phone: phone
-      ).environment(navigation).environment(ToastCenter()).environment(\._accessibilityReduceMotion, reduceMotion))
+      ).modifier(SessionSearchHost(store: store, navigation: navigation, search: search))
+        .environment(navigation).environment(toasts).environment(search)
+        .environment(\._accessibilityReduceMotion, reduceMotion)
+        .environment(\.voiceServices, voice)
+        .environment(\.terminalSurfaceFactory, terminalSurfaces)
+        .environment(\.firstResponderLookup, { [weak host] in host.flatMap(MainSplitViewTests.keyHolder(in:)) })
+        .transformEnvironment(\.scenePhase) { if activeScene { $0 = .active } })
       window.makeKeyAndVisible()
       spin()
       if listHidden { XCTAssertEqual(layout?.list, .hidden, "the list starts hidden") }
@@ -289,6 +291,22 @@ final class MainSplitViewTests: XCTestCase {
       window.traitOverrides.horizontalSizeClass = horizontal
       window.traitOverrides.verticalSizeClass = vertical
       spin()
+    }
+
+    /// The window as a fold, an unfold or a turn leaves it: its size and both size classes.
+    func resize(
+      width: CGFloat, height: CGFloat, horizontal: UIUserInterfaceSizeClass, vertical: UIUserInterfaceSizeClass
+    ) {
+      window.frame = CGRect(x: 0, y: 0, width: width, height: height)
+      window.traitOverrides.horizontalSizeClass = horizontal
+      window.traitOverrides.verticalSizeClass = vertical
+      window.layoutIfNeeded()
+      spin()
+    }
+
+    /// The session screen in the window.
+    var session: SessionViewController? {
+      Self.controllers(window.rootViewController).compactMap { $0 as? SessionViewController }.first
     }
 
     func assertHiddenWithSession(file: StaticString = #filePath, line: UInt = #line) {

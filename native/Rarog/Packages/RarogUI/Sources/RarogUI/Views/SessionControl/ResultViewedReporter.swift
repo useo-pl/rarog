@@ -9,6 +9,8 @@ import SwiftUI
 struct ResultViewedReporter: ViewModifier {
   let store: RarogStore
   let sessionId: String?
+  /// The list's drawer stands over the screen: the result waits until it closes.
+  var covered = false
   @Environment(\.scenePhase) private var scenePhase
   /// Wejście w sesję: zwalnia ręczne „nieprzeczytane” RAZ na wejście (`ResultEntryMemory`).
   @State private var entry = ResultEntryMemory()
@@ -18,6 +20,8 @@ struct ResultViewedReporter: ViewModifier {
       .task(id: seenKey) {
         if entry.enters(sessionId), let sessionId { store.enterResultView(sessionId) }
         guard scenePhase == .active, let sessionId else { return }
+        // Under the list's drawer no receipt is sent, but the memory of one is cleared once no result stands.
+        if covered, store.state.seenTarget(sessionId) != nil { return }
         store.noteResultViewed(sessionId)
       }
       .onChange(of: sessionId) { old, _ in
@@ -29,10 +33,11 @@ struct ResultViewedReporter: ViewModifier {
       }
   }
 
-  /// Zmiana sesji, wyniku albo powrót apki na wierzch — ponowna ocena „obejrzane" (dedup trzyma rdzeń).
+  /// Zmiana sesji, wyniku, powrót apki na wierzch albo zamknięta szuflada listy — ponowna ocena „obejrzane" (dedup
+  /// trzyma rdzeń).
   private var seenKey: String {
     let target = sessionId.flatMap { store.state.seenTarget($0) } ?? ""
-    return "\(sessionId ?? "")\u{0}\(target)\u{0}\(scenePhase == .active)"
+    return "\(sessionId ?? "")\u{0}\(target)\u{0}\(scenePhase == .active)\u{0}\(covered)"
   }
 }
 #endif

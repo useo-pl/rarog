@@ -18,7 +18,8 @@ struct ShortcutSheetTraceTests {
 
   @Test("every combination of the sheet splits into caps that join back to it")
   func everyCombination() {
-    let everything = ShortcutSheetCapabilities(notes: true, terminal: true, voiceAgent: true, wideIPad: true)
+    let everything = ShortcutSheetCapabilities(
+      notes: true, terminal: true, voiceAgent: true, listToggle: true, inspectorToggle: true)
     let content = ShortcutSheetContent(place: .session, capabilities: everything, language: .en)
     let combos = ([content.here].compactMap { $0 } + content.columns.flatMap { $0 }).flatMap(\.rows).flatMap(\.combos)
     #expect(!combos.isEmpty)

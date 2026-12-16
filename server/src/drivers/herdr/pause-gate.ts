@@ -49,17 +49,22 @@ export class PauseGate {
    *   nie wiadomo, czy pauza zeszła.
    * Inny czytelny dialog = pauza zeszła (ślad gaśnie w `notePause`), Esc idzie jak dotąd.
    *
+   * @param force read the fresh screen also with no block and no suspicion: a `deny` bound to the live card of a pane
+   *        herdr reports idle (a CLI consent dialog herdr does not block on) judges its Esc by this one read, so a
+   *        pause that took the dialog's place refuses it as on a blocked pane
    * @returns `blocks` = odmowa; `text` = świeży ekran tej bramki (`null` bez odczytu albo po nieudanym), z którego
-   *          „Odrzuć” po klawiszu poznaje zamknięty dialog (driver, `#clearHookAfterDecision`)
+   *          „Odrzuć” po klawiszu poznaje zamknięty dialog (driver, `#clearHookAfterDecision`);
+   *          `read`: the fresh read ran, so `text: null` with it means the read failed, without it that no read was
+   *          made (no block, no suspicion and no `force`)
    */
-  async pauseBlocksEscape(): Promise<{ blocks: boolean; text: string | null }> {
+  async pauseBlocksEscape(force = false): Promise<{ blocks: boolean; text: string | null; read: boolean }> {
     const suspected = this.#port.activeTerminalDialog() === SESSION_PAUSED_DIALOG
       || (this.#pauseSeq === this.#port.blockedSeq() && this.#port.blockedNow());
-    if (!suspected && !this.#port.blockedNow()) return { blocks: false, text: null };
+    if (!force && !suspected && !this.#port.blockedNow()) return { blocks: false, text: null, read: false };
     const text = await this.#port.readFresh();
-    if (text === null) return { blocks: suspected, text: null };
+    if (text === null) return { blocks: suspected, text: null, read: true };
     const fresh = parseOptions(text);
-    return { blocks: fresh === null ? suspected : sessionPausedDialog(fresh), text };
+    return { blocks: fresh === null ? suspected : sessionPausedDialog(fresh), text, read: true };
   }
 
   /**

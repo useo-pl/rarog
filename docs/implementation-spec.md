@@ -340,9 +340,10 @@ row (`agents > 0`) does not wait for that, because a delegating call stays open 
 - `PermissionDecisionBody {decision: 'allow' | 'allow-always' | 'deny', message?}`.
 - `DialogKeyBody {id, rev, key}` (`dialogKeyBodySchema` in `shared/src/protocol/dialog-live.ts`): a key from the live
   dialog card ("Session fields and herdr frames"). `id` is the card occurrence (1–64 characters), `rev` the view
-  revision the device shows (an integer ≥ 0), `key` one of `escape`, `up`, `down`, `enter` (`DIALOG_LIVE_KEYS`).
-  The answer is `DialogKeyResponse {live: HerdrDialogLive | null}` (`dialogKeyResponseSchema`): the card from a fresh
-  read after the key, also when the screen did not change, or `null` when the dialog closed.
+  revision the device shows (an integer ≥ 0), `key` one of `escape`, `up`, `down`, `enter` (`DIALOG_LIVE_KEYS`) or
+  `left`, `right` (`DIALOG_LIVE_SIDE_KEYS`; `dialogKeyNameSchema` is both lists). The answer is
+  `DialogKeyResponse {live: HerdrDialogLive | null}` (`dialogKeyResponseSchema`): the card from a fresh read after the
+  key, also when the screen did not change, or `null` when the dialog closed.
 - `AnswersBody {answers: string[][], notes?: (string | null)[]}`: one array per question. On `channel: 'keys'`
   exactly one value, and it must be an option label (a digit types nothing else); on `channel: 'hook'` any text,
   because the file goes to `updatedInput.answers` and the CLI does not compare it with the labels (measured). A value
@@ -363,9 +364,10 @@ in the module: the client-only sentinel `'unsupported'` (`state`, `effort`, `eng
 `subject` → `'tool'`, `delegation` → `'agents'`, option `role` → `'answer'`, `notice.kind` → `'unknown'`), a dropped
 field (`herdrDialog`, `herdrDialogReason`, `cliDialog`, `detailKind`, `channel`, `inputKind`, `notice.outcome`,
 `pullRequests[].state`, `pullRequests[].review`), a dropped object (`context`, `waitingFor`, `activity`; a volatile
-`activity` frame gives `null`; `herdrDialogLive` for an unknown key in `keys` or an unknown `refuse`) and the
-placeholder block `{type: 'unsupported'}`. `degradations` names each degraded field by JSON Pointer with the unknown
-value and is empty only for a frame that passed the strict contract.
+`activity` frame gives `null`; `herdrDialogLive` for an unknown key in `keys` or an unknown `refuse`), a dropped
+list element (`herdrDialogLive.extraKeys`: an unknown side key, the card stays) and the placeholder block
+`{type: 'unsupported'}`. `degradations` names each degraded field by JSON Pointer with the unknown value and is empty
+only for a frame that passed the strict contract.
 
 No TypeScript client imports the decoder: it is the reference for the app's own decoder (`EventDecoder` and
 `Degradation` in `RarogContract`; `DegradationTableTests` compares the tables). Every degradation and rejected frame
@@ -568,16 +570,19 @@ gates stand in "Gates on every route".
 - `POST /api/sessions/:id/permissions/:permId` and `POST /api/sessions/:id/answers/:qId` → 200, 409, 410 or 422
   ("Decision contract").
 - `POST /api/sessions/:id/dialog-key {id, rev, key}` (`dialogKeyBodySchema`, `key` one of `escape`, `up`, `down`,
-  `enter`): one key of the live dialog card (`docs/dialogs.md`, "Live dialog card"). 200 `{live}`
+  `enter`, `left`, `right`): one key of the live dialog card (`docs/dialogs.md`, "Live dialog card"). 200 `{live}`
   (`dialogKeyResponseSchema`): the key went, `live` is the card from a fresh read after it, also when the screen did
   not change, and `null` when the dialog closed; the app ends its wait on this answer, not on a frame. 409
   `no-live-card`: no live card in the session (also with `RAROG_DIALOG_LIVE=0`). 410 `stale-card`: another `id`, one
-  Enter or Esc already used, or a fresh screen whose binding (engine session and registry episode) differs. 422
+  Enter or Esc already used, a fresh screen whose binding (engine session, registry episode and the call of the card
+  that stands: its transcript entry or the per-call key of its hook dump) differs, or a transcript that no longer
+  holds as the waiting one the call of a card built from a transcript entry while no evaluation of the driver since
+  has kept that card. 422
   `{error: 'refused', reason, message}` (`decisionRefusedBodySchema`) with `screen-changed` (another `rev`, a failed
-  read, or a fresh screen whose region fingerprint differs), `in-flight` (a key or today's `deny` of the session is in
-  flight), `terminal-only` (the key is not among `keys`), `consent-dialog` (a consent channel card holds the dialog)
-  or `send-failed` (the client call failed after it started: the key may have reached the pane and never goes again;
-  a failed Enter or Esc uses the occurrence). 503 `herdr-send-off`: the write channel
+  read, or a fresh screen whose region fingerprint differs), `in-flight` (a key or an answer of the session is in
+  flight), `terminal-only` (the key is not among `keys` or `extraKeys`), `consent-dialog` (a consent channel card holds
+  the dialog) or `send-failed` (the client call failed after it started: the key may have reached the pane and never
+  goes again; a failed Enter or Esc uses the occurrence). 503 `herdr-send-off`: the write channel
   is closed (`RAROG_HERDR_SEND=0` or a read-only supervisor), no key. 400 for a body outside the schema and for a pane
   outside the work area, 409 during a restart, 404 for an unknown session. The server never retries a key.
 - `POST /api/sessions/:id/interrupt` → 202 `{ok, session, delivered, returnedPrompt?}`
@@ -1509,7 +1514,12 @@ would remove the card for good on any driver refusal while the dialog still stan
 
 - `applied`: the key went; only this removes the pending entry.
 - `refused`: nothing went; the card stays on the phone with the reason.
-- `stale`: the target is gone; the entry expires with `permission-resolved` and `decision: 'expired'`.
+- `stale`: the target is gone; the entry expires with `permission-resolved` and `decision: 'expired'`. While the
+  live dialog card works for the pane, a `deny` whose live occurrence no longer stands for the pane, or whose call
+  moved on after a live Enter or Esc, ends `stale` only once the driver let go of the card it was for; while the
+  driver still holds that card it ends `refused` with `screen-changed` and the driver evaluates the pane again
+  (`docs/dialogs.md`, "Live dialog card"). A driver queue step that throws still ends `stale`, since its key may have
+  gone.
 
 A second decision on the same card while the first runs gets 422 `in-flight`, not 409, because nobody knows yet
 whether the first one ends `refused`; 409 stays for a card already settled. A clear that takes the entry while the
@@ -1523,7 +1533,11 @@ driver works (interrupt, close, `permission-cleared`) wins: one `expired` goes o
 `consent-dialog` arise only while a card is evaluated, so they never come back as 422 on these routes (the live card
 route returns `consent-dialog`). `in-flight` comes from `PendingInteractions` (`server/src/permissions.ts`) and from
 the session's key lock of the live dialog card (`server/src/sessions/live-dialog.ts`), which a `deny` on
-`…/permission` and `…/permissions/:permId` takes too, and does not enter the audit log as a `refuse` line.
+`…/permission` and `…/permissions/:permId` takes too, and does not enter the audit log as a `refuse` line. At
+`RAROG_DIALOG_LIVE` above `0` every answer on `…/permissions/:permId`, `…/answers/:qId` and `…/permission` takes that
+lock from the moment the manager accepts it, so an answer of the session while a live key or another of its answers
+is in flight gets 422 `in-flight`, also from another device and for another card of the same session; the next
+request after the first settles goes on.
 
 HTTP codes for `POST …/permissions/:permId`, `…/answers/:qId` and `…/permission`:
 
@@ -1555,7 +1569,7 @@ Source of truth: `server/src/sessions/manager-api.ts` (signatures, refusals and 
 - `sendMessage(id, text, images?, files?, clientMessageId?, opts?)`: asynchronous, because it reads the pane mode and
   writes attachments before the state transition.
 - `resolvePermission(id, permId, decision, by, message?)`, `answerQuestion(id, qId, answers, notes?)`: gates throw
-  synchronously; the result comes after the driver.
+  synchronously; the result comes after the driver, or `in-flight` from the session's key lock without the driver.
 - `dialogKey(id, body)`: one key of the live dialog card; the session, restart and work area gates throw
   synchronously, and the promise never rejects (`send-off`, `in-flight` from the session's key lock, else the
   driver's outcome).
@@ -2088,18 +2102,21 @@ CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detachin
   dialog class when the CLI registry knows it (`cliDialog`). Without numbered options the excerpt is the dialog block
   from its lowest rule down (`screen/excerpt.ts`; `docs/dialogs.md`, "Dialog block"), capped at 40 lines and 2000
   characters; the card's `reqId` comes from the screen content (`screenFallbackReqId`).
-- `herdrDialogLive?: {id, rev, text, cursorLabel, keys, refuse?, lasting?, hiddenAbove?, operation?}`
+- `herdrDialogLive?: {id, rev, text, cursorLabel, keys, extraKeys?, refuse?, lasting?, hiddenAbove?, operation?}`
   (`herdrDialogLiveSchema` in `shared/src/protocol/dialog-live.ts`): the live dialog card, which rides next to the
   card without buttons and never replaces its fields, so a client without it shows that card. `id` names one
   occurrence of the card (`lv:` and 12 hex digits, opaque to the client) and `rev` the view inside it; a key names
   both (`DialogKeyBody` in "Request bodies"). `text` is the dialog region from its top rule to the last footer
   line. `cursorLabel` is the full label of the option under `❯` with its continuation lines, `null` when Enter is not
   available, and `refuse` (from `REFUSE_REASONS`) says why. `keys` lists the keys the server takes now (`escape`,
-  `up`, `down`, `enter`). `lasting: true`: the option under the cursor has a lasting effect (settings, a mode).
-  `hiddenAbove`: the dialog is cut at the top, the number of hidden lines or `null` when the number is unknown;
-  absent when nothing is cut. `operation`: the full operation from the transcript's `tool_use` entry. Unknown keys
-  of the object are dropped by the client; an unknown value in `keys` or `refuse` drops the whole field
-  (`DEGRADATIONS.herdrDialogLive`). Golden frames: `*.live-dialog*.json`.
+  `up`, `down`, `enter`), a closed list a client decodes whole. `extraKeys` lists the side keys the server takes now
+  as well (`left`, `right` from `DIALOG_LIVE_SIDE_KEYS`), absent when there are none. `lasting: true`: the option under
+  the cursor has a lasting effect (settings, a mode). `hiddenAbove`: the dialog is cut at the top, the number of hidden
+  lines or `null` when the number is unknown; absent when nothing is cut. `operation`: the full operation from the
+  transcript's `tool_use` entry. Unknown keys of the object are dropped by the client; an unknown value in `keys` or
+  `refuse` drops the whole field (`DEGRADATIONS.herdrDialogLive`), and an unknown side key drops out of `extraKeys`
+  alone (`DEGRADATIONS['herdrDialogLive.extraKeys']`), in the strict decoder of the key route's answer too. Golden
+  frames: `*.live-dialog*.json`.
 - `herdr-status` is volatile and global; `sessions-snapshot.herdrStatus` carries its start state. The manager
   broadcasts it after `appeared`, `gone` and `re-attached` only when (`canLaunch`, `detail`) changed. `canLaunch` is
   `false` with `RAROG_HERDR_LAUNCH=0`, `RAROG_HERDR_SEND=0`, a herdr protocol below the tested minimum, or the pane
@@ -2123,9 +2140,14 @@ CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detachin
 - **`POST /api/sessions/:id/permission`** (no `permId`): a decision about a dialog jsonl does not know. `deny` sends
   `escape` and is always allowed, except on the "Session paused" screen, which the driver refuses with 422
   `terminal-only` after a fresh screen read, and over a standing layer 2 card (`docs/dialog-card.md`, "Answer"),
-  refused with 422 `terminal-only` without a key. `allow` passes only for a dialog from
+  refused with 422 `terminal-only` without a key. While the live dialog card works for the pane, a `deny` here and on
+  `…/permissions/:permId` whose fresh read before the Esc fails or shows the prompt field gets 422 `screen-changed`
+  without a key; the card and its pending entry stay until the driver's sources show the dialog gone
+  (`docs/dialogs.md`, "Live dialog card"). `allow` passes only for a dialog from
   the closed signature list (`trust`, `model`); the driver takes the digit from the affirmative label. An unrecognized
-  dialog gets 409; `allow-always` is always refused here.
+  dialog gets 409; `allow-always` is always refused here. The recognition (`SessionSummary.herdrDialog`) goes before
+  the driver call; after a refusal it comes back unless a driver event wrote it meanwhile (the driver withdrew its
+  card, a new card, the block left), so a refusal that keeps the driver's card keeps the approve button.
 - `POST …/messages` refuses with 400 (text over 512 kB, a slash command outside the session's catalog, the `!` prefix,
   out of scope, `RAROG_HERDR_SEND=0`) or 429; the router waits for `sendMessage`, so the 400 reaches the POST and not
   the transcript. The same guard applies to the start prompt, and the driver re-checks the command classification
@@ -2135,7 +2157,12 @@ CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detachin
   pane. `POST …/resume`: 409 with a live pane, else a
   new pane with `--resume` and the same `sessionId` (alias in `herdr-hidden.json`).
 - `POST …/answers/:qId` on a screen card: the `keys` channel sends one digit (multiple choice → 409), the `hook`
-  channel the full answer set by file; an option that escalates permissions is 422 on both.
+  channel the full answer set by file; an option that escalates permissions is 422 on both. A digit here whose fresh
+  screen shows a prompt field below a question form in the `Ask` look, also the digit a hook question falls back to,
+  gets 422 `screen-changed` without a key from the check before the digit, which withdraws the card: that `qId` then
+  gets 410, and the card the driver builds again from the question alone takes the answer. While the live dialog
+  card works for the pane, a consent digit on `…/permissions/:permId` whose fresh screen shows a prompt field that
+  would take it gets 422 `screen-changed` without a key, and the card stays (`docs/dialogs.md`, "Live dialog card").
 - **`GET /api/sessions/:id/commands`** → 200 `CommandList` `{revision, commands: [{name, kind: 'local' | 'prompt',
   source: 'builtin' | 'skill' | 'plugin', description?, argumentHint?}]}`: the same catalog snapshot the send guard
   uses (`commandCatalog(cwd, CLI version)`, `commandListOf` in `herdr/commands/catalog.ts`). `name` has no slash, the
@@ -2162,10 +2189,14 @@ CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detachin
   means none); `keptWorktreeName` requires `<cwd>/.claude/worktrees/<name>` to be a directory inside the card's
   directory by realpath and equal to the entry's `worktreePath`. With the dry gates of the resume passing,
   `keepWorktreeOnExit(valid)` sends the digit of "Keep worktree" once, only while `valid()` (the restart still
-  stands) holds right before the send, and the wait for the process to end goes on without Esc. A key call over the
+  stands) holds right before the send, and the wait for the process to end goes on without Esc. While the live dialog
+  card works for the pane, a fresh read with a prompt field that would take the key or with the dialog an Enter or
+  Esc of the live card decided within the re-issue block sends no key and gives `failed`, so the wait goes on the
+  same way (`keyBlocked` of `drivers/herdr/worktree-exit-key.ts`). A key call over the
   limit (`dialogReadMs`) that has not passed `valid` can no longer send and counts as no key; one that has passed it
   counts as sent. The start is `--worktree <name> --resume <uuid>` from the card's directory
-  (`HerdrLaunchRequest.worktree`). Otherwise the restart cancels with one Esc and `restart.exit-asked`. A failed start
+  (`HerdrLaunchRequest.worktree`). When no key went otherwise (`absent`, a key call that counts as no key, or no key
+  call at all), the restart cancels with one Esc and `restart.exit-asked`. A failed start
   (a refused launch or a `ready` that rejects) leaves the name on the card (`Session.worktree`, not in
   `SessionSummary`, cleared once a new process is ready), so its Resume carries `--worktree`, and the launch gate
   refuses it with `RESUME_FOREIGN_CWD_MESSAGE` (400) once that directory is gone.
@@ -2353,7 +2384,8 @@ turned out to be multiple choice (`SCREEN_CHANGED_MESSAGE`).
 optional diagnostics, and for a `PermissionRequest` also one dump per call, `pending/<session>/<key>.json` (name
 contract in `herdr/dialogs/hook/contract.ts`). When the hook computed that key, the per-session dump carries it as
 `callKey`; the reader keeps it only in the key's shape (`HOOK_CALL_KEY_PATTERN`). It ties a screen card to the
-consent record of the same call and only picks the card's `unavailable` reason, never a button.
+consent record of the same call, picks the card's `unavailable` reason and binds the occurrence of the live dialog
+card next to a card built from that dump to that call (`docs/dialogs.md`, "Live dialog card"), never a button.
 
 - The reader schema is loose, but `toolName` must be an identifier; `toolInput` is passed literally, and over 1 MiB of
   serialized UTF-8 (`HOOK_TOOL_INPUT_MAX_BYTES`) the hook writes `{rarogTruncated: true, preview}` with the first

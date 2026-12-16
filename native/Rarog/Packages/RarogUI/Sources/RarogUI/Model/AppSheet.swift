@@ -266,8 +266,8 @@ extension RarogNavigation {
 
   /// Koniec zalogowanego interfejsu (401, wylogowanie): arkusz do niego należał. Nawigacja przeżywa wylogowanie,
   /// ale stan formularza ginie z widokiem — samo żądanie wróciłoby po zalogowaniu pustym formularzem
-  /// nad innym ekranem. Arkusz panelu sesji na telefonie też należał do tego interfejsu: bez zdjęcia stanąłby po
-  /// zalogowaniu sam, bo `detail` zostaje.
+  /// nad innym ekranem. The phone's session panel drawer belonged to that interface too: without the drop it would
+  /// stand again on its own after signing in, because `detail` stays.
   public func dropSheet() {
     sheet = nil
     inspector.sheet = nil

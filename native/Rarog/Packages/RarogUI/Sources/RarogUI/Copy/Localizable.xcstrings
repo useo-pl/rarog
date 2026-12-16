@@ -14085,24 +14085,6 @@
         }
       }
     },
-    "inspector.sheetTitle" : {
-      "comment" : "iPhone: title of the sheet that shows the session inspector (background tasks, recently finished, artifacts, pull requests, directory changes). Opened from the status line or the background pill.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Session Inspector"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panel sesji"
-          }
-        }
-      }
-    },
     "inspector.shortcutHideInspector" : {
       "comment" : "Prawy panel sesji (iPad) › Przycisk i skrót.",
       "extractionState" : "manual",
@@ -18692,7 +18674,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wysłano %@ → czekam na terminal."
+            "value" : "Wysłano %@. Czekam na terminal."
           }
         }
       }
@@ -27885,6 +27867,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modyfikator następnego klawisza"
+          }
+        }
+      }
+    },
+    "terminal.keyEnter" : {
+      "comment" : "Terminal › Pasek klawiszy.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter"
           }
         }
       }

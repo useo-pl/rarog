@@ -570,6 +570,12 @@ export interface SessionDriver {
    */
   dialogKey?(body: DialogKeyBody): Promise<DialogKeyOutcome>;
   /**
+   * Level of the live dialog card the driver works at (`RAROG_DIALOG_LIVE`, `2` by default); a driver without the
+   * field works at `0`. Above `0` every answer of the session goes under the session's key lock
+   * (`sessions/live-dialog.ts`), not only a live key and `deny`.
+   */
+  readonly dialogLive?: 0 | 1 | 2;
+  /**
    * Przerwanie bieżącej tury.
    *
    * @returns `true`, gdy klawisz przerwania NAPRAWDĘ poszedł do silnika, `false` w każdym innym
@@ -654,7 +660,9 @@ export interface SessionDriver {
    * The one key of a session restart that keeps the worktree on that dialog: in the send queue, a fresh screen read,
    * then the digit of the "keep" option only if the read still shows the dialog and `valid()` still holds right before
    * the send. `absent` = no key went (another screen, a failed read, `valid()` false), `kept` = the key went,
-   * `failed` = the send failed and the key may have gone.
+   * `failed` = the send failed and the key may have gone, or no key went because that read shows the dialog may be
+   * answered already (herdr, while the live dialog card works for the pane: a prompt field that would take the key, or
+   * the dialog an Enter or Esc of the live card decided within the re-issue block).
    */
   keepWorktreeOnExit?(valid: () => boolean): Promise<WorktreeKeepResult>;
   /**
@@ -755,7 +763,10 @@ export interface CliProcessStart {
  */
 export type BlockedLeftoverClear = 'empty' | 'filled' | 'unknown' | 'busy' | 'changed' | 'stale';
 
-/** Result of {@link SessionDriver.keepWorktreeOnExit}: `absent` = no key went, `kept`, `failed` = it may have gone. */
+/**
+ * Result of {@link SessionDriver.keepWorktreeOnExit}: `absent` = no key went, `kept`, `failed` = it may have gone, or
+ * the driver held it back over a dialog that may be answered already.
+ */
 export type WorktreeKeepResult = 'kept' | 'absent' | 'failed';
 
 /** Wstrzymana wiadomość do odczytu pola ({@link SessionDriver.checkHeldLeftover}): token echa i tekst dla CLI. */

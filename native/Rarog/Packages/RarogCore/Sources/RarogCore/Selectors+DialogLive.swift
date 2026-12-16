@@ -25,9 +25,20 @@ extension AppState {
   /// The keys the card may send now: the server's keys, none while a key waits for its answer or when the channel to
   /// the pane is dead (a key would not arrive).
   public func liveDialogKeys(for sessionId: String) -> [DialogLiveKey] {
+    liveDialogTakingKeys(sessionId)?.keys ?? []
+  }
+
+  /// The side keys the card may send now (← → of a question form with tabs): the server's side keys, under the same
+  /// conditions as ``liveDialogKeys(for:)``.
+  public func liveDialogSideKeys(for sessionId: String) -> [DialogLiveSideKey] {
+    liveDialogTakingKeys(sessionId)?.extraKeys ?? []
+  }
+
+  /// The live card while it may send a key: no key of the session waits and the channel to the pane lives.
+  private func liveDialogTakingKeys(_ sessionId: String) -> HerdrDialogLive? {
     guard let live = liveDialog(for: sessionId), dialogLive.waits[sessionId] == nil,
       !herdrChannelDead(for: sessionId)
-    else { return [] }
-    return live.keys
+    else { return nil }
+    return live
   }
 }

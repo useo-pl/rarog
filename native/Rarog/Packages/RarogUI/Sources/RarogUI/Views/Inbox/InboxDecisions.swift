@@ -216,7 +216,7 @@ final class InboxDecisionHost {
 
   /// One key on the live card, as on the session screen; Enter and Esc hold the card in place before the request. The
   /// answer of a key whose occurrence the session no longer shows is dropped, sentence and speech alike.
-  func pressLiveKey(_ card: LiveDialogCardModel, _ key: DialogLiveKey, store: RarogStore) {
+  func pressLiveKey(_ card: LiveDialogCardModel, _ key: DialogKeyName, store: RarogStore) {
     guard card.enabled(key), FoldTapGuard.shared.allowsTap() else { return }
     liveNotes[card.sessionId] = nil
     if key == .enter || key == .escape { store.holdInboxCard(card.sessionId) }

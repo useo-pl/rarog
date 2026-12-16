@@ -76,7 +76,7 @@ extension MainSplitViewTests {
 
   /// The panel's scroll view: full height, at the window's trailing third (the list's views stand at the leading
   /// edge, the transcript's in the middle column).
-  private static func panelScroll(in window: UIWindow) -> UIScrollView? {
+  static func panelScroll(in window: UIWindow) -> UIScrollView? {
     var views: [UIView] = [window]
     while let view = views.popLast() {
       if let scroll = view as? UIScrollView {

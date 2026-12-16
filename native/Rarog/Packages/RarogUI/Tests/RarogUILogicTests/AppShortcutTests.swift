@@ -74,8 +74,8 @@ struct AppShortcutTests {
 
   @Test("⌘X w polu z zaznaczeniem wycina; skrót ekranu sesji to ⌘X z definicji")
   func commandXCutsSelection() throws {
-    #expect(CloseTabKey(composerFocused: true, selectionLength: 3, canClose: true) == .cut)
-    #expect(CloseTabKey(composerFocused: true, selectionLength: 0, canClose: true) == .close)
+    #expect(CloseTabKey(covered: false, composerFocused: true, selectionLength: 3, canClose: true) == .cut)
+    #expect(CloseTabKey(covered: false, composerFocused: true, selectionLength: 0, canClose: true) == .close)
     let tabs = try Self.code("Session/SessionViewController+KeysTabs.swift")
     #expect(AppShortcut.closeTab.input == "x" && AppShortcut.closeTab.modifiers == .command)
     #expect(tabs.contains("input: \"x\", modifierFlags: .command"), "rejestracja zgodna z `AppShortcut.closeTab`")

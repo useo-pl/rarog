@@ -111,9 +111,7 @@ final class CoordinatorScreensUITests: XCTestCase {
   private func back(_ app: XCUIApplication) {
     guard !pad else { return }
     DemoServer.hideKeyboard(app)
-    let button = app.navigationBars.buttons.element(boundBy: 0)
-    XCTAssertTrue(button.waitForAppearance(timeout: 5), "Back")
-    button.tap()
+    DemoServer.returnToList(app)
     DemoServer.expectList(app)
   }
 

@@ -17,7 +17,6 @@ import type {
 } from '../../herdr/dialogs/index.ts';
 import { canonicalSha256 } from '../../herdr/dialogs/hook/canon.ts';
 import type { ConsentScreenKey } from '../../herdr/dialogs/layer1/screen-key.ts';
-import type { LiveConsentFacts } from '../../herdr/dialogs/live/policy.ts';
 import type { ConsentNoHookSources, NoHookStanding } from './consent-no-hook.ts';
 
 /** Driver dependencies the module reads; the same fields as in the driver's deps. */
@@ -162,35 +161,6 @@ export class ScreenFallback {
     } catch {
       return refuse('judgement');
     }
-  }
-
-  /**
-   * The consent channel facts of the live dialog card (`herdr/dialogs/live/policy.ts`): the live mode, the judgement of
-   * the standing no-hook episode, the hook trace and the hook requests now, the hook process and a foreign hook from the
-   * judgement, the restart grace. `toolUse`: the transcript entry of the dialog on screen is known. `episode: false`:
-   * the standing episode came with a card of another dialog than the one on screen, so the facts are those without an
-   * episode. A fact that cannot be read is a doubt (`null`, or the value that refuses Enter); never throws.
-   */
-  liveFacts(toolUse: boolean, episode: boolean): LiveConsentFacts {
-    const sources = this.#deps.consentNoHook;
-    let mode: LiveConsentFacts['mode'] = null;
-    try {
-      mode = consentModeNow(this.#deps);
-    } catch {
-      mode = null;
-    }
-    let standing: NoHookStanding | null = null;
-    try {
-      standing = episode ? this.#port.standing() : null;
-    } catch {
-      standing = null;
-    }
-    const judgement = standing?.judgement ?? null;
-    return {
-      mode, judged: judgement !== null, trace: standing === null ? null : this.#trace(sources, standing),
-      hookWaits: this.#hookWaits(), hookRunning: judgement?.hookRunning ?? null,
-      foreignHook: judgement?.foreignHook ?? null, restarting: this.#restarting(sources), toolUse,
-    };
   }
 
   /**

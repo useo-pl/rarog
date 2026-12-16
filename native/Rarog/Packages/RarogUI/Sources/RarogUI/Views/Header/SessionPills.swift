@@ -15,7 +15,7 @@ struct SessionPills: View {
   let session: SessionSummary
   /// Prawy panel pokazuje „w tle" — pigułki nie ma.
   var backgroundInPanel = false
-  /// Telefon: pigułka „w tle” otwiera panel sesji jako arkusz (`RarogNavigation.backgroundPillTap`).
+  /// Phone: the background pill opens the session's panel drawer (`RarogNavigation.backgroundPillTap`).
   var backgroundTap: BackgroundPillTap = .popover
 
   /// The newer CLI first, then the background tasks, on the control fill of the column.
@@ -255,7 +255,7 @@ struct BackgroundTasksPill: View {
   let store: RarogStore
   let sessionId: String
   let badge: BackgroundBadge
-  /// Dymek z zadaniami (iPad, Codex) albo arkusz panelu sesji (telefon).
+  /// The tasks popover (iPad, Codex) or the session's panel drawer (phone).
   var tap: BackgroundPillTap = .popover
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(RarogNavigation.self) private var navigation

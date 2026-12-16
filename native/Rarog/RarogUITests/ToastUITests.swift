@@ -28,26 +28,31 @@ final class ToastUITests: XCTestCase {
     try await control.emit("delta", sessionId: id, text: "R5 dymek pracuje")
     sleep(1)
     try await control.emit("message", sessionId: id, text: "R5 dymek gotowe")
-    let toast = element(app, "toast.session")
+    // The toast stands for 6 s, and the checks below must reach the tap before it goes. Typed queries keep each
+    // lookup short: a query over every element type walks the whole tree, which on a phone also holds the closed
+    // list drawer's rows, and four such lookups outlasted the toast. Each frame is read once.
+    let toast = app.buttons["toast.session"]
     XCTAssertTrue(toast.waitForAppearance(timeout: 10), "dymek o innej sesji")
     XCTAssertTrue(toast.label.hasPrefix("Skończył"), toast.label)
     sleep(1)
-    let transcript = element(app, "transcript")
     let shot = XCTAttachment(screenshot: app.screenshot())
     shot.name = "dymek-nad-promptem"
     shot.lifetime = .keepAlways
     add(shot)
-    XCTAssertLessThan(toast.frame.maxY, field.frame.minY, "dymek nad polem: \(toast.frame), pole \(field.frame)")
+    let toastFrame = toast.frame
+    let fieldFrame = field.frame
+    let cardFrame = app.otherElements["composer.card"].frame
+    let transcriptFrame = app.collectionViews["transcript"].frame
+    XCTAssertLessThan(toastFrame.maxY, fieldFrame.minY, "dymek nad polem: \(toastFrame), pole \(fieldFrame)")
     // The transcript runs under the foot, so the toast stands 8 pt above the top of the composer card.
-    let card = element(app, "composer.card")
-    XCTAssertEqual(toast.frame.maxY, card.frame.minY - 8, accuracy: 2,
-                   "8 pt nad kartą pola: \(toast.frame), karta \(card.frame)")
+    XCTAssertEqual(toastFrame.maxY, cardFrame.minY - 8, accuracy: 2,
+                   "8 pt nad kartą pola: \(toastFrame), karta \(cardFrame)")
     // Dymek na osi kolumny treści.
     // Pomiar w iPad Pro 11": odchyłka 0,0 pt w pionie i poziomie, z listą i bez. Pole tekstu w karcie ma
     // niesymetryczną wstawkę (5 i 10 pt), więc wobec pola tolerancja jest szersza.
-    XCTAssertEqual(toast.frame.midX, transcript.frame.midX, accuracy: 1,
-                   "dymek na osi kolumny: \(toast.frame), transkrypt \(transcript.frame)")
-    XCTAssertEqual(toast.frame.midX, field.frame.midX, accuracy: 3, "dymek nad polem: \(toast.frame), pole \(field.frame)")
+    XCTAssertEqual(toastFrame.midX, transcriptFrame.midX, accuracy: 1,
+                   "dymek na osi kolumny: \(toastFrame), transkrypt \(transcriptFrame)")
+    XCTAssertEqual(toastFrame.midX, fieldFrame.midX, accuracy: 3, "dymek nad polem: \(toastFrame), pole \(fieldFrame)")
 
     toast.tap()
     XCTAssertTrue(wait("exists == true AND selected == true", element(app, "tab.\(id)")), "stuknięcie otwiera sesję")
@@ -56,12 +61,12 @@ final class ToastUITests: XCTestCase {
     try await control.reset()
   }
 
-  /// iPhone: the session panel sheet covers the prompt, so a toast raised while it stands (here the end of a turn in
-  /// another session) stands at the bottom of the sheet, one toast only, and a tap on it works.
+  /// iPhone: the session panel's drawer covers the prompt, so a toast raised while it stands (here the end of a turn in
+  /// another session) stands at the bottom of the drawer, one toast only, and a tap on it works.
   @MainActor
-  func testToastStandsInPanelSheetOnPhone() async throws {
+  func testToastStandsInPanelDrawerOnPhone() async throws {
     guard UIDevice.current.userInterfaceIdiom == .phone else {
-      throw XCTSkip("the panel is a sheet only on a phone; an iPad keeps it as a column")
+      throw XCTSkip("the panel is a drawer only on a phone; an iPad keeps it as a column")
     }
     let port = try DemoServer.requirePort()
     let control = DemoControl(port: port)
@@ -77,20 +82,22 @@ final class ToastUITests: XCTestCase {
     XCTAssertTrue(button.waitForAppearance(timeout: 10), "the panel button")
     button.tap()
     let panel = element(app, "inspector.panel")
-    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "the panel sheet")
+    XCTAssertTrue(panel.waitForAppearance(timeout: 5), "the panel's drawer")
     sleep(1)
 
     try await control.emit("delta", sessionId: id, text: "panel toast working")
     sleep(1)
     try await control.emit("message", sessionId: id, text: "panel toast done")
     let toast = element(app, "toast.session")
-    XCTAssertTrue(toast.waitForAppearance(timeout: 10), "the toast over the panel sheet")
-    XCTAssertTrue(toast.isHittable, "the toast is on top, not under the sheet: \(toast.frame)")
+    XCTAssertTrue(toast.waitForAppearance(timeout: 10), "the toast over the panel's drawer")
+    XCTAssertTrue(toast.isHittable, "the toast is on top, not under the drawer: \(toast.frame)")
     XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "toast.session").count, 1, "one toast only")
-    let sheet = panel.frame
-    XCTAssertGreaterThan(toast.frame.minY, sheet.minY, "inside the sheet: \(toast.frame), sheet \(sheet)")
-    XCTAssertLessThanOrEqual(toast.frame.maxY, app.frame.maxY - 16, "at the bottom of the sheet: \(toast.frame)")
-    XCTAssertGreaterThan(toast.frame.midY, sheet.midY, "in the lower half of the sheet: \(toast.frame), sheet \(sheet)")
+    let drawer = panel.frame
+    XCTAssertGreaterThan(toast.frame.minY, drawer.minY, "inside the drawer: \(toast.frame), drawer \(drawer)")
+    XCTAssertGreaterThanOrEqual(toast.frame.minX, drawer.minX - 1, "over the drawer: \(toast.frame), drawer \(drawer)")
+    XCTAssertLessThanOrEqual(toast.frame.maxY, app.frame.maxY - 16, "at the bottom of the drawer: \(toast.frame)")
+    XCTAssertGreaterThan(
+      toast.frame.midY, drawer.midY, "in the lower half of the drawer: \(toast.frame), drawer \(drawer)")
     toast.tap()
     XCTAssertTrue(toast.waitForDisappearance(timeout: 2), "a tap takes the toast away")
     app.terminate()

@@ -25,7 +25,7 @@ struct PermissionCardView: View {
   @Environment(\.decisionDockCeiling) private var dockCeiling
   /// A key on the live dialog card that stands in place of this card without an approve action
   /// (``PermissionCardModel/live``).
-  var press: (DialogLiveKey) -> Void = { _ in }
+  var press: (DialogKeyName) -> Void = { _ in }
   /// Opens the full operation of the live dialog card.
   var showOperation: () -> Void = {}
   @State private var commandHeight: CGFloat = 0
@@ -38,7 +38,8 @@ struct PermissionCardView: View {
 
   var body: some View {
     if let live = card.live {
-      LiveDialogCardView(card: live, press: press, showOperation: showOperation)
+      LiveDialogCardView(
+        card: live, press: press, showOperation: showOperation, warning: card.hookChannel ? card.sandboxWarning : nil)
     } else {
       permissionCard
     }

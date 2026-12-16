@@ -36,8 +36,8 @@ final class RegularPhoneUITests: XCTestCase {
     app.terminate()
   }
 
-  /// A large phone in landscape: the same header as the unfolded phone. Its window is too low for the panel beside the
-  /// transcript, so the panel button opens the panel's sheet inside the window, beside the list and without it.
+  /// A large phone in landscape: the same header as the unfolded phone. A phone never stands the panel beside the
+  /// transcript, so the panel button opens the panel's drawer inside the window, beside the list and without it.
   @MainActor
   func testLandscapePhoneKeepsListToggleAndOpensPanel() throws {
     try phoneOnly()
@@ -302,7 +302,7 @@ final class RegularPhoneUITests: XCTestCase {
     // popover's 600 pt ceiling, so the height of the popover and of the landscape sheet follows the window there.
     assertInsideWindow(app, view, what)
     XCTAssertGreaterThanOrEqual(view.frame.intersection(window).height, 100, "\(what) shows its content")
-    // The panel closes as a drawer or as a sheet (`closePanel`); another popover from a tap outside
+    // The panel's drawer closes from a tap beside it (`closePanel`); another popover from a tap outside
     // it, beside it at its middle height on the side with more room: on a phone in landscape a tap in the bottom
     // corner of the window, 13 pt above its edge, left the model popover standing.
     let panelButton = element(app, "header.inspector")
@@ -330,24 +330,17 @@ final class RegularPhoneUITests: XCTestCase {
     XCTAssertLessThanOrEqual(frame.maxY, window.maxY + 1, message)
   }
 
-  /// Closes the panel: the drawer at the trailing edge (an unfolded phone) by a tap on the dimmed session beside it,
-  /// which also covers its header button, halfway down the part of the window above the on-screen keyboard (this
-  /// test leaves the simulator's keyboard reported, so the message field takes the focus, and in landscape the
-  /// keyboard and its suggestions bar fill the window's lower half from just above its middle); the sheet (a large
-  /// phone in landscape) by dragging its title bar down, as a phone closes a sheet (a tap beside it does not).
+  /// Closes the panel's drawer at the trailing edge by a tap on the dimmed session beside it, which also covers its
+  /// header button, halfway down the part of the window above the on-screen keyboard (this test leaves the
+  /// simulator's keyboard reported, so the message field takes the focus, and in landscape the keyboard and its
+  /// suggestions bar fill the window's lower half from just above its middle).
   @MainActor
   private func closePanel(_ app: XCUIApplication, _ panel: XCUIElement, button: XCUIElement) {
     let window = app.windows.firstMatch.frame
-    if panel.frame.minX > window.minX + 40, panel.frame.maxX > window.maxX - 80 {
-      let keyboard = app.keyboards.firstMatch
-      let bottom = keyboard.exists ? min(window.maxY, keyboard.frame.minY) : window.maxY
-      app.coordinate(withNormalizedOffset: .zero)
-        .withOffset(CGVector(dx: (window.minX + panel.frame.minX) / 2, dy: (window.minY + bottom) / 2)).tap()
-    } else {
-      let top = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-      let start = top.withOffset(CGVector(dx: 0, dy: -20))
-      start.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)))
-    }
+    let keyboard = app.keyboards.firstMatch
+    let bottom = keyboard.exists ? min(window.maxY, keyboard.frame.minY) : window.maxY
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: (window.minX + panel.frame.minX) / 2, dy: (window.minY + bottom) / 2)).tap()
   }
 
   /// The first of `ids` on screen within `timeout`.

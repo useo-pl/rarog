@@ -145,6 +145,8 @@ struct SettingsSheet: View {
 struct SettingsListButton: View {
   let navigation: RarogNavigation
   let circle: ListBarCircle
+  /// The open list drawer's gate: Settings do not open on the lift of a drag that took the drawer along.
+  @Environment(\.listDrawerTapGate) private var tapGate
 
   /// The gear glyph stands this far below the centre of its target.
   /// Measured on an iPad with iOS 27: unshifted, the gear's ink centre stood 0.5 pt above the ink of
@@ -154,6 +156,7 @@ struct SettingsListButton: View {
 
   var body: some View {
     Button {
+      guard tapGate?.passes() != false else { return }
       navigation.openSettings()
     } label: {
       Label(UICopy.settingsTitle, systemImage: "gearshape")
