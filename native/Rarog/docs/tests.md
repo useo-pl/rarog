@@ -337,8 +337,8 @@ xcodebuild ends with "No Accounts"), signed with `RAROG_IOS_SIGN=1`; `RAROG_IOS_
   `floating-row-<model>-*.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`; what Delete removes, undo, the hold's stop,
   the paste routing of text, an address and an image, a denied paste (an item that fails to load), an empty
   pasteboard, Enter's line break at the caret and over a selection with no send, also on a field without focus with
-  the keyboard kept down, and the four 32 pt circles in 44 pt targets in order, the control row's gap apart
-  (screenshot `floating-row-four-466.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`): `ComposerFloatingRowTests`;
+  the keyboard kept down, and the five 32 pt circles in 44 pt targets in order, the control row's gap apart
+  (screenshot `floating-row-466.png` with `TEST_RUNNER_RAROG_SCREENSHOT_DIR`): `ComposerFloatingRowTests`;
 - screenshots for visual review: `ScreenshotUITests`, `ListScreenshotUITests`, `FramesScreenshotUITests`,
   `PadFramesScreenshotUITests`, `FooterScreenshotUITests`, `AcceptanceScreenshotUITests`, `GlassScreenshotUITests`,
   `EnglishScreenshotUITests` (key screens in English; `RAROG_SCREENSHOT_PSEUDO=double` or

@@ -137,6 +137,9 @@ public enum CoreEvent: Sendable, Equatable {
 
   // MARK: Live dialog card (branches in `Reducer+DialogLive`)
   case dialogLive(DialogLiveEvent)
+
+  // MARK: Visits of sessions and terminals (branches in `SessionVisitOrder.swift`)
+  case visits(SessionVisitEvent)
 }
 
 /// Skutek uboczny reduktora do wykonania przez magazyn (reduktor sam nie dotyka dysku ani sieci).

@@ -221,6 +221,11 @@ export interface SessionSummary extends SessionDialogFields {
   /** An agent question stands after the owner's last message in the current conversation; absent = no. */
   ownerTurn?: true;
   /**
+   * ISO time (UTC, with milliseconds) a person last opened the session on any device (`POST …/visit`); absent = never,
+   * or an older server. Strictly newer for each later visit; no other field moves with it.
+   */
+  visitedAt?: string;
+  /**
    * Źródło prawdy o tej sesji jest chwilowo nieosiągalne (padł socket herdr).
    *
    * Stan sesji zostaje OSTATNI ZNANY — UI wygasza kartę i pokazuje baner. To nigdy nie jest
@@ -928,6 +933,7 @@ export const sessionSummarySchema = z.object({
   markedUnseen: z.literal(true).optional(),
   seenBy: z.literal('voice-agent').optional(),
   ownerTurn: z.literal(true).optional(),
+  visitedAt: z.string().optional(),
   stale: z.boolean().optional(),
   herdrMode: herdrModeSchema.optional(),
   ...sessionDialogFieldsShape,

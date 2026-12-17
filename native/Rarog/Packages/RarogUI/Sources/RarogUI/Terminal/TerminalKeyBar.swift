@@ -1,19 +1,19 @@
 import CoreGraphics
 import Foundation
 
-// The terminal key bar: the keys the on-screen keyboard lacks and without which there is no way out of vim. The
-// pad and Enter toward the trailing edge, History last; the bar stands ONLY without a hardware keyboard (with a Magic
+// The terminal key bar: the keys the on-screen keyboard lacks and without which there is no way out of vim. Enter
+// and the pad toward the trailing edge, History last; the bar stands ONLY without a hardware keyboard (with a Magic
 // Keyboard Copy, Paste and History are under Cmd+C/V/Y and in the nav bar's "⋯" menu). Modifiers are one-shot: a tap
 // arms, a second disarms, and the first chunk sent disarms both. The part without UIKit (keys, bytes, modifiers,
 // metrics) is tested on macOS (`TerminalKeyBarTests`). Owner: terminal.
 //
 // Treść terminala nie trafia tu nigdzie poza wywołującym: pasek nie loguje i nie zapisuje.
 
-/// A key of the bar. The order is fixed on purpose: the exits on the leading side, the clipboard in the middle, the
-/// arrow pad and right after it Enter (arrows, then confirm, under the thumb), History last. The finger learns the
-/// POSITION, not the glyph, so a new key never moves the keys before it.
+/// A key of the bar. The order is fixed on purpose: the exits on the leading side, the clipboard in the middle, Enter
+/// and right after it the arrow pad, History last. The finger learns the POSITION, not the glyph, so a new key never
+/// moves the keys before it.
 public enum TerminalBarKey: String, CaseIterable, Sendable {
-  case esc, tab, ctrl, cmd, copy, paste, pad, enter, history
+  case esc, tab, ctrl, cmd, copy, paste, enter, pad, history
 
   /// Bajty klawisza, który sam coś wysyła; `nil` = modyfikator albo akcja.
   public var bytes: String? {

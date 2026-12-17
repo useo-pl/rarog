@@ -1,6 +1,6 @@
 /**
- * Emergency console routes under `/api/term`: list and open a project terminal, name it, read its history as text,
- * close it.
+ * Emergency console routes under `/api/term`: list and open a project terminal, name it, note that a person opened
+ * it, read its history as text, close it.
  * The WebSocket upgrade of `GET /api/term/:id` does not pass through here (`term/ws.ts`). Without the terminal
  * feature (`deps.term` missing) every route is 404 `term.disabled`.
  */
@@ -132,6 +132,29 @@ export async function routeTerminal(
     }
     // Treść NIE jest logowana ani buforowana (`sendJson` daje `Cache-Control: no-store`).
     sendJson(res, 200, { text: history.text, truncated: history.truncated });
+    return true;
+  }
+
+  /*
+   * POST /api/term/:id/visit → {id, visitedAt} — a person opened the terminal on a device. No body. Only the server's
+   * own mark: nothing goes to herdr, so `RAROG_HERDR_SEND` does not apply.
+   */
+  if (
+    segments[0] === 'api' && segments[1] === 'term'
+    && segments.length === 4 && segments[3] === 'visit'
+  ) {
+    if (method !== 'POST') return methodNotAllowed(res, 'POST');
+    if (deps.term === undefined) {
+      sendError(res, 404, 'not-found', say('term.disabled'));
+      return true;
+    }
+    const id = decodeSegment(segments[2] ?? '');
+    const visitedAt = deps.term.visit(id);
+    if (visitedAt === null) {
+      sendError(res, 404, 'not-found', say('term.not-found'));
+      return true;
+    }
+    sendJson(res, 200, { id, visitedAt });
     return true;
   }
 

@@ -19,12 +19,18 @@ public enum MarkdownSummary {
       case let .paragraph(text):
         return opensWithMarker(text)
       case let .quote(inner):
-        guard case let .paragraph(text)? = inner.first else { return false }
-        return opensWithMarker(text)
+        return opensQuote(inner)
       default:
         return false
       }
     }
+  }
+
+  /// The summary quote (`> **TLDR:** …`): its first block is a paragraph that opens with a marker. ``MarkdownLayout``
+  /// reads it too, to mark the quote's paragraphs in an agent reply.
+  static func opensQuote(_ inner: [MarkdownBlock]) -> Bool {
+    guard case let .paragraph(text)? = inner.first else { return false }
+    return opensWithMarker(text)
   }
 
   /// The marker stands literally at the start of the source, right after the bold characters, and the first inline

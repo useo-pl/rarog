@@ -8,8 +8,9 @@ extension TranscriptDim {
   /// ekranu, więc zmiana motywu (przekonfigurowanie wszystkich komórek) liczy je od nowa.
   @MainActor
   static func alpha(_ ink: Ink, traits: UITraitCollection) -> CGFloat {
-    // Wiersz `.text` pisze `text` (człowiek) albo ciemniejszą `prose` (agent): próg liczy się od ciemniejszej.
-    let color = ink == .text ? Palette.prose : Palette.muted
+    // A `.text` row writes `text` (the human) or an agent reply, whose darkest ink is the plain text's `replyProse`
+    // (the question and code write `prose`): the threshold counts from the darkest.
+    let color = ink == .text ? Palette.replyProse : Palette.muted
     return CGFloat(alpha(ink: RGB(color, traits), background: RGB(Palette.background, traits)))
   }
 }

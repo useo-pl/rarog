@@ -322,6 +322,10 @@ public struct AppState: Sendable, Equatable {
   /// (`Reducer+OpenProjects`). Changed only by the reducer.
   var snapshotNotes: SnapshotNotes?
 
+  /// The visit of a session or a terminal on its way to the server: it stands first in ``serverVisitOrder`` until its answer. Changed
+  /// only by the reducer (`SessionVisitOrder.swift`); the action is `RarogStore+Visits`.
+  public internal(set) var visitInFlight: SessionVisitAttempt?
+
   public init(clientBuild: Int) {
     self.clientBuild = clientBuild
   }

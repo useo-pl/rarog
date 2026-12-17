@@ -61,8 +61,9 @@ export {
   termOpenResponseSchema,
   termRenameBodySchema,
   termRenameResponseSchema,
+  termVisitResponseSchema,
 } from './protocol.ts';
-export type { TermHistoryResponse, TermOpenResponse, TermRenameBody, TermRenameResponse } from './protocol.ts';
+export type { TermHistoryResponse, TermOpenResponse, TermRenameBody, TermRenameResponse, TermVisitResponse } from './protocol.ts';
 export type TermListResponse = z.infer<typeof termListResponseSchema>;
 
 // ---------------------------------------------------------------------------

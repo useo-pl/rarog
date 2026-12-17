@@ -158,6 +158,11 @@ public final class RarogNavigation {
   /// Sessions visited on this device, newest last (``lastVisitedSession(_:)``, ``noteSessionVisit(_:)``, the visits of
   /// ``searchEntries(_:)``).
   public private(set) var sessionHistory: SessionHistory
+  /// The screen (``screenRevision``) and the session of the last visit handed to the server
+  /// (`Navigation+SessionVisits.swift`).
+  @ObservationIgnored var serverVisit: (screen: Int, session: String)?
+  /// The screen and the terminal of the last terminal visit handed to the server.
+  @ObservationIgnored var serverTerminalVisit: (screen: Int, terminal: String)?
   public private(set) var closeArm: CloseArm?
   public private(set) var notice: Notice?
   public private(set) var creating = false

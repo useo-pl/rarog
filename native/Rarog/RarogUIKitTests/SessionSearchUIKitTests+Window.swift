@@ -221,21 +221,36 @@ extension SessionSearchUIKitTests {
 
   // MARK: - Return and Esc never reach the screen under the window
 
-  /// Return in the window opens the selected session (the first one other than the session on screen) and sends no
-  /// message: the draft stays, no send. The on-screen keyboard's Return goes the same way.
+  /// The window opens with the selection on the session on screen: Return there only closes the window and gives the
+  /// caret back to the message field, with no jump and no message — the draft stays. Down, then Return opens the next
+  /// row and sends nothing either. The on-screen keyboard's Return goes the same way.
   func testReturnInWindowDoesNotSendMessage() throws {
     for onScreenKeyboard in [false, true] {
       let h = try hosted()
+      let pressReturn = { (field: SessionSearchTextField) in
+        if onScreenKeyboard {
+          XCTAssertFalse(field.textFieldShouldReturn(field))
+        } else {
+          XCTAssertTrue(Self.press("\r", in: h.window) === field, "Return to the search field")
+        }
+      }
       h.shortcuts.search()
       waitFor("the search field holds the caret") { h.field?.isFirstResponder == true }
-      let field = try XCTUnwrap(h.field)
-      XCTAssertEqual(h.search.machine.selected, .session("s2"))
-      if onScreenKeyboard {
-        XCTAssertFalse(field.textFieldShouldReturn(field))
-      } else {
-        XCTAssertTrue(Self.press("\r", in: h.window) === field, "Return to the search field")
-      }
-      XCTAssertEqual(h.opened.tabs, [.session("s2")], "on-screen keyboard: \(onScreenKeyboard)")
+      XCTAssertEqual(h.search.machine.selected, .session("s1"), "the selection on the session on screen")
+      pressReturn(try XCTUnwrap(h.field))
+      XCTAssertTrue(h.opened.tabs.isEmpty, "Return on the session on screen: no jump")
+      XCTAssertFalse(h.search.windowShown, "on-screen keyboard: \(onScreenKeyboard)")
+      waitFor("the caret back in the message field") { h.composer.isFirstResponder }
+
+      h.shortcuts.search()
+      waitFor("the search field holds the caret") { h.field?.isFirstResponder == true }
+      let rows = h.search.machine.rows
+      let here = try XCTUnwrap(rows.firstIndex(of: .session("s1")))
+      h.search.key(.down)
+      let next = rows[(here + 1) % rows.count]
+      XCTAssertEqual(h.search.machine.selected, next)
+      pressReturn(try XCTUnwrap(h.field))
+      XCTAssertEqual(h.opened.tabs, [next], "down, then Return: the next row opens")
       XCTAssertFalse(h.search.windowShown)
       ProjectTreeListTests.spin()
       XCTAssertEqual(h.screen.calls.read(\.sends), [], "no message went")
@@ -285,6 +300,8 @@ extension SessionSearchUIKitTests {
     field.unmarkText()
     field.text = ""
     field.textEdited()
+    // The selection starts on the session on screen; down to the next row, which Return then opens.
+    h.search.key(.down)
     XCTAssertTrue(Self.press("\r", in: h.window) === field, "after the composition Return is the window's again")
     XCTAssertEqual(h.opened.tabs, [.session("s2")])
   }

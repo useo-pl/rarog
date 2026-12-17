@@ -138,8 +138,8 @@ final class SessionSearchUITests: XCTestCase {
   }
 
   /// A tap on the current tab without a hardware keyboard opens the window over every project, centred and without
-  /// the on-screen keyboard: the sessions visited on this device first, the newest first, so the tab on screen
-  /// stands on top and the selection on the session visited before it.
+  /// the on-screen keyboard: the sessions visited first, the newest first, so the tab on screen
+  /// stands on top, and the selection on it.
   @MainActor
   func testCurrentTabOpensGlobalRecentFirst() throws {
     let port = try DemoServer.requirePort()
@@ -152,7 +152,7 @@ final class SessionSearchUITests: XCTestCase {
     XCTAssertEqual(window.frame.midX, app.frame.midX, accuracy: 2, "centred across the app window")
     XCTAssertFalse(element(app, "search.scope").exists, "every project: no scope chip")
     XCTAssertEqual(Array(rows(app).prefix(3)), Array(visits.reversed()), "the newest visit first")
-    XCTAssertTrue(rowSelected(app, visits[1]), "the selection on the session visited before")
+    XCTAssertTrue(rowSelected(app, home), "the selection on the session on screen")
     settle(0.5)
     XCTAssertFalse(app.keyboards.element.exists, "the tap brings up no on-screen keyboard")
     closeOutside(app, window)

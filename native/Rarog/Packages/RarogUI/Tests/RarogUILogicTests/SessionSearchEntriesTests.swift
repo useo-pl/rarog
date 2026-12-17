@@ -32,10 +32,65 @@ private func navigation(on tab: ProjectTabRef, _ state: AppState) -> RarogNaviga
   return navigation
 }
 
+/// Sessions `ids`, each alone in the project of its name (`/Users/demo/Projects/<id>`), all running and equally
+/// recent, brought by the global stream with the server's `visitedAt` from `visits`; `capability` = the server keeps
+/// visits; `inFlight` = the session whose visit is on its way; `hosted` = the terminal a session stands in.
+@MainActor
+private func visitState(
+  _ ids: [String], visits: [String: String] = [:], capability: Bool, inFlight: String? = nil,
+  hosted: [String: String] = [:], terminals: [TerminalListEntry] = []
+) -> AppState {
+  var state = AppState(clientBuild: 1)
+  let summaries = ids.map { id in
+    let visit = visits[id].map { #","visitedAt":"\#($0)""# } ?? ""
+    let host = hosted[id].map { #","termId":"\#($0)""# } ?? ""
+    return #"""
+      {"id":"\#(id)","cwd":"/Users/demo/Projects/\#(id)","title":"\#(id)","label":"tab \#(id)","state":"running",
+       "stateSince":"\#(Sample.iso(30))","createdAt":"\#(Sample.iso(600))","lastActivityAt":"\#(Sample.iso(60))"\#(visit)\#(host)}
+      """#
+  }
+  let snapshot = #"{"type":"sessions-snapshot","sessions":[\#(summaries.joined(separator: ","))]}"#
+  state.apply(.frame(Sample.decode(ServerEvent.self, snapshot), source: .global, cursor: nil), now: Sample.now)
+  state.global = .online
+  state.compat = .ok
+  let list = capability ? #""session-visits""# : ""
+  state.capabilities = Capabilities(Sample.decode(
+    VersionInfo.self, #"{"version":"1","protocolVersion":3,"serverStartId":"s","termEnabled":true,"capabilities":[\#(list)]}"#))
+  state.apply(.terminals(.loaded(terminals, at: Sample.now)), now: Sample.now)
+  if let inFlight { state.apply(.visits(.started(SessionVisitAttempt(.session(inFlight)))), now: Sample.now) }
+  return state
+}
+
+/// A navigation of a device that visited `history` (oldest first) and stands on no screen.
+@MainActor
+private func device(history: [String], _ state: AppState) -> RarogNavigation {
+  let navigation = RarogNavigation(prefs: MemoryPreferences())
+  for id in history {
+    navigation.selectSession(id)
+    navigation.noteSessionVisit(state)
+  }
+  navigation.selectSession(nil)
+  return navigation
+}
+
+/// One row of the visit order: the server's capability, the visit on its way, the server's times, this device's
+/// history (newest first) and the sessions in the order of their visits; a session left out has no visit.
+struct VisitOrderCase: Sendable, CustomTestStringConvertible {
+  let capability: Bool
+  let inFlight: String?
+  let visits: [String: String]
+  let history: [String]
+  let expected: [String]
+
+  var testDescription: String {
+    "capability \(capability), in flight \(inFlight ?? "-"), history \(history) → \(expected)"
+  }
+}
+
 @MainActor
 @Suite("session search: the tabs of all projects")
 struct SessionSearchEntriesTests {
-  @Test("every project's bar tabs, project after project in the list's order, each in the order of its bar")
+  @Test("every project's bar tabs, project after project in the order of their paths, each in the order of its bar")
   func allProjects() throws {
     let state = twoProjects()
     let nav = navigation(on: .session("b"), state)
@@ -96,7 +151,79 @@ struct SessionSearchEntriesTests {
     #expect(
       Array(machine.rows.prefix(4)) == [.session("b"), .terminal(zsh), .session("a"), .session("h1")],
       "visited first, newest first, then the waiting h1 before the calm rows")
-    #expect(machine.selected == .terminal(zsh), "the tab on screen is the newest visit: the previous one is selected")
+    #expect(machine.selected == .session("b"), "the tab on screen is the newest visit and the selection")
+  }
+
+  @Test("the visit of a row follows the server's order, or this device's history without it", arguments: [
+    VisitOrderCase(capability: false, inFlight: nil, visits: [:], history: ["c", "b", "a"], expected: ["c", "b", "a"]),
+    VisitOrderCase(
+      capability: true, inFlight: nil, visits: ["a": "2026-12-17T10:00:00.010Z", "b": "2026-12-17T10:00:00.020Z"],
+      history: ["a", "b"], expected: ["b", "a"]),
+    VisitOrderCase(
+      capability: true, inFlight: "a", visits: ["a": "2026-12-17T10:00:00.010Z", "b": "2026-12-17T10:00:00.020Z"],
+      history: ["a", "b"], expected: ["a", "b"]),
+    VisitOrderCase(
+      capability: true, inFlight: nil, visits: ["b": "2026-12-17T10:00:00.020Z"], history: ["c", "b"],
+      expected: ["b"]),
+  ])
+  func visitOrder(_ row: VisitOrderCase) {
+    let state = visitState(["a", "b", "c"], visits: row.visits, capability: row.capability, inFlight: row.inFlight)
+    let nav = device(history: row.history.reversed(), state)
+    let entries = nav.searchEntries(state)
+    let visited = entries.filter { $0.visit != nil }.sorted { $0.visit! < $1.visit! }.compactMap(\.session)
+    #expect(visited == row.expected)
+  }
+
+  @Test("two devices with other histories and pins see one order of the global window over the same server")
+  func orderSharedByDevices() {
+    let state = visitState(
+      ["a", "b", "c", "d"], visits: ["a": "2026-12-17T10:00:00.010Z", "b": "2026-12-17T10:00:00.020Z"],
+      capability: true)
+    let ipad = device(history: ["a", "c", "b"], state)
+    ipad.setProjectPinned("/Users/demo/Projects/d", pinned: true)
+    let phone = device(history: ["d", "a"], state)
+    phone.setProjectPinned("/Users/demo/Projects/c", pinned: true)
+    let rows = [ipad, phone].map { nav in
+      var machine = SessionSearchMachine()
+      _ = machine.openGlobal(keyboard: true, entries: nav.searchEntries(state), current: nav.currentTab(state))
+      return machine.rows
+    }
+    #expect(rows[0] == [.session("b"), .session("a"), .session("c"), .session("d")])
+    #expect(rows[1] == rows[0])
+  }
+
+  @Test("a bare terminal stands among the sessions by its visit; never opened, it goes after every visited row")
+  func terminalsInTheVisitOrder() {
+    let terminals = [
+      searchTerminal(zsh, slot: 1, proc: "zsh", visitedAt: "2026-12-17T10:00:00.020Z"),
+      searchTerminal(lazygit, slot: 2, proc: "lazygit"),
+    ]
+    let state = visitState(
+      ["a", "b"], visits: ["a": "2026-12-17T10:00:00.010Z", "b": "2026-12-17T10:00:00.030Z"], capability: true,
+      terminals: terminals)
+    let nav = device(history: ["a"], state)
+    var machine = SessionSearchMachine()
+    _ = machine.openGlobal(keyboard: true, entries: nav.searchEntries(state), current: nil)
+    #expect(machine.rows == [.session("b"), .terminal(zsh), .session("a"), .terminal(lazygit)])
+  }
+
+  @Test("a terminal with an agent takes the newer of the two visits and keeps its own after the agent leaves")
+  func hostedTerminalVisit() {
+    for (agentVisit, expected) in [
+      ("2026-12-17T10:00:00.040Z", [ProjectTabRef.terminal(zsh), .session("b")]),
+      ("2026-12-17T10:00:00.001Z", [.session("b"), .terminal(zsh)]),
+    ] {
+      let shell = searchTerminal(zsh, slot: 1, proc: "claude", visitedAt: "2026-12-17T10:00:00.020Z")
+      let order = { (ids: [String]) in
+        let state = visitState(
+          ids, visits: ["b": "2026-12-17T10:00:00.030Z", "fix": agentVisit], capability: true,
+          hosted: ["fix": zsh], terminals: [shell])
+        return device(history: [], state).searchEntries(state)
+          .filter { $0.visit != nil }.sorted { $0.visit! < $1.visit! }.map(\.tab)
+      }
+      #expect(order(["b", "fix"]) == expected)
+      #expect(order(["b"]) == [.session("b"), .terminal(zsh)], "the bare shell keeps its own visit")
+    }
   }
 
   @Test("an agent of another directory standing in a listed terminal: the terminal is one entry, in its project")
@@ -135,7 +262,7 @@ struct SessionSearchEntriesTests {
     let entries = navigation(on: .session("a"), state).searchEntries(state)
     let shell = try #require(entries.first { $0.tab == .terminal(dockShell) })
     #expect(shell.cwd == dock && shell.project == "dock" && shell.name == "lazygit")
-    #expect(entries.last?.tab == .terminal(dockShell), "after the projects of the list")
+    #expect(entries.first?.tab == .terminal(dockShell), "projects stand by path: dock before harbor and willow")
   }
 
   @Test("a jump to a tab of another project goes; the bar's own entry still refuses it")
@@ -170,7 +297,10 @@ struct SessionSearchEntriesTests {
       search.onOpen = { nav.openSearchTab($0, state: state) }
       search.entries = { nav.searchEntries(state) }
       search.openGlobal(keyboard: true, entries: nav.searchEntries(state), current: nav.currentTab(state))
-      #expect(search.machine.selected == .session("h1"), "\(pick): the waiting harbor session first")
+      #expect(search.machine.rows.first == .session("h1"), "\(pick): the waiting harbor session first")
+      // The selection starts on the tab on screen; the arrows take it to the waiting session.
+      for _ in search.machine.rows where search.machine.selected != .session("h1") { search.key(.down) }
+      #expect(search.machine.selected == .session("h1"), "\(pick): the waiting harbor session selected")
       // The session closes on the Mac; the window has not seen the change yet.
       state.sessions["h1"] = nil
       if pick == "return" { search.key(.confirm) } else { search.tapRow(.session("h1")) }

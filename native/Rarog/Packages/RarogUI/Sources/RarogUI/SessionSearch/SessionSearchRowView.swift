@@ -3,8 +3,9 @@ import RarogContract
 import RarogCore
 import SwiftUI
 
-// A row of the session search window (`SessionSearchRow`): in the first line the state dot (a terminal: its glyph),
-// the name with the parts the query matched marked and the "you're here" pill; under it "project · branch" (a
+// A row of the session search window (`SessionSearchRow`): in the first line the list's status dot (a terminal: its
+// glyph) with the breathing ring of a fresh unread result, the name with the parts the query matched marked, the
+// scheduled-task clock and the "you're here" pill; under it "project · branch" (a
 // terminal: "project · slot") and, after them, the state word and the time, so a long state word ("working in the
 // background") never takes the name's room; a session that waits gets a third line with
 // what it waits for, in its state color. The matched parts come as runs (`SessionSearchRow.titleRuns`,
@@ -33,6 +34,7 @@ struct SessionSearchRowView: View {
   /// The Cmd digit of the row's tab (the bar on screen, with a hardware keyboard); `nil` = no key.
   var key: Int?
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppScaledMetric(relativeTo: .subheadline) private var dotLift: CGFloat = 4
   /// The column of the dot or the glyph, so the names line up.
   @AppScaledMetric(relativeTo: .subheadline) private var lead: CGFloat = 14
@@ -55,6 +57,9 @@ struct SessionSearchRowView: View {
               .foregroundStyle(Color(uiColor: item.session?.quiet == true ? Palette.muted : Palette.text))
               .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
               .truncationMode(.tail)
+            if let scheduled = item.session?.scheduledText(now: timeline.date, separator: .dot) {
+              ScheduledClock(tip: scheduled).fixedSize()
+            }
             if item.isCurrent, style == .search || !selected { here }
             Spacer(minLength: 8)
             if let key {
@@ -98,19 +103,24 @@ struct SessionSearchRowView: View {
     }
   }
 
-  /// A session: the dot in its state color. A bare terminal: the terminal glyph in the secondary ink — a terminal has
-  /// no state color, like its tab. A Rarog terminal with an agent inside: the terminal glyph in the agent's state
-  /// color, so the row says both where the agent runs and how it is doing.
+  /// A session: the list's status dot, with its moves and the ring of a fresh unread result. A bare terminal: the
+  /// terminal glyph in the secondary ink — a terminal has no state color, like its tab. A Rarog terminal with an agent
+  /// inside: the terminal glyph in the agent's state color, so the row says both where the agent runs and how it is
+  /// doing, and the agent's ring around the glyph. The ring is a background overflowing the mark's column, so the row
+  /// keeps its height and the title its place; Reduce Motion keeps no ring, as on the list.
   @ViewBuilder private var mark: some View {
     if case .terminal = item.tab {
       Image(systemName: "terminal")
         .appFont(.caption)
         .foregroundStyle(item.session.map(tone) ?? Color(uiColor: Palette.muted2))
+        .background {
+          if let row = item.session, let ring = FreshResultRing(pulses: row.dotPulses, reduceMotion: reduceMotion) {
+            FreshResultRingView(ring: ring, color: Color(uiColor: Palette.tone(row.dotTone)), dot: lead)
+          }
+        }
         .accessibilityHidden(true)
     } else if let row = item.session {
-      Circle()
-        .fill(Color(uiColor: Palette.tone(row.status.tone)))
-        .frame(width: 9, height: 9)
+      StatusDot(tone: row.dotTone, pulses: row.dotPulses, live: !row.frozen)
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
     }
   }

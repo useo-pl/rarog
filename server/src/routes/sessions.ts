@@ -1,7 +1,7 @@
 /**
  * Session routes: start a session (`POST /api/sessions`) and the actions under `/api/sessions/:id/` (stream, diff,
  * branch diff, closed threads, files, commands, uploads, messages, queue take-back, interrupt, close, resume, restart,
- * focus, seen, unseen, model, mode, permission, permissions, dialog-key, answers, companion).
+ * focus, seen, unseen, visit, model, mode, permission, permissions, dialog-key, answers, companion).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
@@ -782,6 +782,17 @@ export async function routeSessions(
     if (action === 'unseen' && segments.length === 4) {
       return runManagerAction(res, log, secrets, () => {
         manager.markUnseen(sessionId, { by: 'hand', device: owner });
+        sendJson(res, 200, { ok: true });
+      }, 'message');
+    }
+
+    /*
+     * POST /api/sessions/:id/visit — a person opened the session on a device. No body; the new `visitedAt` comes in
+     * `session-changed`. Only the server's own mark: nothing goes to herdr, so `RAROG_HERDR_SEND` does not apply.
+     */
+    if (action === 'visit' && segments.length === 4) {
+      return runManagerAction(res, log, secrets, () => {
+        manager.markVisited(sessionId);
         sendJson(res, 200, { ok: true });
       }, 'message');
     }

@@ -1359,7 +1359,7 @@ rules below keep the three powers, **start a process, close a pane, press a digi
     occurrence, revision, key, result, `toolUseId` when known) and `live-verify` (what the read after the key saw).
 17. **There is no session registry, so it has no surface.** Zero transcripts in `<dataDir>`. The full list of what
     lies there is item "Persistent state on disk" in `docs/architecture.md`, the list for the "what to delete"
-    runbook. Three files matter for this model:
+    runbook. Four files matter for this model:
     - `prompt-queue.json` (the paste queue, `docs/dialogs.md`, "Sending while a turn runs") holds the TEXT of a
       message sent while a turn runs, from its acceptance until its first paste, so a restart does not lose it; from
       the first paste on the entry has no text. A voice agent message keeps its sender there (`source`), for the
@@ -1374,6 +1374,11 @@ rules below keep the three powers, **start a process, close a pane, press a digi
     - `herdr-hidden.json` keeps `aliases` (`engineSessionId → sessionId`) and `seen` (a state number, the manual
       unread flag and `by: "voice-agent"` for the voice agent's receipt), LRU 200 each, zero content, and no
       `hidden` section, so the `cwd` and `title` of other projects' panes are not on disk.
+    - `session-visits.json` keeps per visited card only its Rarog session id, its engine conversation id and the time
+      a person last opened it, at most 500 entries, zero content, `0600`. Deleting it changes nothing but the order
+      of the session list in the app.
+    - `terminal-visits.json` keeps per opened terminal only its id and the time a person last opened it, at most 200
+      entries, zero content, `0600`. Deleting it changes nothing but that order.
 18. **There are FIVE killswitches, and they are disjoint:** `RAROG_HERDR_SEND=0` (no writes to panes, creation
     included, and no report of a pane's conversation to herdr), `RAROG_HERDR_LAUNCH=0` (no new panes, the
     default), `RAROG_TERM=0` (no emergency console, the default), `RAROG_PUSH=0` (no notifications) and

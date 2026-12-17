@@ -49,7 +49,7 @@ struct SessionRow: View {
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
           // A thread's branch connector hangs on the dot's centre (`ProjectTreeRows`).
           .anchorPreference(key: TreeDotAnchor.self, value: .center) { $0 }
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Self.lineGap) {
           firstLine(tail: tail, ink: ink, secondary: secondary, quiet: quiet, color: lineColor, wall: timeline.date)
           if let line = row.secondLine() {
             secondLine(
@@ -58,6 +58,11 @@ struct SessionRow: View {
             )
             .appFont(.caption.monospaced())
           }
+          // Part of the content, so the row grows by the bar and the air over it: the row's own padding stays under the
+          // bar, and the bar keeps as far from the plate's bottom edge as the title from its top one.
+          if let progress = row.progress {
+            WorkflowBar(segments: progress).padding(.top, Self.barGap - Self.lineGap)
+          }
         }
       }
       // A coordinator's row has the same padding as any agent row; it stands taller only by its lines.
@@ -65,14 +70,6 @@ struct SessionRow: View {
       // A one-line row fills the list's minimum row with its content centred, so the cell's content (its plate, the
       // tree's connectors) spans the whole cell as on a taller row.
       .frame(minHeight: SessionListMetrics.agentRowMinContentHeight, alignment: .leading)
-      // Pasek w dolnym marginesie wiersza: pojawienie się nie zmienia wysokości karty. Zsunięty o 3 pt
-      // w dolne wcięcie wiersza (5,5 pt): bez tego leżał w 2 pt paddingu i dotykał tekstu
-      // nad sobą; od linii dzieli go 3 pt, jak `margin-top` w PWA. It starts under the text, past the dot and its gap.
-      .overlay(alignment: .bottom) {
-        if let progress = row.progress {
-          WorkflowBar(segments: progress).padding(.leading, StatusDot.size + Self.dotGap).offset(y: 3)
-        }
-      }
       // Nieświeże wygrywa z wyciszeniem: pełny atrament pod przygaszeniem.
       .opacity(row.frozen ? Self.frozenOpacity : 1)
       // Bez gasnącej plamy przy zmianie rangi: na iPhonie czyta się jak zaznaczenie, które samo znika.
@@ -91,6 +88,10 @@ struct SessionRow: View {
 extension SessionRow {
   /// Air between the status dot and the row's text.
   static let dotGap: CGFloat = 10
+  /// Between the row's first and second line.
+  static let lineGap: CGFloat = 2
+  /// Air between the row's text and the workflow bar under it.
+  static let barGap: CGFloat = 6
   /// The least air between the title part and the line's end.
   static let tailGap: CGFloat = 8
   /// The dim of a row without contact with its source; an open thread's line in the inspector takes it too.

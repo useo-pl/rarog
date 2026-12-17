@@ -244,6 +244,12 @@ export class FakeManager implements ManagerApi {
     this.record('markUnseen', id, ...(origin === undefined ? [] : [origin]));
   }
 
+  /** A visit from a device: the call is recorded, the 404 comes from `requireSession`. */
+  markVisited(id: string): void {
+    this.requireSession(id);
+    this.record('markVisited', id);
+  }
+
   /** `POST /api/sessions` oddaje 202 z samym `sessionId` — reszta startu jedzie po SSE. */
   async create(opts: CreateSessionOptions): Promise<CreateSessionResponse> {
     this.record('create', opts);

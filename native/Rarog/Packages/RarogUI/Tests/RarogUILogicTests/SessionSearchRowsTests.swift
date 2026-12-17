@@ -13,9 +13,10 @@ private let zsh = "00000000000000a1"
 private let lazygit = "00000000000000b2"
 
 /// A terminal of the list `GET /api/term`, in willow unless told otherwise.
-func searchTerminal(_ id: String, slot: Int, proc: String, cwd: String = willow) -> TerminalListEntry {
-  Sample.decode(TerminalListEntry.self, #"""
-    {"id":"\#(id)","cwd":"\#(cwd)","live":true,"slot":\#(slot),"proc":"\#(proc)","role":"shell"}
+func searchTerminal(_ id: String, slot: Int, proc: String, cwd: String = willow, visitedAt: String? = nil) -> TerminalListEntry {
+  let visit = visitedAt.map { #","visitedAt":"\#($0)""# } ?? ""
+  return Sample.decode(TerminalListEntry.self, #"""
+    {"id":"\#(id)","cwd":"\#(cwd)","live":true,"slot":\#(slot),"proc":"\#(proc)","role":"shell"\#(visit)}
     """#)
 }
 
@@ -196,6 +197,35 @@ struct SessionSearchRowsTests {
     let short = try #require(
       self.rows(bare, navigation(bare, on: .session("d00d"))).first { $0.tab == .session("d00d") })
     #expect(short.title == "#d00d", "a session without a name: the tab's short id, never an empty row")
+  }
+
+  @Test("a fresh unread result rings the dot, also of a terminal with the agent inside; one marked unread by hand not")
+  func freshResultRing() {
+    let fresh = Sample.session(id: "d", title: "willow", label: "tab d", state: "waiting-input", createdAgo: 10)
+    let marked = Sample.session(
+      id: "e", title: "willow", label: "tab e", state: "waiting-input", extra: #""markedUnseen":true"#, createdAgo: 10)
+    let agent = Sample.session(
+      id: "agent", title: "willow", label: "claude", state: "waiting-input", extra: #""termId":"\#(zsh)""#,
+      createdAgo: 50)
+    let state = searchProject(extra: [fresh, marked, agent])
+    let rows = rows(state, navigation(state, on: .session("b")))
+    let pulses = { (tab: ProjectTabRef) in rows.first { $0.tab == tab }?.session?.dotPulses }
+    #expect(pulses(.session("d")) == true, "a result nobody has taken yet")
+    #expect(pulses(.session("e")) == false, "a result marked unread by hand: a still dot")
+    #expect(pulses(.terminal(zsh)) == true, "the agent inside a Rarog terminal")
+    #expect(pulses(.session("b")) == false, "a working session")
+  }
+
+  @Test("a session with armed crons: VoiceOver hears the scheduled tasks, as on the list")
+  func scheduledSpoken() throws {
+    let task = { (id: String) in #"{"id":"\#(id)","cron":"*/5 * * * *","recurring":true,"prompt":"Check CI"}"# }
+    let cron = Sample.session(
+      id: "d", title: "willow", label: "tab d", extra: #""scheduledTasks":[\#(task("t1")),\#(task("t2"))]"#,
+      createdAgo: 10)
+    let state = searchProject(extra: [cron])
+    let row = try #require(rows(state, navigation(state, on: .session("b"))).first { $0.tab == .session("d") })
+    #expect(row.session?.scheduledText(now: Sample.now, separator: .dot) != nil, "the row draws the clock")
+    #expect(row.spoken(now: Sample.now).contains("2 zaplanowane zadania"), "\(row.spoken(now: Sample.now))")
   }
 
   /// The ranges of a match point into the entry's name, project and branch. The row shows the name with `#n` of a

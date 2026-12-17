@@ -165,4 +165,31 @@ struct MarkdownLayoutTests {
     // Fragment zaznaczenia: z zastępstwa idzie całość, nawet gdy zaznaczona jest jego część.
     #expect(MarkdownPlainText.copy(text.attributedSubstring(from: NSRange(location: 1, length: 5))) == "1. Kro")
   }
+
+  @Test("summary quote: a top-level quote opening with a bold TLDR is marked to its end, other and nested quotes not")
+  func summaryQuote() {
+    let source = """
+      Intro.
+
+      > Plain quote.
+
+      > **TLDR:** done.
+      >
+      > Second paragraph.
+      >
+      > > Nested quote.
+
+      > Another quote.
+
+      > > **TLDR:** nested.
+      """
+    let paragraphs = MarkdownLayout.paragraphs(source, questions: true, summaries: true)
+    #expect(paragraphs.map(\.summary) == [false, false, true, true, false, false, false])
+    #expect(paragraphs.map(\.quoteDepth) == [0, 1, 1, 1, 2, 1, 2])
+    // Without the switch the same reply lays out with no summary and otherwise the same paragraphs.
+    let plain = MarkdownLayout.paragraphs(source, questions: true)
+    #expect(!plain.contains { $0.summary })
+    #expect(plain.map(\.gap) == paragraphs.map(\.gap))
+    #expect(MarkdownLayout.paragraphs("> **TL;DR:** done.", summaries: true).map(\.summary) == [true])
+  }
 }

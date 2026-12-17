@@ -117,6 +117,19 @@ struct TerminalClientTests {
     #expect(harness.requests.count == 1)
   }
 
+  @Test("POST /api/term/<id>/visit: a mutation with Origin and no body, the golden answer")
+  func visit() async throws {
+    let reply = try golden("term.visit.json")
+    let harness = MockHarness { _ in .json(200, reply) }
+    let visited = try await harness.client.visitTerminal(id: Self.id)
+    #expect(visited.visitedAt == "2026-10-04T10:00:00.000Z")
+    let request = try #require(harness.requests.first)
+    #expect(request.method == "POST" && request.path == "/api/term/\(Self.id)/visit")
+    #expect(request.header("Origin") != nil)
+    await #expect(throws: TransportError.self) { _ = try await harness.client.visitTerminal(id: "../x") }
+    #expect(harness.requests.count == 1)
+  }
+
   @Test("PATCH /api/term/<id>: an empty, blank or absent name sends null; the name goes trimmed")
   func renameClears() async throws {
     let harness = MockHarness { _ in .json(200, #"{"id":"\#(Self.id)"}"#) }

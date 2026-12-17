@@ -30,4 +30,12 @@ extension RarogClient {
     let response = try await perform(.post(path, json: EmptyBody()))
     _ = try decodeCatalog(OkAck.self, from: response.body, path: path)
   }
+
+  /// `POST /api/sessions/<id>/visit` → 200 `{ok: true}`: a person opened the session on this device. The server stamps
+  /// the time and sends it as `visitedAt` in `session-changed`; an unknown session is 404. The server reads no body.
+  public func visitSession(sessionId: String) async throws(TransportError) {
+    let path = "/api/sessions/\(Self.segment(sessionId))/visit"
+    let response = try await perform(.post(path, json: EmptyBody()))
+    _ = try decodeCatalog(OkAck.self, from: response.body, path: path)
+  }
 }

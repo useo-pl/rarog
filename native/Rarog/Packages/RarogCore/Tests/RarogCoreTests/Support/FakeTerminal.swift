@@ -125,7 +125,11 @@ final class FakeTerminalBackend: TerminalTransporting, @unchecked Sendable {
     /// `PATCH` calls (id, name as given); the answer echoes the trimmed name unless ``renameResult`` fails.
     var renames: [(id: String, name: String?)] = []
     var renameResult: TransportError?
-    /// Wstrzymane wywołania po rodzaju (`gate`, `list`, `history`, `rename`, `close`) — test puszcza je ``release(_:)``.
+    /// `POST …/visit` calls; the answer carries ``visitTime`` unless ``visitResult`` fails.
+    var visits: [String] = []
+    var visitTime = "2026-12-17T10:00:00.050Z"
+    var visitResult: TransportError?
+    /// Wstrzymane wywołania po rodzaju (`gate`, `list`, `history`, `rename`, `visit`, `close`) — test puszcza je ``release(_:)``.
     var holds: Set<String> = []
     var held: [String: [CheckedContinuation<Void, Never>]] = [:]
     /// Kolejne wyniki bramki (w kolejności wywołań); pusta = ``inputRefusal``.
@@ -271,6 +275,21 @@ final class FakeTerminalBackend: TerminalTransporting, @unchecked Sendable {
     }
   }
 
+  /// `POST /api/term/<id>/visit` (a route of `RarogTransporting`, reached through ``FakeTransport``).
+  func visitTerminal(id: String) async throws(TransportError) -> TerminalVisitResponse {
+    let (failure, time) = lock.withLock { state -> (TransportError?, String) in
+      state.visits.append(id)
+      return (state.visitResult, state.visitTime)
+    }
+    await pause("visit")
+    if let failure { throw failure }
+    do {
+      return try JSONDecoder().decode(TerminalVisitResponse.self, from: Data(#"{"id":"\#(id)","visitedAt":"\#(time)"}"#.utf8))
+    } catch {
+      throw .invalidResponse("visit fake")
+    }
+  }
+
   func checkTerminalInput() async throws(MutationRefusal) {
     let refusal = lock.withLock { state -> String? in
       state.gateChecks += 1
@@ -309,6 +328,10 @@ extension FakeTransport: TerminalTransporting {
     try await terminal.renameTerminal(id: id, name: name)
   }
 
+  func visitTerminal(id: String) async throws(TransportError) -> TerminalVisitResponse {
+    try await terminal.visitTerminal(id: id)
+  }
+
   func checkTerminalInput() async throws(MutationRefusal) { try await terminal.checkTerminalInput() }
 
   func terminalSocket(
@@ -329,13 +352,15 @@ extension TerminalOpenResponse {
 extension TerminalList {
   static let empty: TerminalList = make([])
 
-  /// `names`: the names the user gave, by terminal id.
+  /// `names`: the names the user gave, `visits`: the visit times, both by terminal id.
   static func make(
-    _ entries: [(id: String, cwd: String, slot: Int, role: TerminalRole)], names: [String: String] = [:]
+    _ entries: [(id: String, cwd: String, slot: Int, role: TerminalRole)], names: [String: String] = [:],
+    visits: [String: String] = [:]
   ) -> TerminalList {
     let items = entries.map { entry in
       let name = names[entry.id].map { #","name":"\#($0)""# } ?? ""
-      return #"{"id":"\#(entry.id)","cwd":"\#(entry.cwd)","live":true,"slot":\#(entry.slot),"proc":"zsh","role":"\#(entry.role.rawValue)"\#(name)}"#
+      let visit = visits[entry.id].map { #","visitedAt":"\#($0)""# } ?? ""
+      return #"{"id":"\#(entry.id)","cwd":"\#(entry.cwd)","live":true,"slot":\#(entry.slot),"proc":"zsh","role":"\#(entry.role.rawValue)"\#(name)\#(visit)}"#
     }
     // swiftlint:disable:next force_try
     return try! JSONDecoder().decode(TerminalList.self, from: Data(#"{"terminals":[\#(items.joined(separator: ","))]}"#.utf8))

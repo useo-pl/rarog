@@ -4,20 +4,23 @@ import UniformTypeIdentifiers
 import XCTest
 
 /// The message field's floating row on a real `SessionViewController` (`ComposerFloatingRow`,
-/// `ComposerView+FloatingRow`): under keyboard on demand it stands over the card with Paste, Delete, Enter and
+/// `ComposerView+FloatingRow`): under keyboard on demand it stands over the card with Search, Paste, Delete, Enter and
 /// Keyboard and the control row loses its keyboard button; outside the rule (the iPad, a hardware keyboard) the row is
 /// gone and the control row keeps its button. Delete removes what Backspace would and repeats while held; Enter
-/// inserts a line break and never sends; Paste routes the pasteboard's items like the field's own paste. The real
-/// pasteboard with its prompt and the keyboard: `ComposerFloatingRowUITests`.
+/// inserts a line break and never sends; Paste routes the pasteboard's items like the field's own paste; Search opens
+/// the session search with the focus by the keyboard and leaves the field alone. The real pasteboard with its prompt
+/// and the keyboard: `ComposerFloatingRowUITests`.
 /// Owner: message field.
 @MainActor
 final class ComposerFloatingRowTests: XCTestCase {
   private typealias Fixture = CommandSuggestionsKeysTests.Fixture
 
-  /// The session screen with the field focused; the simulator reports the Mac's keyboard at some moment of the test
-  /// process, so the reading is pinned.
+  /// The session screen with the field focused and a session search, as the app gives it; the simulator reports the
+  /// Mac's keyboard at some moment of the test process, so the reading is pinned.
   private func screen(hardwareKeyboard: Bool = false, idiom: UIUserInterfaceIdiom = .phone) throws -> Fixture {
     let fixture = try Fixture(state: "waiting-input")
+    fixture.controller.search = SessionSearch()
+    fixture.controller.installSessionSearch()
     fixture.controller.traitOverrides.userInterfaceIdiom = idiom
     fixture.controller.updateTraitsIfNeeded()
     fixture.controller.hardwareKeyboard = { hardwareKeyboard }
@@ -28,7 +31,7 @@ final class ComposerFloatingRowTests: XCTestCase {
 
   private func row(_ fixture: Fixture) -> ComposerFloatingRow { fixture.composer.floatingRow }
 
-  /// Under the rule the row stands over the card's trailing corner with all four buttons, and the control row has no
+  /// Under the rule the row stands over the card's trailing corner with all five buttons, and the control row has no
   /// keyboard button; a hardware keyboard and the iPad take the row away and give the control row its button back.
   func testRowUnderTheRuleAndTheBarButtonOutsideIt() throws {
     let fixture = try screen()
@@ -36,7 +39,8 @@ final class ComposerFloatingRowTests: XCTestCase {
     let composer = fixture.composer
     XCTAssertTrue(composer.textView.isFirstResponder)
     XCTAssertFalse(row(fixture).isHidden, "the row under the rule")
-    for item in [row(fixture).paste, row(fixture).delete, row(fixture).enter, row(fixture).keyboard] as [UIView] {
+    let buttons = [row(fixture).search, row(fixture).paste, row(fixture).delete, row(fixture).enter, row(fixture).keyboard]
+    for item in buttons as [UIView] {
       XCTAssertFalse(item.isHidden)
       XCTAssertGreaterThanOrEqual(item.bounds.width, 44, "a 44 pt target")
       XCTAssertGreaterThanOrEqual(item.bounds.height, 44, "a 44 pt target")
@@ -79,6 +83,7 @@ final class ComposerFloatingRowTests: XCTestCase {
     defer { fixture.close() }
     try fixture.type("/c")
     XCTAssertFalse(row(fixture).isHidden, "the row stays")
+    XCTAssertTrue(row(fixture).search.isHidden, "Search hides")
     XCTAssertTrue(row(fixture).paste.isHidden, "Paste hides")
     XCTAssertTrue(row(fixture).delete.isHidden, "Delete hides")
     XCTAssertTrue(row(fixture).enter.isHidden, "Enter hides")
@@ -88,7 +93,8 @@ final class ComposerFloatingRowTests: XCTestCase {
     XCTAssertLessThanOrEqual(
       list.convert(list.bounds, to: nil).maxY, keyboard.convert(keyboard.bounds, to: nil).minY, "the list over the row")
     fixture.composer.text = ""
-    XCTAssertFalse(row(fixture).paste.isHidden, "the list gone: Paste back")
+    XCTAssertFalse(row(fixture).search.isHidden, "the list gone: Search back")
+    XCTAssertFalse(row(fixture).paste.isHidden, "and Paste")
     XCTAssertFalse(row(fixture).delete.isHidden, "and Delete")
     XCTAssertFalse(row(fixture).enter.isHidden, "and Enter")
   }
@@ -240,11 +246,11 @@ final class ComposerFloatingRowTests: XCTestCase {
     XCTAssertEqual(reads, before, "and does not read the pasteboard")
   }
 
-  /// The four buttons, Paste, Delete, Enter and Keyboard from left to right, draw circles of one width, narrower than
-  /// their touch targets, which stay at least 44 pt; the circles stand as far apart as the control row's buttons. At
-  /// the folded Duo's width (466 pt) it draws the screen for the
-  /// eye (`RAROG_SCREENSHOT_DIR`, the test's attachment).
-  func testFourEqualCirclesInTouchTargets() throws {
+  /// The five buttons, Search, Paste, Delete, Enter and Keyboard from left to right, draw circles of one width,
+  /// narrower than their touch targets, which stay at least 44 pt; the circles stand as far apart as the control row's
+  /// buttons. At the folded Duo's width (466 pt) it draws the screen for the eye (`RAROG_SCREENSHOT_DIR`, the test's
+  /// attachment).
+  func testEqualCirclesInTouchTargets() throws {
     let fixture = try screen()
     defer { fixture.close() }
     fixture.window.frame.size.width = 466
@@ -255,12 +261,12 @@ final class ComposerFloatingRowTests: XCTestCase {
       fixture.controller.view.setNeedsLayout()
       fixture.controller.view.layoutIfNeeded()
     }
-    try draw(fixture.window, name: "floating-row-four-466")
+    try draw(fixture.window, name: "floating-row-466")
     let row = row(fixture)
     var widths: [CGFloat] = []
-    let buttons = [row.paste, row.delete, row.enter, row.keyboard]
+    let buttons = [row.search, row.paste, row.delete, row.enter, row.keyboard]
     let lefts = buttons.map { $0.convert($0.bounds, to: row).minX }
-    XCTAssertEqual(lefts, lefts.sorted(), "Paste, Delete, Enter, Keyboard from left to right")
+    XCTAssertEqual(lefts, lefts.sorted(), "Search, Paste, Delete, Enter, Keyboard from left to right")
     for button in buttons {
       let insets = try XCTUnwrap(button.configuration?.background.backgroundInsets, "\(button)")
       let circle = button.bounds.width - insets.leading - insets.trailing
@@ -269,7 +275,7 @@ final class ComposerFloatingRowTests: XCTestCase {
       XCTAssertGreaterThanOrEqual(button.bounds.height, 44, "\(button): a 44 pt target")
       widths.append(circle)
     }
-    XCTAssertEqual(widths, [32, 32, 32, 32], "four 32 pt circles")
+    XCTAssertEqual(widths, [32, 32, 32, 32, 32], "five 32 pt circles")
     let circles = buttons.map { $0.convert($0.bounds, to: row).insetBy(dx: ComposerFloatingRow.inset, dy: 0) }
     for (left, right) in zip(circles, circles.dropFirst()) {
       XCTAssertEqual(right.minX - left.maxX, fixture.composer.actionBar.spacing, accuracy: 0.5, "the control row's gap")
@@ -319,11 +325,11 @@ final class ComposerFloatingRowTests: XCTestCase {
     defer { fixture.close() }
     let view = fixture.controller.view!
     let keyboard = row(fixture).keyboard
-    let paste = row(fixture).paste
+    let first = row(fixture).search
     let onKeyboard = keyboard.convert(CGPoint(x: keyboard.bounds.midX, y: keyboard.bounds.midY), to: view)
     let hitKeyboard = try XCTUnwrap(view.hitTest(onKeyboard, with: nil))
     XCTAssertTrue(hitKeyboard.isDescendant(of: keyboard), "Keyboard takes its tap: \(hitKeyboard)")
-    let beside = paste.convert(CGPoint(x: -60, y: paste.bounds.midY), to: view)
+    let beside = first.convert(CGPoint(x: -60, y: first.bounds.midY), to: view)
     let hit = try XCTUnwrap(view.hitTest(beside, with: nil))
     XCTAssertFalse(hit.isDescendant(of: fixture.composer), "beside the row: not the field (\(hit))")
     XCTAssertFalse(hit === fixture.controller.footStack, "nor the foot")
@@ -336,7 +342,7 @@ final class ComposerFloatingRowTests: XCTestCase {
     defer { fixture.close() }
     let view = fixture.controller.view!
     let row = row(fixture)
-    for button in [row.paste, row.delete, row.enter, row.keyboard] as [UIControl] {
+    for button in [row.search, row.paste, row.delete, row.enter, row.keyboard] as [UIControl] {
       for offset in [CGVector(dx: -20, dy: 0), CGVector(dx: 0, dy: 20), CGVector(dx: 0, dy: -20)] {
         let point = button.convert(
           CGPoint(x: button.bounds.midX + offset.dx, y: button.bounds.midY + offset.dy), to: view)
@@ -358,6 +364,44 @@ final class ComposerFloatingRowTests: XCTestCase {
     XCTAssertTrue(field.isFirstResponder, "focus")
     XCTAssertNotNil(field.inputView, "no keyboard")
     XCTAssertEqual(fixture.composer.text, "ab")
+  }
+
+  /// Search opens the session search over every project as the app hosts it. With the on-screen keyboard down the
+  /// window's receiver takes the focus, so no keyboard comes; with it up the search field takes it. The message field
+  /// keeps its draft and is not given the focus.
+  func testSearchOpensTheWindowWithTheFocusByTheKeyboard() throws {
+    for keyboardUp in [false, true] {
+      let name = keyboardUp ? "keyboard up" : "keyboard down"
+      let rig = try MainSplitViewTests.Rig(width: 402, height: 874, horizontal: .compact)
+      defer { rig.close() }
+      let session = try MainSplitViewTests.openSession(rig, state: "waiting-input")
+      session.traitOverrides.userInterfaceIdiom = .phone
+      session.updateTraitsIfNeeded()
+      session.hardwareKeyboard = { false }
+      session.keyboardRuleChanged()
+      rig.spin()
+      let composer = session.composer
+      composer.text = "draft"
+      if keyboardUp {
+        composer.floatingRow.keyboard.sendActions(for: .primaryActionTriggered)
+        composer.systemKeyboardShown = true
+      }
+      let search = composer.floatingRow.search
+      XCTAssertFalse(search.isHidden, "\(name): Search in the row")
+      XCTAssertEqual(search.accessibilityLabel, UICopy.shortcutSearch, "\(name): named like the list's magnifier")
+      search.sendActions(for: .primaryActionTriggered)
+      rig.spin()
+      XCTAssertTrue(rig.search.windowShown, "\(name): the window")
+      XCTAssertNil(rig.search.machine.scope, "\(name): over every project")
+      let holder = MainSplitViewTests.keyHolder(in: rig.window)
+      if keyboardUp {
+        XCTAssertTrue(holder is SessionSearchTextField, "\(name): the search field: \(String(describing: holder))")
+      } else {
+        XCTAssertTrue(holder is SessionSearchKeyResponder, "\(name): the receiver: \(String(describing: holder))")
+      }
+      XCTAssertFalse(composer.textView.isFirstResponder, "\(name): the message field has no focus")
+      XCTAssertEqual(composer.text, "draft", "\(name): the draft stays")
+    }
   }
 
   private func draw(_ window: UIWindow, name: String) throws {

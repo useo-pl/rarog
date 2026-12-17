@@ -256,7 +256,8 @@ Behavior of the surfaces that the sections above do not describe:
   of a fresh unread result has a ring of its colour whose opacity breathes (`FreshResultRing`, 3 s a cycle; plain
   under Reduce Motion): `SessionRowModel.freshResult` from `AppState.freshResult`, which leaves out a result marked
   unread by hand (the server's `markedUnseen`, and this device's `TurnControlState.manualUnread` until that frame) and
-  a frozen row; the session search's dot stays still. A received result the voice agent picked up (`seenBy`) has the
+  a frozen row; the session search's rows draw the same dot and ring, the ring also around the glyph of a Rarog
+  terminal with an agent inside (`FreshResultRingView`). A received result the voice agent picked up (`seenBy`) has the
   state word "discussed by voice" in place of "idle" (`RowStatus`), with the dot and dimming of a received result;
   "working in the background" wins over it. An agent's question waiting for the owner (`SessionSummary.ownerTurn`)
   puts an amber bar right before the row's clock: `SessionRowModel.ownerTurn` (off on a frozen row), drawn by
@@ -583,15 +584,19 @@ Behavior of the surfaces that the sections above do not describe:
   `ordered` by the last visit then attention, or by bar, for an empty field, `attention` from the status tone)
   returns `SessionSearchMatch` rows with highlight ranges in the original strings. In RarogUI: `SessionSearchEntries`
   builds the set (`RarogNavigation.searchEntries`: the tabs of every project, a Rarog terminal with an agent
-  carrying that session's name, branch, attention and time; the visit of the row's session from
-  `RarogNavigation.sessionHistory`; the tab on screen passed only to its own project's bar), and
+  carrying that session's name, branch, attention and time; the projects by path; the visit of the row's session
+  from the server's order, `AppState.serverVisitOrder` in RarogCore `SessionVisitOrder` (the visit on its way in
+  `AppState.visitInFlight`, sent by `RarogStore+Visits` when `Model/Navigation+SessionVisits` reports an opening),
+  or without it from `RarogNavigation.sessionHistory`; the tab on screen passed only to its own project's bar), and
   `RarogNavigation.openSearchTab` checks a target against that set right before the jump. `SessionSearch` holds the
   machine without UIKit (`SessionSearchMachine`: phases `idle` and `open`, `openGlobal` and `openScoped`, the query,
-  the scope by directory, the selection as `ProjectTabRef`, `setChanged` that ranks again only on a change of the
+  the scope by directory, the selection as `ProjectTabRef` (it starts on the tab on screen when that is a row, and on
+  the first row for a query or after Tab), `setChanged` that ranks again only on a change of the
   searchable text; `focus` names who holds the focus, the field or the window, apart from `keyboard`, whether a
   hardware keyboard is connected; candidates are folded once per change of the set, never per keystroke).
   `SessionSearchRows` builds what a row shows (`SessionSearchRow`, `SessionSearchHighlight.runs` cuts a string at
-  whole characters, the notes and the VoiceOver sentences), `SessionSearchRowView` draws a row,
+  whole characters, the notes and the VoiceOver sentences), `SessionSearchRowView` draws a row with the list's
+  pieces (`StatusDot` with the fresh-result ring, `ScheduledClock` after the title),
   `SessionSearchQueryField` is the `UITextField` of the field (`SessionSearchTextField`: the window's keys, Backspace
   in an empty field, the on-screen keyboard's Return and Tab, composition), and `SessionSearchKeyResponder` is the
   window's invisible receiver and the owner of its focus (`SessionSearchKeyTable` is the one key table for the

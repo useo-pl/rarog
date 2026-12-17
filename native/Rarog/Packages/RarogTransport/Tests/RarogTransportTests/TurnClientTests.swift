@@ -50,6 +50,18 @@ struct TurnClientTests {
     #expect(harness.requests.allSatisfy { $0.method == "POST" && $0.header("Origin") != nil })
   }
 
+  @Test("POST …/visit answers the golden ack; the session id is one encoded segment")
+  func visit() async throws {
+    let ack = try goldenRest("ack.visit.json")
+    let harness = MockHarness { _ in .json(200, ack) }
+    try await harness.client.visitSession(sessionId: "w0:d4")
+    let request = try #require(harness.requests.first)
+    #expect(request.method == "POST" && request.path == "/api/sessions/w0%3Ad4/visit")
+    #expect(request.header("Origin") != nil)
+    let unknown = MockHarness { _ in .json(404, #"{"error":"not-found","message":"Unknown session."}"#) }
+    await #expect(throws: TransportError.self) { try await unknown.client.visitSession(sessionId: "gone") }
+  }
+
   @Test("GET /api/fs: korzenie bez parametru, katalog zakodowany w zapytaniu; null w ścieżce i rodzicu")
   func directory() async throws {
     let harness = MockHarness { request in

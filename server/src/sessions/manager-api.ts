@@ -340,6 +340,12 @@ export interface ManagerApi {
    * sesji. `origin` (who took the receipt back) goes to the `seen:` log line; absent = no line.
    */
   markUnseen(id: string, origin?: UnseenOrigin): void;
+  /**
+   * A person opened the session on a device — `POST /api/sessions/:id/visit`. Stamps `visitedAt` strictly newer than
+   * any visit before and sends `session-changed`; nothing else on the card moves, no push, nothing to herdr. Kept on
+   * disk with the engine conversation of the card (`session-visits.ts`). Throws NotFound for an unknown session.
+   */
+  markVisited(id: string): void;
   /** `git diff HEAD` + `--numstat` dla katalogu sesji. Rzuca NotFound dla nieznanej sesji. */
   diff(id: string): Promise<SessionDiff>;
   /**

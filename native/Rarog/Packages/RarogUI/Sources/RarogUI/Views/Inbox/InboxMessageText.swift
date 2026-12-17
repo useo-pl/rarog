@@ -24,9 +24,10 @@ struct InboxMessageText: UIViewRepresentable {
       let key = (source, traits.preferredContentSizeCategory, traits.userInterfaceStyle, Fonts.category)
       guard self.key.map({ $0 != key }) ?? true else { return }
       self.key = key
-      let style = MarkdownRenderer.Style(
+      var style = MarkdownRenderer.Style(
         textColor: Palette.prose, strongColor: Palette.strong, base: MarkdownRenderer.transcriptStyle, traits: traits,
         questions: true)
+      style.reply = true
       var config = MessageContentConfiguration(
         voice: nil, text: cache.text(source, style: style), plate: false, dimmed: false,
         accessibilityIdentifier: identifier, accessibilityPrefix: nil)

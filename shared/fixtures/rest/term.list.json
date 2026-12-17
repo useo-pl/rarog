@@ -23,7 +23,8 @@
       "slot": 2,
       "proc": "zsh",
       "role": "shell",
-      "name": "server"
+      "name": "server",
+      "visitedAt": "2026-10-04T10:00:00.000Z"
     }
   ]
 }

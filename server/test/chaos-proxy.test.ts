@@ -123,6 +123,7 @@ class ScriptedManager implements ManagerApi {
   async focus(): Promise<void> { /* nieużywane w tym teście */ }
   markSeen(): void { /* nieużywane w tym teście */ }
   markUnseen(): void { /* nieużywane w tym teście */ }
+  markVisited(): void { /* not used in this test */ }
   hiddenList(): [] { return []; }
   restoreHidden(): boolean { return false; }
   async diff(): Promise<SessionDiff> { return { files: [], patch: '', truncated: false }; }

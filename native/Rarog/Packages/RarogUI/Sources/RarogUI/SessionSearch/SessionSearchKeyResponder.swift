@@ -10,8 +10,21 @@ import UIKit
 // field appears only on the next pass of SwiftUI), hands it to the field when the machine asks for the field, and
 // keeps a move between the two from closing the window. Same pattern as the sheet anchor
 // (`Views/Presentation/SheetKeyboardAnchor.swift`): the previous responder is kept weakly and gets the keyboard back
-// after a close without a jump, if nobody else took it meanwhile. The machine (`SessionSearchMachine`) decides when
-// the window takes or releases the keyboard. Owner: shortcuts.
+// after a close without a jump, if nobody else took it meanwhile. A responder whose on-screen keyboard came on request
+// (the message field under keyboard on demand, `SessionSearchKeyboardLender`) gets that keyboard back with the focus,
+// since losing the focus to the window ended the request. The machine (`SessionSearchMachine`) decides when the window
+// takes or releases the keyboard. Owner: shortcuts.
+
+/// A responder whose on-screen keyboard shows only on request and goes with its focus (the message field under
+/// keyboard on demand). The window that takes its focus gives it back with the keyboard as it was.
+@MainActor
+protocol SessionSearchKeyboardLender: UIResponder {
+  /// The on-screen keyboard shows now on this responder's request.
+  var lendsKeyboard: Bool { get }
+  /// Takes the focus back, with the keyboard asked for again when `keyboard`; `false` = refused, and no request stays
+  /// behind for a later focus.
+  func takeFocusBack(keyboard: Bool) -> Bool
+}
 
 /// Ties the window's text field to the key receiver: both live in the overlay, in different representables.
 @MainActor
@@ -118,6 +131,8 @@ final class SessionSearchKeyResponder: UIView {
   private weak var search: SessionSearch?
   /// Who held the keyboard before the window (the message field, the terminal); set once per opening.
   private weak var previous: UIResponder?
+  /// The previous responder's on-screen keyboard showed on its request (`SessionSearchKeyboardLender`).
+  private var previousKeyboard = false
   /// The responder from before the window that a close gives the keyboard back to on the next turn of the main loop,
   /// until then: a command that opened a drawer over the screen as it closed the window takes it for that drawer
   /// (``handOver()``).
@@ -163,10 +178,12 @@ final class SessionSearchKeyResponder: UIView {
   func take(_ target: SessionSearchFocus = .window) -> Bool {
     if !(isFirstResponder || field?.isFirstResponder == true) {
       let before = currentResponder()
+      // Read before the focus moves: the lender's request ends with its focus.
+      let lent = Self.lendsKeyboard(before)
       accepting = true
       defer { accepting = false }
       guard becomeFirstResponder() else { return false }
-      if !holding { previous = before === self || before === field ? nil : before }
+      if !holding { keep(previous: before === self || before === field ? nil : before, keyboard: lent) }
     }
     holding = true
     wantsField = target == .field
@@ -182,7 +199,8 @@ final class SessionSearchKeyResponder: UIView {
   /// (`InspectorDrawerKeyResponder.reclaim(in:)`).
   func release(restore: Bool) {
     let previous = self.previous
-    self.previous = nil
+    let keyboard = previousKeyboard
+    keep(previous: nil, keyboard: false)
     wantsField = false
     guard holding else { return }
     holding = false
@@ -198,7 +216,7 @@ final class SessionSearchKeyResponder: UIView {
         self.returning = nil
       }
       guard currentResponder() == nil else { return }
-      if let previous, FirstResponder.standsInWindow(previous), previous.becomeFirstResponder() { return }
+      if let previous, FirstResponder.standsInWindow(previous), Self.takeBack(previous, keyboard: keyboard) { return }
       if let window { InspectorDrawerKeyResponder.reclaim(in: window) }
     }
   }
@@ -219,8 +237,24 @@ final class SessionSearchKeyResponder: UIView {
   private func lost() {
     holding = false
     wantsField = false
-    previous = nil
+    keep(previous: nil, keyboard: false)
     onLost()
+  }
+
+  /// The responder from before the window and whether its keyboard showed on its request.
+  private func keep(previous: UIResponder?, keyboard: Bool) {
+    self.previous = previous
+    previousKeyboard = previous != nil && keyboard
+  }
+
+  private static func lendsKeyboard(_ responder: UIResponder?) -> Bool {
+    (responder as? SessionSearchKeyboardLender)?.lendsKeyboard ?? false
+  }
+
+  /// The focus back to the responder from before the window, a lender with its keyboard as it was.
+  private static func takeBack(_ responder: UIResponder, keyboard: Bool) -> Bool {
+    guard let lender = responder as? SessionSearchKeyboardLender else { return responder.becomeFirstResponder() }
+    return lender.takeFocusBack(keyboard: keyboard)
   }
 
   // MARK: - The field
@@ -246,12 +280,13 @@ final class SessionSearchKeyResponder: UIView {
   /// on the way is a hand-over. A tap on the field of a window that held no focus takes it from the responder before.
   func fieldTakes(_ become: () -> Bool) -> Bool {
     let before = holding ? nil : currentResponder()
+    let lent = Self.lendsKeyboard(before)
     handingOver = true
     let took = become()
     handingOver = false
     guard took else { return false }
     if !holding {
-      previous = before === self ? nil : before
+      keep(previous: before === self ? nil : before, keyboard: lent)
       holding = true
     }
     onFocusMoved(.field)

@@ -156,13 +156,15 @@ struct StatusDot: View {
   }
 }
 
-/// The breathing ring of a fresh unread result (`FreshResultRing`), centred on the dot and overflowing its frame.
-private struct FreshResultRingView: View {
+/// The breathing ring of a fresh unread result (`FreshResultRing`), centred on the dot and overflowing its frame. The
+/// session search draws it around a terminal's glyph too, sized for the glyph's column (`dot`).
+struct FreshResultRingView: View {
   let ring: FreshResultRing
   let color: Color
+  var dot: CGFloat = StatusDot.size
 
   var body: some View {
-    let side = FreshResultRing.diameter(dot: StatusDot.size)
+    let side = FreshResultRing.diameter(dot: dot)
     Circle()
       .strokeBorder(color, lineWidth: FreshResultRing.lineWidth)
       .frame(width: side, height: side)

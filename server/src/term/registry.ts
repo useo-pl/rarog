@@ -128,9 +128,12 @@ export type TermDirectVerdict = 'ok' | 'unknown' | 'failed' | 'stale' | 'lazygit
  */
 export type TermSlotRequest = number | 'next';
 
-/** One row of `GET /api/term` (`termListResponseSchema`); `name` only when the user gave one. */
+/**
+ * One row of `GET /api/term` (`termListResponseSchema`); `name` only when the user gave one, `visitedAt` (added by the
+ * feature from `terminal-visits.ts`) only when a person opened the terminal.
+ */
 export interface TermListEntry {
-  id: string; cwd: string; live: boolean; slot: number; proc: string; role: TermRole; name?: string;
+  id: string; cwd: string; live: boolean; slot: number; proc: string; role: TermRole; name?: string; visitedAt?: string;
 }
 
 /** Skąd przychodzi `open()` — patrz {@link TermRegistry.open}. */

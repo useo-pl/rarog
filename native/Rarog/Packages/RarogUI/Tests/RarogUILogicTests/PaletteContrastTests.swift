@@ -41,21 +41,56 @@ struct PaletteContrastTests {
     }
   }
 
-  @Test("proza agenta (`prose`): ≥ 7:1 także przygaszona, `strong` jaśniejszy w ciemnym motywie")
+  @Test("agent reply inks: `replyProse` darker than `prose`, `strong` brighter, all ≥ 7:1; light theme one ink")
   func proseAndStrong() {
+    let reply = contrast(PaletteTokens.replyProse, on: PaletteTokens.background)
     let prose = contrast(PaletteTokens.prose, on: PaletteTokens.background)
     let strong = contrast(PaletteTokens.strong, on: PaletteTokens.background)
+    #expect(reply.dark >= 7 && reply.light >= 7, "\(reply)")
     #expect(prose.dark >= 7 && prose.light >= 7, "\(prose)")
-    // Przygaszenie pod kartą decyzji liczy się od `prose`, najciemniejszego atramentu wierszy tekstu: przy kryciu
-    // `soft` proza ma zostać ponad progiem, inaczej przygaszenie robiłoby się słabsze niż dotąd.
-    let dimmed = TranscriptDim.dimmedContrast(
-      RGB(hex: PaletteTokens.prose.dark), RGB(hex: PaletteTokens.background.dark), alpha: TranscriptDim.soft)
-    #expect(dimmed >= TranscriptDim.minContrast, "przygaszona proza: \(dimmed)")
-    // Pogrubienie ma się odcinać jasnością (wariant B z makiety,4:1 wobec 19,8:1).
-    #expect(strong.dark >= prose.dark * 1.4, "\(strong) i \(prose)")
-    // Jasny motyw bez zmian: ciemne pogrubienie na jasnym tle odcina się samą grubością.
-    #expect(PaletteTokens.prose.light == PaletteTokens.text.light)
-    #expect(PaletteTokens.strong.light == PaletteTokens.text.light)
+    // The reply's plain text is a step under `prose` (the question, the summary, code), and bold a clear step over it.
+    #expect(prose.dark >= reply.dark * 1.15, "\(prose) and \(reply)")
+    #expect(strong.dark >= reply.dark * 1.8, "\(strong) and \(reply)")
+    // Light theme unchanged: dark bold on the light ground stands out by its weight alone.
+    for ink in [PaletteTokens.replyProse, PaletteTokens.prose, PaletteTokens.strong] {
+      #expect(ink.light == PaletteTokens.text.light)
+    }
+  }
+
+  /// The decision card dims the transcript by the opacity ``TranscriptDim/alpha(ink:background:)`` takes from the
+  /// darkest text ink, `replyProse`. Code under the card loses its colours and goes back to `prose`; it must hold
+  /// 7:1 on its own fill, dimmed together with it.
+  @Test("dimmed under a decision: reply text and code back in `prose` hold 7:1 on their grounds")
+  func dimmedReply() {
+    let themes: [(name: String, pick: (PaletteTokens.Pair) -> UInt32, fill: UInt32)] = [
+      ("dark", \.dark, 0xFFFFFF), ("light", \.light, 0x000000),
+    ]
+    for theme in themes {
+      let background = RGB(hex: theme.pick(PaletteTokens.background))
+      let reply = RGB(hex: theme.pick(PaletteTokens.replyProse))
+      let alpha = TranscriptDim.alpha(ink: reply, background: background)
+      #expect(TranscriptDim.dimmedContrast(reply, background, alpha: alpha) >= 7, "\(theme.name): reply text")
+      let fillAlpha = theme.name == "dark" ? PaletteTokens.inlineCodeFillAlpha.dark : PaletteTokens.inlineCodeFillAlpha.light
+      let grounds = [
+        ("code block", theme.pick(PaletteTokens.codeBlockFill)),
+        ("inline code", PaletteTokens.over(theme.fill, alpha: fillAlpha, on: theme.pick(PaletteTokens.background))),
+      ]
+      for (name, ground) in grounds {
+        let ink = mix(RGB(hex: theme.pick(PaletteTokens.prose)), over: background, alpha: alpha)
+        let fill = mix(RGB(hex: ground), over: background, alpha: alpha)
+        let ratio = TranscriptDim.contrast(ink, fill)
+        #expect(ratio >= 7, "\(theme.name), \(name): \(ratio)")
+      }
+    }
+    // The fixed 0.8 would take the darker reply text under 7:1 in the dark theme: the opacity follows the ink.
+    let dark = (RGB(hex: PaletteTokens.replyProse.dark), RGB(hex: PaletteTokens.background.dark))
+    #expect(TranscriptDim.dimmedContrast(dark.0, dark.1, alpha: TranscriptDim.soft) < 7)
+  }
+
+  private func mix(_ ink: RGB, over background: RGB, alpha: Double) -> RGB {
+    RGB(
+      red: alpha * ink.red + (1 - alpha) * background.red, green: alpha * ink.green + (1 - alpha) * background.green,
+      blue: alpha * ink.blue + (1 - alpha) * background.blue)
   }
 
   @Test("tekst pomocniczy i kolory stanów pisane tekstem spełniają AA (4,5:1) na tle i powierzchni")

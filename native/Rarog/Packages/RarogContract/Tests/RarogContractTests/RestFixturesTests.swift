@@ -61,6 +61,7 @@ struct RestFixturesTests {
     "termListResponse": { try JSONDecoder().decode(TerminalList.self, from: $0) },
     "termHistoryResponse": { try JSONDecoder().decode(TerminalHistory.self, from: $0) },
     "termRenameResponse": { try JSONDecoder().decode(TerminalRenameResponse.self, from: $0) },
+    "termVisitResponse": { try JSONDecoder().decode(TerminalVisitResponse.self, from: $0) },
     // Diff sesji per plik: lista zmian i patch jednego pliku.
     "diffFileList": { try JSONDecoder().decode(DiffFileList.self, from: $0) },
     "diffFilePatch": { try JSONDecoder().decode(DiffFilePatch.self, from: $0) },
@@ -518,6 +519,9 @@ struct RestFixturesTests {
     let renamed = try Self.decode(TerminalRenameResponse.self, "term.rename.json")
     #expect(renamed.name == "server")
     #expect(list.terminals.filter { $0.name != nil }.map(\.id) == [renamed.id])
+    let visited = try Self.decode(TerminalVisitResponse.self, "term.visit.json")
+    #expect(list.terminals.filter { $0.visitedAt != nil }.map(\.id) == [visited.id])
+    #expect(list.terminals.compactMap(\.visitedAt) == [visited.visitedAt])
     #expect(try Self.decode(TerminalHistory.self, "term.history.json").truncated)
     for (name, code) in [
       ("error.term-limit.json", "term-limit"),

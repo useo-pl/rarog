@@ -210,6 +210,13 @@ export const termRenameResponseSchema = z.object({
 });
 export type TermRenameResponse = z.infer<typeof termRenameResponseSchema>;
 
+/** Response of `POST /api/term/:id/visit` (no body): the id and the visit time the server stamped. */
+export const termVisitResponseSchema = z.object({
+  id: z.string().regex(TERM_ID_RE),
+  visitedAt: z.string(),
+});
+export type TermVisitResponse = z.infer<typeof termVisitResponseSchema>;
+
 /**
  * Odpowiedź `GET /api/term` — lista terminali dla sidebaru. Tu `cwd` JEST w odpowiedzi
  * (inaczej niż w POST): po restarcie Raroga rejestr odbudowuje adopcja z paneli herdr, więc to
@@ -240,6 +247,8 @@ export const termListResponseSchema = z.object({
     proc: z.string().max(TERM_PROC_MAX_LENGTH),
     role: termRoleSchema,
     name: termNameSchema.optional(),
+    /** When a person last opened the terminal on any device (ISO 8601); absent = never, or an older server. */
+    visitedAt: z.string().optional(),
   })),
 });
 

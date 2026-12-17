@@ -35,7 +35,8 @@ import type {
   DirListing,
   FileIndex, FileListing, FileTooLargeBody, ModelList,
   NotesConflictBody, NotesDoc, SessionModeResponse, SessionModelResponse, SessionSummary, TermOpenResponse,
-  TermRenameResponse, VoiceToken, interruptResponseSchema, notesPutResponseSchema, resumableListSchema, termHistoryResponseSchema,
+  TermRenameResponse, TermVisitResponse, VoiceToken, interruptResponseSchema,
+  notesPutResponseSchema, resumableListSchema, termHistoryResponseSchema,
 } from '@rarog/shared';
 import {
   type AnyText, type OwnText, isAnyText, isServerSentence, say, textOf,
@@ -322,6 +323,7 @@ type ResponseBody =
   | TermListResponse
   | TermOpenResponse
   | TermRenameResponse
+  | TermVisitResponse
   | z.infer<typeof termHistoryResponseSchema>
   | z.infer<typeof interruptResponseSchema>
   | z.infer<typeof resumableListSchema>

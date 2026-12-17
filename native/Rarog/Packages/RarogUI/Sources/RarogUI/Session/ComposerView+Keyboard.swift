@@ -10,6 +10,8 @@ import UIKit
 /// never raises one. Only a keyboard button (the floating row's, `ComposerView+FloatingRow`, and the strip's of a
 /// folded phone) asks for the system keyboard (`inputView = nil`); asking again swaps the empty view back, and the
 /// field keeps its focus and caret. The request lasts one focus: when the field loses focus the empty view returns.
+/// One exception: the session search window takes the focus and gives it back on a close without a jump; a keyboard
+/// shown on request then comes back with the focus (`SessionSearchKeyboardLender`).
 /// Under the rule the control row has no keyboard button. Outside the rule the field has the system keyboard as
 /// elsewhere and the control row's button hides it by taking the focus away.
 extension ComposerView {
@@ -55,6 +57,18 @@ extension ComposerView {
     guard keyboardRequested else { return }
     keyboardRequested = false
     applyKeyboardMode()
+  }
+
+  /// The session search window takes the focus now from a field whose keyboard shows on request.
+  var lendsKeyboard: Bool { keyboardOnDemand && keyboardRequested && textView.isFirstResponder }
+
+  /// The session search window gives the focus back: with `keyboard` the request comes back with it. A refused focus
+  /// leaves no request behind, so a later focus from code raises no keyboard.
+  func takeFocusBack(keyboard: Bool) -> Bool {
+    if keyboard, keyboardOnDemand { keyboardRequested = true }
+    if textView.becomeFirstResponder() { return true }
+    if keyboardRequested { keyboardFocusEnded() }
+    return false
   }
 
   /// The field lost focus: a request ends with it. No reload: UIKit may still report the field as first responder
@@ -105,5 +119,15 @@ extension ComposerView {
       self.actionBar.layoutIfNeeded()
     }
   }
+}
+/// The message field lends its keyboard to the session search window: the window gives it back with the focus.
+extension ComposerTextView: SessionSearchKeyboardLender {
+  var lendsKeyboard: Bool { composer?.lendsKeyboard ?? false }
+
+  func takeFocusBack(keyboard: Bool) -> Bool {
+    composer?.takeFocusBack(keyboard: keyboard) ?? becomeFirstResponder()
+  }
+
+  private var composer: ComposerView? { delegate as? ComposerView }
 }
 #endif

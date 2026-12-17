@@ -616,19 +616,19 @@ struct TranscriptPositionTests {
   }
 
   /// Tokeny z `Theme/PaletteTokens.swift` (tekst, wyciszony, tło; oba motywy) — te same, z których
-  /// `Palette` składa kolory w apce. Atramentem wierszy tekstu jest `prose`: ciemniejsza z dwóch (proza agenta;
-  /// dymek człowieka pisze jaśniejszym `text`), więc to od niej liczy się krycie.
+  /// `Palette` składa kolory w apce. The darkest ink of a text row is `replyProse`, the plain text of an agent reply
+  /// (the question and code write `prose`, the human's bubble the brighter `text`), so the opacity follows it.
   @Test("przygaszenie zależy od atramentu: tekst i wyciszony zostają ≥ 7:1 (albo nieprzygaszone)")
   func dimContrast() {
     typealias RGB = TranscriptDim.RGB
-    let (text, muted, background) = (PaletteTokens.prose, PaletteTokens.muted, PaletteTokens.background)
+    let (text, muted, background) = (PaletteTokens.replyProse, PaletteTokens.muted, PaletteTokens.background)
     let themes: [(name: String, text: RGB, muted: RGB, background: RGB)] = [
       ("ciemny", RGB(hex: text.dark), RGB(hex: muted.dark), RGB(hex: background.dark)),
       ("jasny", RGB(hex: text.light), RGB(hex: muted.light), RGB(hex: background.light)),
     ]
     for theme in themes {
       let text = TranscriptDim.alpha(ink: theme.text, background: theme.background)
-      #expect(text == TranscriptDim.soft, "tekst: pełne 0,8 (\(theme.name))")
+      #expect(text >= TranscriptDim.soft && text < 1, "text dims, at most by `soft` (\(theme.name))")
       #expect(TranscriptDim.dimmedContrast(theme.text, theme.background, alpha: text) >= 7, "\(theme.name)")
 
       let muted = TranscriptDim.alpha(ink: theme.muted, background: theme.background)

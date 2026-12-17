@@ -551,14 +551,26 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   → `MarkdownRenderer` (iOS: `NSAttributedString`, Dynamic Type through `UIFontMetrics`). Everything except the last
   step has macOS tests.
   - **Sizes and ink:** transcript text `callout`, 16 pt; a table 13 pt; a code block 14 pt monospaced; inline code on
-    `inlineCodeBackground` in the warm `inlineCodeInk`. An agent reply uses `Palette.prose` and its bold and headings
-    `Palette.strong`, so bold stands out by lightness; in the light theme both are `text`.
+    `inlineCodeBackground` in the warm `inlineCodeInk`. An agent reply (`MarkdownRenderer.Style.reply`, in the
+    transcript, the streaming reply and the Inbox card) writes plain paragraphs and lists in `Palette.replyProse`,
+    the question, the summary quote, tables and code in `Palette.prose`, and its bold and headings in
+    `Palette.strong`, so bold stands out by lightness; in the light theme all three are `text`. Code under a
+    standing decision goes back to `prose`, not to `replyProse` (`MarkdownRenderer.inks(_:style:)`). Tests:
+    `PaletteContrastTests`, `TranscriptLeadTests`.
+  - **Lead:** in an agent reply the bold sentence that opens a top-level paragraph or a list item's first paragraph
+    (`MarkdownLead.lead`: ends in `.`, `!`, `?` or `…` inside the bold, at most 120 characters, not in a quote or the
+    question) is set in `MarkdownFonts.lead` (1.125 of the body size in a paragraph, the body size in a list item).
+    When exactly one space and content follow, that space becomes U+2028 with a `MarkdownReplacement` of a space, so
+    copy and VoiceOver get the original text (`MarkdownRenderer+Reply.swift`). Tests: `MarkdownLeadTests`,
+    `TranscriptLeadTests`.
   - **Question to the user:** a paragraph from a bold `MarkdownQuestion.markers` entry (`Do Ciebie:` or `To you:`)
     to the end of the text stands behind a 3 pt `wait` bar (`MarkdownLayoutFragment.questionBar`), only in an agent
     reply (`MarkdownRenderer.Style.questions`).
   - **Summary:** a top-level paragraph from a bold `MarkdownSummary.markers` entry (`TLDR:` or `TL;DR:`), or a
     quote whose first block is one (`> **TLDR:** …`), is the agent's summary; the first one counts. A marker in a
-    list item, heading, code block or nested quote does not. Tests: `MarkdownSummaryTests`.
+    list item, heading, code block or nested quote does not. Tests: `MarkdownSummaryTests`. In an agent reply every
+    top-level quote that opens with the marker is marked (`MarkdownParagraph.summary`, layout with `summaries`) and
+    written in `prose`, a quote nested in it stays `muted` (`MarkdownLayoutTests`).
   - **Fold:** `MarkdownFold.fold` decides what a collapsed message shows; the Inbox card calls it. Lines are source
     lines with a visible character. Up to 12 lines the text stands whole. A longer one with a summary before the
     question block gives the summary's lines, the question block to the end, and the number of the other lines
@@ -897,8 +909,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   - **Key bar** (`TerminalKeyBar`, `TerminalArrowPad`): only without a hardware keyboard (`TerminalKeyboard.isConnected`
     over `GCKeyboard.coalesced`; in Debug `RAROG_UI_TEST_NO_HW_KEYBOARD=1` fakes its absence and
     `RAROG_UI_TEST_HW_KEYBOARD=1` its presence, because the simulator reports a hardware keyboard inconsistently).
-    Nine keys in a fixed order (`TerminalBarKey`): Esc, Tab, Ctrl, Cmd, Copy, Paste, the arrow pad, Enter (CR,
-    through the same path as Esc and Tab, so an armed Cmd makes it Meta+Enter and Ctrl leaves it as it is), Select
+    Nine keys in a fixed order (`TerminalBarKey`): Esc, Tab, Ctrl, Cmd, Copy, Paste, Enter (CR, through the same
+    path as Esc and Tab, so an armed Cmd makes it Meta+Enter and Ctrl leaves it as it is), the arrow pad, Select
     Output. Each key is a target of at least 44 pt. At `TerminalKeyBarMetrics.minimumWidth` or wider the keys share
     the bar's width and the row does not scroll; below it (for example an iPhone 375, 393 or 402 pt wide in
     portrait) they keep 44 pt and the row scrolls sideways without an indicator. A drag that starts on the pad sends
@@ -1013,8 +1025,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     `KeyboardOnDemandUITests`, the drawers' give-back in `MainSplitViewTests`; the finger on a device (caret, handles,
     edit menu, no flash of the keyboard on the first tap) is checked on the device only.
   - **Floating row** (`ComposerFloatingRow`, `ComposerView+FloatingRow`): while keyboard on demand holds and the
-    field takes text (with or without focus, the keyboard down or up), four buttons stand over the card's trailing
-    corner: Paste, Delete, Enter and Keyboard. Each is the same app button: a 32 pt filled circle in the field's control
+    field takes text (with or without focus, the keyboard down or up), five buttons stand over the card's trailing
+    corner: Search, Paste, Delete, Enter and Keyboard. Each is the same app button: a 32 pt filled circle in the field's control
     look (the paperclip's and the microphone's fill and ink, `RoundIconLook` on the card's ground) centred in a 44 pt
     touch target, with glyphs smaller than the control row's (13 pt against 15 pt, Keyboard 11 pt against 12 pt), so the
     glyph sits inside the smaller circle with the same air as the paperclip. The circles stand the control row's gap apart
@@ -1026,7 +1038,14 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     Paste (the terminal key bar's Paste symbol, `TerminalBarKey.paste.symbol`) is a plain button, not the system
     paste control: a tap reads the pasteboard's items in code (`ComposerFloatingRow.pasteboardItems`), so iOS may ask "Allow Paste" for content from another app unless
     Settings → Rarog → Paste from Other Apps says Allow. It reads only when the field takes text and is not dimmed on
-    an empty pasteboard; an empty paste does nothing. The items go the field's paste way
+    an empty pasteboard; an empty paste does nothing. Search (SF Symbol `magnifyingglass`, VoiceOver "Search Sessions"
+    like the list's magnifier) opens the session search over every project through the session screen
+    (`SessionViewController+SessionSearch`, `SessionSearchHost.openGlobal`); it never gives the field focus and leaves
+    the draft alone. With the system keyboard up the search field takes the focus and the keyboard stays; with it down
+    the window's receiver takes it, so the list has the whole height and a tap on the search field starts typing. A
+    close without a jump gives the field its focus back, and a keyboard the field showed on request comes back with
+    it (`SessionSearchKeyboardLender`), though losing the focus ends a request elsewhere. The items go the field's
+    paste way
     (`ComposerTextView.pasteItems(_:)`): attachments to the strip, text before an address, at the caret as it stands
     when the item has loaded; an item that fails to load (a denied paste) changes nothing. This path adds no smart
     space around the pasted text, unlike the edit menu's Paste. On the iOS 27.2 simulator the read of content another
@@ -1039,8 +1058,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     edit path (`ComposerTextView.insertFromCode`); it never sends (the hardware Return's send is a key command, and
     Send has its own button). Keyboard shows and hides the system keyboard (filled blue while it shows). Paste, Delete
     and Enter on a field without focus give it focus first (no keyboard) and act at its caret. While the command
-    suggestions show, Paste, Delete and Enter hide, Keyboard stays, and the list stands over the row. Tests:
-    `ComposerFloatingRowTests`, `ComposerFloatingRowUITests`, and the dictation case in `ComposerDictationTests`; the
+    suggestions show, Search, Paste, Delete and Enter hide, Keyboard stays, and the list stands over the row. Tests:
+    `ComposerFloatingRowTests`, `SessionSearchPromptEdgeTests` (the keyboard after a close),
+    `ComposerFloatingRowUITests`, and the dictation case in `ComposerDictationTests`; the
     "Allow Paste" prompt and a paste from another app, and the feel of the held Delete, are checked on the device
     only.
   - **Command text traits:** text starting with `/` goes without autocorrection, capitalization, spell checking and
@@ -1495,13 +1515,41 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   window too (`HeaderTabsSlot.select` → `SessionSearchHost.openGlobal`, the field focused only with a hardware
   keyboard), and the siblings chip the scoped one (`HeaderTabsSlot.openProjectWindow` →
   `SessionSearchHost.openScoped`). The window is an overlay of the root view over
-  the whole app window, not a presentation. Its field is a `UITextField` (`SessionSearchTextField`), so the
+  the whole app window, not a presentation. On the phone the global window's field stands at the bottom and the window
+  ends 8 pt over the top of the message field with its floating row, which the session screen on display reports in
+  window coordinates on every layout pass, written only when it moves (`SessionSearch.promptEdge`,
+  `SessionSearchPromptEdge`; none while the field hides, the screen is out of the window or a drawer covers it, and a
+  screen leaving clears only its own report), so a standing window follows the foot when the keyboard comes or goes.
+  With little room the list inside scrolls; where the room over the field does not hold the search field and one row
+  (a phone turned sideways), or with no field reported, the window stands 8 pt over the keyboard or the bottom edge
+  (`SessionSearchPlacement.overField`). The iPad's window stays centred. Its field is a `UITextField` (`SessionSearchTextField`), so the
   window's key table wins over the field's own Return, Tab and arrows and steps aside while a character is being
   composed (`markedTextRange`). A zero-size receiver (`SessionSearchKeyResponder`) takes the focus at the opening,
   hands it to the field and, after a close without a jump, gives it back to the responder from before the window on
   the next turn of the main loop, if nobody took it meanwhile. The Esc guards of the session screen (turn
   interrupt, cards) and of the terminal hand Esc to the window while it stands (`SessionSearch.absorbsEscape`), so
-  no Esc interrupts a turn, dismisses a card or reaches the program.
+  no Esc interrupts a turn, dismisses a card or reaches the program. The global window with an empty field opens with
+  the selection on the tab on screen when it is a row (`SessionSearchMachine.firstSelection`), so Return there only
+  closes the window and one arrow reaches the next row; a query and Tab start on the first row, and the scoped
+  window on the tab on screen. A session row draws the list's `StatusDot` with the breathing ring of a fresh unread
+  result (`AppState.freshResult`; none for a result marked unread by hand, none under Reduce Motion), a Rarog
+  terminal with an agent inside the same ring around its glyph, and the list's `ScheduledClock` right after the
+  title; the ring is a background that overflows the mark's column, so it changes neither the row's height nor the
+  title's place. The visit order of the empty global window is the server's when it has the capability
+  `session-visits` (`AppState.serverVisitOrder`, RarogCore `SessionVisitOrder`): the session whose visit is on its
+  way, then `visitedAt` newest first, read from the global stream's list and, before that brings anything, from the
+  list restored from the cache; this device's history does not enter it. Without the capability, or before the
+  version probe answers, the order is this device's history (`RarogNavigation.sessionHistory`, which also keeps the
+  list's last-visit mark). An opening goes to the server when the list selection names a session and the screen or
+  the session changed since the last one sent (`RarogNavigation.takeServerVisit`, `Navigation+SessionVisits`): one
+  `POST …/visit` (`RarogStore.reportSessionVisit`, `RarogStore+Visits`), no queue and no retry, a 401 logs out its
+  own login, other errors are silent. A terminal has its own visit, with the capability `terminal-visits`: opening one
+  sends `POST /api/term/<id>/visit` (`RarogNavigation.takeTerminalVisit`, `RarogStore.reportTerminalVisit`), and its
+  `visitedAt` from the terminal list places the row among the sessions; a terminal with an agent inside takes the newer
+  of its own visit and the agent's. Another device's terminal visit comes with the next list read (every 5 s at most),
+  and a window already open does not move its rows. A resync bringing the watched terminal's agent back, the app's return to the
+  foreground and a drawer closing send nothing. Rows the ranking leaves tied stand in the order of their projects'
+  paths, so that order is the same on every device too.
 - **Changeable shortcuts (`Model/AppShortcutSettings`, `Views/ShortcutSettings/`):** the Dictation page of Settings
   has a Keyboard Shortcut section with the dictation row (⌥⌘M by default), and the Voice Agent page, while the agent
   is on, one with the voice agent row (⌥⌘V by default); the value is the glyphs of the shortcut in force, and the

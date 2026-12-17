@@ -41,6 +41,9 @@ public enum TerminalListEvent: Sendable, Equatable {
   /// The server stored a terminal's new name (`PATCH /api/term/<id>`); `nil` = cleared. The entry shows it at once,
   /// before the next list.
   case renamed(id: String, name: String?)
+  /// The server stamped this device's visit of a terminal (`POST /api/term/<id>/visit`); the entry takes the time at
+  /// once, before the next list, unless it already has a newer one (the answers of two visits may come swapped).
+  case visited(id: String, at: String)
 }
 
 extension AppState {
@@ -57,6 +60,11 @@ extension AppState {
     case let .renamed(id, name):
       guard let index = terminals.entries.firstIndex(where: { $0.id == id }) else { return }
       terminals.entries[index].name = name
+    case let .visited(id, at):
+      guard let index = terminals.entries.firstIndex(where: { $0.id == id }) else { return }
+      let known = terminals.entries[index].visitedAt.flatMap(ISOTime.parse)
+      if let known, let new = ISOTime.parse(at), new < known { return }
+      terminals.entries[index].visitedAt = at
     }
   }
 }

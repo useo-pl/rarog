@@ -123,6 +123,12 @@ public struct Capabilities: Sendable, Equatable {
   /// The server keeps the open projects and sends them as `open-projects`: the capability `open-projects`. Missing =
   /// a project exists only while it has sessions, and there is no Close Project.
   public let openProjects: Bool
+  /// The server remembers session visits and sends `visitedAt`: the capability `session-visits`. Missing = the
+  /// session search orders by this device's history.
+  public let sessionVisits: Bool
+  /// The server remembers terminal visits too: the capability `terminal-visits`. Missing = a terminal without an
+  /// agent has no place in the visit order.
+  public let terminalVisits: Bool
 
   /// The capability name of the mode across sessions in `/api/version` `capabilities`.
   public static let companionSessionsCapability = "companion-sessions"
@@ -140,6 +146,10 @@ public struct Capabilities: Sendable, Equatable {
   public static let closedThreadsCapability = "closed-threads"
   /// The capability name of the open projects in `/api/version` `capabilities`.
   public static let openProjectsCapability = "open-projects"
+  /// The capability name of the session visits in `/api/version` `capabilities`.
+  public static let sessionVisitsCapability = "session-visits"
+  /// The capability name of the terminal visits in `/api/version` `capabilities`.
+  public static let terminalVisitsCapability = "terminal-visits"
 
   public init(_ version: VersionInfo) {
     // Brak `voiceEnabled` = WŁĄCZONE (starszy serwer); brak pozostałych flag = wyłączone.
@@ -158,6 +168,8 @@ public struct Capabilities: Sendable, Equatable {
     coordination = version.capabilities.contains(Self.coordinationCapability)
     closedThreads = version.capabilities.contains(Self.closedThreadsCapability)
     openProjects = version.capabilities.contains(Self.openProjectsCapability)
+    sessionVisits = version.capabilities.contains(Self.sessionVisitsCapability)
+    terminalVisits = version.capabilities.contains(Self.terminalVisitsCapability)
   }
 }
 

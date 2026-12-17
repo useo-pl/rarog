@@ -732,14 +732,48 @@ closes until it is closed or the demo restarts.
   Hidden cards are not on the session list, so a close does not reach their panes.
 - App side: `OpenProjectsEvent`, `ProjectCloseResponse` and `ProjectCloseBody` in `RarogContract`.
 
+### Session visits
+
+The server remembers when a person last opened each session on any device, so every device can order its session
+list the same way (capability `session-visits`). The rule is `server/src/sessions/session-visits.ts`.
+
+- `POST /api/sessions/:id/visit`, no body → 200 `{ok: true}` (`okAck`); an unknown session is 404 as on `…/seen`.
+  The new time comes in `session-changed` as `SessionSummary.visitedAt`: ISO 8601 in UTC with milliseconds, stamped by
+  the server strictly after the previous visit of any session (`max(now, last + 1 ms)`), so the order of two visits is
+  the order they reached the server, also when the clock goes back. Absent = never visited, or an older server.
+- A visit moves nothing else on the card: not `lastActivityAt`, `seen` or `stateSince`; no push, no notification
+  dismissal, no herdr call, so `RAROG_HERDR_SEND` does not apply.
+- `<dataDir>/session-visits.json` holds `{format: 1, visits: [{id, agentSessionId, at}]}`, at most 500 entries (the
+  oldest visit leaves), written atomically; an unreadable file gives an empty store and one log line. `agentSessionId`
+  is the engine conversation of the card (the observed session of a Codex or agy card). A card adopted at start, or
+  after its pane came back, takes the stored time only with the same conversation, since after a herdr restart the
+  same card id can name another pane. `/clear` in a live pane keeps the time and moves the entry to the new
+  conversation at the card's next summary or when the server stops, so it also survives a restart of Rarog. A card
+  with no conversation id keeps the time in memory only, and so does demo mode. When a pane comes back after a
+  break in the herdr connection with another conversation, its card loses the time.
+
+Terminals stand in the same order by their own visits (capability `terminal-visits`,
+`server/src/term/terminal-visits.ts`):
+
+- `POST /api/term/:id/visit`, no body → 200 `{id, visitedAt}` (`termVisitResponseSchema`); an unknown terminal, or the
+  terminal turned off, is 404. No stream carries the time: the answer gives it to the device that opened the terminal,
+  the others read it as `visitedAt` in `GET /api/term`. Absent = never opened by a person. Each terminal visit is
+  strictly newer than the one before it. Attaching the socket is no visit, since a device reconnects by itself.
+- `<dataDir>/terminal-visits.json` holds `{format: 1, visits: [{id, at}]}`, at most 200 entries (the oldest visit
+  leaves), written atomically; an unreadable file gives an empty store and one log line. Closing a terminal forgets
+  its visit, because the next shell of the same slot has the same id.
+- The app sends both visits for a terminal with an agent inside and places its row by the newer one, so the row keeps
+  a place after the agent leaves the shell.
+
 ### Emergency console
 
 A full shell from the phone in a herdr pane, behind `RAROG_TERM` (off → 404).
 
 - `POST /api/term {cwd, slot?, role?}` → 200 `{id, slot, role}`; 409 `term-limit`, `herdr-launch-off`,
   `herdr-send-off`; 500 `internal`. `GET /api/term` → `{terminals}`; an entry carries `name` only when the user gave
-  the terminal one (never `null`). `GET /api/term/:id/history?lines=N` → `{text, truncated}` (plain scrollback;
-  `lines` is clipped, not rejected). `DELETE /api/term/:id` → 200 `{}`.
+  the terminal one (never `null`) and `visitedAt` only after a visit ("Session visits" above).
+  `GET /api/term/:id/history?lines=N` → `{text, truncated}` (plain scrollback; `lines` is clipped, not rejected).
+  `DELETE /api/term/:id` → 200 `{}`.
 - `PATCH /api/term/:id {name}` → 200 `{id, name?}` (`termRenameBodySchema`): the name the user gives the terminal.
   The server trims it; `null` or a blank string clears it (no `name` in the answer). At most `TERM_NAME_MAX_CHARS`
   (40) Unicode scalars after trimming, and no control character or line break anywhere (checked before trimming):
@@ -943,6 +977,8 @@ workflows?, moreWorkflows?, limits?, mac?, updatedEpoch}`:
 - `POST /api/sessions/:id/unseen` → 200 `{ok: true}`: mark as unread; no body, only the local marker, no herdr call and
   no notification; without effect outside `waiting-input` with `seen: true` ("Viewed on the phone" below). The app
   also calls both routes from the toggle on the list (`setResultRead`), without dedup.
+- `POST /api/sessions/:id/visit` → 200 `{ok: true}`: a person opened the session on a device; no body, the new
+  `visitedAt` comes in `session-changed` ("Session visits" above).
 
 ### Gates on every route
 
@@ -2061,7 +2097,8 @@ CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detachin
   not pulse the list dot of such a result. `seenBy: "voice-agent"`: the voice agent picked up the result, not a
   person (`docs/companion.md`, "Picking up a result"); present only with `seen: true`, so never with `markedUnseen`,
   and gone once a person receives the result. An unknown value drops the field on the client
-  (`DEGRADATIONS.seenBy`), so the result reads as a person's receipt. `stale`: the herdr socket failed for a
+  (`DEGRADATIONS.seenBy`), so the result reads as a person's receipt. `visitedAt`: the last time a person opened the
+  session on any device ("Session visits" above). `stale`: the herdr socket failed for a
   moment; the state stays the last known, never a transition. `herdrMode`, `outOfScope` (a pane outside
   `RAROG_HERDR_ROOTS`, a card without transcript and mutations), `launchedByRarog`, `paneId`.
 - `ownerTurn: true`: in the engine conversation the session writes now (messages since the last `/clear` or

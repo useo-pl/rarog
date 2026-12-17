@@ -29,6 +29,7 @@ import {
   restartResponseSchema,
   resumeResponseSchema,
   termHistoryResponseSchema, termListResponseSchema, termOpenResponseSchema, termRenameResponseSchema,
+  termVisitResponseSchema,
   versionResponseSchema,
 } from '../src/rest.ts';
 import { RETIRED, SENTENCES } from '../src/sentences/index.ts';
@@ -65,6 +66,7 @@ const SCHEMAS: Record<string, ZodType> = {
   termListResponse: termListResponseSchema,
   termHistoryResponse: termHistoryResponseSchema,
   termRenameResponse: termRenameResponseSchema,
+  termVisitResponse: termVisitResponseSchema,
   // Diff sesji per plik: lista zmian i patch jednego pliku.
   diffFileList: diffFileListSchema,
   diffFilePatch: diffFilePatchSchema,
@@ -322,6 +324,7 @@ describe('złote odpowiedzi REST: manifest i pliki', () => {
     for (const route of [
       'GET /api/version', 'GET /api/resumable?cwd=', 'GET /api/usage',
       'POST /api/sessions/:id/messages', 'POST /api/sessions/:id/seen', 'POST /api/sessions/:id/unseen',
+      'POST /api/sessions/:id/visit',
       'POST /api/sessions/:id/restart', 'POST /api/sessions/:id/interrupt', 'POST /api/sessions/:id/focus',
       'POST /api/sessions/:id/queue/take-back',
       'GET /api/fs', 'GET /api/fs?path=', 'GET /api/resumable/recent?cwd=', 'POST /api/sessions/:id/resume',

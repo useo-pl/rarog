@@ -11,7 +11,9 @@ private let cwd = "/Users/demo/Projects/rarog"
 private let termId = "0123456789abcdef"
 
 @MainActor
-private func loggedInStore(terminal: Bool = true, renderer: SentenceRenderer? = nil) async throws
+private func loggedInStore(
+  terminal: Bool = true, renderer: SentenceRenderer? = nil, capabilities: String = ""
+) async throws
   -> (RarogStore, FakeTransport, VirtualClock)
 {
   let (store, transport) = makeStore(renderer: renderer)
@@ -21,7 +23,7 @@ private func loggedInStore(terminal: Bool = true, renderer: SentenceRenderer? = 
   await until("połączenie") { store.state.global == .online }
   transport.push(.global, json: #"{"type":"hello","protocolVersion":3,"serverStartId":"s1"}"#)
   await until("zgodność") { store.state.compat == .ok }
-  let version = #"{"version":"1","protocolVersion":3,"serverStartId":"s1","termEnabled":\#(terminal)}"#
+  let version = #"{"version":"1","protocolVersion":3,"serverStartId":"s1","termEnabled":\#(terminal),"capabilities":[\#(capabilities)]}"#
   store.dispatch(.versionProbed(try JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))))
   return (store, transport, clock)
 }
@@ -349,6 +351,77 @@ struct StoreTerminalTests {
     // An empty name clears it.
     #expect(await store.renameTerminal(id: termId, name: "") == .renamed(nil))
     #expect(store.state.terminals.entry(id: termId)?.name == nil)
+  }
+
+  @Test("visit: the terminal stands first on its way and by the answer's time, which an older list does not take back")
+  func visitAppliesAtOnce() async throws {
+    let (store, transport, _) = try await loggedInStore(capabilities: #""session-visits","terminal-visits""#)
+    let other = "00000000000000b2"
+    let entries = [(termId, cwd, 1, TerminalRole.shell), (other, cwd, 2, .shell)]
+    let before = TerminalList.make(entries, visits: [other: "2026-12-17T10:00:00.020Z"])
+    transport.terminal.set { $0.list = before }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entries.count == 2 }
+    #expect(store.state.serverVisitOrder == [.terminal(other)])
+
+    transport.terminal.hold("visit")
+    store.reportTerminalVisit(termId)
+    #expect(store.state.serverVisitOrder == [.terminal(termId), .terminal(other)], "first while on its way")
+    await until("the visit went out") { transport.terminal.heldCount("visit") == 1 }
+    // A read in flight with the server's state from before the visit, then no list at all.
+    transport.terminal.hold("list")
+    store.refreshTerminalsNow()
+    await until("read in flight") { transport.terminal.heldCount("list") == 1 }
+    transport.terminal.set { $0.listResult = .offline(.notConnectedToInternet) }
+    transport.terminal.release("visit")
+    await until("the answer's time") {
+      store.state.terminals.entry(id: termId)?.visitedAt == "2026-12-17T10:00:00.050Z"
+    }
+    transport.terminal.release("list")
+    await until("failed list read") { store.state.terminals.refreshFailed }
+    await until("the attempt ended") { store.state.visitInFlight == nil }
+    #expect(store.state.serverVisitOrder == [.terminal(termId), .terminal(other)])
+    #expect(transport.terminal.read(\.visits) == [termId], "one request, no retry")
+  }
+
+  @Test("a terminal the list does not know yet stays first until the list brings it")
+  func visitOfANewTerminal() async throws {
+    let (store, transport, _) = try await loggedInStore(capabilities: #""session-visits","terminal-visits""#)
+    let time = transport.terminal.read(\.visitTime)
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)], visits: [termId: time]) }
+    transport.terminal.hold("list")
+    store.reportTerminalVisit(termId)
+    await until("the list read after the answer") { transport.terminal.heldCount("list") == 1 }
+    #expect(store.state.serverVisitOrder == [.terminal(termId)] && store.state.terminals.entries.isEmpty)
+    transport.terminal.release("list")
+    await until("the attempt ended") { store.state.visitInFlight == nil }
+    #expect(store.state.serverVisitOrder == [.terminal(termId)])
+  }
+
+  @Test("the answers of two visits of one terminal in reverse order: the newer time stays")
+  func swappedVisitAnswers() async throws {
+    let (store, transport, _) = try await loggedInStore(capabilities: #""session-visits","terminal-visits""#)
+    transport.terminal.set { $0.list = .make([(termId, cwd, 1, .shell)]) }
+    store.refreshTerminalsNow()
+    await until("list") { store.state.terminals.entries.count == 1 }
+    store.dispatch(.terminals(.visited(id: termId, at: "2026-12-17T10:00:00.030Z")))
+    store.dispatch(.terminals(.visited(id: termId, at: "2026-12-17T10:00:00.010Z")))
+    #expect(store.state.terminals.entry(id: termId)?.visitedAt == "2026-12-17T10:00:00.030Z")
+  }
+
+  @Test("a server known to keep no terminal visits gets none, and a failed visit is silent")
+  func visitGateAndFailure() async throws {
+    let (old, oldTransport, _) = try await loggedInStore(capabilities: #""session-visits""#)
+    old.reportTerminalVisit(termId)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(oldTransport.terminal.read(\.visits).isEmpty && old.state.visitInFlight == nil)
+
+    let (store, transport, _) = try await loggedInStore(capabilities: #""session-visits","terminal-visits""#)
+    transport.terminal.set { $0.visitResult = .http(APIFailure(status: 404, code: "not-found")) }
+    store.reportTerminalVisit(termId)
+    await until("the attempt ended") { transport.terminal.read(\.visits) == [termId] && store.state.visitInFlight == nil }
+    #expect(store.state.auth == .loggedIn && store.state.notices.isEmpty)
+    #expect(store.state.serverVisitOrder == [])
   }
 
   @Test("two renames of one terminal answered in reverse order: the later one stays, a failed list read keeps it")

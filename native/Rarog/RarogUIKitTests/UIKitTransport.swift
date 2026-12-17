@@ -47,6 +47,9 @@ struct UIKitTransport: RarogTransporting {
   var onTerminals: (@Sendable () async throws(TransportError) -> TerminalList)?
   /// `POST /api/sessions/<id>/seen`: a screen received the session's result.
   var onMarkSeen: (@Sendable (_ sessionId: String) async throws(TransportError) -> Void)?
+  /// `POST /api/sessions/<id>/visit`: a person opened the session; without it the visit refuses, which the store
+  /// drops silently.
+  var onVisit: (@Sendable (_ sessionId: String) async throws(TransportError) -> Void)?
   /// The answer of a question card; without it the answer refuses.
   var onAnswerQuestion: (@Sendable (_ sessionId: String, _ qId: String, _ body: AnswersBody) async throws(TransportError) -> Void)?
 
@@ -214,6 +217,11 @@ struct UIKitTransport: RarogTransporting {
     return try await onRenameTerminal(id, name)
   }
   func closeProject(key: String) async throws(TransportError) -> ProjectCloseResponse { try refused() }
+  func visitSession(sessionId: String) async throws(TransportError) {
+    guard let onVisit else { return try refused() }
+    try await onVisit(sessionId)
+  }
+  func visitTerminal(id: String) async throws(TransportError) -> TerminalVisitResponse { try refused() }
   func registerApns(
     token: String, environment: ApnsEnvironment, topic: String?, alerts: Bool, test: Bool
   ) async throws(TransportError) {

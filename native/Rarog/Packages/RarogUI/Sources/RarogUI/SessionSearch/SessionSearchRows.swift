@@ -5,8 +5,9 @@ import RarogCore
 // The session search window: what a row shows. The rows are the machine's (`SessionSearchMachine.results`: the tabs
 // of all projects, ranked or in the empty-field order); a row reads its session live from the state, so a change of
 // state changes the dot and the words in place. A session row: the name with its matched parts, "project · branch",
-// the state word and the time; a terminal row: the tab label and "project · slot". A Rarog terminal with an agent
-// inside shows that agent's session. Owner: shortcuts.
+// the state word and the time, the ring of a fresh unread result and the scheduled-task clock as on the list; a
+// terminal row: the tab label and "project · slot". A Rarog terminal with an agent inside shows that agent's session.
+// Owner: shortcuts.
 //
 // The matched parts (`SessionSearchMatch.highlights`) are ranges into the entry's own strings (`SessionSearchEntry`
 // name, project, branch), never into a text the row builds from them: the row cuts exactly those strings into runs
@@ -211,7 +212,7 @@ public enum SessionSearchRows {
       guard let session = state.sessions[id] else { return nil }
       content = .session(SessionRowModel(
         session, ordinal: ordinals[id], listStale: state.listStale, turnStage: state.turnStage[id],
-        showsProject: false))
+        showsProject: false, freshResult: state.freshResult(session)))
     } else if case let .terminal(id) = entry.tab {
       let terminal = state.terminals.entries.first { $0.id == id }
       let slot = terminal.flatMap { $0.slot > 0 ? UICopy.terminalSlotName($0.slot) : nil }

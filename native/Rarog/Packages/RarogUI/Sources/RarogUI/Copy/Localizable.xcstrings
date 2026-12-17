@@ -27042,7 +27042,7 @@
       }
     },
     "shortcuts.search" : {
-      "comment" : "Menu command (Cmd+S), its row in the shortcut sheet and the label of the magnifier button in the session list header: opens the window that searches sessions and terminals of every project. Short, like the other menu commands.",
+      "comment" : "Menu command (Cmd+K), its row in the shortcut sheet and the label of the magnifier buttons in the session list header and over the message field: opens the window that searches sessions and terminals of every project. Short, like the other menu commands.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

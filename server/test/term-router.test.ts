@@ -73,6 +73,7 @@ class FakeTerm implements TermFeature {
   adoptedWithin(): Promise<boolean> { return Promise.resolve(true); }
 
   rename(): boolean { return false; }
+  visit(): string | null { return null; }
 
   /** Wywołania `GET /api/term/:id/history` — id i ŚCIĘTA już liczba linii. */
   readonly historyCalls: { id: string; lines: number }[] = [];

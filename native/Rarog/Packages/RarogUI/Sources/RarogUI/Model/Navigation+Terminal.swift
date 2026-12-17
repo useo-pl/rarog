@@ -103,6 +103,7 @@ extension RarogNavigation {
     adopting = true
     detail = .terminal(termId)
     adopting = false
+    noteHostedRoute(ofSession: id, terminal: termId)
   }
 
   /// Id terminala na ekranie, gdy jest znane.

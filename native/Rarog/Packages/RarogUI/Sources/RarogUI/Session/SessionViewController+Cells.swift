@@ -130,6 +130,8 @@ extension SessionViewController {
       questions: role == .assistant)
     style.fullWidth = role != .user && transcriptWidth.full
     style.spacing = transcriptSpacing
+    // The agent reply style: leads on their own line, the plain text a step under the question and the summary.
+    style.reply = role == .assistant
     return style
   }
 
@@ -173,11 +175,10 @@ extension SessionViewController {
     dataSource.apply(snapshot, animatingDifferences: false)
   }
 
-  /// The render style of the streaming answer (`.open`).
+  /// The render style of the streaming answer (`.open`): the closed agent reply's own, so the close takes the
+  /// streaming render from the cache.
   func openMessageStyle() -> MarkdownRenderer.Style {
-    MarkdownRenderer.Style(
-      textColor: Palette.prose, strongColor: Palette.strong, base: MarkdownRenderer.transcriptStyle, traits: traitCollection,
-      questions: true, fullWidth: transcriptWidth.full, spacing: transcriptSpacing)
+    messageStyle(.assistant)
   }
 
   private func openMessageConfiguration(voice: VoiceLabel?, source: String, turn: TurnMark) -> MessageContentConfiguration {

@@ -41,8 +41,13 @@ public enum PaletteTokens {
   public static let text2 = Pair(dark: 0xCCCCCC, light: 0x36363C)
   /// Proza odpowiedzi agenta w transkrypcie: w ciemnym motywie o ton ciemniejsza od `text`, żeby pogrubienie
   /// i nagłówki w `strong` odcinały się jasnością, nie samą grubością kroju. Jasny motyw bez zmian. ≥ 7:1 na tle
-  /// także po przygaszeniu pod kartą decyzji (`PaletteContrastTests`).
+  /// także po przygaszeniu pod kartą decyzji (`PaletteContrastTests`). In an agent reply it writes the question, the
+  /// summary quote, tables and code back from its syntax colours; plain paragraphs and lists take `replyProse`.
   public static let prose = Pair(dark: 0xD4D4D4, light: 0x1C1C1E)
+  /// The plain text of an agent reply's paragraphs and lists outside the question: a step under `prose` in the dark
+  /// theme, so the bold leads in `strong` and the question and summary in `prose` stand out when skimming. Light theme
+  /// unchanged. ≥ 7:1 on the background, also dimmed under a decision card (`PaletteContrastTests`).
+  public static let replyProse = Pair(dark: 0xB8B8B8, light: prose.light)
   /// Pogrubienie i nagłówki w prozie odpowiedzi agenta, para do `prose`.
   public static let strong = Pair(dark: 0xFFFFFF, light: 0x1C1C1E)
   /// Nagłówek listy (nazwa tailnetu) stoi na tle kolumny `background`: `muted` daje 7,04:1 (jasny) i 7,85:1

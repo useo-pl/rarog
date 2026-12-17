@@ -129,8 +129,9 @@ Directories:
   interrupt windows, attach slots, git row of cards, context window, herdr pane lifecycle events, driver events
   (`init`, `history`, `agent-state`), launch checks and launch slots, session restart, queued echo, consent
   channel cards, the PR list and its state on cards, activity row clocks (turn start, activity age), project root
-  scan, recent projects, manager errors, manager API.
-- `server/src/term/` — emergency console: a persistent shell in a herdr pane, idle reaper, WebSocket transport.
+  scan, recent projects, session visits (`visitedAt` and `session-visits.json`), manager errors, manager API.
+- `server/src/term/` — emergency console: a persistent shell in a herdr pane, idle reaper, terminal visits
+  (`terminal-visits.json`), WebSocket transport.
 - `server/src/voice/` — Soniox: a temporary key in exchange for the permanent one, which never leaves the server.
 
 ## herdr integration: `server/src/herdr`

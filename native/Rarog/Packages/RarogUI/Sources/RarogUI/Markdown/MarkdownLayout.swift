@@ -62,10 +62,13 @@ public struct MarkdownParagraph: Sendable, Equatable {
   /// Akapit pytania do użytkownika: od akapitu ze znacznikiem (``MarkdownQuestion``) do końca tekstu,
   /// razem z listą, kodem, tabelą i cytatem pod nim. Tylko przy rozpoznawaniu włączonym w układzie.
   public var question: Bool
+  /// A paragraph of the reply's summary quote: a top-level quote whose first paragraph opens with a bold summary
+  /// marker (``MarkdownSummary``), to its end; a quote nested in it is not. Only with summaries on in the layout.
+  public var summary: Bool
 
   public init(
     _ kind: MarkdownParagraphKind, _ spans: [MarkdownSpan] = [], gap: MarkdownGap = .none, quoteDepth: Int = 0,
-    syntax: [SyntaxToken] = [], question: Bool = false
+    syntax: [SyntaxToken] = [], question: Bool = false, summary: Bool = false
   ) {
     self.kind = kind
     self.spans = spans
@@ -73,30 +76,36 @@ public struct MarkdownParagraph: Sendable, Equatable {
     self.quoteDepth = quoteDepth
     self.syntax = syntax
     self.question = question
+    self.summary = summary
   }
 }
 
 public enum MarkdownLayout {
   /// Akapity tekstu; kolor składni bloków kodu z `syntax` (domyślnie wspólna pamięć skanów). `questions`
   /// włącza rozpoznawanie pytania do użytkownika — domyślnie wyłączone, więc notatki projektu i każdy
-  /// inny wołający dostają dokładnie te same akapity co przed nim.
+  /// inny wołający dostają dokładnie te same akapity co przed nim. `summaries` marks the paragraphs of the summary
+  /// quote (``MarkdownParagraph/summary``), off by default too.
   public static func paragraphs(
-    _ source: String, questions: Bool = false, syntax: SyntaxCache = .shared
+    _ source: String, questions: Bool = false, summaries: Bool = false, syntax: SyntaxCache = .shared
   ) -> [MarkdownParagraph] {
-    paragraphs(blocks: MarkdownParser.blocks(source), questions: questions, syntax: syntax)
+    paragraphs(blocks: MarkdownParser.blocks(source), questions: questions, summaries: summaries, syntax: syntax)
   }
 
   public static func paragraphs(
-    blocks: [MarkdownBlock], questions: Bool = false, syntax: SyntaxCache = .shared
+    blocks: [MarkdownBlock], questions: Bool = false, summaries: Bool = false, syntax: SyntaxCache = .shared
   ) -> [MarkdownParagraph] {
     var out: [MarkdownParagraph] = []
     var previous: Flow?
     // Bloki pytania to dalszy ciąg tego samego przebiegu (wspólne `previous`), więc rytm odstępów jest ten sam
     // co bez rozpoznawania — różni je tylko `question`.
     let head = (questions ? MarkdownQuestion.start(in: blocks) : nil) ?? blocks.count
-    append(blocks[..<head], quoteDepth: 0, firstGap: nil, previous: &previous, syntax: syntax, into: &out)
+    append(
+      blocks[..<head], quoteDepth: 0, firstGap: nil, summaries: summaries, previous: &previous, syntax: syntax,
+      into: &out)
     let asked = out.count
-    append(blocks[head...], quoteDepth: 0, firstGap: nil, previous: &previous, syntax: syntax, into: &out)
+    append(
+      blocks[head...], quoteDepth: 0, firstGap: nil, summaries: summaries, previous: &previous, syntax: syntax,
+      into: &out)
     for index in asked..<out.count {
       out[index].question = true
     }
@@ -186,8 +195,8 @@ public enum MarkdownLayout {
 
   // swiftlint:disable:next function_body_length
   private static func append(
-    _ blocks: ArraySlice<MarkdownBlock>, quoteDepth: Int, firstGap: MarkdownGap?, previous: inout Flow?,
-    syntax cache: SyntaxCache, into out: inout [MarkdownParagraph]
+    _ blocks: ArraySlice<MarkdownBlock>, quoteDepth: Int, firstGap: MarkdownGap?, summaries: Bool = false,
+    previous: inout Flow?, syntax cache: SyntaxCache, into out: inout [MarkdownParagraph]
   ) {
     for (index, block) in blocks.enumerated() {
       let current = flow(block)
@@ -231,7 +240,13 @@ public enum MarkdownLayout {
       case let .quote(inner):
         // Rekurencja ograniczona: parser nie zagnieżdża cytatów głębiej niż `maxQuoteDepth`.
         var innerPrevious: Flow?
+        let start = out.count
         append(inner[...], quoteDepth: quoteDepth + 1, firstGap: gap, previous: &innerPrevious, syntax: cache, into: &out)
+        if summaries, quoteDepth == 0, MarkdownSummary.opensQuote(inner) {
+          for index in start..<out.count where out[index].quoteDepth == 1 {
+            out[index].summary = true
+          }
+        }
       }
       previous = current
     }

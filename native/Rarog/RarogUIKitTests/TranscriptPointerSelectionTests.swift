@@ -331,6 +331,31 @@ final class TranscriptPointerSelectionTests: XCTestCase {
     XCTAssertEqual(controller.pointerCopyText(), "several words", "the drag still extends from the double-clicked word")
   }
 
+  /// A drag across the lead's line break in a streaming reply copies the space the break stands for, and the
+  /// selection carries into the closed message.
+  func testDragAcrossALeadLineInStreamingAnswerCopiesTheSpace() throws {
+    let store = try TranscriptSelectionSheetTests.store(messages: [("user", "Prompt one."), ("assistant", "Reply two.")])
+    let (controller, window) = TranscriptSelectionSheetTests.host(store)
+    defer { window.isHidden = true }
+    let answer = "**The build is green.** Tests pass on both runtimes."
+    try Self.delta(store, answer)
+    SessionToastTests.until { controller.rows["open"] != nil }
+    let open = try Self.content("open", in: controller)
+    let text = open.textView.attributedText.string as NSString
+    XCTAssertEqual(
+      text.substring(with: NSRange(location: NSMaxRange(text.range(of: "green.")), length: 1)), "\u{2028}",
+      "the lead stands on its own line")
+    controller.pointerDown(at: Self.point(open, offset: text.range(of: "green").location, in: controller.view), count: 1)
+    let end = Self.point(open, offset: NSMaxRange(text.range(of: "Tests")), in: controller.view)
+    controller.pointerDrag(to: end)
+    controller.pointerUp(at: end)
+    XCTAssertEqual(controller.pointerCopyText(), "green. Tests")
+
+    try Self.close(store, seq: 3, text: answer)
+    SessionToastTests.until { controller.rows["open"] == nil && controller.rows["m3.0"] != nil }
+    XCTAssertEqual(controller.pointerCopyText(), "green. Tests", "the selection moved into the message")
+  }
+
   // MARK: - Controls keep their clicks
 
   func testClicksOnFoldButtonCodeIconAndQueuedBubbleWorkAsToday() throws {

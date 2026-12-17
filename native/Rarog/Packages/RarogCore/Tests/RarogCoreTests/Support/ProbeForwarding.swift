@@ -197,6 +197,14 @@ extension ForwardingProbe {
   func closeProject(key: String) async throws(TransportError) -> ProjectCloseResponse {
     try await base.closeProject(key: key)
   }
+
+  // MARK: Session visits
+  func visitSession(sessionId: String) async throws(TransportError) {
+    try await base.visitSession(sessionId: sessionId)
+  }
+  func visitTerminal(id: String) async throws(TransportError) -> TerminalVisitResponse {
+    try await base.visitTerminal(id: id)
+  }
 }
 
 extension ProbeTransport: ForwardingProbe {}

@@ -37,6 +37,13 @@ final class TurnProbe: RarogTransporting, @unchecked Sendable {
     var takeBackResults: [Result<String, TransportError>] = []
     /// Runs the N-th take-back request (from zero) before its answer; it may hold it.
     var onTakeBack: (@Sendable (Int) async -> Void)?
+
+    /// Session visits, in the order they went out.
+    var visits: [String] = []
+    /// Successive visit answers: an error or `nil` for `{"ok":true}`; an empty list = `{"ok":true}`.
+    var visitResults: [TransportError?] = []
+    /// Runs before the answer of a visit to the given session; it may hold it.
+    var onVisit: (@Sendable (String) async -> Void)?
   }
 
   let base: FakeTransport
@@ -96,6 +103,17 @@ final class TurnProbe: RarogTransporting, @unchecked Sendable {
       state.seen.append(sessionId)
       return state.seenResult
     }
+    if let error { throw error }
+  }
+
+  func visitSession(sessionId: String) async throws(TransportError) {
+    try await gate("/api/sessions/\(sessionId)/visit")
+    let (error, hook) = calls.withLock { state in
+      state.visits.append(sessionId)
+      let error = state.visitResults.isEmpty ? nil : state.visitResults.removeFirst()
+      return (error, state.onVisit)
+    }
+    await hook?(sessionId)
     if let error { throw error }
   }
 
@@ -229,6 +247,9 @@ extension FakeTransport {
     throw .invalidResponse("nieużywane w testach rdzenia")
   }
   func makeDirectory(_ body: MakeDirBody) async throws(TransportError) -> DirEntry {
+    throw .invalidResponse("unused in core tests")
+  }
+  func visitSession(sessionId: String) async throws(TransportError) {
     throw .invalidResponse("unused in core tests")
   }
 }

@@ -39,6 +39,29 @@ final class SessionListLayoutTests: XCTestCase {
     }
   }
 
+  /// Catches the workflow bar pressed against the bottom edge of the row's plate: the bar is part of the row's content,
+  /// so the row grows by it and keeps its padding under it. Lowest on the row is the bar's ink, the state's green.
+  func testWorkflowBarKeepsTheRowPaddingUnderIt() throws {
+    let row = SessionRowModel(try Self.summary("running", extra: Self.workflowActivity), ordinal: nil)
+    XCTAssertNotNil(row.progress, "a workflow bar stands")
+    XCTAssertNotNil(row.secondLine()?.stage, "the stage over it")
+    let plain = SessionRowModel(
+      try Self.summary("running", extra: #""activity":{"kind":"tool","delegation":"agents","summary":"Review"}"#),
+      ordinal: nil)
+    let height = Self.height(row)
+    XCTAssertGreaterThan(height, Self.height(plain), "the bar does not stand in the row's margin")
+    let pixels = try Self.render(SessionRow(row: row, selected: false), width: 300, height: height, canvas: 300)
+    // Past the dot: it has the same green.
+    let text = try XCTUnwrap(pixels.crop(fromX: StatusDot.size + SessionRow.dotGap))
+    let run = Palette.run.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+    let under = Int(SessionListMetrics.agentRowPadding * text.scale)
+    XCTAssertGreaterThan(text.count(rows: 0..<text.height, near: run), 20, "the bar is drawn inside the row")
+    XCTAssertEqual(text.count(rows: (text.height - under + 1)..<text.height, near: run), 0, "the padding under the bar")
+  }
+
+  static let workflowActivity =
+    #""activity":{"kind":"tool","toolName":"Spawn","delegation":"workflow","workflow":"refactor","agents":4,"agentsDone":1}"#
+
   /// Catches the row's end pushing past a narrow column, or its clock ending in an ellipsis, with everything a first
   /// line can carry: a 320 pt column, the largest standard and the largest accessibility size, Differentiate Without
   /// Color (the state word before the clock), a state-only engine's tag and the scheduled-task clock, the Polish and

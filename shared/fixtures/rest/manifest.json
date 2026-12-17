@@ -1,6 +1,7 @@
 {
   "ack.json": { "route": "POST /api/sessions/:id/seen", "status": 200, "schema": "okAck" },
   "ack.unseen.json": { "route": "POST /api/sessions/:id/unseen", "status": 200, "schema": "okAck" },
+  "ack.visit.json": { "route": "POST /api/sessions/:id/visit", "status": 200, "schema": "okAck" },
   "error.apns-test-throttled.json": { "route": "POST /api/push/apns", "status": 429, "schema": "errorBody" },
   "diff.file.binary.json": {
     "route": "GET /api/sessions/:id/diff/file?path=", "status": 200, "schema": "diffFilePatch"
@@ -170,6 +171,7 @@
   "term.list.json": { "route": "GET /api/term", "status": 200, "schema": "termListResponse" },
   "term.open.json": { "route": "POST /api/term", "status": 200, "schema": "termOpenResponse" },
   "term.rename.json": { "route": "PATCH /api/term/:id", "status": 200, "schema": "termRenameResponse" },
+  "term.visit.json": { "route": "POST /api/term/:id/visit", "status": 200, "schema": "termVisitResponse" },
   "usage.cli.json": { "route": "GET /api/usage", "status": 200, "schema": "planUsage" },
   "usage.json": { "route": "GET /api/usage", "status": 200, "schema": "planUsage" },
   "usage.stale.json": { "route": "GET /api/usage", "status": 200, "schema": "planUsage" },

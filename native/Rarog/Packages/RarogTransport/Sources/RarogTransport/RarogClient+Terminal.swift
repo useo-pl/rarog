@@ -51,6 +51,14 @@ extension RarogClient {
     return try decodeCatalog(TerminalRenameResponse.self, from: response.body, path: "/api/term/:id")
   }
 
+  /// `POST /api/term/<id>/visit` → `{id, visitedAt}`: a person opened the terminal on this device; no body. 404 = the
+  /// server no longer knows the terminal, or it is older than the route.
+  public func visitTerminal(id: String) async throws(TransportError) -> TerminalVisitResponse {
+    let path = try Self.terminalPath(id) + "/visit"
+    let response = try await perform(APIRequest(method: "POST", path: path))
+    return try decodeCatalog(TerminalVisitResponse.self, from: response.body, path: "/api/term/:id/visit")
+  }
+
   /// Bramka zgodności dla wejścia gniazda (`in`/`rs`/`sc`) — ``MutationGate/checkTerminalInput()``.
   public func checkTerminalInput() async throws(MutationRefusal) {
     try await gate.checkTerminalInput()

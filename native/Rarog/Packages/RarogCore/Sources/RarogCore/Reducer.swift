@@ -130,6 +130,8 @@ extension AppState {
       applyWaitCheck(event)
     case let .dialogLive(event):
       applyDialogLive(event)
+    case let .visits(event):
+      applyVisits(event)
     }
     return []
   }
@@ -620,6 +622,7 @@ extension AppState {
   private mutating func resetView() {
     sessions = [:]
     globalList = [:]
+    visitInFlight = nil
     sessionsLoaded = false
     herdr = nil
     notesPresent = [:]

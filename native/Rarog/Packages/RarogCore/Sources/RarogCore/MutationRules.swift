@@ -57,7 +57,8 @@ public final class MutationRules: MutationPolicy {
   /// dopiero po pierwszym transkrypcie; odbiór przy wejściu w sesję czeka na niego sam (`seenTarget`).
   /// The voice agent's question (`companion/ask`) needs only the list too: the server answers it from the session it
   /// reads, not from the transcript on screen, as for the agent's message with `expectedConversation`.
-  static let listOnlyRoutes: Set<String> = ["close", "seen", "unseen", "companion/ask"]
+  /// A session visit (`visit`) only says the session was opened, which the list alone knows.
+  static let listOnlyRoutes: Set<String> = ["close", "seen", "unseen", "companion/ask", "visit"]
 
   public func sessionRefusal(sessionId: String, route: String) async -> PolicyRefusal? {
     await sessionRefusal(sessionId: sessionId, route: route, expectsConversation: false)

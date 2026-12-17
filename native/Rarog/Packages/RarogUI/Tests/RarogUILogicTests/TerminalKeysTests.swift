@@ -12,9 +12,9 @@ private let esc = "\u{1B}"
 
 @Suite("terminal: pasek klawiszy — skład, bajty, modyfikatory jednorazowe")
 struct TerminalKeyBarTests {
-  @Test("order: Esc, Tab, Ctrl, Cmd, Copy, Paste, pad, Enter right after the pad, History last")
+  @Test("order: Esc, Tab, Ctrl, Cmd, Copy, Paste, Enter right before the pad, History last")
   func order() {
-    #expect(TerminalBarKey.allCases == [.esc, .tab, .ctrl, .cmd, .copy, .paste, .pad, .enter, .history])
+    #expect(TerminalBarKey.allCases == [.esc, .tab, .ctrl, .cmd, .copy, .paste, .enter, .pad, .history])
     #expect(TerminalBarKey.esc.bytes == esc)
     #expect(TerminalBarKey.tab.bytes == "\t")
     #expect(TerminalBarKey.enter.bytes == "\r")

@@ -62,8 +62,8 @@ final class TranscriptTextStyleTests: XCTestCase {
       text.attribute(.foregroundColor, at: plain.location, effectiveRange: nil) as? UIColor, Palette.linkInk, "zwykły tekst")
   }
 
-  /// Odpowiedź agenta: proza w `prose`, pogrubienie i nagłówek jaśniejsze, w `strong`; cytat cały w `muted`; dymek
-  /// człowieka zostaje w `text`, z pogrubieniem tym samym kolorem.
+  /// Odpowiedź agenta: proza w `replyProse`, pogrubienie i nagłówek jaśniejsze, w `strong`; cytat cały w `muted`;
+  /// dymek człowieka zostaje w `text`, z pogrubieniem tym samym kolorem.
   func testAgentBoldAndHeadingAreBrighterThanProse() throws {
     let fixture = try SessionLayoutTests.makeSession(safeBottom: 0)
     defer { fixture.window.isHidden = true }
@@ -77,7 +77,7 @@ final class TranscriptTextStyleTests: XCTestCase {
       XCTAssertNotEqual(range.location, NSNotFound, fragment)
       return text.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? UIColor
     }
-    XCTAssertEqual(ink(agent, "Zwykły"), Palette.prose, "proza agenta")
+    XCTAssertEqual(ink(agent, "Zwykły"), Palette.replyProse, "proza agenta")
     XCTAssertEqual(ink(agent, "mocny"), Palette.strong, "pogrubienie agenta")
     XCTAssertEqual(ink(agent, "Nagłówek"), Palette.strong, "nagłówek agenta")
     XCTAssertEqual(ink(agent, "teza"), Palette.strong, "pogrubienie w punkcie listy")

@@ -48,6 +48,8 @@ public struct SessionSummary: Sendable, Equatable, Codable, SentenceBearing {
   /// An agent question stands after the owner's last message in the current conversation; the server sends only `true`,
   /// absent means no.
   public var ownerTurn: Bool?
+  /// ISO time a person last opened the session on any device; `nil` = never, or a server without visits.
+  public var visitedAt: String?
   public var stale: Bool?
   public var herdrMode: HerdrMode?
   public var herdrDialog: KnownDialogID?
@@ -88,7 +90,7 @@ public struct SessionSummary: Sendable, Equatable, Codable, SentenceBearing {
     case model, effort, ultracode, launchedByRarog, paneId, seen, markedUnseen, seenBy, stale, herdrMode, herdrDialog
     case herdrDialogReason, herdrDialogScreen, cliDialog, herdrDialogLive, outOfScope, engine, termId, activity
     case backgroundTasks, artifacts, pullRequests, waitingFor, cliUpdate, promptBlocked, stateDetailRef, labelRef
-    case scheduledTasks, projectRoot, coordination, ownerTurn
+    case scheduledTasks, projectRoot, coordination, ownerTurn, visitedAt
   }
 
   public init(from decoder: any Decoder) throws {
@@ -129,6 +131,7 @@ public struct SessionSummary: Sendable, Equatable, Codable, SentenceBearing {
     guard ownerTurn != false else {
       throw contractViolation(c.codingPath + [CodingKeys.ownerTurn], "ownerTurn other than true")
     }
+    visitedAt = try c.optional(.visitedAt)
     stale = try c.optional(.stale)
     herdrMode = try c.lenientOptional(.herdrMode, degrade: .herdrMode)
     herdrDialog = try c.lenientOptional(.herdrDialog, degrade: .herdrDialog)

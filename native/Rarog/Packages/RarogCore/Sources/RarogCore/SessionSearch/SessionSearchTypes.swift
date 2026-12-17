@@ -47,8 +47,8 @@ public struct SessionSearchCandidate<ID: Hashable & Sendable>: Sendable {
   public let lastActivity: Date?
   /// The position in the tab bar order (across projects in the global window). Lower comes first.
   public let barOrder: Int
-  /// The place of the row's session in this device's visit history: 0 = the most recently visited, `nil` = never
-  /// visited (a bare terminal, a session not in the history). Only the empty global field reads it.
+  /// The place of the row in the visit order of sessions and terminals (`AppState.serverVisitOrder`, or this device's
+  /// history of sessions): smaller = more recently visited, `nil` = never visited. Only the empty global field reads it.
   public let visit: Int?
 
   let foldedName: SessionSearchFolding.Text

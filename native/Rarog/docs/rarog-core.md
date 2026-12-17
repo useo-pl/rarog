@@ -552,7 +552,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     (`MessageUpload.expectsConversation`, `MutationGate.check(method:path:expectsConversation:)`), because the agent
     read the session from the server and the server checks the conversation. The voice agent's question about a
     session (`companion/ask`, in `listOnlyRoutes`) needs only the fresh list as well, because the server answers it
-    from the session it reads. A typed message still waits for the transcript.
+    from the session it reads. A session visit (`visit`, `RarogStore+Visits`) is in `listOnlyRoutes` too: it only
+    says the session was opened. A typed message still waits for the transcript.
 - **List memory (`Reducer+List`):** `AppState.turnStage` holds the last turn stage of each session in a turn (the line
   under the row stays until the end of the turn). `AppState.heldUnread` keeps a seen session with an unread result at
   rank 1 after `seen`, so reading does not move the row, until its `stateSince` changes, a full list state, the

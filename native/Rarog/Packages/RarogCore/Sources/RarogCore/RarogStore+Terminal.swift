@@ -343,8 +343,8 @@ extension RarogStore {
     refreshTerminalsNow()
   }
 
-  /// List reads sent before a change on the server (a project close) lose their worth, and a fresh list goes at once:
-  /// a stale entry would let a view re-create a closed shell by `POST`.
+  /// List reads sent before a change on the server (a project close, a rename, a visit) lose their worth, and a fresh list goes at once:
+  /// a stale entry would let a view re-create a closed shell by `POST` or bring an old name or visit time back.
   func invalidateTerminalList() {
     terminalArea.listEpoch += 1
     terminalArea.read?.cancel()
@@ -402,11 +402,8 @@ extension RarogStore {
     }
     guard isCurrentLogin(login), state.auth == .loggedIn else { return .failed(nil) }
     guard terminalArea.latestRename[id] == number else { return .renamed(response.name) }
-    terminalArea.listEpoch += 1
-    terminalArea.read?.cancel()
-    terminalArea.read = nil
     areaDispatch(.terminals(.renamed(id: id, name: response.name)))
-    refreshTerminalsNow()
+    invalidateTerminalList()
     return .renamed(response.name)
   }
 

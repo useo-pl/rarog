@@ -3,7 +3,7 @@ import RarogContract
 import RarogCore
 
 // The set of the session search: every tab of the bars of all projects, with the text it is found by, how much it
-// needs the owner and when this device last visited it. One definition feeds the rows of the window, its scoped
+// needs the owner and its place in the visit order. One definition feeds the rows of the window, its scoped
 // subset and the check right before a jump (`RarogNavigation.openSearchTab`). Owner: shortcuts.
 
 /// A tab of a project's bar as the search window sees it.
@@ -27,8 +27,10 @@ public struct SessionSearchEntry: Sendable, Equatable, Identifiable {
   /// The session the row speaks for: the tab's own, or the agent standing in a Rarog terminal; `nil` for a bare
   /// terminal.
   public let session: String?
-  /// The place of ``session`` in this device's visit history (`RarogNavigation.sessionHistory`): 0 = the most
-  /// recently visited, `nil` = not visited or a bare terminal.
+  /// The place of the row in the visit order: the server's (``AppState/serverVisitOrder``), shared by every device, or
+  /// this device's history of sessions (`RarogNavigation.sessionHistory`) when the server keeps none. A terminal with
+  /// an agent inside takes the newer of its own visit and the agent's. Smaller = more recently visited, `nil` = not
+  /// visited.
   public let visit: Int?
 
   public var id: ProjectTabRef { tab }
@@ -43,30 +45,24 @@ public struct SessionSearchEntry: Sendable, Equatable, Identifiable {
 
 extension RarogNavigation {
   /// Every tab of the bars of all projects, project after project, each in the order of its bar (sessions, then
-  /// terminals). The projects are those of the list in its order, then projects where only a terminal stands (the
-  /// list builds projects from sessions only), then the project on screen if it has neither. The tab on screen is
+  /// terminals). The projects are those of the list, projects where only a terminal stands (the list builds projects
+  /// from sessions only) and the project on screen if it has neither, ordered by their paths alone: no pins and no app
+  /// language, so the rows the ranking leaves tied stand the same on every device. The tab on screen is
   /// passed only to the bar of the project that owns it: `projectTabModels` adds a current terminal the list does not
   /// know yet, so it would otherwise stand in every project. A listed terminal belongs to its own directory even when
   /// the agent inside works in another one, so the tab stays one entry. The terminal invite and a terminal being
-  /// opened are no entries. Each entry carries the visit of its session from this device's history.
+  /// opened are no entries. Each entry carries its visit (``SessionSearchEntry/visit``).
   public func searchEntries(_ state: AppState) -> [SessionSearchEntry] {
     let current = currentTab(state)
     var currentCwd = currentProjectCwd(state).map(ProjectPath.normalized)
     if case let .terminal(id)? = current, let listed = state.projectCwd(ofTerminal: id) { currentCwd = listed }
-    var cwds = state.projectGroups(pinned: pinnedProjects).map(\.cwd)
-    var known = Set(cwds)
-    let terminalOnly = Set(
-      state.terminals.entries.filter { !$0.role.isPopup }.map { ProjectPath.normalized($0.cwd) }
-    ).subtracting(known)
-    let locale = CopyLocale.current
-    cwds += terminalOnly.sorted { a, b in
-      let byName = ProjectPath.name(a).compare(ProjectPath.name(b), options: [.numeric], range: nil, locale: locale)
-      return byName == .orderedSame ? a < b : byName == .orderedAscending
-    }
-    known.formUnion(terminalOnly)
-    if let currentCwd, !known.contains(currentCwd) { cwds.append(currentCwd) }
-    let recent = sessionHistory.recent(limit: SessionHistory.capacity) { state.sessions[$0] != nil }
-    let visits = Dictionary(recent.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+    var projects = Set(state.projectGroups(pinned: PinnedProjects()).map(\.cwd))
+    projects.formUnion(state.terminals.entries.filter { !$0.role.isPopup }.map { ProjectPath.normalized($0.cwd) })
+    if let currentCwd { projects.insert(currentCwd) }
+    let cwds = projects.sorted()
+    let order = state.serverVisitOrder
+      ?? sessionHistory.recent(limit: SessionHistory.capacity) { state.sessions[$0] != nil }.map { .session($0) }
+    let visits = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
     return cwds.flatMap { cwd in
       state.projectTabModels(cwd: cwd, current: cwd == currentCwd ? current : nil)
         .compactMap { Self.searchEntry($0, cwd: cwd, state: state, visits: visits) }
@@ -76,7 +72,7 @@ extension RarogNavigation {
   /// The entry of a bar tab; `nil` for a tab without a target. A Rarog terminal with an agent inside carries that
   /// session's name, branch, attention and time: the bar tab itself has the process label and a quiet tone.
   private static func searchEntry(
-    _ tab: ProjectTabModel, cwd: String, state: AppState, visits: [String: Int]
+    _ tab: ProjectTabModel, cwd: String, state: AppState, visits: [ProjectTabRef: Int]
   ) -> SessionSearchEntry? {
     guard let target = tab.target else { return nil }
     let project = ProjectPath.name(cwd)
@@ -89,12 +85,13 @@ extension RarogNavigation {
       if case .session = target { return nil }
       return SessionSearchEntry(
         tab: target, key: tab.id, cwd: cwd, name: tab.label, project: project, branch: nil,
-        attention: SessionSearchRanking.terminalAttention, lastActivity: nil, session: nil, visit: nil)
+        attention: SessionSearchRanking.terminalAttention, lastActivity: nil, session: nil, visit: visits[target])
     }
     let branch = session.branch.flatMap { $0.isEmpty ? nil : $0 }
     return SessionSearchEntry(
       tab: target, key: tab.id, cwd: cwd, name: UICopy.tabLabel(session), project: project, branch: branch,
       attention: SessionSearchRanking.attention(session.statusTone),
-      lastActivity: ServerTime.parse(session.lastActivityAt), session: session.id, visit: visits[session.id])
+      lastActivity: ServerTime.parse(session.lastActivityAt), session: session.id,
+      visit: [visits[target], visits[.session(session.id)]].compactMap(\.self).min())
   }
 }

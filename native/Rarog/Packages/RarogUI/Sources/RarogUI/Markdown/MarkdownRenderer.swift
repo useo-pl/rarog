@@ -39,10 +39,14 @@ enum MarkdownRenderer {
     /// of the key, so a render made at one density never serves the other. The prompt bubble and its entry in flight carry it too, so the
     /// bubble does not jump at the echo.
     var spacing: TranscriptSpacing = .standard
+    /// The agent reply style (``MarkdownRenderer+Reply``): plain paragraphs and lists in `replyProse`, the lead
+    /// sentence of a paragraph larger and on its own line (``MarkdownLead``), the summary quote in the text ink.
+    /// The streaming reply and the closed one carry it alike, so the close takes the streaming render.
+    var reply = false
 
     static func == (a: Style, b: Style) -> Bool {
       a.textColor == b.textColor && a.strongColor == b.strongColor && a.base == b.base && a.questions == b.questions
-        && a.category == b.category && a.fullWidth == b.fullWidth && a.spacing == b.spacing
+        && a.category == b.category && a.fullWidth == b.fullWidth && a.spacing == b.spacing && a.reply == b.reply
         && a.traits.preferredContentSizeCategory == b.traits.preferredContentSizeCategory
         && a.traits.userInterfaceStyle == b.traits.userInterfaceStyle
         && a.traits.accessibilityContrast == b.traits.accessibilityContrast
@@ -55,6 +59,7 @@ enum MarkdownRenderer {
       hasher.combine(category)
       hasher.combine(fullWidth)
       hasher.combine(spacing)
+      hasher.combine(reply)
       hasher.combine(traits.preferredContentSizeCategory)
       hasher.combine(traits.userInterfaceStyle)
       hasher.combine(traits.accessibilityContrast)
@@ -86,7 +91,7 @@ enum MarkdownRenderer {
     (question ? quoteStep : 0) + CGFloat(quoteDepth) * quoteStep
   }
   static func render(_ source: String, style: Style) -> NSAttributedString {
-    let paragraphs = MarkdownLayout.paragraphs(source, questions: style.questions)
+    let paragraphs = MarkdownLayout.paragraphs(source, questions: style.questions, summaries: style.reply)
     let fonts = MarkdownFonts(style: style)
     let out = NSMutableAttributedString()
     for (index, paragraph) in paragraphs.enumerated() {
@@ -148,9 +153,10 @@ enum MarkdownRenderer {
     // Pytanie do użytkownika stoi za pomarańczową kreską, wcięte jak cytat, ale w atramencie prozy:
     // przesuwa się tylko lewa krawędź, kolory zostają (cytat w pytaniu dalej w `muted`).
     let indent = leftIndent(question: paragraph.question, quoteDepth: paragraph.quoteDepth)
-    let color = paragraph.quoteDepth > 0 ? Palette.muted : style.textColor
-    // Pogrubienie i nagłówek prozy agenta jaśniejsze od niej; cytat zostaje cały w `muted`.
-    let strong = paragraph.quoteDepth > 0 ? color : style.strongColor ?? color
+    // Pogrubienie i nagłówek prozy agenta jaśniejsze od niej; cytat zostaje cały w `muted` (``inks(_:style:)``).
+    let inks = inks(paragraph, style: style)
+    let color = inks.text
+    let strong = inks.strong
     let para = NSMutableParagraphStyle()
     para.paragraphSpacingBefore = CGFloat(style.spacing.em(paragraph.gap)) * fonts.body.pointSize
     para.firstLineHeadIndent = indent
@@ -166,7 +172,7 @@ enum MarkdownRenderer {
 
     switch paragraph.kind {
     case .text:
-      out.append(inline(paragraph.spans, font: fonts.body, fonts: fonts, color: color, strong: strong))
+      out.append(prose(paragraph, fonts: fonts, inks: inks, reply: style.reply))
     case let .heading(level):
       let font = fonts.heading(level)
       out.append(inline(paragraph.spans, font: font, fonts: fonts, color: strong, strong: strong))
@@ -191,12 +197,12 @@ enum MarkdownRenderer {
         .font: markerFont, .foregroundColor: ordered ? color : Palette.muted,
         .rarogReplacement: MarkdownReplacement(copy: copied, spoken: ordered ? "\(marker) " : ""),
       ]))
-      out.append(inline(paragraph.spans, font: fonts.body, fonts: fonts, color: color, strong: strong))
+      out.append(prose(paragraph, fonts: fonts, inks: inks, reply: style.reply))
     case let .listParagraph(depth):
       let start = indent + CGFloat(depth + 1) * fonts.listGutter
       para.firstLineHeadIndent = start
       para.headIndent = start
-      out.append(inline(paragraph.spans, font: fonts.body, fonts: fonts, color: color, strong: strong))
+      out.append(prose(paragraph, fonts: fonts, inks: inks, reply: style.reply))
     case let .codeBar(language, code):
       let left = indent + codeInset + codeIconSlot
       para.firstLineHeadIndent = left
@@ -288,15 +294,19 @@ enum MarkdownRenderer {
   /// kod pismem stałej szerokości na tle, link stonowanym niebieskim z podkreśleniem.
   /// Pogrubienie w atramencie `strong`, gdy go podano.
   /// Miękkie łamanie zostaje w akapicie (U+2028): `\n` zacząłby nowy akapit, z jego odstępem i bez wcięcia
-  /// pozycji listy.
+  /// pozycji listy. `codeInk`: the ink plain inline code goes back to without its colours, when it differs from
+  /// `color` (an agent reply's plain text is darker than code may be on its fill). `lead`: the first `spans`
+  /// fragments in `font` instead (``MarkdownLead``).
   static func inline(
-    _ spans: [MarkdownSpan], font: UIFont, fonts: MarkdownFonts, color: UIColor, strong: UIColor? = nil
+    _ spans: [MarkdownSpan], font: UIFont, fonts: MarkdownFonts, color: UIColor, strong: UIColor? = nil,
+    codeInk: UIColor? = nil, lead: (spans: Int, font: UIFont)? = nil
   ) -> NSAttributedString {
     let out = NSMutableAttributedString()
     // Brzegi zaokrąglonego tła kodu liczy fragment układu z pozycji kursora, co zakłada pismo od lewej. W akapicie
     // z pismem od prawej kod zostaje na prostym tle TextKit, bez oddechu.
     let rightToLeft = spans.contains { $0.text.unicodeScalars.contains(where: Self.isRightToLeft) }
-    for span in spans {
+    for (index, span) in spans.enumerated() {
+      let font = lead.map { index < $0.spans ? $0.font : font } ?? font
       let ink = span.style.contains(.bold) ? strong ?? color : color
       var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: ink]
       attributes[.font] = span.style.contains(.code)
@@ -311,7 +321,7 @@ enum MarkdownRenderer {
           attributes[.rarogInlineCode] = true
         }
         attributes[.foregroundColor] = Palette.inlineCodeInk
-        attributes[.rarogSyntaxInk] = ink
+        attributes[.rarogSyntaxInk] = span.style.contains(.bold) ? ink : codeInk ?? ink
       }
       if span.style.contains(.strike) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
       if let link = span.link {

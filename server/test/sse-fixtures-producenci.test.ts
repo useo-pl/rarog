@@ -1389,6 +1389,40 @@ async function produceSeenMarks(out: Produced, dataDir: string): Promise<void> {
   }
 }
 
+/** A visit from a device (`visitedAt`) on an idle pane; its own manager and clock, so no other frame carries it. */
+async function produceVisits(out: Produced, dataDir: string): Promise<void> {
+  const supervisor = new FixtureSupervisor();
+  const manager: Manager = await createManager({
+    demo: false, dataDir, herdrSupervisor: supervisor, herdrDeps: fixtureDeps(), herdrRoots: [ROOT],
+    now: () => Date.parse('2026-10-03T10:00:00.000Z'), gitStatus: null, gitWatcher: null,
+    liveSessionsReader: () => Promise.resolve(null),
+  });
+  const hub = new SseHub({
+    manager, serverStartId: '5b2e8d14-7f39-4c6a-a0d3-91e6c4b7f258', protocolVersion: PROTOCOL_VERSION, heartbeatMs: 0,
+  });
+  try {
+    await manager.ready;
+    hub.start();
+    const live = new FrameSink();
+    hub.openGlobal(live);
+    supervisor.appear(
+      agent('w8:p15', 'omicron', UUID_OMICRON, { status: 'idle', title: 'review notes', stateChangeSeq: 6 }),
+      [{ type: 'agent-state', state: 'idle', seen: true, mode: 'auto', stateChangeSeq: 6 }],
+    );
+    await flush();
+    manager.markVisited(idOf('w8:p15'));
+    await flush();
+    out.set('session-changed.visited.json', live.last('session-changed', (f) => 'visitedAt' in sessionOf(f)));
+    const list = new FrameSink();
+    hub.openGlobal(list);
+    out.set('sessions-snapshot.visited.json', list.first('sessions-snapshot'));
+  } finally {
+    hub.closeAll();
+    await manager.dispose();
+    supervisor.dispose();
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Test
 // ---------------------------------------------------------------------------
@@ -1407,7 +1441,7 @@ describe('złote ramki SSE: producenci → pliki', () => {
   beforeAll(async () => {
     for (const run of [
       produceHerdr, produceDemo, produceBare, produceSeenMarks, produceInbox, produceFolders, produceOwnerTurn,
-      produceLiveDialog, produceProjects,
+      produceLiveDialog, produceProjects, produceVisits,
     ]) {
       const dir = await mkdtemp(path.join(tmpdir(), 'rarog-fixtures-'));
       dirs.push(dir);

@@ -203,6 +203,7 @@ async function uruchom(tryb: 'recenzja' | 'demo' | 'serwer'): Promise<Uprzaz> {
     open: () => { throw new Error('atrapa: open'); },
     list: () => { uprzaz.listyTerminala += 1; return []; },
     rename: () => false,
+    visit: () => null,
     close: () => false,
     closeAndWait: () => Promise.resolve(false),
     adoptedWithin: () => Promise.resolve(true),
@@ -700,12 +701,12 @@ describe('inwentarz tras routera (pomocniczy, nie dowód izolacji)', () => {
     expect(opisRoznicy(KOD_TRAS)).toBe('');
   });
 
-  it('widzi trzy postaci dopasowania: 36 literałów, segmenty terminala i Inboxa oraz 23 akcji sesji (z agentem głosowym)', () => {
+  it('widzi trzy postaci dopasowania: 36 literałów, segmenty terminala i Inboxa oraz 24 akcji sesji (z agentem głosowym)', () => {
     const { trasy } = inwentarzPlikow(KOD_TRAS);
     expect(trasy.has('/api/demo/pairing')).toBe(true);
     expect(trasy.has('/api/term/:id/history')).toBe(true);
     expect(trasy.has('/api/term/:id')).toBe(true);
-    expect([...trasy].filter((t) => t.startsWith('/api/sessions/:id/'))).toHaveLength(23);
+    expect([...trasy].filter((t) => t.startsWith('/api/sessions/:id/'))).toHaveLength(24);
     expect(trasy.has('/api/sessions/:id/companion')).toBe(true);
     expect(trasy.has('/api/sessions/:id/branch-diff')).toBe(true);
     expect(trasy.has('/api/sessions/:id/queue')).toBe(true);

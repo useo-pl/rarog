@@ -7,7 +7,9 @@ import UIKit
 // focus and with the keyboard down or up; the control row then has no keyboard button of its own. The row is part of
 // the field's height, over the card's trailing corner, so it rides the keyboard with the foot, and what stands over
 // the foot (the jump-to-bottom circle, a toast, the transcript's last line) stands over the row. Paste, Delete and
-// Enter on a field without focus give it focus first (no keyboard comes, the rule holds) and act at its caret.
+// Enter on a field without focus give it focus first (no keyboard comes, the rule holds) and act at its caret. Search
+// is the session screen's (`SessionViewController+SessionSearch`): it never gives the field focus and leaves the
+// draft alone.
 extension ComposerView {
   /// `build`: the row's actions.
   func installFloatingRow() {

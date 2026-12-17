@@ -978,6 +978,7 @@
     ],
     "degrades": ["backgroundTasks.kind"]
   },
+  "session-changed.visited.json": { "expect": "ok" },
   "sessions-snapshot.coordination.json": { "expect": "ok" },
   "sessions-snapshot.demo.json": { "expect": "ok" },
   "sessions-snapshot.extra-key.json": {
@@ -1084,6 +1085,7 @@
     ],
     "degrades": ["waitingFor.subject"]
   },
+  "sessions-snapshot.visited.json": { "expect": "ok" },
   "state.nine-ref-args.json": {
     "expect": "ignored",
     "base": "state.max.json",

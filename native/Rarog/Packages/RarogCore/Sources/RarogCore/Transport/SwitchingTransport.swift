@@ -390,6 +390,14 @@ public final class SwitchingTransport: RarogTransporting, TerminalTransporting, 
     try await call { client throws(TransportError) in try await client.closeProject(key: key) }
   }
 
+  public func visitSession(sessionId: String) async throws(TransportError) {
+    try await call { client throws(TransportError) in try await client.visitSession(sessionId: sessionId) }
+  }
+
+  public func visitTerminal(id: String) async throws(TransportError) -> TerminalVisitResponse {
+    try await call { client throws(TransportError) in try await client.visitTerminal(id: id) }
+  }
+
   public func registerApns(
     token: String, environment: ApnsEnvironment, topic: String?, alerts: Bool, test: Bool
   ) async throws(TransportError) {

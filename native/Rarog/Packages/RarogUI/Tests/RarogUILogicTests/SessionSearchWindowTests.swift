@@ -61,17 +61,18 @@ private func scoped(
 
 @Suite("session search: window machine")
 struct SessionSearchMachineTests {
-  @Test("Cmd+K over the most urgent tab on screen: it keeps its place first, the second row is selected")
-  func globalSkipsCurrent() {
+  @Test("Cmd+K over the tab on screen: it keeps its place in the rows and is the selection")
+  func globalSelectsCurrent() {
     var machine = SessionSearchMachine()
     #expect(
       machine.openGlobal(keyboard: false, entries: world(), current: s("h1")) == [.watch(true), .takeFocus(.field)],
       "the field takes the focus at once, with or without a hardware keyboard")
     #expect(machine.isOpen && machine.scope == nil && machine.query.text.isEmpty)
     #expect(machine.rows == [s("h1"), s("h2"), s("l1"), .terminal("lt")], "attention, then time, terminals last")
-    #expect(machine.current == s("h1") && machine.selected == s("h2"))
-    #expect(global(current: s("l1")).selected == s("h1"), "the tab on screen lower down: the first row")
+    #expect(machine.current == s("h1") && machine.selected == s("h1"))
+    #expect(global(current: s("l1")).selected == s("l1"), "the tab on screen lower down: still the selection")
     #expect(global(current: nil).selected == s("h1"), "no tab on screen (the inbox): the first row")
+    #expect(global(current: .terminal("opening")).selected == s("h1"), "the tab on screen is no row: the first row")
     #expect(global(entries: [entry(s("h1"), harbor, "only")]).selected == s("h1"), "only the current row: it")
   }
 
@@ -134,27 +135,29 @@ struct SessionSearchMachineTests {
 
   @Test("typing filters at once and the selection goes back to the first row; punctuation alone is an empty field")
   func typing() {
-    var machine = global()
+    var machine = global(current: s("l1"))
     _ = machine.key(.down)
     machine.queryChanged("fix")
-    #expect(machine.rows == [s("h1"), s("l1")] && machine.selected == s("h1"), "a query: the first row, even current")
+    #expect(machine.rows == [s("h1"), s("l1")] && machine.selected == s("h1"), "a query: the first row, not the current")
     #expect(machine.results.first?.highlights[.name]?.isEmpty == false, "the rows carry the matched parts")
     machine.queryChanged("led ro")
     #expect(machine.rows.first == s("l1"))
     machine.queryChanged(".,")
-    #expect(machine.rows == [s("h1"), s("h2"), s("l1"), .terminal("lt")] && machine.selected == s("h2"),
-            "dictation punctuation alone: the empty-field order, the row on screen skipped")
+    #expect(machine.rows == [s("h1"), s("h2"), s("l1"), .terminal("lt")] && machine.selected == s("l1"),
+            "dictation punctuation alone: the empty-field order, the selection back on the row on screen")
   }
 
   @Test("down and up move without a rate limit and wrap around the ends")
   func moves() {
     var machine = global()
-    #expect(machine.key(.down) == [] && machine.selected == s("l1"))
-    #expect(machine.key(.down) == [] && machine.selected == .terminal("lt"), "two moves in a row both count")
-    _ = machine.key(.down)
-    #expect(machine.selected == s("h1"), "down from the last row: the first one")
+    #expect(machine.key(.down) == [] && machine.selected == s("h2"))
+    #expect(machine.key(.down) == [] && machine.selected == s("l1"), "two moves in a row both count")
+    _ = machine.key(.up)
+    _ = machine.key(.up)
     _ = machine.key(.up)
     #expect(machine.selected == .terminal("lt"), "up from the first row: the last one")
+    _ = machine.key(.down)
+    #expect(machine.selected == s("h1"), "down from the last row: the first one")
     let serial = machine.selectionSerial
     _ = machine.key(.up)
     _ = machine.key(.down)
@@ -185,10 +188,7 @@ struct SessionSearchMachineTests {
     machine.queryChanged("")
     _ = machine.key(.backspace)
     #expect(machine.scope == nil && machine.rows == [s("h1"), s("h2"), s("l1"), .terminal("lt")])
-    #expect(machine.selected == s("h1"), "the global empty order, the row on screen (h2) is not first anyway")
-    var onCurrent = scoped(current: s("h1"))
-    _ = onCurrent.key(.backspace)
-    #expect(onCurrent.selected == s("h2"), "the global empty field skips the row on screen")
+    #expect(machine.selected == s("h2"), "the global empty field: the selection on the row on screen")
     var global = global()
     _ = global.key(.backspace)
     #expect(global.isOpen && global.scope == nil, "nothing to drop")
@@ -196,10 +196,11 @@ struct SessionSearchMachineTests {
 
   @Test("Esc with text empties the field and the window stays; Esc on an empty field closes and gives focus back")
   func escape() {
-    var machine = global()
+    var machine = global(current: s("h2"))
     machine.queryChanged("led")
+    #expect(machine.selected == s("l1"))
     #expect(machine.key(.close) == [])
-    #expect(machine.isOpen && machine.query.text.isEmpty && machine.selected == s("h2"))
+    #expect(machine.isOpen && machine.query.text.isEmpty && machine.selected == s("h2"), "back on the row on screen")
     #expect(machine.key(.close) == [.releaseFocus(restore: true), .watch(false)])
     #expect(!machine.isOpen)
     var scope = scoped()
@@ -218,8 +219,11 @@ struct SessionSearchMachineTests {
 
   @Test("Return and a tap ask for the jump and keep the window until it went; the current row only closes")
   func jump() {
+    var here = global()
+    #expect(here.key(.confirm) == [.releaseFocus(restore: true), .watch(false)], "the row on screen: only the close")
     var machine = global()
-    #expect(machine.key(.confirm) == [.open(s("h2"))])
+    _ = machine.key(.down)
+    #expect(machine.key(.confirm) == [.open(s("h2"))], "down, then Return: the next row")
     #expect(machine.isOpen, "the window waits for the jump")
     #expect(machine.jumped() == [.releaseFocus(restore: false), .watch(false)] && !machine.isOpen)
     #expect(machine.jumped().isEmpty, "a closed window has nothing to close")
@@ -289,7 +293,7 @@ struct SessionSearchMachineTests {
 
   @Test("a change of a session's state while the window stands keeps the order; a text change ranks again")
   func stateChangeKeepsOrder() {
-    var machine = global()
+    var machine = global(current: s("h2"))
     #expect(machine.rows == [s("h1"), s("h2"), s("l1"), .terminal("lt")])
     let serial = machine.selectionSerial
     machine.setChanged(world(h1Attention: 3, h2Attention: 0, h2Activity: 90))
@@ -311,7 +315,7 @@ struct SessionSearchMachineTests {
     }
     let machine = global(current: s("h2"), entries: visited)
     #expect(machine.rows == [s("h2"), s("l1"), s("h1"), .terminal("lt")], "the waiting h1 after the visited rows")
-    #expect(machine.selected == s("l1"), "the previously visited session")
+    #expect(machine.selected == s("h2"), "the tab on screen")
     #expect(scoped(entries: visited).rows == [s("h1"), s("h2")], "the scoped window keeps the bar")
   }
 
@@ -325,7 +329,7 @@ struct SessionSearchMachineTests {
       touch.openGlobal(keyboard: false, entries: visited, current: s("h2"), focus: .window)
         == [.watch(true), .takeFocus(.window)], "without a hardware keyboard the receiver: no on-screen keyboard")
     #expect(touch.scope == nil && touch.anchor == nil && touch.focus == .window)
-    #expect(touch.rows == [s("l1"), s("h1"), s("h2"), .terminal("lt")] && touch.selected == s("l1"))
+    #expect(touch.rows == [s("l1"), s("h1"), s("h2"), .terminal("lt")] && touch.selected == s("h2"))
     var keys = SessionSearchMachine()
     #expect(
       keys.openGlobal(keyboard: true, entries: visited, current: s("h2"), focus: .field)
@@ -367,21 +371,21 @@ struct SessionSearchMachineTests {
 
   @Test("the selected tab leaves: the selection goes to the next row, from the last one to the previous one")
   func selectedTabLeaves() {
-    var machine = global()
+    var machine = global(current: s("h2"))
     #expect(machine.selected == s("h2"))
     machine.setChanged(world().filter { $0.tab != s("h2") })
     #expect(machine.rows == [s("h1"), s("l1"), .terminal("lt")] && machine.selected == s("l1"))
-    var last = global()
+    var last = global(current: s("h2"))
     _ = last.key(.up)
     _ = last.key(.up)
     #expect(last.selected == .terminal("lt"))
     last.setChanged(world().filter { $0.tab != .terminal("lt") })
     #expect(last.selected == s("l1"), "the last row left: the previous one")
-    var other = global()
+    var other = global(current: s("h2"))
     let serial = other.selectionSerial
     other.setChanged(world().filter { $0.tab != s("l1") })
     #expect(other.selected == s("h2") && other.selectionSerial == serial, "another tab left: the selection stays")
-    var added = global()
+    var added = global(current: s("h2"))
     added.setChanged(world() + [entry(s("l2"), ledger, "New", attention: 0, activity: 99)])
     #expect(added.rows.first == s("l2") && added.selected == s("h2"), "a new tab comes in, the selection stays")
     var idle = SessionSearchMachine()
@@ -409,7 +413,7 @@ struct SessionSearchMachineTests {
 
   @Test("rows drawn bottom-up (field at the bottom): the down arrow moves the selection down on screen")
   func arrowsFollowTheScreen() {
-    var machine = global()
+    var machine = global(current: s("h2"))
     #expect(machine.selected == s("h2"))
     // Bottom-up, h2 stands above h1 (index 0, nearest the field): down on screen is h1.
     _ = machine.key(SessionSearchKey.down.onScreen(rowsBottomUp: true))
@@ -467,6 +471,7 @@ struct SessionSearchWindowTests {
     var now = world()
     bench.search.entries = { now }
     bench.search.openGlobal(keyboard: false, entries: now, current: s("h1"))
+    bench.search.key(.down)
     #expect(bench.search.machine.selected == s("h2"))
     now.removeAll { $0.tab == s("h2") }
     bench.jumps = false

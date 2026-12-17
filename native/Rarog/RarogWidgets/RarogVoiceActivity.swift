@@ -23,7 +23,7 @@ struct RarogVoiceActivity: Widget {
         presentation: VoiceActivityPresentation(context.state, isStale: context.isStale),
         activityID: context.activityID)
         .environment(\.colorScheme, .dark)
-        .activityBackgroundTint(.black.opacity(0.8))
+        .activityBackgroundTint(.black.opacity(0.7))
         .activitySystemActionForegroundColor(.white)
     } dynamicIsland: { context in
       let presentation = VoiceActivityPresentation(context.state, isStale: context.isStale)

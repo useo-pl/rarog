@@ -43,6 +43,8 @@ public enum Palette {
   static let text2 = dynamic(PaletteTokens.text2)
   /// Proza odpowiedzi agenta i jej pogrubienie z nagłówkami.
   static let prose = dynamic(PaletteTokens.prose)
+  /// The plain text of an agent reply's paragraphs and lists, a step under `prose`.
+  static let replyProse = dynamic(PaletteTokens.replyProse)
   static let strong = dynamic(PaletteTokens.strong)
   static let muted = dynamic(PaletteTokens.muted)
   static let muted2 = dynamic(PaletteTokens.muted2, high: PaletteTokens.muted2High)

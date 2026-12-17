@@ -278,6 +278,16 @@ struct TranscriptPointerSelectionTests {
     #expect(moved?.copyText(in: closed) == "stream\n\nStreaming")
   }
 
+  @Test("a space that turns into the lead's line break keeps the selection, streaming on or closing")
+  func leadLineBreakKeepsSelection() {
+    let before = [Self.text("m1.0", 1, "Prompt"), Self.text("open", nil, "Done. ")]
+    let selection = Self.select(Self.point("open", 0), Self.point("open", 6), in: before)
+    let streaming = [Self.text("m1.0", 1, "Prompt"), Self.text("open", nil, "Done.\u{2028}Rest")]
+    #expect(selection.validated(in: streaming)?.focus == Self.point("open", 6))
+    let closed = [Self.text("m1.0", 1, "Prompt"), Self.text("m2.0", 2, "Done.\u{2028}Rest.")]
+    #expect(selection.validated(in: closed)?.focus == Self.point("m2.0", 6))
+  }
+
   @Test("an anchor at the start of the streaming answer moves to the first text row of the new message")
   func revalidateMovesOpenStart() {
     let selection = Self.select(Self.point("open", 0), Self.point("open", 9))

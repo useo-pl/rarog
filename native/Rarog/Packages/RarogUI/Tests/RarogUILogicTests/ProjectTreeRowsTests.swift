@@ -142,12 +142,12 @@ struct ProjectTreeRowsTests {
     })
     #expect(fresh == ["fresh": true, "marked": false, "held": false, "read": false, "stale": false])
     #expect(state.sessionRows.first { $0.id == "fresh" }?.freshResult == true)
-    // The session search keeps a still dot: the request is about the list.
+    // The session search shows the same fresh result as the list.
     let navigation = RarogNavigation(prefs: MemoryPreferences())
     navigation.selectSession("fresh")
     let entry = navigation.searchEntries(state).first { $0.tab == .session("fresh") }
     let search = entry.flatMap { SessionSearchRows.row($0, current: true, state: state) }
-    #expect(search?.session?.freshResult == false)
+    #expect(search?.session?.freshResult == true)
   }
 
   /// "10" after the name is text: ≥ 4.5:1 on the column, on the sidebar, on the pointer plate, on `surface2` and in

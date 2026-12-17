@@ -106,6 +106,7 @@ import { type CoordinatorStart, pluginDirsOf } from './coordinator-start.ts';
 import { PluginRecovery, type PluginRecoveryConfig } from './plugin-recovery.ts';
 import type { LaunchOptions, PromptDisplay } from './launch-gate.ts';
 import { SessionRestart, resumeUltracodeOf } from './session-restart.ts';
+import { SessionVisits } from './session-visits.ts';
 import { TranscriptReset } from './transcript-reset.ts';
 import { inTemporaryDirectory } from './test-session.ts';
 import { SessionTakeBack } from './session-take-back.ts';
@@ -563,6 +564,7 @@ class RarogManager implements Manager {
   /** Git row of cards: reader, `.git` watcher, `git-status` frames and the cost window in the log. */
   readonly #git: SessionGit;
   readonly #prStatus: SessionPrStatus;
+  readonly #visits: SessionVisits;
   /** Port of the conversation lists on a card (`conversation-lists.ts`). */
   readonly #conversationLists: ConversationListsPort;
   /** Emission of a session event and of `session-changed`, for the git row and the context window. */
@@ -714,6 +716,8 @@ class RarogManager implements Manager {
       forgetCards: (ids) => { this.#forgetCards(ids.flatMap((id) => this.#sessions.get(id) ?? [])); },
     });
     this.#prStatus = new SessionPrStatus(config.prStatus, { sessions: this.#sessions, ...this.#emit });
+    this.#visits = new SessionVisits({ ...(config.demo ? {} : { dataDir: config.dataDir }), now: () => this.#now(),
+      log: (line) => { this.#config.logger?.(line); }, emitSessionChanged: this.#emit.emitSessionChanged });
     this.#conversationLists = {
       emitSessionChanged: this.#emit.emitSessionChanged, prStatus: this.#prStatus,
       quiet: (sessionId) => { this.#config.notifier?.quiet(sessionId); },
@@ -925,6 +929,7 @@ class RarogManager implements Manager {
   #summaryOf(session: Session): SessionSummary {
     const summary = session.summary();
     this.#prStatus.overlay(summary);
+    this.#visits.overlay(summary, session);
     this.#config.coordination?.overlay(summary, session);
     const activity = heldActivity(session, this.#now());
     if (activity !== undefined && WORKING_STATES.includes(session.state)) summary.activity = activity;
@@ -2723,6 +2728,8 @@ class RarogManager implements Manager {
     seenMarks.markUnseen(this.#require(id), this.#seenMarksDeps(), origin);
   }
 
+  markVisited(id: string): void { this.#visits.visit(this.#require(id)); }
+
   /** Manager configuration as seen-mark dependencies, read at call time. */
   #seenMarksDeps(): SeenMarksDeps {
     const config = this.#config;
@@ -2846,7 +2853,7 @@ class RarogManager implements Manager {
    * Testy i cykl życia procesu wołają ją na końcu.
    */
   flush(): Promise<void> {
-    return this.#sendRegistry.flush();
+    return Promise.all([this.#sendRegistry.flush(), this.#visits.idle()]).then(() => undefined);
   }
 
   async dispose(): Promise<void> {
@@ -3454,6 +3461,7 @@ class RarogManager implements Manager {
     if (session.outOfScope || agent.agentSessionId !== session.engineSessionId) {
       dropConversationLists(session, this.#conversationLists);
     }
+    this.#visits.reattached(session, agent.agentSessionId);
     /*
      * `termId` liczony jeszcze raz, bo reattach przebudowuje kartę od migawki. Zmianę
      * samego tokenu między migawkami niesie osobne zdarzenie nadzorcy (`term-changed`,

@@ -30,6 +30,7 @@ import type { TermHerdrSpawn } from './herdr-backend.ts';
 import { matchTermId, shouldReap } from './lifecycle.ts';
 import { TermRegistry } from './registry.ts';
 import type { TermHistoryResult, TermListEntry, TermOpenResult, TermSlotRequest } from './registry.ts';
+import { TerminalVisits } from './terminal-visits.ts';
 import { createTermUpgradeHandler } from './ws.ts';
 
 export type { TermHistoryResult, TermListEntry, TermOpenResult, TermSlotRequest } from './registry.ts';
@@ -49,7 +50,8 @@ export interface TermFeature {
   /**
    * `GET /api/term` — lista terminali dla sidebaru: id, cwd, czy strumień żyje, numer taba,
    * nazwa procesu z cache'u backendu (`''` = jeszcze nieznana) i ROLA (panele popupowe —
-   * `lazygit` i `popup` — mają `slot: 0`), plus `name` when the user gave the terminal one.
+   * `lazygit` i `popup` — mają `slot: 0`), plus `name` when the user gave the terminal one and `visitedAt` when a
+   * person opened it ({@link visit}).
    */
   list(): TermListEntry[];
   /**
@@ -57,6 +59,11 @@ export interface TermFeature {
    * already trimmed and validated. `false` = no such terminal.
    */
   rename(id: string, name: string | null): boolean;
+  /**
+   * `POST /api/term/:id/visit` — a person opened the terminal on a device. Returns the visit time, `null` = no such
+   * terminal. A socket attach is no visit: a device reconnects without a person.
+   */
+  visit(id: string): string | null;
   /** `DELETE /api/term/:id` — zabicie TEJ jednej trwałej powłoki. */
   close(id: string): boolean;
   /**
@@ -148,6 +155,7 @@ function termSystem(config: RarogConfig): ServerSystem {
  */
 export async function reapIdleSessions(
   backend: TermBackend, config: RarogConfig, log: Logger, nowMs: number = Date.now(),
+  onReaped: (id: string) => void = () => {},
 ): Promise<number> {
   /*
    * Żniwa NIE chodzą, gdy backend odmawia zakładania powłok. Killswitch,
@@ -181,6 +189,7 @@ export async function reapIdleSessions(
     try {
       await backend.killSession(session.handle);
       reaped += 1;
+      onReaped(session.id);
       log.info(`term: reaper killed idle session ${session.handle.ref}`);
     } catch (err: unknown) {
       log.info(`term: reaper kill of ${session.handle.ref} failed (${redact(err)})`);
@@ -307,9 +316,10 @@ async function termTick(
  */
 async function startPass(
   backend: TermBackend, config: RarogConfig, registry: TermRegistry, log: Logger,
+  onReaped: (id: string) => void,
 ): Promise<number | null> {
   const recovery = await reconcilePanes(backend, log);
-  await reapIdleSessions(backend, config, log, Date.now());
+  await reapIdleSessions(backend, config, log, Date.now(), onReaped);
   const adopted = await adoptSurvivors(backend, config, registry, log);
   return recovery === null || !recovery.ran ? null : adopted;
 }
@@ -324,6 +334,7 @@ async function startPass(
  */
 function startRetry(
   backend: TermBackend, config: RarogConfig, registry: TermRegistry, log: Logger, onAdopted: () => void,
+  onReaped: (id: string) => void,
 ): { dispose(): void } {
   let disposed = false;
   let inFlight = false;
@@ -337,7 +348,7 @@ function startRetry(
         return; // herdr still down: try again on the next tick, without a log line.
       }
       if (disposed) return;
-      const adopted = await startPass(backend, config, registry, log);
+      const adopted = await startPass(backend, config, registry, log, onReaped);
       if (adopted === null || disposed) return;
       stop();
       onAdopted();
@@ -406,6 +417,9 @@ export async function createTermFeature(
     herdrSpawn: opts.herdrSpawn,
   });
   const registry = new TermRegistry({ config, logger: log, backend, system: termSystem(config) });
+  const visits = new TerminalVisits({
+    dataDir: config.dataDir, now: () => Date.now(), log: (line) => { log.info(line); },
+  });
   const upgrade = createTermUpgradeHandler({
     config, registry, logger: log,
     ...(opts.devices === undefined ? {} : { devices: opts.devices }),
@@ -422,11 +436,13 @@ export async function createTermFeature(
   let disposed = false;
   let retry: { dispose(): void } | null = null;
   const adoption = adoptionSignal();
-  const ready = startPass(backend, config, registry, log)
+  // The next shell of a reaped slot has the same id and starts with no visit.
+  const onReaped = (id: string): void => { visits.forget(id); };
+  const ready = startPass(backend, config, registry, log, onReaped)
     .then((adopted) => {
       if (adopted !== null) adoption.done();
       if (adopted !== null || disposed || backend.refusal() !== null) return;
-      retry = startRetry(backend, config, registry, log, adoption.done);
+      retry = startRetry(backend, config, registry, log, adoption.done, onReaped);
       log.info(
         `term: herdr unreachable at start, retrying recovery every ${String(TERM_START_RETRY_MS / 1000)} s`,
       );
@@ -453,10 +469,23 @@ export async function createTermFeature(
     enabled: true,
     ready,
     open: (cwd, slot, role) => registry.open(cwd, slot, role),
-    list: () => registry.list(),
+    list: () => registry.list().map((entry) => {
+      const visitedAt = visits.at(entry.id);
+      return visitedAt === undefined ? entry : { ...entry, visitedAt };
+    }),
     rename: (id, name) => registry.rename(id, name),
-    close: (id) => registry.close(id),
-    closeAndWait: async (id, waitMs) => await registry.closeAndWait(id, waitMs),
+    visit: (id) => (registry.has(id) ? visits.visit(id) : null),
+    close: (id) => {
+      visits.forget(id);
+      return registry.close(id);
+    },
+    closeAndWait: async (id, waitMs) => {
+      // A pane that outlives the close comes back through adoption, so its visit stays; so does a visit made meanwhile.
+      const before = visits.at(id);
+      const closed = await registry.closeAndWait(id, waitMs);
+      if (closed && visits.at(id) === before) visits.forget(id);
+      return closed;
+    },
     adoptedWithin: async (ms) => await adoption.within(ms),
     history: async (id, lines) => await registry.history(id, lines),
     handleUpgrade: (req, socket, head) => { upgrade.handleUpgrade(req, socket, head); },

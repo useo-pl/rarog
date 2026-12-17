@@ -70,7 +70,8 @@ controls and their grounds (the list box, windows, selection rims, hover) are in
 | `--border` | white 8 % (22 %¹) | black 10 % (25 %¹) | hairlines, outlines, separators |
 | `--text` | `#F5F5F5` | `#1C1C1E` | primary text |
 | `--text-2` | `#CCCCCC` | `#36363C` | secondary text |
-| `--prose` | `#D4D4D4` | `#1C1C1E` | agent reply prose |
+| `--prose` | `#D4D4D4` | `#1C1C1E` | agent reply question, summary, tables, code |
+| `--reply-prose` | `#B8B8B8` | `#1C1C1E` | agent reply paragraphs and lists |
 | `--strong` | `#FFFFFF` | `#1C1C1E` | agent bold and headings |
 | `--muted` | `#A3A3A3` | `#51515A` | metadata |
 | `--muted-2` | `#8E8E93` (`#9E9EA3`¹) | `#6B6B73` (`#5A5A62`¹) | the second muting step |
@@ -166,8 +167,10 @@ rest. The quote bar above the transcript wears the same plate.
   the project's window), failed (`--err`), an unread result (`--new`); work and calm states write `--muted`, an idle
   row `--idle-ink`; the stage stays `--muted` (`SessionRowModel.lineTail`, `secondLine`, `lineInk`;
   `PaletteTokens.rowLineState`). A one-line row is the list's 44 pt minimum row with its content centred; a two-line
-  row is 52 pt. At accessibility text sizes the title has no line limit and the line's end (bar, word, clock) goes
-  under it as a line of its own that wraps. When an agent's question waits for you, a vertical bar in `--wait`, 2 pt
+  row is 52 pt, 60 pt with the workflow bar: the bar stands 6 pt under the text and as far from the plate's bottom
+  edge as the title from its top one. At accessibility text sizes the title has no line limit and the line's end (bar,
+  word, clock) goes under it as a line of its own that wraps. When an agent's question waits for you, a vertical bar
+  in `--wait`, 2 pt
   wide and as tall as the clock's letters, stands right before the clock (or before the state word where one stands
   there), alone at the line's end on a row without a clock. On a dimmed idle row the bar dims with the row to
   `--wait-quiet`, while the row's text keeps the idle ink. The title stays as it is. VoiceOver hears the whole state
@@ -464,6 +467,14 @@ same on every question ("Second exception"). Quotes, list items, headings, code 
 do not count; streaming replies do. VoiceOver reads the marker from the text. Simulator screenshot: the demo seed
 `demo-map-view`.
 
+**An agent reply reads by its leads.** A bold sentence that opens a top-level paragraph or a list item's first
+paragraph (it ends in `.`, `!`, `?` or `…` inside the bold and has at most 120 characters, `MarkdownLead`) stands on
+a line of its own: the single space after it becomes a line break, which copies and reads as the space. In a
+paragraph it is 1.125 times the body size, in a list item the body size. The rest of the paragraphs and lists is
+`--reply-prose`, a step under the question, so the leads in `--strong` and the question in `--prose` carry a skim.
+The summary quote (a top-level quote that opens with a bold `TLDR:` or `TL;DR:`) writes `--prose` with bold in `--strong`; other
+quotes stay `--muted`. Quotes, the question, headings, human bubbles and project notes get no lead line.
+
 ### Rhythm and layer tokens
 
 The rule: **a literal in a component rule is a bug** when a token with that role exists. Tokens cover colors
@@ -724,16 +735,16 @@ voice conversation muted, the microphone turns
 other than whitespace, an attachment, dictation in progress), otherwise outlined and still enabled (a tap focuses the
 field). Fills, sizes and the short model pill on the phone: `docs/design-controls.md`, "Message field".
 On a phone without a hardware keyboard and without VoiceOver a tap in the field gives a caret and no keyboard, and the
-control row has no keyboard button: a floating row of four equal 32 pt circles in 44 pt targets stands over the
+control row has no keyboard button: a floating row of five equal 32 pt circles in 44 pt targets stands over the
 card's trailing corner, 8 pt over the card and 6 pt apart like the control row's buttons, riding the keyboard with
 it, filled and inked like the paperclip and the microphone, with glyphs a little smaller than the paperclip's (13 pt,
-Keyboard 11 pt) so they sit inside the smaller circle: Paste (the terminal
-key bar's paste symbol; it reads the clipboard, so iOS may ask "Allow Paste"), Delete (Backspace, repeating while
-held), Enter (the `return` symbol; a line break at the cursor, never a send) and Keyboard; Keyboard shows the keyboard and
-hides it again with the cursor kept and is filled `--new` blue while the keyboard shows. While the command suggestions show, only
-Keyboard stays, under the list.
-A state-only session (Codex, Antigravity CLI) has no pills: it has no model or mode to change. Code:
-`Session/ComposerView.swift`, `Session/ComposerActionBar.swift` (`RingButton`, `SendButton`).
+Keyboard 11 pt) so they sit inside the smaller circle: Search (the magnifier; it opens the session search, with the
+keyboard left up or down as it was), Paste (the terminal key bar's paste symbol; it reads the clipboard, so iOS may
+ask "Allow Paste"), Delete (Backspace, repeating while held), Enter (the `return` symbol; a line break at the cursor,
+never a send) and Keyboard; Keyboard shows the keyboard and hides it again with the cursor kept and is filled `--new`
+blue while the keyboard shows. While the command suggestions show, only Keyboard stays, under the list. A state-only
+session (Codex, Antigravity CLI) has no pills: it has no model or mode to change. Code: `Session/ComposerView.swift`,
+`Session/ComposerActionBar.swift` (`RingButton`, `SendButton`).
 
 The transcript runs to the bottom edge of the screen and the foot floats over it: the field card, or with the field
 hidden the activity row's narrow card above the dock, the state card or nothing. Around the cards the transcript shows
@@ -1431,8 +1442,9 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   branch), so every header has two lines and its chevron stands on their middle. The header circles stand at its
   trailing end. The whole header folds and lights up under the pointer as one plate.
   An agent's dot stands under the header's chevron, 16 pt inside the card, so its title starts just before the
-  project name; a one-line agent row is 44 pt, a two-line one 52 pt. Agents show the session name alone. A folded project hides every
-  agent, whatever its state: only the selected session and the one opened last stay under its header. The header's
+  project name; a one-line agent row is 44 pt, a two-line one 52 pt (60 pt with the workflow bar). Agents show the
+  session name alone. A folded project hides every agent, whatever its state: only the selected session and the one
+  opened last stay under its header. The header's
   model counts all the project's agents by the state of their dots
   (`ProjectCardAggregate`: failed, waiting, unread, working, quiet, and merged threads apart, each agent once), and a
   folded header draws that count in the branch's place, swapping with the fold (the line going fades out before the
@@ -1729,22 +1741,29 @@ The level is weighted by the field (name and project 1, branch 0.6), and the row
 
 **Order.** With a query: the score, then attention (waiting for the owner and errors first, then an unread result,
 then working, then the rest and the terminals), then the latest activity, then the order of the bars. With an empty
-field the global window puts first the sessions visited on this device, the most recently visited first (a Rarog
-terminal with an agent inside counts the agent's visits, a bare terminal has none), then the rest by attention and
-the latest activity. The tab on screen, usually the newest visit, stays at its place with its pill, and the
-selection starts on the first other row, so on the session visited before it. The scoped window with an empty field
-keeps the order of the tab bar (sessions from the oldest, then terminals by slot), with the selection on the current
-tab after a tap on the chip.
-The global window holds the tabs of the projects of the list in its order, then of the projects where only a
-terminal stands, by name. The terminal invite, a terminal being opened, the note and "+" are no rows.
+field the global window puts first the sessions visited on any of the owner's devices, the most recently visited first
+(the server keeps the visits, so the phone and the iPad show one order; with a server that does not, the device's own
+history counts; a Rarog terminal with an agent inside counts the agent's visits, a bare terminal has none), then the
+rest by attention and the latest activity. The tab on screen, usually the newest visit, stays at its place with its
+pill, and the selection starts on it, so Return closes the window and ↓ Return goes to the session visited before it.
+The scoped window with an empty field keeps the order of the tab bar (sessions from the oldest, then terminals by
+slot), with the selection on the current tab after a tap on the chip. The global window holds the tabs of every
+project, the projects in the order of their paths. The terminal invite, a terminal being opened, the note and "+" are
+no rows.
 
 **Live rows.** While the window stands a new tab comes in, a closed one leaves, and a changed name, project, branch
 or terminal process ranks the rows again (a terminal that changed from `nvim` to `zsh` leaves the query `nvim`). A
 change of state or time alone changes the dot and the words in place and moves no row; a new visit moves no row
 either, and the next opening shows it. The selection stays on its
 tab; when its tab leaves, it goes to the next row, from the last row to the previous one. A change of the typed text
-puts it back on the first row (with the field emptied in the global window, the first row other than the tab on
-screen).
+puts it back on the first row (with the field emptied in the global window, on the tab on screen).
+
+**Marks.** A row carries the list's marks: the ring around the dot (or around a terminal's glyph) of a fresh result
+nobody has opened yet, and the clock after the name of a session with a scheduled task.
+
+**Place on the phone.** The window ends 8 pt over the message field with its floating row, also while the keyboard
+moves, so the field stays in view; with little room the list gets shorter. Where not even one row fits over the field
+(the phone on its side) or no field stands, it ends over the keyboard or the bottom edge.
 
 **Keys:**
 
@@ -1764,14 +1783,14 @@ composed (a keyboard with composition), Return, Esc, Tab and the arrows belong t
 keyboard Return goes and Tab scopes.
 
 **Focus.** Opening takes the focus from the message field or the terminal, also without a hardware keyboard, so no
-key reaches the screen under the window. After Cmd+K and the magnifier the field holds it; after a tap (the current
-tab, the chip) only with a hardware keyboard, otherwise the window holds it without the field (the on-screen
-keyboard hides) until a tap on the field. A hardware keyboard connected while the window stands focuses the field;
-disconnecting it leaves the window open. Esc, Return, the arrows and Tab never reach the screen underneath. The
-field has no autocorrection, capitals, suggestions or spell check. A close without a jump by the owner (Esc, a tap
-outside, Cmd+K, another menu shortcut, Return on the tab on screen) gives the focus back to where it was, a draft in
-the message field untouched. A screen change, a presentation, the app going inactive, logout or another view taking
-the focus close the window too.
+key reaches the screen under the window. After Cmd+K and the list's magnifier the field holds it, after the one over
+the message field only with the keyboard up; after a tap (the current tab, the chip) only with a hardware keyboard,
+otherwise the window holds it without the field (the on-screen keyboard hides) until a tap on the field. A hardware
+keyboard connected while the window stands focuses the field; disconnecting it leaves the window open. Esc, Return,
+the arrows and Tab never reach the screen underneath. The field has no autocorrection, capitals, suggestions or spell
+check. A close without a jump by the owner (Esc, a tap outside, Cmd+K, another menu shortcut, Return on the tab on
+screen) gives the focus back to where it was, a draft in the message field untouched. A screen change, a presentation,
+the app going inactive, logout or another view taking the focus close the window too.
 
 **Jump.** Picking a row opens its tab in its project. The tab is checked against the tabs of every project right
 before the jump: a tab closed in between is no jump, and the window stays with the rows of the moment.

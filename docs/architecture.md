@@ -584,6 +584,7 @@ from the iPad go through the terminal (`Cmd+G` in the app opens lazygit).
   max-age=172800, immutable`, because a name is never written twice);
 - `POST …/messages`, `…/interrupt`, `…/close`, `…/resume`, `…/restart` (newer Claude Code; with `{resend: {seq,
   id}}` for a prompt blocked by a hook), `…/focus` (`agent.focus`; the app does not call it), `…/seen`, `…/unseen`,
+  `…/visit` (a person opened the session; `implementation-spec.md`, "Session visits"),
   `…/model` (`{model?, effort?, ultracode?}`), `…/mode` (`plan` ↔ `auto`), `…/permission`, `…/permissions/:permId`,
   `…/dialog-key` (one key of the live dialog card), `…/answers/:qId`;
 - `POST …/companion/ask {question, clientRequestId}` → `{answer, found, prompt?}`: the voice agent asks Sonnet about
@@ -1477,6 +1478,16 @@ the start. Devices get card heads on the global stream and card text through rou
      the list). Read once at start; a missing file is no open project, a broken one gives one log line and an empty
      list, which the next opened project replaces. The `closing` mark lives in memory only; demo mode keeps the list in
      memory. Created at the first session outside demo mode.
+   - `session-visits.json`: when a person last opened each session (`server/src/sessions/session-visits.ts`;
+     `implementation-spec.md`, "Session visits"), `{format: 1, visits: [{id, agentSessionId, at}]}`: the card id, its
+     engine conversation and the time; ZERO content, `0o600` in a `0o700` directory, tmp+rename, at most 500 entries
+     (the oldest visit leaves). Read once at start; a missing file is no visit, a broken one gives one log line and an
+     empty store, which the next visit replaces. A card with no conversation id and demo mode keep the time in memory
+     only. Created at the first visit outside demo mode.
+   - `terminal-visits.json`: when a person last opened each terminal (`server/src/term/terminal-visits.ts`;
+     `implementation-spec.md`, "Session visits"), `{format: 1, visits: [{id, at}]}`: the terminal id and the time; ZERO
+     content, `0o600` in a `0o700` directory, tmp+rename, at most 200 entries (the oldest visit leaves). Read once at
+     start, with a missing or broken file as above. Closing a terminal removes its entry.
    - `closed-threads.json`: the archive of closed coordinator threads
      (`server/src/coordination/closed-threads-archive.ts`; `coordinator.md`, "Closed threads"), `{format: 1, projects:
      [{main, threads: [{session, name, state, closedAt?, artifacts: [{url, title, publishedAt, gone?}],

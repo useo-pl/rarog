@@ -81,7 +81,7 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   from the attributes (`LiveActivityPresentation(_:machine:)`, `context.attributes.machine` in the widget): the
   metrics line and the VoiceOver sentence say "Mac" or "VPS". Attributes stored before the field decode as `{}`,
   so the word is "Mac".
-  - **Lock Screen** (`LiveActivityBoard`) on translucent black (`.activityBackgroundTint(.black.opacity(0.8))` in
+  - **Lock Screen** (`LiveActivityBoard`) on translucent black (`.activityBackgroundTint(.black.opacity(0.7))` in
     the widget) and always in the dark theme, light mode included, two columns: on the left a row of three counters (34 pt digits, the word
     inflected for the number) and a usage line with only the present windows (percentages bold in the threshold
     color, thresholds 60/90); on the right three vertical Mac bars (`LiveActivityMacBar`: CPU, RAM, disk; colors from

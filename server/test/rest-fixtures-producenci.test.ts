@@ -31,7 +31,8 @@ import {
   companionSessionsSchema, companionSpeechTokenSchema, companionTurnsSchema, errorBodySchema,
   liveActivityMacSchema, messageAcceptedSchema, okAckSchema, pairResponseSchema, pairingIssuedSchema,
   planUsageSchema, queueTakeBackResponseSchema, restartResponseSchema, resumeResponseSchema, termHistoryResponseSchema,
-  termListResponseSchema, termOpenResponseSchema, termRenameResponseSchema, versionResponseSchema,
+  termListResponseSchema, termOpenResponseSchema, termRenameResponseSchema, termVisitResponseSchema,
+  versionResponseSchema,
 } from '@rarog/shared/rest';
 import type { PlanUsageResponse } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
@@ -68,10 +69,11 @@ import { createApnsDeviceStore } from '../src/notify/apns-devices.ts';
 import { createLiveActivity } from '../src/notify/live-activity.ts';
 import type { PlanUsage } from '../src/usage.ts';
 import { TermRegistry } from '../src/term/registry.ts';
-import { type TermFeature, createTermBackend } from '../src/term/index.ts';
+import { createTermBackend } from '../src/term/index.ts';
 import { FakeManager, makeSummary } from './fake-manager.ts';
 import { FakeController, FakeHerdr } from './fake-term-herdr.ts';
 import { blockedLine, noticeLine, turnLines } from './helpers/plik-rozmowy.ts';
+import { termFixtureFeature } from './helpers/term-fixture-feature.ts';
 import { createTestDevice } from './helpers/urzadzenie.ts';
 import { INBOX_REST_SCHEMAS, produceInboxRest } from './rest-fixtures-producenci-inbox.ts';
 import { FILES_REST_SCHEMAS, produceFilesRest } from './rest-fixtures-producenci-files.ts';
@@ -127,6 +129,7 @@ const SCHEMAS: Record<string, ZodType> = {
   termListResponse: termListResponseSchema,
   termHistoryResponse: termHistoryResponseSchema,
   termRenameResponse: termRenameResponseSchema,
+  termVisitResponse: termVisitResponseSchema,
   diffFileList: diffFileListSchema,
   diffFilePatch: diffFilePatchSchema,
   notesDoc: notesGetResponseSchema,
@@ -456,9 +459,9 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       manager.takeBackQueue = realTakeBack;
       await call('error.not-found.json', 'POST', '/api/sessions/nie-ma-takiej/messages', { text: 'x' });
       await call('ack.json', 'POST', '/api/sessions/demo-willow/seen', {});
-      // Ręczne „nieprzeczytane” z listy apki — to samo potwierdzenie co `…/seen`.
+      // The list's "mark as unread" and a visit from a device: the same acknowledgement as `…/seen`.
       await call('ack.unseen.json', 'POST', '/api/sessions/demo-willow/unseen', {});
-
+      await call('ack.visit.json', 'POST', '/api/sessions/demo-willow/visit', {});
       /*
        * Diff per plik. Lista zmian i patch pliku to prawdziwe odpowiedzi managera demo (trzy
        * pliki mocka), tak samo trzy odmowy: zła ścieżka (400), plik spoza listy zmian (404)
@@ -1071,19 +1074,7 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
     const registries = { live: termRegistry('1', '1'), launchOff: termRegistry('0', '1'), sendOff: termRegistry('1', '0') };
     let registry = registries.live;
     // Fasada ficzeru nad wybranym rejestrem: router jest jeden, killswitch przełącza test.
-    const term: TermFeature = {
-      enabled: true,
-      ready: Promise.resolve(),
-      open: (cwd, slot, role) => registry.open(cwd, slot, role),
-      list: () => registry.list(),
-      rename: (id, name) => registry.rename(id, name),
-      close: (id) => registry.close(id),
-      closeAndWait: async (id, waitMs) => await registry.closeAndWait(id, waitMs), adoptedWithin: async () => true,
-      history: async (id, lines) => await registry.history(id, lines),
-      handleUpgrade: () => { /* WS ma własnego producenta: `term-fixtures-producenci.test.ts` */ },
-      closeOwner: () => 0,
-      dispose: () => { for (const each of Object.values(registries)) each.dispose(); },
-    };
+    const term = termFixtureFeature(() => registry, Object.values(registries), NOW);
     const termManager = new FakeManager([]);
     const termHub = new SseHub({
       manager: termManager, serverStartId: 'start-fixtures', protocolVersion: PROTOCOL_VERSION, heartbeatMs: 0,
@@ -1120,6 +1111,8 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
       const second = (await termCall('POST', '/api/term', { cwd: termProject, slot: 'next' })).body as { id: string };
       // The second tab gets a name from the user (trimmed by the server): the list carries it, the others have none.
       produced.set('term.rename.json', await termCall('PATCH', `/api/term/${second.id}`, { name: ' server ' }));
+      // A person opened the second tab: the list carries the time, the others were never opened.
+      produced.set('term.visit.json', await termCall('POST', `/api/term/${second.id}/visit`));
       /*
        * `proc` czyta backend W TLE, po odpowiedzi (`GET /api/term` nie czeka na herdr): pierwsza
        * lista niesie `''`. Kolejne odczyty, aż każdy wpis zna nazwę procesu z atrapy.

@@ -148,7 +148,7 @@ public struct SessionSearchMachine: Sendable {
   /// Cmd+K, the magnifier and a tap on the current tab: the window over every project. A second call while the
   /// window stands closes it (the second Cmd+K) and gives the focus back. `keyboard`: a hardware keyboard is
   /// connected; `entries`: ``RarogNavigation/searchEntries(_:)``; `current`: the tab on screen
-  /// (`RarogNavigation.currentTab`), which keeps its place in the rows but is not the first selection; `focus`: who
+  /// (`RarogNavigation.currentTab`), which keeps its place in the rows and is the first selection; `focus`: who
   /// takes the focus (the field after Cmd+K and the magnifier; after a tap on the current tab the field only with a
   /// hardware keyboard, so the tap brings up no on-screen keyboard).
   public mutating func openGlobal(
@@ -218,7 +218,7 @@ public struct SessionSearchMachine: Sendable {
 
   // MARK: - Query and keys
 
-  /// The text of the field changed: the rows are ranked again and the selection goes back to the first row.
+  /// The text of the field changed: the rows are ranked again and the selection starts over (`firstSelection`).
   public mutating func queryChanged(_ text: String) {
     guard isOpen, text != query.text else { return }
     query = SessionSearchQuery(text)
@@ -371,11 +371,12 @@ public struct SessionSearchMachine: Sendable {
     return built
   }
 
-  /// The first selection of a ranking: the first row; in the global window with an empty field the first row other
-  /// than the tab on screen, which stands at its place with its "on screen" mark.
+  /// The first selection of a ranking: the first row; in the global window with an empty field the tab on screen
+  /// when it is a row (it stands at its place in the order), so Return only closes and one arrow reaches its
+  /// neighbour.
   private var firstSelection: ProjectTabRef? {
-    guard scope == nil, query.isEmpty else { return rows.first }
-    return rows.first { $0 != current } ?? rows.first
+    guard scope == nil, query.isEmpty, let current, rows.contains(current) else { return rows.first }
+    return current
   }
 
   private mutating func select(_ tab: ProjectTabRef?) {
@@ -409,6 +410,9 @@ public final class SessionSearch {
   /// The responder from before the window, handed to the drawer that the command closing the window opened over the
   /// screen (``handOverFocus()``), until that drawer takes it (``takeHandedOverFocus()``) or the window opens again.
   @ObservationIgnored private weak var handedOverFocus: AnyObject?
+  /// The top edge of the message field on display, which the phone's global window stands over
+  /// (`SessionSearchPromptEdge`); `nil` = no field on display. Observed: a standing window follows the field.
+  var promptEdge: SessionSearchPromptEdge?
 
   public init() {}
 

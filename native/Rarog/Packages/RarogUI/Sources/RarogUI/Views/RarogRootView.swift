@@ -163,9 +163,15 @@ public struct RarogRootView: View {
       store.selectListRow(id)
       // Session search history: every visited session, also an agent that appears in the watched terminal.
       navigation.noteSessionVisit(store.state)
+      // The visit shared by every device: only a new opening goes to the server.
+      if let visit = navigation.takeServerVisit(store.state) { store.reportSessionVisit(visit) }
       // Dymek o tej sesji gaśnie, gdy człowiek do niej doszedł dowolną drogą — także do terminala,
       // w którym stoi jej agent.
       toasts.reached(id)
+    }
+    .onChange(of: navigation.currentTerminalId, initial: true) {
+      // A terminal opened: the list selection above stays `nil` between two bare shells, so it has its own trigger.
+      if let visit = navigation.takeTerminalVisit() { store.reportTerminalVisit(visit) }
     }
     .onChange(of: store.state.signal) { _, signal in
       // O tym, czy dymek staje, rozstrzyga ekran z chwili sygnału (tylko inna sesja). Sesją na

@@ -161,7 +161,7 @@ public struct TranscriptPointerSelection: Equatable {
   }
 
   private static func answer(in rows: [TranscriptSelectionRow]) -> [UInt16]? {
-    rows.first { $0.id == openRow }?.text.map { Array($0.string.utf16) }
+    rows.first { $0.id == openRow }?.text.map { units($0) }
   }
 
   private static func resolve(
@@ -213,12 +213,19 @@ public struct TranscriptPointerSelection: Equatable {
   }
 
   /// UTF-16 units, not `String`: an offset between the halves of a surrogate pair must compare exactly.
+  /// The text as the snapshots compare it: a line break inside a paragraph (U+2028) counts as a space. The space after
+  /// a streaming reply's lead turns into one when the text after it arrives (``MarkdownLead``), and the selection must
+  /// survive that. Both are one UTF-16 unit, so offsets hold.
+  private static func units(_ text: NSAttributedString) -> [UInt16] {
+    text.string.utf16.map { $0 == 0x2028 ? 0x20 : $0 }
+  }
+
   private static func prefix(_ text: NSAttributedString, _ offset: Int) -> [UInt16] {
-    Array(text.string.utf16.prefix(offset))
+    Array(units(text).prefix(offset))
   }
 
   private static func starts(_ text: NSAttributedString, with prefix: [UInt16]) -> Bool {
-    let units = text.string.utf16
+    let units = units(text)
     guard units.count >= prefix.count else { return false }
     return units.prefix(prefix.count).elementsEqual(prefix)
   }

@@ -28,7 +28,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   /// Właściciel: `+Send` (szkic nieudanej wysyłki z zamkniętego ekranu).
   let drafts: ComposerDrafts
   /// Przełącznik sesji: w trakcie jego gestu Esc należy do niego (`+KeysInterrupt`, `+KeysCards`).
-  /// Bez niego (testy) Esc działa jak zawsze.
+  /// Bez niego (testy) Esc działa jak zawsze. The floating row's Search opens it and the field's edge goes to it
+  /// (`+SessionSearch`); set before the view loads.
   var search: SessionSearch?
   /// Nawigacja apki: okno tekstu transkryptu staje przez jej jedyny arkusz. Bez niej (testy) okno nie
   /// wstaje. Właściciel: `SessionControllerHost`.
@@ -191,6 +192,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     buildVoice()
     // A tap in the field gives a caret; the keyboard comes on request (`+KeyboardOnDemand`).
     installKeyboardOnDemand()
+    // The floating row's Search and the field's edge for the search window (`+SessionSearch`).
+    installSessionSearch()
     // Zmiana motywu albo pisma przebudowuje komórki tylko przy REALNEJ różnicy wobec tego, z czym je
     // skonfigurowano; w tle (zrzuty przełącznika aplikacji w obu motywach) decyzja czeka na powrót (`+Look`).
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitUserInterfaceStyle.self]) {
@@ -235,6 +238,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     traceShortcutBar()
     // "Keyboard shown" from the keyboard layout guide for the floating row's Keyboard (`+KeyboardOnDemand`).
     publishKeyboard()
+    // The field's top edge, which the phone's search window stands over (`+SessionSearch`).
+    reportPromptEdge()
     // Bottom inset of the list from the top of the foot, before the pin goes back to the bottom (`+UnderFoot`).
     placeTranscriptInset()
     // A new list width lays the rows with a time out again (`+Cells`). Before the pin, so their changed heights
@@ -273,6 +278,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     // After the transition, not before it: a cancelled back gesture does not end the dictation, nor does a layout
     // change that puts the same screen back in the window (`+Voice`).
     leaveVoiceUnlessBack()
+    // Out of the window: no field for the search window to stand over (`+SessionSearch`).
+    reportPromptEdge()
   }
 
   // MARK: - Klawiatura

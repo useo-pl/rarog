@@ -71,10 +71,17 @@ export const RAROG_VERSION: string = readPackageVersion();
  * - `open-projects` — the server keeps the open projects (`docs/implementation-spec.md`, "Open projects"): every global
  *   stream gets the `open-projects` frame, and a project stays on that list after its last session. A capability of
  *   the code; without it the app takes its projects from the sessions alone.
+ * - `session-visits` — the summaries carry `visitedAt` and `POST /api/sessions/:id/visit` answers
+ *   (`docs/implementation-spec.md`, "Session visits"): the last time a person opened a session on any device. A
+ *   capability of the code; without it the app orders its session list by its own history.
+ * - `terminal-visits` — the same for terminals: `GET /api/term` carries `visitedAt` and `POST /api/term/:id/visit`
+ *   answers while the terminal is on. A capability of the code; without it the app lists terminals after the visited
+ *   sessions.
  */
 export const SERVER_CAPABILITIES: readonly string[] = [
   'device-auth', 'pair', 'pair-from-device', 'push-relay', 'push-e2e-v2', 'companion', 'companion-sessions',
-  'companion-loop', 'coordination', 'closed-threads', 'open-projects',
+  'companion-loop', 'coordination', 'closed-threads', 'open-projects', 'session-visits',
+  'terminal-visits',
 ];
 
 /**

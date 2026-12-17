@@ -1,19 +1,25 @@
 #if os(iOS)
 import UIKit
 
-/// The floating row of the message field under the dictation-first rule (`DictationFirstPolicy`): four buttons over
+/// The floating row of the message field under the dictation-first rule (`DictationFirstPolicy`): five buttons over
 /// the card's trailing corner, with the keyboard down as with it up, each a ``circle`` wide filled circle in the
 /// field's control look (`RoundIconLook` on the card's ground, like the paperclip and the microphone) inside a 44 pt
-/// touch target. Paste reads the pasteboard on a tap (iOS may ask the person first) and hands it to the field's paste,
+/// touch target. Search opens the session search over every project (only while the screen gives it an action),
+/// Paste reads the pasteboard on a tap (iOS may ask the person first) and hands it to the field's paste,
 /// Delete removes what Backspace would and repeats while held, Enter inserts a line break (it never sends), Keyboard
 /// shows and hides the system keyboard (filled blue while it shows). While the command suggestions show, only Keyboard
 /// stays. `ComposerView+FloatingRow` places
 /// the row and decides when it shows. Owner: message field.
 final class ComposerFloatingRow: UIView {
+  let search = UIButton(type: .system)
   let paste = UIButton(type: .system)
   let delete = DeleteKey(type: .system)
   let enter = UIButton(type: .system)
   let keyboard = UIButton(type: .system)
+  /// Search's action; `nil` = no search on this screen, and Search hides.
+  var onSearch: (() -> Void)? {
+    didSet { showSearch() }
+  }
   var onPaste: (() -> Void)?
   /// What Paste pastes, read only on its tap: the system pasteboard's items (iOS may ask the person first); tests hand
   /// their own.
@@ -40,9 +46,12 @@ final class ComposerFloatingRow: UIView {
   var repeatInterval: TimeInterval = 0.1
   private var repeatTimer: Timer?
   private let stack = UIStackView()
+  /// The command suggestions show: only Keyboard stays.
+  private var suggestions = false
 
   override init(frame: CGRect) {
     super.init(frame: frame)
+    buildSearch()
     buildPaste()
     buildDelete()
     buildEnter()
@@ -52,11 +61,11 @@ final class ComposerFloatingRow: UIView {
     stack.spacing = Self.spacing
     stack.translatesAutoresizingMaskIntoConstraints = false
     addSubview(stack)
-    for item in [paste, delete, enter, keyboard] as [UIView] {
+    for item in [search, paste, delete, enter, keyboard] as [UIView] {
       item.translatesAutoresizingMaskIntoConstraints = false
       stack.addArrangedSubview(item)
       // Below required: a hidden arranged item gets the stack's own required zero width, so the suggestions'
-      // hiding of Paste, Delete and Enter never breaks a constraint.
+      // hiding of Search, Paste, Delete and Enter never breaks a constraint.
       let width = item.widthAnchor.constraint(equalToConstant: Self.side)
       width.priority = .required - 1
       NSLayoutConstraint.activate([width, item.heightAnchor.constraint(equalToConstant: Self.side)])
@@ -85,10 +94,18 @@ final class ComposerFloatingRow: UIView {
 
   /// With the command suggestions showing only Keyboard stays.
   func show(suggestions: Bool) {
+    self.suggestions = suggestions
     for item in [paste, delete, enter] as [UIView] where item.isHidden != suggestions {
       item.isHidden = suggestions
     }
+    showSearch()
     if suggestions { stopRepeat() }
+  }
+
+  /// Search stands while it has an action and the command suggestions do not show.
+  private func showSearch() {
+    let hidden = onSearch == nil || suggestions
+    if search.isHidden != hidden { search.isHidden = hidden }
   }
 
   /// Keyboard names what it does and is filled blue while the system keyboard shows.
@@ -141,6 +158,15 @@ final class ComposerFloatingRow: UIView {
       button.configuration = config
     }
     button.setNeedsUpdateConfiguration()
+  }
+
+  /// The magnifier of the other session search entries (the list's toolbar), with their label.
+  private func buildSearch() {
+    style(search, symbol: "magnifyingglass", size: Self.symbol)
+    search.accessibilityLabel = UICopy.shortcutSearch
+    search.accessibilityIdentifier = "composer.floating.search"
+    search.addAction(UIAction { [weak self] _ in self?.onSearch?() }, for: .primaryActionTriggered)
+    search.isHidden = true
   }
 
   /// The terminal key bar's Paste symbol, so the app has one Paste glyph.

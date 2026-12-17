@@ -43,8 +43,10 @@ public struct TerminalListEntry: Sendable, Equatable, Decodable, TolerantDecodab
   public var proc: String
   public var role: TerminalRole
   public var name: String?
+  /// When a person last opened the terminal on any device (ISO 8601); `nil` = never, or an older server.
+  public var visitedAt: String?
 
-  enum CodingKeys: String, CodingKey { case id, cwd, live, slot, proc, role, name }
+  enum CodingKeys: String, CodingKey { case id, cwd, live, slot, proc, role, name, visitedAt }
 
   /// Nieznana rola → wpis znika (apka nie umie go otworzyć), reszta listy zostaje.
   static func decodeTolerant(from decoder: any Decoder) throws -> TerminalListEntry? {
@@ -66,6 +68,7 @@ public struct TerminalListEntry: Sendable, Equatable, Decodable, TolerantDecodab
     proc = try c.required(.proc)
     role = try c.strict(.role)
     name = try c.optional(.name)
+    visitedAt = try c.optional(.visitedAt)
   }
 }
 
@@ -81,6 +84,20 @@ public struct TerminalRenameResponse: Sendable, Equatable, Decodable {
     let c = try ContractContainer(decoder, keyedBy: CodingKeys.self)
     id = try c.terminalId(.id)
     name = try c.optional(.name)
+  }
+}
+
+/// `POST /api/term/:id/visit` (200) — the terminal id and the visit time the server stamped.
+public struct TerminalVisitResponse: Sendable, Equatable, Decodable {
+  public var id: String
+  public var visitedAt: String
+
+  enum CodingKeys: String, CodingKey { case id, visitedAt }
+
+  public init(from decoder: any Decoder) throws {
+    let c = try ContractContainer(decoder, keyedBy: CodingKeys.self)
+    id = try c.terminalId(.id)
+    visitedAt = try c.required(.visitedAt)
   }
 }
 

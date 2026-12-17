@@ -198,6 +198,7 @@ struct ListCacheFileTests {
     "sessions[].model", "sessions[].outOfScope", "sessions[].ownerTurn", "sessions[].paneId",
     "sessions[].projectRoot", "sessions[].seen", "sessions[].seenBy", "sessions[].stale", "sessions[].state",
     "sessions[].stateSince", "sessions[].termId", "sessions[].title", "sessions[].turnSince", "sessions[].ultracode",
+    "sessions[].visitedAt",
     "sessions[].backgroundTasks", "sessions[].backgroundTasks[].agentType", "sessions[].backgroundTasks[].id",
     "sessions[].backgroundTasks[].kind", "sessions[].backgroundTasks[].model",
     "sessions[].backgroundTasks[].ownCommandWait", "sessions[].backgroundTasks[].ownTasks",

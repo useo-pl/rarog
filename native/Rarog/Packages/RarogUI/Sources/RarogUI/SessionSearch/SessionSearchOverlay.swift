@@ -6,7 +6,8 @@ import SwiftUI
 // The session search window: the search field (with the "in harbor" chip when scoped) over a vertical list of the
 // machine's rows (the tabs of every project; scoped, the tabs of one project). Opened by Cmd+K, the magnifier or a
 // tap on the current tab it is centred across the app window with its top edge fixed, on the popover glass with the
-// block radius; on the phone the field stands at the bottom above the keyboard and the rows run upward. Opened from
+// block radius; on the phone the field stands at the bottom, the window 8 pt over the message field (above the keyboard
+// when no field is on display or the room over it is too low), and the rows run upward. Opened from
 // the siblings chip it is the project's window: it stands under the bar (`SessionSearchPlacement`), 340 pt wide, on
 // the popover glass with the popover radius, the field at the top on every device, the rows with their Cmd keys and
 // a line before the terminals. It appears and disappears at once, without dimming underneath and without animation,
@@ -86,14 +87,17 @@ struct SessionSearchOverlay: View {
   let search: SessionSearch
   /// The window's text field finds the key receiver, which owns the focus, through this.
   @State private var link = SessionSearchFocusLink()
+  /// The window with the search field and one row: the field (30 pt and its 10 pt bands), the hairline, a row and
+  /// the list's 6 pt bands. Less room over the message field and the window stands at the bottom as without a field.
+  @AppScaledMetric(relativeTo: .subheadline) private var leastHeight: CGFloat = 50 + 1 + 54 + 12
 
   static let maxWidth: CGFloat = 560
   /// At most this many rows without scrolling.
   static let maxRows = 8
   /// The window never takes more of the app window's height than this, also at the largest type.
   static let maxHeightFraction: CGFloat = 0.7
-  /// The phone: the field at the bottom above the keyboard, the rows growing upward with the best match nearest the
-  /// field, across the width and up to the full height above the keyboard.
+  /// The phone: the field at the bottom over the message field (`SessionSearchPlacement.overField`), the rows growing
+  /// upward with the best match nearest the field, across the width and up to the full height over the message field.
   /// The centred window's layout; the window under the tab bar keeps the field at the top on the phone too.
   static var fieldAtBottom: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
@@ -116,15 +120,18 @@ struct SessionSearchOverlay: View {
           if let anchor {
             anchored(under: anchor, in: proxy)
           } else {
+            let over = bottom ? overField(in: proxy) : nil
             SessionSearchWindow(rows: rows, search: search, link: link, fieldAtBottom: bottom)
               .frame(width: min(Self.maxWidth, proxy.size.width - (bottom ? 16 : 32)))
               // The frame caps the height and stands in the middle of the overlay; the window inside is as tall as
               // its content, at the top of the frame, so typing that narrows the rows moves only its bottom edge and
-              // the field stays put (on the phone at the frame's bottom, right above the keyboard).
+              // the field stays put (on the phone at the frame's bottom, right over the message field or the
+              // keyboard).
               .frame(
-                maxHeight: bottom ? proxy.size.height - 16 : proxy.size.height * Self.maxHeightFraction,
+                maxHeight: over?.maxHeight
+                  ?? (bottom ? proxy.size.height - 16 : proxy.size.height * Self.maxHeightFraction),
                 alignment: bottom ? .bottom : .top)
-              .padding(.bottom, bottom ? 8 : 0)
+              .padding(.bottom, over?.bottomInset ?? (bottom ? 8 : 0))
           }
         }
       }
@@ -153,6 +160,14 @@ struct SessionSearchOverlay: View {
     .padding(.leading, place.origin.x)
     .padding(.top, place.origin.y)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
+  /// The phone's global window over the message field on display, when the room over it holds the search field and
+  /// one row. A field under an open drawer is no field on display: the screen withdraws its edge only on its next
+  /// layout pass, and a drawer opening over the screen lays nothing out there.
+  private func overField(in proxy: GeometryProxy) -> SessionSearchPlacement.OverField? {
+    guard let edge = search.promptEdge, !navigation.drawerCoversScreen(store.state) else { return nil }
+    return SessionSearchPlacement.overField(edge: edge.y, in: proxy.frame(in: .global), least: leastHeight)
   }
 
   /// The machine's rows, their sessions live from the state. "You're here" is the tab on screen.

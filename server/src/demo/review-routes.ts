@@ -37,7 +37,7 @@ export interface ReviewRoute {
 const SESSION_ACTIONS = [
   'answers', 'branch-diff', 'close', 'closed-threads', 'commands', 'diff', 'dialog-key', 'files', 'focus', 'interrupt',
   'messages', 'mode', 'model', 'permission', 'permissions', 'queue', 'restart', 'resume', 'seen', 'stream', 'unseen',
-  'uploads',
+  'uploads', 'visit',
 ] as const;
 
 export const REVIEW_ROUTES: readonly ReviewRoute[] = [
@@ -89,6 +89,7 @@ export const REVIEW_ROUTES: readonly ReviewRoute[] = [
   { route: '/api/term', class: 'absent' },
   { route: '/api/term/:id', class: 'absent' },
   { route: '/api/term/:id/history', class: 'absent' },
+  { route: '/api/term/:id/visit', class: 'absent' },
   // Creating a directory writes to the disk through a child process, which no demo starts.
   { route: '/api/fs/mkdir', class: 'absent' },
   { route: '/api/admin/*', class: 'absent', outside: 'server/src/auth/admin.ts' },

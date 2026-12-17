@@ -184,6 +184,14 @@ public protocol RarogTransporting: Sendable {
   /// carries what closed and what outlived the close.
   func closeProject(key: String) async throws(TransportError) -> ProjectCloseResponse
 
+  // MARK: Visits (`RarogClient+SessionControl`, `RarogClient+Terminal`)
+  /// `POST /api/sessions/<id>/visit` — a person opened the session; the server's time comes back as `visitedAt` in
+  /// `session-changed`. 404 = unknown session.
+  func visitSession(sessionId: String) async throws(TransportError)
+  /// `POST /api/term/<id>/visit` — a person opened the terminal; the answer carries the server's time. 404 = unknown
+  /// terminal.
+  func visitTerminal(id: String) async throws(TransportError) -> TerminalVisitResponse
+
   // MARK: Trasa transportu
   /// Numer drogi, którą idą żądania: przełącznik transportu podaje numer bieżącej generacji (rośnie monotonicznie),
   /// więc wołający porównuje go przed żądaniem i po odpowiedzi, żeby wiedzieć, czy obie szły tą samą drogą.
