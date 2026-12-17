@@ -127,6 +127,84 @@ extension MainSplitViewTests {
     XCTAssertEqual(seen.ids, ["a"], "the drawer closed on the screen: its result is received")
   }
 
+  /// A state-only screen under a drawer on its way open from a lift, before the drawer's open state flips: a result
+  /// that ends there stays unread, and once the opening ends with the drawer closed (Esc, a tap) it is received. The
+  /// lift's mark is set on the navigation alone, without the flip two frames later that would open the drawer. The bug
+  /// it catches: the screen's reporter read only the open state, so it received the result under the opening drawer.
+  func testAStateOnlyResultUnderTheOpeningDrawerIsReceivedOnlyOnceTheOpeningEnds() throws {
+    let seen = SeenLog()
+    let rig = try Rig(
+      width: 402, height: 874, horizontal: .compact, transport: seen.transport, activeScene: true)
+    defer { rig.close() }
+    try Self.sessions(rig.store, ["a": "idle"], engine: "codex")
+    rig.navigation.selectSession("a")
+    rig.spin()
+    XCTAssertNil(rig.session, "a state-only screen, not a session screen")
+    rig.navigation.noteListDrawerOpening()
+    XCTAssertTrue(rig.navigation.drawerCoversScreen(rig.store.state), "the opening covers the screen")
+
+    try Self.sessions(rig.store, ["a": "waiting-input"], engine: "codex")
+    rig.spin()
+    XCTAssertEqual(seen.ids, [], "a result under the opening drawer stays unread")
+
+    rig.navigation.closeDrawerFromOutside()
+    rig.spin()
+    XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "the opening ended with the drawer closed")
+    XCTAssertEqual(seen.ids, ["a"], "the screen uncovered: its result is received")
+  }
+
+  /// A session screen with its transcript under the list drawer on its way open from a lift: a turn that ends there
+  /// stays unread, and once the opening ends with the drawer closed (a tap, Esc) the screen receives it, once, with no
+  /// new frame from the server. The bug it catches: the session screen looked again only when a drawer's open state
+  /// changed, and an opening that ends with the drawer closed changes none, so the result waited for the next frame.
+  func testASessionResultUnderACancelledOpeningIsReceivedOnceTheOpeningEnds() throws {
+    let seen = SeenLog()
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact, transport: seen.transport)
+    defer { rig.close() }
+    try Self.sessions(rig.store, ["a": "idle", "b": "idle"])
+    rig.navigation.selectSession("a")
+    try Self.transcript(rig.store, [Self.readAt])
+    rig.spin()
+    XCTAssertTrue(Self.rows(rig).contains("m1.0"), "session a's screen with its transcript: \(Self.rows(rig))")
+    rig.navigation.noteListDrawerOpening()
+    XCTAssertTrue(rig.navigation.drawerCoversScreen(rig.store.state), "the opening covers the screen")
+
+    try Self.sessions(rig.store, ["a": "waiting-input", "b": "idle"])
+    rig.spin()
+    XCTAssertEqual(seen.ids, [], "a result under the opening drawer stays unread")
+
+    rig.navigation.closeDrawerFromOutside()
+    rig.spin()
+    XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "the opening ended with the drawer closed")
+    XCTAssertEqual(seen.ids, ["a"], "the screen uncovered: its result is received once")
+  }
+
+  /// A state-only screen under the list drawer on its way open from a lift, with a result that ended there: the drawer
+  /// opens and closes again before SwiftUI draws the screen once more. The screen still receives the result once. The
+  /// bug it catches: the screen looked again when the drawer's open state differed from its last render, and an open
+  /// and a close between two renders leave it as it was, so the result waited for the next frame.
+  func testAStateOnlyResultIsReceivedAfterTheDrawerOpensAndClosesBetweenTwoRenders() throws {
+    let seen = SeenLog()
+    let rig = try Rig(
+      width: 402, height: 874, horizontal: .compact, transport: seen.transport, activeScene: true)
+    defer { rig.close() }
+    try Self.sessions(rig.store, ["a": "idle"], engine: "codex")
+    rig.navigation.selectSession("a")
+    rig.spin()
+    XCTAssertNil(rig.session, "a state-only screen, not a session screen")
+    rig.navigation.noteListDrawerOpening()
+    try Self.sessions(rig.store, ["a": "waiting-input"], engine: "codex")
+    rig.spin()
+    XCTAssertEqual(seen.ids, [], "a result under the opening drawer stays unread")
+
+    // The lift's flip opens the drawer, and a tap closes it before the next render.
+    rig.navigation.setDrawerOpen(true, cause: .swipe)
+    rig.navigation.closeDrawerFromOutside()
+    rig.spin()
+    XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "no drawer over the screen")
+    XCTAssertEqual(seen.ids, ["a"], "the screen uncovered: its result is received once")
+  }
+
   /// The screen received a result; under the open drawer the server acknowledges it and another device marks it unread
   /// again with the same moment. The memory of the receipt is cleared under the drawer, so closing the drawer receives
   /// the result once more.

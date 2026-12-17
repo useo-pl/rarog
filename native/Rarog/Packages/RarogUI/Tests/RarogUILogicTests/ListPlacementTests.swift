@@ -169,6 +169,38 @@ struct ListDrawerNavigationTests {
     #expect(recorder.changes.last == .drawer(false, cause: .outside))
   }
 
+  /// Whether `terminalMenu`'s observers heard of a change during `body`.
+  @MainActor
+  private func terminalMenuNotified(_ navigation: RarogNavigation, during body: () -> Void) -> Bool {
+    final class Flag: @unchecked Sendable { var raised = false }
+    let flag = Flag()
+    withObservationTracking { _ = navigation.terminalMenu } onChange: { flag.raised = true }
+    body()
+    return flag.raised
+  }
+
+  // Catches: every close of the drawer telling the readers of `terminalMenu` (the whole list) that it changed when no
+  // terminal's rename field was there to end, which redraws the list at each close; and a close that leaves a running
+  // rename field open.
+  @Test("closing the drawer ends a terminal's rename field and touches the terminal menu only then")
+  func closeEndsOnlyARunningRename() {
+    let (navigation, _, _) = rig()
+    navigation.selectSession("s1")
+
+    navigation.toggleList()
+    #expect(!terminalMenuNotified(navigation) { navigation.toggleList() }, "no terminals unfolded")
+
+    navigation.terminalMenu = TerminalMenuState(cwd: "/p")
+    navigation.toggleList()
+    #expect(!terminalMenuNotified(navigation) { navigation.toggleList() }, "terminals unfolded, no rename")
+    #expect(navigation.terminalMenu == TerminalMenuState(cwd: "/p"))
+
+    navigation.terminalMenu?.beginRename("t1")
+    navigation.toggleList()
+    #expect(terminalMenuNotified(navigation) { navigation.toggleList() }, "a rename running")
+    #expect(navigation.terminalMenu?.renaming == nil && navigation.terminalMenu?.cwd == "/p", "the field ended")
+  }
+
   @Test("leaving the drawer closes it, and the column takes the owner's stored choice back")
   func placementChange() {
     let (navigation, _, recorder) = rig(collapsed: true)
@@ -387,6 +419,119 @@ struct DrawerCoversScreenTests {
     #expect(panel.drawerCoversScreen(state), "\(width) pt")
   }
 
+  // Catches: the cover a lift's opening gives outliving it. With no drawer over it the screen stayed covered: its
+  // message field took no caret and its keys did nothing until the next drawer closed. And the toggle (Cmd+B, the
+  // header, the menu) in those frames opening the drawer it should close, as it closes the drawer the user sees.
+  @Test(
+    "a lift's opening covers the screen until a word on the drawer, a new screen or the column ends it",
+    arguments: ["Esc or a tap", "the toggle", "another screen", "the same screen picked again", "the column"])
+  func liftOpeningEnds(end: String) {
+    let (navigation, state) = phone()
+    navigation.noteListDrawerOpening()
+    #expect(!navigation.drawerOpen, "the open state waits for its flip")
+    #expect(navigation.drawerCoversScreen(state), "covered from the lift")
+    switch end {
+    case "Esc or a tap": navigation.closeDrawerFromOutside()
+    case "the toggle": navigation.toggleList()
+    case "another screen": navigation.selectSession("s2")
+    case "the same screen picked again": navigation.selectSession("s1")
+    default: navigation.noteListPlacement(.column)
+    }
+    #expect(!navigation.drawerOpen, "no drawer over the screen")
+    #expect(!navigation.drawerCoversScreen(state), "uncovered")
+    // The column leaves the opening to the drawer's view, which ends it as it goes.
+    if end != "the column" {
+      #expect(navigation.screenUncovers == 1, "a screen that held a receipt back under it looks again")
+    }
+  }
+
+  // Catches: the screen uncovered for a moment between the lift and the flip that opens the drawer, also for an
+  // observer called as the open state is written (it reads the state before the write lands, so an opening ended
+  // before the write left it both closed and not opening).
+  @Test("a lift's opening hands the cover to the open drawer at the flip")
+  func liftOpeningFlips() {
+    let (navigation, state) = phone()
+    navigation.noteListDrawerOpening()
+    #expect(navigation.listDrawerOpens)
+    let samples = Samples()
+    samples.watch(navigation, state)
+    navigation.setDrawerOpen(true, cause: .swipe)
+    navigation.endListDrawerOpening()
+    #expect(navigation.drawerOpen)
+    #expect(navigation.drawerCoversScreen(state), "covered by the open drawer")
+    #expect(!samples.covered.isEmpty, "the flip observed: \(samples.covered)")
+    #expect(samples.covered.allSatisfy { $0 }, "covered at every write of the flip: \(samples.covered)")
+    #expect(navigation.screenUncovers == 0, "an opening that flips open uncovers nothing")
+  }
+
+  // Catches, for the right panel's drawer: the cover a lift's opening gives outliving it, so the screen's field took
+  // no caret and its keys did nothing with no drawer over it; and the button or Cmd+I in those frames opening the
+  // drawer they should close, as they close the drawer the user sees.
+  @Test(
+    "a lift's opening of the panel covers the screen until a word on the drawer, the list's drawer or a new screen ends it",
+    arguments: ["Esc or a tap", "the button", "Cmd+I", "the list's drawer", "another screen", "the same screen picked again"])
+  func panelLiftOpeningEnds(end: String) {
+    let (navigation, state) = phone()
+    navigation.noteInspectorDrawerOpening()
+    #expect(navigation.inspectorSheetSession(state) == nil, "the sheet waits for its flip")
+    #expect(navigation.drawerCoversScreen(state), "covered from the lift")
+    switch end {
+    case "Esc or a tap": navigation.closeInspectorSheet()
+    case "the button": navigation.pressInspectorButton(state, phone: true)
+    case "Cmd+I": #expect(navigation.toggleInspector(state) == .closed)
+    case "the list's drawer": navigation.toggleList()
+    case "another screen": navigation.selectSession("s2")
+    default: navigation.selectSession("s1")
+    }
+    #expect(navigation.inspectorSheetSession(state) == nil, "the panel's drawer stays closed")
+    #expect(navigation.screenUncovers == 1, "a screen that held a receipt back under it looks again")
+    if end == "the list's drawer" {
+      #expect(navigation.drawerOpen && navigation.drawerCoversScreen(state), "the list's drawer took its place")
+    } else {
+      #expect(!navigation.drawerCoversScreen(state), "uncovered")
+    }
+  }
+
+  // Catches: the screen uncovered for a moment between the lift and the flip that opens the panel's drawer, also for
+  // an observer called as the sheet is written.
+  @Test("a lift's opening of the panel hands the cover to the open drawer at the flip")
+  func panelLiftOpeningFlips() {
+    let (navigation, state) = phone()
+    navigation.noteInspectorDrawerOpening()
+    #expect(navigation.inspectorDrawerOpens)
+    let samples = Samples()
+    samples.watch(navigation, state)
+    navigation.openInspectorSheet(sessionId: "s1", anchor: InspectorModel.backgroundAnchor)
+    #expect(!navigation.inspectorDrawerOpens, "the flip ends the opening")
+    #expect(navigation.drawerCoversScreen(state), "covered by the open drawer")
+    #expect(!samples.covered.isEmpty, "the flip observed: \(samples.covered)")
+    #expect(samples.covered.allSatisfy { $0 }, "covered at every write of the flip: \(samples.covered)")
+    #expect(navigation.screenUncovers == 0, "an opening that flips open uncovers nothing")
+  }
+
+  // Catches: a screen that held a result's receipt or a message's reading back under a drawer not looking again when
+  // the drawer leaves it, and so waiting for the next frame from the server; and a drawer's opening counted as an end.
+  @Test("the screen comes out from under a drawer once for each drawer that closes over it")
+  func uncovers() {
+    let (navigation, state) = phone()
+    navigation.toggleList()
+    navigation.pressInspectorButton(state, phone: true)
+    #expect(navigation.inspectorSheetSession(state) == "s1", "the panel's drawer took the list's place")
+    let before = navigation.screenUncovers
+    navigation.closeInspectorSheet()
+    #expect(navigation.screenUncovers == before + 1, "the panel's drawer closed")
+    navigation.closeInspectorSheet()
+    navigation.closeDrawerFromOutside()
+    #expect(navigation.screenUncovers == before + 1, "a close with no drawer open uncovers nothing more")
+    navigation.toggleList()
+    #expect(navigation.screenUncovers == before + 1, "an opening is no end")
+    navigation.toggleList()
+    #expect(navigation.screenUncovers == before + 2, "the list's drawer closed")
+    navigation.pressInspectorButton(state, phone: true)
+    navigation.selectSession("s2")
+    #expect(navigation.screenUncovers == before + 3, "another screen took the panel's drawer down")
+  }
+
   // Catches: one drawer opened over the other letting the screen go uncovered for a moment, in which the covered
   // field or screen would take the keys back from the drawer that opens: the second drawer's opening closing the first
   // before it sets itself. The navigation's change trace comes only at the end of the list's change and the panel's
@@ -410,5 +555,26 @@ struct DrawerCoversScreenTests {
     #expect(samples.covered.count >= 2, "both writes observed: \(samples.covered)")
     #expect(samples.covered.allSatisfy { $0 }, "covered before every write: \(samples.covered)")
     #expect(checks.allSatisfy { $0 }, "covered after the list's change and at the end: \(checks)")
+  }
+}
+
+@Suite("list drawer: the slide of a flip without a lift")
+struct ListDrawerFlipSlideTests {
+  // Catches: a drag that took the drawer over in the two frames before a lift's flip got a slide for that flip, which
+  // the drag's own first step made look like a move. The slide carried the drawer back to its place and out again
+  // under a finger that stood still.
+  @Test("a flip slides the drawer from where it stood, but not while a finger holds it")
+  func flipUnderAFinger() {
+    let closed = ListDrawerDrawn(open: false, full: false, held: false, offset: -364, dim: 0)
+    let open = ListDrawerDrawn(open: true, full: false, held: false, offset: 0, dim: 0.25)
+    #expect(closed.slide(to: open, reduceMotion: false)?.box == -364, "the toggle opens: the drawer slides in")
+
+    // A lift's opening stands at its rest; the drag's take-over runs its flip with the drag's first step.
+    let rest = ListDrawerDrawn(open: false, full: false, held: false, offset: 0, dim: 0.25)
+    let pushed = ListDrawerDrawn(open: true, full: false, held: true, offset: -100, dim: 0.18)
+    #expect(rest.slide(to: pushed, reduceMotion: false) == nil, "the drag moves the drawer, no slide")
+    // A lift's close, taken over by a swipe that pulls the drawer.
+    let pulled = ListDrawerDrawn(open: false, full: false, held: true, offset: -250, dim: 0.06)
+    #expect(open.slide(to: pulled, reduceMotion: false) == nil, "the swipe moves the drawer, no slide")
   }
 }

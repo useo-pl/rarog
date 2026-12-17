@@ -41,6 +41,31 @@ enum VoiceAgentSessionsPlacement: Sendable, Equatable {
   }
 }
 
+/// The conversation as the root's slot gives it: its content (`nil` = none and no end sentence), the lit circle of the
+/// session screen's header where the place puts it, and the removal of the end sentence. It keeps what the place
+/// decides for its readers, not the place itself: the root writes it over the whole screen, and the place flips at
+/// every open and close of the list's drawer, so the value changes with the drawer only while a running
+/// conversation's circle moves between the headers. Equal by content and circle: the action calls the same owner.
+struct VoiceAgentSessionsFeed: Equatable, Sendable {
+  let content: VoiceAgentSessionsBarContent?
+  /// The state of the lit circle in the session screen's header, `nil` = no circle there.
+  let sessionHeaderCircle: VoiceAgentIndicator?
+  let dismiss: @MainActor @Sendable () -> Void
+
+  init(
+    content: VoiceAgentSessionsBarContent?, placement: VoiceAgentSessionsPlacement,
+    dismiss: @escaping @MainActor @Sendable () -> Void
+  ) {
+    self.content = content
+    sessionHeaderCircle = placement.sessionHeaderCircle(content)
+    self.dismiss = dismiss
+  }
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.content == rhs.content && lhs.sessionHeaderCircle == rhs.sessionHeaderCircle
+  }
+}
+
 /// What stands above the screen (`VoiceAgentSessionsBarSlot`).
 enum VoiceAgentSessionsAbove: Sendable, Equatable {
   /// The end sentence's line, removed by a tap (`VoiceAgentSessionsNoticeLine`), as under the list header.

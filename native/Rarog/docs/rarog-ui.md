@@ -133,20 +133,38 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   rightward swipe that starts anywhere on the screen (the window's swipe, below) pulls the closed drawer out under
   the finger: lifted after 40 pt (`ListDrawerPull`) it opens the drawer (`DrawerCause.swipe`), shorter it springs
   back; under Reduce Motion the drawer does not follow the finger and only a lift at least 40 pt in opens it, so a
-  cancelled swipe or a finger brought back short of it leaves it closed. The dim beside the open drawer takes
-  touches in the window's safe-area insets too, and none from the moment the drawer closes, while it fades, so a tap
-  right after the close reaches the uncovered screen. The open drawer covers the session without taking it off
-  screen, so a dictation in its message
-  field runs on; a session picked in the drawer replaces the screen and ends it. A message the screen draws under
-  either drawer is
-  not read: the device's "read up to" (`LastSeenMemory`) takes only the newest message drawn while no drawer covered
-  the screen on its route, or shown by the last drawer closing, so the next visit has the NEW line above the covered
-  message. The open drawer holds the keyboard as the right panel's drawer does
-  (`InspectorDrawerKeyResponder`, placed only while the drawer is open over a screen): Esc closes it, Tab, the arrows
-  and Space go on up from it to the keyboard focus that walks the drawer's rows, other keys without Cmd stop there
-  (Return never goes on), so the covered message field and cards and a covered terminal take no keys (Return sends
-  nothing, Esc neither interrupts the turn nor reaches the program), and the responder from before the drawer gets the
-  keyboard back when it closes, only if it had it.
+  cancelled swipe or a finger brought back short of it leaves it closed. From a lift that opens the drawer, or that
+  closes it by the drag above, Core Animation slides the drawer and the dim to rest outside the app's main thread
+  (`DrawerSlide`), and the open state flips two frames after the lift, so the work that flip starts does not
+  stop the slide halfway. In those two frames the screen already stands as the lift left it: under a drawer on its way
+  open it reads the cover when a key comes (`RarogNavigation.listDrawerCoversScreen`), so Return, Esc and a covered
+  terminal's keys act on nothing, and the drawer and the dim take touches; after a lift that closes the drawer they
+  take none. A tap, the toggle, Esc on a screen that hands it to the drawer (the session screen; a terminal only
+  holds it), the right panel's drawer opened (Cmd+I) or a screen opened or picked again in those frames (a
+  notification, a link) ends the opening, and the drawer stays closed. A drawer that goes in those frames (the list
+  leaving the drawer, another screen taking the window from the split view) ends its opening the same way, and a
+  close its lift asked for still lands (`DrawerSlide.finish()`). A drag on the drawer or a swipe that
+  starts while a slide still runs takes the drawer from where it stands on screen (`DrawerSlide.takeOver()`): a flip
+  still waiting runs first, the slide stops, and the finger moves the drawer on from there, the dim going on from how
+  dark it stands then; the finger's own travel decides the lift. The right panel's drawer slides after a lift and on
+  every other flip the same way ("Right panel on a phone", below). Every other flip of the open state over a screen (the
+  toggle, Cmd+B, the menu command, a tap or Esc beside the drawer, VoiceOver's escape, a screen picked or opened)
+  moves the drawer and the dim by the same slide, started in the flip's own update: the state flips at once, the
+  drawer waits at its old place while the flip's work runs, then slides without a stop, and a flip that comes while a
+  slide still runs goes on from where the drawer stands on screen; the list coming to fill the window (the last screen
+  gone) stops a slide still under way. Under Reduce Motion the drawer fades instead. The
+  dim beside the open drawer takes touches in the
+  window's safe-area insets too, and none from the moment the drawer closes, while it fades, so a tap right after the
+  close reaches the uncovered screen. The open
+  drawer covers the session without taking it off screen, so a dictation in its message field runs on; a session
+  picked in the drawer replaces the screen and ends it. A message the screen draws under either drawer is not read:
+  the device's "read up to" (`LastSeenMemory`) takes only the newest message drawn while no drawer covered the screen
+  on its route, or shown by the last drawer closing, so the next visit has the NEW line above the covered message. The
+  open drawer holds the keyboard as the right panel's drawer does (`InspectorDrawerKeyResponder`, placed only while
+  the drawer is open over a screen): Esc closes it, Tab, the arrows and Space go on up from it to the keyboard focus
+  that walks the drawer's rows, other keys without Cmd stop there (Return never goes on), so the covered message field
+  and cards and a covered terminal take no keys (Return sends nothing, Esc neither interrupts the turn nor reaches the
+  program), and the responder from before the drawer gets the keyboard back when it closes, only if it had it.
   A screen covered by either drawer, this one or the right panel's, follows
   one rule (`RarogNavigation.drawerCoversScreen`, read when the key or the focus comes, never handed down by a
   render): it takes no keyboard focus from code (the session screen's `canBecomeFirstResponder`,
@@ -162,7 +180,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   (`TerminalSurface.keysHeld`) and the keys of its key bar (Ctrl and Cmd arm nothing, an arrow pad series stops at
   its next beat); it refuses a paste, History (Cmd+Y or the key bar's) and Cmd+X, Copy still copies, and the
   emulator's own replies to the program and its focus reports still go out. When the
-  drawer leaves the window, a card that came under it takes the keys, also from the message field put away for it.
+  drawer leaves the window, a card that came under it takes the keys, also from the message field put away for it;
+  so does a card that came under a drawer's opening from a lift that ended with the drawer closed.
   The right panel's drawer counts on every phone, in both orientations. The drawer's own fields type as usual: a rename
   field and the session search window opened from its magnifier take the keyboard, and the search window gives it back
   to the drawer when it closes; a holder from before the search window that is gone or takes no keys back by then (a
@@ -185,11 +204,15 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   window's taking the keys ended) leaves them to the open drawer, which takes them back on the same conditions as
   after a field ended its editing (`InspectorDrawerKeyResponder.reclaim(in:)`). The session screen's Esc also closes
   the drawer while it covers the screen on the route, as a safety net (`SessionViewController.drawerAbsorbsEscape`).
-  A result that ends under the open drawer is not received (no `…/seen`, on the session screen and on the state-only
-  and terminal screens, `ResultViewedReporter`) until the drawer closes on the same screen; a session picked in the
-  drawer leaves it unread. The session screen counts the right panel's drawer the same way (the rule
-  `drawerCoversScreen`): a result under it waits, and the panel's drawer opened over the list's (Cmd+I) keeps it
-  waiting until the last drawer closes.
+  A result that ends under the open drawer, or under one on its way open from a lift, is not received (no `…/seen`, on
+  the session screen and on the state-only and terminal screens, `ResultViewedReporter`, which reads the cover when it
+  would send) until the drawer closes on the same screen. Every screen looks again whenever the screen comes out from
+  under a drawer (`RarogNavigation.screenUncovers`: either drawer closing, or a lift's opening ending with its drawer
+  closed), so a result or a message that came under an opening that ends that way is received and read with no new
+  frame from the server, and a drawer that opens and closes again between two renders still makes it look again. A
+  session picked in the drawer leaves it unread. The session screen counts the
+  right panel's drawer the same way (the rule `drawerCoversScreen`): a result under it waits, and the panel's drawer
+  opened over the list's (Cmd+I) keeps it waiting until the last drawer closes.
   Under the drawer the screen still clears its memory of a receipt once no result stands (acknowledged, a turn, marked
   unread by hand), so a result another device marks
   unread with the same moment is received again when the drawer closes. The detail column stays in the window under
@@ -268,8 +291,10 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   dimmed session or on the panel, Cmd+I, Esc and VoiceOver's escape gesture close it; the dim
   takes touches in the window's safe-area insets too, so a tap beside the drawer, also where the covered message field
   or the header stands, closes it and reaches nothing under it. From the moment the drawer closes the dim takes no
-  touches while it fades, so a tap beside the leaving box reaches the session. The leftward swipe and the rightward
-  drag move the box
+  touches while it fades, so a tap beside the leaving box reaches the session. The box stands in its own navigation
+  stack, which stays while the drawer is active and whose view carries the box with its rim, shadow and screen inset;
+  the panel is built in it only while a box is shown, and the stack takes touches only on the box. The leftward swipe
+  and the rightward drag move the box
   under the finger on the same path as the buttons' move, the dim following the share of the path the box has covered
   (`InspectorDrawerMotion.pulled`, `shade`): the swipe brings the box in from beyond the trailing edge, the drag
   pushes it out from its place. The drag takes its direction from its first step (`InspectorDrawerPush`): a mostly
@@ -280,9 +305,34 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   short drag inside the row and a long one carrying the row along with the box would otherwise do; a plain tap still
   opens the row. On the lift the list drawer's rule decides (`ListDrawerPull`, 40 pt of travel, no velocity): at least
   that far the drawer opens or closes, shorter, and on a finger brought back or a cancelled gesture, the box goes back
-  where it started; either way it settles with `Motion.Move.surface` from where it stands, and a box that closes goes
-  on past the screen's edge; a drawer closed from elsewhere while the finger holds its box (Cmd+I, the list's drawer,
-  another session) takes the box off screen at once. A box only pulled by the swipe is not the open drawer yet: it
+  where it started with `Motion.Move.surface`. From a lift that opens the drawer, or that closes it by the drag, Core
+  Animation slides the box and the dim to rest outside the app's main thread (`DrawerSlide` on the stack's view), and
+  the sheet flips two frames after the lift, as the list drawer's open state does. Opening, the box stands at its place
+  in the stack and the stack comes in from where the finger left the box; closing, the stack carries the box on past
+  the screen's edge and holds it there until the box leaves it, because the stack clips the box to its bounds. In
+  those two frames the screen stands as the lift left it: under a drawer on its way open it reads the cover
+  (`RarogNavigation.noteInspectorDrawerOpening()`), so Return and Esc in the message field act on nothing, the box and
+  the dim take touches and the window's swipe begins neither way; after a lift that closes the drawer they take none.
+  The button, Cmd+I, Esc, a tap, the list's drawer or a screen opened or picked again in those frames end the opening,
+  and the drawer stays closed; so does the session search window or a presentation that comes in front of the session
+  in those frames, which keeps the keys. A drawer that goes in those frames ends its opening the same way, and a close
+  its lift asked for lands. A drag on the box or a swipe that starts while a slide still runs takes the box from where
+  it stands on screen (`DrawerSlide.takeOver()`, `InspectorDrawerMotion.taken`): a flip still waiting runs first, with
+  no animation, the slide stops, and the finger moves the box on from there, the dim going on from how dark it stands
+  then; the finger's own travel decides the lift. Every other open and close (the button, Cmd+I, the status line, the
+  background pill, Esc, a tap, VoiceOver's escape, the list's drawer, another screen) moves the box and the dim by
+  the same slide, started in the flip's own update: the sheet flips at once, the box waits at its old place while the
+  flip's work runs, then slides without a stop. Opening, the box stands at its place and the stack comes in from off
+  screen; closing, the box stays at its place and the stack carries it out and holds it there until the box leaves
+  it. A flip that comes while a slide still runs goes on from where the stack stands on screen, also an opening while
+  the stack holds a closed box out. A drawer closed or opened while a finger holds its box, or while the box settles
+  off screen after one, gets no slide: the finger or the settle moves the box. The drawer's key responder leaves with
+  the motion, not at the flip. A drag on the open drawer, this one or the list's, counts the finger's travel from where
+  it went down, less at most the first 20 pt toward the close, which the drawers' own drags wait for before their
+  first step (`InspectorDrawerPush.lead`), so a first step that comes late, the main thread busy as the drag began,
+  does not keep a flick from closing the drawer, and a finger brought back to where it went down closes nothing. A
+  drawer closed from elsewhere while the finger holds its box (Cmd+I, the list's drawer, another session) takes the box
+  off screen at once. A box only pulled by the swipe is not the open drawer yet: it
   takes no touches and neither the keyboard nor VoiceOver's focus. Under Reduce Motion the box does not follow the
   finger: only a lift at least 40 pt in opens the drawer, never a step while the finger is down, and a horizontal
   drag of 40 pt, counted from its start, closes it on the lift. The open drawer holds the keyboard
@@ -2021,7 +2071,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     VoiceOver action, and ⌫ or forward delete on the card with the keyboard focus all take the same path
     (`InboxScreen.remove`): the card goes at once, the request goes out, and the toast "Removed “…”" offers "Undo" for
     the Undo window; a removal or an Undo that did not happen says why in a toast. The keys are not repeatable and are
-    not the Inbox's while a field is typing, a sheet stands over the screen or no card has the focus
+    not the Inbox's while a field is typing, a sheet or a drawer stands over the screen (also the list's drawer on its
+    way open from a lift, `RarogNavigation.drawerCoversScreen`) or no card has the focus
     (`InboxCardModel.keyRemovalTarget`). A card takes the keyboard focus (Tab, arrows) and shows it with the decision
     cards' ring (`CardFocusRing`), because the cell's background is clear.
   - **VoiceOver:** each card is a container with the header as a heading and the actions "Remove from Inbox", "Show

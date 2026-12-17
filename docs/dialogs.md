@@ -1004,13 +1004,14 @@ block"). So `today` over the phase summary and over the script view is a tool co
 list stays in the card text), and over the `auto` variant, where the phase list stands above a choice without digits,
 it is `unreadable` without buttons.
 
-The `Bash` and `Edit` consent captures (`zgoda-bash-…`, `zgoda-edit-…`, CLI 2.1.319, 2.1.321, 2.1.328 and, for eleven
-`Bash` variants, 2.1.341, 119-column pane; three removal captures in 99, 62 and 57 columns) come from sessions where
-the fake API returns one
+The `Bash` and `Edit` consent captures (`zgoda-bash-…`, `zgoda-edit-…`, CLI 2.1.319, 2.1.321, 2.1.328, for eleven
+`Bash` variants 2.1.341 and for the `tilde` and `shell-expansion` variants 2.1.349, 119-column pane; three removal
+captures in 99, 62 and 57 columns) come from sessions where the fake API returns one
 scripted tool call, in `default` mode or in `auto` mode with a `permissions.ask` rule (passed with `--settings`, or in
 the user's, the project's or the local project settings); each dialog is dismissed with Esc. All of them have the
-registry class `permission prompt` and herdr `blocked`, so their policy verdict is no-buttons, while `today` (screen
-only) has buttons. In `auto` mode
+registry class `permission prompt` and herdr `blocked` (the live herdr read of `zgoda-bash-tilde-2.1.349` gave
+`unknown`; `herdr agent explain` on the capture gives `blocked`), so their policy verdict is no-buttons, while `today`
+(screen only) has buttons. In `auto` mode
 without a matching `ask` rule the CLI shows "Auto mode can't check actions in this session" instead of a consent
 dialog: the screen says the safety check runs on the server and does not get through the local address. The auto-deny
 countdown therefore did not appear and is on the `missing` list.
@@ -2894,6 +2895,10 @@ Below is what the module code does.
       (2.1.294, `dialog-bash-uciety-naglowek-2.1.294`), `Dangerous rm operation not ruled out — the shell may read
       this command differently than it was parsed` (2.1.316, `dialog-bash-licznik-block-2.1.316`, with the bar),
       `Shell expansion syntax in paths requires manual approval` (2.1.295, `measured/zgoda-bash-wysoka-2.1.295`);
+      CLI 2.1.349 rewords two of them, and both wordings stay on the list: the tilde warning reads `A ~ in a
+      variable's value can't be checked before this command runs` (`kontrolny/zgoda-bash-tilde-2.1.349`), the shell
+      expansion warning `A path in this command can't be checked before it runs`
+      (`kontrolny/zgoda-bash-shell-expansion-2.1.349`);
     - the removal warning as CLI 2.1.328 words it, one paragraph with the bar, exact: `Claude Code can't be sure it
       read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and
       don't go ahead if you can't tell what it does.` The CLI flows it to the pane width: two screen lines in a

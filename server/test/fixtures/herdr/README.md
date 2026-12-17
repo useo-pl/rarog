@@ -422,7 +422,7 @@ taken by hand on the same procedure:
 
 ## `kontrolny/`: control set of dialog blocks
 
-Dialog block shapes from the live CLI (Claude Code 2.1.314 to 2.1.341) and `manifest.json`, which describes each
+Dialog block shapes from the live CLI (Claude Code 2.1.314 to 2.1.349) and `manifest.json`, which describes each
 shape, plus three captures outside the directory (the pickers in `measured/` and
 `refusals/zaufanie-bez-cyfr-2.1.311.txt`); fields: `docs/dialogs.md`, "Control set". The measurement session had
 its own `HOME` and config directory and a fake API for the model, so the account is an API key
@@ -441,13 +441,13 @@ live dialog card run in a 119-column pane, with the lower-case footer `enter to 
 the same blocks as their older twins with the lower-case footers `enter to confirm · esc to disable` and
 `enter to confirm · esc to cancel`. The
 `zgoda-bash-…` and `zgoda-edit-…` captures are consent dialogs (Claude
-Code 2.1.319, 2.1.321, 2.1.328 and 2.1.341, 119-column pane; the `zgoda-bash-dangerous-rm-sredni-…`, `-telefon-…` and
+Code 2.1.319, 2.1.321, 2.1.328, 2.1.341 and 2.1.349, 119-column pane; the `zgoda-bash-dangerous-rm-sredni-…`, `-telefon-…` and
 `-waski-…` captures 99, 62 and 57 columns) from a session on a separate herdr server: the fake API answers the marked
 prompt with fixed tool calls (the commands of the root `*.command.json` files, or a harmless command with the same
 syntax), the session runs in `default` or `auto` permission mode with `ask` rules in its own `--settings` file
 (in the `-user`, `-project` and `-local` captures in the user's, the project's or the local project settings
 instead), and each dialog is dismissed with `Esc`. The session sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, so
-the CLI 2.1.341 captures draw the footer `tab to amend · esc to cancel` without the report hint. The
+the CLI 2.1.341 and 2.1.349 captures draw the footer `tab to amend · esc to cancel` without the report hint. The
 `zgoda-mcp-interakcja-…` and `zgoda-siec-…` captures (Claude
 Code 2.1.322, 127-column pane, a subscription account) come from the consent measurement: the dialog of an MCP tool with
 `requiresUserInteraction` from a local stdio server, and the sandbox network dialog of a `curl` run in the sandbox.

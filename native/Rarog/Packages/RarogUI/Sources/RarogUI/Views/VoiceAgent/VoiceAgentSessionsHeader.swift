@@ -3,28 +3,15 @@ import SwiftUI
 import UIKit
 
 // The voice conversation across sessions in the session list's header and in the session screen's header. Owner:
-// voice agent. The root's slot (`VoiceAgentSessionsBarSlot`) gives the conversation and its place to the views below
-// as `voiceAgentSessionsFeed`; the list button (`VoiceAgentSessionsListButton`, the glyph or the lit circle), the
-// header line's room for it (`ListHeaderLine`), the strip under the header (`VoiceAgentSessionsListStrip`) and the
-// session header's icon group (`HeaderSessionSlot`, with `VoiceAgentSessionsHeaderCircle`) read it in their own
-// bodies, so a change of the state redraws them and not the list or the session screen. The end sentence's line
+// voice agent. The root's slot (`VoiceAgentSessionsBarSlot`) gives the conversation and the session header's circle
+// to the views below as `voiceAgentSessionsFeed`; the list button (`VoiceAgentSessionsListButton`, the glyph or the
+// lit circle), the header line's room for it (`ListHeaderLine`), the strip under the header
+// (`VoiceAgentSessionsListStrip`) and the session header's icon group (`HeaderSessionSlot`, with
+// `VoiceAgentSessionsHeaderCircle`) read it in their own bodies, so a change of the state redraws them and not the list or the session screen. The end sentence's line
 // (`VoiceAgentSessionsNoticeLine`) stands under the list header and above the screen alike. What each shows:
 // `VoiceAgentSessionsListHeader`, `VoiceAgentSessionsPlacement`. In the conversation's last minutes the lit circle
 // itself turns to the error tone and counts the time left down inside (`VoiceAgentSessionsCircleFace`, from the
 // content's `timeLeft`) in both headers, so no other header control moves or goes.
-
-/// The conversation as the root's slot gives it: its content (`nil` = none and no end sentence), the place that
-/// shows it now and the removal of the end sentence. Equal by content and place: the action calls the same owner.
-struct VoiceAgentSessionsFeed: Equatable, Sendable {
-  let content: VoiceAgentSessionsBarContent?
-  let placement: VoiceAgentSessionsPlacement
-  let dismiss: @MainActor @Sendable () -> Void
-
-  static func == (lhs: Self, rhs: Self) -> Bool { lhs.content == rhs.content && lhs.placement == rhs.placement }
-
-  /// The state of the lit circle in the session screen's header, `nil` = no circle there.
-  var sessionHeaderCircle: VoiceAgentIndicator? { placement.sessionHeaderCircle(content) }
-}
 
 extension EnvironmentValues {
   /// The voice conversation across sessions for the list header and the session header; `nil` outside the logged-in

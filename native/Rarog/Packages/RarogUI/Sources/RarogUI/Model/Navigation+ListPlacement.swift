@@ -33,15 +33,24 @@ extension RarogNavigation {
     listPlacement = placement
   }
 
-  /// Opens or closes the drawer; only over an open screen and only while the list is a drawer.
+  /// Opens or closes the drawer; only over an open screen and only while the list is a drawer. Any word on the drawer
+  /// ends a lift's opening that still waits (``noteListDrawerOpening()``).
   public func setDrawerOpen(_ open: Bool, cause: DrawerCause) {
     let open = open && listPlacement == .drawer && detail != nil
-    guard open != drawerOpen else { return }
+    guard open != drawerOpen else {
+      endListDrawerOpening()
+      return
+    }
     drawerOpen = open
+    // Only after the write: an observer called as the open state changes reads the state from before it, and the
+    // opening is what covers the screen there.
+    endListDrawerOpening()
     // One drawer at a time: the list's drawer takes the right panel's down.
-    if open { closeInspectorSheet() }
-    // A terminal's rename field in the closing drawer ends as Esc ends it; an agent's ends in `SessionListView`.
-    if !open { terminalMenu?.endRename() }
+    if open { closeInspectorSheet() } else { screenUncovers += 1 }
+    // A terminal's rename field in the closing drawer ends as Esc ends it; an agent's ends in `SessionListView`. Only
+    // a running field is ended: a mutating call through `terminalMenu?` notifies its readers (the whole list) even
+    // when the menu is `nil`, which would redraw the list at every close.
+    if !open, terminalMenu?.renaming != nil { terminalMenu?.endRename() }
     changeTrace?(.drawer(open, cause: cause))
   }
 
@@ -50,13 +59,38 @@ extension RarogNavigation {
     setDrawerOpen(false, cause: .outside)
   }
 
-  /// The list's open drawer stands over the screen on the route.
+  /// A finger's lift sent the closed drawer open over the screen on the route (`ListDrawer`): the drawer already
+  /// slides to its place, and its open state flips two frames later, so the work that flip starts on the main thread
+  /// does not hold the slide. From the lift on, the screen reads the cover as under the open drawer
+  /// (``listDrawerCoversScreen``) until the flip ends it (``endListDrawerOpening()``), as does any word on the drawer
+  /// (``setDrawerOpen(_:cause:)``: Esc, a tap, the toggle) and a new screen.
+  func noteListDrawerOpening() {
+    guard listPlacement == .drawer, detail != nil, !drawerOpen else { return }
+    listDrawerOpening = screenRevision
+  }
+
+  /// The lift's opening ended: the open state flipped, or the drawer stays closed, which uncovers the screen
+  /// (``screenUncovers``).
+  func endListDrawerOpening() {
+    guard listDrawerOpening != nil else { return }
+    listDrawerOpening = nil
+    if !drawerOpen { screenUncovers += 1 }
+  }
+
+  /// A lift's opening still waits for the flip, over the screen it was lifted over, with the list a drawer.
+  var listDrawerOpens: Bool {
+    listDrawerOpening == screenRevision && listPlacement == .drawer
+  }
+
+  /// The list's drawer stands over the screen on the route: open, or on its way open from a lift
+  /// (``listDrawerOpens``). The drawer itself draws from `drawerOpen`, which this reads too.
   public var listDrawerCoversScreen: Bool {
-    drawerOpen && detail != nil
+    (drawerOpen || listDrawerOpens) && detail != nil
   }
 
   /// A drawer stands over the screen on the route: the list's, or the right panel's (open only on a phone, where the
-  /// panel is always a drawer, at any width and in both orientations). The open drawer holds the keyboard
+  /// panel is always a drawer, at any width and in both orientations), also either on its way open from a lift
+  /// (``listDrawerOpens``, ``inspectorDrawerOpens``). The open drawer holds the keyboard
   /// (`InspectorDrawerKeyResponder`), so every responder of the covered screen reads this: its message field, the
   /// session screen and its terminal take no keyboard focus from code until the drawer closes, and Return, a digit and
   /// Esc that reach the screen anyway neither send, answer, deny a card nor interrupt the turn. Read it when the key
@@ -64,7 +98,7 @@ extension RarogNavigation {
   /// from the drawer that just opened. One drawer opened over the other keeps this `true` throughout: the panel's
   /// opening sets the panel before it closes the list, and the list's sets the list before it closes the panel.
   public func drawerCoversScreen(_ state: AppState) -> Bool {
-    listDrawerCoversScreen || inspectorSheetSession(state) != nil
+    listDrawerCoversScreen || inspectorSheetSession(state) != nil || inspectorDrawerOpens
   }
 
   /// The list's column stands beside the open screen and takes its width from it: the panel's room and the screen's

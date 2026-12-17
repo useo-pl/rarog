@@ -80,18 +80,22 @@ struct InboxCardModelTests {
     #expect(model(sessionState: "running").removable)
   }
 
-  @Test("⌫ removes the focused card only when it can be removed, nobody types and no sheet stands over the screen")
+  // Catches also: ⌫ removing the focused card under a drawer, open or on its way open from a lift, before the drawer's
+  // key responder takes the keyboard.
+  @Test("⌫ removes the focused card only when it can be removed, nobody types and no sheet or drawer covers the screen")
   func keyRemovalTarget() {
     let cards = [model("a"), model("b", held: true, sessionState: "running")]
-    let target = { (focused: String?, typing: Bool, sheet: Bool) in
-      InboxCardModel.keyRemovalTarget(focused: focused, cards: cards, typing: typing, sheetAbove: sheet)?.id
+    let target = { (focused: String?, typing: Bool, sheet: Bool, drawer: Bool) in
+      InboxCardModel.keyRemovalTarget(
+        focused: focused, cards: cards, typing: typing, sheetAbove: sheet, drawerAbove: drawer)?.id
     }
-    #expect(target("a", false, false) == "a")
-    #expect(target(nil, false, false) == nil, "no focused card: the key is not the Inbox's")
-    #expect(target("gone", false, false) == nil, "the focused card left the screen")
-    #expect(target("b", false, false) == nil, "a held card of a working session cannot be removed")
-    #expect(target("a", true, false) == nil, "a field keeps its own ⌫")
-    #expect(target("a", false, true) == nil, "a sheet over the screen takes the keys")
+    #expect(target("a", false, false, false) == "a")
+    #expect(target(nil, false, false, false) == nil, "no focused card: the key is not the Inbox's")
+    #expect(target("gone", false, false, false) == nil, "the focused card left the screen")
+    #expect(target("b", false, false, false) == nil, "a held card of a working session cannot be removed")
+    #expect(target("a", true, false, false) == nil, "a field keeps its own ⌫")
+    #expect(target("a", false, true, false) == nil, "a sheet over the screen takes the keys")
+    #expect(target("a", false, false, true) == nil, "a drawer over the screen takes the keys")
   }
 
   @Test("the header is the list row: same state word and the session name for the toast")

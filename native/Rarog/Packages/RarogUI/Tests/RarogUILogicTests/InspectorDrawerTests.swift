@@ -199,6 +199,25 @@ struct InspectorDrawerTests {
     #expect(InspectorDrawerMotion.shade(offset: 0, travel: 0) == 1, "before the first measurement: the full dim")
   }
 
+  // Catches: a gesture that takes the box from a slide still under way and moves it from its own start instead of
+  // from where the box stands on screen: a pull would throw a box sliding out back to off screen, a drag a box
+  // sliding in back to its place.
+  @Test("a gesture that takes the box from a slide moves it on from where it stands on screen")
+  func takenFromASlide() {
+    let travel = CGFloat(InspectorDrawerMotion.travel(width: 320, trailingSafeArea: 0))
+    let pull = InspectorDrawerMotion.taken(stands: 100, pull: true, travel: travel)
+    #expect(pull == travel - 100, "a pull starts as far in as the box stands")
+    #expect(InspectorDrawerMotion.pulled(inward: pull, travel: travel) == 100, "so the box stays where it stands")
+    #expect(InspectorDrawerMotion.pulled(inward: pull + 30, travel: travel) == 70, "and comes in with the finger")
+    #expect(InspectorDrawerMotion.taken(stands: travel + 50, pull: true, travel: travel) == 0, "no further than off")
+
+    let push = InspectorDrawerMotion.taken(stands: 100, pull: false, travel: travel)
+    #expect(push == 100, "a drag starts as far out as the box stands")
+    let drag = InspectorDrawerPush(first: CGSize(width: 20, height: 0))
+    #expect(drag.offset(CGSize(width: 20 + push, height: 0), travel: travel) == 100, "so the box stays where it stands")
+    #expect(InspectorDrawerMotion.taken(stands: -8, pull: false, travel: travel) == 0, "never in past its place")
+  }
+
   // Catches: a vertical scroll of the panel moving the drawer, a box that jumps by the drag's start distance when the
   // drag takes its direction, and a lift that closes on a finger brought back.
   @Test("a rightward drag on the open drawer pushes the box out with the finger; a vertical one leaves it")
@@ -221,6 +240,27 @@ struct InspectorDrawerTests {
 
     let leftward = InspectorDrawerPush(first: CGSize(width: -20, height: 4))
     #expect(leftward.offset(CGSize(width: -60, height: 0), travel: travel) == 0, "a leftward drag holds the box")
+  }
+
+  // Catches: a flick that closes neither drawer because the main thread was busy as it began, so the drag's first step
+  // came late, far across, and only the travel after that step counted toward the threshold.
+  @Test(
+    "a drag whose first step comes late still closes the drawer on a long lift; a short one goes back",
+    arguments: ["panel", "list"])
+  func pushWithALateFirstStep(drawer: String) {
+    // The panel's drag closes rightward; the list's, the same rule mirrored, leftward.
+    let side: CGFloat = drawer == "panel" ? 1 : -1
+    let closes = { (first: CGFloat, lift: CGFloat) -> Bool in
+      let first = CGSize(width: side * first, height: 4), lift = CGSize(width: side * lift, height: 0)
+      return drawer == "panel"
+        ? InspectorDrawerPush(first: first).closes(lift)
+        : ListDrawerPush(first: first, onRows: false).closes(lift)
+    }
+    #expect(closes(150, 160), "a flick whose first step came 150 pt across closes the drawer")
+    #expect(closes(100, 100), "lifted at the late first step: the travel before it counts too")
+    #expect(!closes(20, 52), "a short drag whose first step came on time goes back")
+    #expect(!closes(150, 30), "a finger brought back goes back")
+    #expect(!closes(-80, 0), "a late first step the other way, lifted where it began, goes back")
   }
 
   // Catches: under Reduce Motion the drag needing the first step's distance on top of the 40 pt (some 60 pt), though
@@ -257,6 +297,35 @@ struct InspectorDrawerTests {
     #expect(gate.passes(at: lift.addingTimeInterval(InspectorDrawerTapGate.linger)), "the next tap opens the row")
     gate.release(at: lift.addingTimeInterval(5))
     #expect(gate.passes(at: lift.addingTimeInterval(5)), "a second report of the same lift holds nothing")
+  }
+
+  @Test("a flip with no lift slides the host from where the box stood; none under a finger or after a lift")
+  func flipSlide() {
+    let travel: CGFloat = 382, depth = 0.25
+    let closed = InspectorDrawerDrawn(session: nil, held: false, place: travel, dim: 0)
+    let open = InspectorDrawerDrawn(session: "s1", held: false, place: 0, dim: depth)
+    let opening = closed.slide(to: open, reduceMotion: false)
+    #expect(opening?.box == travel && opening?.out == 0, "the button opens: the host comes in from off screen")
+    #expect(opening?.dim == -depth, "and the dim from none")
+    let closing = open.slide(to: closed, reduceMotion: false)
+    #expect(closing?.box == 0 && closing?.out == travel, "a tap closes: the host goes out and stays off screen")
+    #expect(closing?.dim == depth, "and the dim from its depth")
+    #expect(closed.slide(to: open, reduceMotion: true) == nil, "Reduce Motion: no slide")
+    #expect(open.slide(to: open, reduceMotion: false) == nil, "no flip: no slide")
+
+    // A lift's slides put the box at its rest before the sheet flips, so the flip lands where the box stands.
+    let liftOpened = InspectorDrawerDrawn(session: nil, held: false, place: 0, dim: depth)
+    #expect(liftOpened.slide(to: open, reduceMotion: false) == nil, "the lift's opening flip: no second slide")
+    let liftClosed = InspectorDrawerDrawn(session: "s1", held: false, place: travel, dim: 0)
+    #expect(liftClosed.slide(to: closed, reduceMotion: false) == nil, "the lift's closing flip: no second slide")
+
+    // A finger holds the box, or a settle after one carries it: SwiftUI moves it, no slide.
+    let pushed = InspectorDrawerDrawn(session: "s1", held: true, place: 120, dim: 0.17)
+    let pushedClosed = InspectorDrawerDrawn(session: nil, held: true, place: 120, dim: 0.17)
+    #expect(pushed.slide(to: pushedClosed, reduceMotion: false) == nil, "closed from elsewhere under the finger")
+    let settling = InspectorDrawerDrawn(session: nil, held: true, place: travel, dim: 0)
+    let reopened = InspectorDrawerDrawn(session: "s1", held: true, place: 0, dim: depth)
+    #expect(settling.slide(to: reopened, reduceMotion: false) == nil, "opened again during a settle off screen")
   }
 
   @Test("the iPad keeps its column and never opens the drawer")

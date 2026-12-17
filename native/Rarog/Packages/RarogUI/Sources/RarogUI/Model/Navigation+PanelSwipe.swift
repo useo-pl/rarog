@@ -61,8 +61,9 @@ extension RarogNavigation {
     let route: PanelSwipe.Route =
       inspectorSession(state) != nil ? .claudeSession : detail != nil ? .other : .empty
     let panel: PanelSwipe.PanelPlace = phone ? .drawer : inspector.eligible ? .column : .absent
+    // The drawer on its way open from a lift counts as open, as the list's opening does in `listDrawerCoversScreen`.
     let panelOpen = switch panel {
-    case .drawer: inspectorSheetSession(state) != nil
+    case .drawer: inspectorSheetSession(state) != nil || inspectorDrawerOpens
     case .column: inspectorVisible(state)
     case .absent: false
     }

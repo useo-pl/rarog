@@ -68,10 +68,11 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
     does not move while the conversation only runs. The list can be hidden only with a detail route standing.
     Sheets do not count: the screen under them keeps its place.
 
-  The slot hands the conversation and its place to the views below as `voiceAgentSessionsFeed`. Tests:
-  `VoiceAgentSessionsBarPlacementTests` (the header of every layout and route, and that on each of them, with the
-  headers that stand on screen there, a running conversation shows one lit circle, an end one end sentence and a
-  waiting prompt one card).
+  The slot hands the conversation and the session header's circle to the views below as `voiceAgentSessionsFeed`,
+  not the place itself, so opening or closing the list's drawer changes that value only while a running
+  conversation's circle moves between the headers. Tests: `VoiceAgentSessionsBarPlacementTests` (the header of every
+  layout and route, and that on each of them, with the headers that stand on screen there, a running conversation
+  shows one lit circle, an end one end sentence and a waiting prompt one card; the feed across a drawer flip).
 - **The session header.** Where the session header carries the conversation, the lit circle
   (`VoiceAgentSessionsHeaderCircle` over `VoiceAgentSessionsLitCircle`) stands first in the header's icon group
   (`HeaderSessionSlot`), with the list's look, tap (`VoiceAgentSessionsListAction`, which ends the conversation),

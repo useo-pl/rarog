@@ -10,9 +10,9 @@
     "input": "decideCard: blockedSeq 1, answeredSeq -1, active null, decided null, canRetry false, hookAnswersEnabled true, layer2 true; then judgeLayer2; occurrence id l2:000000000000"
   },
   "summary": {
-    "screens": 457,
-    "cards": 457,
-    "existing": 319,
+    "screens": 459,
+    "cards": 459,
+    "existing": 321,
     "choices": 26,
     "escOnly": 8,
     "none": 104
@@ -3651,6 +3651,33 @@
       "question": null,
       "card": "9acf5f362352c636a7a13173020f78f221cfbd4df73502faee30c88540fbd9b8"
     },
+    "kontrolny/zgoda-bash-shell-expansion-2.1.349.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:995aa93cff7e",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "2d7576c364adb2785c48c1c6db106f9af1c417a87930d2551f9470dd95f7f825"
+    },
     "kontrolny/zgoda-bash-tilde-2.1.321.txt": {
       "class": "permission",
       "action": "card",
@@ -3716,6 +3743,28 @@
       "titleSha": null,
       "question": null,
       "card": "19d08d64f94e0b9e6708b9572c41e886fd8d4d7fc9d8f1a44d29531addceab89"
+    },
+    "kontrolny/zgoda-bash-tilde-2.1.349.txt": {
+      "class": "permission",
+      "action": "card",
+      "layer2": "existing",
+      "why": null,
+      "event": "permission-request",
+      "reqId": "screen:p:7c03e7dd0d72",
+      "toolName": "Bash",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "titleSha": null,
+      "question": null,
+      "card": "cdfa238fda31bb10ad43fb98c1837d763357dea09173ad2743e0286d03600304"
     },
     "kontrolny/zgoda-bash-variable-2.1.321.txt": {
       "class": "permission",

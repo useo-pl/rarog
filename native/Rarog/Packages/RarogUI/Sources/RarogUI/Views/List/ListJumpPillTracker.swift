@@ -17,7 +17,7 @@ import UIKit
 /// collection holds another tree the previous result stays until the next trigger.
 ///
 /// Only `result` and `fits` are observed, and they are written only when they change, so scrolling redraws neither
-/// the list nor the pill on every frame. The class lives in the list's `@State`.
+/// the list nor the pill on every frame. One per list (`SessionListParts`).
 @MainActor
 @Observable
 final class ListJumpPillTracker {

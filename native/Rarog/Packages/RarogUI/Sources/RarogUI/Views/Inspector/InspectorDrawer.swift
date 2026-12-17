@@ -1,90 +1,3 @@
-import Foundation
-
-/// How far the drawer's box travels as it opens or closes: from where it stands, at the trailing edge of the safe
-/// area, to past the screen's trailing edge with its shadow. Plain values, so the logic tests on macOS check it.
-enum InspectorDrawerMotion {
-  /// How far the box's shadow reaches beyond its edge (the CSS blur, twice the SwiftUI radius).
-  static var shadowReach: Double { PaletteTokens.BoxRim.shadowBlur }
-
-  /// The box's frame in a window `window` pt wide (the box and the screen inset on its trailing side): the panel's
-  /// default width, cut as the list's drawer is, so a strip of the dimmed session stays beside it on a narrow phone
-  /// (`ListDrawerMetrics`).
-  static func frameWidth(window: Double) -> Double {
-    Double(ListDrawerMetrics.width(window: CGFloat(window), ideal: CGFloat(InspectorModel.defaultWidth)))
-  }
-
-  /// The box's frame `width`, the safe area beside it and its shadow: the move's slow end then runs off screen, not
-  /// beside the system strip a landscape phone keeps in its trailing safe area.
-  static func travel(width: Double, trailingSafeArea: Double) -> Double {
-    width + trailingSafeArea + shadowReach
-  }
-
-  /// The box's offset from its place while a finger swipes `inward`, leftward: it starts `travel` out, off
-  /// screen, and comes in with the finger, never past its place and never back past the start.
-  static func pulled(inward: CGFloat, travel: CGFloat) -> CGFloat {
-    travel - ListDrawerPull.reveal(translation: inward, width: travel)
-  }
-
-  /// How much of its full depth the dim has with the box `offset` out of `travel`: none off screen, all in place.
-  static func shade(offset: CGFloat, travel: CGFloat) -> Double {
-    guard travel > 0 else { return 1 }
-    return Double(1 - min(max(0, offset), travel) / travel)
-  }
-}
-
-/// A drag on the open drawer (on the panel or the dimmed session) that pushes the box out under the finger. Its first
-/// step settles its direction: a mostly vertical drag is the panel's scroll and never moves the box; a horizontal one
-/// moves it by the finger's travel across from that step, so the box does not jump by the drag's starting distance.
-/// Lifted at least ``ListDrawerPull/opens`` out, the drawer closes; shorter, the box goes back to its place.
-struct InspectorDrawerPush: Equatable {
-  /// Where the finger stood across when the drag took its direction; `nil` = a vertical drag.
-  let start: CGFloat?
-
-  init(first translation: CGSize) {
-    start = abs(translation.width) > abs(translation.height) ? translation.width : nil
-  }
-
-  /// The box's offset from its place for the drag's `translation`; `nil` = the drag does not move the box.
-  func offset(_ translation: CGSize, travel: CGFloat) -> CGFloat? {
-    guard let start else { return nil }
-    return ListDrawerPull.reveal(translation: translation.width - start, width: travel)
-  }
-
-  /// Whether the drawer closes when the finger lifts after `translation`. Under `reduceMotion` the box stays in place,
-  /// so nothing jumps and the finger's whole travel across counts toward the threshold, as on the window's swipe.
-  func closes(_ translation: CGSize, reduceMotion: Bool = false) -> Bool {
-    guard let start else { return false }
-    return ListDrawerPull.opensOnRelease(translation: translation.width - (reduceMotion ? 0 : start))
-  }
-}
-
-/// Keeps a drag on the open drawer from ending as a tap on the panel's row under the finger. A row is a button, and the
-/// drag on the panel goes along with it (the panel's vertical scroll must keep working), so the lift would tap the row:
-/// a short drag stays inside the row, a long one carries the row along with the box. Once the drag takes the
-/// horizontal direction the rows' taps wait, and for ``linger`` after the lift, whichever of the two the system
-/// delivers first. A plain tap never takes a direction, so it passes.
-@MainActor
-final class InspectorDrawerTapGate {
-  static let linger: TimeInterval = 0.3
-  private var dragging = false
-  private var heldUntil = Date.distantPast
-
-  /// A drag on the drawer took the horizontal direction.
-  func hold() { dragging = true }
-
-  /// The drag under way ended at `now` (lifted or cancelled); nothing happens without one.
-  func release(at now: Date = Date()) {
-    guard dragging else { return }
-    dragging = false
-    heldUntil = now.addingTimeInterval(Self.linger)
-  }
-
-  /// Whether a row's tap at `now` goes through.
-  func passes(at now: Date = Date()) -> Bool {
-    !dragging && now >= heldUntil
-  }
-}
-
 #if os(iOS)
 import RarogCore
 import SwiftUI
@@ -115,12 +28,14 @@ struct InspectorDrawer: View {
   /// The panel's changes in the directory are the last known state (`inspectorGitStale`).
   let gitStale: (String) -> Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The session search window: an overlay in front of the session, not a presentation.
+  @Environment(SessionSearch.self) private var search: SessionSearch?
   /// The window's safe area beside the trailing edge, which the box crosses on its way off screen.
   @State private var trailingSafeArea: CGFloat = 0
   /// The box held off its place by a finger, or settling off screen after one; `nil` = it stands where the open state
   /// puts it.
   @State private var hold: Hold?
-  /// Counts the settles off screen, so a settle that finishes late does not let go of a newer hold.
+  /// Counts the settles off screen, so a settle that finishes late does not let go of a newer hold or rest.
   @State private var settles = 0
   /// The direction of the drag on the open drawer under way.
   @State private var push: InspectorDrawerPush?
@@ -130,6 +45,17 @@ struct InspectorDrawer: View {
   @State private var tapGate = InspectorDrawerTapGate()
   /// The window's link opening, which the panel's link rows reach through ``tapGate``.
   @Environment(\.openURL) private var openURL
+  /// The drawer's helper objects, made once per identity of the drawer (`InspectorDrawerParts`).
+  @StateObject private var parts = InspectorDrawerParts()
+  /// The box after a lift, at its place in the host while the host's slide carries it on screen: open until the sheet
+  /// is set two frames later, closed until the host has carried it off screen. `nil` = where the open state and a
+  /// finger put it.
+  @State private var rest: Rest?
+  /// The last slide, which the dim's update starts.
+  @State private var slide: DrawerSlide.Slide?
+  /// The session the drawer stood open for as last drawn; in the update that closes it, the box it keeps at its place
+  /// while the host's slide carries it off screen.
+  @State private var drawnSession: String?
 
   /// The box off its place: `sessionId` keeps it on screen while the drawer is closed (pulled by a swipe, or
   /// sliding out after a drag closed it), `offset` is how far out it stands, `finger` whether a finger holds it.
@@ -139,21 +65,43 @@ struct InspectorDrawer: View {
     var finger: Bool
   }
 
+  /// The box of `sessionId` after a lift that sent the drawer `open` or closed.
+  private struct Rest: Equatable {
+    let sessionId: String
+    let open: Bool
+  }
+
+  /// The dim over the session beside the open drawer, as deep as the list drawer's.
+  private static var dim: Double { ListDrawer<EmptyView>.dim }
+
   var body: some View {
     let state = store.state
     let sessionId = active ? navigation.inspectorSheetSession(state) : nil
     let travel = self.travel
+    // A close with no lift keeps the box at its place in the host from its own update on (`flipped(from:to:)`).
+    let rest = self.rest ?? leaving(sessionId)
     // Over the open drawer only a finger holds the box: one opened again during a settle off screen stands in place.
     let held = sessionId == nil || hold?.finger == true ? hold : nil
-    let shown = sessionId ?? held?.sessionId
-    let offset = held?.offset ?? 0
+    let shown = rest?.sessionId ?? sessionId ?? held?.sessionId
+    // After a lift and on a flip the box stands at its place in the host, and the host's slide carries it
+    // (`DrawerSlide`).
+    let offset = rest == nil ? held?.offset ?? 0 : 0
+    // Who takes touches from a lift or a flip on: the box and the dim from the lift that opens the drawer, the
+    // uncovered session from the one that closes it, before the sheet flips, and from the close's own update.
+    let covering = rest.map(\.open) ?? (sessionId != nil)
+    let shade = dim(shown: shown, offset: offset, rest: rest)
+    let drawn = InspectorDrawerDrawn(
+      session: sessionId, held: hold != nil,
+      place: rest.map { $0.open ? 0 : travel } ?? (shown == nil ? travel : offset), dim: shade)
     ZStack(alignment: .trailing) {
-      // Always in the tree: clear while no box stands, taking touches only while the drawer is open. A view that leaves
-      // with a transition keeps its last hit testing and tap until the transition ends, some 0.45 s after the close,
-      // so a tap on the uncovered session in that time would close the closed drawer again.
-      Color.black
-        .opacity(
-          shown == nil ? 0 : ListDrawer<EmptyView>.dim * InspectorDrawerMotion.shade(offset: offset, travel: travel))
+      DrawerDim(opacity: shade, slide: slide, motion: parts.motion, identifier: "inspector.drawer.dim")
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+      // Always in the tree: clear while no box stands, taking touches only while the drawer covers the session. A view
+      // that leaves with a transition keeps its last hit testing and tap until the transition ends, some 0.45 s after
+      // the close, so a tap on the uncovered session in that time would close the closed drawer again.
+      Color.clear
         .contentShape(Rectangle())
         .onTapGesture { navigation.closeInspectorSheet() }
         // Before the tap: a tap takes a touch that moved some 30 pt, so a short drag the box followed would close
@@ -162,61 +110,115 @@ struct InspectorDrawer: View {
         // Last, so the gestures extend with the dim: a content shape taken after it covered only the safe area, and
         // a tap or swipe beside a landscape phone's sensor housing reached the session under the dim.
         .ignoresSafeArea()
-        .allowsHitTesting(sessionId != nil)
+        .allowsHitTesting(covering)
         .accessibilityHidden(true)
-      if let shown {
-        InspectorPanel(
-          store: store, sessionId: shown, gitStale: gitStale(shown), placement: .drawer(width: Double(width)))
-          .padding(.trailing, ControlMetrics.Box.screenInset)
-          .modifier(DetailChrome())
-          // The panel measures the keyboard itself (`KeyboardProbe`); SwiftUI does not shrink it a second time.
-          .ignoresSafeArea(.keyboard)
-          // The rows' taps (a file's diff or preview, a folder, a link) wait while a drag runs across them.
-          .environment(\.inspectorDrawerTapGate, tapGate)
-          .environment(\.openURL, OpenURLAction { [tapGate, openURL] url in
-            if tapGate.passes() { openURL(url) }
-            return .handled
-          })
-          // A rightward drag over the panel pushes it out too; the panel's own vertical scroll keeps working.
-          .simultaneousGesture(pushGesture(minimumDistance: 20, travel: travel))
-          // The app's toast at the bottom of the drawer: the session screen shows none while the panel is open.
-          .modifier(ToastOverlay(
-            navigation: navigation, placement: ToastPlacement.resolve(navigation: navigation, state: state),
-            slot: .inspectorSheet))
-          // The open drawer takes the keyboard from the covered session (a box only pulled by a swipe does not);
-          // Esc closes it. The panel's own field (the files search) passes an empty field's Esc on to the shortcut
-          // below.
-          .background {
-            if sessionId != nil { InspectorDrawerKeys { navigation.closeInspectorSheet() } }
-          }
-          .dismissOnEscape { navigation.closeInspectorSheet() }
-          .allowsHitTesting(sessionId != nil)
-          .accessibilityHidden(sessionId == nil)
-          .accessibilityAddTraits(sessionId != nil ? .isModal : [])
-          .accessibilityAction(.escape) { navigation.closeInspectorSheet() }
-          .offset(x: offset)
-          .id(shown)
-          .transition(reduceMotion ? .opacity : .offset(x: travel))
+      if active {
+        host(shown: shown, sessionId: sessionId, covering: covering, offset: offset, travel: travel)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingSafeArea = $0 }
-    .animation(Motion.animation(for: .surface, reduceMotion: reduceMotion), value: sessionId)
+    // A flip of the sheet moves the box by a slide outside the main thread (`flipped(from:to:)`), so SwiftUI animates
+    // nothing of it, also under a caller's animation; under Reduce Motion the box fades by SwiftUI.
+    .animation(sheetAnimation, value: sessionId)
     .onChange(of: pushing) { _, now in
       if !now { pushCancelled() }
     }
-    // Closed from elsewhere while a finger held the box (Cmd+I, Cmd+B, another session): the box goes on off screen
-    // rather than stand half out over a dim that nothing takes down. A drag's own close has let go of the box already.
-    .onChange(of: sessionId) { old, now in
-      if let old, now == nil, hold?.finger == true { settleOut(old, travel: travel) }
+    // Initial too: the session of a drawer that appears open is the one a close keeps.
+    .onChange(of: drawn, initial: true) { old, new in flipped(from: old, to: new, travel: travel) }
+    // The drawer gone (another screen takes the window): a lift's opening ends first, so the flip still waiting for
+    // its frames, run at once, leaves the drawer closed, and a close the lift asked for lands.
+    .onDisappear {
+      navigation.endInspectorDrawerOpening()
+      parts.motion.finish()
     }
     .background {
       if active {
         PanelSwipeFollow(
           followers: followers, side: .panel, moved: { inward in swipeMoved(inward, travel: travel) },
-          ended: { inward in swipeEnded(inward, travel: travel) })
+          ended: { inward in swipeEnded(inward, travel: travel) }, began: { _ in swipeBegan() })
       }
     }
+  }
+
+  /// The drawer's host: a navigation stack that stands while the drawer is active, so a gesture never builds it, and
+  /// whose view carries the whole box, its rim, its shadow and the screen inset beside it (the drawer's
+  /// `DrawerSlide.box`). The panel stands in it only while a box is shown, so a closed drawer builds no panel and
+  /// starts none of its reads. The stack takes no touches while the drawer does not cover the session, so the session
+  /// under it keeps them.
+  private func host(
+    shown: String?, sessionId: String?, covering: Bool, offset: CGFloat, travel: CGFloat
+  ) -> some View {
+    let reach = CGFloat(InspectorDrawerMotion.shadowReach)
+    return NavigationStack {
+      ZStack(alignment: .trailing) {
+        if let shown { panel(shown, sessionId: sessionId, covering: covering, offset: offset, travel: travel) }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+      // The box's coming and going animates inside the stack's own host too.
+      .animation(sheetAnimation, value: sessionId)
+      .toolbar(.hidden, for: .navigationBar)
+      // The dimmed session shows around the box: beside it, in the screen inset and under its corners and shadow.
+      .containerBackground(Color.clear, for: .navigation)
+      .background { InspectorDrawerHost(outOfTree: sessionId == nil, motion: parts.motion) }
+    }
+    // As wide as the box's shadow reaches beside it: the navigation controller's view clips to its bounds.
+    .frame(width: width + reach)
+    // Only the box takes touches, where it stands under a finger: the strips beside it (its shadow, the screen inset,
+    // the trailing safe area the stack's view extends into) stay the dim's. The stack itself stays in place: moved, its
+    // view would cross into the trailing safe area and lay the box out narrower.
+    .contentShape(InspectorDrawerBoxShape(leading: reach + offset, trailing: ControlMetrics.Box.screenInset - offset))
+    .allowsHitTesting(covering)
+    // On the stack as on the list's: the panel's own traits reach only the stack's host, and the session beside it
+    // stands in another.
+    .accessibilityHidden(sessionId == nil)
+    .accessibilityElement(children: .contain)
+    .accessibilityAddTraits(sessionId != nil ? .isModal : [])
+    .accessibilityAction(.escape) { navigation.closeInspectorSheet() }
+  }
+
+  /// The panel in its box for session `shown`, `offset` out of its place.
+  private func panel(
+    _ shown: String, sessionId: String?, covering: Bool, offset: CGFloat, travel: CGFloat
+  ) -> some View {
+    let state = store.state
+    return InspectorPanel(
+      store: store, sessionId: shown, gitStale: gitStale(shown), placement: .drawer(width: Double(width)))
+      .padding(.trailing, ControlMetrics.Box.screenInset)
+      .modifier(DetailChrome())
+      // The panel measures the keyboard itself (`KeyboardProbe`); SwiftUI does not shrink it a second time.
+      .ignoresSafeArea(.keyboard)
+      // The rows' taps (a file's diff or preview, a folder, a link) wait while a drag runs across them.
+      .environment(\.inspectorDrawerTapGate, tapGate)
+      .environment(\.openURL, OpenURLAction { [tapGate, openURL] url in
+        if tapGate.passes() { openURL(url) }
+        return .handled
+      })
+      // A rightward drag over the panel pushes it out too; the panel's own vertical scroll keeps working.
+      .simultaneousGesture(pushGesture(minimumDistance: 20, travel: travel))
+      // The app's toast at the bottom of the drawer: the session screen shows none while the panel is open.
+      .modifier(ToastOverlay(
+        navigation: navigation, placement: ToastPlacement.resolve(navigation: navigation, state: state),
+        slot: .inspectorSheet))
+      // The open drawer takes the keyboard from the covered session (a box only pulled by a swipe does not);
+      // Esc closes it. The panel's own field (the files search) passes an empty field's Esc on to the shortcut
+      // below.
+      // It leaves with the drawer's motion, not at the flip: handing the keys back is main-thread work that would
+      // otherwise fall in the closing flip's update and hold back the slide's first frame.
+      .background {
+        if sessionId != nil {
+          InspectorDrawerKeys { navigation.closeInspectorSheet() }
+            .transition(AnyTransition.opacity.animation(surface))
+        }
+      }
+      .dismissOnEscape { navigation.closeInspectorSheet() }
+      .allowsHitTesting(covering)
+      .accessibilityHidden(sessionId == nil)
+      .accessibilityAddTraits(sessionId != nil ? .isModal : [])
+      .accessibilityAction(.escape) { navigation.closeInspectorSheet() }
+      .offset(x: offset)
+      .id(shown)
+      .transition(reduceMotion ? .opacity : .offset(x: travel))
   }
 
   /// The swipe opens the panel only over a Claude session with nothing else in front of it: no list drawer, no window
@@ -236,6 +238,12 @@ struct InspectorDrawer: View {
 
   private var surface: Animation? { Motion.animation(for: .surface, reduceMotion: reduceMotion) }
 
+  /// The SwiftUI animation of the box and the dim as the sheet is set or cleared: only under Reduce Motion, where the
+  /// box fades, and for a box a settle off screen still moves; elsewhere a slide moves them (`flipped(from:to:)`) and
+  /// a finger holds the box (a gesture that takes the box over from a lift runs that lift's flip first, and the finger
+  /// moves the box on from there).
+  private var sheetAnimation: Animation? { reduceMotion || hold?.finger == false ? surface : nil }
+
   /// How far the box travels off its place to be off screen.
   private var travel: CGFloat {
     CGFloat(InspectorDrawerMotion.travel(width: Double(width), trailingSafeArea: Double(trailingSafeArea)))
@@ -246,7 +254,46 @@ struct InspectorDrawer: View {
     active ? navigation.inspectorSheetSession(store.state) : nil
   }
 
+  /// The dim's opacity: at the rest after a lift, deepening with the box a finger brings in and lifting as it pushes
+  /// the box out. A gesture that took the box from a slide carries how far the dim on screen stood from its own then
+  /// (`InspectorDrawerParts.dimTaken`), so the dim goes on from there instead of jumping.
+  private func dim(shown: String?, offset: CGFloat, rest: Rest?) -> Double {
+    guard shown != nil else { return 0 }
+    if let rest { return rest.open ? Self.dim : 0 }
+    return hold?.finger == true ? heldDim(offset) : ownDim(offset)
+  }
+
+  /// The dim's opacity with a finger holding the box `offset` out, from where a take-over left it.
+  private func heldDim(_ offset: CGFloat) -> Double {
+    min(max(ownDim(offset) + parts.dimTaken, 0), Self.dim)
+  }
+
+  /// The dim's opacity by the box's place alone.
+  private func ownDim(_ offset: CGFloat) -> Double {
+    Self.dim * InspectorDrawerMotion.shade(offset: offset, travel: travel)
+  }
+
   // MARK: - The leftward swipe on the session
+
+  /// The window's swipe took the closed drawer, maybe while the host still carries a box off screen after a lift: the
+  /// pull goes on from where the box stands on screen (`DrawerSlide.takeOver()`), not from off screen, and the dim from
+  /// how dark it is there.
+  private func swipeBegan() {
+    guard !reduceMotion else { return }
+    let leaving = rest.flatMap { $0.open ? nil : $0.sessionId }
+    let left = takeOver()
+    guard let leaving else { return }
+    let stands = min(max(0, left.box), travel)
+    let same = leaving == navigation.inspectorSession(store.state)
+    withoutAnimation {
+      rest = nil
+      // The box stays built under the finger, where it stands: the same session's box goes on.
+      if same { hold = Hold(sessionId: leaving, offset: stands, finger: true) }
+    }
+    guard same else { return }
+    parts.taken = InspectorDrawerMotion.taken(stands: stands, pull: true, travel: travel)
+    parts.dimTaken = left.dim - ownDim(stands)
+  }
 
   /// The finger moved `inward` from where it went down: the box follows it in. Under Reduce Motion nothing moves and
   /// nothing opens until the lift, so a cancel or a finger brought back short of the threshold leaves it closed.
@@ -254,13 +301,17 @@ struct InspectorDrawer: View {
     let state = store.state
     guard !reduceMotion, openSession == nil, opensFromSwipe(state), let id = navigation.inspectorSession(state)
     else { return }
-    hold = Hold(sessionId: id, offset: InspectorDrawerMotion.pulled(inward: inward, travel: travel), finger: true)
+    let offset = InspectorDrawerMotion.pulled(inward: inward + parts.taken, travel: travel)
+    hold = Hold(sessionId: id, offset: offset, finger: true)
   }
 
   /// The finger lifted after `inward` (`nil` = the swipe was cancelled): past the threshold the drawer opens and the
-  /// box settles in place from where it stands; shorter, it goes back off screen. Under Reduce Motion no box follows:
-  /// only a lift past the threshold opens the drawer.
+  /// box slides in place from where it stands (``settleOpen(_:from:dim:)``); shorter, it goes back off screen. Under
+  /// Reduce Motion no box follows: only a lift past the threshold opens the drawer. The finger's own travel decides,
+  /// also for a pull that took the box from a slide.
   private func swipeEnded(_ inward: CGFloat?, travel: CGFloat) {
+    parts.taken = 0
+    defer { parts.dimTaken = 0 }
     let state = store.state
     if reduceMotion {
       guard let inward, ListDrawerPull.opensOnRelease(translation: inward), openSession == nil, opensFromSwipe(state)
@@ -270,10 +321,7 @@ struct InspectorDrawer: View {
     guard let pulled = hold, pulled.finger else { return }
     let opens = inward.map(ListDrawerPull.opensOnRelease(translation:)) ?? false
     if opens, openSession == nil, opensFromSwipe(state), navigation.inspectorSession(state) == pulled.sessionId {
-      withAnimation(surface) {
-        navigation.toggleInspectorSheet(state)
-        hold = nil
-      }
+      settleOpen(pulled.sessionId, from: pulled.offset, dim: heldDim(pulled.offset))
     } else {
       settleOut(pulled.sessionId, travel: travel)
     }
@@ -289,20 +337,39 @@ struct InspectorDrawer: View {
       .onEnded { drag in pushEnded(drag.translation, travel: travel) }
   }
 
-  /// The drag on the open drawer moved: a horizontal one holds the rows' taps and moves the box under the finger (not
-  /// under Reduce Motion).
+  /// The drag on the open drawer, or on one on its way open from a lift, moved: a horizontal one holds the rows' taps
+  /// and moves the box under the finger (not under Reduce Motion).
   private func pushMoved(_ translation: CGSize, travel: CGFloat) {
-    guard let id = openSession else { return }
+    guard openSession != nil || navigation.inspectorDrawerOpens else { return }
+    let fresh = self.push == nil
     let push = self.push ?? InspectorDrawerPush(first: translation)
     self.push = push
-    if push.start != nil { tapGate.hold() }
-    guard !reduceMotion, let offset = push.offset(translation, travel: travel) else { return }
+    guard push.start != nil else { return }
+    if fresh { pushBegan() }
+    tapGate.hold()
+    guard !reduceMotion, let id = openSession else { return }
+    // From where the box stood when the drag took it over.
+    let moved = CGSize(width: translation.width + parts.taken, height: translation.height)
+    guard let offset = push.offset(moved, travel: travel) else { return }
     hold = Hold(sessionId: id, offset: offset, finger: true)
   }
 
-  /// The finger lifted: far enough out, the drawer closes and the box goes on off screen from where it stands;
-  /// shorter, it goes back in place.
+  /// A drag took the open drawer, maybe while the host's slide still carries the box in (and a flip still waiting runs
+  /// first): the drag goes on from where the box stands on screen (`DrawerSlide.takeOver()`), not from its place, and
+  /// the dim from how dark it is there.
+  private func pushBegan() {
+    guard !reduceMotion else { return }
+    let left = takeOver()
+    parts.taken = InspectorDrawerMotion.taken(stands: left.box, pull: false, travel: travel)
+    parts.dimTaken = Self.dim + left.dim - ownDim(parts.taken)
+  }
+
+  /// The finger lifted: far enough out, the drawer closes and the box goes on off screen from where it stands
+  /// (``settleClosed(_:from:dim:travel:)``); shorter, it goes back in place. The finger's own travel decides, also for
+  /// a drag that took the box from a slide.
   private func pushEnded(_ translation: CGSize, travel: CGFloat) {
+    parts.taken = 0
+    defer { parts.dimTaken = 0 }
     let push = self.push
     self.push = nil
     tapGate.release()
@@ -310,7 +377,8 @@ struct InspectorDrawer: View {
     guard let id = openSession else { return letGoAfterClose() }
     if push.closes(translation, reduceMotion: reduceMotion) {
       if reduceMotion { return navigation.closeInspectorSheet() }
-      settleOut(id, travel: travel) { navigation.closeInspectorSheet() }
+      let pushed = hold?.finger == true ? hold?.offset ?? 0 : 0
+      settleClosed(id, from: pushed, dim: heldDim(pushed), travel: travel)
     } else if hold?.finger == true {
       withAnimation(surface) { hold = nil }
     }
@@ -319,6 +387,8 @@ struct InspectorDrawer: View {
   /// The system cancelled the drag on the open drawer (no lift): the box goes back in place. It also runs after every
   /// lift, when the drag is over already.
   private func pushCancelled() {
+    parts.taken = 0
+    parts.dimTaken = 0
     let push = self.push
     self.push = nil
     tapGate.release()
@@ -345,240 +415,144 @@ struct InspectorDrawer: View {
       if settles == settle, hold?.finger == false { hold = nil }
     }
   }
-}
 
-extension EnvironmentValues {
-  /// The open drawer's gate on the panel's row taps; `nil` outside the drawer (the iPad's column, the phone's sheet).
-  @Entry var inspectorDrawerTapGate: InspectorDrawerTapGate? = nil
-  /// Who holds the keyboard now, for the drawers' key responder and the search window's (`SessionSearchKeyAnchor`);
-  /// `nil` = the app's own lookup (`FirstResponder`). Tests that host them give their own: the test process has no
-  /// `UIApplication` to ask.
-  @Entry var firstResponderLookup: (@MainActor @Sendable () -> UIResponder?)? = nil
+  // MARK: - The slide after a lift
+
+  /// A swipe's lift sent the drawer open: the box stands at its place and the dim at its depth at once, and
+  /// `DrawerSlide` brings the host in on screen from where the finger left the box (`from`, out of its place) and the
+  /// dim from `dim`, outside the main thread. The sheet is set two frames later, so the main thread's work for it no
+  /// longer holds the slide. Meanwhile the screen reads the cover (`RarogNavigation.noteInspectorDrawerOpening()`); the
+  /// button, Cmd+I, Esc, a tap, the list's drawer or a new screen in those frames end that opening, and the drawer then
+  /// stays closed.
+  private func settleOpen(_ id: String, from: CGFloat, dim: Double) {
+    withoutAnimation {
+      slide = parts.motion.slide(box: from, dim: dim - Self.dim)
+      rest = Rest(sessionId: id, open: true)
+      hold = nil
+    }
+    parts.motion.after {
+      let state = store.state
+      // Something now in front of the session (the search window, a presentation) refuses it too.
+      let opens = navigation.inspectorDrawerOpens && openSession == nil && opensFromSwipe(state)
+        && navigation.inspectorSession(state) == id
+        && !Self.edgeBlocked(window: parts.motion.box?.window, search: search)
+      // A gesture that takes the box over runs this flip first and moves the box on itself, with no animation.
+      var transaction = Transaction(animation: parts.fingerTakes ? nil : surface)
+      transaction.disablesAnimations = parts.fingerTakes
+      withTransaction(transaction) {
+        if opens { navigation.openInspectorSheet(sessionId: id, anchor: InspectorModel.backgroundAnchor) }
+        navigation.endInspectorDrawerOpening()
+        rest = nil
+      }
+    }
+    // After the wait starts: a wait still under way runs its flip first, and that flip ends any opening.
+    navigation.noteInspectorDrawerOpening()
+  }
+
+  /// A drag's lift closed the drawer: the box stays at its place in the host, the dim goes to none at once, and
+  /// `DrawerSlide` carries the host out from where the finger left the box (`from`) to off screen and holds it there,
+  /// and the dim from `dim`, outside the main thread. The host clips the box to its bounds, so the box cannot wait off
+  /// screen inside it. The sheet is cleared two frames later; the box leaves once the host has carried it out.
+  private func settleClosed(_ id: String, from: CGFloat, dim: Double, travel: CGFloat) {
+    settles += 1
+    let settle = settles
+    withoutAnimation {
+      slide = parts.motion.slide(box: from, dim: dim, out: travel)
+      rest = Rest(sessionId: id, open: false)
+      hold = nil
+    }
+    parts.motion.after {
+      if navigation.inspector.sheet == id { navigation.closeInspectorSheet() }
+    }
+    endSlideOutAfterSlide(settle)
+  }
+
+  /// Lets the box carried off screen leave a little after the slide's end, so it leaves where nobody sees it, unless
+  /// a newer settle, slide or gesture took the box since (`settle`).
+  private func endSlideOutAfterSlide(_ settle: Int) {
+    let duration = Motion.timing(for: .surface, reduceMotion: false)?.duration ?? 0
+    DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.05) {
+      guard settles == settle, rest?.open == false else { return }
+      parts.motion.finish()
+      endSlideOut()
+    }
+  }
+
+  /// The box carried off screen after a lift leaves the drawer, and the host comes back to its place with nothing in
+  /// it; opened again before that, the box stands in place.
+  private func endSlideOut() {
+    withoutAnimation { rest = nil }
+    parts.motion.stop()
+  }
+
+  // MARK: - The slide on a flip without a lift
+
+  /// The box that a close with no lift keeps at its place in the host, in the close's own update, before
+  /// ``flipped(from:to:travel:)`` sets ``rest``: the session the drawer stood open for. None while a finger or a settle
+  /// holds the box, under Reduce Motion and while the window does not lay the panel out as this drawer.
+  private func leaving(_ sessionId: String?) -> Rest? {
+    guard active, sessionId == nil, hold == nil, !reduceMotion, let id = drawnSession else { return nil }
+    return Rest(sessionId: id, open: false)
+  }
+
+  /// The sheet was set or cleared: the header's panel button, Cmd+I, the status line, the background pill, a tap or Esc
+  /// on the open drawer, VoiceOver's escape, the list's drawer, another screen, or the flip a lift asked for. With no
+  /// lift, the box and the dim already stand at their rest in this update, and `DrawerSlide` carries the host there
+  /// on screen from where it stood, outside the main thread: the work the flip starts there holds the box at its old
+  /// place before the first frame of the slide instead of in mid-travel. Opening, the box stands at its place and the
+  /// host comes in; closing, the box stays at its place and the host goes out and holds it off screen until it leaves,
+  /// as after a lift. A close while the opening slide runs adds to it; an opening while the host holds a closed box out
+  /// takes that slide off and goes on from where the host stands. The flip a lift asked for lands where its own slide
+  /// put the box, so it moves nothing.
+  private func flipped(from old: InspectorDrawerDrawn, to new: InspectorDrawerDrawn, travel: CGFloat) {
+    if drawnSession != new.session { drawnSession = new.session }
+    guard old.session != new.session else { return }
+    // Closed from elsewhere while a finger held the box (Cmd+I, Cmd+B, another session): the box goes on off screen
+    // rather than stand half out over a dim that nothing takes down. A drag's own close let go of the box already.
+    if let id = old.session, new.session == nil, hold?.finger == true { return settleOut(id, travel: travel) }
+    if old.session == nil, new.session != nil, rest?.open == false { return slideBackIn() }
+    guard let flip = old.slide(to: new, reduceMotion: reduceMotion) else { return }
+    guard let id = old.session, new.session == nil else {
+      return withoutAnimation { slide = parts.motion.slide(box: flip.box, dim: flip.dim) }
+    }
+    settles += 1
+    let settle = settles
+    withoutAnimation {
+      slide = parts.motion.slide(box: flip.box, dim: flip.dim, out: flip.out)
+      rest = Rest(sessionId: id, open: false)
+    }
+    endSlideOutAfterSlide(settle)
+  }
+
+  /// Opened again while the host still carries a closed box off screen (after a lift or a flip): that slide comes off
+  /// the host and the dim, and a new one brings the host in from where it stands on screen and the dim from how dark
+  /// it is there.
+  private func slideBackIn() {
+    let left = parts.motion.takeOver()
+    withoutAnimation {
+      rest = nil
+      slide = parts.motion.slide(box: left.box, dim: left.dim - Self.dim)
+    }
+  }
+
+  /// A take-over of the box from the slides under way (`DrawerSlide.takeOver()`): the flip still waiting runs first,
+  /// with no animation, as the finger moves the box on.
+  private func takeOver() -> DrawerSlide.Remainder {
+    parts.fingerTakes = true
+    defer { parts.fingerTakes = false }
+    return parts.motion.takeOver()
+  }
+
+  private func withoutAnimation(_ change: () -> Void) {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction, change)
+  }
 }
 
 extension Notification.Name {
   /// An open drawer's key responder left its window (`object`) and gave the keyboard back to whoever had it before
   /// the drawer, if anyone.
   static let rarogDrawerKeysReleased = Notification.Name("pl.useo.rarog.drawerKeysReleased")
-}
-
-/// Places the drawer's key responder in the open panel, and in the open list drawer (`ListDrawer`) (zero size, no
-/// touches).
-struct InspectorDrawerKeys: UIViewRepresentable {
-  let close: @MainActor () -> Void
-  @Environment(\.firstResponderLookup) private var lookup
-  /// The session search window, an overlay over the drawer: the drawer leaves the keyboard to it while it stands.
-  @Environment(SessionSearch.self) private var search: SessionSearch?
-
-  func makeUIView(context: Context) -> InspectorDrawerKeyResponder {
-    let view = InspectorDrawerKeyResponder()
-    view.search = search
-    return view
-  }
-
-  func updateUIView(_ view: InspectorDrawerKeyResponder, context: Context) {
-    view.onEscape = close
-    view.search = search
-    if let lookup { view.currentResponder = lookup }
-  }
-}
-
-/// The open drawer's hold on the keyboard (the right panel's drawer and the list's), in the pattern of the session
-/// search's receiver (`SessionSearch/SessionSearchKeyResponder.swift`): it becomes the first responder as soon as the
-/// drawer is in a window, so the message field of the covered session (its Esc that interrupts the turn, Return that
-/// sends, typing), the cards' keys and a covered terminal are out of the responder chain. Esc closes the drawer; Tab,
-/// the arrows and Space go on to the keyboard focus over the drawer's rows; other keys without Cmd (Return among them)
-/// do nothing; keys with Cmd go on to the app's shortcuts. The responder before the drawer is kept
-/// weakly and gets the keyboard back when the drawer leaves the window, on the next turn of the main loop, only if it
-/// had it, nobody took the keyboard meanwhile and it is still in a window: the drawer never gives the field a focus it
-/// did not have. A sheet opened from the drawer (the diff) keeps this responder as its own previous one and gives the
-/// keyboard back to it. While the drawer is open and nobody holds the keyboard, the drawer takes it back: after a
-/// field ended its editing (a rename in the list ended with Return) and when the scene becomes active again
-/// (the search window closes with the scene and gives the keys to nobody). Not under a presentation in the window, not
-/// while the search window stands and not while the scene is inactive. Taking them back keeps the responder from
-/// before the drawer. One drawer opened over the other (Cmd+B and Cmd+I) closes it in the same change and takes over
-/// the responder the closing one kept, whoever holds the keyboard inside the closing drawer. After the give-back it
-/// posts `rarogDrawerKeysReleased` for its window: the screen it uncovered takes the keys for a card that came under it
-/// (`SessionViewController+KeysInterrupt`).
-final class InspectorDrawerKeyResponder: UIView {
-  var onEscape: @MainActor () -> Void = {}
-  /// The current first responder — injected in tests (the test process has no `UIApplication`).
-  var currentResponder: @MainActor () -> UIResponder? = { FirstResponder.current() }
-  /// The session search window: while it stands, the keyboard is its (its field and its receiver pass it between
-  /// them), and the drawer does not take it back.
-  weak var search: SessionSearch?
-  /// Who held the keyboard before the drawer (the message field, a card's screen).
-  private(set) weak var previous: UIResponder?
-
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    isUserInteractionEnabled = false
-    isAccessibilityElement = false
-    let center = NotificationCenter.default
-    center.addObserver(
-      self, selector: #selector(editingEnded(_:)), name: UITextField.textDidEndEditingNotification, object: nil)
-    center.addObserver(
-      self, selector: #selector(editingEnded(_:)), name: UITextView.textDidEndEditingNotification, object: nil)
-    center.addObserver(self, selector: #selector(sceneActivated(_:)), name: UIScene.didActivateNotification, object: nil)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-  override var canBecomeFirstResponder: Bool { window != nil }
-
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    guard window != nil else { return }
-    // Out of the layout pass that placed the view.
-    DispatchQueue.main.async { [weak self] in self?.take(entering: true) }
-  }
-
-  /// Takes the keyboard and remembers who had it. `entering`: the drawer has just come into the window; a search window
-  /// closed by the command that opened it hands over the responder it held the keyboard for
-  /// (`SessionSearch.takeHandedOverFocus`), which stands for whoever had the keyboard before the drawer. `false` =
-  /// UIKit refused (no window).
-  @discardableResult
-  func take(entering: Bool = false) -> Bool {
-    let handed = entering ? search?.takeHandedOverFocus() as? UIResponder : nil
-    guard window != nil else { return false }
-    if isFirstResponder { return true }
-    let before = currentResponder() ?? handed
-    guard let window, becomeFirstResponder() else { return false }
-    if let other = Self.drawers(in: window).first(where: { $0 !== self }) {
-      // The other drawer, closing in the same change (one drawer at a time), hands over the responder it kept, whoever
-      // holds the keyboard inside it (its responder or its own field): both leave the window with it.
-      previous = other.previous ?? previous
-    } else if let before, before !== self {
-      // Taken back from nobody, the responder from before the drawer stays.
-      previous = before
-    }
-    return true
-  }
-
-  /// A field ended its editing; one in another window (another scene) is not this drawer's.
-  @objc nonisolated private func editingEnded(_ note: Notification) {
-    let field = note.object as? UIView
-    MainActor.assumeIsolated {
-      if let other = field?.window, other !== self.window { return }
-      self.reclaim()
-    }
-  }
-
-  /// A scene became active; another scene than the drawer's changes nothing here.
-  @objc nonisolated private func sceneActivated(_ note: Notification) {
-    let scene = note.object as? UIScene
-    MainActor.assumeIsolated {
-      if let scene, let own = self.window?.windowScene, scene !== own { return }
-      self.reclaim()
-    }
-  }
-
-  /// A window over the drawer (the terminal window) went, and the holder it would give the keyboard back to takes none
-  /// (a rename field that ended when the window took its keys): the open drawers in `window` take the keyboard back,
-  /// on the conditions of ``reclaim()``.
-  static func reclaim(in window: UIWindow) {
-    drawers(in: window).forEach { $0.reclaim() }
-  }
-
-  /// The drawers' key responders standing in `window`.
-  private static func drawers(in window: UIWindow) -> [InspectorDrawerKeyResponder] {
-    var views: [UIView] = [window], found: [InspectorDrawerKeyResponder] = []
-    while let view = views.popLast() {
-      if let drawer = view as? InspectorDrawerKeyResponder { found.append(drawer) } else { views += view.subviews }
-    }
-    return found
-  }
-
-  /// Takes the keyboard back on the next turn of the main loop, read only then: the field that ended may still be
-  /// leaving the list, and whoever takes the keyboard next (another field, the search window) keeps it. Not while a
-  /// controller is presented in the window or the search window stands (`InspectorDrawer.edgeBlocked`): the search
-  /// field that let go of the caret hands the focus to the window's own receiver on that same turn.
-  private func reclaim() {
-    DispatchQueue.main.async { [weak self] in
-      guard let self, let window = self.window, !self.isFirstResponder, self.currentResponder() == nil,
-        !InspectorDrawer.edgeBlocked(window: window, search: self.search),
-        (window.windowScene?.activationState ?? .foregroundActive) == .foregroundActive
-      else { return }
-      self.take()
-    }
-  }
-
-  override func willMove(toWindow newWindow: UIWindow?) {
-    super.willMove(toWindow: newWindow)
-    guard newWindow == nil else { return }
-    let previous = self.previous
-    self.previous = nil
-    let window = self.window
-    if isFirstResponder { _ = resignFirstResponder() }
-    let currentResponder = currentResponder
-    DispatchQueue.main.async {
-      if let previous, let next = window.flatMap(Self.drawers(in:))?.first {
-        // The other drawer opened as this one left, before it took the keyboard: it keeps the responder from before.
-        if next.previous == nil { next.previous = previous }
-      } else if let previous, currentResponder() == nil, FirstResponder.standsInWindow(previous) {
-        // A view or a controller (a card's screen) that left the window meanwhile gets nothing.
-        previous.becomeFirstResponder()
-      }
-      // After the give-back, so the screen the drawer uncovered settles its keys with the drawer gone: a card that came
-      // under the drawer takes them (`SessionViewController.claimKeyboardForCards`).
-      NotificationCenter.default.post(name: .rarogDrawerKeysReleased, object: window)
-    }
-  }
-
-  // MARK: - Keys
-
-  override var keyCommands: [UIKeyCommand]? { Self.commands }
-
-  private static let commands: [UIKeyCommand] = {
-    let escape = UIKeyCommand(
-      input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(InspectorDrawerKeyResponder.escapeKey))
-    escape.wantsPriorityOverSystemBehavior = true
-    // A held Esc that closed the drawer is not a second press for the screen under it.
-    escape.repeatBehavior = .nonRepeatable
-    return [escape]
-  }()
-
-  @objc func escapeKey() {
-    EscapeGrace.closedByEscape()
-    onEscape()
-  }
-
-  // Keys without Cmd stop here: nothing of the covered session (Return, letters, digits) takes them. Esc goes on,
-  // because UIKit matches the key commands while the press goes up the chain through `super`, and so do the focus
-  // keys, which the drawer's own chain leaves to the keyboard focus over its rows.
-  override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    let passed = Self.passing(presses)
-    if !passed.isEmpty { super.pressesBegan(passed, with: event) }
-  }
-
-  override func pressesChanged(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    let passed = Self.passing(presses)
-    if !passed.isEmpty { super.pressesChanged(passed, with: event) }
-  }
-
-  override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    let passed = Self.passing(presses)
-    if !passed.isEmpty { super.pressesEnded(passed, with: event) }
-  }
-
-  override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    let passed = Self.passing(presses)
-    if !passed.isEmpty { super.pressesCancelled(passed, with: event) }
-  }
-
-  private static func passing(_ presses: Set<UIPress>) -> Set<UIPress> {
-    presses.filter { press in
-      guard let key = press.key else { return false }
-      return key.modifierFlags.contains(.command) || key.charactersIgnoringModifiers == UIKeyCommand.inputEscape
-        || focusKeys.contains(key.keyCode)
-    }
-  }
-
-  /// Tab and the arrows move the keyboard focus, Space activates the focused row. Return is not one: a blind Return
-  /// could send under the drawer.
-  private static let focusKeys: Set<UIKeyboardHIDUsage> = [
-    .keyboardTab, .keyboardUpArrow, .keyboardDownArrow, .keyboardLeftArrow, .keyboardRightArrow, .keyboardSpacebar,
-  ]
 }
 #endif

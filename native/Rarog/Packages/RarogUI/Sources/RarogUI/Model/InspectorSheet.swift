@@ -75,12 +75,38 @@ extension RarogNavigation {
     return id
   }
 
-  /// A person's tap: the anchor of THIS session (others keep theirs) and the drawer open at it.
+  /// A person's tap or a swipe's lift: the anchor of THIS session (others keep theirs) and the drawer open at it.
   public func openInspectorSheet(sessionId: String, anchor: String) {
     inspector.anchors[sessionId] = anchor
     inspector.sheet = sessionId
-    // One drawer at a time: the panel's drawer takes the list's down.
-    if drawerOpen { setDrawerOpen(false, cause: .panel) }
+    // Only after the write: an observer called as the sheet is set reads the state from before it, and the opening is
+    // what covers the screen there.
+    endInspectorDrawerOpening()
+    // One drawer at a time: the panel's drawer takes the list's down, also one on its way open from a lift.
+    if drawerOpen || listDrawerOpening != nil { setDrawerOpen(false, cause: .panel) }
+  }
+
+  /// A finger's lift sent the closed panel drawer open over the session on the route (`InspectorDrawer`): the box
+  /// already slides to its place, and the sheet is set two frames later, so the work that write starts on the main
+  /// thread does not hold the slide. From the lift on, the screen reads the cover as under the open drawer
+  /// (``drawerCoversScreen(_:)``) until the flip ends it (``endInspectorDrawerOpening()``), as does any word on the
+  /// drawer (``closeInspectorSheet()``: the button, Cmd+I, Esc, a tap beside it, the list's drawer, a new screen).
+  func noteInspectorDrawerOpening() {
+    guard detail != nil, inspector.sheet == nil else { return }
+    inspectorDrawerOpening = screenRevision
+  }
+
+  /// The lift's opening ended: the sheet is set, or the drawer stays closed, which uncovers the screen
+  /// (``screenUncovers``).
+  func endInspectorDrawerOpening() {
+    guard inspectorDrawerOpening != nil else { return }
+    inspectorDrawerOpening = nil
+    if inspector.sheet == nil { screenUncovers += 1 }
+  }
+
+  /// A lift's opening of the panel's drawer still waits for its flip, over the screen it was lifted over.
+  var inspectorDrawerOpens: Bool {
+    inspectorDrawerOpening == screenRevision && detail != nil
   }
 
   /// Przycisk panelu w nagłówku sesji. Telefon: przy każdej sesji z panelem, bo szuflada mieści się zawsze. iPad: tylko
@@ -111,15 +137,20 @@ extension RarogNavigation {
     if inspectorSheetMode(phone: phone) { toggleInspectorSheet(state) } else { toggleInspector(state) }
   }
 
-  /// A tap on the panel button on a phone: the drawer at the top of the panel (IN THE BACKGROUND); an open one closes.
+  /// A tap on the panel button on a phone: the drawer at the top of the panel (IN THE BACKGROUND); an open one closes,
+  /// and so does one on its way open from a lift (``inspectorDrawerOpens``), which then stays closed.
   public func toggleInspectorSheet(_ state: AppState) {
-    if inspectorSheetSession(state) != nil { return closeInspectorSheet() }
+    if inspectorSheetSession(state) != nil || inspectorDrawerOpens { return closeInspectorSheet() }
     guard let id = inspectorSession(state) else { return }
     openInspectorSheet(sessionId: id, anchor: InspectorModel.backgroundAnchor)
   }
 
-  /// A gesture, Esc or another screen closed the drawer. The anchor stays for the next opening.
+  /// A gesture, Esc or another screen closed the drawer, which uncovers the screen (``screenUncovers``); one on its way
+  /// open from a lift stays closed. The anchor stays for the next opening.
   public func closeInspectorSheet() {
-    if inspector.sheet != nil { inspector.sheet = nil }
+    endInspectorDrawerOpening()
+    guard inspector.sheet != nil else { return }
+    inspector.sheet = nil
+    screenUncovers += 1
   }
 }

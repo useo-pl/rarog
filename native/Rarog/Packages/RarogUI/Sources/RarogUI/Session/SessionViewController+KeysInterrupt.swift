@@ -91,13 +91,15 @@ extension SessionViewController {
   }
 
   /// A drawer covers this screen with no window above it: the list's drawer over the screen on the route, or the right
-  /// panel's drawer (a phone at a regular width and height; `inspector.sheet` is set only on a phone). Esc closes the
-  /// drawer and does nothing else. A safety net, like the search's: the drawer's own responder
+  /// panel's drawer (a phone at a regular width and height; `inspector.sheet` is set only on a phone), also either on
+  /// its way open from a lift. Esc closes the drawer, or ends its opening, and does nothing else. A safety net, like the search's: the drawer's own responder
   /// (`InspectorDrawerKeyResponder`) normally holds the keyboard and takes Esc first.
   var drawerAbsorbsEscape: Bool {
     guard let navigation, !overlayPresented else { return false }
     if listDrawerCovers { return true }
-    guard navigation.inspectorSheetSession(store.state) == sessionId else { return false }
+    let panel = navigation.inspectorSheetSession(store.state) == sessionId
+      || navigation.inspectorDrawerOpens && navigation.detail == .session(sessionId)
+    guard panel else { return false }
     return navigation.inspectorPresentation(phone: true) == .drawer
   }
 

@@ -54,6 +54,30 @@ enum ListDrawerMetrics {
   }
 }
 
+/// Where the list drawer stands as drawn: open over a screen or not, filling the window, its place across and the dim's
+/// opacity.
+struct ListDrawerDrawn: Equatable {
+  let open: Bool
+  let full: Bool
+  /// A finger holds the drawer: a swipe pulls it, or a drag on the open drawer pushes it.
+  let held: Bool
+  let offset: CGFloat
+  let dim: Double
+
+  /// The slide that carries the drawer from here to `new` on screen when the open state flips with no lift waiting
+  /// for it (`ListDrawer`): what the place and the dim jump by at once. `nil` = nothing slides: no flip, the list
+  /// filling the window on either side, Reduce Motion, a flip that lands where the drawer already stands (the one a
+  /// lift asked for, its own slide having put the drawer there), or a finger holding the drawer as it flips (a gesture
+  /// that took the drawer over from a lift's slide runs that lift's flip first, and the finger moves the drawer on).
+  func slide(to new: ListDrawerDrawn, reduceMotion: Bool) -> (box: CGFloat, dim: Double)? {
+    guard open != new.open, !full, !new.full, !new.held, !reduceMotion else { return nil }
+    let box = offset - new.offset
+    let dim = self.dim - new.dim
+    guard abs(box) > 0.5 || abs(dim) > 0.001 else { return nil }
+    return (box, dim)
+  }
+}
+
 /// The badge on the session header's list toggle while the list is a closed drawer (an open list shows the counts
 /// itself): a grey capsule hanging on the toggle's top right corner with up to three counts, each after a dot in its
 /// state's colour, in this order: unread results (blue), sessions that need the owner (amber), working sessions

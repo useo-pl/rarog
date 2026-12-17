@@ -25,7 +25,7 @@ import UIKit
 /// korektę w trakcie animacji (zmierzone: „Zwiń wszystkie” z animacją — w trakcie do 197 pt, rozwinięcie do 940 pt);
 /// stan końcowy trzyma korekta po układzie i jej dogrywka (`settleWindow`).
 ///
-/// Klasa w `@State` listy, bez obserwacji: przewijanie i pomiar nie rysują listy od nowa.
+/// One per list (`SessionListParts`), without observation: scrolling and measuring do not redraw the list.
 @MainActor
 final class TreeListAnchor {
   /// Zdarzenia kotwicy — dla testów UIKit (strażnicy kolejności zdarzeń i pętli układu); w apce nikt nie słucha.

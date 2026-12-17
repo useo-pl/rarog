@@ -1278,6 +1278,11 @@
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
+    "kontrolny/zgoda-bash-shell-expansion-2.1.349.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
     "kontrolny/zgoda-bash-tilde-2.1.321.txt": {
       "category": "consent",
       "class": "permission",
@@ -1289,6 +1294,11 @@
       "v2": {"kind":"none","why":"class-not-dialog"}
     },
     "kontrolny/zgoda-bash-tilde-2.1.341.txt": {
+      "category": "consent",
+      "class": "permission",
+      "v2": {"kind":"none","why":"class-not-dialog"}
+    },
+    "kontrolny/zgoda-bash-tilde-2.1.349.txt": {
       "category": "consent",
       "class": "permission",
       "v2": {"kind":"none","why":"class-not-dialog"}

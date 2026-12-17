@@ -73,6 +73,19 @@ struct PanelSwipeNavigationTests {
     #expect(action(panel, state, touch(.left)) == .none)
   }
 
+  // Catches: a second swipe in the two frames between a lift that sends the panel's drawer open and its sheet being
+  // set, read as over a closed panel, so it pulled the list's drawer over the opening panel or a second panel pull.
+  @Test("the panel's drawer on its way open from a lift stops the swipe both ways")
+  func panelOpening() {
+    let (navigation, state) = phone(.drawer)
+    navigation.selectSession("s1")
+    navigation.noteInspectorDrawerOpening()
+    #expect(navigation.inspectorSheetSession(state) == nil, "the sheet still waits for its flip")
+    #expect(navigation.panelSwipeInput(state, touch: touch(.right), phone: true, room: .noRoom).panelOpen)
+    #expect(action(navigation, state, touch(.right)) == .none)
+    #expect(action(navigation, state, touch(.left)) == .none)
+  }
+
   // Catches: the column read as a drawer (a hidden column never shown again by the swipe) or its stored hide ignored.
   @Test("the list's column: hidden it shows, shown it stays, the panel opens beside it")
   func column() {

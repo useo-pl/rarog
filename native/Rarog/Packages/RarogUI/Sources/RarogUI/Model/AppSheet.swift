@@ -270,7 +270,7 @@ extension RarogNavigation {
   /// stand again on its own after signing in, because `detail` stays.
   public func dropSheet() {
     sheet = nil
-    inspector.sheet = nil
+    closeInspectorSheet()
   }
 }
 

@@ -9,8 +9,8 @@ import SwiftUI
 struct ResultViewedReporter: ViewModifier {
   let store: RarogStore
   let sessionId: String?
-  /// The list's drawer stands over the screen: the result waits until it closes.
-  var covered = false
+  /// The drawers over the screen (``RarogNavigation/drawerCoversScreen(_:)``): the result waits until none covers it.
+  let navigation: RarogNavigation
   @Environment(\.scenePhase) private var scenePhase
   /// Wejście w sesję: zwalnia ręczne „nieprzeczytane” RAZ na wejście (`ResultEntryMemory`).
   @State private var entry = ResultEntryMemory()
@@ -20,8 +20,10 @@ struct ResultViewedReporter: ViewModifier {
       .task(id: seenKey) {
         if entry.enters(sessionId), let sessionId { store.enterResultView(sessionId) }
         guard scenePhase == .active, let sessionId else { return }
-        // Under the list's drawer no receipt is sent, but the memory of one is cleared once no result stands.
-        if covered, store.state.seenTarget(sessionId) != nil { return }
+        // Under a drawer no receipt is sent, but the memory of one is cleared once no result stands. The cover is read
+        // now, not taken from the render that started this task: a drawer on its way open from a lift changes nothing
+        // a render reads.
+        if navigation.drawerCoversScreen(store.state), store.state.seenTarget(sessionId) != nil { return }
         store.noteResultViewed(sessionId)
       }
       .onChange(of: sessionId) { old, _ in
@@ -33,11 +35,12 @@ struct ResultViewedReporter: ViewModifier {
       }
   }
 
-  /// Zmiana sesji, wyniku, powrót apki na wierzch albo zamknięta szuflada listy — ponowna ocena „obejrzane" (dedup
-  /// trzyma rdzeń).
+  /// A change of the session, of its result, the app coming back to the front, or the screen coming out from under a
+  /// drawer (``RarogNavigation/screenUncovers``, also after a drawer opened and closed between two renders) looks
+  /// again whether the result is seen (the core drops repeats).
   private var seenKey: String {
     let target = sessionId.flatMap { store.state.seenTarget($0) } ?? ""
-    return "\(sessionId ?? "")\u{0}\(target)\u{0}\(scenePhase == .active)\u{0}\(covered)"
+    return "\(sessionId ?? "")\u{0}\(target)\u{0}\(scenePhase == .active)\u{0}\(navigation.screenUncovers)"
   }
 }
 #endif

@@ -24,10 +24,11 @@ extension RarogNavigation {
   }
 
   /// The header's toggle, Cmd+B and the menu command: the column hides or shows (stored), the drawer opens or closes.
+  /// A drawer on its way open from a lift counts as open (``listDrawerCoversScreen``), so the toggle ends that opening.
   public func toggleList() {
     guard canToggleList else { return }
     if listPlacement == .drawer {
-      setDrawerOpen(!drawerOpen, cause: .toggle)
+      setDrawerOpen(!listDrawerCoversScreen, cause: .toggle)
     } else {
       setListCollapsed(!listCollapsed, cause: .toggle)
     }

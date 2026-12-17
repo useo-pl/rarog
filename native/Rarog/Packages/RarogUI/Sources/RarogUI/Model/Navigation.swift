@@ -69,8 +69,8 @@ public final class RarogNavigation {
         // The screen already open picked again (its row in the drawer, a link, a push) uncovers it as a new one does:
         // neither drawer stays over it. The app's sheet stays: the screen under it is the same one.
         if !adopting, detail != nil {
-          if inspector.sheet != nil { inspector.sheet = nil }
-          if drawerOpen { setDrawerOpen(false, cause: .route) }
+          closeInspectorSheet()
+          if drawerOpen || listDrawerOpening != nil { setDrawerOpen(false, cause: .route) }
         }
         return
       }
@@ -83,9 +83,9 @@ public final class RarogNavigation {
       if !adopting {
         if sheet?.isWindow == true { sheet = nil }
         // The phone's panel drawer belongs to this screen: a change of screen closes it.
-        if inspector.sheet != nil { inspector.sheet = nil }
-        // A screen picked in the drawer (or opened from anywhere else) stands uncovered.
-        if drawerOpen { setDrawerOpen(false, cause: .route) }
+        closeInspectorSheet()
+        // A screen picked in the drawer (or opened from anywhere else) stands uncovered, also by one on its way open.
+        if drawerOpen || listDrawerOpening != nil { setDrawerOpen(false, cause: .route) }
         screenRevision += 1
       }
       if case .openingTerminal = detail {} else { openingOwners.removeAll() }
@@ -118,6 +118,19 @@ public final class RarogNavigation {
   /// The drawer over the open screen is open (``ListPlacement/drawer`` only). In memory: a drawer starts closed, and
   /// it never writes the stored ``listCollapsed``, which is the column's.
   public internal(set) var drawerOpen = false
+  /// The ``screenRevision`` a finger's lift sent the drawer open over, until its open state flips two frames later
+  /// (``noteListDrawerOpening()``). Not observed: only the readers of the cover take it, when a key comes.
+  @ObservationIgnored var listDrawerOpening: Int?
+  /// The ``screenRevision`` a finger's lift sent the right panel's drawer open over, until `inspector.sheet` is set two
+  /// frames later (``noteInspectorDrawerOpening()``). Not observed: only the readers of the cover take it, when a key
+  /// comes.
+  @ObservationIgnored var inspectorDrawerOpening: Int?
+  /// How many times the screen on the route came out from under a drawer: the list's drawer closed, the right panel's
+  /// drawer closed, or a lift's opening ended with its drawer closed (Esc, a tap or the toggle before the flip, a new
+  /// screen, the drawer gone). Observed, unlike the opening, and written only at such an end, never at an opening: a
+  /// screen that held a result's receipt or a message's reading back under a drawer looks again at every change,
+  /// also when a drawer opened and closed between two of its renders, or an opening changed no open state.
+  var screenUncovers = 0
   /// Projekty, które człowiek sam zwinął w drzewie; reszta jest rozwinięta.
   public private(set) var collapsedProjects: CollapsedProjects
   /// Projects the human pinned in the tree on this device: they stand on top. Observed, so a pin redraws the list also

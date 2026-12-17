@@ -289,8 +289,9 @@ Behavior of the surfaces that the sections above do not describe:
   the size classes for its background snapshot and a fold passes through a compact width; each collapse writes the
   list as shown, so a hidden list would otherwise come back. Where the list stands (column or drawer:
   `Model/ListPlacement`) and the drawer's state with the readers' answers (`listBeside`, `listOnScreen`,
-  `listLooksBeside`) live in `Navigation+ListPlacement`; the drawer view is `Views/List/ListDrawer`, the toggle's badge
-  rule `ListToggleBadge` and its capsule `ListToggleBadgeCapsule` (`Views/Header/HeaderTitleSlot`). `Model/PanelSwipe`
+  `listLooksBeside`) live in `Navigation+ListPlacement`; the drawer view is `Views/List/ListDrawer` (its slide after a
+  lift and the dim beside it: `Views/Common/DrawerSlide`), the toggle's badge rule `ListToggleBadge` and its capsule
+  `ListToggleBadgeCapsule` (`Views/Header/HeaderTitleSlot`). `Model/PanelSwipe`
   is a pure decision for a horizontal swipe that starts on the session screen: from where the list and the panel stand,
   the route, the start of the touch and the first step it gives one action (open the list, open or close the panel,
   hide the list for the panel, or none) and whether the drawer follows the finger; `PanelSwipe.firstStep(dx:dy:)` gives
@@ -419,7 +420,12 @@ Behavior of the surfaces that the sections above do not describe:
   goes through `toggleInspectorSheet`, at the top), and a change of
   `detail` closes it; `MainSplitView` draws the drawer over the split view, with the transcript stream memory for the
   stale note (`TranscriptConnectionMemory`, kept by `RarogRootView` next to the global one, because the list column
-  reads it for the connecting card too).
+  reads it for the connecting card too). The open drawers' hold on the keyboard, the panel's and the list's
+  (`InspectorDrawerKeys`, `InspectorDrawerKeyResponder`), lives in `Views/Inspector/InspectorDrawerKeys`. The drawer's
+  host pieces (its helper objects `InspectorDrawerParts`, the host's view `InspectorDrawerHost`, the box's place for
+  touches) and the environment values of the drawer and its keys live in `Views/Inspector/InspectorDrawerHost`. The
+  drawer's plain values (the box's travel, its place under a finger, the drag that pushes it out, the gate on the row
+  taps) live in `Views/Inspector/InspectorDrawerMotion`, where the logic tests on macOS reach them.
 - **Model and mode pills** (`Session/ComposerPills`, rules in `Model/SessionPillsModel`): in the control row UNDER the
   field (`docs/design.md`, "Composer"). The model opens the `ModelSheet` popover: the choice remembers only fields
   touched by hand (`ModelDraft`), and the Apply reply goes only to the presentation it came from

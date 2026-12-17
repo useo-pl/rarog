@@ -41,24 +41,19 @@ struct SessionListView: View {
   /// The whole column and its bottom safe area (home indicator, without the keyboard): the footer card's distance
   /// from the screen edge.
   @State private var column = ListColumnGeometry()
-  /// Kotwica zaznaczonej sesji w drzewie (`TreeListAnchor`) — bez obserwacji: przewijanie nie rysuje listy od nowa.
-  /// Nie prywatna, żeby test UIKit mógł podać własną (ślad zdarzeń, przełącznik `enabled`) i zwijać projekty tą samą
-  /// drogą co strzałka (`ProjectTreeRows.toggle`); apka jej nie podaje.
-  @State var treeAnchor = TreeListAnchor()
-  /// Scroll to the last opened row on the return from a session to the list alone (`TreeReturnScroll`), without
-  /// observation like the anchor.
-  @State private var returnScroll = TreeReturnScroll()
-  /// The jump pills' count on the live collection (`ListJumpPillTracker`). Not private, so a UIKit test can hold it
-  /// and tap a pill the way the button does; the app does not pass one.
-  @State var jumpPill = ListJumpPillTracker()
-  /// Rows under the header block and under the footer (`ListEdgeState`): only the edge surfaces read it.
-  @State private var edges = ListEdgeFlags()
+  /// A UIKit test's own anchor of the selected session in the tree (`TreeListAnchor`: an event trace, the `enabled`
+  /// switch), so it folds projects the way the arrow does (`ProjectTreeRows.toggle`); the app passes none and the list
+  /// uses its own (`SessionListParts`).
+  var treeAnchor: TreeListAnchor?
+  /// A UIKit test's own jump pills' count (`ListJumpPillTracker`), so it taps a pill the way the button does; the app
+  /// passes none and the list uses its own.
+  var jumpPill: ListJumpPillTracker?
+  /// The list's helper objects, made once per identity of the list (`SessionListParts`).
+  @StateObject private var parts = SessionListParts()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
   /// Hardware keyboard: only with it the active project's rows show their tab digits, like the strip's keys.
   @State private var hardwareKeyboard = TerminalKeyboard.isConnected()
-  /// Renaming a session in place on its row (`SessionRenamer`).
-  @State private var renamer = SessionRenamer()
   /// The leading safe area the list ignores beside a session (`layoutList`), measured.
   @State private var ignoredLeading: CGFloat = 0
   /// The window's vertical bar (`VerticalBarProbe`): the strip of a folded foldable.
@@ -68,6 +63,17 @@ struct SessionListView: View {
   @State private var barBottom: CGFloat = 0
   /// The trailing safe area the list ignores under the strip (`layoutList`), measured.
   @State private var ignoredTrailing: CGFloat = 0
+
+  /// The anchor of the selected session in the tree, without observation: scrolling redraws nothing.
+  private var anchor: TreeListAnchor { treeAnchor ?? parts.treeAnchor }
+  /// The jump pills' count on the live collection.
+  private var pill: ListJumpPillTracker { jumpPill ?? parts.jumpPill }
+  /// Scroll to the last opened row on the return from a session to the list alone, without observation.
+  private var returnScroll: TreeReturnScroll { parts.returnScroll }
+  /// Rows under the header block and under the footer (`ListEdgeState`): only the edge surfaces read it.
+  private var edges: ListEdgeFlags { parts.edges }
+  /// Renaming a session in place on its row.
+  private var renamer: SessionRenamer { parts.renamer }
 
   /// The phone's list under a vertical bar on the trailing edge (the strip of a folded foldable) runs to the screen's
   /// edge: the list ignores the trailing safe area, so its cells and the project cards in them end the list's margin
@@ -138,15 +144,15 @@ struct SessionListView: View {
       }
     }
     // The pills float over the list inside its safe area: under the filter segments and banners, over the footer card.
-    .overlay(alignment: .top) { ListJumpPillView(tracker: jumpPill, direction: .above) }
-    .overlay(alignment: .bottom) { ListJumpPillView(tracker: jumpPill, direction: .below) }
+    .overlay(alignment: .top) { ListJumpPillView(tracker: pill, direction: .above) }
+    .overlay(alignment: .bottom) { ListJumpPillView(tracker: pill, direction: .below) }
     // The visible list is where the pills float: the list without its safe area (the bar, the filter row and banners
     // above, the footer card below). Rotation, the text size and a taller card change it; the pills then check again
     // whether they leave room to drag (`ListJumpPill.fits`).
     .onGeometryChange(for: CGFloat.self) { proxy in
       max(0, proxy.size.height - proxy.safeAreaInsets.top - proxy.safeAreaInsets.bottom)
     } action: { height in
-      jumpPill.visibleListChanged(height)
+      pill.visibleListChanged(height)
     }
     // Tytuł zostaje dla przełącznika okien; widoczny jest „AGENCI (N)" w jednym wierszu paska z „łączę…"
     // i „Nową sesją". Bez dużego tytułu pasek ma stałą wysokość: zwijanie przy przewijaniu haczyło.
@@ -268,19 +274,19 @@ struct SessionListView: View {
     let showsTree = rows.showsTree(state)
     let treeIds = showsTree ? rows.map(\.id) : []
     // Odczyt „przed” (`TreeListAnchor`): to ciało liczy się, zanim kolekcja dostanie nowe wiersze.
-    let _ = treeAnchor.body(ids: treeIds, columnHidden: navigation.listHidden) { [navigation, store] in
+    let _ = anchor.body(ids: treeIds, columnHidden: navigation.listHidden) { [navigation, store] in
       navigation.listSelection(store.state)
     }
-    let _ = returnScroll.body(ids: treeIds, besideDetail: besideDetail, navigation: navigation, anchor: treeAnchor) {
+    let _ = returnScroll.body(ids: treeIds, besideDetail: besideDetail, navigation: navigation, anchor: anchor) {
       [navigation, store] in navigation.lastVisitedSession(store.state)
     }
     // The pills count the same rows the collection gets, coordinated as the tree draws them (a folded coordinator
     // counts its threads); the skeleton and the empty list have none.
     let pillRows = treeIds.isEmpty
       ? [] : rows.coordinated(state, expanded: navigation.expandedCoordinators).map(ListJumpPill.Row.init)
-    let _ = jumpPill.body(
+    let _ = pill.body(
       rows: pillRows, hidden: navigation.listHidden,
-      filter: navigation.listFilter, hidesIdle: navigation.listHidesIdle, anchor: treeAnchor)
+      filter: navigation.listFilter, hidesIdle: navigation.listHidesIdle, anchor: anchor)
     List(selection: treeSelection(rows)) {
       if !state.sessionsLoaded {
         ForEach(0..<5, id: \.self) { _ in
@@ -293,7 +299,7 @@ struct SessionListView: View {
           emptyRow
         } else {
           ProjectTreeRows(
-            rows: rows, store: store, navigation: navigation, besideDetail: besideDetail, anchor: treeAnchor,
+            rows: rows, store: store, navigation: navigation, besideDetail: besideDetail, anchor: anchor,
             hardwareKeyboard: hardwareKeyboard, trailingReach: stripReach, renamer: renamer
           ) { id in Task { await navigation.close(id, store: store) } }
         }
@@ -327,8 +333,8 @@ struct SessionListView: View {
     .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, top in barBottom = top }
     // Kolekcja ma już nowe wiersze (`onChange` przychodzi po `performBatchUpdates`): od nich liczy się następny odczyt.
     .onChange(of: treeIds, initial: true) { _, ids in
-      treeAnchor.didApply(ids)
-      jumpPill.didApply(ids)
+      anchor.didApply(ids)
+      pill.didApply(ids)
     }
     .onChange(of: filterMembers, initial: true) { _, members in navigation.noteListFilterShown(members) }
     // A renamed row waits for the server's label; the new name arriving ends the wait at once.
@@ -378,7 +384,7 @@ struct SessionListView: View {
           // Stuknięcie i Return: jeden projekt, nagłówek stoi (`TreeToggleGesture.project`).
           ProjectTreeRows.toggle(
             [cwd], collapse: collapse, gesture: .project, navigation: navigation, store: store,
-            anchor: treeAnchor, reduceMotion: reduceMotion)
+            anchor: anchor, reduceMotion: reduceMotion)
         case .open:
           navigation.openProject(cwd, state: store.state)
         }
@@ -495,5 +501,18 @@ struct SkeletonRow: View {
     .padding(.vertical, 6)
     .accessibilityHidden(true)
   }
+}
+
+/// The session list's helper objects, made once per identity of the list. A `@State` default of a class runs at every
+/// init of the view, and the fresh object makes each redraw of the parent count as a change of the list, so its body
+/// runs again with nothing new; a `@StateObject` runs its initial value only for a new identity. Nothing here is
+/// published: each object is read without observation or observes its own properties.
+@MainActor
+final class SessionListParts: ObservableObject {
+  let treeAnchor = TreeListAnchor()
+  let jumpPill = ListJumpPillTracker()
+  let returnScroll = TreeReturnScroll()
+  let edges = ListEdgeFlags()
+  let renamer = SessionRenamer()
 }
 #endif

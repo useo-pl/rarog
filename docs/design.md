@@ -363,10 +363,11 @@ slides over the freed ground, and closing, it slides away from over the widened 
 fades instead. A session switch with the inspector open, a drag of its edge and a new column width change it at once,
 and the list column has no motion of its own (`PanelMotion` in `Views/MainSplitView.swift`). On a phone the
 inspector's drawer slides in from beyond the screen's right edge and leaves past it, safe area and shadow included, so
-the slow end of the move is off screen (`InspectorDrawerMotion` in `Views/Inspector/InspectorDrawer.swift`). A swipe
-from the right edge and a rightward drag on the open drawer move its box along the same path under the finger, the dim
-deepening or fading with it; on the lift the box settles open or closed from where it stands, with the same curve, as
-the list's drawer does. The activity row's glyph ticks once when the session's own stream brings an event, and while
+the slow end of the move is off screen (`InspectorDrawerMotion` in `Views/Inspector/InspectorDrawerMotion.swift`).
+A swipe from the right edge and a rightward drag on the open drawer move its box along the same path under the finger,
+the dim deepening or fading with it; on the lift the box settles open or closed from where it stands, with the same
+curve, as the list's drawer does.
+The activity row's glyph ticks once when the session's own stream brings an event, and while
 dictation records, the wave after its sentence in the field card's band is a moving history of the voice level: each
 microphone frame (100 ms) adds a bar on the right and the older bars slide left, a bar's height follows the frame's
 loudness in decibels, and a frame under the silence threshold is a dot, so silence is a flat line of dots (under

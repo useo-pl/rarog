@@ -872,6 +872,13 @@ export const SCREEN_SIGNATURES = {
     pattern: 'Tilde in assignment value — bash may expand at assignment time',
     cli: '2.1.295',
   },
+  bashZoneTildeValueUnchecked: {
+    what: 'command parser warning in the `Bash` question zone ("A ~ in a variable\'s value can\'t be checked…"), the '
+      + 'wording of the tilde warning from CLI 2.1.349',
+    // `kontrolny/zgoda-bash-tilde-2.1.349.txt`
+    pattern: "A ~ in a variable's value can't be checked before this command runs",
+    cli: '2.1.349',
+  },
   bashZoneVariableUnchecked: {
     what: 'ostrzeżenie parsera komendy w strefie pytania `Bash` („A variable in this command can’t be checked…”)',
     // `dialog-bash-subagent-telefon-2.1.302.txt`
@@ -902,6 +909,13 @@ export const SCREEN_SIGNATURES = {
     // `measured/zgoda-bash-wysoka-2.1.295.txt`, `measured/zgoda-bash-wysoka.txt`
     pattern: 'Shell expansion syntax in paths requires manual approval',
     cli: '2.1.295',
+  },
+  bashZonePathUnchecked: {
+    what: 'command check warning in the `Bash` question zone ("A path in this command can\'t be checked…"), the '
+      + 'wording of the shell expansion warning from CLI 2.1.349',
+    // `kontrolny/zgoda-bash-shell-expansion-2.1.349.txt`
+    pattern: "A path in this command can't be checked before it runs",
+    cli: '2.1.349',
   },
   bashZoneApprovalRequired: {
     what: 'linia strefy pytania `Bash` trybu `default` bez reguły `ask` („This command requires approval”)',

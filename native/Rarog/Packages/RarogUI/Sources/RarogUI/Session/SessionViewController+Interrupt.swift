@@ -226,11 +226,15 @@ extension SessionViewController {
   /// screen, the result standing now is received. `covered` is the host's cheap reading; the receipt checks
   /// ``RarogNavigation/drawerCoversScreen(_:)`` itself. The app state is read in a task, after SwiftUI's update: read
   /// inside it, it would make SwiftUI run the update on every change of the state.
+  /// A card that came while a drawer covered the screen takes the keys then too (``claimKeyboardForCards()``, with its
+  /// own guards): a drawer that never opened, its lift's opening ended with it closed, had no key responder to leave
+  /// the window and hand the card the keys.
   func noteDrawers(covered: Bool) {
     guard !covered else { return }
     Task { @MainActor [weak self] in
       guard let self else { return }
       self.noteResultViewed(self.store.state)
+      if self.hasFocusableCard { self.claimKeyboardForCards() }
     }
   }
 

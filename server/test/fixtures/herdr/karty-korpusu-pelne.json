@@ -9,9 +9,9 @@
     "input": "decideCard: blockedSeq 1, answeredSeq -1, active null, decided null, canRetry false, hookAnswersEnabled true; karta bez przycisków przez screenDialogCard bez klasy CLI"
   },
   "summary": {
-    "screens": 451,
-    "cards": 451,
-    "buttons": 309,
+    "screens": 453,
+    "cards": 453,
+    "buttons": 311,
     "noButtons": 142
   },
   "screens": {
@@ -4453,6 +4453,37 @@
       "blockVisible": true,
       "card": "9acf5f362352c636a7a13173020f78f221cfbd4df73502faee30c88540fbd9b8"
     },
+    "kontrolny/zgoda-bash-shell-expansion-2.1.349.txt": {
+      "action": "card",
+      "event": "permission-request",
+      "reqId": "screen:p:995aa93cff7e",
+      "toolName": "Bash",
+      "knownDialog": null,
+      "dialogKind": "tool",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "terminalOnly": true
+        },
+        {
+          "digit": "3",
+          "label": "No"
+        }
+      ],
+      "reason": null,
+      "audit": null,
+      "diagnosis": null,
+      "excerpt": null,
+      "bodyPrint": "198eb6877c3e10da",
+      "screenPrint": "198eb6877c3e10da",
+      "blockVisible": true,
+      "card": "2d7576c364adb2785c48c1c6db106f9af1c417a87930d2551f9470dd95f7f825"
+    },
     "kontrolny/zgoda-bash-tilde-2.1.321.txt": {
       "action": "card",
       "event": "permission-request",
@@ -4530,6 +4561,32 @@
       "screenPrint": "a61516c8928c793a",
       "blockVisible": true,
       "card": "19d08d64f94e0b9e6708b9572c41e886fd8d4d7fc9d8f1a44d29531addceab89"
+    },
+    "kontrolny/zgoda-bash-tilde-2.1.349.txt": {
+      "action": "card",
+      "event": "permission-request",
+      "reqId": "screen:p:7c03e7dd0d72",
+      "toolName": "Bash",
+      "knownDialog": null,
+      "dialogKind": "tool",
+      "options": [
+        {
+          "digit": "1",
+          "label": "Yes"
+        },
+        {
+          "digit": "2",
+          "label": "No"
+        }
+      ],
+      "reason": null,
+      "audit": null,
+      "diagnosis": null,
+      "excerpt": null,
+      "bodyPrint": "e960ccf3b1d9b205",
+      "screenPrint": "e960ccf3b1d9b205",
+      "blockVisible": true,
+      "card": "cdfa238fda31bb10ad43fb98c1837d763357dea09173ad2743e0286d03600304"
     },
     "kontrolny/zgoda-bash-variable-2.1.321.txt": {
       "action": "card",

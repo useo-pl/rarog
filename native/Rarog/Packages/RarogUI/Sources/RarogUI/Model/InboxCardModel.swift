@@ -141,12 +141,14 @@ public struct InboxNewCards: Sendable, Equatable {
 
 extension InboxCardModel {
   /// The card ⌫ (or forward delete) removes with a hardware keyboard: the card that has the keyboard focus, when it
-  /// can be removed, nobody is typing (a field keeps its own ⌫) and no sheet stands over the screen. `nil` = the key
-  /// is not the Inbox's.
+  /// can be removed, nobody is typing (a field keeps its own ⌫), and no sheet and no drawer stands over the screen (a
+  /// drawer, open or on its way open from a lift, takes the keys, though its key responder may not hold them yet).
+  /// `nil` = the key is not the Inbox's.
   public static func keyRemovalTarget(
-    focused: String?, cards: [InboxCardModel], typing: Bool, sheetAbove: Bool
+    focused: String?, cards: [InboxCardModel], typing: Bool, sheetAbove: Bool, drawerAbove: Bool
   ) -> InboxCardModel? {
-    guard !typing, !sheetAbove, let focused, let card = cards.first(where: { $0.id == focused }), card.removable
+    guard !typing, !sheetAbove, !drawerAbove, let focused, let card = cards.first(where: { $0.id == focused }),
+      card.removable
     else { return nil }
     return card
   }

@@ -56,8 +56,11 @@ struct SessionControllerHost: UIViewControllerRepresentable {
   /// The list's drawer over the screen lowers a requested keyboard (`+KeyboardOnDemand`), and either drawer, the
   /// list's or the panel's, holds the result unread until the last one closes (`+Interrupt`) and the messages drawn
   /// under it unseen (`+Reading`). Reading the drawers' state here makes SwiftUI call this again when it changes; only
-  /// these two values, not the app state, which would call this on every change of the state.
+  /// these values, not the app state, which would call this on every change of the state. The screen coming out from
+  /// under a drawer (`screenUncovers`) calls it too: a lift's opening that ends with its drawer closed changes no open
+  /// state, and neither does a drawer that opens and closes between two renders.
   func updateUIViewController(_ controller: SessionViewController, context: Context) {
+    _ = navigation.screenUncovers
     controller.listDrawerChanged(open: navigation.drawerOpen)
     let covered = navigation.drawerOpen || navigation.inspector.sheet != nil
     controller.noteDrawers(covered: covered)

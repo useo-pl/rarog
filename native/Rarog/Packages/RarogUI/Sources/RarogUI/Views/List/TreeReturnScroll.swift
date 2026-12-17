@@ -26,7 +26,7 @@ import UIKit
 /// `TreeListAnchor` stays idle on the list alone after a return: it works only with a selected session, and the
 /// cleared route selects none.
 ///
-/// A class in the list's `@State`, without observation: layout and scrolling redraw nothing.
+/// One per list (`SessionListParts`), without observation: layout and scrolling redraw nothing.
 @MainActor
 final class TreeReturnScroll {
   private weak var list: UICollectionView?

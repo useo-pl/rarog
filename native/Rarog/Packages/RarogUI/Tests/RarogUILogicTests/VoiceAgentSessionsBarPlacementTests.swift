@@ -163,4 +163,20 @@ struct VoiceAgentSessionsBarPlacementTests {
     #expect(VoiceAgentSessionsListHeader.make(content: Self.running, action: action).trailing == .circle(.listening))
     #expect(VoiceAgentSessionsListHeader.make(content: nil, action: action).trailing == .circle(.connecting))
   }
+
+  // Catches: the feed the root writes over the whole screen changing at every open and close of the list's drawer
+  // while nothing of the conversation moves, which sends every reader under the root a new environment at each flip;
+  // and a running conversation's circle that stays behind in the session header when the list comes over it.
+  @Test("the feed changes with the drawer only where a running conversation's circle moves between the headers")
+  func feedAcrossPlacements() {
+    let prompting = VoiceAgentSessionsBarContent(indicator: .listening, running: true, prompt: Self.prompt)
+    let ended = VoiceAgentSessionsBarContent(indicator: .ended(.speechOff), running: false)
+    for (content, moves) in [(nil, false), (ended, false), (Self.running, true), (prompting, true)] {
+      let list = VoiceAgentSessionsFeed(content: content, placement: .listHeader, dismiss: {})
+      let session = VoiceAgentSessionsFeed(content: content, placement: .sessionHeader, dismiss: {})
+      #expect((list != session) == moves, "\(String(describing: content))")
+      #expect(list.sessionHeaderCircle == nil, "no circle in the session header under the list")
+      #expect(session.sessionHeaderCircle == (moves ? content?.indicator : nil))
+    }
+  }
 }

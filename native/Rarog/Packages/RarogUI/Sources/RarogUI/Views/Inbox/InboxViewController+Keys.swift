@@ -4,7 +4,7 @@ import UIKit
 // The Inbox with a hardware keyboard: the cards take the keyboard focus (Tab and the arrows move it) and show it with
 // the decision cards' ring, because the cell's background is clear and the system focus effect would not be seen.
 // ⌫ or forward delete removes the focused card the way "×" does (`InboxCardActions.remove`: the card goes at once,
-// the toast offers Undo); a field that is typing and a sheet over the screen keep the key
+// the toast offers Undo); a field that is typing, a sheet and a drawer over the screen keep the key
 // (`InboxCardModel.keyRemovalTarget`). Owner: Inbox.
 extension InboxViewController {
   func collectionView(_ collectionView: UICollectionView, canFocusItemAt indexPath: IndexPath) -> Bool {
@@ -29,7 +29,7 @@ extension InboxViewController {
   var keyRemovalTarget: InboxCardModel? {
     InboxCardModel.keyRemovalTarget(
       focused: focusedCardId, cards: Array(cards.values), typing: FirstResponder.current() is UITextInput,
-      sheetAbove: PresentedSheet.top(over: view) != nil)
+      sheetAbove: PresentedSheet.top(over: view) != nil, drawerAbove: navigation.drawerCoversScreen(store.state))
   }
 
   @objc func removeFocusedCard() {

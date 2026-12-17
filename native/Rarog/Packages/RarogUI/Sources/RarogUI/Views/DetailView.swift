@@ -35,7 +35,7 @@ struct DetailView: View {
         TerminalRouteView(store: store, navigation: navigation, route: route, chrome: terminalChrome)
           // Agent stojący w tym terminalu: wejście na ekran jest odbiorem jego wyniku.
           .modifier(ResultViewedReporter(
-            store: store, sessionId: navigation.listSelection(state), covered: navigation.drawerOpen))
+            store: store, sessionId: navigation.listSelection(state), navigation: navigation))
       } else {
         content(state)
       }
@@ -68,7 +68,7 @@ struct DetailView: View {
         if let engine = session.stateOnlyEngine {
           StateOnlyView(session: session, engine: engine)
             // The result is received on the state-only screen.
-            .modifier(ResultViewedReporter(store: store, sessionId: id, covered: navigation.drawerOpen))
+            .modifier(ResultViewedReporter(store: store, sessionId: id, navigation: navigation))
         } else {
           // Ta sama instancja kontrolera przy otwieraniu i zamykaniu panelu: tożsamość z sesji, nie z panelu —
           // przypięcie, kotwica, fokus, szkic i dyktowanie przeżywają.

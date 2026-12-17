@@ -1,6 +1,7 @@
 import RarogContract
 @testable import RarogCore
 @testable import RarogUI
+import SwiftUI
 import UIKit
 import XCTest
 
@@ -248,6 +249,246 @@ extension MainSplitViewTests {
     }
   }
 
+  /// A tap beside the drawer that a swipe's lift sends open, before its open state flips, lands on the dim, not on the
+  /// session it slides over. The bug it catches: the dim took touches only once the open state flipped two frames
+  /// after the lift, so a tap in those frames reached the covered session.
+  func testTheDimTakesATapFromTheLiftThatOpensTheDrawer() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    rig.navigation.selectSession("a")
+    rig.spin()
+    let strip = CGPoint(x: 402 - 30, y: 437)
+    let session = try XCTUnwrap(rig.session?.view, "session a's screen")
+    let before = try XCTUnwrap(rig.window.hitTest(strip, with: nil), "the session under the closed drawer")
+    XCTAssertTrue(before.isDescendant(of: session), "the tap reaches the session while the drawer is closed")
+
+    try liftSwipeOpen(rig)
+    renderLift(rig)
+    XCTAssertFalse(rig.navigation.drawerOpen, "the open state still waits for its frames")
+    let hit = try XCTUnwrap(rig.window.hitTest(strip, with: nil), "the dim beside the opening drawer")
+    XCTAssertFalse(hit.isDescendant(of: session), "the tap lands on the dim, not on the session")
+    rig.spin()
+    XCTAssertTrue(rig.navigation.drawerOpen, "the drawer opens")
+  }
+
+  /// A screen opened between a swipe's lift and the flip of the drawer's open state, another session's or the same
+  /// session picked again (a notification, a link), stands uncovered as it does after the drawer opened: the drawer
+  /// stays closed, the screen's keys are its own and a tap beside the drawer's place reaches it. The bug it catches:
+  /// the flip waiting for its frames opened the drawer over the screen that came after the lift.
+  func testAScreenOpenedBeforeTheDrawerOpensStandsUncovered() throws {
+    for next in ["b", "a"] {
+      let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+      defer { rig.close() }
+      try Self.sessions(rig.store, ["a": "idle", "b": "idle"])
+      rig.navigation.selectSession("a")
+      rig.spin()
+
+      try liftSwipeOpen(rig)
+      XCTAssertFalse(rig.navigation.drawerOpen, "\(next): the open state still waits for its frames")
+      rig.navigation.selectSession(next)
+      rig.spin()
+      XCTAssertEqual(rig.navigation.detail, .session(next), "\(next): the screen opened")
+      XCTAssertFalse(rig.navigation.drawerOpen, "\(next): the drawer stays closed")
+      XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "\(next): the screen is uncovered")
+      let session = try XCTUnwrap(rig.session?.view, "\(next): the session's screen")
+      let hit = rig.window.hitTest(CGPoint(x: 402 - 30, y: 437), with: nil)
+      XCTAssertTrue(hit?.isDescendant(of: session) ?? false, "\(next): a tap beside the drawer's place reaches it")
+    }
+  }
+
+  /// The drawer goes (another screen takes the window from the split view, as the pairing screen does after a refused
+  /// key) within the two frames after a lift that sends it open: the opening ends and the drawer stays closed, so it
+  /// does not stand open when the split view comes back. The bug it catches: the flip still waiting for its frames
+  /// opened the drawer after it had gone.
+  func testADrawerGoneBeforeItsFlipStaysClosed() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    rig.navigation.selectSession("a")
+    rig.spin()
+
+    try liftSwipeOpen(rig)
+    XCTAssertTrue(rig.navigation.listDrawerCoversScreen, "the opening covers the screen")
+    rig.window.rootViewController = UIViewController()
+    rig.spin()
+    XCTAssertFalse(rig.navigation.drawerOpen, "the drawer stays closed")
+    XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "and covers nothing")
+  }
+
+  /// The drawer goes while a flip still waits for its frames: `finish()` runs the flip at once, and its frames run it
+  /// no more. The bug it catches: a drawer gone within the two frames after a lift that sent it closed dropped the
+  /// flip, so the open state stayed open with no drawer on screen (a refused key swaps the split view for the pairing
+  /// screen, and the navigation outlives it).
+  func testAFlipWaitingWhenTheDrawerGoesRunsAtOnceAndOnce() {
+    let slide = DrawerSlide()
+    var runs = 0
+    slide.after { runs += 1 }
+    slide.finish()
+    XCTAssertEqual(runs, 1, "the waiting flip runs at once")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    XCTAssertEqual(runs, 1, "and not again after its frames")
+    slide.finish()
+    XCTAssertEqual(runs, 1, "nothing waits any more")
+  }
+
+  /// A second wait for the frames comes while the first still waits (a second lift within two frames): the first
+  /// action runs once, at the second wait, and the second once, after its own frames. The bug it catches: a drawer's
+  /// open state that a lift asked for flipped twice, or never.
+  func testASecondWaitForTheFramesRunsEachActionOnce() {
+    let slide = DrawerSlide()
+    var runs: [String] = []
+    slide.after { runs.append("first") }
+    slide.after { runs.append("second") }
+    XCTAssertEqual(runs, ["first"], "the waiting action runs as the second wait starts")
+    XCTAssertTrue(Self.until { runs.count > 1 }, "the second action runs after its frames")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    XCTAssertEqual(runs, ["first", "second"], "each action once")
+  }
+
+  /// A new gesture takes the drawer over from a slide still under way: a flip still waiting for its frames runs first,
+  /// once, the slide comes off the drawer's view and the dim, and what it still added to the drawer's place and to the
+  /// dim's opacity comes back, so the gesture starts where the drawer stands and as dark as the dim is on screen. The
+  /// bugs it catches: the slide kept adding its shrinking distance under the new gesture, so the drawer drifted under a
+  /// still finger; and the dim jumped to the gesture's own opacity, as only the place was handed over.
+  func testANewGestureTakesTheDrawerOverFromASlideUnderWay() throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    let box = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 874))
+    let dim = UIView(frame: window.bounds)
+    // The open drawer's rest: in place, the dim at its full opacity.
+    dim.alpha = 0.25
+    window.addSubview(dim)
+    window.addSubview(box)
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    let slide = DrawerSlide()
+    slide.box = box
+    slide.run(slide.slide(box: -200, dim: -0.25), dim: dim)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+    var flips = 0
+    slide.after { flips += 1 }
+    let place = (box.layer.presentation()?.value(forKeyPath: "transform.translation.x") as? NSNumber)?.doubleValue
+    let shade = dim.layer.presentation().map { Double($0.opacity) }
+
+    let taken = slide.takeOver()
+    XCTAssertEqual(flips, 1, "the flip waiting for its frames runs at once")
+    XCTAssertTrue(taken.box > -200 && taken.box < 0, "part of the slide's distance is left: \(taken.box)")
+    XCTAssertTrue(taken.dim > -0.25 && taken.dim < 0, "and part of its dim: \(taken.dim)")
+    XCTAssertEqual(Double(taken.box), try XCTUnwrap(place), accuracy: 2, "the drawer's place on screen comes back")
+    XCTAssertEqual(0.25 + taken.dim, try XCTUnwrap(shade), accuracy: 0.01, "and the dim's opacity on screen")
+    XCTAssertEqual(box.layer.animationKeys() ?? [], [], "the slide is off the drawer")
+    XCTAssertEqual(dim.layer.animationKeys() ?? [], [], "and off the dim")
+    XCTAssertEqual(slide.takeOver(), DrawerSlide.Remainder(), "nothing left to take")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    XCTAssertEqual(flips, 1, "the flip ran once")
+  }
+
+  /// The toggle and a screen picked in the open drawer move the drawer by the same Core Animation slide as a lift:
+  /// in the flip's own update the drawer's place and the dim stand at their rest, and a slide on the drawer's view and
+  /// on the dim carries them there on screen. Under Reduce Motion nothing slides. The bug it catches: these flips
+  /// animated the drawer's place by SwiftUI, on the main thread the flip's own work holds, so the drawer stood still in
+  /// mid-travel and then jumped.
+  func testAFlipWithoutALiftSlidesTheDrawerOffTheMainThread() throws {
+    for reduceMotion in [false, true] {
+      let rig = try Rig(width: 402, height: 874, horizontal: .compact, reduceMotion: reduceMotion)
+      defer { rig.close() }
+      try Self.sessions(rig.store, ["a": "idle", "b": "idle"])
+      rig.navigation.selectSession("a")
+      rig.spin()
+      let drawer = try XCTUnwrap(drawerStack(rig), "the drawer's stack")
+      let dim = try XCTUnwrap(drawerDim(rig), "the dim")
+      let flips: [(String, () -> Void, Bool)] = [
+        ("the toggle opens", { rig.navigation.toggleList() }, true),
+        ("a session picked closes", { rig.navigation.selectSession("b") }, false),
+        ("the toggle opens again", { rig.navigation.toggleList() }, true),
+        ("the toggle closes", { rig.navigation.toggleList() }, false),
+      ]
+      for (flip, run, open) in flips {
+        let name = "\(flip)\(reduceMotion ? ", Reduce Motion" : "")"
+        run()
+        renderLift(rig)
+        XCTAssertEqual(rig.navigation.drawerOpen, open, "\(name): the open state flips at once")
+        if reduceMotion {
+          XCTAssertEqual(slides(drawer), [], "\(name): no slide on the drawer")
+          XCTAssertEqual(slides(dim), [], "\(name): nor on the dim")
+        } else {
+          XCTAssertEqual(slides(drawer).count, 1, "\(name): a slide carries the drawer")
+          XCTAssertEqual(slides(dim).count, 1, "\(name): and the dim")
+          let place = drawer.layer.convert(drawer.layer.bounds, to: rig.window.layer)
+          if open {
+            XCTAssertEqual(place.minX, 0, accuracy: 1, "\(name): the drawer's own place is its rest at once")
+            XCTAssertEqual(Double(dim.alpha), ListDrawer<EmptyView>.dim, accuracy: 0.001, "\(name): so is the dim's")
+          } else {
+            XCTAssertLessThanOrEqual(place.maxX, 0, "\(name): the drawer's own place is its rest at once")
+            XCTAssertEqual(dim.alpha, 0, accuracy: 0.001, "\(name): so is the dim's")
+          }
+        }
+        rig.spin()
+      }
+    }
+  }
+
+  /// A flip that comes while a slide still carries the drawer (a tap beside the drawer the toggle is opening) goes on
+  /// from where the drawer and the dim stand on screen, and the flip a lift asked for adds no second slide to the
+  /// lift's own. The bugs it catches: a slide from the full travel on top of a running one, which threw the drawer
+  /// back to its far end; and a slide for the lift's flip, which ran the drawer through its travel twice. The opening
+  /// slide goes on while the flip renders, so the drawer may stand further in than where it was read before the tap,
+  /// never further out.
+  func testAFlipDuringASlideGoesOnFromWhereTheDrawerStands() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    rig.navigation.selectSession("a")
+    rig.spin()
+    let drawer = try XCTUnwrap(drawerStack(rig), "the drawer's stack")
+    let dim = try XCTUnwrap(drawerDim(rig), "the dim")
+    rig.navigation.toggleList()
+    renderLift(rig)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.06))
+    let place = frame(drawer, rig).minX
+    let shade = Double(dim.layer.presentation()?.opacity ?? -1)
+    XCTAssertTrue(place < -20 && place > -340, "the opening slide is under way: \(place)")
+
+    rig.navigation.closeDrawerFromOutside()
+    renderLift(rig)
+    XCTAssertFalse(rig.navigation.drawerOpen, "the tap closes the drawer")
+    XCTAssertEqual(slides(drawer).count, 2, "the opening slide stays on and the close adds its own to it")
+    let after = frame(drawer, rig).minX
+    XCTAssertTrue(after >= place - 24 && after <= 0, "the drawer goes on from where it stood: \(place) → \(after)")
+    let darker = Double(dim.layer.presentation()?.opacity ?? -1)
+    XCTAssertGreaterThanOrEqual(darker, shade - 0.03, "and the dim from how dark it was")
+    rig.spin()
+    XCTAssertLessThanOrEqual(frame(drawer, rig).maxX, 0, "the drawer comes to rest closed")
+
+    try liftSwipeOpen(rig)
+    renderLift(rig)
+    XCTAssertEqual(slides(drawer).count, 1, "the lift's slide")
+    XCTAssertTrue(Self.until { rig.navigation.drawerOpen }, "the lift's flip lands")
+    XCTAssertEqual(slides(drawer).count, 1, "and adds no slide of its own")
+  }
+
+  /// The list that comes to fill the window while a close still slides the drawer out (the last screen goes as the
+  /// toggle closes the drawer) stands in its place at once. The bug it catches: the close's slide kept adding its
+  /// distance to the list's view, so the list filling the window stood shifted and showed the window behind it.
+  func testTheListFillingTheWindowStopsASlideUnderWay() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    try Self.sessions(rig.store, ["a": "idle"])
+    rig.navigation.selectSession("a")
+    rig.spin()
+    let drawer = try XCTUnwrap(drawerStack(rig), "the drawer's stack")
+    let dim = try XCTUnwrap(drawerDim(rig), "the dim")
+    rig.navigation.toggleList()
+    rig.spin()
+    XCTAssertTrue(rig.navigation.drawerOpen, "the drawer stands open")
+    rig.navigation.toggleList()
+    renderLift(rig)
+    XCTAssertEqual(slides(drawer).count, 1, "the close slides the drawer out")
+
+    rig.navigation.detail = nil
+    renderLift(rig)
+    XCTAssertEqual(slides(drawer), [], "the list filling the window carries no slide")
+    XCTAssertEqual(slides(dim), [], "nor does the dim")
+    XCTAssertEqual(frame(drawer, rig).minX, 0, accuracy: 1, "the list stands at the window's leading edge")
+  }
+
   /// Forty agent replies, long enough that the transcript runs several screens on a phone.
   private static func longTranscript(_ store: RarogStore, _ id: String) throws {
     store.dispatch(.streamOpened(.session(id: id), resumedWithCursor: false))
@@ -264,20 +505,58 @@ extension MainSplitViewTests {
       """#, source: .session(id))
   }
 
-  /// The drawer's `NavigationStack`: the one navigation controller outside the split view.
+  /// The list drawer's `NavigationStack`: of the navigation controllers outside the split view, the one at the
+  /// window's leading edge or beyond it. The right panel's drawer has a stack of its own toward the trailing edge.
   private func drawerStack(_ rig: Rig) -> UIView? {
     var controllers = rig.window.rootViewController.map { [$0] } ?? []
-    var found: [UINavigationController] = []
+    var found: [UIView] = []
     while let controller = controllers.popLast() {
-      if let stack = controller as? UINavigationController, stack.splitViewController == nil { found.append(stack) }
+      if let stack = controller as? UINavigationController, stack.splitViewController == nil,
+        stack.view.convert(stack.view.bounds, to: nil).minX <= 1
+      {
+        found.append(stack.view)
+      }
       controllers.append(contentsOf: controller.children)
     }
-    XCTAssertEqual(found.count, 1, "one stack outside the split view")
-    return found.first?.view
+    XCTAssertEqual(found.count, 1, "one stack outside the split view at the leading edge")
+    return found.first
+  }
+
+  /// The dim beside the drawer, not the right panel drawer's dim (`inspector.drawer.dim`).
+  private func drawerDim(_ rig: Rig) -> DrawerDimView? {
+    var views: [UIView] = [rig.window]
+    while let view = views.popLast() {
+      if let dim = view as? DrawerDimView, dim.accessibilityIdentifier != "inspector.drawer.dim" { return dim }
+      views.append(contentsOf: view.subviews)
+    }
+    return nil
+  }
+
+  /// The drawer's slides (`DrawerSlide`) on `view`'s layer.
+  private func slides(_ view: UIView) -> [String] {
+    (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("drawer.slide.") }
   }
 
   private func frame(_ view: UIView, _ rig: Rig) -> CGRect {
     (view.layer.presentation() ?? view.layer).convert(view.layer.bounds, to: rig.window.layer)
+  }
+
+  /// A rightward swipe on the session lifted well past the threshold, driven without touches. The main loop does not
+  /// run after the lift, so the drawer's open state still waits for its frames when this returns.
+  func liftSwipeOpen(_ rig: Rig) throws {
+    let swipe = try XCTUnwrap(panelSwipe(rig), "the window's swipe")
+    let middle = CGPoint(x: rig.window.bounds.midX, y: rig.window.bounds.midY)
+    XCTAssertTrue(swipe.begin(at: middle, step: .right), "a rightward swipe on the session")
+    swipe.handle(.began, travel: 2)
+    swipe.handle(.changed, travel: 120)
+    rig.spin()
+    swipe.handle(.ended, travel: 160)
+  }
+
+  /// One render of the lift without the two frames its open state waits for.
+  func renderLift(_ rig: Rig) {
+    rig.window.layoutIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.005))
   }
 
   /// The window's swipe, as the root view put it on the window; `nil` where there is none (an iPad window at a regular

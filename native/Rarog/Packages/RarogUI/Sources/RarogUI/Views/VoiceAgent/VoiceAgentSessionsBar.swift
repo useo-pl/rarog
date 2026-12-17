@@ -24,8 +24,9 @@ struct VoiceAgentSessionsBarHost: ViewModifier {
 
 /// The waiting prompt's card or the end sentence's line over the screen while the place of the conversation puts
 /// one there (`VoiceAgentSessionsPlacement.above`); the screen under it keeps its identity when it comes and goes
-/// (an optional first child of the stack). The same conversation and its place go to the list header and the
-/// session header below as `voiceAgentSessionsFeed`; the lit circle there ends it through the owner
+/// (an optional first child of the stack). The same conversation and the session header's circle its place gives go
+/// to the list header and the session header below as `voiceAgentSessionsFeed`, which stays equal across a drawer's
+/// open and close while no running conversation moves; the lit circle there ends it through the owner
 /// (`VoiceAgentSessionsListAction`).
 struct VoiceAgentSessionsBarSlot: ViewModifier {
   let content: VoiceAgentSessionsBarContent?

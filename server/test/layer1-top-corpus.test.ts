@@ -653,6 +653,13 @@ const FROZEN: Readonly<Record<string, string>> = {
   'measured/zgoda-bash-wysoka-2.1.341.txt': 'Bash · linie CLI (1) + pytanie · ramka ucięta · stopka · unknown/unknown',
   'measured/zgoda-edit-2.1.341.txt': 'Edit · pytanie · cała ramka · stopka · match/no',
   'measured/zgoda-write-2.1.341.txt': 'Write · pytanie · cała ramka · stopka · unknown/unknown',
+  // Control set captures on CLI 2.1.349, which rewords two zone lines ("A ~ in a variable's value…", "A path in this
+  // command…"): the result of their 2.1.341 twins.
+  'kontrolny/zgoda-bash-shell-expansion-2.1.349.txt': 'Bash · linie CLI (1) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-shell-expansion-2.1.349.txt [kolejka]':
+    'Bash · linie CLI (1) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-tilde-2.1.349.txt': 'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
+  'kontrolny/zgoda-bash-tilde-2.1.349.txt [kolejka]': 'Bash · linie CLI (3) + pytanie · cała ramka · stopka · match/no',
 };
 
 /** Stopka bez ramki operacji z układu sprzed CLI 2.1.286: droga wierzchu i tak nie ma ramki. */

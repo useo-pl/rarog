@@ -259,6 +259,41 @@ extension MainSplitViewTests {
     }
   }
 
+  /// A question card that comes under a drawer on its way open from a lift, the list's or the panel's, before its open
+  /// state flips: the screen takes no keys for it then, and once the opening ends with the drawer closed (a tap beside
+  /// it) the screen takes the keys for its card. The lift's mark is set on the navigation alone. The bug it catches:
+  /// the drawer never opened, so no key responder left the window to hand the card the keys, and the screen looked
+  /// again only for its result.
+  func testACardThatCameUnderACancelledOpeningTakesTheKeys() throws {
+    let openings: [(String, @MainActor (Rig) -> Void, @MainActor (Rig) -> Void)] = [
+      ("list", { $0.navigation.noteListDrawerOpening() }, { $0.navigation.closeDrawerFromOutside() }),
+      ("panel", { $0.navigation.noteInspectorDrawerOpening() }, { $0.navigation.closeInspectorSheet() }),
+    ]
+    for (name, open, close) in openings {
+      let rig = try Rig(width: 402, height: 874, horizontal: .compact, transport: AnswerLog().transport(Calls()))
+      defer { rig.close() }
+      let session = try Self.openSession(rig, state: "running")
+      session.hardwareKeyboard = { true }
+      session.currentResponder = { [weak window = rig.window] in window.flatMap(Self.keyHolder(in:)) }
+      // The field's resignation hands the keys to the screen; the screen gives them up too.
+      _ = session.composer.textView.resignFirstResponder()
+      _ = session.resignFirstResponder()
+      XCTAssertNil(Self.keyHolder(in: rig.window), "\(name): nobody holds the keys")
+
+      open(rig)
+      XCTAssertTrue(rig.navigation.drawerCoversScreen(rig.store.state), "\(name): the opening covers the screen")
+      try Self.askQuestion(rig)
+      rig.spin()
+      XCTAssertTrue(session.hasFocusableCard, "\(name): the question card stands")
+      XCTAssertFalse(session.isFirstResponder, "\(name): the covered screen takes no keys for its card")
+
+      close(rig)
+      rig.spin()
+      XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "\(name): the opening ended, drawer closed")
+      XCTAssertTrue(Self.until { session.isFirstResponder }, "\(name): the screen takes the keys for its card")
+    }
+  }
+
   /// The list's drawer opens over a terminal that holds the keys. The drawer takes them only after the render, so the
   /// surface still holds them at that moment, and it already reads the cover: what the user types meanwhile stays on
   /// it. The bug it catches: the letters, arrows and Home/End the surface encodes itself reached the program until the
@@ -277,6 +312,63 @@ extension MainSplitViewTests {
     XCTAssertTrue(rig.navigation.drawerCoversScreen(rig.store.state), "the drawer covers the terminal at once")
     XCTAssertTrue(surface.isFirstResponder, "the surface holds the keys until the drawer takes them")
     XCTAssertEqual(surface.keysHeld?(), true, "the surface holds back what the user types")
+  }
+
+  /// From a swipe's lift that sends the list's drawer open, before its open state flips two frames later, the screen
+  /// under it is covered: Return in the message field sends nothing and Esc closes the drawer without interrupting the
+  /// turn. The bug it catches: the cover counted only from the flip, so Return in those frames sent the draft and Esc
+  /// interrupted the turn under the drawer.
+  func testTheMessageFieldsKeysActOnNothingFromTheLiftThatOpensTheDrawer() throws {
+    let sends = Calls(), interrupts = Calls()
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact, transport: Self.keysTransport(sends, interrupts))
+    defer { rig.close() }
+    let session = try Self.openSession(rig, state: "running")
+    session.hardwareKeyboard = { false }
+    let field = session.composer.textView
+    XCTAssertTrue(field.becomeFirstResponder(), "the caret in the message field")
+    field.insertText("draft")
+    let send = try XCTUnwrap(SessionSearchUIKitTests.keyTarget("\r", in: rig.window), "Return")
+    XCTAssertTrue(send.responder === field, "Return is the field's")
+
+    try liftSwipeOpen(rig)
+    XCTAssertFalse(rig.navigation.drawerOpen, "the open state still waits for its frames")
+    field.perform(try XCTUnwrap(send.command.action), with: send.command)
+    rig.spin()
+    XCTAssertTrue(rig.navigation.drawerOpen, "the drawer opens")
+    XCTAssertEqual(sends.ids.withLock { $0 }, [], "nothing sent")
+    XCTAssertEqual(session.composer.text, "draft", "the draft stays")
+    rig.navigation.toggleList()
+    rig.spin()
+
+    XCTAssertTrue(field.isFirstResponder, "the field has its caret back")
+    try liftSwipeOpen(rig)
+    XCTAssertFalse(rig.navigation.drawerOpen, "the open state still waits for its frames")
+    SessionSearchUIKitTests.press(UIKeyCommand.inputEscape, in: rig.window)
+    rig.spin()
+    EscapeGrace.reset()
+    XCTAssertEqual(interrupts.ids.withLock { $0 }, [], "the turn works on")
+    XCTAssertFalse(rig.navigation.drawerOpen, "Esc closes the drawer")
+    XCTAssertEqual(sends.ids.withLock { $0 }, [], "nothing sent")
+  }
+
+  /// A swipe's lift sends the list's drawer open over a terminal that holds the keys: from the lift on, before the
+  /// open state flips, the surface reads the cover and holds back what the user types. The bug it catches: the cover
+  /// counted only from the flip, so letters typed in those frames reached the program.
+  func testTheTerminalHoldsItsKeysFromTheLiftThatOpensTheDrawer() throws {
+    let surface = FakeSurface()
+    surface.takesKeys = true
+    let rig = try Rig(
+      width: 402, height: 874, horizontal: .compact, terminalSurfaces: TerminalSurfaceFactory { _ in surface })
+    defer { rig.close() }
+    _ = try Self.openTerminal(rig, surface)
+    XCTAssertTrue(surface.becomeFirstResponder(), "the terminal holds the keys")
+    XCTAssertEqual(surface.keysHeld?(), false, "nothing covers the terminal yet")
+
+    try liftSwipeOpen(rig)
+    XCTAssertFalse(rig.navigation.drawerOpen, "the open state still waits for its frames")
+    XCTAssertEqual(surface.keysHeld?(), true, "the surface holds back what the user types")
+    rig.spin()
+    XCTAssertTrue(rig.navigation.drawerOpen, "the drawer opens")
   }
 
   /// Cmd+X that reaches the covered screen arms no close of its tab while either drawer covers it: two presses would

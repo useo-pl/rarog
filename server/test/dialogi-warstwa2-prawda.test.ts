@@ -5,7 +5,7 @@
  * The first blocks check the manifest against the screens only, without the card decision or the layer 2 rule, so the
  * manifest stays independent of the code it judges. What they check:
  *
- * - every `.txt` screen of the corpus has exactly one entry, and the split is 69 layer 2, 275 consents, 70 forms
+ * - every `.txt` screen of the corpus has exactly one entry, and the split is 69 layer 2, 277 consents, 70 forms
  *   and 43 non-dialogs;
  * - the class agrees with the measured class where one exists (capture header `cliDialog`, control-set `waitingFor`);
  * - 74 digit pairs, each label standing verbatim on the screen line with that digit (wrapped labels line by line), and
@@ -15,7 +15,7 @@
  * - the coverage table of the layer 2 plan (today, with the card step, after the terminal dialogs) follows from the
  *   entries.
  *
- * The last block runs `layer2Verdict` on every screen and compares it with the manifest: 457 verdicts plus 4 with a
+ * The last block runs `layer2Verdict` on every screen and compares it with the manifest: 459 verdicts plus 4 with a
  * key confirmation, no digit button outside the pairs, no card on the 43 non-dialogs.
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -121,17 +121,17 @@ function keyOfLabel(label: string): DialogKey | null {
 const verdictsOf = (entry: Entry): Verdict[] => [entry.v2, ...(entry.v2Confirmed ? [entry.v2Confirmed] : [])];
 
 describe('layer 2 truth manifest: corpus and split', () => {
-  it('one entry per corpus screen: 457 screens, no entry without a screen', () => {
+  it('one entry per corpus screen: 459 screens, no entry without a screen', () => {
     expect(manifest.version).toBe(1);
-    expect(CORPUS).toHaveLength(457);
+    expect(CORPUS).toHaveLength(459);
     expect(Object.keys(manifest.screens).sort()).toEqual(CORPUS);
   });
 
-  it('split: 69 layer 2, 275 consents, 70 forms, 43 non-dialogs', () => {
+  it('split: 69 layer 2, 277 consents, 70 forms, 43 non-dialogs', () => {
     const count = (category: Category): number => entries.filter(([, entry]) => entry.category === category).length;
     expect({
       layer2: count('layer2'), consent: count('consent'), form: count('form'), nonDialog: count('non-dialog'),
-    }).toEqual({ layer2: 69, consent: 275, form: 70, nonDialog: 43 });
+    }).toEqual({ layer2: 69, consent: 277, form: 70, nonDialog: 43 });
   });
 
   it('class per category: consents permission or sandbox, forms input, non-dialogs none', () => {
@@ -399,8 +399,8 @@ describe('layer 2 truth manifest: layer2Verdict agrees on every screen', () => {
     }
   });
 
-  it('461 comparisons: 457 screens and 4 with a key confirmation', () => {
-    expect(entries.length + entries.filter(([, entry]) => entry.v2Confirmed !== undefined).length).toBe(461);
+  it('463 comparisons: 459 screens and 4 with a key confirmation', () => {
+    expect(entries.length + entries.filter(([, entry]) => entry.v2Confirmed !== undefined).length).toBe(463);
   });
 
   it('no digit outside the truth: every digit button stands on its screen line with its whole label', () => {

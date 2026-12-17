@@ -127,6 +127,452 @@ extension MainSplitViewTests {
       "a tap 0.1 s after the close reaches the session, not \(taker)")
   }
 
+  /// The closed drawer builds no panel: the panel's file tree and closed threads stay shut and no file is read until
+  /// the drawer opens, and they shut again when it closes. The bug it catches: a drawer that kept the panel built while
+  /// closed read the session's files with nothing on screen and rebuilt the hidden panel at every change of the state.
+  func testTheClosedPanelDrawerBuildsNoPanel() throws {
+    let reads = Calls()
+    var transport = UIKitTransport()
+    transport.onSessionFiles = { id, dir throws(TransportError) in
+      reads.ids.withLock { $0.append(id) }
+      return FileListing(dir: dir, entries: [], truncated: false, maxBytes: 1_048_576)
+    }
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact, transport: transport)
+    defer { rig.close() }
+    let version = #"{"version":"1.0.0","protocolVersion":3,"serverStartId":"test","capabilities":["files"]}"#
+    rig.store.dispatch(.versionProbed(try JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))))
+    rig.navigation.selectSession("a")
+    rig.spin()
+    XCTAssertFalse(rig.store.fileTree.panelOpen, "the closed drawer opens no file tree")
+    XCTAssertFalse(rig.store.closedThreads.panelOpen, "the closed drawer opens no closed threads")
+    XCTAssertEqual(reads.ids.withLock { $0 }, [], "the closed drawer reads no files")
+
+    rig.navigation.pressInspectorButton(rig.store.state, phone: true)
+    rig.spin()
+    XCTAssertTrue(rig.store.fileTree.panelOpen, "the open drawer's panel opens the file tree")
+    XCTAssertTrue(reads.ids.withLock { $0 }.contains("a"), "the open drawer's panel reads the session's files")
+
+    rig.navigation.closeInspectorSheet()
+    rig.spin()
+    XCTAssertFalse(rig.store.fileTree.panelOpen, "the closed drawer's panel is gone")
+  }
+
+  /// Only the open drawer's box takes touches where its host stands: beside it the dim takes the tap, in the box's
+  /// shadow toward the session, in the screen inset at its trailing side and in a landscape phone's trailing safe
+  /// area; with the drawer closed the session takes a tap where the box stands open. The bug it catches: the
+  /// navigation stack that hosts the box took every touch in its frame, so a tap beside the box closed nothing and a
+  /// tap on the session under the closed drawer reached nothing.
+  func testOnlyThePanelDrawersBoxTakesTouchesWhereItsHostStands() throws {
+    let rig = try Rig(width: 956, height: 440, horizontal: .regular, vertical: .compact)
+    defer { rig.close() }
+    rig.window.rootViewController?.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62)
+    rig.navigation.selectSession("a")
+    rig.spin()
+    let session = try XCTUnwrap(rig.session?.view, "the session screen")
+    let edge = 956 - 62 - CGFloat(InspectorDrawerMotion.frameWidth(window: 956))
+    let inside = CGPoint(x: edge + 100, y: 220)
+    let under = try XCTUnwrap(rig.window.hitTest(inside, with: nil), "the session where the box stands open")
+    XCTAssertTrue(under.isDescendant(of: session), "the closed drawer leaves the session the tap: \(under)")
+
+    rig.navigation.pressInspectorButton(rig.store.state, phone: true)
+    rig.spin()
+    XCTAssertNotNil(rig.navigation.inspectorSheetSession(rig.store.state), "the drawer is open")
+    let dim = try XCTUnwrap(rig.window.hitTest(CGPoint(x: 300, y: 220), with: nil), "the dim beside the drawer")
+    let box = try XCTUnwrap(rig.window.hitTest(inside, with: nil), "the box")
+    XCTAssertFalse(box === dim || box.isDescendant(of: session), "the box takes a tap inside it: \(box)")
+    let beside = [
+      CGPoint(x: edge - 3, y: 220), CGPoint(x: 956 - 62 - ControlMetrics.Box.screenInset / 2, y: 220),
+      CGPoint(x: 956 - 31, y: 220)]
+    for point in beside {
+      XCTAssertTrue(rig.window.hitTest(point, with: nil) === dim, "\(point): the dim takes the tap")
+    }
+  }
+
+  /// A tap beside the panel's drawer that a swipe's lift sends open, before its sheet is set two frames later, lands on
+  /// the dim, not on the session the box slides over. The bug it catches: the dim took touches only once the sheet
+  /// was set, so a tap in those frames reached the covered session.
+  func testThePanelDimTakesATapFromTheLiftThatOpensTheDrawer() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    rig.navigation.selectSession("a")
+    rig.spin()
+    let strip = CGPoint(x: 30, y: 437)
+    let session = try XCTUnwrap(rig.session?.view, "session a's screen")
+    let before = try XCTUnwrap(rig.window.hitTest(strip, with: nil), "the session beside the closed drawer")
+    XCTAssertTrue(before.isDescendant(of: session), "the tap reaches the session while the drawer is closed")
+
+    try liftPanelSwipeOpen(rig)
+    renderPanelLift(rig)
+    XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "the sheet still waits for its frames")
+    let hit = try XCTUnwrap(rig.window.hitTest(strip, with: nil), "the dim beside the opening drawer")
+    XCTAssertFalse(hit.isDescendant(of: session), "the tap lands on the dim, not on the session")
+    rig.spin()
+    XCTAssertEqual(rig.navigation.inspectorSheetSession(rig.store.state), "a", "the drawer opens")
+  }
+
+  /// From a swipe's lift that sends the panel's drawer open, before its sheet is set, the screen under it is covered:
+  /// Return in the message field sends nothing and Esc ends the opening without interrupting the turn. The bug it
+  /// catches: with the sheet set two frames after the lift and the cover counted only from then, Return in those
+  /// frames sent the draft and Esc interrupted the turn.
+  func testTheMessageFieldsKeysActOnNothingFromTheLiftThatOpensThePanelDrawer() throws {
+    let sends = Calls(), interrupts = Calls()
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact, transport: Self.keysTransport(sends, interrupts))
+    defer { rig.close() }
+    let session = try Self.openSession(rig, state: "running")
+    session.hardwareKeyboard = { false }
+    let field = session.composer.textView
+    XCTAssertTrue(field.becomeFirstResponder(), "the caret in the message field")
+    field.insertText("draft")
+    let send = try XCTUnwrap(SessionSearchUIKitTests.keyTarget("\r", in: rig.window), "Return")
+    XCTAssertTrue(send.responder === field, "Return is the field's")
+
+    try liftPanelSwipeOpen(rig)
+    XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "the sheet still waits for its frames")
+    field.perform(try XCTUnwrap(send.command.action), with: send.command)
+    rig.spin()
+    XCTAssertEqual(rig.navigation.inspectorSheetSession(rig.store.state), "a", "the drawer opens")
+    XCTAssertEqual(sends.ids.withLock { $0 }, [], "nothing sent")
+    XCTAssertEqual(session.composer.text, "draft", "the draft stays")
+    rig.navigation.closeInspectorSheet()
+    rig.spin()
+
+    XCTAssertTrue(field.isFirstResponder, "the field has its caret back")
+    try liftPanelSwipeOpen(rig)
+    XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "the sheet still waits for its frames")
+    SessionSearchUIKitTests.press(UIKeyCommand.inputEscape, in: rig.window)
+    rig.spin()
+    EscapeGrace.reset()
+    XCTAssertEqual(interrupts.ids.withLock { $0 }, [], "the turn works on")
+    XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "Esc ends the opening: the drawer stays closed")
+    XCTAssertEqual(sends.ids.withLock { $0 }, [], "nothing sent")
+  }
+
+  /// A screen opened between a swipe's lift and the panel drawer's sheet being set, another session's or the same
+  /// session picked again (a notification, a link), stands uncovered: the drawer stays closed, the cover ends and a
+  /// tap beside the drawer's place reaches the screen. The bug it catches: the flip waiting for its frames opened the
+  /// drawer over the screen that came after the lift.
+  func testAScreenOpenedBeforeThePanelDrawerOpensStandsUncovered() throws {
+    for next in ["b", "a"] {
+      let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+      defer { rig.close() }
+      try Self.sessions(rig.store, ["a": "idle", "b": "idle"])
+      rig.navigation.selectSession("a")
+      rig.spin()
+
+      try liftPanelSwipeOpen(rig)
+      XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "\(next): the sheet still waits")
+      rig.navigation.selectSession(next)
+      rig.spin()
+      XCTAssertEqual(rig.navigation.detail, .session(next), "\(next): the screen opened")
+      XCTAssertNil(rig.navigation.inspector.sheet, "\(next): the drawer stays closed")
+      XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "\(next): the screen is uncovered")
+      let session = try XCTUnwrap(rig.session?.view, "\(next): the session's screen")
+      let hit = rig.window.hitTest(CGPoint(x: 30, y: 437), with: nil)
+      XCTAssertTrue(hit?.isDescendant(of: session) ?? false, "\(next): a tap beside the drawer's place reaches it")
+    }
+  }
+
+  /// The panel's drawer goes (another screen takes the window from the split view, as the pairing screen does after a
+  /// refused key) within the two frames after a lift that sends it open: its opening ends at once, once, and the
+  /// waiting flip, run then, leaves the drawer closed, so it does not stand open when the split view comes back, and
+  /// its frames run nothing more. The bug it catches: the flip still waiting for its frames opened the drawer after it
+  /// had gone.
+  func testAPanelDrawerGoneBeforeItsFlipStaysClosed() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    rig.navigation.selectSession("a")
+    rig.spin()
+
+    try liftPanelSwipeOpen(rig)
+    XCTAssertTrue(rig.navigation.drawerCoversScreen(rig.store.state), "the opening covers the screen")
+    let uncovers = rig.navigation.screenUncovers
+    rig.window.rootViewController = UIViewController()
+    rig.spin()
+    XCTAssertNil(rig.navigation.inspector.sheet, "the drawer stays closed")
+    XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "and covers nothing")
+    XCTAssertEqual(rig.navigation.screenUncovers, uncovers + 1, "the screen comes out from under it once")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    XCTAssertNil(rig.navigation.inspector.sheet, "the flip's frames open nothing")
+    XCTAssertEqual(rig.navigation.screenUncovers, uncovers + 1, "nor uncover the screen again")
+  }
+
+  /// The slide after a lift that sends the panel's drawer open runs on the drawer's host, the navigation stack's view
+  /// that carries the whole box, and on the panel's dim; a new gesture takes the drawer over from it: the flip still
+  /// waiting runs at once, the slide comes off the host and the dim, and what it still added comes back, the box
+  /// standing out of its place and the dim lighter than its rest. The bug it catches: no Core Animation slide carried
+  /// the panel's box, so the main thread's work for the flip held it in mid-travel.
+  func testANewGestureTakesThePanelDrawerOverFromASlideUnderWay() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    rig.navigation.selectSession("a")
+    rig.spin()
+    let host = try XCTUnwrap(panelStack(rig), "the panel drawer's stack")
+    let dim = try XCTUnwrap(panelDim(rig), "the panel drawer's dim")
+    let motion = try XCTUnwrap(panelSlide(host), "the panel drawer's slide")
+
+    try liftPanelSwipeOpen(rig)
+    renderPanelLift(rig)
+    XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "the sheet still waits for its frames")
+    XCTAssertEqual(panelSlides(host).count, 1, "a slide carries the host")
+    XCTAssertEqual(panelSlides(dim).count, 1, "and the dim")
+    XCTAssertEqual(Double(dim.alpha), ListDrawer<EmptyView>.dim, accuracy: 0.001, "the dim's own opacity is its rest")
+
+    let taken = motion.takeOver()
+    XCTAssertEqual(rig.navigation.inspectorSheetSession(rig.store.state), "a", "the waiting flip runs at once")
+    XCTAssertTrue(taken.box > 0, "the box stood out of its place: \(taken.box)")
+    XCTAssertTrue(taken.dim < 0 && taken.dim >= -ListDrawer<EmptyView>.dim, "the dim lighter: \(taken.dim)")
+    XCTAssertEqual(panelSlides(host), [], "the slide is off the host")
+    XCTAssertEqual(panelSlides(dim), [], "and off the dim")
+    rig.spin()
+    XCTAssertEqual(rig.navigation.inspectorSheetSession(rig.store.state), "a", "the drawer stays open")
+  }
+
+  /// Every open and close of the panel's drawer with no lift (the header's panel button, a tap beside the drawer,
+  /// Cmd+I, the list's toggle) flips the sheet at once and moves the drawer by a Core Animation slide on its host and
+  /// on the dim, started in the flip's own update: the host's own place and the dim's own opacity stand at their rest
+  /// at once, and the host on screen comes in, or goes out, from there. Closing, the box stays built at its place in
+  /// the host while the host carries it off screen, and leaves once the slide is over, the host back at its place with
+  /// nothing in it. Under Reduce Motion nothing slides. The bug it catches: these flips moved the box by a SwiftUI
+  /// animation on the main thread, so the work of the flip held it still in mid-travel and then it jumped.
+  func testAPanelFlipWithoutALiftSlidesTheDrawerOffTheMainThread() throws {
+    for reduceMotion in [false, true] {
+      let rig = try Rig(width: 402, height: 874, horizontal: .compact, reduceMotion: reduceMotion)
+      defer { rig.close() }
+      let version = #"{"version":"1.0.0","protocolVersion":3,"serverStartId":"test","capabilities":["files"]}"#
+      rig.store.dispatch(.versionProbed(try JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))))
+      rig.navigation.selectSession("a")
+      rig.spin()
+      let host = try XCTUnwrap(panelStack(rig), "the panel drawer's stack")
+      let dim = try XCTUnwrap(panelDim(rig), "the panel drawer's dim")
+      let edge = rig.window.bounds.width
+      let flips: [(String, () -> Void, Bool)] = [
+        ("the panel button opens", { rig.navigation.pressInspectorButton(rig.store.state, phone: true) }, true),
+        ("a tap beside the drawer closes", { rig.navigation.closeInspectorSheet() }, false),
+        ("Cmd+I opens", { rig.navigation.toggleInspector(rig.store.state) }, true),
+        ("the list's toggle closes", { rig.navigation.toggleList() }, false),
+      ]
+      for (flip, run, open) in flips {
+        let name = "\(flip)\(reduceMotion ? ", Reduce Motion" : "")"
+        run()
+        renderPanelLift(rig)
+        XCTAssertEqual(
+          rig.navigation.inspectorSheetSession(rig.store.state), open ? "a" : nil, "\(name): the sheet flips at once")
+        if reduceMotion {
+          XCTAssertEqual(panelSlides(host), [], "\(name): no slide on the host")
+          XCTAssertEqual(panelSlides(dim), [], "\(name): nor on the dim")
+        } else {
+          XCTAssertFalse(panelSlides(host).isEmpty, "\(name): a slide carries the host")
+          XCTAssertFalse(panelSlides(dim).isEmpty, "\(name): and the dim")
+          XCTAssertEqual(
+            host.convert(host.bounds, to: nil).maxX, edge, accuracy: 1, "\(name): the host's own place is its rest")
+          XCTAssertEqual(
+            Double(dim.alpha), open ? ListDrawer<EmptyView>.dim : 0, accuracy: 0.001,
+            "\(name): so is the dim's own opacity")
+          RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+          let shift = panelShift(host)
+          XCTAssertTrue(shift > 1, "\(name): the host stands out of its place on screen: \(shift)")
+          if !open { XCTAssertTrue(rig.store.fileTree.panelOpen, "\(name): the box goes out with the host") }
+        }
+        rig.spin()
+        XCTAssertEqual(panelShift(host), 0, accuracy: 0.5, "\(name): the host comes to rest at its place")
+        XCTAssertEqual(rig.store.fileTree.panelOpen, open, "\(name): the box stands only while the drawer is open")
+      }
+    }
+  }
+
+  /// A flip of the panel's drawer that comes while a slide still carries its host goes on from where the host stands
+  /// on screen, either way: a close during the opening slide, and an opening during the closing slide that holds the
+  /// host off screen. The flip a lift asked for adds no second slide to the lift's own. The bugs it catches: a reopened
+  /// box that jumped to its place, a close or an opening thrown back to the far end of the travel, and a slide for the
+  /// lift's flip that ran the box through its travel twice. The slide runs on while the flip renders, so the host may
+  /// stand further along its way than where it was read before the flip, never back.
+  func testAPanelFlipDuringASlideGoesOnFromWhereTheHostStands() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    rig.navigation.selectSession("a")
+    rig.spin()
+    let host = try XCTUnwrap(panelStack(rig), "the panel drawer's stack")
+    let travel = CGFloat(rig.window.bounds.width)
+    rig.navigation.pressInspectorButton(rig.store.state, phone: true)
+    renderPanelLift(rig)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.06))
+    let opening = panelShift(host)
+    XCTAssertTrue(opening > 20 && opening < travel, "the opening slide is under way: \(opening)")
+
+    rig.navigation.closeInspectorSheet()
+    renderPanelLift(rig)
+    XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "the tap closes the drawer")
+    let closing = panelShift(host)
+    XCTAssertTrue(
+      closing > 0 && closing <= opening + 24,
+      "the close goes on from where it stood: \(opening) → \(closing), \(panelSlides(host))")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+    let out = panelShift(host)
+    XCTAssertTrue(out > closing, "the host goes out: \(closing) → \(out), \(panelSlides(host))")
+    // Well short of the far end: an opening from off screen, which runs some way in during the render, cannot pass
+    // for one from here.
+    XCTAssertTrue(out < travel - 60, "the host still stands on screen: \(out) of \(travel)")
+
+    rig.navigation.pressInspectorButton(rig.store.state, phone: true)
+    renderPanelLift(rig)
+    XCTAssertEqual(rig.navigation.inspectorSheetSession(rig.store.state), "a", "the button opens it again")
+    // The render of the flip moves the host by little between the two reads.
+    let back = panelShift(host)
+    XCTAssertEqual(back, out, accuracy: 8, "the opening goes on from where the host stood: \(out) → \(back)")
+    rig.spin()
+    XCTAssertEqual(panelShift(host), 0, accuracy: 0.5, "the host comes to rest open")
+    XCTAssertEqual(rig.navigation.inspectorSheetSession(rig.store.state), "a", "the drawer stays open")
+
+    rig.navigation.closeInspectorSheet()
+    rig.spin()
+    try liftPanelSwipeOpen(rig)
+    renderPanelLift(rig)
+    XCTAssertEqual(panelSlides(host).count, 1, "the lift's slide")
+    XCTAssertTrue(Self.until { rig.navigation.inspectorSheetSession(rig.store.state) == "a" }, "the lift's flip lands")
+    XCTAssertEqual(panelSlides(host).count, 1, "and adds no slide of its own")
+  }
+
+  /// The session search opened between a swipe's lift that sends the panel's drawer open and its sheet two frames
+  /// later stands in front of the session, so the flip refuses: the search window stays and keeps the keys, and the
+  /// drawer stays closed. The bug it catches: the flip waiting for its frames opened the drawer under the search
+  /// window, and the drawer took the keys from it.
+  func testTheSessionSearchOpenedBeforeAPanelLiftsFlipKeepsTheDrawerClosed() throws {
+    let rig = try Rig(width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    let session = try Self.openSession(rig, state: "waiting-input")
+    session.hardwareKeyboard = { false }
+    rig.spin()
+
+    try liftPanelSwipeOpen(rig)
+    XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "the sheet still waits for its frames")
+    SessionSearchHost.openGlobal(
+      search: rig.search, store: rig.store, navigation: rig.navigation, keyboard: true, blocked: { false })
+    rig.spin()
+    XCTAssertTrue(rig.search.windowShown, "the search window stays")
+    XCTAssertNil(rig.navigation.inspector.sheet, "the drawer stays closed")
+    XCTAssertFalse(rig.navigation.inspectorDrawerOpens, "its opening ends")
+    XCTAssertTrue(
+      Self.keyHolder(in: rig.window) is SessionSearchTextField, "the search field keeps the keys")
+  }
+
+  /// The caret in the message field, the panel's drawer opened by its button, the caret moved into the panel's file
+  /// search field, then the drawer closed by Cmd+I or by a tap beside it: once the drawer's keys have left, the
+  /// message field has its caret back, with the drawer's motion and under Reduce Motion. The bug it catches: a search
+  /// field that kept the caret while the box goes off screen, so that the drawer's keys, leaving before the box, find
+  /// someone holding the keyboard and give nothing back, and nobody holds the keys once the panel has gone.
+  func testThePanelDrawerClosedFromItsFileSearchGivesTheMessageFieldItsCaretBack() throws {
+    let closes: [(String, (Rig, RarogShortcutContext) -> Void)] = [
+      ("Cmd+I", { _, shortcuts in shortcuts.perform(.toggleInspector) }),
+      ("a tap beside the drawer", { rig, _ in rig.navigation.closeInspectorSheet() }),
+    ]
+    for reduceMotion in [false, true] {
+      for (close, run) in closes {
+        let name = "\(close)\(reduceMotion ? ", Reduce Motion" : "")"
+        var transport = Self.keysTransport(Calls(), Calls())
+        transport.onSessionFiles = { _, dir throws(TransportError) in
+          FileListing(
+            dir: dir, entries: [FileEntry(name: "README.txt", kind: .file, size: 10)], truncated: false,
+            maxBytes: 1_048_576)
+        }
+        let rig = try Rig(width: 669, height: 951, transport: transport, reduceMotion: reduceMotion)
+        defer { rig.close() }
+        let version = #"{"version":"1.0.0","protocolVersion":3,"serverStartId":"test","capabilities":["files"]}"#
+        rig.store.dispatch(.versionProbed(try JSONDecoder().decode(VersionInfo.self, from: Data(version.utf8))))
+        let session = try Self.openSession(rig, state: "waiting-input")
+        // The entry focus must not put the caret back on its own (the simulator reports the Mac's keyboard).
+        session.hardwareKeyboard = { false }
+        let message = session.composer.textView
+        XCTAssertTrue(message.becomeFirstResponder(), "\(name): the caret in the message field")
+        let shortcuts = RarogShortcutContext.live(
+          store: rig.store, navigation: rig.navigation, search: rig.search, blocked: { false })
+        rig.navigation.pressInspectorButton(rig.store.state, phone: true)
+        rig.spin()
+        XCTAssertNotNil(rig.navigation.inspectorSheetSession(rig.store.state), "\(name): the panel's drawer is open")
+        XCTAssertTrue(
+          Self.until { !ProjectTreeListTests.views(FileSearchTextFieldView.self, in: rig.window).isEmpty },
+          "\(name): the panel shows its file search")
+        let files = try XCTUnwrap(ProjectTreeListTests.views(FileSearchTextFieldView.self, in: rig.window).first)
+        XCTAssertTrue(files.becomeFirstResponder(), "\(name): the caret in the panel's file search")
+
+        run(rig, shortcuts)
+        rig.spin()
+        XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "\(name): the drawer closes")
+        XCTAssertFalse(rig.store.fileTree.panelOpen, "\(name): the panel has gone")
+        XCTAssertTrue(
+          message.isFirstResponder,
+          "\(name): the message field gets its caret back, not \(String(describing: Self.keyHolder(in: rig.window)))")
+      }
+    }
+  }
+
+  /// A leftward swipe on the session lifted well past the threshold, driven without touches. The main loop does not
+  /// run after the lift, so the drawer's sheet still waits for its frames when this returns.
+  private func liftPanelSwipeOpen(_ rig: Rig) throws {
+    let swipe = try XCTUnwrap(panelSwipe(rig), "the window's swipe")
+    let middle = CGPoint(x: rig.window.bounds.midX, y: rig.window.bounds.midY)
+    XCTAssertTrue(swipe.begin(at: middle, step: .left), "a leftward swipe on the session")
+    swipe.handle(.began, travel: 2)
+    swipe.handle(.changed, travel: 120)
+    rig.spin()
+    swipe.handle(.ended, travel: 160)
+  }
+
+  /// One render of the lift, with at most one pass of the main loop: a display link ticks only while the loop runs,
+  /// and the flip waits for two ticks, so it is still waiting when this returns.
+  private func renderPanelLift(_ rig: Rig) {
+    rig.window.layoutIfNeeded()
+    RunLoop.main.run(mode: .default, before: Date())
+  }
+
+  /// The panel drawer's `NavigationStack`: of the navigation controllers outside the split view, the one at the
+  /// window's trailing edge. The list's drawer has a stack of its own at the leading edge.
+  private func panelStack(_ rig: Rig) -> UIView? {
+    var controllers = rig.window.rootViewController.map { [$0] } ?? []
+    var found: [UIView] = []
+    while let controller = controllers.popLast() {
+      if let stack = controller as? UINavigationController, stack.splitViewController == nil,
+        stack.view.convert(stack.view.bounds, to: nil).maxX >= rig.window.bounds.width - 1
+      {
+        found.append(stack.view)
+      }
+      controllers.append(contentsOf: controller.children)
+    }
+    XCTAssertEqual(found.count, 1, "one stack outside the split view at the trailing edge")
+    return found.first
+  }
+
+  /// The panel drawer's slide, as its host's view hands it the stack (`DrawerStackAccessibilityView`).
+  private func panelSlide(_ stack: UIView) -> DrawerSlide? {
+    var views: [UIView] = [stack]
+    while let view = views.popLast() {
+      if let host = view as? DrawerStackAccessibilityView, let motion = host.motion { return motion }
+      views.append(contentsOf: view.subviews)
+    }
+    return nil
+  }
+
+  /// The dim beside the panel's drawer.
+  private func panelDim(_ rig: Rig) -> DrawerDimView? {
+    var views: [UIView] = [rig.window]
+    while let view = views.popLast() {
+      if let dim = view as? DrawerDimView, dim.accessibilityIdentifier == "inspector.drawer.dim" { return dim }
+      views.append(contentsOf: view.subviews)
+    }
+    return nil
+  }
+
+  /// How far out of its own place the panel drawer's host stands on screen, across.
+  private func panelShift(_ host: UIView) -> CGFloat {
+    let shown = host.layer.presentation()?.value(forKeyPath: "transform.translation.x") as? NSNumber
+    let own = host.layer.value(forKeyPath: "transform.translation.x") as? NSNumber
+    return CGFloat((shown?.doubleValue ?? 0) - (own?.doubleValue ?? 0))
+  }
+
+  /// The drawer's slides (`DrawerSlide`) on `view`'s layer.
+  private func panelSlides(_ view: UIView) -> [String] {
+    (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("drawer.slide.") }
+  }
+
   /// Under Reduce Motion no drawer follows the window's swipe, rightward the list's and leftward the panel's, and
   /// nothing opens while the finger is down: the lift at least 40 pt in opens the drawer, also after a last step short
   /// of it; a swipe cancelled after passing 40 pt (a window coming on top) and a finger brought back short of it
@@ -222,6 +668,28 @@ extension MainSplitViewTests {
       XCTAssertEqual(calls.sends, 0, "\(width) pt: nothing sent")
       XCTAssertEqual(session.composer.text, "draft", "\(width) pt: the draft stays")
     }
+  }
+
+  /// From a swipe's lift that sends the panel's drawer open, before its sheet is set two frames later, the covered
+  /// screen reads the cover, and Esc in its message field ends that opening: the drawer stays closed, the screen is
+  /// uncovered and the turn works on. The bug it catches: the screen handed Esc to the panel's drawer only once its
+  /// sheet was set, so Esc in those frames did nothing and the drawer opened anyway.
+  func testEscapeInTheFieldEndsThePanelDrawersOpeningFromALift() throws {
+    let calls = DrawerCalls()
+    let (rig, session) = try workingSession(calls, width: 402, height: 874, horizontal: .compact)
+    defer { rig.close() }
+    let field = session.composer.textView
+    XCTAssertTrue(field.becomeFirstResponder(), "the caret in the message field")
+    rig.navigation.noteInspectorDrawerOpening()
+    XCTAssertTrue(rig.navigation.drawerCoversScreen(rig.store.state), "the opening covers the screen")
+
+    SessionSearchUIKitTests.press(UIKeyCommand.inputEscape, in: rig.window)
+    rig.spin()
+    EscapeGrace.reset()
+    XCTAssertFalse(rig.navigation.inspectorDrawerOpens, "Esc ends the opening")
+    XCTAssertNil(rig.navigation.inspectorSheetSession(rig.store.state), "the drawer stays closed")
+    XCTAssertFalse(rig.navigation.drawerCoversScreen(rig.store.state), "the screen is uncovered")
+    XCTAssertEqual(calls.interrupts, [], "the turn works on")
   }
 
   /// Esc on the session screen's own key commands (a decision card's focus, the screen holding the keys) while the
