@@ -662,7 +662,8 @@ describe('kanał zgód spięty w `index.ts`', () => {
 
   it.each([
     ['0', 'revoked at recovery (`restart`)'],
-    ['3', 'waits for its hook, then revoked by the observation (`dialog-gone`)'],
+    // Above two reads of the CLI registry (one per 1.5 s): the first may come too soon after the request to count.
+    ['10', 'waits for its hook, then revoked by the observation (`dialog-gone`)'],
   ] as const)('(3) [G = %s s] start with non-final records: no recovery error, `pending` of a live hook %s,'
     + ' `claimed` → `running` without a card in the session snapshot', async (grace, _what) => {
     const at = await place();

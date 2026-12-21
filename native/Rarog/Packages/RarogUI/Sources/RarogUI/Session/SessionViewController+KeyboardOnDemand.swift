@@ -21,6 +21,8 @@ extension SessionViewController {
   /// `viewDidLoad`, after `buildComposer`.
   func installKeyboardOnDemand() {
     composer.keyboardOnDemandRule = { [weak self] in self?.dictationFirst ?? false }
+    // The status line moves between the card's band and the floating row's pill with the row.
+    composer.floatingRow.onShownChange = { [weak self] in self?.placeActivityRow() }
     let center = NotificationCenter.default
     let names: [Notification.Name] = [
       .GCKeyboardDidConnect, .GCKeyboardDidDisconnect, UIAccessibility.voiceOverStatusDidChangeNotification,

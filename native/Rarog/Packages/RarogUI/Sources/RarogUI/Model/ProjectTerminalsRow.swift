@@ -114,11 +114,26 @@ public struct TerminalMenuState: Sendable, Equatable {
 
 extension RarogNavigation {
   /// The selection plate among a card's terminals rows: a terminal's row while the detail shows that terminal. The
-  /// terminals row takes none, folded or unfolded: its chevron says it stands unfolded, and the selection belongs to
-  /// the terminal on screen, whose row stands under it.
+  /// terminals row takes it only folded, while one of its terminals is on screen, because no row of that terminal
+  /// stands then; unfolded the plate belongs to the terminal's own row under it. A collapsed card has neither row, so
+  /// its header takes the plate while one of the project's terminals is on screen, whatever terminals stay unfolded
+  /// in memory; expanding the card hands the plate to the row. A terminal an agent stands in leaves the plate to the
+  /// agent's row (``listSelection(_:)``), so neither the folded row nor the header doubles it.
   func showsTerminalSelection(_ row: ProjectTreeRow, state: AppState) -> Bool {
-    guard case let .terminal(model) = row else { return false }
-    return currentTab(state) == .terminal(model.entry.id)
+    switch row {
+    case let .header(header):
+      guard header.collapsed, listSelection(state) == nil, let id = currentTerminalId else { return false }
+      return state.projectTerminals(header.row.cwd).contains { $0.id == id }
+    case let .terminal(model):
+      return currentTab(state) == .terminal(model.entry.id)
+    case let .terminals(model):
+      guard terminalMenu?.cwd != model.cwd, listSelection(state) == nil, let id = currentTerminalId else {
+        return false
+      }
+      return model.entries.contains { $0.id == id }
+    case .session, .emptyFilter, .newTerminal, .idleHidden:
+      return false
+    }
   }
 }
 

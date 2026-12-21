@@ -164,8 +164,11 @@ struct SessionSearchRowView: View {
     return item.session?.quiet == true ? .regular : .medium
   }
 
-  /// The "where you are" plate with its flat rim in the block radius, the hover fill under the pointer.
-  @ViewBuilder private var rowPlate: some View {
+  private var rowPlate: some View { Self.plate(selected: selected, hovered: hovered) }
+
+  /// The "where you are" plate with its flat rim in the block radius, the hover fill under the pointer; the project
+  /// rows (`SessionSearchProjectRowView`) stand on the same plate.
+  @ViewBuilder static func plate(selected: Bool, hovered: Bool) -> some View {
     if selected {
       RoundedRectangle.block.fill(Color(uiColor: Palette.rowSelected))
         .overlay(RoundedRectangle.block.strokeBorder(Color(uiColor: Palette.selectedRowRim)))

@@ -296,8 +296,10 @@ struct SessionSearchRowsTests {
     machine.queryChanged("")
     _ = machine.key(.scope)
     #expect(SessionSearchRows.empty(machine, count: 0) == UICopy.searchEmptyProject)
-    #expect(UICopy.searchHints(scoped: false).map(\.key) == ["↑↓", "↩", "tab", "esc"])
-    #expect(UICopy.searchHints(scoped: true).map(\.key) == ["↑↓", "↩", "⌫", "esc"])
+    #expect(UICopy.searchHints(scoped: false).map(\.key) == ["↑↓", "↩", "⌥↩", "tab", "esc"])
+    #expect(UICopy.searchHints(scoped: true).map(\.key) == ["↑↓", "↩", "⌥↩", "⌫", "esc"])
+    #expect(UICopy.searchHints(scoped: false, terminal: false).map(\.key) == ["↑↓", "↩", "tab", "esc"],
+            "a footer too narrow drops only the Option+Return hint")
   }
 }
 

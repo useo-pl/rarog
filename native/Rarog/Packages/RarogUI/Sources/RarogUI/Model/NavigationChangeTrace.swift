@@ -35,8 +35,11 @@ public enum SplitWriteIgnore: Sendable, Equatable {
   case routeStays
 }
 
-/// The path that emptied the right column.
+/// The path that wrote the right column: the trace names the one that emptied it, and the list's reveal scroll skips
+/// the routes the list itself picked (`ListRevealScroll`).
 public enum RouteCause: String, Sendable, Equatable {
+  /// A row of the list picked by the human (an agent, a terminal, a header that enters its project).
+  case listPick = "list pick"
   /// The Live Activity link or a tally with no session of its kind (`openList`).
   case link
   /// The list's selection written to none.

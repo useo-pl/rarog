@@ -207,7 +207,8 @@ struct ProjectTreeRows: View {
         creating: navigation.creating,
         openTerminal: { navigation.togglePopup(.popup, in: header.row.cwd, state: store.state) },
         ground: besideDetail ? .box : .phoneList,
-        pin: { pin(header.row.cwd, pinned: !header.pinned) }
+        pin: { pin(header.row.cwd, pinned: !header.pinned) },
+        selected: highlighted(row, selected: selected)
       ) { toggle([header.row.cwd], collapse: !header.collapsed, gesture: .project) }
         .contextMenu {
           newTabMenu(header.row.cwd, state: state)
@@ -328,9 +329,9 @@ struct ProjectTreeRows: View {
   }
 
   /// The selection plate of an agent row (`ListRowHighlight`): the session open beside the list, on the list alone the
-  /// last opened one; a header never.
+  /// last opened one; a header only for a terminal on screen while its card is collapsed.
   private func highlighted(_ row: ProjectTreeRow, selected: String?) -> Bool {
-    // A terminal's row while the detail shows it; the terminals row above it never.
+    // A terminal's row while the detail shows it; folded, the terminals row that holds it; collapsed, the header.
     if navigation.showsTerminalSelection(row, state: store.state) { return true }
     guard let id = row.sessionId else { return false }
     let last = besideDetail ? nil : navigation.lastVisitedSession(store.state)
@@ -350,7 +351,7 @@ struct ProjectTreeRows: View {
     .disabled(navigation.creating)
     .accessibilityIdentifier("tree.newSession")
     Button(UICopy.newTerminal, systemImage: "terminal") {
-      navigation.openTerminal(.next, in: cwd, state: store.state)
+      navigation.pickedInList { navigation.openTerminal(.next, in: cwd, state: store.state) }
     }
     .disabled(navigation.creating || state.terminalFeature != .on)
     .accessibilityIdentifier("tree.newTerminal")

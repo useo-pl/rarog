@@ -1,9 +1,10 @@
 @testable import RarogUI
+import UIKit
 import XCTest
 
 /// The time left in the status row of a voice conversation on the session screen (`VoiceAgentStatusRow`), with a
-/// recording place of the test's own on a microphone center of the test's own and a clock the test moves.
-/// Owner: voice agent.
+/// recording place of the test's own on a microphone center of the test's own and a clock the test moves, and the
+/// sentence's ink in the field's status pill. Owner: voice agent.
 @MainActor
 final class VoiceAgentStatusRowTests: XCTestCase {
   /// A conversation as the row's screen holds it: no end before it is ready, the use it reports once it is.
@@ -71,5 +72,33 @@ final class VoiceAgentStatusRowTests: XCTestCase {
     other.report()
     XCTAssertNotNil(model.endsAt, "the other conversation is in its last minutes")
     XCTAssertNil(row.shownTimeLeft)
+  }
+
+  /// Catches a sentence under AA in the status pill: there it holds 4.5:1 on the pill's fill in both themes in every
+  /// tone (the light theme's `run` and `wait` do not), and the dot alone carries the tone; back in the card's band the
+  /// sentence takes the state's tone again. The place may come before the state or after it.
+  func testSentenceHoldsContrastInThePillAndTakesTheToneInTheBand() throws {
+    let row = VoiceAgentStatusRow()
+    let sentence = try XCTUnwrap(
+      row.subviews.compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "composer.voice.status" })
+    let fill = try XCTUnwrap(ComposerStatusPill().backgroundColor)
+    func assertHolds(_ moment: String) {
+      for style in [UIUserInterfaceStyle.dark, .light] {
+        let traits = UITraitCollection(userInterfaceStyle: style)
+        let ratio = JumpToBottomBarTests.contrast(
+          sentence.textColor.resolvedColor(with: traits), fill.resolvedColor(with: traits))
+        XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(moment), \(style == .dark ? "dark" : "light")")
+      }
+    }
+    row.fit(.pill)
+    for state in [VoiceAgentIndicator.connecting, .listening, .answering, .muted] {
+      row.render(state)
+      assertHolds("the pill, then \(state)")
+    }
+    row.fit(.band)
+    XCTAssertEqual(sentence.textColor, VoiceStatusView.color(.err), "the band: the tone of the muted state")
+    row.render(.listening)
+    row.fit(.pill)
+    assertHolds("listening, then the pill")
   }
 }

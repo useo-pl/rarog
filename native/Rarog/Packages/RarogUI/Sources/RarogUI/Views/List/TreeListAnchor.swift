@@ -58,8 +58,8 @@ final class TreeListAnchor {
   /// Zaznaczona sesja w tej chwili (nawigacja), nie z ostatniego ciała: zmiana zaznaczenia między odczytem a korektą
   /// unieważnia odczyt, zanim SwiftUI policzy listę od nowa.
   private var selection: @MainActor () -> String? = { nil }
-  /// Other users of the tree collection (`TreeReturnScroll`, `ListJumpPillTracker`), one per owner: each hears every
-  /// report of it, like the anchor, so the collection has one bridge however many users it has.
+  /// Other users of the tree collection (`TreeReturnScroll`, `TreeRevealScroll`, `ListJumpPillTracker`), one per
+  /// owner: each hears every report of it, like the anchor, so the collection has one bridge however many users it has.
   private var recipients: [ObjectIdentifier: @MainActor (UICollectionView) -> Void] = [:]
   /// Numer okna dogrywki: spóźnione zamknięcie starego okna nie kasuje nowego odczytu.
   private var settleToken = 0

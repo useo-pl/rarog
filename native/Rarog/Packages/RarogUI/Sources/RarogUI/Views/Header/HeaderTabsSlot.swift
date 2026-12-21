@@ -54,10 +54,11 @@ struct HeaderTabsSlot: ViewModifier {
       // (`closeArmCard` is nil while a notice stands). It is laid out in the room the bar leaves, so it never covers
       // the current tab's "×": a notice there would take, with its tap-to-dismiss, the taps meant for the "×". Under
       // the drawer's list (open over a screen, or filling the window with no screen open) the notice stands over the
-      // list (`ListNoticeOverlay`) and not here.
+      // list (`ListNoticeOverlay`) and not here; while the search window stands, inside the window, which covers
+      // the place under the bar.
       .overlay(alignment: .top) {
         if let notice = navigation.notice {
-          if !navigation.listCoversDetail {
+          if !navigation.listCoversDetail, search?.windowShown != true {
             NavigationNoticeCard(notice: notice) { navigation.clearNotice($0) }
           }
         } else if let card = navigation.closeArmCard(state, terminal: terminalClose) {

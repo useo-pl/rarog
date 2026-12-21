@@ -191,7 +191,11 @@ final class ComposerFloatingRowTests: XCTestCase {
   /// that takes no text never reads the pasteboard. The real pasteboard and its prompt: `ComposerFloatingRowUITests`.
   func testPasteRoutesItemsLikeTheFieldsPaste() throws {
     let fixture = try screen()
-    defer { fixture.close() }
+    defer {
+      fixture.close()
+      // The pasted image lands on the process-wide shelf; a later test on the same session would see its strip.
+      AttachmentShelf.shared.removeAll()
+    }
     let row = row(fixture)
     let field = fixture.composer.textView
     var items: [NSItemProvider] = []

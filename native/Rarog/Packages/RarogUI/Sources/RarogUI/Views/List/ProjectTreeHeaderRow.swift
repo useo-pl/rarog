@@ -12,7 +12,9 @@ import SwiftUI
 /// the branch and its divergence (and the path for an ambiguous name). A folded card shows the line of state dots of
 /// all its agents there instead (`ProjectCardAggregate`); the branch and the dots cross-fade with the fold. The
 /// header's own tokens (`PaletteTokens+Tree`). The project open beside the list and the Cmd+L target have no mark:
-/// only the reader's label says them.
+/// only the reader's label says them. A collapsed card's header takes the selection's plate while one of its terminals
+/// is on screen (`selected`, `RarogNavigation.showsTerminalSelection`): the count takes the plate's ink and the reader
+/// hears it selected.
 ///
 /// The buttons are always three 30 pt circles in the control fill of the list's ground (`ground`), vertically
 /// centred, at equal gaps: New Session, the pop-up terminal and the "⋯" menu (Recent Sessions, Project Note, Close
@@ -43,6 +45,8 @@ struct ProjectTreeHeaderRow: View {
   /// Pins or unpins the project (the reader's action; the menu item stands in the list's context menu); `nil` — no
   /// action (view without a list).
   var pin: (() -> Void)?
+  /// The header holds the selection's plate (drawn by the cell, `PlainListRow`).
+  var selected = false
   let toggle: () -> Void
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -65,7 +69,7 @@ struct ProjectTreeHeaderRow: View {
       } else {
         Color.clear.frame(width: Self.chevronTarget, height: Self.chevronTarget).accessibilityHidden(true)
       }
-      ProjectTreeHeaderLabel(header: header)
+      ProjectTreeHeaderLabel(header: header, selected: selected)
         .padding(.vertical, ProjectCardHeaderMetrics.verticalPadding)
         .frame(maxWidth: .infinity, minHeight: ProjectCardHeaderMetrics.minHeight, alignment: .leading)
         .contentShape(Rectangle())
@@ -73,6 +77,7 @@ struct ProjectTreeHeaderRow: View {
         .accessibilityLabel(header.row.spoken)
         .accessibilityValue(header.spokenValue)
         .accessibilityAddTraits([.isHeader, .isButton])
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("project.\(header.row.name)")
         .modifier(TreeHeaderActions(header: header, toggle: toggle, pin: pin))
         .overlayPreferenceValue(TreeHeaderButtonAnchors.self) { anchors in
@@ -239,10 +244,16 @@ private struct TreeHeaderActions: ViewModifier {
 /// agents); a folded card shows the line of state dots in the branch's place. Mono, like the PROJECTS card's row.
 private struct ProjectTreeHeaderLabel: View {
   let header: ProjectTreeHeaderModel
+  let selected: Bool
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var row: ProjectRowModel { header.row }
+
+  /// The count and the pin: on the selection's plate the dimmer ink would fall under 4.5:1.
+  private var countInk: UIColor {
+    Palette.dynamic(selected ? PaletteTokens.treeHeaderCountOnPlate : PaletteTokens.treeHeaderCount)
+  }
 
   var body: some View {
     HStack(alignment: .center, spacing: 4) {
@@ -280,7 +291,7 @@ private struct ProjectTreeHeaderLabel: View {
         Text(badge)
           .appFont(.caption.monospaced())
           .monospacedDigit()
-          .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderCount)))
+          .foregroundStyle(Color(uiColor: countInk))
           .fixedSize()
           .layoutPriority(1)
           .accessibilityIdentifier("tree.header.count")
@@ -292,7 +303,7 @@ private struct ProjectTreeHeaderLabel: View {
         // says "pinned".
         Image(systemName: "pin.fill")
           .appFont(.caption2)
-          .foregroundStyle(Color(uiColor: Palette.dynamic(PaletteTokens.treeHeaderCount)))
+          .foregroundStyle(Color(uiColor: countInk))
           .fixedSize()
           .layoutPriority(1)
           .accessibilityHidden(true)

@@ -65,6 +65,9 @@ public struct MarkdownParagraph: Sendable, Equatable {
   /// A paragraph of the reply's summary quote: a top-level quote whose first paragraph opens with a bold summary
   /// marker (``MarkdownSummary``), to its end; a quote nested in it is not. Only with summaries on in the layout.
   public var summary: Bool
+  /// A paragraph behind the clearly visible quote bar of an agent reply: every paragraph of a top-level quote, also of
+  /// a quote nested in it. The summary quote and any other quote alike. Only with summaries on in the layout.
+  public var summaryBar = false
 
   public init(
     _ kind: MarkdownParagraphKind, _ spans: [MarkdownSpan] = [], gap: MarkdownGap = .none, quoteDepth: Int = 0,
@@ -242,9 +245,11 @@ public enum MarkdownLayout {
         var innerPrevious: Flow?
         let start = out.count
         append(inner[...], quoteDepth: quoteDepth + 1, firstGap: gap, previous: &innerPrevious, syntax: cache, into: &out)
-        if summaries, quoteDepth == 0, MarkdownSummary.opensQuote(inner) {
-          for index in start..<out.count where out[index].quoteDepth == 1 {
-            out[index].summary = true
+        if summaries, quoteDepth == 0 {
+          let summary = MarkdownSummary.opensQuote(inner)
+          for index in start..<out.count {
+            out[index].summary = summary && out[index].quoteDepth == 1
+            out[index].summaryBar = true
           }
         }
       }

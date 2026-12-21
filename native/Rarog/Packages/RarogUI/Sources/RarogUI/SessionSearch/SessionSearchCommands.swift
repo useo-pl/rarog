@@ -20,7 +20,7 @@ extension SessionSearchHost {
     guard search.windowShown || (state.auth == .loggedIn && !blocked()) else { return }
     search.openGlobal(
       keyboard: keyboard, entries: navigation.searchEntries(state), current: navigation.currentTab(state),
-      focus: focus)
+      focus: focus, projects: navigation.searchProjects(state), fieldAtBottom: SessionSearchOverlay.fieldAtBottom)
   }
 }
 

@@ -186,9 +186,12 @@ struct MarkdownLayoutTests {
     let paragraphs = MarkdownLayout.paragraphs(source, questions: true, summaries: true)
     #expect(paragraphs.map(\.summary) == [false, false, true, true, false, false, false])
     #expect(paragraphs.map(\.quoteDepth) == [0, 1, 1, 1, 2, 1, 2])
+    let bars = paragraphs.map(\.summaryBar)
+    #expect(bars == [false, true, true, true, true, true, true], "every top-level quote, on past a nested one")
     // Without the switch the same reply lays out with no summary and otherwise the same paragraphs.
     let plain = MarkdownLayout.paragraphs(source, questions: true)
     #expect(!plain.contains { $0.summary })
+    #expect(!plain.contains { $0.summaryBar }, "outside an agent reply quotes keep the hairline bar")
     #expect(plain.map(\.gap) == paragraphs.map(\.gap))
     #expect(MarkdownLayout.paragraphs("> **TL;DR:** done.", summaries: true).map(\.summary) == [true])
   }

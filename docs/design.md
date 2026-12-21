@@ -472,8 +472,9 @@ paragraph (it ends in `.`, `!`, `?` or `…` inside the bold and has at most 120
 a line of its own: the single space after it becomes a line break, which copies and reads as the space. In a
 paragraph it is 1.125 times the body size, in a list item the body size. The rest of the paragraphs and lists is
 `--reply-prose`, a step under the question, so the leads in `--strong` and the question in `--prose` carry a skim.
-The summary quote (a top-level quote that opens with a bold `TLDR:` or `TL;DR:`) writes `--prose` with bold in `--strong`; other
-quotes stay `--muted`. Quotes, the question, headings, human bubbles and project notes get no lead line.
+The summary quote (a top-level quote that opens with a bold `TLDR:` or `TL;DR:`) writes `--prose` with bold in `--strong`
+behind a `--muted` bar as wide as the question stripe: neutral, because a color would mean a state. Other quotes of a
+reply stay `--muted` behind the same bar; a quote nested in a quote keeps a hairline bar. Quotes, the question, headings, human bubbles and project notes get no lead line.
 
 ### Rhythm and layer tokens
 
@@ -712,7 +713,11 @@ label limit and the scroll: `Model/TabBarTerminals.swift`, the chip: `TabSibling
 One floating message field card of glass ("Glass"), 26 pt radius, 16 pt from the column's edges on the iPad and
 8 pt on the phone, like a decision card in the transcript (in Relaxed spacing both stand at the transcript's
 margin), with a hairline
-edge. Its first line is the activity row's band, parted from the text by a hairline rule: it opens at the start of a
+edge. While the field's floating row shows (a phone under the dictation-first rule, the field taking text), the
+status line below stands instead in a capsule pill at the row's leading side, on the round buttons' height and fill,
+and the card has no band; a tap widens the pill over the row for 4 s, and on the pill's fill the line's quiet texts
+take `--muted`. Otherwise the card's first line is the activity row's band, parted from the text by a hairline rule:
+it opens at the start of a
 turn (the session working or starting, or
 the row with a transient status: interrupting, connecting…, the agent starting) and closes at the turn's end, so the
 card keeps its height while the line goes out and comes back in a turn, and an idle card is only as tall as the field.
@@ -1535,7 +1540,8 @@ row roles and card slices in `ProjectTreeRowLayout` (`Model/ProjectTreeRows.swif
   row.
 - **A sentence under the bar over the list.** A sentence card (a refused start of a session or a terminal, a refused
   close, a rename that did not take) sits under the tab bar; when the list covers the screen (alone or as the open
-  drawer) it lands at the top of the list instead, so a refusal never vanishes without a word. VoiceOver hears it once
+  drawer) it lands at the top of the list instead, and while the session search window stands, inside that window
+  beside its field, so a refusal never vanishes without a word. VoiceOver hears it once
   (`RarogNavigation.post`); it goes out after 5 s or on a tap.
 - **Project cards**: every project is a card with a 16 pt corner, 8 pt from both sides of the column, from its
   header to its last row on screen (a folded card keeps its selected row, and a selected thread's coordinator, inside
@@ -1681,8 +1687,8 @@ stays open until a row is picked or the window is closed.
   and a shadow drawn only outside the window, so it does not darken what shows through; no dimming underneath. It
   appears and vanishes at once, without animation. On the iPhone the field stands at the bottom, above the keyboard
   when it shows (after a tap on the current tab without a hardware keyboard it does not), with a Cancel button
-  after it, and the rows run upward, the first one nearest the field; width window − 16 pt, height up to the room
-  above the keyboard.
+  after it, and the rows run upward, the project rows and then the best match nearest the field; width
+  window − 16 pt, height up to the room above the keyboard.
 - **Project's window** (from the chip), on the iPad and the iPhone alike: its top-leading corner
   4 pt under the tab bar, on the leading edge of the first tab's plate, so the chip stands above it; 340 pt wide
   (window − 16 pt when narrower), kept 8 pt inside the app window, as tall as the room below allows
@@ -1706,6 +1712,13 @@ stays open until a row is picked or the window is closed.
   its tab), the tab label (the foreground process) and "project · Terminal N". A Rarog terminal with an agent inside
   is one row, the terminal's tab, with the agent's session name, branch, state and time; its glyph takes the
   agent's state color.
+- **Project row:** a plus glyph in the place of the dot, "New Session · project" with the matched part of the
+  project's name marked, and a Terminal button at its end (the terminal glyph and "Terminal" in the secondary ink,
+  with the ghost outline). When another project the window knows has the same name, the project's short path
+  (`~/work/harbor`) follows the name in the secondary ink and is read after it; it is never matched. The row and the
+  Terminal button are two buttons on one plate, each at least 44 pt tall, the Terminal button also 44 pt wide;
+  VoiceOver reads the row as "New Session, project" and the button as "New Terminal in project". The Terminal button
+  is dimmed and does nothing where the list's New Terminal does nothing (the terminal off, a session being created).
 - **Matches** in the name, the project and the branch are bold `--text` on the `searchMatch` mark: the waiting ink
   at 20 % (dark) or 25 % (light) over `--surface`, opaque, so it looks the same on the glass, the hover fill and the
   selection, and shows on each. A mark covers whole characters, never half of a composed character or an emoji.
@@ -1718,8 +1731,9 @@ stays open until a row is picked or the window is closed.
 - **Notes** in the place of the rows: "No matches." for typed text without a row, "No tabs in this project." in a
   scoped window, "No sessions or terminals." without any tab. Under the only row of a scoped window, when it is the
   current tab: "No other tabs in this project."
-- **Footer** with a hardware keyboard: ↑↓ select, ↩ go, tab project (in a scoped window ⌫ all), esc close. Without
-  one there are no hints and a row is picked by a tap.
+- **Footer** with a hardware keyboard: ↑↓ select, ↩ go, ⌥↩ terminal, tab project (in a scoped window ⌫ all), esc
+  close; where the row does not fit (the phone, the window under the tab bar) the ⌥↩ hint gives way first. Without
+  a hardware keyboard there are no hints and a row is picked by a tap.
 - **VoiceOver** names the window "Session Search" (with the chip in a scoped window), reads the selected row after
   every change (its name, project, then the state, or the slot and "running" of a terminal, and "you're here") and
   the number of rows after it changes ("Results: N", or the note). The escape gesture closes the window.
@@ -1758,6 +1772,24 @@ either, and the next opening shows it. The selection stays on its
 tab; when its tab leaves, it goes to the next row, from the last row to the previous one. A change of the typed text
 puts it back on the first row (with the field emptied in the global window, on the tab on screen).
 
+**Project rows.** A query of at least three characters (spaces and dictation punctuation do not count) that names
+projects adds a row for each, at most two, so a new session or terminal is a few letters away too. Only the project's
+name as the list shows it counts, never a session's title or branch, and only as a whole: the query's words with one
+space between them must stand in the name, folded like every field. The exact name comes first, then a name that
+starts with the query, then a name that holds it; projects matched equally well keep the order of the list (pinned
+projects first, then by name, then projects where only a terminal stands). The window offers every project the list
+knows: those with sessions, those the server keeps open, and those with only a terminal; a project being closed is
+not among them, also while one of its terminals is still listed. After Tab the scoped
+project's row always stands, also with an empty field or a short query; a window opened from the siblings chip shows
+it only for a query that names it. An empty field shows no project row. The project rows stand after the session rows;
+on the iPhone, where the rows run up from the field, they stand nearest the field. The arrows walk through them like
+through the session rows. The selection starts on the best session row, or on the first project row when no session
+matches. Picking a project row (a tap, or Return on it) closes the window and opens the New Session window preset to
+the project; its Terminal button closes the window and starts a terminal in the project at once, as the list's New
+Terminal does. Option+Return first reads the rows again: when the highlighted row has left meanwhile, nothing starts
+and the window stands with the selection moved on. While the window stands the rows follow the projects: one opened,
+closed or pinned ranks them again.
+
 **Marks.** A row carries the list's marks: the ring around the dot (or around a terminal's glyph) of a fresh result
 nobody has opened yet, and the clock after the name of a session with a scheduled task.
 
@@ -1770,13 +1802,15 @@ moves, so the field stays in view; with little room the list gets shorter. Where
 | Key | Effect |
 | --- | --- |
 | ↑ ↓, Ctrl+P Ctrl+N, with or without Cmd | move the selection on screen, with wrap-around |
-| Return, Cmd+Return | go to the selected tab; on the tab on screen only close |
+| Return, Cmd+Return | go to the selected tab; on the tab on screen only close; on a project row New Session there |
+| Option+Return, Option+Cmd+Return | start a terminal in the selected row's project (a session, terminal or project row) |
 | Tab | scope to the selected row's project, clear the field, select its first row |
 | Backspace in an empty field | drop the scope |
 | Esc, Cmd+Esc, Cmd+. | clear the field when it holds text, else close |
 | Cmd+K | close |
 
-On iPhone the rows run bottom-up, best match nearest the field, so the down arrow moves to the previous match.
+On iPhone the rows run bottom-up, the project rows and then the best match nearest the field, so the down arrow
+moves toward the field.
 Shift+Tab does nothing. Another Cmd shortcut from the menu closes the window and does its own thing (Cmd+1…9 switch
 tabs as with the window closed); the text size shortcuts (Cmd+0 included) leave it open. While a character is being
 composed (a keyboard with composition), Return, Esc, Tab and the arrows belong to the composition. On the on-screen
@@ -1793,7 +1827,12 @@ screen) gives the focus back to where it was, a draft in the message field untou
 the app going inactive, logout or another view taking the focus close the window too.
 
 **Jump.** Picking a row opens its tab in its project. The tab is checked against the tabs of every project right
-before the jump: a tab closed in between is no jump, and the window stays with the rows of the moment.
+before the jump: a tab closed in between is no jump, and the window stays with the rows of the moment. A project
+row's start is checked the same way (no presentation up, the app active); a start that does not go (a presentation
+came up, the terminal is off, or the terminal refuses) leaves the window standing with its selection and focus. The
+refusal's sentence stands inside the window, beside the field, because the window covers the place under the tab bar;
+VoiceOver hears it once, and the card under the bar or over the list stays out while the window stands. A start
+that goes gives no focus back to the screen underneath: the New Session window or the terminal takes it.
 
 ### Shortcut sheet (held Cmd)
 

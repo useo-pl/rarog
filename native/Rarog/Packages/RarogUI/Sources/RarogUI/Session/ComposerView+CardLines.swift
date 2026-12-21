@@ -18,8 +18,22 @@ extension ComposerView {
   }
 
   /// The activity row as the card's first line (`SessionViewController+FootActivity`), with the rule under it that
-  /// parts it from the text. Both stand in the band, so a closed band clips the rule too.
-  func installActivity(_ row: UIView) {
+  /// parts it from the text. Both stand in the band, so a closed band clips the rule too. While the floating row shows
+  /// the row stands in the status pill instead (``placeStatusLines(including:)``).
+  func installActivity(_ row: FieldStatusLine) {
+    statusPill.activityLine = row
+    placeStatusLines(including: row)
+  }
+
+  /// A line that takes the activity row's place while it shows (the voice conversation's status row, the recording's
+  /// row): in the band or in the status pill, wherever the activity row stands.
+  func installTopLine(_ line: FieldStatusLine) {
+    if !statusPill.topLines.contains(where: { $0 === line }) { statusPill.topLines.append(line) }
+    placeStatusLines(including: line)
+  }
+
+  /// The activity row in the band.
+  func bandActivity(_ row: FieldStatusLine) {
     row.removeFromSuperview()
     row.translatesAutoresizingMaskIntoConstraints = false
     activitySlot.insertSubview(row, belowSubview: activityRule)
@@ -30,12 +44,13 @@ extension ComposerView {
       row.leadingAnchor.constraint(equalTo: activitySlot.leadingAnchor),
       row.trailingAnchor.constraint(equalTo: activitySlot.trailingAnchor),
     ])
+    row.fit(.band)
   }
 
   /// A line that takes the activity row's place in the band while it shows (the voice conversation's status row): it
   /// stands over the activity row, from the band's top down to the rule, so the band keeps the activity row's height
   /// and the card does not move when one line gives way to the other. The caller hides the activity row meanwhile.
-  func installTopLine(_ line: UIView) {
+  func bandTopLine(_ line: FieldStatusLine) {
     line.removeFromSuperview()
     line.translatesAutoresizingMaskIntoConstraints = false
     activitySlot.insertSubview(line, belowSubview: activityRule)
@@ -45,6 +60,7 @@ extension ComposerView {
       line.leadingAnchor.constraint(equalTo: activitySlot.leadingAnchor),
       line.trailingAnchor.constraint(equalTo: activitySlot.trailingAnchor),
     ])
+    line.fit(.band)
   }
 
   /// The rule under the activity row: a `border` line 16 pt from the card's sides, `ruleGap` under the row.

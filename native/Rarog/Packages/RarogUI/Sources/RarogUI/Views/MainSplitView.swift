@@ -308,11 +308,13 @@ struct MainSplitView: View {
 /// screen in a column the sentence stands in the detail.
 struct ListNoticeOverlay: ViewModifier {
   let navigation: RarogNavigation
+  /// While the session search window stands, the sentence stands inside it (`SessionSearchOverlay`), not here.
+  @Environment(SessionSearch.self) private var search: SessionSearch?
 
   func body(content: Content) -> some View {
     content
       .overlay(alignment: .top) {
-        if navigation.listCoversDetail, let notice = navigation.notice {
+        if navigation.listCoversDetail, search?.windowShown != true, let notice = navigation.notice {
           NavigationNoticeCard(notice: notice) { navigation.clearNotice($0) }
         }
       }

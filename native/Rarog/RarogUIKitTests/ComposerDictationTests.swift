@@ -231,6 +231,28 @@ final class ComposerDictationTests: XCTestCase {
     XCTAssertTrue(screen.speech.task === second, "one rebase, not one per callback")
   }
 
+  /// The field types its own punctuation into dictated text (a straight apostrophe becomes a curly one): that is
+  /// still the recording's stretch, so the next results replace it instead of adding the whole dictation again.
+  func testPunctuationTheFieldChangesInDictatedTextKeepsOneStretch() async throws {
+    let screen = try Screen(route: .system, voiceAgent: false)
+    defer { screen.close() }
+    let field = screen.composer.textView
+    screen.dictation.toggle()
+    let task = try await screen.speechTask()
+    let steps = ["It didn't", "It didn't re", "It didn't read -- \"so", "It didn't read -- \"so\" far"]
+    for step in steps {
+      task.partial(step)
+      let last = step.split(separator: " ").last.map(String.init)?.filter(\.isLetter) ?? ""
+      let shown = await waitUntil { (field.text ?? "").filter(\.isLetter).hasSuffix(last) }
+      XCTAssertTrue(shown, "\(step): \(field.text ?? "")")
+      XCTAssertEqual(
+        (field.text ?? "").filter(\.isLetter), step.filter(\.isLetter), "\(step): \(field.text ?? "")")
+      XCTAssertEqual(
+        field.selectedRange, NSRange(location: (field.text as NSString).length, length: 0), "\(step): the caret follows")
+    }
+    XCTAssertTrue(screen.speech.task === task, "no rebase")
+  }
+
   /// A drag of the caret over several places mid-recording rebases once: the stretch ends at the first move, and
   /// later moves only carry the empty new stretch along.
   func testCaretDragRebasesOnce() async throws {

@@ -13,6 +13,10 @@ extension PaletteTokens {
   /// header's plates; quiet like the branch below. The light value is a step darker than `muted2`: the first header's
   /// count stands in the fringe of the floating filter glass's shadow, where `muted2` fell to 4.49:1.
   public static let treeHeaderCount = Pair(dark: muted2.dark, light: 0x66666E)
+  /// The count (and the pin) on the selection's plate, which a collapsed card's header takes while one of its
+  /// terminals is on screen: `treeHeaderCount` falls under 4.5:1 on the dark plate, so the count takes the ink of a
+  /// row's secondary line there.
+  public static let treeHeaderCountOnPlate = muted
   /// Strzałka zwijania: grafika (≥ 3:1), cicha jak metadane.
   public static let treeChevron = muted2
   /// The ink of a coordinator's dotted thread connectors: decoration like `border` (the threads' indent carries the

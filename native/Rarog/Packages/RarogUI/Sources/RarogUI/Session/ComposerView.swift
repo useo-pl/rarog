@@ -6,7 +6,8 @@ import UIKit
 /// Pole wiadomości z paskiem załączników nad tekstem, rzędem kontrolek pod tekstem
 /// (`ComposerActionBar`: spinacz, pigułki modelu i trybu, „Wyślij"/Stop). The card is floating glass
 /// over the transcript: its first line is the activity row (`activitySlot`, a band open from the start
-/// of a turn to its end, `ActivityBand`), its last line the message line, never an alert; red only for an error. Właściciel: wysyłka.
+/// of a turn to its end, `ActivityBand`; while the floating row shows, the row stands in its status pill instead and
+/// the band stays closed), its last line the message line, never an alert; red only for an error. Właściciel: wysyłka.
 ///
 /// The field is split into topic files: `ComposerTextView.swift` (the text view and its keys),
 /// `ComposerView+Suggestions.swift` (slash command suggestions), `ComposerView+Attachments.swift` (the strip and its
@@ -451,6 +452,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     dashedBorder.path = UIBezierPath(
       roundedRect: container.bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: Self.cardRadius - 0.5).cgPath
     updateHeight()
+    measureStatusPillRoom()
   }
 
   /// Pigułki sesji w rzędzie kontrolek, za spinaczem (`SessionViewController+Controls`).

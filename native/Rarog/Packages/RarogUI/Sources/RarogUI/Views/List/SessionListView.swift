@@ -19,7 +19,8 @@ import UIKit
 /// — kontener nie zmienia jej tożsamości ani nie przewija jej sam; drzewo przewija wyłącznie po to,
 /// żeby zaznaczona sesja została co do punktu w tym samym miejscu, gdy zmieniają się wiersze drzewa (`TreeListAnchor`).
 /// Alone, coming back from a session or terminal centers the last opened row once when none of it is on screen
-/// (`TreeReturnScroll`).
+/// (`TreeReturnScroll`). Beside a screen opened elsewhere than the list (a tab, a shortcut, the search, a
+/// notification), the screen's row comes into view once when it does not stand whole on screen (`TreeRevealScroll`).
 /// A pill at the bottom or top edge says how many rows that need the human stand below or above the visible part and
 /// scrolls to the nearest (`ListJumpPillTracker`, `ListJumpPillView`); the pills give way when together they would
 /// cover more than half of the visible list (`ListJumpPill.fits`).
@@ -70,6 +71,8 @@ struct SessionListView: View {
   private var pill: ListJumpPillTracker { jumpPill ?? parts.jumpPill }
   /// Scroll to the last opened row on the return from a session to the list alone, without observation.
   private var returnScroll: TreeReturnScroll { parts.returnScroll }
+  /// Scroll to the screen's row after a route change made elsewhere than the list, without observation.
+  private var revealScroll: TreeRevealScroll { parts.revealScroll }
   /// Rows under the header block and under the footer (`ListEdgeState`): only the edge surfaces read it.
   private var edges: ListEdgeFlags { parts.edges }
   /// Renaming a session in place on its row.
@@ -280,6 +283,12 @@ struct SessionListView: View {
     let _ = returnScroll.body(ids: treeIds, besideDetail: besideDetail, navigation: navigation, anchor: anchor) {
       [navigation, store] in navigation.lastVisitedSession(store.state)
     }
+    // The core's mirror of the selection is read here, so the body runs again when it lands and the tree holds the
+    // selected row.
+    let _ = revealScroll.body(
+      ids: treeIds, mirrored: state.listSelection == navigation.listSelection(state), reduceMotion: reduceMotion,
+      navigation: navigation, anchor: anchor, pills: pill
+    ) { [navigation, store] in navigation.listRevealTarget(store.state) }
     // The pills count the same rows the collection gets, coordinated as the tree draws them (a folded coordinator
     // counts its threads); the skeleton and the empty list have none.
     let pillRows = treeIds.isEmpty
@@ -386,7 +395,7 @@ struct SessionListView: View {
             [cwd], collapse: collapse, gesture: .project, navigation: navigation, store: store,
             anchor: anchor, reduceMotion: reduceMotion)
         case .open:
-          navigation.openProject(cwd, state: store.state)
+          navigation.pickedInList { navigation.openProject(cwd, state: store.state) }
         }
       case let .session(id)?:
         selection.wrappedValue = id
@@ -410,7 +419,12 @@ struct SessionListView: View {
         let since = navigation.screenChangedAt.map { Date().timeIntervalSince($0) }
         store.trace(DiagnosticsTrace.listSelection(from: current, to: next, sinceScreenChange: since))
       }
-      navigation.selectSession(next)
+      // A row picked here stands where the finger was: the route it writes asks for no scroll.
+      if next != nil {
+        navigation.pickedInList { navigation.selectSession(next) }
+      } else {
+        navigation.selectSession(next)
+      }
     })
   }
 }
@@ -512,6 +526,7 @@ final class SessionListParts: ObservableObject {
   let treeAnchor = TreeListAnchor()
   let jumpPill = ListJumpPillTracker()
   let returnScroll = TreeReturnScroll()
+  let revealScroll = TreeRevealScroll()
   let edges = ListEdgeFlags()
   let renamer = SessionRenamer()
 }

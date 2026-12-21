@@ -263,6 +263,8 @@ final class FakeCursorField: DictationCursorTarget {
   /// The ranges of the dictation's writes.
   private(set) var writes: [NSRange] = []
   var onReplace: (() -> Void)?
+  /// The field stores what it is given with its own punctuation, as a text view with smart punctuation does.
+  var smart: (String) -> String = { $0 }
 
   init(_ text: String, caret: Int) {
     self.text = text
@@ -276,7 +278,7 @@ final class FakeCursorField: DictationCursorTarget {
 
   func replaceDictation(_ range: NSRange, with replacement: String, selection: NSRange) {
     writes.append(range)
-    replace(range, with: replacement)
+    replace(range, with: smart(replacement))
     dictationSelection = selection
   }
 
@@ -367,6 +369,47 @@ struct DictationCursorBindingTests {
     #expect(field.text == "A x, y B")
   }
 
+  @Test("punctuation the field changes in the dictated words stays in the stretch, between the text around it")
+  func smartPunctuation() {
+    let field = FakeCursorField("A B", caret: 1)
+    field.smart = { $0.replacingOccurrences(of: "'", with: "’").replacingOccurrences(of: "--", with: "—") }
+    let binding = DictationCursorBinding(target: field)
+    binding.show(VoiceBuffers(provisional: "didn't"), final: false)
+    binding.show(VoiceBuffers(provisional: "didn't -- re"), final: false)
+    #expect(field.text == "A didn’t — re B")
+    #expect(field.dictationSelection == NSRange(location: 13, length: 0), "right after the last word")
+    #expect(!binding.selectionChanged(), "the caret still follows the dictation")
+    let writes = field.writes.count
+    binding.show(VoiceBuffers(committed: "didn't -- re"), final: false)
+    #expect(field.writes.count == writes, "the same words are not written again")
+    field.dictationSelection = NSRange(location: 14, length: 1)
+    binding.show(VoiceBuffers(committed: "didn't -- read -- it"), final: true)
+    #expect(field.text == "A didn’t — read — it B")
+    #expect(field.dictationSelection == NSRange(location: 21, length: 1), "the selection stays on B")
+  }
+
+  @Test("a selection inside the stretch stays on its word when the field shortens the punctuation before it")
+  func selectionAfterShortenedPunctuation() {
+    let field = FakeCursorField("A B", caret: 1)
+    field.smart = { $0.replacingOccurrences(of: "--", with: "—") }
+    let binding = DictationCursorBinding(target: field)
+    binding.show(VoiceBuffers(provisional: "xx cat"), final: false)
+    field.dictationSelection = NSRange(location: 5, length: 3)
+    binding.show(VoiceBuffers(provisional: "-- cat"), final: false)
+    #expect(field.text == "A — cat B")
+    #expect(field.dictationSelection == NSRange(location: 4, length: 3))
+  }
+
+  @Test("a change of the dictated words the field does not report never writes the dictation a second time")
+  func unreportedChangeInTheStretch() {
+    let field = FakeCursorField("A", caret: 1)
+    let binding = DictationCursorBinding(target: field)
+    binding.show(VoiceBuffers(committed: "teh"), final: false)
+    field.replace(NSRange(location: 2, length: 3), with: "the", caret: 5)
+    binding.show(VoiceBuffers(committed: "teh cat"), final: true)
+    #expect(field.text == "A teh cat")
+  }
+
   /// The field composes a decomposed character before the stretch without reporting it. The binding's check that the
   /// anchor still sees the field must compare UTF-16: `String ==` takes the two as equal, and the write then replaces
   /// the stretch's old range in the shorter text, deleting what follows it.
@@ -378,8 +421,7 @@ struct DictationCursorBindingTests {
     #expect(Array(field.text.utf16) == Array("e\u{301} x B".utf16))
     field.replace(NSRange(location: 0, length: 2), with: "\u{E9}", caret: 3)
     binding.show(VoiceBuffers(committed: "x y"), final: false)
-    #expect(field.text.hasPrefix("\u{E9} x"))
-    #expect(field.text.hasSuffix(" B"), "the text after the stretch stays: \(field.text)")
+    #expect(Array(field.text.utf16) == Array("\u{E9} x y B".utf16), "the new word and the text around it: \(field.text)")
     #expect(field.writes.last != NSRange(location: 2, length: 3), "not the stretch's old range")
   }
 

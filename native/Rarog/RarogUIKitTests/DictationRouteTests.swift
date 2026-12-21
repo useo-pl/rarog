@@ -746,7 +746,7 @@ final class DictationRouteTests: XCTestCase {
   private func bandScreen(_ rig: Rig) throws -> CommandSuggestionsKeysTests.Fixture {
     let fixture = try CommandSuggestionsKeysTests.Fixture(state: "running", voice: rig.services(.composer))
     fixture.store.attachDictation(.memory(sonioxAllowed: true, choice: .system))
-    fixture.controller.view.layoutIfNeeded()
+    fixture.controller.withoutFloatingRow()
     XCTAssertFalse(fixture.controller.activityRow.isHidden, "a working session: the activity row in the band")
     XCTAssertNil(fixture.controller.dictation.band.sentence)
     return fixture
@@ -780,6 +780,40 @@ final class DictationRouteTests: XCTestCase {
     XCTAssertNil(band.sentence, "the end hides the recording's row")
     XCTAssertFalse(controller.activityRow.isHidden, "the activity row comes back")
     XCTAssertTrue(controller.composer.activityBandOpen, "the working session keeps its band")
+  }
+
+  /// Catches the recording's row left in the card on a phone with the field's floating row: it takes the status pill
+  /// from the activity row with its wave, the card has no band, and the activity row comes back at the end.
+  func testRecordingTakesTheStatusPillOnAPhone() async throws {
+    let rig = try Rig(choice: .system)
+    let fixture = try bandScreen(rig)
+    defer { fixture.close() }
+    let controller = fixture.controller
+    controller.traitOverrides.userInterfaceIdiom = .phone
+    controller.updateTraitsIfNeeded()
+    controller.hardwareKeyboard = { false }
+    controller.keyboardRuleChanged()
+    controller.view.layoutIfNeeded()
+    let pill = controller.composer.statusPill
+    let band = controller.dictation.band
+    XCTAssertTrue(controller.activityRow.isDescendant(of: pill), "the working line in the pill")
+    controller.dictation.toggle()
+    _ = try await rig.speechTask()
+    let recording = await waitUntil { band.sentence == UICopy.voiceStatus(VoiceView(phase: .recording)) }
+    XCTAssertTrue(recording, "recording: \(band.sentence ?? "nil")")
+    controller.view.layoutIfNeeded()
+    XCTAssertTrue(band.isDescendant(of: pill), "the recording's row stands in the pill")
+    XCTAssertTrue(pill.isShowing)
+    XCTAssertTrue(controller.activityRow.isHidden, "the activity row gives way")
+    XCTAssertFalse(band.wave.isHidden, "the wave beside the sentence")
+    XCTAssertTrue(pill.bounds.contains(band.frame), "the pill holds the whole row")
+    XCTAssertFalse(controller.composer.activityBandOpen, "no band in the card")
+
+    controller.dictation.toggle()
+    let ended = await waitUntil { !controller.dictation.isActive }
+    XCTAssertTrue(ended, "the recording ended")
+    XCTAssertTrue(band.isHidden, "the end hides the recording's row")
+    XCTAssertFalse(controller.activityRow.isHidden, "the activity row comes back to the pill")
   }
 
   /// Leaving the screen mid-recording gives the band back to the activity row.

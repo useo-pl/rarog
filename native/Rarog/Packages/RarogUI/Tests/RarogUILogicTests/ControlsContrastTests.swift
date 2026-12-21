@@ -81,6 +81,38 @@ struct ControlsContrastTests {
     }
   }
 
+  /// The status pill beside the field's floating row draws the activity row, the recording's row and the
+  /// conversation's row on the field's control fill instead of the card's glass. Its texts: the activity label
+  /// (`prose`, at 65 % under the working shimmer's dim band, `ShimmerLabel`), and `muted` for the detail, the clock, the
+  /// recording's and the conversation's sentences and the time left. `muted2` (the detail's and the clock's ink in a
+  /// card) and the conversation's `run` and `wait` tones fall under 4.5:1 there in the light theme, so the pill does
+  /// not draw text in them.
+  @Test(
+    "status pill: every text ink of its lines >= 4.5:1 on the field's control fill (`ctlField`), both themes",
+    arguments: [
+      ("prose", PaletteTokens.prose), ("muted", PaletteTokens.muted),
+      ("prose under the shimmer", PaletteTokens.Pair(
+        dark: PaletteTokens.over(PaletteTokens.prose.dark, alpha: 0.65, on: PaletteTokens.ctlField.dark),
+        light: PaletteTokens.over(PaletteTokens.prose.light, alpha: 0.65, on: PaletteTokens.ctlField.light))),
+    ])
+  func statusPillInks(name: String, ink: PaletteTokens.Pair) {
+    let ratio = contrast(ink, on: PaletteTokens.ctlField)
+    #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(name): \(ratio)")
+  }
+
+  /// In the pill the dot alone carries the conversation's and the recording's state, so each of its tones stands off
+  /// the fill as a non-text mark does.
+  @Test(
+    "status pill: the dot's tones >= 3:1 on the field's control fill (`ctlField`), both themes",
+    arguments: [
+      ("run", PaletteTokens.run), ("wait", PaletteTokens.wait), ("new", PaletteTokens.new),
+      ("err", PaletteTokens.err), ("quiet", PaletteTokens.muted2),
+    ])
+  func statusPillDot(name: String, tone: PaletteTokens.Pair) {
+    let ratio = contrast(tone, on: PaletteTokens.ctlField)
+    #expect(ratio.dark >= 3 && ratio.light >= 3, "\(name): \(ratio)")
+  }
+
   @Test("a segment plate on its track: `text` >= 7:1 and the plate a visible step off the track, both themes")
   func segmentPlateOnTrack() {
     for (name, ground, rest, _) in Self.controlGrounds {

@@ -247,7 +247,12 @@ Behavior of the surfaces that the sections above do not describe:
   `RarogNavigation.takeListReturn()`, recorded when the route is cleared). A row visible even partly, a row hidden in
   a collapsed project and the list beside the detail stay as they are. The scroll (`Views/List/TreeReturnScroll`)
   runs in the first layout of the collection after the route is cleared, when the drawer's list grows over the whole
-  window, so the first frame of the list over the window already shows the row (measured on iOS 27.2). On the list
+  window, so the first frame of the list over the window already shows the row (measured on iOS 27.2). In the column
+  beside the detail and in the drawer, a session or terminal screen opened elsewhere than the list (a tab, a shortcut,
+  the session search, a notification) brings the row that carries its plate into view when it does not stand whole on
+  screen, once per route change (`Model/ListRevealScroll`: the rule, `RarogNavigation.listReveal` recorded at the
+  route change, the list's own picks run through `RarogNavigation.pickedInList`; the scroll
+  `Views/List/TreeRevealScroll`, animated only where the list stands in sight). On the list
   alone an agent row also shows that plate while a finger holds its cell (`isHighlighted` observed by
   `ListCellFocusBridge`, which waits for the touch delay and goes out on scroll). `ListCellFocusBridge` also removes
   the system focus halo and `selectionFollowsFocus` (otherwise Cmd+L would reopen the old session). A row without
@@ -495,6 +500,11 @@ Behavior of the surfaces that the sections above do not describe:
   view and the request). The floating row under keyboard on demand is `Session/ComposerFloatingRow.swift` (Paste
   with its pasteboard read, Delete with its repeat, Enter, Keyboard) with `ComposerView+FloatingRow.swift` (its
   actions and when it shows); the paste of the pasteboard's items and Delete stand in `ComposerTextView.swift`. The
+  status pill at the row's leading side is `Session/ComposerStatusPill.swift` (the capsule, its tap and its hold,
+  the band and pill geometry switch of the status rows, `FieldStatusFit`) with `ComposerView+StatusPill.swift` (its
+  width, its narrow room and the move of the status lines between the card's band and the pill); the rules are pure in
+  `Model/ActivityBand.swift` (`place`, `layout`), `Model/StatusPillExpansion.swift` and `Model/WorkflowBarFit.swift`
+  (the activity row's workflow bar width and its fit in the narrow pill). The
   session screen's side of the keyboard on demand (the rule's reading, its changes, the
   "keyboard shown" signal from the keyboard layout guide) is `Session/SessionViewController+KeyboardOnDemand.swift`. The
   dictation controls are `Session/Voice/VoiceButtons.swift` (the mic) and `Session/Voice/VoiceStatusView.swift` (the
@@ -582,21 +592,27 @@ Behavior of the surfaces that the sections above do not describe:
   characters, `SessionSearchQuery` drops the dictation punctuation and splits the words, `SessionSearchCandidate`
   holds a row's folded fields, attention, visit and bar order, and `SessionSearchRanking` (`rank` for a query,
   `ordered` by the last visit then attention, or by bar, for an empty field, `attention` from the status tone)
-  returns `SessionSearchMatch` rows with highlight ranges in the original strings. In RarogUI: `SessionSearchEntries`
+  returns `SessionSearchMatch` rows with highlight ranges in the original strings; `SessionSearchProjectRanking`
+  (`SessionSearchRanking.projects`) picks the project rows by the project's name alone. In RarogUI:
+  `SessionSearchEntries`
   builds the set (`RarogNavigation.searchEntries`: the tabs of every project, a Rarog terminal with an agent
   carrying that session's name, branch, attention and time; the projects by path; the visit of the row's session
   from the server's order, `AppState.serverVisitOrder` in RarogCore `SessionVisitOrder` (the visit on its way in
   `AppState.visitInFlight`, sent by `RarogStore+Visits` when `Model/Navigation+SessionVisits` reports an opening),
   or without it from `RarogNavigation.sessionHistory`; the tab on screen passed only to its own project's bar), and
-  `RarogNavigation.openSearchTab` checks a target against that set right before the jump. `SessionSearch` holds the
+  `RarogNavigation.openSearchTab` checks a target against that set right before the jump; the same file builds the
+  projects of the project rows in the list's order (`RarogNavigation.searchProjects`). `SessionSearch` holds the
   machine without UIKit (`SessionSearchMachine`: phases `idle` and `open`, `openGlobal` and `openScoped`, the query,
   the scope by directory, the selection as `ProjectTabRef` (it starts on the tab on screen when that is a row, and on
   the first row for a query or after Tab), `setChanged` that ranks again only on a change of the
   searchable text; `focus` names who holds the focus, the field or the window, apart from `keyboard`, whether a
   hardware keyboard is connected; candidates are folded once per change of the set, never per keystroke).
+  `SessionSearchMachine+Projects` holds the project rows of the machine (`SessionSearchProject`, `SessionSearchItem`,
+  `SessionSearchStart`, `items`, the Tab scope's own row, the taps and `projectsChanged`).
   `SessionSearchRows` builds what a row shows (`SessionSearchRow`, `SessionSearchHighlight.runs` cuts a string at
   whole characters, the notes and the VoiceOver sentences), `SessionSearchRowView` draws a row with the list's
-  pieces (`StatusDot` with the fresh-result ring, `ScheduledClock` after the title),
+  pieces (`StatusDot` with the fresh-result ring, `ScheduledClock` after the title), `SessionSearchProjectRowView`
+  draws a project row and its Terminal button on the same plate,
   `SessionSearchQueryField` is the `UITextField` of the field (`SessionSearchTextField`: the window's keys, Backspace
   in an empty field, the on-screen keyboard's Return and Tab, composition), and `SessionSearchKeyResponder` is the
   window's invisible receiver and the owner of its focus (`SessionSearchKeyTable` is the one key table for the

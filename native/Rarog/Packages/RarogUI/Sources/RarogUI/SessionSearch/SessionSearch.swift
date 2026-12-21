@@ -11,7 +11,9 @@ import RarogCore
 // most urgent, centred) or scoped to the project on screen (a tap on the siblings chip: the order of the bar, the
 // selection on the current tab, standing under the tab bar and following it when it moves). The
 // query filters and ranks the rows (`SessionSearchRanking` from RarogCore); Tab scopes the window to the selected
-// row's project, Backspace in an empty field drops the scope.
+// row's project, Backspace in an empty field drops the scope. A query that names projects, and a Tab scope, add
+// project rows that start a new session or terminal there (`SessionSearchMachine+Projects`); Option+Return starts a
+// terminal in the selected row's project.
 // The window STAYS until a human picks a row (Return, a tap) and the jump goes, closes it (Esc on an empty field,
 // Cmd+period, a tap outside, a menu shortcut, a second Cmd+K) or something takes the screen away (a screen change, a
 // presentation, the scene going inactive, logout, another responder taking the focus).
@@ -37,9 +39,11 @@ public enum SessionSearchKey: Sendable, Equatable {
   /// Backspace in a field that was already empty before the press: drops the scope. A Backspace that deletes text is
   /// a query change (``SessionSearchMachine/queryChanged(_:)``), not this key.
   case backspace
+  /// Option+Return: a new terminal in the selected row's project, whatever kind of row it is.
+  case terminal
 
   /// The arrows (and Ctrl+N, Ctrl+P) move on screen: when the rows are drawn bottom-up (the field at the bottom, the
-  /// best match nearest it), down on screen is the previous row of the ranking.
+  /// first row of ``SessionSearchMachine/items`` nearest it), down on screen is the previous row of that order.
   public func onScreen(rowsBottomUp: Bool) -> SessionSearchKey {
     guard rowsBottomUp else { return self }
     switch self {
@@ -94,6 +98,9 @@ public struct SessionSearchMachine: Sendable {
     /// Go to the tab. The window stays until the jump went (``SessionSearchMachine/jumped()``): a target that left
     /// meanwhile is no jump, and the window stands.
     case open(ProjectTabRef)
+    /// Start something new in a project (a project row, its Terminal button, Option+Return). Like ``open(_:)`` the
+    /// window stays until the start went (``SessionSearchMachine/jumped()``).
+    case start(SessionSearchStart)
   }
 
   public private(set) var phase: Phase = .idle
@@ -117,7 +124,25 @@ public struct SessionSearchMachine: Sendable {
   public private(set) var results: [SessionSearchMatch<ProjectTabRef>] = []
   /// The tabs of ``results``.
   public private(set) var rows: [ProjectTabRef] = []
-  public private(set) var selected: ProjectTabRef?
+  /// Every project the window can offer as a project row, in the order of the list (``projectsChanged(_:)``).
+  public internal(set) var projects: [SessionSearchProject] = []
+  /// The project rows on screen, best first (`SessionSearchMachine+Projects`).
+  public internal(set) var projectRows: [SessionSearchProjectMatch<String>] = []
+  /// The highlighted row: a tab or a project row.
+  public internal(set) var selection: SessionSearchItem?
+  /// The rows of this opening run up from a field at the bottom (the phone's centred window): the project rows stand
+  /// nearest the field, so they come first in ``items``.
+  public internal(set) var rowsBottomUp = false
+  /// Tab scoped the window (not the siblings chip): the scoped project's row stands whatever the query.
+  public internal(set) var scopedByTab = false
+  /// The candidates of ``projects`` with their names folded; `nil` = to build at the next ranking.
+  var projectCandidates: [SessionSearchProjectCandidate<String>]?
+
+  /// The highlighted tab; `nil` when a project row or nothing is highlighted.
+  public var selected: ProjectTabRef? {
+    if case let .tab(tab)? = selection { return tab }
+    return nil
+  }
   /// The tab on screen at the opening; a screen change closes the window, so it holds while the window stands.
   public private(set) var current: ProjectTabRef?
   /// Number of the selection change in this opening — with the opening number it gives VoiceOver a separate event
@@ -150,12 +175,16 @@ public struct SessionSearchMachine: Sendable {
   /// connected; `entries`: ``RarogNavigation/searchEntries(_:)``; `current`: the tab on screen
   /// (`RarogNavigation.currentTab`), which keeps its place in the rows and is the first selection; `focus`: who
   /// takes the focus (the field after Cmd+K and the magnifier; after a tap on the current tab the field only with a
-  /// hardware keyboard, so the tap brings up no on-screen keyboard).
+  /// hardware keyboard, so the tap brings up no on-screen keyboard). `projects`: ``RarogNavigation/searchProjects(_:)``;
+  /// `fieldAtBottom`: the device puts the field of a centred window at the bottom (the phone).
   public mutating func openGlobal(
-    keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, focus: SessionSearchFocus = .field
+    keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, focus: SessionSearchFocus = .field,
+    projects: [SessionSearchProject] = [], fieldAtBottom: Bool = false
   ) -> [Effect] {
     if isOpen { return finish(restore: true) }
-    return start(keyboard: keyboard, entries: entries, current: current, scope: nil, focus: focus)
+    return start(
+      keyboard: keyboard, entries: entries, current: current, scope: nil, focus: focus,
+      projects: projects, fieldAtBottom: fieldAtBottom)
   }
 
   /// A tap on the siblings chip: the window scoped to the project `scope` (the project on screen, from the caller)
@@ -166,14 +195,14 @@ public struct SessionSearchMachine: Sendable {
   /// (a terminal being opened has no id yet), nothing happens.
   public mutating func openScoped(
     keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, scope cwd: String? = nil,
-    anchor: CGRect? = nil
+    anchor: CGRect? = nil, projects: [SessionSearchProject] = [], fieldAtBottom: Bool = false
   ) -> [Effect] {
     guard !isOpen else { return [] }
     let here = current.flatMap { tab in entries.first { $0.tab == tab } }
     guard let scope = cwd.map(ProjectPath.normalized) ?? here?.cwd else { return [] }
     return start(
       keyboard: keyboard, entries: entries, current: current, scope: scope, focus: keyboard ? .field : .window,
-      select: .tab(here?.tab), anchor: anchor)
+      select: .tab(here?.tab), anchor: anchor, projects: projects, fieldAtBottom: fieldAtBottom)
   }
 
   /// The tab bar the window stands under moved (the iPad window narrowed and the list column hid, the window grew):
@@ -194,7 +223,8 @@ public struct SessionSearchMachine: Sendable {
 
   private mutating func start(
     keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, scope: String?,
-    focus: SessionSearchFocus, select: FirstSelection = .first, anchor: CGRect? = nil
+    focus: SessionSearchFocus, select: FirstSelection = .first, anchor: CGRect? = nil,
+    projects: [SessionSearchProject], fieldAtBottom: Bool
   ) -> [Effect] {
     opening += 1
     phase = .open
@@ -202,16 +232,20 @@ public struct SessionSearchMachine: Sendable {
     self.focus = focus
     self.entries = entries
     candidates = nil
+    self.projects = projects
+    projectCandidates = nil
     self.current = current
     self.scope = scope
+    scopedByTab = false
     self.anchor = anchor
+    rowsBottomUp = fieldAtBottom && anchor == nil
     query = SessionSearchQuery("")
     selectionSerial = 0
-    selected = nil
+    selection = nil
     rank()
     switch select {
-    case .first: selected = firstSelection
-    case let .tab(tab): selected = tab.flatMap { rows.contains($0) ? $0 : nil }
+    case .first: selection = firstSelection
+    case let .tab(tab): selection = tab.flatMap { rows.contains($0) ? .tab($0) : nil }
     }
     return [.watch(true), .takeFocus(focus)]
   }
@@ -235,34 +269,43 @@ public struct SessionSearchMachine: Sendable {
       move(-1)
     case .confirm:
       // Nothing selected (no match): the window stands.
-      guard let selected, rows.contains(selected) else { return [] }
-      return go(selected)
+      guard let selection, items.contains(selection) else { return [] }
+      switch selection {
+      case let .tab(tab): return go(tab)
+      case let .project(cwd): return [.start(.session(cwd: cwd))]
+      }
+    case .terminal:
+      guard let selection, items.contains(selection), let cwd = project(of: selection) else { return [] }
+      return [.start(.terminal(cwd: cwd))]
     case .close:
       guard !query.text.isEmpty else { return finish(restore: true) }
       queryChanged("")
     case .scope:
-      guard let selected, let target = entry(selected) else { return [] }
-      scope = target.cwd
+      guard let selection, let cwd = project(of: selection) else { return [] }
+      scope = cwd
+      scopedByTab = true
       query = SessionSearchQuery("")
       rank()
-      select(rows.first)
+      select(rows.first.map(SessionSearchItem.tab) ?? items.first)
     case .backspace:
       guard query.text.isEmpty, scope != nil else { return [] }
       scope = nil
+      scopedByTab = false
       rank()
       select(firstSelection)
     }
     return []
   }
 
-  /// The selection one row down or up, wrapping.
+  /// The selection one row down or up, wrapping; down goes away from the field.
   private mutating func move(_ delta: Int) {
-    guard !rows.isEmpty else { return }
-    let next: ProjectTabRef
-    if let selected, let index = rows.firstIndex(of: selected) {
-      next = rows[(index + delta + rows.count) % rows.count]
+    let items = items
+    guard !items.isEmpty else { return }
+    let next: SessionSearchItem
+    if let selection, let index = items.firstIndex(of: selection) {
+      next = items[(index + delta + items.count) % items.count]
     } else {
-      next = delta > 0 ? rows[0] : rows[rows.count - 1]
+      next = delta > 0 ? items[0] : items[items.count - 1]
     }
     select(next)
   }
@@ -335,22 +378,29 @@ public struct SessionSearchMachine: Sendable {
     self.entries = entries
     candidates = nil
     guard !sameText else { return }
-    let before = rows
-    rank()
-    guard let gone = selected else { return select(firstSelection) }
-    guard !rows.contains(gone) else { return }
-    var neighbour: ProjectTabRef?
+    rankKeepingSelection()
+  }
+
+  /// Ranks again; the selection stays on its row, and when its row is gone it goes to the next row that is still
+  /// there, from the last one to the previous one.
+  mutating func rankKeepingSelection(projectsOnly: Bool = false) {
+    let before = items
+    if projectsOnly { rankProjects() } else { rank() }
+    let after = items
+    guard let gone = selection else { return select(firstSelection) }
+    guard !after.contains(gone) else { return }
+    var neighbour: SessionSearchItem?
     if let index = before.firstIndex(of: gone) {
-      neighbour = before[(index + 1)...].first(where: rows.contains) ?? before[..<index].last(where: rows.contains)
+      neighbour = before[(index + 1)...].first(where: after.contains) ?? before[..<index].last(where: after.contains)
     }
-    select(neighbour ?? rows.first)
+    select(neighbour ?? rows.first.map(SessionSearchItem.tab) ?? after.first)
   }
 
   // MARK: - Ranking and selection
 
   /// The rows of the scope for the query: ranked by the query, or in the empty-field order (the global window by
   /// the last visit, then attention; the scoped one in the order of the bar).
-  private mutating func rank() {
+  mutating func rank() {
     let all = prepared()
     let scoped = scope.map { cwd in zip(entries, all).filter { $0.0.cwd == cwd }.map(\.1) } ?? all
     results =
@@ -358,6 +408,7 @@ public struct SessionSearchMachine: Sendable {
       ? SessionSearchRanking.ordered(scoped, by: scope == nil ? .recent : .bar)
       : SessionSearchRanking.rank(scoped, query: query)
     rows = results.map(\.id)
+    rankProjects()
   }
 
   private mutating func prepared() -> [SessionSearchCandidate<ProjectTabRef>] {
@@ -371,17 +422,19 @@ public struct SessionSearchMachine: Sendable {
     return built
   }
 
-  /// The first selection of a ranking: the first row; in the global window with an empty field the tab on screen
-  /// when it is a row (it stands at its place in the order), so Return only closes and one arrow reaches its
-  /// neighbour.
-  private var firstSelection: ProjectTabRef? {
-    guard scope == nil, query.isEmpty, let current, rows.contains(current) else { return rows.first }
-    return current
+  /// The first selection of a ranking: the first tab row, else the first project row; in the global window with an
+  /// empty field the tab on screen when it is a row (it stands at its place in the order), so Return only closes and
+  /// one arrow reaches its neighbour.
+  var firstSelection: SessionSearchItem? {
+    guard scope == nil, query.isEmpty, let current, rows.contains(current) else {
+      return rows.first.map(SessionSearchItem.tab) ?? projectRows.first.map { .project($0.id) }
+    }
+    return .tab(current)
   }
 
-  private mutating func select(_ tab: ProjectTabRef?) {
-    guard tab != selected else { return }
-    selected = tab
+  mutating func select(_ item: SessionSearchItem?) {
+    guard item != selection else { return }
+    selection = item
     selectionSerial += 1
   }
 }
@@ -398,6 +451,11 @@ public final class SessionSearch {
   /// The tabs now (`RarogNavigation.searchEntries`): read after a refused jump, so the window stands with the set
   /// that refused it.
   @ObservationIgnored public var entries: (() -> [SessionSearchEntry])?
+  /// The checked start of a new session or terminal in a project (`SessionSearchHost.start`); `false` = nothing
+  /// started, the window stands.
+  @ObservationIgnored public var onStart: ((SessionSearchStart) -> Bool)?
+  /// The projects now (`RarogNavigation.searchProjects`): read with ``entries`` after a refused jump or start.
+  @ObservationIgnored public var projects: (() -> [SessionSearchProject])?
   /// Start and stop of watching the presentation gate and the scene.
   @ObservationIgnored public var onWatch: ((Bool) -> Void)?
   /// The window takes the focus; `false` = UIKit refused.
@@ -438,17 +496,22 @@ public final class SessionSearch {
 
   /// Cmd+K, the magnifier and the current tab; a second call while the window stands closes it.
   public func openGlobal(
-    keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, focus: SessionSearchFocus = .field
+    keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, focus: SessionSearchFocus = .field,
+    projects: [SessionSearchProject] = [], fieldAtBottom: Bool = false
   ) {
-    run(machine.openGlobal(keyboard: keyboard, entries: entries, current: current, focus: focus))
+    run(machine.openGlobal(
+      keyboard: keyboard, entries: entries, current: current, focus: focus, projects: projects,
+      fieldAtBottom: fieldAtBottom))
   }
 
   /// A tap on the siblings chip: the window scoped to `scope`, standing under `anchor`.
   public func openScoped(
     keyboard: Bool, entries: [SessionSearchEntry], current: ProjectTabRef?, scope: String? = nil,
-    anchor: CGRect? = nil
+    anchor: CGRect? = nil, projects: [SessionSearchProject] = [], fieldAtBottom: Bool = false
   ) {
-    run(machine.openScoped(keyboard: keyboard, entries: entries, current: current, scope: scope, anchor: anchor))
+    run(machine.openScoped(
+      keyboard: keyboard, entries: entries, current: current, scope: scope, anchor: anchor, projects: projects,
+      fieldAtBottom: fieldAtBottom))
   }
 
   /// The tab bar moved while the window may stand under it. Only a move of a window that stands under the bar writes
@@ -460,7 +523,16 @@ public final class SessionSearch {
   }
 
   public func queryChanged(_ text: String) { machine.queryChanged(text) }
-  public func key(_ key: SessionSearchKey) { run(machine.key(key)) }
+  public func key(_ key: SessionSearchKey) {
+    // Option+Return starts in the highlighted row's own project: the set is read first, so a row that left before
+    // the view caught up starts nothing, and the window stands with the rows read again and the selection moved on.
+    if key == .terminal {
+      let before = machine.selection
+      refresh()
+      guard machine.selection == before else { return }
+    }
+    run(machine.key(key))
+  }
 
   /// A hardware keyboard connected while the window stands (`SessionSearchWatch`).
   public func keyboardConnected() { run(machine.keyboardConnected()) }
@@ -468,8 +540,19 @@ public final class SessionSearch {
   public func focusMoved(_ target: SessionSearchFocus) { machine.focusMoved(target) }
 
   public func tapRow(_ tab: ProjectTabRef) { run(machine.tapRow(tab)) }
+  /// A tap on a project row: a new session in that project.
+  public func tapProject(_ cwd: String) { run(machine.tapProject(cwd)) }
+  /// A tap on a project row's Terminal button: a new terminal in that project.
+  public func tapProjectTerminal(_ cwd: String) { run(machine.tapProjectTerminal(cwd)) }
   public func cancel(_ reason: SessionSearchMachine.Cancel) { run(machine.cancel(reason)) }
   public func setChanged(_ entries: [SessionSearchEntry]) { machine.setChanged(entries) }
+  public func projectsChanged(_ projects: [SessionSearchProject]) { machine.projectsChanged(projects) }
+
+  /// The set now, after a refused jump or start: the window stands with the set that refused it.
+  private func refresh() {
+    if let entries { machine.setChanged(entries()) }
+    if let projects { machine.projectsChanged(projects()) }
+  }
 
   private func run(_ effects: [SessionSearchMachine.Effect]) {
     for effect in effects {
@@ -485,8 +568,14 @@ public final class SessionSearch {
       case let .open(tab):
         if onOpen?(tab) == true {
           run(machine.jumped())
-        } else if let entries {
-          machine.setChanged(entries())
+        } else {
+          refresh()
+        }
+      case let .start(start):
+        if onStart?(start) == true {
+          run(machine.jumped())
+        } else {
+          refresh()
         }
       }
     }

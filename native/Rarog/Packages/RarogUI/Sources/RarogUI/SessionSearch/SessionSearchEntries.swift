@@ -69,6 +69,29 @@ extension RarogNavigation {
     }
   }
 
+  /// The projects the window offers as project rows: the projects of the session list in its order (pins first, then
+  /// by name; a project the server keeps open without sessions too), then the projects where only a terminal stands
+  /// and the project on screen if it has neither, by path, since the list has no card for them. Each with its name as
+  /// the list shows it. A project being closed has no group, and a terminal of it still on the list does not bring it
+  /// back.
+  public func searchProjects(_ state: AppState) -> [SessionSearchProject] {
+    let groups = state.projectGroups(pinned: pinnedProjects)
+    var rest = Set(state.terminals.entries.filter { !$0.role.isPopup }.map { ProjectPath.normalized($0.cwd) })
+    if let current = currentProjectCwd(state).map(ProjectPath.normalized) { rest.insert(current) }
+    rest.subtract(groups.map(\.cwd))
+    let closing = state.closingProjectKeys.map(state.projectDirectories)
+    rest = rest.filter { cwd in !closing.contains { $0.contains(cwd) } }
+    return groups.map { SessionSearchProject(cwd: $0.cwd, name: $0.name) }
+      + rest.sorted().map { SessionSearchProject(cwd: $0, name: ProjectPath.name($0)) }
+  }
+
+  /// A start from the window (a new session or terminal) may go to `cwd`: the project is still one of
+  /// ``searchProjects(_:)`` now, so neither gone from the state nor being closed since the window last read it.
+  public func searchCanStart(in cwd: String, state: AppState) -> Bool {
+    let cwd = ProjectPath.normalized(cwd)
+    return searchProjects(state).contains { $0.cwd == cwd }
+  }
+
   /// The entry of a bar tab; `nil` for a tab without a target. A Rarog terminal with an agent inside carries that
   /// session's name, branch, attention and time: the bar tab itself has the process label and a quiet tone.
   private static func searchEntry(

@@ -265,6 +265,70 @@ struct SessionSearchEntriesTests {
     #expect(entries.first?.tab == .terminal(dockShell), "projects stand by path: dock before harbor and willow")
   }
 
+  @Test("the projects of the project rows: the list's order with its pins, then projects with only a terminal")
+  func projectsInListOrder() {
+    let state = twoProjects(terminals: [
+      searchTerminal(zsh, slot: 1, proc: "zsh"), searchTerminal(dockShell, slot: 1, proc: "zsh", cwd: dock),
+    ])
+    let nav = navigation(on: .session("a"), state)
+    #expect(nav.searchProjects(state).map(\.cwd) == [harbor, willow, dock], "harbor and willow by name, dock last")
+    #expect(nav.searchProjects(state).map(\.name) == ["harbor", "willow", "dock"])
+    _ = nav.setProjectPinned(willow, pinned: true, present: [harbor, willow])
+    #expect(nav.searchProjects(state).map(\.cwd) == [willow, harbor, dock], "a pinned project first, as on the list")
+  }
+
+  @Test("a project being closed is no project row and starts nothing, also while its terminal is still listed")
+  func closingProject() {
+    let harborShell = "00000000000000e5"
+    var state = twoProjects(terminals: [
+      searchTerminal(zsh, slot: 1, proc: "zsh"), searchTerminal(harborShell, slot: 1, proc: "zsh", cwd: harbor),
+      searchTerminal(dockShell, slot: 1, proc: "zsh", cwd: dock),
+    ])
+    let open = #"{"key":"\#(willow)"},{"key":"\#(harbor)","closing":true},{"key":"\#(dock)"}"#
+    state.apply(
+      .frame(Sample.decode(ServerEvent.self, #"{"type":"open-projects","projects":[\#(open)]}"#), source: .global,
+        cursor: nil), now: Sample.now)
+    let nav = navigation(on: .session("a"), state)
+    #expect(nav.searchProjects(state).map(\.cwd) == [dock, willow], "harbor's shell does not bring it back")
+    #expect(!nav.searchCanStart(in: harbor, state: state), "no session and no terminal in a project being closed")
+    #expect(!nav.searchCanStart(in: harbor + "/.claude/worktrees/fix", state: state), "nor in its worktree")
+    #expect(nav.searchCanStart(in: dock, state: state) && nav.searchCanStart(in: willow, state: state))
+    #expect(!nav.searchCanStart(in: "/Users/demo/Projects/gone", state: state), "a project the app no longer knows")
+  }
+
+  @Test("Option+Return on a row closed before the window caught up starts nothing; the window reads its rows again")
+  func terminalFromRowGoneBeforeStart() {
+    var state = twoProjects()
+    let nav = navigation(on: .session("b"), state)
+    let search = SessionSearch()
+    var started: [SessionSearchStart] = []
+    search.onStart = { start in
+      let cwd = switch start {
+      case let .session(cwd), let .terminal(cwd): cwd
+      }
+      guard nav.searchCanStart(in: cwd, state: state) else { return false }
+      started.append(start)
+      return true
+    }
+    search.entries = { nav.searchEntries(state) }
+    search.projects = { nav.searchProjects(state) }
+    search.openGlobal(
+      keyboard: true, entries: nav.searchEntries(state), current: nav.currentTab(state),
+      projects: nav.searchProjects(state))
+    for _ in search.machine.rows where search.machine.selected != .session("a") { search.key(.down) }
+    #expect(search.machine.selected == .session("a"), "willow's session a selected")
+    // Session a closes on the Mac; willow keeps its other tabs, so the project itself still takes a terminal.
+    state.sessions["a"] = nil
+    search.key(.terminal)
+    #expect(started.isEmpty, "no terminal for a row that is gone")
+    #expect(search.windowShown, "the window stands")
+    #expect(!search.machine.rows.contains(.session("a")), "the rows read again")
+    #expect(search.machine.selected != nil && search.machine.selected != .session("a"), "the selection moved on")
+    let next = search.machine.selection
+    search.key(.terminal)
+    #expect(started.count == 1 && !search.windowShown, "Option+Return on the row now selected starts: \(String(describing: next))")
+  }
+
   @Test("a jump to a tab of another project goes; the bar's own entry still refuses it")
   func jumpAcrossProjects() {
     let state = twoProjects(terminals: [

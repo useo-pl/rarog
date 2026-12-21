@@ -27,7 +27,7 @@ extension VoiceFieldBinding: DictationFieldBinding {
 @MainActor
 protocol DictationCursorTarget: VoiceTextTarget {
   /// The field's selection in UTF-16 units, also while it has no focus.
-  var dictationSelection: NSRange { get }
+  var dictationSelection: NSRange { get set }
   /// The field has focus: its caret shows, and a caret move is the person's.
   var dictationFocused: Bool { get }
   /// Writes `replacement` in place of `range` only, then sets `selection`. The field reports it as a change from code
@@ -58,14 +58,17 @@ final class DictationCursorBinding: DictationFieldBinding {
 
   func write(_ buffers: VoiceBuffers) {
     guard let target else { return }
-    // A change the field did not report (none is known) is taken as text from code before the write, so the write
-    // never overwrites it.
+    // A change the field did not report is taken before the write, so the write never overwrites the text around the
+    // stretch and never adds the whole dictation again.
     if !DictationAnchor.same(target.text, anchor.field) {
-      _ = anchor.edited(field: target.text, edit: nil, selection: focusedSelection)
+      _ = anchor.adopt(field: target.text, selection: target.dictationSelection)
     }
     guard let write = anchor.write(buffers.text, selection: target.dictationSelection) else { return }
     writing = true
     target.replaceDictation(write.range, with: write.replacement, selection: write.selection)
+    if !DictationAnchor.same(target.text, anchor.field) {
+      target.dictationSelection = anchor.adopt(field: target.text, selection: write.selection)
+    }
     writing = false
   }
 

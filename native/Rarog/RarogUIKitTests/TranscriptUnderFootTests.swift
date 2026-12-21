@@ -161,6 +161,7 @@ final class TranscriptUnderFootTests: XCTestCase {
       let fixture = try DecisionInTranscriptTests.make(size: DecisionDockTests.phone, messages: 40)
       defer { fixture.window.isHidden = true }
       let controller = fixture.controller
+      controller.withoutFloatingRow()
       let list = controller.collectionView!
       if !pinned {
         list.setContentOffset(CGPoint(x: 0, y: list.contentOffset.y - 400), animated: false)

@@ -47,6 +47,9 @@ final class ListJumpPillTracker {
   @ObservationIgnored private var visibleHeight: CGFloat?
   /// A jump in flight: after the scroll ends, one correction when the target is not on screen.
   @ObservationIgnored private var pending: ProjectTreeID?
+  /// A tap on a pill moves the list now (its scroll or its correction is still to come): another scroll of the list
+  /// leaves that motion alone.
+  var jumping: Bool { pending != nil }
   @ObservationIgnored private var pendingToken = 0
   /// The offset at the last check of a jump in flight (`poll`); `nil` until the first check after the tap.
   @ObservationIgnored private var polledOffset: CGFloat?

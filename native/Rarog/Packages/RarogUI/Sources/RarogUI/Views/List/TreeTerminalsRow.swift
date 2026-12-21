@@ -26,8 +26,9 @@ enum TreeTerminalsMetrics {
 /// The last line of an expanded project card: the terminal glyph, "2 terminals", the terminals' labels in mono on one
 /// line, and a chevron at the trailing edge. Quieter than an agent row: no state dot. A tap unfolds the terminals
 /// under it as rows of the card (``TreeTerminalRow``, ``TreeTerminalsItem``); unfolded, only the chevron turns down
-/// like a card's, and the reader hears expanded or collapsed as the value of a disclosure control. The row is never
-/// selected (`RarogNavigation.showsTerminalSelection`): the selection belongs to the row of the terminal on screen.
+/// like a card's, and the reader hears expanded or collapsed as the value of a disclosure control. Unfolded, the row
+/// takes no selection plate: it belongs to the row of the terminal on screen; folded, it takes the plate while one of
+/// its terminals is on screen (`RarogNavigation.showsTerminalSelection`).
 /// The row draws no plate of its own: the cell's plate (`PlainListRow`) is the pointer's.
 struct TreeTerminalsRow: View {
   let model: ProjectTerminalsRowModel

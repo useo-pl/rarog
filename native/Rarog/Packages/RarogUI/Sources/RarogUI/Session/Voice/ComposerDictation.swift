@@ -561,7 +561,10 @@ final class ComposerDictation: DictationHost {
 extension ComposerView: DictationCursorTarget {
   var isComposing: Bool { textView.markedTextRange != nil }
 
-  var dictationSelection: NSRange { textView.selectedRange }
+  var dictationSelection: NSRange {
+    get { textView.selectedRange }
+    set { textView.selectedRange = newValue }
+  }
 
   var dictationFocused: Bool { textView.isFirstResponder }
 

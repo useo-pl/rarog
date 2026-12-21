@@ -2,17 +2,19 @@
 import SwiftUI
 import UIKit
 
-// The status row of a running voice conversation: the first line of the field card, in the activity row's place
-// (`ComposerView.installTopLine`, `SessionViewController+FootActivity`). Owner: voice agent.
+// The status row of a running voice conversation: the first line of the field card, or the status pill beside the
+// field's floating row, in the activity row's place (`ComposerView.installTopLine`,
+// `SessionViewController+FootActivity`). Owner: voice agent.
 
-/// A dot and one sentence in the state's tone (`VoiceAgentIndicator`), on the activity row's geometry: the dot in the
+/// A dot and one sentence in the state's tone (`VoiceAgentIndicator`; in the status pill the dot alone carries the
+/// tone and the sentence is `muted`), on the activity row's geometry: the dot in the
 /// glyph's 16 pt column 14 pt from the card's edge, the sentence in medium footnote, one line. The dot breathes with
 /// the level of whoever speaks; with Reduce Motion it stands and the tone and the sentence carry the state. Hidden
 /// while no conversation runs; the end sentence stands under the field (`VoiceAgentLine`). In the conversation's last
 /// minutes the time left stands at the trailing edge (`VoiceAgentRowTimeLeft`, drawn by the system timer); the
 /// sentence gives way to it on the same line, so the row keeps its height.
 @MainActor
-final class VoiceAgentStatusRow: UIView {
+final class VoiceAgentStatusRow: UIView, FieldStatusLine {
   /// Side of the dot; a circle, so its radius is half the side (outside the `Radius` scale, like capsules).
   private static let dotSide: CGFloat = 8
   private let dot = UIView()
@@ -23,6 +25,10 @@ final class VoiceAgentStatusRow: UIView {
   /// The conversation whose end the time reads.
   private weak var timeOwner: AnyObject?
   private(set) var indicator: VoiceAgentIndicator?
+  /// The row's geometry in the band and in the status pill (``fit(_:)``).
+  private var bandFit: [NSLayoutConstraint] = []
+  private var pillFit: [NSLayoutConstraint] = []
+  private var place = FieldStatusFit.band
   /// Reduce Motion from the system; tests replace the reading.
   var reduceMotion: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
 
@@ -67,8 +73,22 @@ final class VoiceAgentStatusRow: UIView {
     // The band's height comes from the activity row under this one (`installTopLine`): the content sits at the centre
     // of the activity row's line (6 pt over it, 2 pt under) and gives way rather than push the band.
     label.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+    // In the status pill the content sits at the pill's centre with the pill's sides, and the sentence holds its height
+    // (the pill grows with it), since no activity row stands under it there.
+    let band = FieldStatusFit.band
+    let pill = FieldStatusFit.pill
+    bandFit = [
+      column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: band.side),
+      time.view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -band.side),
+      label.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 2),
+    ]
+    pillFit = [
+      column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pill.side),
+      time.view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -pill.side),
+      label.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ]
+    NSLayoutConstraint.activate(bandFit)
     NSLayoutConstraint.activate([
-      column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
       column.widthAnchor.constraint(equalToConstant: 16),
       column.topAnchor.constraint(equalTo: label.topAnchor),
       column.bottomAnchor.constraint(equalTo: label.bottomAnchor),
@@ -78,11 +98,9 @@ final class VoiceAgentStatusRow: UIView {
       dot.centerYAnchor.constraint(equalTo: label.centerYAnchor),
       label.leadingAnchor.constraint(equalTo: column.trailingAnchor, constant: 6),
       label.trailingAnchor.constraint(lessThanOrEqualTo: time.view.leadingAnchor, constant: -6),
-      time.view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
       time.view.centerYAnchor.constraint(equalTo: label.centerYAnchor),
       time.view.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
       time.view.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
-      label.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 2),
       label.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
       label.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
     ])
@@ -90,6 +108,21 @@ final class VoiceAgentStatusRow: UIView {
     NotificationCenter.default.addObserver(
       self, selector: #selector(reduceMotionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification,
       object: nil)
+  }
+
+  /// The row's geometry for where it stands: the field card's band or the status pill.
+  func fit(_ layout: FieldStatusFit) {
+    layout.swap(band: bandFit, pill: pillFit)
+    place = layout
+    label.setContentCompressionResistancePriority(layout == .pill ? .required : .defaultLow, for: .vertical)
+    paintSentence()
+  }
+
+  /// In the band the sentence takes the state's tone. In the pill it takes `muted` and the dot alone carries the
+  /// tone: on the pill's control fill the light theme's `run` and `wait` fall under 4.5:1.
+  private func paintSentence() {
+    guard let indicator else { return }
+    label.textColor = place == .pill ? Palette.muted : VoiceStatusView.color(indicator.tone)
   }
 
   private func applyFont() {
@@ -104,10 +137,9 @@ final class VoiceAgentStatusRow: UIView {
       rest()
       return
     }
-    let tone = VoiceStatusView.color(indicator.tone)
     label.text = UICopy.voiceAgentStatus(indicator)
-    label.textColor = tone
-    dot.backgroundColor = tone
+    paintSentence()
+    dot.backgroundColor = VoiceStatusView.color(indicator.tone)
     isHidden = false
     if indicator.motion == .none { rest() }
   }

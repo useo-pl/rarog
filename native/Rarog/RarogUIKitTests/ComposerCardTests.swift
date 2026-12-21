@@ -37,6 +37,7 @@ final class ComposerCardTests: XCTestCase {
       let fixture = try DecisionInTranscriptTests.make(size: size, messages: 20)
       defer { fixture.window.isHidden = true }
       let controller = fixture.controller
+      controller.withoutFloatingRow()
       try D.session(fixture, state: "waiting-input")
       D.waitRender(fixture) { !$0.composer.activityBandOpen }
       U.layout(fixture)

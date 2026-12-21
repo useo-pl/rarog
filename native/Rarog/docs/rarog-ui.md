@@ -219,31 +219,32 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   the open drawer and under the list filling the window with no screen open (`RarogNavigation.listCoversDetail`), so
   there a toast with an action (Undo after a note cleared from the drawer's project menu) stands over the list once,
   and the column under it draws no toast (`ToastPlacement.listDrawer`); a toast without an action is not drawn there,
-  and a terminal window over the list keeps the toast. A refusal posted there (the sentence under the
-  bar: New Session from a project's menu at the pane limit) stands at the top of the list (`ListNoticeOverlay`), and the
-  header under the list leaves its card out. Closing slides the whole drawer out, opaque, to past the leading edge with
-  its shadow, where it waits; under Reduce Motion it fades in place instead. The drawer's state lives in memory and
-  never writes the column's stored `listCollapsed`, so the column's choice survives a rotation; a screen always opens
-  with the drawer closed. The list keeps one identity across those states, so it keeps its scroll. Readers ask the
-  navigation, not the size class: `listBeside` (the column takes width beside the screen: the panel's room, the detail's
-  app banners), `listOnScreen` (alone, beside or the open drawer: list filter keys, the terminal list poll) and
-  `listLooksBeside` (the box and the open session's highlight, also in the open drawer). Over a closed drawer the toggle
-  carries a grey capsule on its top trailing corner (`ListToggleBadge`, `ListToggleBadgeCapsule`): the list filter's
-  Unread, Needs You and Working counts, in that order, each after a dot in its state's colour (blue, amber, green); a
-  zero hides its dot and number, a count above 99 reads "99+", and with all three at zero the toggle stays plain. The
-  capsule hangs past the circle's trailing edge; the toggle takes that overhang as trailing room, so the title moves
-  aside, and reports it for the title's ceiling (`HeaderMetrics.titleMaxWidth` and `phoneTitleMaxWidth`,
-  `badgeOverhang`). The capsule gives way before the icons of the right corner: it may hang past the circle at most as
-  far as the title's ceiling without it reaches, and where it would reach further its counts leave it, Working first,
-  then Unread, Needs You last, down to the plain circle (`ListToggleBadge.fitting`). So the row of the toggle, the title
-  and the icons that stand always fits, also on a 375 pt phone with three icons and an armed terminal "×" beside three
-  "99+" counts. A hidden copy of the full capsule measures each count, so a count comes back when room returns.
-  VoiceOver reads every count after the label ("2 finished, 1 waiting, 3 working"), also those that left the capsule.
-  The drawer is the app's own, because at that width the system's column picks an overlay or a squeezed column on its
-  own, and the session header does not fit beside it. Where the list is a column, its visibility reaches the split view
-  through `Views/SplitColumnProbe` too, which hides or shows the column on the `UISplitViewController` when it disagrees
-  with the navigation, since in a hosted window a split view already laid out did not take a new visibility from
-  SwiftUI.
+  and a terminal window over the list keeps the toast. A refusal posted there (the sentence under the bar: New Session
+  from a project's menu at the pane limit) stands at the top of the list (`ListNoticeOverlay`), and the header under
+  the list leaves its card out. While the session search window stands, both leave it out and the window draws it
+  beside its field (`SessionSearchWindow.notice`). Closing slides the whole drawer out, opaque, to past the leading
+  edge with its shadow, where it waits; under Reduce Motion it fades in place instead. The drawer's state lives in
+  memory and never writes the column's stored `listCollapsed`, so the column's choice survives a rotation; a screen
+  always opens with the drawer closed. The list keeps one identity across those states, so it keeps its scroll.
+  Readers ask the navigation, not the size class: `listBeside` (the column takes width beside the screen: the panel's
+  room, the detail's app banners), `listOnScreen` (alone, beside or the open drawer: list filter keys, the terminal
+  list poll) and `listLooksBeside` (the box and the open session's highlight, also in the open drawer). Over a closed
+  drawer the toggle carries a grey capsule on its top trailing corner (`ListToggleBadge`, `ListToggleBadgeCapsule`):
+  the list filter's Unread, Needs You and Working counts, in that order, each after a dot in its state's colour (blue,
+  amber, green); a zero hides its dot and number, a count above 99 reads "99+", and with all three at zero the toggle
+  stays plain. The capsule hangs past the circle's trailing edge; the toggle takes that overhang as trailing room, so
+  the title moves aside, and reports it for the title's ceiling (`HeaderMetrics.titleMaxWidth` and
+  `phoneTitleMaxWidth`, `badgeOverhang`). The capsule gives way before the icons of the right corner: it may hang past
+  the circle at most as far as the title's ceiling without it reaches, and where it would reach further its counts
+  leave it, Working first, then Unread, Needs You last, down to the plain circle (`ListToggleBadge.fitting`). So the
+  row of the toggle, the title and the icons that stand always fits, also on a 375 pt phone with three icons and an
+  armed terminal "×" beside three "99+" counts. A hidden copy of the full capsule measures each count, so a count
+  comes back when room returns. VoiceOver reads every count after the label ("2 finished, 1 waiting, 3 working"), also
+  those that left the capsule. The drawer is the app's own, because at that width the system's column picks an overlay
+  or a squeezed column on its own, and the session header does not fit beside it. Where the list is a column, its
+  visibility reaches the split view through `Views/SplitColumnProbe` too, which hides or shows the column on the
+  `UISplitViewController` when it disagrees with the navigation, since in a hosted window a split view already laid
+  out did not take a new visibility from SwiftUI.
 - **Window swipe** (`Model/PanelSwipe`, `Model/Navigation+PanelSwipe`, `Views/Common/PanelSwipeHost`): on every
   phone and iPad window, a horizontal swipe that starts anywhere on the screen brings in a side panel. One pan
   recognizer on the window, a subclass of `UIPanGestureRecognizer` (the terminal's surface refuses every other pan
@@ -570,7 +571,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     quote whose first block is one (`> **TLDR:** …`), is the agent's summary; the first one counts. A marker in a
     list item, heading, code block or nested quote does not. Tests: `MarkdownSummaryTests`. In an agent reply every
     top-level quote that opens with the marker is marked (`MarkdownParagraph.summary`, layout with `summaries`) and
-    written in `prose`, a quote nested in it stays `muted` (`MarkdownLayoutTests`).
+    written in `prose`, a quote nested in it stays `muted`; every top-level quote of a reply has a bar as wide as the
+    question's, in `muted`, which runs past a nested quote too (`MarkdownParagraph.summaryBar`, `MarkdownLayoutTests`).
   - **Fold:** `MarkdownFold.fold` decides what a collapsed message shows; the Inbox card calls it. Lines are source
     lines with a visible character. Up to 12 lines the text stands whole. A longer one with a summary before the
     question block gives the summary's lines, the question block to the end, and the number of the other lines
@@ -659,7 +661,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   (`SessionViewController+UnderFoot`). The foot is one stack (`footStack`): the narrow activity card
   (`FootActivityCard`), the field card, the decision dock and the state card. `adjustedContentInset.bottom` is the
   distance from the top of the foot stack (`footTop`: the field card, whose first line is the activity band open for a
-  turn, or with the field hidden the narrow card's reserved band) to the bottom of the view plus 12 pt
+  turn unless the floating row's status pill holds the line, or with the field hidden the narrow card's reserved
+  band) to the bottom of the view plus 12 pt
   (`transcriptBottomInset`, `FootRest.transcriptInset`); the scroll indicator gets the same inset. Each foot card
   carries the system soft scroll edge over the transcript (`UIScrollEdgeElementContainerInteraction`, bottom edge):
   the narrow activity card, the field card (`ComposerView.card`) and the command suggestions over it, the dock and the
@@ -1034,7 +1037,35 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     button on the right takes a touch in the overlap. The row is
     part of the field's height, so it rides the keyboard with the foot and the transcript's inset, the jump-to-bottom
     circle and a toast stand over it; the control row then has no keyboard button. Beside the buttons the row's band
-    passes a touch to the transcript under it (`ComposerView.passesTouch(at:with:)`, read also by `SessionFootStack`).
+    passes a touch to the transcript under it (`ComposerView.passesTouch(at:with:)`, read also by `SessionFootStack`),
+    except over the status pill.
+  - **Status pill** (`ComposerStatusPill`, `ComposerView+StatusPill`, rules in `Model/ActivityBand.place` and
+    `Model/ActivityBand.layout`): while the floating row shows, the field's status line (the activity row, the
+    recording's row or the conversation's row, one at a time as in the band) stands in a capsule at the row's leading
+    side instead of the card's first line, so the card has no band. The capsule is 32 pt high like the circles, on
+    their height, in their fill (`RoundIconLook` at rest on the card's ground, opaque over the transcript), with a
+    44 pt touch band. Its leading edge stands as far from the card's edge as the last circle from the other edge; it
+    hugs its line and stops 6 pt before the first visible circle (Search may be hidden, and with the command
+    suggestions only Keyboard stays). The line keeps its texts, fonts, truncation (the detail first, then the label,
+    never the clock or the time left) and VoiceOver behaviour, with 10 pt sides in the capsule
+    (`FieldStatusFit.pill`). The line never squeezes the buttons: its pin to the pill gives way under their 44 pt
+    widths and the pill clips what overflows. The narrow pill's room (from its leading edge to 6 pt before the first
+    visible circle) reaches the activity row (`measureStatusPillRoom`, `FieldStatusLine.limit`), where the label comes
+    first: the workflow bar shows only beside the whole label, narrowed from 12 pt down to 4 pt per segment if needed,
+    and hides otherwise. In the narrow and the widened pill alike the detail shows only whole or at least 48 pt wide
+    after the label and the bar. A part that hides takes its gap along, so a cut label runs up to the gap before the
+    clock (`Model/WorkflowBarFit`). The widened pill always shows the bar. On the
+    pill's fill the texts that were `muted2` in the card (the detail, the clock) and the conversation's sentence take
+    `muted`, which holds 4.5:1 in both themes; the conversation's and the recording's dot alone carries the tone. The
+    pill shows only while its line has content: the working line, a transient status, a recording, a conversation;
+    nothing is reserved through a turn, since the pill moves nothing. A tap widens it over the whole row, to the mirror
+    of its leading edge, and the buttons take no touch under it; it narrows after 4 s, on a second tap, and when another
+    row takes it or the line goes (`Model/StatusPillExpansion`). The narrowing timer runs only in a window: off screen
+    the model keeps the hold's end and the return arms it. The move takes 0.2 s and the pill fades in and out over
+    0.15 s, neither with Reduce Motion. While it narrows or fades, the pill as drawn on screen (its presentation layer)
+    still covers the buttons under it, so they take no touch until the move ends, also when a tap interrupts it. When
+    the row hides (a hardware keyboard, a field that takes no text) the line goes back to the card's band, and back to
+    the pill when the row returns.
     Paste (the terminal key bar's Paste symbol, `TerminalBarKey.paste.symbol`) is a plain button, not the system
     paste control: a tap reads the pasteboard's items in code (`ComposerFloatingRow.pasteboardItems`), so iOS may ask "Allow Paste" for content from another app unless
     Settings → Rarog → Paste from Other Apps says Allow. It reads only when the field takes text and is not dimmed on
@@ -1153,7 +1184,8 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     transcript stands at the same side; in Relaxed spacing the card stands at the transcript's margin,
     `placeFootSides()`, "Transcript spacing"), the
     `callout` font. Its first line is the activity row in a band (`activitySlot`) open from the start of a turn to
-    its end and closed while idle, unless a voice conversation or a recording of the field runs: then its status row
+    its end and closed while idle (always closed while the floating row shows: the line then stands in the row's
+    status pill), unless a voice conversation or a recording of the field runs: then its status row
     (`VoiceAgentStatusRow`, `DictationBandRow`, `ComposerView.installTopLine`) holds the band and hides the activity
     row, the conversation before the recording (`Model/ActivityBand.line`, `SessionViewController.placeActivityRow`;
     the recording's notices stay under the field in `VoiceStatusView`) (`Model/ActivityBand`,
@@ -1180,15 +1212,19 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     `docs/design-controls.md`, "Message field". Tests: `ComposerCardTests`, `ComposerRowHoverTests`,
     `ComposerLayoutTests`, `ModelPillLadderTests`, `ModelPillCompactTests`.
   - **Activity row placement** (`+FootActivity`): one `ActivityRowView`, reparented. With the field shown it is the
-    field card's first line; with the field hidden (a decision, the state card, the grace period) it stands in the
+    field card's first line, except while the field's floating row shows (a phone under the dictation-first rule, the
+    field taking text): then it stands in the row's status pill and the card has no band ("Status pill" under the
+    message field). With the field hidden (a decision, the state card, the grace period) it stands in the
     narrow glass card (`FootActivityCard`), which shows its glass only while the row has content. The row's clock,
     glyph tick and VoiceOver sentences run only while it is on screen (`ActivityRowView.isOnScreen`,
     `visibilityChanged()`; `ActivityRowViewTests`).
   - **Activity row line** (`Session/ActivityRowView`, model `Model/ActivityRowLine`): one quiet line of a
     glyph (SF Symbols, 16 pt box), the label (`footnote` medium, `prose`), the detail (`footnote`, `muted2`, monospaced
-    only for read, search, edit and run tools), the delegation segments (2 pt, one per plan phase) and the turn clock
-    in a fixed field at the trailing edge (`muted2`, digits of one width). The detail truncates first, then the
-    label; the clock never, also at the largest text size. The label is the tool's own description, else the action
+    only for read, search, edit and run tools), the delegation segments (2 pt high, 12 pt wide, one per plan phase)
+    and the turn clock in a fixed field at the trailing edge (`muted2`, digits of one width); in the status pill the
+    detail and the clock are `muted`. The detail truncates first, then the label; the clock never, also at the largest
+    text size. In a card the segments never narrow; in the narrow status pill they narrow and hide as that bullet
+    says. The label is the tool's own description, else the action
     of a known tool, a readable MCP name (`mcp__server__tool` → "Server tool") or the raw name; "Thinking" while no
     tool runs, "Quiet for 2m" after 90 s of silence, the delegation sentence; the detail is the summary
     (the file name for a read or an edit), "still running · 3m" after 60 s of one tool, "last update 42s ago" on a
@@ -1476,7 +1512,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   that is not empty waits: the stretch keeps its place, and a recording that ends meanwhile (Stop, Send, the microphone
   taken, the background) puts its last words there; a recording that already finishes ignores caret moves. Each write
   replaces only the stretch's range (`ComposerView.replaceText(in:with:)`), and the recording rebases only when the
-  stretch held words, so a dragged caret rebases once. A note and an Inbox reply take the dictation at the end. The
+  stretch held words, so a dragged caret rebases once. The
+  field's smart punctuation may store the words with its own characters (`'` as `’`, `--` as `—`): the stretch is then
+  what the field holds (`DictationAnchor.adopt`). A note and an Inbox reply take the dictation at the end. The
   background, a call and closing the screen end the recording with the text in the field, saved into the persistent
   draft. The background keeps a
   message-field recording whose microphone opened (`VoiceRecorder.microphoneOpened`) while its Live Activity tile
@@ -1550,6 +1588,24 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   and a window already open does not move its rows. A resync bringing the watched terminal's agent back, the app's return to the
   foreground and a drawer closing send nothing. Rows the ranking leaves tied stand in the order of their projects'
   paths, so that order is the same on every device too.
+  Project rows: the machine takes the projects of the list (`RarogNavigation.searchProjects`: `projectGroups` with
+  the device's pins, then projects with only a terminal and the one on screen, by path) at the opening and while the
+  window stands (`SessionSearchMachine.projectsChanged`; a project being closed is not one, its terminals do not
+  bring it back), ranks them by name in RarogCore
+  (`SessionSearchRanking.projects`: three folded characters at least, exact, prefix, inside, two at most) and adds the
+  Tab scope's own project whatever the query (`SessionSearchMachine+Projects`). `SessionSearchMachine.items` is the one
+  order of every row from the field outward, which the arrows walk and the window draws; it starts with the project
+  rows when the window opened with the field at the bottom (`rowsBottomUp`, the phone's centred window), and
+  `selection` (`SessionSearchItem`: a tab or a project) is the highlighted row, `selected` its tab. While both groups
+  are drawn, the window's hairline (`Palette.border`, 1 pt, 4 pt of padding above and below) stands between the
+  results and the project rows, on the group's side that faces the results (`SessionSearchRows.projectsLine`); it is
+  no row, so the arrows, the selection and the count read to VoiceOver do not see it. Return on a project
+  row, its Terminal button (`SessionSearchProjectRowView`) and Option+Return on any row (`SessionSearchKey.terminal`
+  in `SessionSearchKeyTable`) give `Effect.start`; the host checks the gate and the scene as for a jump and starts it
+  (`SessionSearchHost.start`: `NewSessionPresenter.openNewSession(cwd:)`, or the list's New Terminal action
+  `ProjectTreeRows.terminalActions(_:navigation:store:)` with its gate) only to a project that is still one of
+  them now (`RarogNavigation.searchCanStart`), and the window closes only when it went. Option+Return reads the set
+  first (`SessionSearch.key`): a highlighted row that left meanwhile moves the selection on and starts nothing.
 - **Changeable shortcuts (`Model/AppShortcutSettings`, `Views/ShortcutSettings/`):** the Dictation page of Settings
   has a Keyboard Shortcut section with the dictation row (⌥⌘M by default), and the Voice Agent page, while the agent
   is on, one with the voice agent row (⌥⌘V by default); the value is the glyphs of the shortcut in force, and the
@@ -1754,9 +1810,13 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   second reads the state as it is then (`TerminalMenuState.settled`), so it keeps a state that already names that
   card, with a rename or a `keep` made between the steps, and starts a fresh one otherwise. The gesture tells the
   anchor the rows it gives, as one card's chevron does. Each row is its own cell with its own plate (`PlainListRow` in
-  the card, like an agent row): the terminals row is never selected, folded or unfolded
-  (`RarogNavigation.showsTerminalSelection`), so unfolded only its chevron turns down like a card's; it, a terminal's
-  row and New Terminal take the pointer's plate over their cells (New Terminal none while disabled,
+  the card, like an agent row): unfolded, the terminals row takes no selection plate, so only its chevron turns down
+  like a card's; folded, it takes the plate an open agent's row takes while one of its terminals is on screen and no
+  agent's row holds the plate (`RarogNavigation.showsTerminalSelection`), because no row of that terminal stands then.
+  A collapsed card has neither row, so its header takes that plate under the same terms, and expanding the card hands
+  it to the row; on the plate the header's count and pin take `PaletteTokens.treeHeaderCountOnPlate` (the quieter
+  count ink falls under 4.5:1 on the dark plate), and the reader hears the header selected.
+  It, a terminal's row and New Terminal take the pointer's plate over their cells (New Terminal none while disabled,
   `PlainListRow.pointerPlate`). None of these rows is a list selection. The first terminal's row is a VoiceOver
   container named after the project's terminals (`UICopy.terminalMenuSpoken`, `ProjectTerminalRowModel.leadsGroup`), so
   the reader hears the name once, on entering them, and not on every row; the other rows carry only their own labels and
@@ -1951,6 +2011,39 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   the tree cancels it, and while the collection still holds an older tree than the list's rows it waits for the new
   rows, so it never takes the target's old index. No pill on the skeleton, on an empty list or with the list column
   hidden (Cmd+B).
+- **Reveal of the screen's row (`Model/ListRevealScroll`, `Views/List/TreeRevealScroll`):** a session or terminal
+  screen opened elsewhere than the list (a tab, Cmd+1 to 9, the session search, a notification, a toast, the voice
+  agent) brings the row that carries its plate into view when that row does not stand whole in the visible part (under
+  the bar and a drawn top jump pill, above the footer card and a drawn bottom jump pill: the pills float over the list
+  without changing its insets, `ListRevealScroll.PillBands`): the list centers it between them
+  (`ListRevealScroll.centered`, held within the content by the list's own insets), once per route change. A row
+  already whole on screen does not move the list, and a row picked in the list itself never scrolls it: the list names
+  its own writes of the route (`RarogNavigation.pickedInList`, `RouteCause.listPick`: an agent row, a terminal's row,
+  New Terminal, a header that enters its project), and such a write leaves no reveal (`ListRevealScroll.pending`);
+  the mark lasts for that write only, so a refused pick leaves nothing behind. A new session started from a header's
+  menu opens after the server answers and counts as a route from elsewhere; when that answer comes before the
+  sessions frame, the reveal waits for the new session's row while the launch lasts (`RarogNavigation.launchGrace`,
+  target `ListRevealScroll.Target.launching`), and after it falls back as for any session the list does not know.
+  The route change records the reveal
+  (`RarogNavigation.listReveal`); the route moving to the terminal its agent stands in neither adds nor clears one.
+  The row: the session's (also the agent standing in the terminal on screen); a terminal's own row where its card's
+  terminals stand unfolded, else its card's terminals row, else (a collapsed card, a filter segment) its card's header
+  (`ListRevealScroll.row`); a collapsed card's header then carries the plate itself (`showsTerminalSelection`), an
+  expanded card's header under a filter segment does not. Nothing expands and no filter changes: the tree keeps the
+  selected session standing in a collapsed card, under a segment and in the Active only mode, once the core mirrors
+  the list selection one update after the route, so the reveal waits for that update before it falls back to the
+  session's header; that header takes no plate, as a known session always has its row by then. Beside the
+  screen in sight the list slides to the row (no animation under Reduce Motion), over at most one visible height after
+  a jump measured out of sight, so no row changes height under the slide; with the drawer closed or the column hidden
+  the offset is set at once, so the drawer opens on the row with no jump after it. A route that already stands when
+  the list lays out its tree the first time (a launch, a restored screen) is no switch: it is spent without a scroll,
+  and the list starts at its top as before. A new route while the slide to the previous row still runs stops that
+  slide where it is before the new row is judged, so a row whole on screen now is not carried away; a jump pill's
+  scroll in flight goes on (`ListJumpPillTracker.jumping`). Apart from those
+  waits, the reveal is spent at the first
+  layout that holds the rows for the route, whatever the verdict, so a refresh after it or the human's own scroll never
+  brings it back; it stands aside while a finger moves the list or `TreeListAnchor` holds a reading, which keeps a
+  whole selected row in place. Tests: `ListRevealScrollTests`, `TreeListRevealScrollTests`.
 - **Inbox model (RarogCore: `Inbox`, `InboxRules`, `Reducer+Inbox`, `Selectors+Inbox`, `RarogStore+Inbox`; the screen:
   next item):** the last message of each agent's turn as one card per session, from the server's Inbox
   (`docs/implementation-spec.md`, "Inbox"). When a card stands and what counts on the Inbox button live in one file,

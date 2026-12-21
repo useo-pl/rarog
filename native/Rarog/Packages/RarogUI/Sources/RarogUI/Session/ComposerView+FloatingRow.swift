@@ -34,13 +34,15 @@ extension ComposerView {
       self.textView.insertFromCode("\n")
     }
     row.onKeyboard = { [weak self] in self?.toggleKeyboard() }
+    installStatusPill()
   }
 
   /// The row shows now: keyboard on demand holds and the field takes text.
   var floatingRowShown: Bool { keyboardOnDemand && isEditable }
 
-  /// Shows or hides the row with the card's top under it or at the field's top. Called when the rule's reading or the
-  /// field's editability changes.
+  /// Shows or hides the row with the card's top under it or at the field's top, and moves the status lines between
+  /// the row's pill and the card's band (`ComposerView+StatusPill`). Called when the rule's reading or the field's
+  /// editability changes.
   func placeFloatingRow() {
     let shown = floatingRowShown
     guard floatingRow.isHidden == shown else { return }
@@ -52,6 +54,8 @@ extension ComposerView {
       cardUnderRow.isActive = false
       cardAtTop.isActive = true
     }
+    placeStatusLines()
+    floatingRow.onShownChange?()
   }
 
   private func focusForRow() {

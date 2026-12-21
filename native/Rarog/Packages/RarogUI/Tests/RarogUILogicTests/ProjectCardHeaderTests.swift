@@ -94,15 +94,21 @@ struct ProjectCardHeaderTests {
     #expect(header(collapsed: false, pinned: true).spokenValue == "przypięty, rozwinięty")
   }
 
-  /// Every dot of the line on every ground the header stands on: the box beside a session, the iPhone list, and the
-  /// row plates on them. A wrong ink choice (a state colour as text, `muted2` for a count) fails here.
+  /// Every dot of the line on every ground the header stands on: the box beside a session, the iPhone list, the row
+  /// plates on them, and the selection's plate in a project card, which a collapsed card's header takes while one of
+  /// its terminals is on screen. A wrong ink choice (a state colour as text, `muted2` for a count) fails here.
   @Test("dots ≥ 3:1 (idle ≥ 2.5:1), counts ≥ 4.5:1, merged ring ≥ 3:1 on every header ground, both themes")
   func dotInks() {
+    let cardPlates: [(String, PaletteTokens.Pair)] = [PaletteTokens.box, PaletteTokens.listPhone].flatMap { column in
+      [false, true].map { active in
+        ("card plate (active \(active))", PaletteTokens.treeCardPlate(active: active, on: column))
+      }
+    }
     let grounds: [(String, PaletteTokens.Pair)] = [
       ("box", PaletteTokens.box), ("phone list", PaletteTokens.listPhone),
       ("selected in the box", PaletteTokens.rowSelected(on: PaletteTokens.box)),
       ("selected on the phone", PaletteTokens.rowSelected(on: PaletteTokens.listPhone)),
-    ]
+    ] + cardPlates
     let all = ProjectCardDotGroup.allCases.map { ProjectCardDot(group: $0, count: 1) }
     for (name, ground) in grounds {
       for dot in all {

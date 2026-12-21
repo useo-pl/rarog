@@ -23,6 +23,8 @@ struct DictationAnchor: Equatable {
   private(set) var field: String
   /// The stretch this recording writes, in `field`.
   private(set) var segment: NSRange
+  /// The text the last write gave the stretch; the field may hold it with its own punctuation (`adopt`).
+  private var given = ""
   /// The length of the separator at the start of the stretch.
   private var lead = 0
   /// The length of the dictated words after the separator.
@@ -59,9 +61,10 @@ struct DictationAnchor: Equatable {
     let piece = Self.piece(dictated, head: head, tail: tail, fresh: fresh)
     let old = segment
     let oldCaret = caret
+    guard !Self.same(given, piece.text) else { return nil }
     lead = piece.lead
     words = piece.words
-    guard !Self.same(text.substring(with: old), piece.text) else { return nil }
+    given = piece.text
     let length = (piece.text as NSString).length
     segment = NSRange(location: old.location, length: length)
     field = text.replacingCharacters(in: old, with: piece.text)
@@ -81,6 +84,43 @@ struct DictationAnchor: Equatable {
       next = NSRange(location: start, length: max(0, map(NSMaxRange(selection)) - start))
     }
     return Write(range: old, replacement: piece.text, selection: next)
+  }
+
+  /// The field holds other text than the anchor wrote, with no edit reported: smart punctuation stores dictated text
+  /// with its own characters (`'` as `’`, `--` as `—`). A change inside the stretch stays in it, so the next write
+  /// replaces it; a change before the stretch moves it. A change across an end of the stretch ends it, like an edit of
+  /// unknown range (`edited`). The recording keeps its buffers, so no word is lost.
+  /// - Parameter selection: a selection in the text the anchor wrote.
+  /// - Returns: that selection on the same text in `actual`; one inside the changed characters is approximate.
+  mutating func adopt(field actual: String, selection: NSRange) -> NSRange {
+    let old = Array(field.utf16)
+    let new = Array(actual.utf16)
+    let shared = min(old.count, new.count)
+    var start = 0
+    while start < shared, old[start] == new[start] { start += 1 }
+    var tail = 0
+    while tail < shared - start, old[old.count - 1 - tail] == new[new.count - 1 - tail] { tail += 1 }
+    let end = old.count - tail
+    let delta = new.count - old.count
+    if end <= segment.location {
+      segment.location += delta
+      field = actual
+    } else if start >= segment.location, end <= NSMaxRange(segment) {
+      segment.length += delta
+      words = max(0, words + delta)
+      field = actual
+    } else if start >= NSMaxRange(segment) {
+      field = actual
+    } else {
+      _ = edited(field: actual, edit: nil, selection: selection)
+    }
+    let map = { (point: Int) -> Int in
+      if point <= start { return point }
+      if point >= end { return point + delta }
+      return Self.place(min(point, end + delta), in: actual)
+    }
+    let first = map(selection.location)
+    return NSRange(location: first, length: max(0, map(NSMaxRange(selection)) - first))
   }
 
   /// The caret or the selection of a focused field moved. `field` is the field's text now: one that differs from
@@ -123,6 +163,7 @@ struct DictationAnchor: Equatable {
   private mutating func reanchor(at place: Int) -> Bool {
     let rebase = segment.length > 0
     segment = NSRange(location: place, length: 0)
+    given = ""
     lead = 0
     words = 0
     if rebase { fresh = false }

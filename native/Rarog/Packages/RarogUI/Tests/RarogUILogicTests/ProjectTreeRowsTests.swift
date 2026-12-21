@@ -553,6 +553,23 @@ struct ProjectTreeTokensTests {
     }
   }
 
+  /// A collapsed card's header takes the selection's plate while one of its terminals is on screen. Folded, it shows
+  /// the name, the count, the pin and the chevron; the line of state dots stands in the branch's place
+  /// (`ProjectCardHeaderTests.dotInks`).
+  @Test("header on the selection's plate: name ≥ 7:1, count ≥ 4.5:1 and dimmer than the name, chevron ≥ 3:1")
+  func contrastOnPlate() {
+    for dark in [true, false] {
+      func ink(_ pair: PaletteTokens.Pair) -> UInt32 { dark ? pair.dark : pair.light }
+      for ground in grounds(dark: dark) {
+        let name = ratio(ink(PaletteTokens.treeHeaderName), ground.plate)
+        let count = ratio(ink(PaletteTokens.treeHeaderCountOnPlate), ground.plate)
+        #expect(name >= 7, "dark \(dark): name \(name)")
+        #expect(count >= 4.5 && count < name, "dark \(dark): count \(count), name \(name)")
+        #expect(ratio(ink(PaletteTokens.treeChevron), ground.plate) >= 3, "dark \(dark): chevron")
+      }
+    }
+  }
+
   /// A row's status dot is a state graphic: every tone keeps 3:1 on the card, under the pointer and on the selection's
   /// plate, over both columns, active and not. The one named exception is the quiet dot in the dark theme on the two
   /// plates: it is the quiet row's ink, held to the idle ink's band (above 2.5:1, `PaletteContrastTests`), not to 3:1.

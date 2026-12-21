@@ -87,6 +87,8 @@ public final class RarogNavigation {
         // A screen picked in the drawer (or opened from anywhere else) stands uncovered, also by one on its way open.
         if drawerOpen || listDrawerOpening != nil { setDrawerOpen(false, cause: .route) }
         screenRevision += 1
+        // After the drawer's close: whether the list stands on screen at the change decides the scroll's animation.
+        listReveal = ListRevealScroll.pending(from: oldValue, to: detail, cause: cause, listShown: listOnScreen)
       }
       if case .openingTerminal = detail {} else { openingOwners.removeAll() }
       inboxOrigin = inboxOrigin?.following(from: oldValue, to: detail, adopting: adopting)
@@ -105,6 +107,9 @@ public final class RarogNavigation {
   /// The session or terminal screen the human just came back from to the list, until the list takes it
   /// (``takeListReturn()``) or another screen opens. Not observed: taking it must not redraw anything.
   @ObservationIgnored var listReturn: Detail?
+  /// A session or terminal screen opened elsewhere than the list, until the list scrolls its row into view
+  /// (`ListRevealScroll`). Not observed: spending it must not redraw anything.
+  @ObservationIgnored var listReveal: ListRevealScroll.Pending?
 
   /// The last menu shortcut taken and its moment (`acceptsPress(_:at:)`).
   @ObservationIgnored var lastShortcutPress: (shortcut: RarogShortcut, at: Date)?

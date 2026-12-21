@@ -131,7 +131,48 @@ public struct SessionSearchRow: Sendable, Equatable, Identifiable {
   }
 }
 
+/// A project row of the search window: "New Session · project" and a Terminal button.
+public struct SessionSearchProjectRow: Sendable, Equatable, Identifiable {
+  /// The project's directory: the row's identity and where it starts something.
+  public let cwd: String
+  /// The project's name as the list shows it.
+  public let name: String
+  /// The matched part of ``name``; empty for the project of a Tab scope the query does not name.
+  public let highlights: [Range<String.Index>]
+  /// The project's short path (`~/work/harbor`) when another project the window knows has the same name, as the
+  /// list's project rows show it; `nil` otherwise. Shown and read, never matched.
+  public let path: String?
+
+  public var id: SessionSearchItem { .project(cwd) }
+
+  /// "New Session · harbor", with the matched part of the name.
+  public var titleRuns: [SessionSearchRun] {
+    [SessionSearchRun(UICopy.newSessionTitle), SessionSearchRun(UICopy.searchDot)]
+      + SessionSearchHighlight.runs(name, highlights)
+  }
+
+  /// The row for VoiceOver and as the button's label: the action, a comma, the project, and its path when it tells
+  /// two projects of one name apart.
+  public var spoken: String { UICopy.list([UICopy.newSessionTitle, name] + (path.map { [$0] } ?? []), .comma) }
+
+  /// The Terminal button for VoiceOver: "New Terminal in harbor", and the path when it tells the project apart.
+  public var terminalSpoken: String {
+    UICopy.list([UICopy.searchProjectTerminal(name)] + (path.map { [$0] } ?? []), .comma)
+  }
+}
+
 public enum SessionSearchRows {
+  /// The project rows of the window in the machine's order, best first. A name that more than one of the window's
+  /// projects carries brings each row's short path, also when only one of them is a row now.
+  public static func projectRows(_ machine: SessionSearchMachine) -> [SessionSearchProjectRow] {
+    let names = Dictionary(grouping: machine.projects, by: \.name).mapValues(\.count)
+    return machine.projectRows.map { match in
+      SessionSearchProjectRow(
+        cwd: match.id, name: match.name, highlights: match.highlights,
+        path: (names[match.name] ?? 0) > 1 ? PathText.shortPath(match.id) : nil)
+    }
+  }
+
   /// The secondary text and the Cmd key of a row go `muted` on the selection plate and the hover fill over the glass,
   /// where `muted2` falls under 4.5:1 (`PaletteContrastTests`). Elsewhere `muted2`.
   static func mutedSecondary(selected: Bool, hovered: Bool) -> Bool {
@@ -181,6 +222,15 @@ public enum SessionSearchRows {
     guard let index = machine.rows.firstIndex(where: { if case .terminal = $0 { true } else { false } }), index > 0
     else { return nil }
     return machine.rows[index]
+  }
+
+  /// The project row the line between the results and the project rows stands above on screen, or `nil`: the line
+  /// stands only while both groups are drawn. `tabs` is the number of tab rows drawn (a row whose session left the
+  /// state is not). The field on top draws the project rows after the results, so the line goes above the first; the
+  /// phone draws them reversed under the results, so above the last. The line is no row: no selection, no count.
+  public static func projectsLine(_ machine: SessionSearchMachine, tabs: Int) -> String? {
+    guard tabs > 0 else { return nil }
+    return (machine.rowsBottomUp ? machine.projectRows.last : machine.projectRows.first)?.id
   }
 
   /// Rows of the window in the machine's order, live: the words and dots of the sessions from the state.

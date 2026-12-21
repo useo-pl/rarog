@@ -244,14 +244,17 @@ enum MarkdownRenderer {
     out.append(NSAttributedString(string: separator, attributes: [.font: fonts.body, .foregroundColor: color]))
     let whole = NSRange(location: 0, length: out.length)
     out.addAttribute(.paragraphStyle, value: para, range: whole)
-    let quoteJoins = min(previous?.quoteDepth ?? 0, paragraph.quoteDepth)
+    // A reply's wide bar starts at its own quote: next to a hairline quote it would reach up through the gap.
+    let sameQuote = previous?.summaryBar == paragraph.summaryBar
+    let quoteJoins = sameQuote ? min(previous?.quoteDepth ?? 0, paragraph.quoteDepth) : 0
     if decoration != .plain || paragraph.quoteDepth > 0 || paragraph.question {
       // Kreska cytatu ciągnie się przez odstęp akapitu ORAZ przez interlinię między akapitami (lineSpacing liczy się
       // też po ostatniej linii akapitu, pomiar w `TextKitTypesetProbeTests`). Większa z dwóch: nadmiar tylko zachodzi na kreskę nad sobą.
       let joinGap = max(Self.lineSpacing(paragraph.kind, fonts: fonts), previous.map { Self.lineSpacing($0.kind, fonts: fonts) } ?? 0)
       out.addAttribute(.rarogDecoration, value: MarkdownDecoration(
         kind: decoration, quoteDepth: paragraph.quoteDepth, quoteJoins: quoteJoins, joinGap: joinGap,
-        question: paragraph.question, questionJoins: paragraph.question && previous?.question == true), range: whole)
+        question: paragraph.question, questionJoins: paragraph.question && previous?.question == true,
+        summaryBar: paragraph.summaryBar), range: whole)
     }
     if let replacement { out.addAttribute(.rarogReplacement, value: replacement, range: whole) }
     return out

@@ -501,6 +501,12 @@ final class TreeTerminalsRowTests: XCTestCase {
     return pixels.pixel(Int((ProjectTreeRows.agentPlateInset + 3) * pixels.scale), pixels.height / 2)
   }
 
+  /// The colour inside a header's plate area: between the chevron's target and the name, at the cell's middle.
+  private static func headerPlateColour(_ cell: UICollectionViewCell) throws -> UInt32 {
+    let pixels = try Self.pixels(cell)
+    return pixels.pixel(Int((ProjectTreeHeaderRow.chevronTarget - 3) * pixels.scale), pixels.height / 2)
+  }
+
   private static func cardFill(_ cell: UICollectionViewCell) throws -> UInt32 {
     let pixels = try Self.pixels(cell)
     return pixels.pixel(Int((TreeCardMetrics.leading + 2) * pixels.scale), pixels.height / 2)
@@ -545,6 +551,55 @@ final class TreeTerminalsRowTests: XCTestCase {
     XCTAssertFalse(try lit(Self.plain))
     let agentPlate = try Self.plateColour(try rig.cell(.session(session)))
     XCTAssertLessThanOrEqual(RenderedPixels.distance(agentPlate, terminalPlate), 2, "the plate of an open agent's row")
+  }
+
+  /// A terminal on screen whose card's terminals stand folded has no row of its own, so the terminals row holding it
+  /// shows the selection plate an open agent's row gets; unfolding the terminals hands the plate to the terminal's row.
+  func testFoldedTerminalsRowShowsPlateOfTerminalOnScreen() throws {
+    let rig = try rig(RenameLog())
+    defer { rig.window.isHidden = true }
+    func lit(_ cell: UICollectionViewCell) throws -> Bool {
+      RenderedPixels.distance(try Self.plateColour(cell), try Self.cardFill(cell)) > 1
+    }
+    XCTAssertFalse(try lit(try rig.cell()), "no terminal on screen: the folded row stays plain")
+    let entries = try XCTUnwrap(rig.terminals).model.entries
+    rig.navigation.open(.terminal(try XCTUnwrap(entries.last).id), state: rig.store.state)
+    ProjectTreeListTests.spin()
+    XCTAssertEqual(rig.navigation.currentTab(rig.store.state), .terminal(Self.plain))
+    XCTAssertTrue(try lit(try rig.cell()), "folded, the terminals row holding the terminal on screen")
+
+    tapRow(rig)
+    XCTAssertFalse(try lit(try rig.cell()), "unfolded, the terminals row stays plain")
+    XCTAssertTrue(try lit(try rig.cell(.terminal(Self.plain))), "the terminal's own row takes the plate")
+  }
+
+  /// A collapsed card has neither the terminals row nor a terminal's row: its header shows the selection plate while
+  /// one of its terminals is on screen, and expanding the card hands the plate to the terminals row.
+  func testCollapsedCardHeaderShowsPlateOfTerminalOnScreen() throws {
+    let rig = try rig(RenameLog())
+    defer { rig.window.isHidden = true }
+    let header = ProjectTreeID.project(Self.project)
+    func fold(_ collapse: Bool) {
+      ProjectTreeRows.toggle(
+        [Self.project], collapse: collapse, gesture: .project, navigation: rig.navigation, store: rig.store,
+        anchor: TreeListAnchor(), reduceMotion: true)
+      ProjectTreeListTests.spin()
+    }
+    func headerLit() throws -> Bool {
+      let cell = try rig.cell(header)
+      return RenderedPixels.distance(try Self.headerPlateColour(cell), try Self.cardFill(cell)) > 1
+    }
+    fold(true)
+    XCTAssertFalse(try headerLit(), "no terminal on screen: the header stays plain")
+    rig.navigation.open(.terminal(Self.plain), state: rig.store.state)
+    ProjectTreeListTests.spin()
+    XCTAssertTrue(try headerLit(), "collapsed: the header stands for the terminal on screen")
+
+    fold(false)
+    XCTAssertFalse(try headerLit(), "expanded: the header gives the plate up")
+    let row = try rig.cell()
+    XCTAssertTrue(
+      RenderedPixels.distance(try Self.plateColour(row), try Self.cardFill(row)) > 1, "to the folded terminals row")
   }
 
   /// Beside a screen, a double tap or a double click on a terminal's row opens its rename field, as a double click on

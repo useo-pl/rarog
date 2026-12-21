@@ -14,7 +14,9 @@ import SwiftUI
 // and stays until a human picks a row or closes it. A SwiftUI overlay, never a presented controller, so the
 // presentation gate does not take it for a sheet and close it; the window takes the focus through its UIKit key
 // receiver (`SessionSearchKeyResponder`), and a close without a jump gives the caret back where it was. A row is
-// `SessionSearchRowView`. Owner: shortcuts.
+// `SessionSearchRowView`, a project row ("New Session · project" with a Terminal button) `SessionSearchProjectRowView`,
+// and the window's hairline parts the project rows from the results when both stand; the host starts what a project row asks for (`SessionSearchHost.start`). While the window stands the navigation's
+// sentence (a refused terminal) stands inside it, beside the field, not under the tab bar it covers. Owner: shortcuts.
 
 /// Wires the search window to the root of the views: the window, the keys, the presentation gate and the jump.
 struct SessionSearchHost: ViewModifier {
@@ -43,6 +45,10 @@ struct SessionSearchHost: ViewModifier {
       .onChange(of: search.windowShown ? navigation.searchEntries(store.state) : []) { _, entries in
         search.setChanged(entries)
       }
+      // The project rows follow the projects the same way: an opened, closed or pinned project ranks them again.
+      .onChange(of: search.windowShown ? navigation.searchProjects(store.state) : []) { _, projects in
+        search.projectsChanged(projects)
+      }
   }
 
   private func wire() {
@@ -62,6 +68,37 @@ struct SessionSearchHost: ViewModifier {
       return navigation.openSearchTab(tab, state: store.state)
     }
     search.entries = { [navigation, store] in navigation.searchEntries(store.state) }
+    search.projects = { [navigation, store] in navigation.searchProjects(store.state) }
+    search.onStart = { [navigation, store] start in
+      guard SessionSearchPresentationGate.sceneIsActive(), !SessionSearchPresentationGate.isBlocked() else {
+        return false
+      }
+      return Self.start(start, navigation: navigation, store: store)
+    }
+  }
+
+  /// A project row's start: the New Session window preset to the project, or a new terminal there the way the list's
+  /// "New Terminal" starts one, with its gates (none while a session is being created or the terminal is off). A
+  /// terminal the navigation refuses (launches blocked, every slot taken) posts its sentence and opens nothing. A
+  /// project gone or being closed since the window last read the projects starts nothing either.
+  /// `false` = nothing started, the window stands and reads the rows again.
+  @MainActor
+  static func start(_ start: SessionSearchStart, navigation: RarogNavigation, store: RarogStore) -> Bool {
+    let cwd = switch start {
+    case let .session(cwd), let .terminal(cwd): cwd
+    }
+    guard navigation.searchCanStart(in: cwd, state: store.state) else { return false }
+    switch start {
+    case let .session(cwd):
+      NewSessionPresenter(navigation: navigation).openNewSession(cwd: cwd)
+      return true
+    case let .terminal(cwd):
+      let actions = ProjectTreeRows.terminalActions(cwd, navigation: navigation, store: store)
+      guard actions.newTerminalEnabled else { return false }
+      let refused = navigation.terminalRefusal(.next, in: cwd, state: store.state) != nil
+      actions.newTerminal()
+      return !refused
+    }
   }
 
   /// A tap on the siblings chip: the window scoped to the project `scope` (the bar's project), standing under
@@ -77,7 +114,8 @@ struct SessionSearchHost: ViewModifier {
     guard state.auth == .loggedIn, !SessionSearchPresentationGate.isBlocked() else { return }
     search.openScoped(
       keyboard: keyboard, entries: navigation.searchEntries(state), current: navigation.currentTab(state),
-      scope: scope, anchor: anchor)
+      scope: scope, anchor: anchor, projects: navigation.searchProjects(state),
+      fieldAtBottom: SessionSearchOverlay.fieldAtBottom)
   }
 }
 
@@ -97,7 +135,7 @@ struct SessionSearchOverlay: View {
   /// The window never takes more of the app window's height than this, also at the largest type.
   static let maxHeightFraction: CGFloat = 0.7
   /// The phone: the field at the bottom over the message field (`SessionSearchPlacement.overField`), the rows growing
-  /// upward with the best match nearest the field, across the width and up to the full height over the message field.
+  /// upward from the field (the project rows nearest it, then the best session match), across the width and up to the full height over the message field.
   /// The centred window's layout; the window under the tab bar keeps the field at the top on the phone too.
   static var fieldAtBottom: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
@@ -121,7 +159,9 @@ struct SessionSearchOverlay: View {
             anchored(under: anchor, in: proxy)
           } else {
             let over = bottom ? overField(in: proxy) : nil
-            SessionSearchWindow(rows: rows, search: search, link: link, fieldAtBottom: bottom)
+            SessionSearchWindow(
+              rows: rows, projects: projects, search: search, link: link, fieldAtBottom: bottom,
+              starts: starts(projects), notice: navigation.notice, dismissNotice: { navigation.clearNotice($0) })
               .frame(width: min(Self.maxWidth, proxy.size.width - (bottom ? 16 : 32)))
               // The frame caps the height and stands in the middle of the overlay; the window inside is as tall as
               // its content, at the top of the frame, so typing that narrows the rows moves only its bottom edge and
@@ -152,8 +192,9 @@ struct SessionSearchOverlay: View {
     let place = SessionSearchPlacement.anchored(under: anchor, in: proxy.frame(in: .global))
     let keys = SessionSearchRows.keys(navigation, state: store.state, hardwareKeyboard: search.hasKeyboard)
     return SessionSearchWindow(
-      rows: rows, search: search, link: link, fieldAtBottom: false, anchored: true, keys: keys,
-      divider: SessionSearchRows.divider(search.machine)
+      rows: rows, projects: projects, search: search, link: link, fieldAtBottom: false,
+      starts: starts(projects), notice: navigation.notice, dismissNotice: { navigation.clearNotice($0) },
+      anchored: true, keys: keys, divider: SessionSearchRows.divider(search.machine)
     )
     .frame(width: place.width)
     .frame(maxHeight: place.maxHeight, alignment: .top)
@@ -174,26 +215,47 @@ struct SessionSearchOverlay: View {
   private var rows: [SessionSearchRow] {
     SessionSearchRows.rows(search.machine, state: store.state)
   }
+
+  /// The machine's project rows.
+  private var projects: [SessionSearchProjectRow] { SessionSearchRows.projectRows(search.machine) }
+
+  /// The project rows whose Terminal button acts: the gate of the list's New Terminal for that project.
+  private func starts(_ projects: [SessionSearchProjectRow]) -> Set<String> {
+    Set(projects.map(\.cwd).filter { cwd in
+      ProjectTreeRows.terminalActions(cwd, navigation: navigation, store: store).newTerminalEnabled
+    })
+  }
 }
 
 /// The window: the field with the magnifier and the scope chip, the rows (or a note), the key hints with a hardware
 /// keyboard. On the phone the field stands at the bottom and the rows above it run upward.
 private struct SessionSearchWindow: View {
   let rows: [SessionSearchRow]
+  /// The project rows: "New Session · project" with a Terminal button.
+  let projects: [SessionSearchProjectRow]
   let search: SessionSearch
   let link: SessionSearchFocusLink
   let fieldAtBottom: Bool
+  /// The projects whose Terminal button acts.
+  let starts: Set<String>
+  /// The sentence of the navigation (a refused terminal, a blocked launch): drawn inside the window, since the window
+  /// covers the place under the tab bar where it stands otherwise. `RarogNavigation.post` has announced it already.
+  let notice: RarogNavigation.Notice?
+  let dismissNotice: (UUID) -> Void
   /// The project's window under the tab bar: the popover radius, a deeper shadow, the rows in the project look.
   var anchored = false
   /// The Cmd digit of each row's tab (the bar on screen); a row without one shows no key.
   var keys: [ProjectTabRef: Int] = [:]
   /// The row the line before the terminals stands above.
   var divider: ProjectTabRef?
-  @AccessibilityFocusState private var spokenRow: ProjectTabRef?
+  @AccessibilityFocusState private var spokenRow: SessionSearchItem?
   /// The approximate height of a row (the name and the line under it): the ceiling of eight rows grows with the type.
   @AppScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 54
 
   private var machine: SessionSearchMachine { search.machine }
+
+  /// Every row the window shows: the tabs and the project rows.
+  private var count: Int { rows.count + projects.count }
 
   /// The window's outline: the block radius centred, the popover radius under the tab bar.
   private var shape: RoundedRectangle {
@@ -205,9 +267,11 @@ private struct SessionSearchWindow: View {
       if fieldAtBottom {
         content
         hairline
+        noticeCard
         field
       } else {
         field
+        noticeCard
         hairline
         content
       }
@@ -224,7 +288,15 @@ private struct SessionSearchWindow: View {
     .accessibilityIdentifier("search.window")
     .onAppear { speak() }
     .onChange(of: machine.selectionSerial) { speak() }
-    .onChange(of: rows.count) { _, count in announceCount(count) }
+    .onChange(of: count) { _, count in announceCount(count) }
+  }
+
+  /// The navigation's sentence beside the field, the card it is under the tab bar.
+  @ViewBuilder private var noticeCard: some View {
+    if let notice {
+      NavigationNoticeCard(notice: notice, dismiss: dismissNotice, identifier: "search.notice")
+        .padding(.bottom, fieldAtBottom ? 0 : 8)
+    }
   }
 
   private var hairline: some View {
@@ -268,11 +340,11 @@ private struct SessionSearchWindow: View {
   }
 
   @ViewBuilder private var content: some View {
-    if let empty = SessionSearchRows.empty(machine, count: rows.count) {
+    if let empty = SessionSearchRows.empty(machine, count: count) {
       note(empty)
     } else {
       Group {
-        if rows.count <= SessionSearchOverlay.maxRows {
+        if count <= SessionSearchOverlay.maxRows {
           // Fits in the window: no scrolling; at a large type even a short list scrolls.
           ViewThatFits(in: .vertical) {
             list
@@ -296,44 +368,73 @@ private struct SessionSearchWindow: View {
     ScrollViewReader { proxy in
       ScrollView { list }
         .defaultScrollAnchor(fieldAtBottom ? .bottom : .top)
-        .onAppear { proxy.scrollTo(machine.selected, anchor: .center) }
-        .onChange(of: machine.selected) { _, id in proxy.scrollTo(id, anchor: .center) }
-        .onChange(of: rows.map(\.id)) { proxy.scrollTo(machine.selected, anchor: .center) }
+        .onAppear { proxy.scrollTo(machine.selection, anchor: .center) }
+        .onChange(of: machine.selection) { _, id in proxy.scrollTo(id, anchor: .center) }
+        .onChange(of: machine.items) { proxy.scrollTo(machine.selection, anchor: .center) }
     }
   }
 
-  /// The rows from the top in the machine's order; on the phone from the bottom, so the first row is nearest the field.
-  /// Under the tab bar a line stands before the project's terminals.
+  /// The rows from the field outward in the machine's order (`SessionSearchMachine.items`): from the top, and on the
+  /// phone from the bottom, so the first row is nearest the field and the project rows stand nearest it there. Under
+  /// the tab bar a line stands before the project's terminals; a hairline parts the results from the project rows.
   private var list: some View {
-    VStack(spacing: 2) {
-      ForEach(fieldAtBottom ? Array(rows.reversed()) : rows) { item in
-        if item.id == divider {
-          Rectangle()
-            .fill(Color(uiColor: Palette.rowSeparator))
-            .frame(height: 1)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
-            .accessibilityHidden(true)
+    let items = fieldAtBottom ? Array(machine.items.reversed()) : machine.items
+    let tabs = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let projects = Dictionary(projects.map { ($0.cwd, $0) }, uniquingKeysWith: { first, _ in first })
+    let line = SessionSearchRows.projectsLine(machine, tabs: rows.count)
+    return VStack(spacing: 2) {
+      ForEach(items, id: \.self) { entry in
+        switch entry {
+        case let .tab(tab):
+          if let item = tabs[tab] { tabRow(item) }
+        case let .project(cwd):
+          if let item = projects[cwd] { projectRow(item, line: cwd == line) }
         }
-        Button {
-          search.tapRow(item.id)
-        } label: {
-          // A pointer (trackpad, mouse) lights the row like a tab and an agent on the list; a finger does not.
-          RarogHoverReader { hovered in
-            SessionSearchRowView(
-              item: item, selected: item.id == machine.selected, hovered: hovered,
-              style: anchored ? .project : .search, key: keys[item.id])
-          }
-        }
-        .buttonStyle(.plain)
-        // No keyboard focus: the window does not take keys from the screen underneath.
-        .focusable(false)
-        .accessibilityFocused($spokenRow, equals: item.id)
-        .accessibilityAddTraits(item.id == machine.selected ? .isSelected : [])
-        .accessibilityIdentifier("search.row.\(item.key)")
-        .id(item.id)
       }
     }
+  }
+
+  @ViewBuilder private func tabRow(_ item: SessionSearchRow) -> some View {
+    if item.id == divider {
+      Rectangle()
+        .fill(Color(uiColor: Palette.rowSeparator))
+        .frame(height: 1)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .accessibilityHidden(true)
+    }
+    Button {
+      search.tapRow(item.id)
+    } label: {
+      // A pointer (trackpad, mouse) lights the row like a tab and an agent on the list; a finger does not.
+      RarogHoverReader { hovered in
+        SessionSearchRowView(
+          item: item, selected: item.id == machine.selected, hovered: hovered,
+          style: anchored ? .project : .search, key: keys[item.id])
+      }
+    }
+    .buttonStyle(.plain)
+    // No keyboard focus: the window does not take keys from the screen underneath.
+    .focusable(false)
+    .accessibilityFocused($spokenRow, equals: .tab(item.id))
+    .accessibilityAddTraits(item.id == machine.selected ? .isSelected : [])
+    .accessibilityIdentifier("search.row.\(item.key)")
+    .id(SessionSearchItem.tab(item.id))
+  }
+
+  /// A project row; `line`: the window's hairline above it, parting the results from the project rows. Not a row: it
+  /// takes no selection, no tap and no VoiceOver stop.
+  @ViewBuilder private func projectRow(_ item: SessionSearchProjectRow, line: Bool) -> some View {
+    if line {
+      hairline
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .accessibilityHidden(true)
+    }
+    SessionSearchProjectRowView(
+      item: item, selected: machine.selection == item.id, terminalEnabled: starts.contains(item.cwd),
+      open: { search.tapProject(item.cwd) }, terminal: { search.tapProjectTerminal(item.cwd) }, spoken: $spokenRow)
+      .id(item.id)
   }
 
   private func note(_ text: String) -> some View {
@@ -346,21 +447,15 @@ private struct SessionSearchWindow: View {
       .accessibilityIdentifier("search.note")
   }
 
+  /// The key hints; where the whole row does not fit (the 340 pt window under the tab bar) the Option+Return hint gives
+  /// way first, so the keys that move, pick and close stay whole.
   private var footer: some View {
-    VStack(spacing: 0) {
+    let scoped = machine.scope != nil
+    return VStack(spacing: 0) {
       hairline
-      HStack(spacing: 14) {
-        ForEach(Array(UICopy.searchHints(scoped: machine.scope != nil).enumerated()), id: \.offset) { _, hint in
-          HStack(spacing: 5) {
-            Text(hint.key)
-              .appFont(.caption.monospaced())
-              .padding(.horizontal, 5)
-              .padding(.vertical, 1)
-              .overlay(RoundedRectangle.ghost.strokeBorder(Color(uiColor: Palette.border)))
-            Text(hint.action).appFont(.caption)
-          }
-        }
-        Spacer(minLength: 0)
+      ViewThatFits(in: .horizontal) {
+        hints(UICopy.searchHints(scoped: scoped))
+        hints(UICopy.searchHints(scoped: scoped, terminal: false))
       }
       .padding(.horizontal, 14)
       .padding(.vertical, 8)
@@ -370,12 +465,34 @@ private struct SessionSearchWindow: View {
     .accessibilityHidden(true)
   }
 
+  private func hints(_ hints: [(key: String, action: String)]) -> some View {
+    HStack(spacing: 14) {
+      ForEach(Array(hints.enumerated()), id: \.offset) { _, hint in
+        HStack(spacing: 5) {
+          Text(hint.key)
+            .appFont(.caption.monospaced())
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .overlay(RoundedRectangle.ghost.strokeBorder(Color(uiColor: Palette.border)))
+          Text(hint.action).appFont(.caption)
+        }
+      }
+      Spacer(minLength: 0)
+    }
+  }
+
   /// VoiceOver: the focus on the selected row and its sentence after every change. Every change has its own event
   /// (the opening number and the change number), so a quick return to the same row is read too.
   private func speak() {
-    spokenRow = machine.selected
-    guard let row = rows.first(where: { $0.id == machine.selected }) else { return }
-    Announcer.shared.say(row.spoken(now: Date()), eventID: "search-\(machine.opening)-\(machine.selectionSerial)")
+    spokenRow = machine.selection
+    let sentence: String? =
+      switch machine.selection {
+      case let .tab(tab)?: rows.first { $0.id == tab }?.spoken(now: Date())
+      case let .project(cwd)?: projects.first { $0.cwd == cwd }?.spoken
+      case nil: nil
+      }
+    guard let sentence else { return }
+    Announcer.shared.say(sentence, eventID: "search-\(machine.opening)-\(machine.selectionSerial)")
   }
 
   /// VoiceOver: the number of rows after it changed, queued behind what is being read (the typed letter, the row);

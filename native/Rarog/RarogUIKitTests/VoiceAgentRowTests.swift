@@ -54,7 +54,7 @@ final class VoiceAgentRowTests: XCTestCase {
   func testConversationOpensTheBandOfAnIdleSession() async throws {
     let rig = try Rig()
     defer { rig.close() }
-    rig.controller.view.layoutIfNeeded()
+    rig.controller.withoutFloatingRow()
     XCTAssertFalse(rig.composer.activityBandOpen, "idle, no band")
 
     try await rig.ready()
@@ -91,6 +91,7 @@ final class VoiceAgentRowTests: XCTestCase {
   func testConversationEndBringsTheActivityRowBack() async throws {
     let rig = try Rig(state: "running")
     defer { rig.close() }
+    rig.controller.withoutFloatingRow()
     rig.controller.renderNow()
     rig.controller.view.layoutIfNeeded()
     XCTAssertTrue(rig.composer.activityBandOpen, "a turn holds the band")
@@ -106,6 +107,39 @@ final class VoiceAgentRowTests: XCTestCase {
     XCTAssertTrue(rig.controller.activityRow.isDescendant(of: rig.composer.activitySlot))
     XCTAssertTrue(rig.composer.activityBandOpen, "the turn still holds the band")
     XCTAssertNil(rig.topStatus)
+  }
+
+  /// Catches the conversation's row left in the card on a phone with the field's floating row: it stands in the
+  /// status pill beside the row's buttons, the card has no band, and the pill goes with the conversation's end.
+  func testConversationRowStandsInTheStatusPillOnAPhone() async throws {
+    let rig = try Rig()
+    defer { rig.close() }
+    let controller = rig.controller
+    controller.traitOverrides.userInterfaceIdiom = .phone
+    controller.updateTraitsIfNeeded()
+    controller.hardwareKeyboard = { false }
+    controller.keyboardRuleChanged()
+    controller.view.layoutIfNeeded()
+    let pill = rig.composer.statusPill
+    XCTAssertFalse(rig.composer.floatingRow.isHidden, "the floating row on a phone")
+    XCTAssertFalse(pill.isShowing, "idle, no pill")
+
+    try await rig.ready()
+    controller.view.layoutIfNeeded()
+    let row = controller.voiceAgentChrome.statusRow
+    XCTAssertEqual(rig.topStatus, UICopy.voiceAgentStatus(.listening))
+    XCTAssertTrue(row.isDescendant(of: pill), "the status row stands in the pill")
+    XCTAssertTrue(pill.isShowing)
+    XCTAssertTrue(controller.activityRow.isHidden, "the activity row gives way")
+    XCTAssertFalse(rig.composer.activityBandOpen, "no band in the card")
+    XCTAssertTrue(pill.bounds.contains(row.frame), "the pill holds the whole row")
+    XCTAssertGreaterThan(row.frame.width, 40, "the pill is as wide as the row's sentence")
+
+    rig.button.sendActions(for: .primaryActionTriggered)
+    controller.view.layoutIfNeeded()
+    XCTAssertNil(rig.topStatus)
+    XCTAssertFalse(pill.isShowing, "the end hides the pill of an idle session")
+    XCTAssertFalse(rig.composer.activityBandOpen)
   }
 
   /// An older server announces the voice agent without Soniox speech (`companionSpeech` false): no button and no

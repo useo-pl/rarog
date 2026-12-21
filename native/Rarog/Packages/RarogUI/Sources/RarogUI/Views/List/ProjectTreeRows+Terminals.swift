@@ -136,7 +136,8 @@ extension ProjectTreeRows {
         guard !store.isClosingTerminal(entry.id) else { return }
         let tab = ProjectTabRef.terminal(entry.id)
         if tab != navigation.currentTab(store.state) {
-          navigation.open(tab, state: store.state)
+          // Picked in the list: its row is in sight, so the route asks for no scroll.
+          navigation.pickedInList { navigation.open(tab, state: store.state) }
         } else {
           // The terminal on screen picked again stands uncovered, as a session row picked again leaves it.
           navigation.setDrawerOpen(false, cause: .route)
@@ -146,7 +147,7 @@ extension ProjectTreeRows {
       close: { navigation.closeListedTerminal($0.id, store: store) },
       save: { saveTerminalName($0, $1, navigation: navigation, store: store) },
       cancel: { navigation.terminalMenu?.endRename() },
-      newTerminal: { navigation.openTerminal(.next, in: cwd, state: store.state) },
+      newTerminal: { navigation.pickedInList { navigation.openTerminal(.next, in: cwd, state: store.state) } },
       newTerminalEnabled: !navigation.creating && store.state.terminalFeature == .on)
   }
 

@@ -431,16 +431,17 @@ private struct ChipPlate: ViewModifier {
 /// Zdanie pod paskiem (powód blokady „+", odmowa serwera): karta, nigdy modal; gaśnie sama. Czytnikowi ogłasza je
 /// `RarogNavigation.post` w chwili powstania, nie karta. Stoi w szczególe (`HeaderTabsSlot`), a przy liście na
 /// wierzchu — u góry listy (`ListNoticeOverlay`). Over the open list drawer it stands at the top of the list, not in
-/// the header under the drawer.
+/// the header under the drawer; while the session search window stands, inside that window, which would cover it.
 struct NavigationNoticeCard: View {
   let notice: RarogNavigation.Notice
   let dismiss: (UUID) -> Void
+  var identifier = "tabs.notice"
 
   var body: some View {
     Text(notice.text)
       .underTabBarCard()
       .onTapGesture { dismiss(notice.id) }
-      .accessibilityIdentifier("tabs.notice")
+      .accessibilityIdentifier(identifier)
       .task(id: notice.id) {
         // Anulowane zadanie (karta zeszła z ekranu albo nie weszła) zdania nie gasi: gasi je karta, która dostała pełny
         // czas. Przy liście na wierzchu zdanie gasło w tej samej chwili, w której powstało (zmierzone

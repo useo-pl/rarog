@@ -46,4 +46,44 @@ public enum ActivityBand {
     guard let session else { return false }
     return turnStates.contains(session)
   }
+
+  /// Where the line stands.
+  public enum Place: Equatable, Sendable {
+    /// A narrow card of its own at the top of the foot: the field hides.
+    case card
+    /// The field card's first line, in the band.
+    case band
+    /// A pill at the leading side of the field's floating row, beside its round buttons: the card has no band.
+    case pill
+  }
+
+  /// The pill while the field's floating row shows (the dictation-first rule holds and the field takes text), so the
+  /// line costs the card no height on a phone; the band otherwise; the own card while the field hides.
+  public static func place(fieldShown: Bool, floatingRow: Bool) -> Place {
+    guard fieldShown else { return .card }
+    return floatingRow ? .pill : .band
+  }
+
+  /// What the field shows for the line at its place.
+  public struct Layout: Equatable, Sendable {
+    /// The card's band is open (``isOpen(rowHasContent:session:conversation:dictating:)``).
+    public var bandOpen: Bool
+    /// The pill shows.
+    public var pillShown: Bool
+  }
+
+  /// In the pill the card never opens its band, and the pill shows only while the line it holds has something to say:
+  /// the conversation's and the recording's rows always do, the activity row only with a line. A pill moves nothing
+  /// when it comes and goes, so no empty place is held through a turn. In the band and in the own card the band follows
+  /// ``isOpen(rowHasContent:session:conversation:dictating:)``.
+  public static func layout(
+    place: Place, rowHasContent: Bool, session: SessionState?, conversation: Bool = false, dictating: Bool = false
+  ) -> Layout {
+    guard place == .pill else {
+      let open = isOpen(rowHasContent: rowHasContent, session: session, conversation: conversation, dictating: dictating)
+      return Layout(bandOpen: open, pillShown: false)
+    }
+    let shown = line(conversation: conversation, dictating: dictating) != .activity || rowHasContent
+    return Layout(bandOpen: false, pillShown: shown)
+  }
 }

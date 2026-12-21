@@ -119,7 +119,7 @@ struct ProjectTerminalsRowTests {
     #expect(navigation.treeRows(state, openCwd: nil, jumpCwd: nil).filter(\.isUnfoldedTerminal).isEmpty, "collapsed")
   }
 
-  @Test("unfolded or folded, the terminals row takes no selection; the row of the terminal on screen does")
+  @Test("the row of the terminal on screen takes the selection; folded, the terminals row holding it does")
   func terminalsRowSelection() throws {
     let state = state([named, plain])
     let navigation = RarogNavigation(prefs: MemoryPreferences())
@@ -133,7 +133,63 @@ struct ProjectTerminalsRowTests {
     navigation.open(.terminal(plain.id), state: state)
     #expect(selected() == [.terminal(plain.id)], "unfolded: the terminal on screen")
     navigation.terminalMenu = nil
-    #expect(selected().isEmpty, "folded: the terminals row stays plain while one of its terminals is on screen")
+    #expect(selected() == [.terminals(rarog)], "folded: the terminals row stands for the terminal on screen")
+    navigation.open(.terminal("00000000000000c3"), state: state)
+    #expect(selected().isEmpty, "a terminal of no card's terminals: nothing")
+  }
+
+  @Test("a collapsed card's header takes the selection while one of its terminals is on screen; expanded, a row does")
+  func collapsedHeaderSelection() {
+    let state = state([named, plain])
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    func selected() -> [ProjectTreeID] {
+      navigation.treeRows(state, openCwd: nil, jumpCwd: nil)
+        .filter { navigation.showsTerminalSelection($0, state: state) }.map(\.id)
+    }
+    navigation.setProjectsCollapsed([rarog], collapsed: true)
+    #expect(selected().isEmpty, "collapsed, nothing on screen")
+    navigation.open(.terminal(plain.id), state: state)
+    #expect(selected() == [.project(rarog)], "collapsed: no row of the terminal stands, the header holds it")
+    navigation.terminalMenu = TerminalMenuState(cwd: rarog)
+    #expect(selected() == [.project(rarog)], "terminals left unfolded in memory stand nowhere while the card is folded")
+    navigation.setProjectsCollapsed([rarog], collapsed: false)
+    #expect(selected() == [.terminal(plain.id)], "expanded with its terminals unfolded: the terminal's own row")
+    navigation.terminalMenu = nil
+    #expect(selected() == [.terminals(rarog)], "expanded, terminals folded: the terminals row")
+  }
+
+  @Test("a collapsed card's header leaves the selection alone for another project's terminal")
+  func collapsedHeaderOtherProject() {
+    let atlas = "/Users/demo/Projects/atlas"
+    let other = Sample.decode(TerminalListEntry.self, #"""
+      {"id":"00000000000000d4","cwd":"\#(atlas)","live":true,"slot":1,"proc":"zsh","role":"shell"}
+      """#)
+    var state = state([named, other])
+    state.sessions["a1"] = Sample.session(id: "a1", title: "atlas", label: "a1", state: "waiting-input")
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.setProjectsCollapsed([rarog, atlas], collapsed: true)
+    navigation.open(.terminal(other.id), state: state)
+    let selected = navigation.treeRows(state, openCwd: nil, jumpCwd: nil)
+      .filter { navigation.showsTerminalSelection($0, state: state) }.map(\.id)
+    #expect(selected == [.project(atlas)])
+  }
+
+  @Test("a terminal an agent stands in leaves the selection to the agent's row, not to the terminals row or the header")
+  func terminalsRowYieldsToAgent() {
+    var state = state([named, plain])
+    state.sessions["r1"] = Sample.session(
+      id: "r1", title: "rarog", label: "r1", state: "waiting-input", extra: #""termId":"\#(plain.id)""#,
+      createdAgo: 900)
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    navigation.open(.terminal(plain.id), state: state)
+    #expect(navigation.listSelection(state) == "r1", "precondition: the agent's row holds the plate")
+    func selected() -> [ProjectTreeRow] {
+      navigation.treeRows(state, openCwd: nil, jumpCwd: nil)
+        .filter { navigation.showsTerminalSelection($0, state: state) }
+    }
+    #expect(selected().isEmpty)
+    navigation.setProjectsCollapsed([rarog], collapsed: true)
+    #expect(selected().isEmpty, "collapsed: the header leaves it to the agent's row too")
   }
 
   @Test("a fold of the terminals hides first their rows, a move to another card only the rows that go, an unfold none")

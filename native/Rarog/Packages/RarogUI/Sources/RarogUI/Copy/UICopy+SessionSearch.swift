@@ -22,6 +22,9 @@ extension UICopy {
   /// The separator between the project and the branch (or the slot) under a row's name: the list's dot.
   static var searchDot: String { L("app.list.dot") }
 
+  /// VoiceOver label of a project row's Terminal button: "New Terminal in harbor".
+  public static func searchProjectTerminal(_ project: String) -> String { L("search.projectTerminal", project) }
+
   /// VoiceOver after the number of rows changed: "Results: 3".
   public static func searchResults(_ count: Int) -> String { L("search.results", count) }
 
@@ -35,12 +38,14 @@ extension UICopy {
   public static var searchOnlyCurrent: String { L("search.onlyCurrent") }
 
   /// Footer hints of the window that holds the keyboard: the key and what it does. Tab scopes the window to the
-  /// selected row's project; in a scoped window Backspace on the empty field goes back to all projects.
-  public static func searchHints(scoped: Bool) -> [(key: String, action: String)] {
-    [
-      ("↑↓", L("search.hints.select")), ("↩", L("search.hints.go")),
-      scoped ? ("⌫", L("search.hints.unscope")) : ("tab", L("search.hints.scope")),
-      ("esc", L("search.hints.close")),
-    ]
+  /// selected row's project; in a scoped window Backspace on the empty field goes back to all projects. Option+Return
+  /// starts a terminal in the selected row's project; `terminal: false` leaves that hint out (a footer too narrow).
+  public static func searchHints(scoped: Bool, terminal: Bool = true) -> [(key: String, action: String)] {
+    [("↑↓", L("search.hints.select")), ("↩", L("search.hints.go"))]
+      + (terminal ? [("⌥↩", L("search.hints.terminal"))] : [])
+      + [
+        scoped ? ("⌫", L("search.hints.unscope")) : ("tab", L("search.hints.scope")),
+        ("esc", L("search.hints.close")),
+      ]
   }
 }

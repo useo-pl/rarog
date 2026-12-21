@@ -8,14 +8,18 @@ import UIKit
 /// Paste reads the pasteboard on a tap (iOS may ask the person first) and hands it to the field's paste,
 /// Delete removes what Backspace would and repeats while held, Enter inserts a line break (it never sends), Keyboard
 /// shows and hides the system keyboard (filled blue while it shows). While the command suggestions show, only Keyboard
-/// stays. `ComposerView+FloatingRow` places
-/// the row and decides when it shows. Owner: message field.
+/// stays. At the row's leading side, on the buttons' height, stands the field's status pill (`ComposerStatusPill`).
+/// `ComposerView+FloatingRow` places the row and decides when it shows. Owner: message field.
 final class ComposerFloatingRow: UIView {
   let search = UIButton(type: .system)
   let paste = UIButton(type: .system)
   let delete = DeleteKey(type: .system)
   let enter = UIButton(type: .system)
   let keyboard = UIButton(type: .system)
+  /// The field's status line beside the buttons (`ComposerStatusPill`); over them while it is wide.
+  let pill = ComposerStatusPill()
+  /// The row showed or hid (`ComposerView.placeFloatingRow`): the session screen moves the status line with it.
+  var onShownChange: (() -> Void)?
   /// Search's action; `nil` = no search on this screen, and Search hides.
   var onSearch: (() -> Void)? {
     didSet { showSearch() }
@@ -76,6 +80,14 @@ final class ComposerFloatingRow: UIView {
       stack.leadingAnchor.constraint(equalTo: leadingAnchor),
       stack.trailingAnchor.constraint(equalTo: trailingAnchor),
     ])
+    // Over the buttons, so a wide pill covers them; its width and its leading place come from the field's card
+    // (`ComposerView+StatusPill`).
+    pill.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(pill)
+    pill.centerYAnchor.constraint(equalTo: stack.centerYAnchor).isActive = true
+    pill.onExpansionChange = { [weak self] wide in
+      if wide { self?.stopRepeat() }
+    }
     NotificationCenter.default.addObserver(
       self, selector: #selector(stopRepeat), name: UIApplication.willResignActiveNotification, object: nil)
   }
@@ -85,9 +97,13 @@ final class ComposerFloatingRow: UIView {
     fatalError("init(coder:) unused")
   }
 
-  /// The row passes on every touch outside its visible buttons: it stands over the transcript.
+  /// The row passes on every touch outside its visible buttons and its shown status pill: it stands over the
+  /// transcript. A wide pill covers the buttons, and only the pill takes a touch then; so does the pill still on
+  /// screen while it narrows. A pill fading out takes none, and neither do the buttons under it.
   override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-    stack.arrangedSubviews.contains { item in
+    if pill.isVisible, pill.point(inside: convert(point, to: pill), with: event) { return pill.isShowing }
+    if pill.expansion.isExpanded { return false }
+    return stack.arrangedSubviews.contains { item in
       !item.isHidden && item.point(inside: convert(point, to: item), with: event)
     }
   }

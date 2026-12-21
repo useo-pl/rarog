@@ -25871,6 +25871,24 @@
         }
       }
     },
+    "search.hints.terminal" : {
+      "comment" : "Session search window (Cmd+K, the magnifier, a tap on the current tab): footer key hint beside Option+Return: starts a new terminal in the selected row's project. One short word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "terminal"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "terminal"
+          }
+        }
+      }
+    },
     "search.hints.unscope" : {
       "comment" : "Session search window (Cmd+S, the magnifier, a tap on the current tab): footer key hint beside the Backspace key in a scoped window with an empty field: back to all projects. One short word.",
       "extractionState" : "manual",
@@ -25939,6 +25957,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Szukaj sesji i projektów"
+          }
+        }
+      }
+    },
+    "search.projectTerminal" : {
+      "comment" : "VoiceOver label of the Terminal button at the end of a project row in the session search window (the row reads New Session · project); the parameter is the project's name. Activating it starts a terminal in that project.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Terminal in %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nowy terminal w %@"
           }
         }
       }

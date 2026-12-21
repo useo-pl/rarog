@@ -358,7 +358,7 @@ These keys have a fixed room; the comment says how much. Any change must fit the
 | `inspector.binary` | 3 characters | bin |
 | `newSession.startModeShort.*` | 4 segments in one row | Edits, Auto, Ask, Plan |
 | `newSession.historyMarker` | one short lowercase word | history |
-| `search.hints.*` | one word beside a key | select, go, project, all, close |
+| `search.hints.*` | one word beside a key | select, go, terminal, project, all, close |
 | `terminal.tabFallback` | tab label, 12 characters | terminal |
 | `list.readToggleSwipe.*` | swipe action | Read, Unread |
 | `activity.phaseHead`, `.titled` | stage line; a phase title over 24 is dropped | phase %lld/%lld |

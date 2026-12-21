@@ -77,6 +77,8 @@ enum SessionSearchKeyTable {
     Entry(input: "p", modifiers: [.control, .command], key: .up, repeats: true),
     Entry(input: "\r", modifiers: [], key: .confirm, repeats: false),
     Entry(input: "\r", modifiers: .command, key: .confirm, repeats: false),
+    Entry(input: "\r", modifiers: .alternate, key: .terminal, repeats: false),
+    Entry(input: "\r", modifiers: [.alternate, .command], key: .terminal, repeats: false),
     Entry(input: UIKeyCommand.inputEscape, modifiers: [], key: .close, repeats: false),
     Entry(input: UIKeyCommand.inputEscape, modifiers: .command, key: .close, repeats: false),
     Entry(input: ".", modifiers: .command, key: .close, repeats: false),

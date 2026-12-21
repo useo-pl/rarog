@@ -36,9 +36,12 @@ final class MarkdownDecoration: NSObject, Sendable {
   let question: Bool
   /// Kreska pytania ciągnie się z poprzedniego akapitu (jak ``quoteJoins``).
   let questionJoins: Bool
+  /// The outer quote bar is an agent reply's: as wide as the question's, in `muted`.
+  let summaryBar: Bool
 
   init(
-    kind: Kind, quoteDepth: Int, quoteJoins: Int, joinGap: CGFloat = 0, question: Bool = false, questionJoins: Bool = false
+    kind: Kind, quoteDepth: Int, quoteJoins: Int, joinGap: CGFloat = 0, question: Bool = false, questionJoins: Bool = false,
+    summaryBar: Bool = false
   ) {
     self.kind = kind
     self.quoteDepth = quoteDepth
@@ -46,6 +49,7 @@ final class MarkdownDecoration: NSObject, Sendable {
     self.joinGap = joinGap
     self.question = question
     self.questionJoins = questionJoins
+    self.summaryBar = summaryBar
   }
 
   /// Lewa krawędź treści akapitu: za kreską pytania i kreskami cytatu (``MarkdownRenderer/leftIndent(question:quoteDepth:)``).
@@ -56,13 +60,15 @@ final class MarkdownDecoration: NSObject, Sendable {
 struct MarkdownColors: Sendable {
   var hairline: CGColor
   var quoteBar: CGColor
+  /// The bar of a quote in an agent reply (the summary and the lines under headings): clearly visible and neutral, so the question's amber still leads.
+  var summaryBar: CGColor
   var inlineCode: CGColor
   /// Kreska pytania do użytkownika: `wait` (świadomy wyjątek od „kolor = stan”, `docs/design.md`).
   var questionBar: CGColor
 
   static let placeholder = MarkdownColors(
-    hairline: UIColor.gray.cgColor, quoteBar: UIColor.gray.cgColor, inlineCode: UIColor.clear.cgColor,
-    questionBar: UIColor.gray.cgColor)
+    hairline: UIColor.gray.cgColor, quoteBar: UIColor.gray.cgColor, summaryBar: UIColor.gray.cgColor,
+    inlineCode: UIColor.clear.cgColor, questionBar: UIColor.gray.cgColor)
 
   /// Pasek bloku o ton od treści bloku, z włosem pod spodem.
   static let barFill = Palette.dynamic(dark: 0x242424, light: 0xDADAE0)
@@ -72,6 +78,7 @@ struct MarkdownColors: Sendable {
     MarkdownColors(
       hairline: Palette.border.resolvedColor(with: traits).cgColor,
       quoteBar: Palette.border.resolvedColor(with: traits).cgColor,
+      summaryBar: Palette.muted.resolvedColor(with: traits).cgColor,
       inlineCode: Palette.inlineCodeBackground.resolvedColor(with: traits).cgColor,
       questionBar: Palette.wait.resolvedColor(with: traits).cgColor)
   }
@@ -149,7 +156,8 @@ final class MarkdownLayoutFragment: NSTextLayoutFragment {
     return (1...decoration.quoteDepth).map { level in
       let top = level <= decoration.quoteJoins ? lines.minY - spacingBefore - decoration.joinGap : lines.minY
       let x = start + CGFloat(level - 1) * MarkdownRenderer.quoteStep - layoutFragmentFrame.minX
-      return CGRect(x: x, y: top, width: 2, height: lines.maxY - top)
+      let width = level == 1 && decoration.summaryBar ? MarkdownRenderer.questionBarWidth : 2
+      return CGRect(x: x, y: top, width: width, height: lines.maxY - top)
     }
   }
 
@@ -220,8 +228,8 @@ final class MarkdownLayoutFragment: NSTextLayoutFragment {
         context.setFillColor(colors.questionBar)
         context.fill(bar.offsetBy(dx: point.x, dy: point.y))
       }
-      for bar in quoteBars {
-        context.setFillColor(colors.quoteBar)
+      for (index, bar) in quoteBars.enumerated() {
+        context.setFillColor(index == 0 && decoration.summaryBar ? colors.summaryBar : colors.quoteBar)
         context.fill(bar.offsetBy(dx: point.x, dy: point.y))
       }
       if decoration.kind == .rule {

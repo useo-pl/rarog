@@ -72,4 +72,50 @@ struct ActivityBandTests {
     #expect(ActivityBand.isOpen(rowHasContent: true, session: .waitingInput))
     #expect(ActivityBand.isOpen(rowHasContent: true, session: nil))
   }
+
+  @Test("the line stands in its own card while the field hides, in the pill beside the floating row, else in the band")
+  func place() {
+    #expect(ActivityBand.place(fieldShown: false, floatingRow: false) == .card)
+    #expect(ActivityBand.place(fieldShown: false, floatingRow: true) == .card)
+    #expect(ActivityBand.place(fieldShown: true, floatingRow: true) == .pill)
+    #expect(ActivityBand.place(fieldShown: true, floatingRow: false) == .band)
+  }
+
+  @Test("in the pill the card has no band, also through a turn, a conversation and a recording")
+  func pillClosesTheBand() {
+    for session in [SessionState.running, .starting, .waitingPermission, .waitingInput] {
+      for (conversation, dictating, content) in [(false, false, true), (true, false, false), (false, true, false)] {
+        let layout = ActivityBand.layout(
+          place: .pill, rowHasContent: content, session: session, conversation: conversation, dictating: dictating)
+        #expect(!layout.bandOpen, "\(session) \(conversation) \(dictating)")
+      }
+    }
+  }
+
+  @Test("the pill shows only while its line has something to say")
+  func pillShowsWithContent() {
+    func shown(_ content: Bool, _ session: SessionState?, conversation: Bool = false, dictating: Bool = false) -> Bool {
+      ActivityBand.layout(
+        place: .pill, rowHasContent: content, session: session, conversation: conversation, dictating: dictating
+      ).pillShown
+    }
+    #expect(shown(true, .running), "a working line")
+    #expect(!shown(false, .running), "a blank row mid-turn reserves nothing")
+    #expect(!shown(false, .waitingInput), "idle")
+    #expect(shown(true, .waitingInput), "a transient status")
+    #expect(shown(false, .waitingInput, conversation: true), "the conversation's row")
+    #expect(shown(false, .waitingInput, dictating: true), "the recording's row")
+  }
+
+  @Test("in the band and in the own card the band follows the turn as before, and no pill shows")
+  func bandAsBefore() {
+    for place in [ActivityBand.Place.band, .card] {
+      let working = ActivityBand.layout(place: place, rowHasContent: false, session: .running)
+      #expect(working.bandOpen && !working.pillShown, "\(place)")
+      let idle = ActivityBand.layout(place: place, rowHasContent: false, session: .waitingInput)
+      #expect(!idle.bandOpen && !idle.pillShown, "\(place)")
+      let talking = ActivityBand.layout(place: place, rowHasContent: false, session: .waitingInput, conversation: true)
+      #expect(talking.bandOpen && !talking.pillShown, "\(place)")
+    }
+  }
 }

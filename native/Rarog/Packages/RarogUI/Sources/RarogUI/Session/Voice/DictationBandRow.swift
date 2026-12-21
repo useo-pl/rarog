@@ -1,8 +1,9 @@
 #if os(iOS)
 import UIKit
 
-// The status row of the field's recording: the first line of the field card, in the activity row's place
-// (`ComposerView.installTopLine`, `SessionViewController+FootActivity`), like the voice conversation's status row.
+// The status row of the field's recording: the first line of the field card, or the status pill beside the field's
+// floating row, in the activity row's place (`ComposerView.installTopLine`, `SessionViewController+FootActivity`), like
+// the voice conversation's status row.
 // Its notices (a refused microphone with Settings, a failed stream, silence) stand under the field
 // (`VoiceStatusView`). Owner: dictation.
 
@@ -11,7 +12,7 @@ import UIKit
 /// (red records, amber starts, reconnects or finishes); the wave draws the level's recent history (`VoiceWaveView`).
 /// Hidden while the field does not record.
 @MainActor
-final class DictationBandRow: UIView {
+final class DictationBandRow: UIView, FieldStatusLine {
   /// Side of the dot; a circle, so its radius is half the side (outside the `Radius` scale, like capsules).
   private static let dotSide: CGFloat = 8
   private let dot = UIView()
@@ -20,6 +21,9 @@ final class DictationBandRow: UIView {
   /// The space before the wave and its width; both zero while it is hidden.
   private var waveGap: NSLayoutConstraint!
   private var waveWidth: NSLayoutConstraint!
+  /// The row's geometry in the band and in the status pill (``fit(_:)``).
+  private var bandFit: [NSLayoutConstraint] = []
+  private var pillFit: [NSLayoutConstraint] = []
   /// The shown recording; `nil` while the field does not record.
   private(set) var view: VoiceView?
 
@@ -63,8 +67,22 @@ final class DictationBandRow: UIView {
     waveGap = wave.leadingAnchor.constraint(equalTo: label.trailingAnchor)
     waveWidth = wave.widthAnchor.constraint(equalToConstant: 0)
     wave.isHidden = true
+    // In the status pill the content sits at the pill's centre with the pill's sides, and the sentence holds its height
+    // (the pill grows with it), since no activity row stands under it there.
+    let band = FieldStatusFit.band
+    let pill = FieldStatusFit.pill
+    bandFit = [
+      column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: band.side),
+      label.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 2),
+      wave.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -band.side),
+    ]
+    pillFit = [
+      column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pill.side),
+      label.centerYAnchor.constraint(equalTo: centerYAnchor),
+      wave.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -pill.side),
+    ]
+    NSLayoutConstraint.activate(bandFit)
     NSLayoutConstraint.activate([
-      column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
       column.widthAnchor.constraint(equalToConstant: 16),
       column.topAnchor.constraint(equalTo: label.topAnchor),
       column.bottomAnchor.constraint(equalTo: label.bottomAnchor),
@@ -73,12 +91,10 @@ final class DictationBandRow: UIView {
       dot.centerXAnchor.constraint(equalTo: column.centerXAnchor),
       dot.centerYAnchor.constraint(equalTo: label.centerYAnchor),
       label.leadingAnchor.constraint(equalTo: column.trailingAnchor, constant: 6),
-      label.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 2),
       label.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
       label.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
       wave.centerYAnchor.constraint(equalTo: label.centerYAnchor),
       wave.heightAnchor.constraint(equalToConstant: VoiceWave.height),
-      wave.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
       waveGap,
       waveWidth,
     ])
@@ -86,6 +102,12 @@ final class DictationBandRow: UIView {
     NotificationCenter.default.addObserver(
       self, selector: #selector(reduceMotionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification,
       object: nil)
+  }
+
+  /// The row's geometry for where it stands: the field card's band or the status pill.
+  func fit(_ layout: FieldStatusFit) {
+    layout.swap(band: bandFit, pill: pillFit)
+    label.setContentCompressionResistancePriority(layout == .pill ? .required : .defaultLow, for: .vertical)
   }
 
   private func applyFont() {

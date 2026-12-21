@@ -215,7 +215,8 @@ final class TreeListAnchorTests: XCTestCase {
       let offset0 = h.list.contentOffset.y
       let eventsBefore = h.events.count
       func reselect() {
-        h.navigation.detail = .session("p6-a")
+        // Picked in the list, so the row's reveal (`TreeRevealScroll`) stays out of the anchor's measurement.
+        h.navigation.pickedInList { h.navigation.detail = .session("p6-a") }
         h.store.selectListRow("p6-a")
       }
       // Z kotwicą — zaraz po odczycie w ciele listy; bez kotwicy (odczytu nie ma) — razem ze zmianą wierszy.

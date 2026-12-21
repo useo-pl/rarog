@@ -96,6 +96,10 @@ final class TreeListReturnScrollTests: XCTestCase {
     XCTAssertFalse(try s.visibility(target).any, "precondition: the row is entirely below the visible part")
     s.open(target)
     XCTAssertFalse(s.navigation.listOnScreen, "the session covers the closed drawer's list")
+    // The entry brought the row into the closed drawer's list (`TreeRevealScroll`); the human scrolled that list back
+    // to the top in the drawer since.
+    s.list.setContentOffset(CGPoint(x: 0, y: -s.insets.top), animated: false)
+    ProjectTreeListTests.spin()
     XCTAssertFalse(try s.visibility(target).any, "precondition: the closed drawer's list does not stand on the row")
 
     let probe = CommitProbe { [s] in
