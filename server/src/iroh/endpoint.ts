@@ -105,7 +105,7 @@ export interface IrohEndpoint {
   acceptNext(): Promise<IrohIncoming | null>;
   /** Finishes when the endpoint has a home relay. */
   online(): Promise<void>;
-  /** Calls `callback` with the addresses of the relays the endpoint is connected to, on every change. */
+  /** Calls `callback` with the addresses of the home relays, connected or not, on every change of their status. */
   watchHomeRelay(callback: (relays: readonly string[]) => void): IrohWatch;
   /** Closes the endpoint and all its connections. */
   close(): Promise<void>;

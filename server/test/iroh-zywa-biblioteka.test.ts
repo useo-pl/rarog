@@ -19,7 +19,10 @@ import { irohPeerLabel, isIrohSocket, markAuthenticated } from '../src/iroh/sock
 import { until } from './helpers/fake-iroh.ts';
 
 const LIVE = process.env.RAROG_TEST_IROH === '1';
-const ALPN = Array.from(Buffer.from(IROH_ALPN));
+const ALPN = Buffer.from(IROH_ALPN);
+
+/** Random bytes in a view that starts inside a larger allocation and spans several 64 KiB writes. */
+const PATTERN = randomBytes(300_000).subarray(777);
 
 type ClientEndpoint = Awaited<ReturnType<ReturnType<IrohModule['Endpoint']['builder']>['bind']>>;
 type ClientConnection = Awaited<ReturnType<ClientEndpoint['connect']>>;
@@ -45,6 +48,11 @@ describe.skipIf(!LIVE)('żywa biblioteka iroh (only with RAROG_TEST_IROH=1)', ()
         // Klient nie czyta: zapis staje na kontroli przepływu, a gniazdo ginie z `reset` i `stop` w toku.
         res.write(Buffer.alloc(8 * 1024 * 1024, 0x62));
         setImmediate(() => { req.socket.destroy(); });
+        return;
+      }
+      if (req.url === '/pattern') {
+        res.setHeader('connection', 'close');
+        res.end(PATTERN);
         return;
       }
       // Authentication like the auth gate (the path log starts at the first device).
@@ -80,7 +88,7 @@ describe.skipIf(!LIVE)('żywa biblioteka iroh (only with RAROG_TEST_IROH=1)', ()
   }
 
   async function connect(): Promise<ClientConnection> {
-    const id = lib.EndpointId.fromBytes(Array.from(Buffer.from(listener.endpointId, 'hex')));
+    const id = lib.EndpointId.fromBytes(Buffer.from(listener.endpointId, 'hex'));
     return clientEndpoint.connect(new lib.EndpointAddr(id, null, [loopback()]), ALPN);
   }
 
@@ -95,18 +103,22 @@ describe.skipIf(!LIVE)('żywa biblioteka iroh (only with RAROG_TEST_IROH=1)', ()
   }
 
   async function readAll(bi: ClientBi): Promise<string> {
+    return (await readBytes(bi)).toString('utf8');
+  }
+
+  async function readBytes(bi: ClientBi): Promise<Buffer> {
     const recv = bi.recv;
     const parts: Buffer[] = [];
     for (;;) {
       const bytes = await recv.read(64 * 1024);
-      if (bytes.length === 0) return Buffer.concat(parts).toString('utf8');
+      if (bytes.length === 0) return Buffer.concat(parts);
       parts.push(Buffer.from(bytes));
     }
   }
 
   it('EndpointId to 64 znaki hex, ten sam co klucz publiczny i ten sam po ponownym otwarciu', async () => {
     expect(listener.endpointId).toMatch(/^[0-9a-f]{64}$/);
-    expect(listener.endpointId).toBe(lib.SecretKey.fromBytes(Array.from(key)).public().toString());
+    expect(listener.endpointId).toBe(lib.SecretKey.fromBytes(key).public().toString());
     expect(lib.EndpointId.fromString(listener.endpointId).toString()).toBe(listener.endpointId);
     const again = await openEndpoint({ secretKey: key, relay: null, port: null }, lib);
     try {
@@ -121,7 +133,7 @@ describe.skipIf(!LIVE)('żywa biblioteka iroh (only with RAROG_TEST_IROH=1)', ()
     const conn = await connect();
     const bi = await conn.openBi();
     const send = bi.send;
-    await send.writeAll(Array.from(Buffer.from('GET /x HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n')));
+    await send.writeAll(Buffer.from('GET /x HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n'));
     await send.finish();
     const response = await readAll(bi);
     expect(response).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
@@ -130,13 +142,23 @@ describe.skipIf(!LIVE)('żywa biblioteka iroh (only with RAROG_TEST_IROH=1)', ()
     await until(() => listener.snapshot().streams === 0, 5_000, 'miejsce strumienia wolne');
     expect(listener.snapshot()).toMatchObject({ pendingCloseOps: 0, connections: { unauthenticated: 1 } });
     expect(lines.some((line) => line.startsWith('FATAL') || line.startsWith('BŁĄD'))).toBe(false);
-    conn.close(0n, []);
+    conn.close(0n, new Uint8Array());
+  });
+
+  it('fact 1: a response from a view into a larger buffer arrives byte for byte', async () => {
+    const conn = await connect();
+    const bi = await conn.openBi();
+    await bi.send.writeAll(Buffer.from('GET /pattern HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n'));
+    await bi.send.finish();
+    const response = await readBytes(bi);
+    expect(response.subarray(response.indexOf('\r\n\r\n') + 4).equals(PATTERN)).toBe(true);
+    conn.close(0n, new Uint8Array());
   });
 
   it('zablokowane `reset` i `stop` kończą się po zamknięciu połączenia; eskalacja po 2 s', async () => {
     const conn = await connect();
     const bi = await conn.openBi();
-    await bi.send.writeAll(Array.from(Buffer.from('GET /big HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n')));
+    await bi.send.writeAll(Buffer.from('GET /big HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n'));
     await until(() => listener.snapshot().pendingCloseOps === 2, 5_000, 'reset i stop w toku');
     const blockedAt = Date.now();
     const reason = await within(conn.closed(), 5_000);
@@ -169,7 +191,7 @@ describe.skipIf(!LIVE)('żywa biblioteka iroh (only with RAROG_TEST_IROH=1)', ()
       const watch = serverConn.watchPathEvents((...args: unknown[]) => { calls.push(args); });
       await new Promise<void>((resolve) => { setTimeout(resolve, 300); });
       expect(calls, 'no replay of the selection made in the handshake').toEqual([]);
-      conn.close(0n, []);
+      conn.close(0n, new Uint8Array());
       await serverConn.closed();
       await until(() => calls.length > 0, 2_000, 'Closed event');
       expect(calls[0]).toEqual([null, expect.objectContaining({ kind: 'Closed', id: atAccept[0]?.id })]);
@@ -187,19 +209,19 @@ describe.skipIf(!LIVE)('żywa biblioteka iroh (only with RAROG_TEST_IROH=1)', ()
     const conn = await connect();
     const short = clientEndpoint.id().toString().slice(0, 12);
     const bi = await conn.openBi();
-    await bi.send.writeAll(Array.from(Buffer.from('GET /x HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n')));
+    await bi.send.writeAll(Buffer.from('GET /x HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n'));
     await bi.send.finish();
     expect(await readAll(bi)).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
     expect(fresh(), 'no path line before authentication').toEqual([]);
     const auth = await conn.openBi();
-    await auth.send.writeAll(Array.from(Buffer.from('GET /auth HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n')));
+    await auth.send.writeAll(Buffer.from('GET /auth HTTP/1.1\r\nHost: iroh.rarog.invalid\r\n\r\n'));
     await auth.send.finish();
     expect(await readAll(auth)).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
     await until(() => fresh().length > 0, 5_000, 'path line');
     expect(fresh()).toEqual([
       expect.stringMatching(new RegExp(`^iroh: path ${short} direct 127\\.0\\.0\\.1:\\d+ rtt \\d+ ms$`)),
     ]);
-    conn.close(0n, []);
+    conn.close(0n, new Uint8Array());
     await until(() => fresh().length > 1, 5_000, 'summary');
     expect(fresh()[1]).toMatch(new RegExp(
       `^iroh: path ${short} summary \\d+ s: direct \\d+ s, relay 0 s, switches 0, lost packets \\d+$`,

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Adapter haka `access.http` programu iroh-relay 1.4.1. Node bez zależności; jednostka relay-access.service.
+// Adapter haka `access.http` programu iroh-relay 1.7.0. Node bez zależności; jednostka relay-access.service.
 //
-// iroh-relay woła hak bez limitu czasu (main.rs:225-228: klient reqwest bez timeoutu), czeka na całe ciało
-// (main.rs:329-337) i każdą odpowiedź inną niż 200 z ciałem dokładnie `true` traktuje jako odmowę, tak samo błąd
-// połączenia z hakiem. Adapter daje decyzji twardy termin i fail-open:
+// iroh-relay woła hak bez limitu czasu (main.rs, `AccessConfig::Http`: klient reqwest bez timeoutu), czeka na całe
+// ciało (main.rs, `http_access_check_inner`) i każdą odpowiedź inną niż 200 z ciałem dokładnie `true` traktuje jako
+// odmowę, tak samo błąd połączenia z hakiem. Adapter daje decyzji twardy termin i fail-open:
 //   - woła Worker z AbortSignal.timeout(ADAPTER_DEADLINE_MS) (połączenie, nagłówki i ciało razem),
 //   - czyta najwyżej 16 bajtów ciała,
 //   - 403 `false` oddaje relayowi tylko przy jawnej odmowie Workera (status 403 i ciało dokładnie `false`),
@@ -110,7 +110,7 @@ const server = http.createServer((req, res) => {
   req.resume();
   const id = String(req.headers['x-iroh-endpoint-id'] ?? '').toLowerCase();
   if (!ID_RE.test(id)) {
-    // Relay zawsze wysyła EndpointId (main.rs:321-324); brak = żądanie nie od relaya.
+    // Relay zawsze wysyła EndpointId (main.rs, `http_access_check_inner`); brak = żądanie nie od relaya.
     reply(res, false, 400);
     log({ decision: 'deny', src: 'bad-request', id: '-', ms: (performance.now() - t0).toFixed(1) });
     return;

@@ -10,7 +10,7 @@
 # Kroki:
 #   1. packages from the distribution: nodejs, nftables, iproute2, cron, unattended-upgrades, curl, openssl; then
 #      `nft -c` checks nftables.conf, and rules it rejects end the run with code 2 before any file is written;
-#   2. iroh-relay 1.4.1 from the GitHub release to /usr/local/bin, sha256 of the archive and the program pinned
+#   2. iroh-relay 1.7.0 from the GitHub release to /usr/local/bin, sha256 of the archive and the program pinned
 #      below; a replaced binary stays as /usr/local/bin/iroh-relay.prev;
 #   3. użytkownik systemowy iroh-relay, pliki z repo: /opt/relay-vps, /etc/iroh-relay, jednostki systemd, cron,
 #      unattended-upgrades (restart po aktualizacji o 04:00), retencja dziennika (journald 7 dni, relay poza
@@ -24,10 +24,10 @@
 # Wyłącznik, który zadziała, zostawia VPS bez zapory i bez qdisc, a cron (relay-tc.sh cron) zatrzymuje wtedy relay.
 set -euo pipefail
 
-RELAY_VERSION=1.4.1
+RELAY_VERSION=1.7.0
 RELAY_URL="https://github.com/n0-computer/iroh/releases/download/v${RELAY_VERSION}/iroh-relay-v${RELAY_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-RELAY_TGZ_SHA256=eeceef0f06f04ad2644644cd80dd5733e64da46daf8a9f86d87a5ad5c13b06e4
-RELAY_BIN_SHA256=137b3057720a3e26cdc6704d1079594cdbcc34d04f4b5116fc2eb848dce6d027
+RELAY_TGZ_SHA256=15e01332b48af012904863495af7ba096ca5d44cc2972ec33228b86b298d2a0a
+RELAY_BIN_SHA256=70894994b7b71010c039e364a98a8a8d5dc685423d808794ebc01674cc391e97
 # iroh-relay.service starts this path; only the tests point RELAY_BIN into a temporary directory.
 RELAY_BIN="${RELAY_BIN:-/usr/local/bin/iroh-relay}"
 GUARD_UNIT=relay-install-cofnij

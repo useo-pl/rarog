@@ -485,7 +485,7 @@ describe('rarog serve --check: nasłuch iroh', () => {
   /** Ta maszyna ma paczkę platformy iroh (Apple silicon, Linux x64/arm64), więc moduł ładuje się naprawdę. */
   const NATIVE = irohModuleInfo().platformVersion !== null;
   const LIVE = process.env['RAROG_TEST_IROH'] === '1';
-  const MODULE_LINE = `iroh: native module loaded (${IROH_PACKAGE} 1.2.0, ${irohPlatform()}); UDP port`
+  const MODULE_LINE = `iroh: native module loaded (${IROH_PACKAGE} 2.0.0, ${irohPlatform()}); UDP port`
     + ' not checked, only the server binds it';
   const SWAP = path.join(REPO, 'server', 'test', 'helpers', 'iroh-podmiana.mjs');
   const MISSING = `no native iroh module for ${irohPlatform()} (package ${IROH_PACKAGE} is not installed);`

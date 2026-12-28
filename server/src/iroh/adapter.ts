@@ -3,12 +3,12 @@
  * enters the process only when someone asks for it. The rest of the directory sees the shape from `endpoint.ts`;
  * `server/test/iroh-granice.test.ts` guards the boundary.
  *
- * Register of facts about the `@number0/iroh` 1.2.0 binding (N-API from iroh-ffi; checked on Apple silicon,
+ * Register of facts about the `@number0/iroh` 2.0.0 binding (N-API from iroh-ffi; checked on Apple silicon,
  * Node 22, by the test `server/test/iroh-zywa-biblioteka.test.ts` or in the package source):
  *
- * 1. Bytes travel as `Array<number>` both ways: `RecvStream.read(sizeLimit)` allocates `sizeLimit` bytes
- *    per call and returns an array of numbers, `SendStream.writeAll` accepts only an array. The conversion costs
- *    CPU on every chunk, so the chunk is a fixed 64 KiB.
+ * 1. Bytes travel as `Uint8Array` both ways, so a `Buffer` goes in as it is; a plain `number[]` throws `Get TypedArray
+ *    info failed` (measured). `RecvStream.read(sizeLimit)` allocates and zeroes `sizeLimit` bytes per call, however
+ *    few arrive, so the chunk is a fixed 64 KiB.
  * 2. An empty array from `read` = the sender's FIN (in the source: `res.unwrap_or(0)`).
  * 3. One mutex (tokio) per stream half: `read` holds the receive mutex for the whole wait, `writeAll` holds
  *    the send mutex until flow control accepts the bytes. So `stop` waits for a hanging `read`, and `reset`
@@ -21,10 +21,10 @@
  *    (measured; the same form as `k=` in the pairing link).
  * 7. Watchers (`watchHomeRelay` and related) call the callback in the Node convention `(error, value)`, although
  *    the type declaration gives one argument (measured: `[null, []]`). A watcher without `stop()` keeps the process
- *    alive after `Endpoint.close()`. `watchHomeRelay` returns only the addresses from `home_relay_status()` (package
- *    source, `src/watch.rs`): the connection state is lost, although the declaration says "connected relays".
- *    Measured with a reachable relay: `[]` at start, then two events with the same address (about 3.0 s and 3.1 s),
- *    `online()` at the second; with a relay unreachable for 8 s only `[]`.
+ *    alive after `Endpoint.close()`. `watchHomeRelay` gives a status record per home relay, connected or not
+ *    (`url`, `isConnected`, `lastError`); the adapter passes on the addresses alone. Measured with a reachable
+ *    relay: `[]` at start, then two events with the same address (about 3.0 s with `isConnected: false`, 3.5 s with
+ *    `true`), `online()` at the second; with a relay unreachable for 9 s only `[]`.
  * 8. `online()` without a reachable relay never finishes, also after `Endpoint.close()`, has no cancellation
  *    and keeps the process alive (measured with the relay off and with an address where nothing listens).
  * 9. Missing from the API: idle and keep-alive configuration, a connection limit per endpoint, a portmapper switch
@@ -36,7 +36,8 @@
  *     Without network permissions (sandbox) `bind()` fails with `Failed to create netmon monitor`.
  * 12. The package's JS loader reads `NAPI_RS_NATIVE_LIBRARY_PATH` (loads the native module from that path)
  *     and `NAPI_RS_FORCE_WASI`; a missing platform package gives the error `Cannot find native binding`. The
- *     platform packages are `optionalDependencies` without install scripts; darwin-x64 has none.
+ *     platform packages are `optionalDependencies` without install scripts. The darwin-x64 one is best-effort upstream
+ *     and may disappear, so Rarog treats an Intel Mac as having no module.
  * 13. Paths (measured on loopback without a relay, Node 22, Apple silicon; the event shape from the package
  *     source, `src/path.rs`): `watchPathEvents` calls back `(null, event)` like fact 7 and does not replay the path
  *     selected during the handshake; at accept `paths()` already lists it with `isSelected`. Seen on loopback:
@@ -62,6 +63,7 @@ type LibConnection = InstanceType<Lib['Connection']>;
 type LibBiStream = InstanceType<Lib['BiStream']>;
 type LibRecvStream = InstanceType<Lib['RecvStream']>;
 type LibIncoming = InstanceType<Lib['Incoming']>;
+type LibRelayStatus = ReturnType<LibEndpoint['homeRelayStatus']>[number];
 
 /** Package name: messages and manifest reading. The import has a literal (boundary in the guard). */
 export const IROH_PACKAGE = '@number0/iroh';
@@ -82,6 +84,12 @@ export class IrohLoadError extends Error {
 /** The process platform in package notation (`darwin-arm64`, `linux-x64`). */
 export function irohPlatform(): string {
   return `${process.platform}-${process.arch}`;
+}
+
+/** Apple silicon and Linux on x64 and arm64; the library may have a package for other platforms too (fact 12). */
+function isSupportedPlatform(): boolean {
+  const { platform, arch } = process;
+  return arch === 'arm64' ? platform === 'darwin' || platform === 'linux' : arch === 'x64' && platform === 'linux';
 }
 
 /** Library error message on one line: `Caused by:` lines joined with a colon. */
@@ -107,6 +115,9 @@ const requireIroh = async (): Promise<unknown> => createRequire(import.meta.url)
  * `require()` of the package. Failure = {@link IrohLoadError} with a sentence on what to do and the cause in `cause`.
  */
 export async function loadIroh(importModule: () => Promise<unknown> = requireIroh): Promise<IrohModule> {
+  if (!isSupportedPlatform()) {
+    throw new IrohLoadError(`no native iroh module for ${irohPlatform()} (platform not supported); ${LOAD_HINT}`);
+  }
   let mod: unknown;
   try {
     mod = await importModule();
@@ -129,16 +140,16 @@ export async function loadIroh(importModule: () => Promise<unknown> = requireIro
 /** The package and platform package from disk, without loading native code. `null` = absent. */
 export interface IrohModuleInfo {
   readonly version: string | null;
-  /** Platform package for this process; `null` when the platform has no package (e.g. darwin-x64). */
+  /** Platform package for this process; `null` where Rarog does not support iroh (e.g. darwin-x64). */
   readonly platformPackage: string | null;
   readonly platformVersion: string | null;
 }
 
-/** Platform package name: Apple silicon and Linux (glibc or musl) on x64 and arm64. */
+/** Platform package name (glibc or musl on Linux); `null` where Rarog does not support iroh. */
 function platformPackageName(): string | null {
+  if (!isSupportedPlatform()) return null;
   const { platform, arch } = process;
-  if (platform === 'darwin') return arch === 'arm64' ? `${IROH_PACKAGE}-darwin-arm64` : null;
-  if (platform !== 'linux' || (arch !== 'x64' && arch !== 'arm64')) return null;
+  if (platform === 'darwin') return `${IROH_PACKAGE}-darwin-${arch}`;
   const report = process.report.getReport() as { header?: { glibcVersionRuntime?: unknown } };
   const libc = report.header?.glibcVersionRuntime === undefined ? 'musl' : 'gnu';
   return `${IROH_PACKAGE}-linux-${arch}-${libc}`;
@@ -193,8 +204,8 @@ export async function openEndpoint(options: IrohEndpointOptions, lib?: IrohModul
   const iroh = lib ?? await loadIroh();
   const builder = iroh.Endpoint.builder();
   iroh.presetMinimal(builder);
-  builder.secretKey(Array.from(options.secretKey));
-  builder.alpns([Array.from(Buffer.from(IROH_ALPN))]);
+  builder.secretKey(options.secretKey);
+  builder.alpns([Buffer.from(IROH_ALPN)]);
   builder.relayMode(options.relay === null ? iroh.RelayMode.disabled() : iroh.RelayMode.customFromUrls([options.relay]));
   if (options.port !== null) {
     builder.bindAddr(`0.0.0.0:${String(options.port)}`);
@@ -222,7 +233,7 @@ function wrapEndpoint(endpoint: LibEndpoint): IrohEndpoint {
     watchHomeRelay(callback): IrohWatch {
       const handle = endpoint.watchHomeRelay((...args: unknown[]) => {
         const value = watchValue(args);
-        if (Array.isArray(value)) callback(value.filter((url): url is string => typeof url === 'string'));
+        if (Array.isArray(value)) callback((value as LibRelayStatus[]).map((status) => status.url)); // fact 7
       });
       return { stop: () => handle.stop() };
     },
@@ -250,7 +261,7 @@ function wrapConnection(conn: LibConnection): IrohConnection {
     acceptUni: async () => wrapRecv(await conn.acceptUni()),
     setMaxConcurrentBiStreams: (count) => { conn.setMaxConcurrentBiStreams(BigInt(count)); },
     setMaxConcurrentUniStreams: (count) => { conn.setMaxConcurrentUniStreams(BigInt(count)); },
-    close: (code, reason) => { conn.close(BigInt(code), Array.from(Buffer.from(reason))); },
+    close: (code, reason) => { conn.close(BigInt(code), Buffer.from(reason)); },
     closed: () => conn.closed(),
     watchSelectedPath: (callback) => watchSelectedPath(conn, callback),
     lostPackets: () => {
@@ -325,11 +336,11 @@ function wrapBi(bi: LibBiStream): IrohBiStream {
   return {
     async read(max) {
       const bytes = await recv.read(max);
-      return bytes.length === 0 ? null : Buffer.from(bytes); // fakt 2
+      return bytes.length === 0 ? null : Buffer.from(bytes); // fact 2
     },
     async write(chunk) {
       for (let offset = 0; offset < chunk.length; offset += IROH_CHUNK) {
-        await send.writeAll(Array.from(chunk.subarray(offset, offset + IROH_CHUNK))); // fakt 1
+        await send.writeAll(chunk.subarray(offset, offset + IROH_CHUNK)); // fact 1
       }
     },
     finish: () => send.finish(),

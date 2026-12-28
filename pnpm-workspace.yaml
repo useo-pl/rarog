@@ -30,6 +30,21 @@ peerDependencyRules:
 
 minimumReleaseAgeExclude:
   - '@anthropic-ai/claude-agent-sdk@0.3.247'
+  - '@number0/iroh@2.0.0'
+  - '@number0/iroh-android-arm-eabi@2.0.0'
+  - '@number0/iroh-android-arm64@2.0.0'
+  - '@number0/iroh-darwin-arm64@2.0.0'
+  - '@number0/iroh-darwin-x64@2.0.0'
+  - '@number0/iroh-freebsd-arm64@2.0.0'
+  - '@number0/iroh-freebsd-x64@2.0.0'
+  - '@number0/iroh-linux-arm-gnueabihf@2.0.0'
+  - '@number0/iroh-linux-arm-musleabihf@2.0.0'
+  - '@number0/iroh-linux-arm64-gnu@2.0.0'
+  - '@number0/iroh-linux-arm64-musl@2.0.0'
+  - '@number0/iroh-linux-x64-gnu@2.0.0'
+  - '@number0/iroh-linux-x64-musl@2.0.0'
+  - '@number0/iroh-win32-arm64-msvc@2.0.0'
+  - '@number0/iroh-win32-x64-msvc@2.0.0'
 
 # Permissions for install scripts. `.npmrc` has `ignore-scripts=true`, so this list is only a
 # DENIAL written out: `esbuild: false` silences pnpm's question about the one package that asks

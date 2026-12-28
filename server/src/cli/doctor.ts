@@ -1413,7 +1413,7 @@ function listeningLine(status: Record<string, unknown>, configured: boolean, now
     verdict: 'warn',
     text: `${head}, but no relay address ${age === null ? 'since server start' : `for ${String(age)} s`}; ${connText}`,
     details: [
-      `the iroh library reports only the relay address, not the connection state: a missing address is the only`
+      `the server reports only the relay address, not the connection state: a missing address is the only`
         + ` sign that relay${relay} is unreachable (right after start, contact takes a few seconds)`,
       ...details,
     ],

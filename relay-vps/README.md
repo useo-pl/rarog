@@ -1,6 +1,6 @@
 # relay-vps — iroh relay on your own VPS
 
-The iroh relay (`iroh-relay` 1.4.1) at `relay.rarog.ai`: configuration, systemd units, firewall, traffic cap, cron
+The iroh relay (`iroh-relay` 1.7.0) at `relay.rarog.ai`: configuration, systemd units, firewall, traffic cap, cron
 watchdogs, the access hook adapter, the install script and tests. With `RAROG_IROH=1` the Rarog server connects to
 the relay at the address in `RAROG_IROH_RELAY` (`docs/server-config.md`). The relay's security boundary, budgets
 and log retention: `docs/security-model.md`, "iroh relay on a VPS".
@@ -67,7 +67,7 @@ COPYFILE_DISABLE=1 tar -czf - relay-vps | ssh root@<host> 'tar -C /root -xzf - &
 1. installs `nodejs`, `nftables`, `iproute2`, `cron`, `unattended-upgrades`, `curl` and `openssl` from the distribution,
    then checks `nftables.conf` with `nft -c`; rules that `nft` rejects end the run with code 2 before any relay file
    is written and before the rollback timer;
-2. downloads iroh-relay 1.4.1 from the GitHub release and checks the archive and program sha256 pinned in the script;
+2. downloads iroh-relay 1.7.0 from the GitHub release and checks the archive and program sha256 pinned in the script;
    the binary it overwrites stays as `/usr/local/bin/iroh-relay.prev`;
 3. creates the `iroh-relay` user, copies only the files above that differ from those already on the VPS and saves
    the original `/etc/nftables.conf` once as `/etc/nftables.conf.orig`;

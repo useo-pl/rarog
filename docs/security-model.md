@@ -149,7 +149,9 @@ Code: `server/src/iroh/` (listener) and `server/src/auth/` (rules of the iroh so
   settled without a button. Anything else means no digit (`docs/dialogs.md`, "Rules: what must not be relaxed").
 - **The live dialog card says what Enter does.** The card shows the dialog region as the terminal draws it, the full
   label under the cursor ("Enter will send"), a mark when that option has a lasting effect, and a warning line when
-  the dialog is cut at the top. It offers only the keys the server takes now, and the server checks the same screen
+  the dialog is cut at the top. Neither the lasting effect nor a cut operation above the options refuses Enter: the
+  card has no approve button, only the keys the terminal would take, so the rule of the full command above binds
+  the permission card, not this one. It offers only the keys the server takes now, and the server checks the same screen
   again before every key. A screen that shows the prompt field gives no card, so a numbered draft typed there is
   never shown as a dialog. The app sends one request per gesture and never retries: after `send-failed` or a lost
   answer it shows the result as uncertain and asks to check the screen.
@@ -1098,13 +1100,17 @@ rules below keep the three powers, **start a process, close a pane, press a digi
    writes a warning into the transcript (an HTTP response is seen by one device for a moment, the transcript by
    every device). `HerdrUntrustedCwdError` in `herdr/types.ts` is a fail-closed reserve nothing throws; restoring the
    refusal takes throwing it, mapping it in the router and handling it in the app.
-   **A start dialog herdr reads as ready gets no key and no text from the phone.** The launcher recognizes the
-   external imports dialog by its signature, or an unknown start dialog by an unchanged screen without the prompt
-   field, and the driver's start dialog gate (`server/src/drivers/herdr/start-dialog-gate.ts`) refuses "Deny", the
-   interrupt, an approval, the trust step and every message or command while the dialog stands, also after a failed
-   read, until a screen proves it gone. Claude Code keeps the imports answer for the project with no documented way
-   back, and Esc or the Enter behind a prompt would answer "No". Only a dialog whose keys are measured gets one: the
-   trust dialog through the arrow path in item 3 of "herdr sessions: Rarog writes to a terminal it does not own"
+   **A start dialog herdr reads as ready gets from the phone only the keys of the live dialog card.** The launcher
+   recognizes the external imports dialog by its signature, or an unknown start dialog by an unchanged screen without
+   the prompt field, and the driver's start dialog gate (`server/src/drivers/herdr/start-dialog-gate.ts`) refuses
+   "Deny", the interrupt, an approval, the trust step and every message or command while the dialog stands, also
+   after a failed read, until a screen proves it gone. Claude Code keeps the imports answer for the project with no
+   documented way back, and Esc or the Enter behind a prompt would answer "No", so Rarog never picks a key for this
+   dialog itself. Only a dialog whose keys are measured gets a key Rarog picks: the trust dialog through the arrow
+   path in item 3 of "herdr sessions: Rarog writes to a terminal it does not own". The keys the owner presses on the
+   live dialog card go past the gate, because the card shows the dialog as the terminal draws it, file list and
+   footer included, and each key passes the same-screen check of the card's key path (item 3; `docs/dialogs.md`,
+   "Live dialog card"). `RAROG_DIALOG_LIVE=0` removes that card, and with it every key to the dialog from the phone
    (`docs/start-dialogs.md`).
 9. **The permission hook is PASSIVE, and only a CLI command in the user's terminal installs it.**
    `scripts/hooks/rarog-pending.mjs` dumps what the session waits on into `<dataDir>/pending/` (0700/0600, atomic

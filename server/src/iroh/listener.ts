@@ -104,7 +104,7 @@ export interface IrohSnapshot {
   readonly boundSockets: readonly string[];
   /**
    * Home relay from `watchHomeRelay`: addresses of the relays the endpoint chose, and the moment of the watcher's last
-   * event (`null` = no event since start). This is NOT proof of a connection: the binding loses the relay state
+   * event (`null` = no event since start). This is NOT proof of a connection: the adapter drops the relay state
    * (fact 7 in `adapter.ts`), so losing and regaining the same relay changes only `since`.
    */
   readonly homeRelay: { readonly relays: readonly string[]; readonly since: number | null };

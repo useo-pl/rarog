@@ -4,7 +4,7 @@
  */
 
 /** Keys from RELAY_CANARY_KEYS: an empty list, two keys (bytes), or an error description without key values. */
-export declare function parseKeys(raw: string | undefined): { keys?: number[][]; error?: string };
+export declare function parseKeys(raw: string | undefined): { keys?: Uint8Array[]; error?: string };
 
 /**
  * Verdict of the `rate` step: `null` = passed, `{ fail }` = the relay or the transfer is wrong, `{ invalid }` = the
@@ -19,7 +19,7 @@ export declare function judgeTransfer(res: { burstMs: number; totalMs: number; b
 export declare function describeTransfer(res: { burstMs: number; totalMs: number }): string;
 
 /** EndpointId (64 hex characters) of an iroh secret key given as 32 bytes. */
-export declare function endpointIdOf(secret: readonly number[]): string;
+export declare function endpointIdOf(secret: Uint8Array): string;
 
 /** Text that key 0 signs for the registry's `renew`. */
 export declare function renewSigningText(request: {
@@ -32,7 +32,7 @@ export type StepResult =
   | { skip: string; ok?: undefined; text?: undefined };
 
 /** The `renew` step: key 0 renews its app entry and its sponsorship of key 1 in the registry. */
-export declare function renewEntries(keys: readonly (readonly number[])[], options?: {
+export declare function renewEntries(keys: readonly Uint8Array[], options?: {
   registry?: string;
   fetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
   nowSec?: () => number;

@@ -1,5 +1,5 @@
-# iroh-relay 1.4.1 pod relay.rarog.ai. Na VPS: /etc/iroh-relay/config.toml (instaluje install.sh).
-# Klucze i wartości domyślne: iroh-relay/src/main.rs @v1.4.1 (struct Config, TlsConfig, Limits). Parser ignoruje
+# iroh-relay 1.7.0 pod relay.rarog.ai. Na VPS: /etc/iroh-relay/config.toml (instaluje install.sh).
+# Klucze i wartości domyślne: iroh-relay/src/main.rs @v1.7.0 (struct Config, TlsConfig, Limits). Parser ignoruje
 # nieznane klucze, a brak `[access]` znaczy „wpuść każdego”, więc literówka otwiera relay po cichu: zestaw kluczy
 # i wartości pilnuje relay-vps/test/config.test.ts.
 
@@ -17,6 +17,8 @@ metrics_bind_addr = "127.0.0.1:9090"
 https_bind_addr = "[::]:443"
 # Certyfikat z Let's Encrypt, wyzwanie TLS-ALPN-01 na 443. Odnawia go relay sam.
 cert_mode = "LetsEncrypt"
+# Z nazwy hosta relay bierze też swój adres dla protokołu v3 (podpis klienta związany z adresem relaya). Bez
+# `min_protocol_version`: wartość v3 odcięłaby apki z iroh starszym niż 1.6, które znają tylko starszy protokół.
 hostname = "relay.rarog.ai"
 contact = "security@rarog.ai"
 # Konto ACME i certyfikat przeżywają restart i reboot (StateDirectory jednostki). Kopia: relay-certs-backup.sh.

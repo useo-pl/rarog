@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IROH_PACKAGE, IrohLoadError, irohModuleInfo, irohPlatform, loadIroh, openEndpoint } from '../src/iroh/adapter.ts';
+import type { IrohModule } from '../src/iroh/adapter.ts';
 import { CHILD_TEST_TIMEOUT_MS, childJson, runInChild, serverModule } from './child-limit.ts';
 
 const HINT = 'set RAROG_IROH=0 or run on Apple silicon or Linux';
@@ -67,12 +68,61 @@ describe('openEndpoint: walidacja przed biblioteką', () => {
   });
 });
 
+describe('loadIroh: platform rule', () => {
+  it('an Intel Mac is refused before the library loads, although the library has a package for it', async () => {
+    const real = { platform: process.platform, arch: process.arch };
+    const swap = (to: { platform: string; arch: string }): void => {
+      for (const [key, value] of Object.entries(to)) Object.defineProperty(process, key, { value, configurable: true });
+    };
+    let loads = 0;
+    try {
+      swap({ platform: 'darwin', arch: 'x64' });
+      await expect(loadIroh(() => { loads += 1; return Promise.resolve({}); }))
+        .rejects.toThrow('no native iroh module for darwin-x64 (platform not supported)');
+      expect(irohModuleInfo().platformPackage).toBeNull();
+    } finally {
+      swap(real);
+    }
+    expect(loads).toBe(0);
+  });
+});
+
+describe('openEndpoint: home relay watcher of the binding', () => {
+  /** Library double with the calls `openEndpoint` makes; `emit` is the binding calling the home relay callback. */
+  function libWithRelayWatch(): { lib: IrohModule; emit: (...args: unknown[]) => void } {
+    let callback: (...args: unknown[]) => void = () => {};
+    const endpoint = {
+      id: () => ({ toString: () => 'ab'.repeat(32) }),
+      watchHomeRelay: (cb: (...args: unknown[]) => void) => { callback = cb; return { stop: async () => {} }; },
+    };
+    const builder = { secretKey: () => {}, alpns: () => {}, relayMode: () => {}, bind: async () => endpoint };
+    const lib = {
+      Endpoint: { builder: () => builder }, presetMinimal: () => {}, RelayMode: { disabled: () => ({}) },
+    } as unknown as IrohModule;
+    return { lib, emit: (...args) => { callback(...args); } };
+  }
+
+  it('status records become relay addresses, connected or not; an error without a value is skipped', async () => {
+    const { lib, emit } = libWithRelayWatch();
+    const endpoint = await openEndpoint({ secretKey: new Uint8Array(32), relay: null, port: null }, lib);
+    const seen: Array<readonly string[]> = [];
+    endpoint.watchHomeRelay((relays) => { seen.push(relays); });
+    const up = { url: 'https://relay.example.com/', isConnected: true, isProtocolIncompatible: false };
+    const down = { url: 'https://other.example.com/', isConnected: false, isProtocolIncompatible: false };
+    emit(null, []);
+    emit(null, [up, down]);
+    emit(new Error('closed'), undefined);
+    emit([up]);
+    expect(seen).toEqual([[], [up.url, down.url], [up.url]]);
+  });
+});
+
 describe('irohModuleInfo: wersje z manifestów', () => {
-  it('wersja paczki 1.2.0 i paczka platformy tego procesu', () => {
+  it('wersja paczki 2.0.0 i paczka platformy tego procesu', () => {
     const info = irohModuleInfo();
-    expect(info.version).toBe('1.2.0');
+    expect(info.version).toBe('2.0.0');
     if (irohPlatform() === 'darwin-arm64') {
-      expect(info).toEqual({ version: '1.2.0', platformPackage: `${IROH_PACKAGE}-darwin-arm64`, platformVersion: '1.2.0' });
+      expect(info).toEqual({ version: '2.0.0', platformPackage: `${IROH_PACKAGE}-darwin-arm64`, platformVersion: '2.0.0' });
     }
     if (irohPlatform() === 'darwin-x64') expect(info.platformPackage).toBeNull();
   });
@@ -93,7 +143,7 @@ import { irohModuleInfo } from ${serverModule('iroh/adapter.ts')};
 const info = irohModuleInfo();
 console.log(JSON.stringify({ info, native: ${nativeObjects} }));
 `));
-    expect(result.info.version).toBe('1.2.0');
+    expect(result.info.version).toBe('2.0.0');
     expect(result.native).toEqual([]);
   }, CHILD_TEST_TIMEOUT_MS);
 

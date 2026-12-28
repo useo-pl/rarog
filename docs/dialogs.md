@@ -526,7 +526,12 @@ holds the session's key lock. `keys` names the keys the server takes on the dial
 Enter when the Enter rule allows it. At `1` a consent dialog (a class other than `input` or `dialog`, no class, or any
 class while the server cannot read the consent channel mode) gets no Enter; at `2` Enter on it follows the consent rule
 below. An option with a lasting effect ("don't ask again", a mode for the session) does not refuse Enter: the card marks
-it with `lasting`, as the terminal would let the owner choose it. `extraKeys` names the side keys the server takes as
+it with `lasting`, as the terminal would let the owner choose it. Nor does a dialog cut at the top (the operation above
+the options partly off the pane, or a region over the ceiling of 60 lines and 4000 characters): `hiddenAbove` carries
+the number of hidden lines (from the `↑ N more lines` marker or the cut), `null` when the top rule is off screen and
+the number is unknown, and the app shows a warning line, as a low pane at the desk would let the owner confirm such a
+dialog. The field `operation` (the full operation behind "Show") is in the contract, but the server does not fill it,
+so the warning line has no "Show". `extraKeys` names the side keys the server takes as
 well: `left` and `right` when a row of the dialog's key footer has the segment `←/→ to switch` exactly (the tab
 switch of a several-question form, measured on Claude Code 2.1.339 to 2.1.341). `←/→ to adjust`, `←/→ to change usage`,
 the words in an option description, a segment a wrap splits over two footer rows and a segment that ends its row while
@@ -3586,9 +3591,10 @@ single key `script`, about 40 ms after `PreToolUse` of the same call; the input 
   `acceptEdits` or `auto` returns there (CLI 2.1.314).
 - The hook's `ExitPlanMode` `tool_input` and the transcript's `tool_use.input` can differ: a model that wrote the plan
   file and called the tool with `{}` has `{}` in the transcript, and the hook gets `plan` and `planFilePath` from the
-  file (CLI 2.1.314). A call fingerprint from the entry `{}` does not match the dump, so the card of such a call comes
-  from the dump when the dialog footer shows its plan file name ("Flow", item 4); without that name the card has no
-  buttons.
+  file (CLI 2.1.314 and 2.1.357). A call fingerprint from the entry `{}` does not match the dump, so the card of such
+  a call comes from the dump when the dialog footer shows its plan file name ("Flow", item 4); without that name the
+  card has no buttons. The plan file is the only way to a plan dialog: a call with `plan` in its input and no plan
+  file gets an error result ("The user was not shown your plan…") and no dialog (CLI 2.1.357).
 - The plan dialog footer carries the plan file name, `ctrl+g to edit in Nvim · ~/.claude/plans/<name>.md`, on one
   line (CLI 2.1.278 and 2.1.314), broken after `·` into two lines in a 63-column pane (CLI 2.1.258 and 2.1.293), or
   broken after `~/.claude/plans/` in a 50-column pane, where the question above the options wraps too (CLI 2.1.331,

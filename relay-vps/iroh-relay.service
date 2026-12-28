@@ -1,6 +1,6 @@
 [Unit]
-Description=iroh-relay 1.4.1 (relay.rarog.ai)
-Documentation=https://github.com/n0-computer/iroh/tree/v1.4.1/iroh-relay
+Description=iroh-relay 1.7.0 (relay.rarog.ai)
+Documentation=https://github.com/n0-computer/iroh/tree/v1.7.0/iroh-relay
 # Bez pliku konfiguracji iroh-relay startuje z wartościami domyślnymi, czyli bez TLS i otwarty dla każdego.
 AssertPathExists=/etc/iroh-relay/config.toml
 # tc jest warunkiem startu: Requires= ciągnie relay-tc.service, a ExecStartPre sprawdza samo drzewo qdisc

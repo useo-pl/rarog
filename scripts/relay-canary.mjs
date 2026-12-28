@@ -52,7 +52,7 @@ const TOTAL_MIN_MS = 14_000;
 const TOTAL_MAX_MS = 18_000;
 const XFER_DEADLINE_MS = 60_000;
 const CHUNK = 64 * 1024;
-const ALPN = Array.from(Buffer.from('rarog-canary/1'));
+const ALPN = Buffer.from('rarog-canary/1');
 const DENIED = 'relay denied our authentication';
 /** Deadline of the registry call in the `renew` step. */
 const REGISTRY_DEADLINE_MS = 10_000;
@@ -78,7 +78,7 @@ export function parseKeys(raw) {
   if (keys.length !== 2 || !keys.every((one) => /^[0-9a-f]{64}$/.test(one))) {
     return { error: 'RELAY_CANARY_KEYS: expected two keys of 64 hex characters each, comma-separated' };
   }
-  return { keys: keys.map((one) => Array.from(Buffer.from(one, 'hex'))) };
+  return { keys: keys.map((one) => Buffer.from(one, 'hex')) };
 }
 
 /**
@@ -212,7 +212,7 @@ function probeChild(keyHex) {
 
 async function probeMain(iroh) {
   iroh.setLogLevel('Debug');
-  const ep = await endpoint(iroh, Array.from(Buffer.from(process.env.RELAY_CANARY_PROBE_KEY ?? '', 'hex')));
+  const ep = await endpoint(iroh, Buffer.from(process.env.RELAY_CANARY_PROBE_KEY ?? '', 'hex'));
   const ms = await onlineWithin(ep, ONLINE_MS);
   console.log(`probe online=${ms === null ? 'null' : String(ms)}`);
   process.exit(0);
@@ -226,7 +226,7 @@ async function stepObcy(iroh) {
     if (res.online !== null) return { ok: false, text: `unknown key accepted in ${String(res.online)} ms (expected a denial)` };
     return { ok: false, text: 'no home relay in 10 s and no relay denial (network or relay unreachable)' };
   }
-  const ep = await endpoint(iroh, Array.from(key));
+  const ep = await endpoint(iroh, key);
   const ms = await onlineWithin(ep, ONLINE_MS);
   await ep.close();
   return ms === null
@@ -253,7 +253,7 @@ async function stepTempo(iroh, keys, relayOnly) {
   let pair;
   if (keys.length === 2) pair = keys;
   else if (MODE === 'enforce') return { skip: 'enforce mode without RELAY_CANARY_KEYS (two registered keys)' };
-  else pair = [Array.from(randomBytes(32)), Array.from(randomBytes(32))];
+  else pair = [randomBytes(32), randomBytes(32)];
   const [sender, receiver] = await Promise.all([endpoint(iroh, pair[0]), endpoint(iroh, pair[1])]);
   try {
     const online = await Promise.all([onlineWithin(sender, ONLINE_MS), onlineWithin(receiver, ONLINE_MS)]);
@@ -272,17 +272,17 @@ async function stepTempo(iroh, keys, relayOnly) {
         total += chunk.length;
         if (burstAt === 0 && total >= BURST) burstAt = performance.now();
       }
-      await bi.send.writeAll(Array.from(Buffer.from('ok')));
+      await bi.send.writeAll(Buffer.from('ok'));
       await bi.send.finish();
       return { bytes: total, burstMs: Math.round(burstAt - first), totalMs: Math.round(performance.now() - first) };
     })();
     const conn = await sender.connect(new iroh.EndpointAddr(receiver.id(), RELAY, []), ALPN);
     const bi = await conn.openBi();
-    const buf = Array.from(Buffer.alloc(CHUNK, 0x61));
+    const buf = Buffer.alloc(CHUNK, 0x61);
     const sent = (async () => {
       for (let done = 0; done < BYTES; done += CHUNK) {
         const n = Math.min(CHUNK, BYTES - done);
-        await bi.send.writeAll(n === CHUNK ? buf : buf.slice(0, n));
+        await bi.send.writeAll(n === CHUNK ? buf : buf.subarray(0, n));
       }
       await bi.send.finish();
       await bi.recv.readToEnd(16);

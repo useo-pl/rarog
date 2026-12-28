@@ -95,7 +95,7 @@ function makeSource(dir: string): void {
   });
   json(path.join(dir, 'server', 'package.json'), {
     name: '@rarog/server', version: '0.0.1', private: true, type: 'module',
-    dependencies: { [SDK]: '0.3.247', [IROH]: '1.2.0', '@rarog/shared': 'workspace:*', ws: '8.21.3', zod: '4.4.3' },
+    dependencies: { [SDK]: '0.3.247', [IROH]: '2.0.0', '@rarog/shared': 'workspace:*', ws: '8.21.3', zod: '4.4.3' },
   });
   json(path.join(dir, 'shared', 'package.json'), {
     name: '@rarog/shared', version: '0.0.2', private: true, license: 'MIT', type: 'module',
@@ -150,7 +150,7 @@ function makeModules(dir: string): void {
   fakePackage(nm, SDK, { name: SDK, version: '0.3.247', license: 'SEE LICENSE IN README.md' });
   fakePackage(nm, 'tsx', { name: 'tsx', version: '4.23.12', license: 'MIT', dependencies: { esbuild: '~0.27.0' } });
   fakePackage(nm, 'esbuild', { name: 'esbuild', version: '0.27.0', license: 'MIT' });
-  fakePackage(nm, IROH, { name: IROH, version: '1.2.0', license: 'MIT OR Apache-2.0' }, false);
+  fakePackage(nm, IROH, { name: IROH, version: '2.0.0', license: 'MIT OR Apache-2.0' }, false);
   fakePackage(nm, 'fsevents', { name: 'fsevents', version: '2.3.3', license: 'MIT', os: ['darwin'] });
   write(path.join(nm, '.modules.yaml'), `virtualStoreDir: ${dir}\n`);
   mkdirSync(path.join(dir, 'server', 'node_modules', '@rarog'), { recursive: true });
@@ -272,7 +272,7 @@ describe('pakowacz paczki npm na atrapie drzewa', () => {
       bin: { rarog: 'bin/rarog.mjs' },
       engines: { node: '>=22.15' }, os: ['darwin', 'linux'],
       repository: { type: 'git', url: 'git+https://example.invalid/rarog.git' },
-      dependencies: { [IROH]: '1.2.0', '@rarog/shared': '0.0.2', qrcode: '1.5.4', ws: '8.21.3', zod: '4.4.3' },
+      dependencies: { [IROH]: '2.0.0', '@rarog/shared': '0.0.2', qrcode: '1.5.4', ws: '8.21.3', zod: '4.4.3' },
       bundleDependencies: ['@rarog/shared', 'qrcode', 'ws', 'zod'],
       publishConfig: { access: 'public' },
     });

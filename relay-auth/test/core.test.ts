@@ -484,7 +484,7 @@ describe('relay canary (`scripts/relay-canary.mjs`) against the registry', () =>
     async () => {
     const h = await harness();
     // Key 0 is an app entry, key 1 a server entry that key 0 sponsors.
-    const secrets = [Array<number>(32).fill(0x51), Array<number>(32).fill(0x52)];
+    const secrets = [new Uint8Array(32).fill(0x51), new Uint8Array(32).fill(0x52)];
     const app = await appKey(0x51);
     const serverId = (await appKey(0x52)).endpointId;
     expect((await h.call(request('register', await app.sign('register', { issuedAt: T0, proof: deviceCheckProof('K') }))))

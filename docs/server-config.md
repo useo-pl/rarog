@@ -1449,8 +1449,8 @@ node that ran `rarog service install` (e.g. from nvm), never looked up in `PATH`
 
 The server's second transport: QUIC connections of the iroh library through a relay or directly over UDP, with no
 reverse proxy and no private network (`docs/architecture.md`, "Second transport: iroh"; boundary and limits:
-`docs/security-model.md`, "Layer 1b"). It works on Apple silicon and Linux x64/arm64; Intel Macs have no native
-module package. Four variables:
+`docs/security-model.md`, "Layer 1b"). It works on Apple silicon and Linux x64/arm64; Rarog does not
+use the library's best-effort module for Intel Macs. Four variables:
 
 - `RAROG_IROH`: `1` turns the listener on; unset or `0` turns it off (the native module never loads); another value,
   or `1` with `RAROG_DEMO=1`, is a configuration error.
@@ -1486,7 +1486,8 @@ over TCP gets 403. Commas with nothing between them are ignored; a value of only
 3. `rarog serve --check` (the key shows in `secrets: set … RAROG_IROH_KEY`, never its value; the module
    in `iroh: native module loaded …`), then `rarog restart`.
 4. `server.log` shows `iroh: accepting connections (EndpointId <64 hex characters>, relay <address>, UDP
-   <sockets>)`, and after contact `iroh: home relay <address>`. The live state:
+   <sockets>)`, then `iroh: home relay <address>` (the relay the library chose, not yet a connection) and, once the
+   relay accepts the server, `iroh: first contact with the relay after <n> ms`. The live state:
    `curl -s --unix-socket <dataDir>/run/admin.sock http://rarog/api/admin/iroh` (no key; the home relay with the time
    of its last event, not "connected", and `relayContact` with the start and the first contact with the relay;
    `firstContactAt` is `null` until the relay accepts the server), summarized by the `iroh` line of `rarog doctor`.

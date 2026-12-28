@@ -1,6 +1,6 @@
 /**
- * Konfiguracja `relay-vps/config.toml` dla iroh-relay 1.4.1. Parser relaya ignoruje nieznane klucze, a brak
- * `[access]` znaczy „wpuść każdego” (main.rs @v1.4.1, `Config` bez `deny_unknown_fields`, `AccessConfig::Everyone`
+ * Konfiguracja `relay-vps/config.toml` dla iroh-relay 1.7.0. Parser relaya ignoruje nieznane klucze, a brak
+ * `[access]` znaczy „wpuść każdego” (main.rs @v1.7.0, `Config` bez `deny_unknown_fields`, `AccessConfig::Everyone`
  * domyślnie), więc literówka otwiera relay albo zdejmuje limit po cichu. Test trzyma zamknięty zestaw kluczy
  * i wartości. TOML czyta `tomllib` Pythona 3.11+ (jak krok TOML bramki), bez zależności w repo.
  */
@@ -23,10 +23,10 @@ function load(): Record<string, unknown> {
   return JSON.parse(res.stdout) as Record<string, unknown>;
 }
 
-/** Klucze struktur `Config`, `TlsConfig`, `Limits`, `AccessConfig` z iroh-relay 1.4.1 (main.rs). */
+/** Klucze struktur `Config`, `TlsConfig`, `Limits`, `AccessConfig` z iroh-relay 1.7.0 (main.rs). */
 const KNOWN = {
   top: ['enable_relay', 'http_bind_addr', 'tls', 'enable_quic_addr_discovery', 'limits', 'enable_metrics',
-    'metrics_bind_addr', 'key_cache_capacity', 'access'],
+    'metrics_bind_addr', 'key_cache_capacity', 'listen_backlog', 'access', 'relay_urls', 'min_protocol_version'],
   tls: ['https_bind_addr', 'quic_bind_addr', 'hostname', 'cert_mode', 'cert_dir', 'manual_cert_path', 'manual_key_path',
     'prod_tls', 'contact', 'dangerous_http_only'],
   limits: ['accept_conn_limit', 'accept_conn_burst', 'client'],
@@ -37,7 +37,7 @@ describe.skipIf(PYTHON === null)('relay-vps/config.toml (requires python3 with t
   const tls = (cfg.tls ?? {}) as Record<string, unknown>;
   const limits = (cfg.limits ?? {}) as Record<string, unknown>;
 
-  it('tylko klucze znane iroh-relay 1.4.1, na każdym poziomie', () => {
+  it('tylko klucze znane iroh-relay 1.7.0, na każdym poziomie', () => {
     for (const key of Object.keys(cfg)) expect(KNOWN.top, `klucz ${key}`).toContain(key);
     for (const key of Object.keys(tls)) expect(KNOWN.tls, `tls.${key}`).toContain(key);
     for (const key of Object.keys(limits)) expect(KNOWN.limits, `limits.${key}`).toContain(key);
@@ -48,8 +48,12 @@ describe.skipIf(PYTHON === null)('relay-vps/config.toml (requires python3 with t
     expect(cfg.access).toEqual({ http: { url: 'http://127.0.0.1:8081/v1/access' } });
   });
 
-  it('limit per połączenie 3 MB/s z burstem 16 MB; bez limitu przyjmowania połączeń (nie działa w 1.4.1)', () => {
+  it('limit per połączenie 3 MB/s z burstem 16 MB; bez limitu przyjmowania połączeń (nie działa w 1.7.0)', () => {
     expect(limits).toEqual({ client: { rx: { bytes_per_second: 3_000_000, max_burst_bytes: 16_000_000 } } });
+  });
+
+  it('no minimum relay protocol: v3 would cut off app builds with iroh older than 1.6', () => {
+    expect(cfg).not.toHaveProperty('min_protocol_version');
   });
 
   it('metryki tylko na pętli; relay, QAD i port 80 dla sondy klienta', () => {

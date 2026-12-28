@@ -274,7 +274,7 @@ Consequences that recur throughout the code:
 - **Backend:** Node.js and TypeScript through `tsx`, no HTTP framework (`node:http` and a hand-written router in
   `server/src/router.ts`; SSE is a plain `res.write`). Runtime dependencies: `zod` (protocol validation) and `ws`
   (the WebSocket upgrade of the emergency console on the same HTTP server). herdr opens the pseudoterminal; Rarog
-  talks to herdr through a process and NDJSON. The only native dependency is `@number0/iroh` 1.2.0 (QUIC, an N-API
+  talks to herdr through a process and NDJSON. The only native dependency is `@number0/iroh` 2.0.0 (QUIC, an N-API
   module from a prebuilt platform package for Apple silicon and Linux x64/arm64, no install script) for the iroh
   listener in `server/src/iroh/`. In the server only `adapter.ts` loads it, with a `require()` at call time, so a process
   that does not ask for the library has no native code in memory (guard `server/test/iroh-granice.test.ts`). The

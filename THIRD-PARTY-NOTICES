@@ -22,9 +22,9 @@ Not listed as entries, because this repository does not contain them:
 - Packages that the package managers install (npm for the server and the relay, Swift Package Manager for
   the app) come with their own license files. SwiftTerm, IrohLib, the Rust crates inside IrohLib and the
   Rust standard library are listed below because they are compiled into the app. Exception: the npm
-  packages @number0/iroh 1.2.0 (license field "MIT OR Apache-2.0") and its platform packages such as
-  @number0/iroh-darwin-arm64 1.2.0 ("MIT") ship without a license file; the texts are LICENSE-MIT and
-  LICENSE-APACHE of https://github.com/n0-computer/iroh-ffi/tree/v1.2.0, and both are under "License
+  packages @number0/iroh 2.0.0 (license field "MIT OR Apache-2.0") and its platform packages such as
+  @number0/iroh-darwin-arm64 2.0.0 ("MIT") ship without a license file; the texts are LICENSE-MIT and
+  LICENSE-APACHE of https://github.com/n0-computer/iroh-ffi/tree/v2.0.0, and both are under "License
   texts" below.
 - The server depends on @anthropic-ai/claude-agent-sdk, proprietary software of Anthropic PBC: "(c)
   Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here:

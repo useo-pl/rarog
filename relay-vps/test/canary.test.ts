@@ -23,7 +23,7 @@ describe('relay-canary.mjs: klucze z RELAY_CANARY_KEYS', () => {
     expect(parseKeys('  ')).toEqual({ keys: [] });
     const res = parseKeys(` ${KEY_A.toUpperCase()} , ${KEY_B}`);
     expect(res.keys).toHaveLength(2);
-    expect(res.keys?.[0]).toEqual(Array(32).fill(0x0a));
+    expect(res.keys?.[0]).toEqual(Buffer.alloc(32, 0x0a));
   });
 
   it('jeden klucz, trzy albo zły hex = błąd bez wartości klucza w komunikacie', () => {
@@ -63,8 +63,8 @@ describe('relay-canary.mjs: werdykt kroku `rate`', () => {
 });
 
 describe('relay-canary.mjs: renewal of the registry entries before `registered`', () => {
-  const APP_SECRET = Array<number>(32).fill(0x0a);
-  const SERVER_SECRET = Array<number>(32).fill(0x0b);
+  const APP_SECRET = new Uint8Array(32).fill(0x0a);
+  const SERVER_SECRET = new Uint8Array(32).fill(0x0b);
   const NOW = 1_800_000_000;
   const EXPIRES = NOW + 90 * 24 * 3600;
   const renewed = (unsponsored: string[]) => Response.json({ v: 1, expiresAt: EXPIRES, unsponsored });
