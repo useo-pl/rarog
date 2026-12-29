@@ -529,6 +529,16 @@ describe('decideCard — kanał hooka przy obecnym wpisie z jsonl', () => {
       .toBe('card');
   });
 
+  it('the shield holds before the follower has read the entry: the answered form still on screen gives no card', () => {
+    const answered = { questions: PYTANIA.map((q) => String(q['question'])), seq: 7, key: 'klucz-1' };
+    const late = input({ text: TAB1, answeredHookCall: answered, answeredSeq: 7, blockedSeq: 7 });
+    expect(decideCard(late)).toEqual({ kind: 'keep', touchSeq: false });
+    // The same ends as with the entry: a new block, another question, no shield.
+    expect(decideCard({ ...late, blockedSeq: 8 }).kind).toBe('card');
+    expect(decideCard({ ...late, answeredHookCall: { ...answered, questions: ['Something else?'] } }).kind).toBe('card');
+    expect(decideCard({ ...late, answeredHookCall: null }).kind).toBe('card');
+  });
+
   it('osłona kończy się na ŚWIEŻYM zrzucie: DRUGIE identyczne wywołanie dostaje kartę', () => {
     /*
      * Dwa `AskUserQuestion` o identycznej treści w jednej turze (dokładnie przypadek, dla

@@ -13,7 +13,7 @@ storeDir: .pnpm-store
 # with a one-package install (4.6 MB).
 #
 # This is a requirement, not an optimisation: the default install pulls 107 transitive packages and 334 MB.
-# The `zod` peer requires `^4` and the server has 4.4.3.
+# The `zod` peer requires `^4` and the server has 4.6.7.
 autoInstallPeers: false
 
 ignoredOptionalDependencies:
@@ -22,7 +22,7 @@ ignoredOptionalDependencies:
 # The SDK's peer dependencies stay UNMET on purpose: `query()` needs them, and Rarog does not
 # import it (Rarog is not a second agent engine). Without this rule `pnpm install` warns on every
 # run about a gap nobody means to fill. `zod` is NOT listed here, because it is met (the server
-# has 4.4.3, the peer wants ^4).
+# has 4.6.7, the peer wants ^4).
 peerDependencyRules:
   ignoreMissing:
     - '@anthropic-ai/sdk'

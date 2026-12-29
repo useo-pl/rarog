@@ -22,6 +22,7 @@ import type {
 } from '../../src/herdr/types.ts';
 import { createAgentFileReader } from '../../src/herdr/background/agent-file.ts';
 import { createJsonlFollower } from '../../src/herdr/jsonl-follow.ts';
+import type { FollowEvent, JsonlFollower } from '../../src/herdr/jsonl-follow.ts';
 import type { PulseSample, SessionPulse } from '../../src/herdr/session-pulse.ts';
 import { createUploads } from '../../src/herdr/uploads.ts';
 import { projectSlug } from '../../src/cli-store.ts';
@@ -246,6 +247,20 @@ export interface Fixture {
   pulse: FakePulse | null;
   /** Zależności, które dostał driver (ten sam obiekt: driver czyta flagi przy każdym użyciu). */
   deps: HerdrDriverDeps;
+  /** The id of the open `tool_use` the driver last got from the follower; `null` before the first and after its end. */
+  pendingId: () => string | null;
+}
+
+/** Calls `seen` with each event of the follower once the driver has taken it. */
+function tapFollower(follower: JsonlFollower, seen: (event: FollowEvent) => void): JsonlFollower {
+  const source = follower.events;
+  async function* events(): AsyncGenerator<FollowEvent> {
+    for await (const event of source) {
+      yield event;
+      seen(event);
+    }
+  }
+  return Object.defineProperty(follower, 'events', { value: events() });
 }
 
 export let root = '';
@@ -347,6 +362,19 @@ export function drivenClock(): { scheduler: Scheduler; advance: (ms: number) => 
   return { scheduler, advance };
 }
 
+/**
+ * Moves the driven clock until the driver has the `tool_use` entry `id` as the open call. The follower ticks on the
+ * driven clock but reads with real file I/O, so a fixed number of steps is too short on a slow machine.
+ */
+export async function untilPending(fx: Fixture, advance: (ms: number) => Promise<void>, id: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (fx.pendingId() !== id) {
+    if (Date.now() > deadline) throw new Error(`timeout: the driver did not get the entry ${id}`);
+    await advance(10);
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+  }
+}
+
 /** Opcje wysyłki tak, jak składa je manager: migawka katalogu i klasyfikacja tekstu. */
 export function commandOpts(text: string, catalog: CommandCatalog = registryCatalog()): SendOptions {
   return { command: { catalog, slash: slashOf(classifySlashText(text, catalog)) } };
@@ -401,6 +429,7 @@ export async function makeDriver(opts: {
   if (opts.screen !== undefined) client.screenText = opts.screen;
   const audit: HerdrAuditEntry[] = [];
   let pulse: FakePulse | null = null;
+  let pendingId: string | null = null;
   const deps: HerdrDriverDeps = {
     pulse: (o) => {
       pulse = new FakePulse(o.onPulse);
@@ -411,7 +440,9 @@ export async function makeDriver(opts: {
     uploads: createUploads(),
     yoloRoots: [],
     now: () => Date.UTC(2026, 7, 22, 12, 0, 0),
-    follow: (o) => createJsonlFollower({ ...o, root, watch: false, timing: TIMING }),
+    follow: (o) => tapFollower(createJsonlFollower({ ...o, root, watch: false, timing: TIMING }), (event) => {
+      if (event.type === 'pending') pendingId = event.pending?.id ?? null;
+    }),
     // Czytnik plików subagentów patrzy w ten sam magazyn tymczasowy co follower, nie w `~/.claude`.
     agentFiles: (o) => createAgentFileReader({ ...o, root }),
     // Uzgadnianie jsonl ↔ herdr jedzie w testach w milisekundach; realne 800/500 ms sprawdza
@@ -434,7 +465,7 @@ export async function makeDriver(opts: {
   })();
 
   return {
-    driver, client, events, audit, cwd, transcript, pulse, deps,
+    driver, client, events, audit, cwd, transcript, pulse, deps, pendingId: () => pendingId,
     emit: (ev) => { for (const listener of listeners) listener(ev); },
   };
 }

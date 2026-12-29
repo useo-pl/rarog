@@ -1,9 +1,9 @@
 # Repository CI: what it checks, what it does not, and the macOS-only tests: docs/publishing.md, "CI".
 # No secrets. Actions pinned to the release SHA (comment: tag and release date). Node is explicit in every job that
 # sets it up: `engines.node` is a range without an upper bound, so `node-version-file` would take the newest line.
-# Scope of a run: the job `checks` and `package` on Ubuntu run on every event. A public repository, a manual run and
-# a `v*` tag add the full server tests in parts (`tests`), `swift-contract` and `package` on macOS; the full server
-# tests on macOS (`macos-tests`) run in a public repository and on a manual run. A push to another branch does not start the
+# Scope of a run: the job `checks` and `package` on Ubuntu run on every event. A manual run adds the full server tests
+# in parts (`tests`), the full server tests on macOS (`macos-tests`), `swift-contract` and `package` on macOS; a `v*`
+# tag in a private repository adds the same without `macos-tests`. A push to another branch does not start the
 # workflow: a branch with a pull request is checked through the `pull_request` event.
 # Which job runs on which event: server/test/ci-check-workflow.test.ts.
 name: check
@@ -94,12 +94,11 @@ jobs:
 
   tests:
     name: Server tests, Ubuntu, Node 22, part ${{ matrix.part }}/${{ strategy.job-total }}
-    # Public repository: every event. Private repository: by hand and on `v*` tags. The whole suite takes about
-    # 100 minutes on a two-core runner, more than one job may take, so it runs in parts (`vitest --shard`).
+    # By hand, and on `v*` tags of a private repository. The whole suite takes longer than one job may take on a
+    # two-core runner, so it runs in parts (`vitest --shard`).
     if: >-
-      ${{ github.event.repository.private == false
-      || github.event_name == 'workflow_dispatch'
-      || startsWith(github.ref, 'refs/tags/v') }}
+      ${{ github.event_name == 'workflow_dispatch'
+      || github.event.repository.private && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     # The part count (the list `part`, one job per part) and the time limit of one part stand only here.
     timeout-minutes: ${{ matrix.minutes }}
@@ -138,9 +137,9 @@ jobs:
 
   macos-tests:
     name: macOS, Node 22 (server tests)
-    # Public repository: every event; private repository: by hand only, because there a macOS minute counts ×10 and
-    # the macOS-only tests run on the development Mac.
-    if: ${{ github.event.repository.private == false || github.event_name == 'workflow_dispatch' }}
+    # By hand only: GitHub may cancel a macOS job when it has no free runner, so no push waits for one, and in a
+    # private repository a macOS minute counts ×10. The macOS-only tests also run on the development Mac.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     # Image `xcode-27` (a GitHub preview): macOS 27 and Xcode 27, the line that builds the app and the measurements in
     # the repository.
     runs-on: xcode-27
@@ -171,13 +170,12 @@ jobs:
 
   swift-contract:
     name: macOS (swift-contract)
-    # The app's Swift decoder on the golden SSE frames (step `swift-contract` of scripts/check.sh). Public repository:
-    # every event; private repository: by hand and on `v*` tags. Its own job, so it runs also when the server tests
-    # are red. The package reads the committed fixtures, so the job needs neither Node, pnpm nor the git history.
+    # The app's Swift decoder on the golden SSE frames (step `swift-contract` of scripts/check.sh). By hand, and on
+    # `v*` tags of a private repository. Its own job, so it runs also when the server tests are red. The package reads
+    # the committed fixtures, so the job needs neither Node, pnpm nor the git history.
     if: >-
-      ${{ github.event.repository.private == false
-      || github.event_name == 'workflow_dispatch'
-      || startsWith(github.ref, 'refs/tags/v') }}
+      ${{ github.event_name == 'workflow_dispatch'
+      || github.event.repository.private && startsWith(github.ref, 'refs/tags/v') }}
     # Image `xcode-27`, as in `macos-tests`. `macos-latest` has only Xcode 26: there `swift test` of the RarogContract
     # package does not recognise the test process and does not find the sentences in the copy catalog of the test
     # target.
@@ -197,17 +195,15 @@ jobs:
 
   package:
     name: Package from tarball (${{ matrix.os }}, Node ${{ matrix.node }})
-    # Ubuntu always, on three Node lines also in a private repository: about a minute per variant, and the npm and
-    # pnpm install differences between the lines show only here. macOS under the same conditions as the job
-    # `swift-contract` (private repository: by hand and on `v*` tags).
+    # Ubuntu always, on three Node lines: about a minute per variant, and the npm and pnpm install differences
+    # between the lines show only here. macOS under the same conditions as the job `swift-contract`.
     # The image `macos-latest` is enough: the job does not build the app.
     strategy:
       fail-fast: false
       matrix:
         os: >-
-          ${{ fromJSON((github.event.repository.private == false
-          || github.event_name == 'workflow_dispatch'
-          || startsWith(github.ref, 'refs/tags/v'))
+          ${{ fromJSON((github.event_name == 'workflow_dispatch'
+          || github.event.repository.private && startsWith(github.ref, 'refs/tags/v'))
           && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         node: [22, 24, 26]
     runs-on: ${{ matrix.os }}

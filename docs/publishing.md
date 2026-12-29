@@ -179,8 +179,8 @@ manager cache is off.
    it in the job summary and as a job output. It runs the typecheck, builds the tarball with
    `node scripts/package.mjs` and audits it with `scripts/package-audit.mjs` (below). It does not run the server
    tests: the release gate runs them on the same export tree, and before the version is approved the staged tarball
-   is compared with this job's sha256 and, file by file, with a local build of that tree. `check.yml` runs the tests
-   on the tag.
+   is compared with this job's sha256 and, file by file, with a local build of that tree. `check.yml` runs the server
+   tests on a tag only when started by hand (section "CI" below).
 2. **sbom-ubuntu** and **sbom-macos** (no permissions, one set of steps) install the tarball without scripts and
    store a CycloneDX SBOM per platform (artifacts `sbom-ubuntu-latest` and `sbom-macos-latest`), because the
    package of iroh (the QUIC library behind the server's iroh listener) ships its native module as one package per
@@ -260,16 +260,15 @@ checks this.
 
 The workflow runs on a push to `main`, a `v*` tag, a pull request and a manual run (`workflow_dispatch`). A push to
 another branch starts nothing: a branch with a pull request is checked through the `pull_request` event. A newer run
-of the same event on the same ref cancels the run in progress, except on tags. What runs depends on the event and on
-`github.event.repository.private` (`server/test/ci-check-workflow.test.ts` checks the table):
+of the same event on the same ref cancels the run in progress, except on tags. What runs depends on the event, and
+for a tag on `github.event.repository.private` (`server/test/ci-check-workflow.test.ts` checks the table):
 
-- **Public repository, any event:** every job: `checks`, the server tests in parts (`tests`), the server tests on
-  macOS (`macos-tests`), `swift-contract`, and `package` on Ubuntu and macOS.
-- **Private repository, manual run:** every job, as in a public repository.
-- **Private repository, `v*` tag:** the same without `macos-tests`, so a tag in a private repository leaves the
-  macOS-only tests (section "macOS-only tests" above) to a manual run or to a local run.
-- **Private repository, push to `main` or pull request:** `checks` and `package` on Ubuntu with Node 22, 24 and
-  26; no `pnpm test` and no macOS.
+- **Push to `main`, pull request, and a `v*` tag in a public repository:** `checks` and `package` on Ubuntu with
+  Node 22, 24 and 26; no `pnpm test` and no macOS.
+- **Manual run** (`gh workflow run check.yml --ref <branch or tag>`): every job: also the server tests in parts
+  (`tests`), the server tests on macOS (`macos-tests`), `swift-contract`, and `package` on macOS.
+- **`v*` tag in a private repository:** the same as a manual run without `macos-tests`, so the macOS-only tests
+  (section "macOS-only tests" above) are left to a manual run or to a local run.
 
 The jobs:
 

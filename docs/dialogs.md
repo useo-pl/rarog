@@ -73,8 +73,8 @@ registry know what the CLI looks like; the fixtures show after a Claude Code upd
    entry and the dump by name and content; both match → a card without buttons; the same non-`Bash` tool without
    the entry content on screen → also a card without buttons; item 4) → screen recognition and cross-check
    (`resolveOptions`) → one read retry → shield after an answer by file (after a question answered through the hook
-   file, the same questions in the same blocked state get no new card until a dump with another answer key comes,
-   `ANSWERED_HOOK_SHIELD_MS`) → hook channel card (question) → `ok` card
+   file, the same questions in the same blocked state, from the jsonl entry or, before it is read, from the form on
+   screen, get no new card until a dump with another answer key comes, `ANSWERED_HOOK_SHIELD_MS`) → hook channel card (question) → `ok` card
    with content from jsonl or hook → form review screen → multi-select from the hook → the same card (no flicker) → a
    card built from the screen (question, confirmation, generic permission; a confirmation from the `TERMINAL_DIALOGS`
    list without any button, "CLI dialogs answered in the terminal") → a dialog from the closed list `KNOWN_DIALOGS`

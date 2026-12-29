@@ -1,6 +1,6 @@
 {
   "name": "@rarog/server",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,8 +8,8 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.247",
     "@number0/iroh": "2.0.0",
     "@rarog/shared": "workspace:*",
-    "ws": "8.21.3",
-    "zod": "4.4.3"
+    "ws": "8.23.4",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/ws": "8.18.1"

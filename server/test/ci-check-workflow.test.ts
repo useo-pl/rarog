@@ -2,10 +2,10 @@
  * Which jobs `.github/workflows/check.yml` starts on which event (`docs/publishing.md`, "CI"). GitHub cannot run here,
  * so the test reads the workflow text and evaluates the job conditions, the matrices and the job fields with a small
  * evaluator of the expression subset the workflow uses; an unknown context or function fails the test instead of
- * guessing. The contract: in a private repository a push to `main` and a pull request run the checks without the full
- * server tests (no `pnpm test`, no macOS); a manual run, a `v*` tag and every event in a public repository add the
- * full server tests on Node 22, split into parts (`vitest --shard`) with a time limit per part, plus `swift-contract`
- * and `package` on macOS. The full server tests on macOS run only in a public repository.
+ * guessing. The contract: a push to `main`, a pull request and a `v*` tag in a public repository run the checks without
+ * the full server tests (no `pnpm test`, no macOS); a manual run and a `v*` tag in a private repository add the full
+ * server tests on Node 22, split into parts (`vitest --shard`) with a time limit per part, plus `swift-contract` and
+ * `package` on macOS. The full server tests on macOS run only by hand.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -281,7 +281,7 @@ const release = (parts: number): string[] => [
   ...Array.from({ length: parts }, (_, index) =>
     `tests · ubuntu-latest · node 22 · part ${String(index + 1)}/${String(parts)} · server tests`),
 ].sort();
-/** The layout of a public repository and of a manual run: the tag layout plus the full server tests on macOS. */
+/** The layout of a manual run: the tag layout plus the full server tests on macOS. */
 const full = (parts: number): string[] => [...release(parts), 'macos-tests · xcode-27 · node 22 · server tests'].sort();
 
 describe('check.yml: jobs per event', () => {
@@ -295,10 +295,10 @@ describe('check.yml: jobs per event', () => {
     ['private, pull request', { private: true, ...PULL_REQUEST }, 'lean'],
     ['private, manual run', { private: true, ...MANUAL }, 'full'],
     ['private, v* tag', { private: true, ...TAG }, 'release'],
-    ['public, push to main', { private: false, ...PUSH_MAIN }, 'full'],
-    ['public, pull request', { private: false, ...PULL_REQUEST }, 'full'],
+    ['public, push to main', { private: false, ...PUSH_MAIN }, 'lean'],
+    ['public, pull request', { private: false, ...PULL_REQUEST }, 'lean'],
     ['public, manual run', { private: false, ...MANUAL }, 'full'],
-    ['public, v* tag', { private: false, ...TAG }, 'full'],
+    ['public, v* tag', { private: false, ...TAG }, 'lean'],
   ] as const)('%s', (_, event, kind) => {
     const expected = { lean: [...LEAN].sort(), release: release(partCount), full: full(partCount) }[kind];
     expect(layout(run(text, event))).toEqual(expected);

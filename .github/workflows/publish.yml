@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     # No server tests here: the release gate runs them on the same export tree. Before the version is approved, the
     # staged tarball is compared with the sha256 this job reports and, file by file, with a local build of that
-    # export tree. `check.yml` runs the tests on the tag.
+    # export tree. `check.yml` runs the server tests on a tag only when started by hand.
     timeout-minutes: 30
     permissions:
       contents: read

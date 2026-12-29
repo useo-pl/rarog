@@ -3,12 +3,12 @@
  * terminalu ({@link askSecretOn}) albo cały stdin z potoku ({@link readAllOn}). `bin/rarog.mjs` podaje w `CliIo` to,
  * co pasuje do strumieni procesu ({@link secretInput}); testy wołają obie funkcje na atrapach strumieni.
  *
- * Pytanie bez echa: terminal w trybie surowym (`setRawMode(true)`) od chwili po wypisaniu promptu, więc terminal
- * niczego nie pokazuje, a funkcja sama nie wypisuje żadnego wpisanego znaku. Na wyjście idzie tylko prompt i nowa
- * linia na końcu. Enter kończy, Backspace (DEL albo ^H) kasuje ostatni znak (cały znak UTF-8), Ctrl-D = `null`,
- * Ctrl-C = {@link SecretInputInterrupted}, błąd strumienia = odrzucenie z tym błędem. W każdej z tych dróg terminal
- * wraca z trybu surowego, a strumień przestaje płynąć (proces może się skończyć). W trybie surowym Ctrl-C nie daje
- * `SIGINT`, dlatego przerwanie jest odrzuceniem, a kod 130 oddaje komenda.
+ * Pytanie bez echa: terminal wchodzi w tryb surowy (`setRawMode(true)`), zanim prompt trafi na ekran, więc terminal
+ * nie pokazuje niczego, także wklejki tuż po prompcie, a funkcja sama nie wypisuje żadnego wpisanego znaku. Na wyjście
+ * idzie tylko prompt i nowa linia na końcu. Enter kończy, Backspace (DEL albo ^H) kasuje ostatni znak (cały znak
+ * UTF-8), Ctrl-D = `null`, Ctrl-C = {@link SecretInputInterrupted}, błąd strumienia = odrzucenie z tym błędem. W
+ * każdej z tych dróg terminal wraca z trybu surowego, a strumień przestaje płynąć (proces może się skończyć). W trybie
+ * surowym Ctrl-C nie daje `SIGINT`, dlatego przerwanie jest odrzuceniem, a kod 130 oddaje komenda.
  *
  * Wklejka kilku linii nie ucina się do pierwszej. Pytanie włącza w terminalu tryb wklejki w znacznikach (bracketed
  * paste, `ESC[?2004h`, na końcu `ESC[?2004l`): terminal otacza wklejkę znacznikami `ESC[200~` i `ESC[201~`, więc
@@ -174,15 +174,17 @@ export function askSecretOn(
     const onEnd = (): void => { finish(() => { resolve(null); }); };
     const onError = (failure: Error): void => { finish(() => { reject(failure); }); };
 
-    write(prompt);
+    // Raw mode comes before the prompt: until then the terminal echoes what is typed, so a secret pasted right after
+    // the prompt would show. When it throws, there is nothing to restore and no question on screen.
+    input.setRawMode(true);
     try {
-      input.setRawMode(true);
+      write(prompt);
+      write(PASTE_MODE_ON);
     } catch (failure) {
-      // Terminal nie wszedł w tryb surowy, więc nie ma czego przywracać; pytania bez echa nie ma.
-      write('\n');
+      // The output is gone, so `finish`, which writes too, cannot run: only the terminal goes back.
+      input.setRawMode(false);
       throw failure;
     }
-    write(PASTE_MODE_ON);
     input.on('data', onData);
     input.on('end', onEnd);
     input.on('close', onEnd);

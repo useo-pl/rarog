@@ -686,6 +686,23 @@ describe('pytanie bez echa (12, 19)', () => {
     expect(term.tty.listenerCount('data')).toBe(0);
   });
 
+  // Until raw mode the terminal echoes what is typed, so a secret pasted right after the prompt would show.
+  it('the terminal is raw before the prompt shows and until the last write', async () => {
+    const tty = new FakeTty();
+    const writes: [string, boolean][] = [];
+    const answer = askSecretOn(tty, (text) => { writes.push([text, tty.raw]); })('Key: ');
+    expect(writes[0]).toEqual(['Key: ', true]);
+    tty.type(KEY, '\r');
+    await expect(answer).resolves.toBe(KEY);
+  });
+
+  it('output that fails at the prompt -> rejected, and the terminal leaves raw mode', async () => {
+    const tty = new FakeTty();
+    await expect(askSecretOn(tty, () => { throw new Error('write EIO'); })('Key: ')).rejects.toThrow('write EIO');
+    expect(tty.rawCalls).toEqual([true, false]);
+    expect(tty.listenerCount('data')).toBe(0);
+  });
+
   it('12: Backspace (DEL i ^H) kasuje znak, także wielobajtowy; Ctrl-D → `null`', async () => {
     let term = terminal([`${KEY}xż`, '\x7f', '\x7f', 'z', '\x08', '\n']);
     await expect(term.ask('Key: ')).resolves.toBe(KEY);

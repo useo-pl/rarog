@@ -71,7 +71,7 @@ describe('dialog zgłoszony przez rejestr sesji CLI', () => {
   };
 
   /** Formularz z podglądem stoi, herdr melduje `working`, hook czeka na plik (jak w pomiarze na CLI 2.1.293). */
-  async function standingPreview(deps: Partial<HerdrDriverDeps> = {}): Promise<{
+  async function standingPreview(deps: Partial<HerdrDriverDeps> = {}, entry: 'read' | 'late' = 'read'): Promise<{
     fx: Fixture; answers: FakeAnswers;
   }> {
     const answers = new FakeAnswers();
@@ -91,7 +91,10 @@ describe('dialog zgłoszony przez rejestr sesji CLI', () => {
     });
     await waitFor(() => fx.events.some((e) => e.type === 'history'), 'historia');
     // Od CLI 2.1.267 `tool_use` formularza stoi w jsonl, zanim dialog stanie.
-    await appendFile(fx.transcript, toolUseLine('toolu_preview', 'AskUserQuestion', PREVIEW_INPUT));
+    if (entry === 'read') {
+      await appendFile(fx.transcript, toolUseLine('toolu_preview', 'AskUserQuestion', PREVIEW_INPUT));
+      await waitFor(() => fx.pendingId() === 'toolu_preview', 'the form entry read');
+    }
     fx.client.screenText = PREVIEW;
     note(fx, WAITING_INPUT);
     await waitFor(() => questions(fx.events).length > 0, 'karta pytania z rejestru');
@@ -184,6 +187,25 @@ describe('dialog zgłoszony przez rejestr sesji CLI', () => {
       await quiet();
       expect(states(fx.events.slice(after)).map((s) => s.state)).toEqual(['working']);
       expect(questions(fx.events)).toHaveLength(1);
+    });
+
+  it('an answer sent before the follower has read the form entry -> no second card, before the entry and after it',
+    async () => {
+      const { fx } = await standingPreview({}, 'late');
+      const card = questions(fx.events)[0]!;
+      await expect(fx.driver.answerQuestion(card.reqId, [['Jedna kolumna']])).resolves.toEqual({ kind: 'applied' });
+      const rounds = async (): Promise<void> => {
+        for (let i = 0; i < 4; i += 1) {
+          note(fx, WAITING_INPUT);
+          await quiet();
+        }
+      };
+      await rounds();
+      expect(questions(fx.events), 'the entry not read yet').toHaveLength(1);
+      await appendFile(fx.transcript, toolUseLine('toolu_preview', 'AskUserQuestion', PREVIEW_INPUT));
+      await waitFor(() => fx.pendingId() === 'toolu_preview', 'the form entry read');
+      await rounds();
+      expect(questions(fx.events), 'the entry read').toHaveLength(1);
     });
 
   it('(c) cyfra z telefonu przy blokadzie herdr: `working` po niej nie wraca do `blocked` mimo `waiting`',

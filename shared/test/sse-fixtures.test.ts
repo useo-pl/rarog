@@ -150,7 +150,7 @@ function assertUnderstood(node: JsonSchemaNode, prefix: string): void {
  * Ścieżki pól z JSON Schema zoda: każda właściwość obiektu, tablice jako `*`. Gałąź `oneOf`
  * z wyróżnikiem dostaje WŁASNĄ ścieżkę z etykietą wariantu (`/message/blocks/*[type=image]/alt`):
  * pole bloku `image` nie może być „pokryte" przez blok `text`, który ma pole o tej samej nazwie.
- * Unie bez wyróżnika (`anyOf` z `nullable`) scalamy pod jedną ścieżką. Zod 4.4.3 wkleja schematy
+ * Unie bez wyróżnika (`anyOf` z `nullable`) scalamy pod jedną ścieżką. Zod 4.6.7 wkleja schematy
  * w miejscu (bez `$ref`), więc nie ma czego rozwiązywać.
  */
 function schemaPaths(node: JsonSchemaNode, prefix: string, acc: Set<string>): void {

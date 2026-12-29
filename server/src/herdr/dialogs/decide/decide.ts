@@ -688,6 +688,13 @@ function decideCardGates(given: DecideInput): DecideAction {
        */
       // Karta o tej samej treści odpadła wyżej (`sameForm`) — tu stoi już NOWY dialog.
       const form = resolution.questionForm;
+      // The shield after an answer by file, without the entry: the follower may read it only after the answer, while
+      // the answered form is still on screen. The form is known by its question, with the same ends as above.
+      if (pending === null && answered !== null && answered.seq === input.blockedSeq && form.kind === 'question'
+        && answered.questions.some((question) => foldWhitespace(question) === foldWhitespace(form.question))
+        && !newerHookGeneration(input.hookRaw, answered.key)) {
+        return KEEP;
+      }
       // Ekran PRZEGLĄDU formularza dostaje pary „pytanie → odpowiedzi" z surowych linii
       // ekranu, z zawinięciami — ten sam odczyt, z którego powstała karta.
       const review = form.kind === 'confirm' && text !== null && isReviewForm(form)

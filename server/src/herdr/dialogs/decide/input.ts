@@ -58,7 +58,7 @@ export interface DecideInput {
    *
    * Wywołanie rozpoznajemy po TREŚCI pytań, a nie po `tool_use.id`:
    * id bierze się z followera, a ten bywa o ułamek sekundy do tyłu — w chwili odpowiedzi
-   * `pending` potrafi być jeszcze `null` (i wtedy osłona nie ma czego pilnować) albo już
+   * `pending` potrafi być jeszcze `null` (i wtedy osłona porównuje pytanie z ekranu) albo już
    * NASTĘPNY wpis (i wtedy odbierałaby kartę cudzemu pytaniu). Treść pytań pochodzi z karty,
    * na którą człowiek odpowiedział, więc jest znana od razu i nie zależy od pliku.
    *
