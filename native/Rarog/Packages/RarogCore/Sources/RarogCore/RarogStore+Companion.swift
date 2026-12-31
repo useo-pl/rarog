@@ -32,6 +32,9 @@ public enum CompanionTokenOutcome: Sendable, Equatable {
   /// 401 albo wylogowanie, odpięcie, zmiana serwera w trakcie żądania.
   case loggedOut
   case cancelled
+  /// 409 `companion-app-outdated`: the server has Google Vertex sessions and the request did not say that the app keeps
+  /// the voice agent away from them. The server's sentence tells the person what to do.
+  case appOutdated(message: String?)
   /// 502 `companion-openai`, sieć, limit czasu, inne odmowy, odpowiedź spoza kontraktu.
   case unavailable(message: String?)
 }
@@ -62,6 +65,9 @@ public enum CompanionAskOutcome: Sendable, Equatable {
   case busy(message: String?)
   /// 404, 503 `companion-disabled`.
   case disabled(message: String?)
+  /// 404 with a sentence from a server with the capability `vertex-sessions`: this session is closed to the voice agent
+  /// (from Google Vertex or not known not to be, or out of its scope); the server's sentence says why.
+  case sessionClosed(message: String)
   case refused(message: String)
   case loggedOut
   case cancelled
@@ -138,7 +144,7 @@ extension RarogStore {
   /// when one is fresh, the key of a request in flight it joins, or its own request. The caller (the conversation)
   /// asks at every socket opening.
   public func mintCompanionToken() async -> CompanionTokenOutcome {
-    switch await takeCompanionKey(CompanionKeyRouteSpec.openai) {
+    switch await takeCompanionKey(openAIKeyRoute) {
     case let .key(token): return .token(token)
     case let .failure(error, login): return companionTokenOutcome(error, login: login)
     case .loggedOut: return .loggedOut
@@ -320,6 +326,8 @@ extension RarogStore {
       return .disabled(message: failure.message)
     case let .http(failure) where failure.status == 503 && failure.code == "companion-openai-key":
       return .keyRejected(message: failure.message)
+    case let .http(failure) where failure.status == 409 && failure.code == "companion-app-outdated":
+      return .appOutdated(message: failure.message)
     case let .rateLimited(failure) where failure.code == "companion-openai-limit":
       return .openAILimit(message: failure.message)
     case let .rateLimited(failure):
@@ -366,6 +374,8 @@ extension RarogStore {
       return .limit(message: failure.message)
     case let .rateLimited(failure):
       return .busy(message: failure.message)
+    case let .http(failure) where failure.status == 404 && state.capabilities?.vertexSessions == true:
+      return failure.message.map { .sessionClosed(message: $0) } ?? .disabled(message: nil)
     case let .http(failure) where failure.status == 404 || failure.code == "companion-disabled":
       return .disabled(message: failure.message)
     case let .refused(refusal):

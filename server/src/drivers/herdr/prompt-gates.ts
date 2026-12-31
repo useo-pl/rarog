@@ -12,9 +12,11 @@ import { staleBlockVerdict } from './stale-block.ts';
 /**
  * Co zatrzymało wiadomość w trakcie tury (linia logu): źródło sygnału dialogu, pole albo `submit` — poprzedni Enter
  * z kolejki czeka na rozstrzygnięcie (`PROMPT_SUBMIT_SETTLE_MS` in `prompt-paste.ts`); `disk` — the write without
- * the text failed.
+ * the text failed; `vertex` — the send gate refuses (`PromptQueueDeps.sendGate`). The queue asks that gate itself: the
+ * take-back reads these gates too, and it works while the send gate refuses.
  */
-export type PromptObstacle = 'herdr' | 'registry' | 'hook' | 'screen' | 'field' | 'agent' | 'submit' | 'disk';
+export type PromptObstacle =
+  | 'herdr' | 'registry' | 'hook' | 'screen' | 'field' | 'agent' | 'submit' | 'disk' | 'vertex';
 
 /**
  * What holds the pane in the driver's view ({@link PromptGatesPort.driverHold}). `status` = only signals that outlive a

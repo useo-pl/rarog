@@ -10,7 +10,8 @@ import type { SessionCoordination } from '../coordination/summary.ts';
 import { ensurePluginCopy, pluginCopyRoot } from '../herdr/plugin-copy.ts';
 import { CoordinatorStart } from '../sessions/coordinator-start.ts';
 import type { ManagerApi } from '../sessions/manager-api.ts';
-import type { PaneProcessesRead, PluginRecoveryConfig } from '../sessions/plugin-recovery.ts';
+import type { PaneProcessesRead } from '../sessions/pane-process.ts';
+import type { PluginRecoveryConfig } from '../sessions/plugin-recovery.ts';
 
 /** The registry of this start, or `null` in the demo. */
 export function openCoordinators(

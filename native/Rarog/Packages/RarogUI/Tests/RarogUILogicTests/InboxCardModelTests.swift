@@ -38,7 +38,8 @@ private func model(
   let session = Sample.session(id: sessionId, state: sessionState ?? state, extra: extra)
   return InboxCardModel(
     head: head, session: session, card: card(for: sessionId, kind: kind, state: state, dialog: cardDialog), held: held,
-    decision: decision, freshResult: false, takesReply: head.takesReply(of: session))
+    decision: decision, freshResult: false, takesReply: head.takesReply(of: session),
+    takesVoice: head.takesVoice(of: session, access: .open))
 }
 
 @MainActor

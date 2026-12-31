@@ -3,8 +3,8 @@ import RarogCore
 import SwiftUI
 import UIKit
 
-// The controls of the Files section of the right panel: what All | Changed and the file search field get, and the
-// field with its `.*` and clear buttons. The search itself runs in `FileSearchRunner`; the rules are `Model/FileSearch.swift`.
+// The controls of the Files section of the right panel: All | Changed, the magnifier that reveals the file search field,
+// and the field with its `.*` and clear buttons. The search itself runs in `FileSearchRunner`; the rules are `Model/FileSearch.swift`.
 // Owner: session files (native app).
 
 /// What the controls under the Files header show and do.
@@ -13,8 +13,15 @@ struct InspectorFilesControls {
   /// The toggle's choice; `nil` = no toggle (the fallback tree has only changes anyway).
   var mode: FileTreeMode?
   var setMode: (FileTreeMode) -> Void
-  /// The search field stands.
+  /// The magnifier stands beside the header: there is something to search.
+  var searchOffered: Bool
+  /// The search field stands under the header.
   var searchShown: Bool
+  /// The magnifier: reveals the field, or hides it with its query.
+  var toggleSearch: () -> Void
+  /// Asked once by a field that has just appeared: `true` = the magnifier revealed it, so it takes the keyboard. A field
+  /// that comes back with the panel or by scrolling gets `false`.
+  var claimFocus: () -> Bool
   var text: String
   var setText: (String) -> Void
   var regex: Bool
@@ -27,8 +34,81 @@ struct InspectorFilesControls {
 
   /// No toggle and no field.
   static let hidden = InspectorFilesControls(
-    mode: nil, setMode: { _ in }, searchShown: false, text: "", setText: { _ in }, regex: false, setRegex: { _ in },
+    mode: nil, setMode: { _ in }, searchOffered: false, searchShown: false, toggleSearch: {}, claimFocus: { false },
+    text: "", setText: { _ in }, regex: false, setRegex: { _ in },
     emptyEscapeGoesOn: false, retry: {})
+}
+
+/// All | Changed as plain words, the chosen one brighter and heavier (never the colour alone), without a track or a
+/// plate. Each word answers a finger 44 pt tall and wide.
+struct InspectorFilesModeSwitch: View {
+  static let padding: CGFloat = 8
+
+  let mode: FileTreeMode
+  let setMode: (FileTreeMode) -> Void
+  /// In the phone's drawer: a drag that moves the drawer is not a tap on a word.
+  @Environment(\.inspectorDrawerTapGate) private var tapGate
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(FileTreeMode.allCases, id: \.self) { value in
+        Button {
+          guard tapGate?.passes() != false else { return }
+          setMode(value)
+        } label: {
+          Text(UICopy.inspectorFilesMode(value))
+            .appFont(.caption.weight(value == mode ? .semibold : .regular))
+            .lineLimit(1)
+            .rarogHover(.ink(rest: value == mode ? Palette.text2 : Palette.inspectorMeta))
+            .padding(.horizontal, Self.padding)
+            .frame(minWidth: ControlMetrics.target)
+            .modifier(PanelHeaderTarget())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(value == mode ? .isSelected : [])
+      }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(UICopy.inspectorFilesModeLabel)
+    .accessibilityIdentifier("inspector.files.mode")
+  }
+}
+
+/// The magnifier at the right edge of the Files header: reveals the search field with the keyboard in it, or hides it.
+struct InspectorFilesSearchToggle: View {
+  let open: Bool
+  let toggle: () -> Void
+  /// In the phone's drawer: a drag that moves the drawer neither hides the field nor clears its query.
+  @Environment(\.inspectorDrawerTapGate) private var tapGate
+
+  var body: some View {
+    Button {
+      guard tapGate?.passes() != false else { return }
+      toggle()
+    } label: {
+      Image(systemName: "magnifyingglass")
+        .appFont(.footnote)
+        .rarogHover(.ink(rest: open ? Palette.text2 : Palette.inspectorMeta))
+        // The glyph stands on the panel's right margin, its target runs inward.
+        .frame(width: ControlMetrics.target, alignment: .trailing)
+        .modifier(PanelHeaderTarget())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(UICopy.inspectorFilesSearchPlaceholder)
+    .accessibilityValue(open ? UICopy.disclosureExpanded : UICopy.disclosureCollapsed)
+    .accessibilityIdentifier("inspector.files.searchToggle")
+  }
+}
+
+/// A 44 pt tall target drawn in the row of a small control: the target reaches over the row's edges and the row keeps
+/// its height.
+private struct PanelHeaderTarget: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .frame(minHeight: ControlMetrics.target)
+      .contentShape(Rectangle())
+      .padding(.vertical, -ControlMetrics.slack(for: ControlMetrics.Segment.small.height))
+  }
 }
 
 /// The search field: a `ctl` capsule of the small control size with a magnifier, the text, "×" while there is text,
@@ -36,8 +116,8 @@ struct InspectorFilesControls {
 struct InspectorFilesSearchField: View {
   let controls: InspectorFilesControls
 
-  /// The capsule's ground: a control at rest in the box.
-  static var fill: UIColor { ControlGround.box.rest }
+  /// The capsule's ground: a control at rest in the panel's box.
+  static var fill: UIColor { Palette.inspectorControl }
   /// The placeholder and the magnifier.
   static var placeholderInk: UIColor { Palette.muted }
 
@@ -50,7 +130,8 @@ struct InspectorFilesSearchField: View {
         .padding(.trailing, 4)
         .accessibilityHidden(true)
       FileSearchTextField(
-        text: controls.text, setText: controls.setText, emptyEscapeGoesOn: controls.emptyEscapeGoesOn)
+        text: controls.text, setText: controls.setText, emptyEscapeGoesOn: controls.emptyEscapeGoesOn,
+        claimFocus: controls.claimFocus)
         .frame(maxWidth: .infinity)
       if !controls.text.isEmpty {
         button(symbol: "xmark.circle.fill", ink: Palette.muted) { controls.setText("") }
@@ -101,9 +182,11 @@ private struct FileSearchTextField: UIViewRepresentable {
   let text: String
   let setText: (String) -> Void
   let emptyEscapeGoesOn: Bool
+  let claimFocus: () -> Bool
 
   func makeUIView(context: Context) -> FileSearchTextFieldView {
     let field = FileSearchTextFieldView()
+    field.claimFocus = claimFocus
     field.setContentHuggingPriority(.defaultLow, for: .horizontal)
     field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     return field
@@ -123,6 +206,15 @@ private struct FileSearchTextField: UIViewRepresentable {
 final class FileSearchTextFieldView: UITextField, UITextFieldDelegate {
   var onChange: ((String) -> Void)?
   var emptyEscapeGoesOn = false
+  /// Whether this field takes the keyboard when it enters the window; asked once.
+  var claimFocus: () -> Bool = { false }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    guard window != nil, claimFocus() else { return }
+    // After the layout pass that inserted the field.
+    DispatchQueue.main.async { [weak self] in _ = self?.becomeFirstResponder() }
+  }
 
   override init(frame: CGRect) {
     super.init(frame: frame)

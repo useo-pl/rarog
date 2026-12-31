@@ -8,13 +8,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { PROTOCOL_VERSION, clientLogBodySchema } from '@rarog/shared';
 import {
-  COMPANION_DISABLED_ERROR, COMPANION_SESSIONS_DISABLED_ERROR, companionSpeechTokenBodySchema, companionTokenBodySchema,
+  COMPANION_APP_OUTDATED_ERROR, COMPANION_DISABLED_ERROR, COMPANION_SESSIONS_DISABLED_ERROR,
+  companionSpeechTokenBodySchema, companionTokenBodySchema,
 } from '@rarog/shared/rest';
 import type { VersionResponse } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
 import { redact } from '../auth/index.ts';
 import { appendClientLog, clientTag } from '../client-log.ts';
-import { companionCatalog } from '../companion/catalog.ts';
+import { companionCatalog, settleCatalog } from '../companion/catalog.ts';
 import { conversationToken } from '../companion/conversation.ts';
 import { HEALTH_ALIVE, fullHealthAllowed, healthPayload, readHookHealth } from '../health.ts';
 import {
@@ -122,7 +123,10 @@ export async function routeSystem(
        * Możliwości po nazwie (`version.ts`) — apka sprawdza, czy serwer umie to, czego ona
        * potrzebuje, zamiast porównywać numery wersji. `inbox` only while the server keeps an Inbox.
        */
-      capabilities: serverCapabilities({ inbox: deps.inbox !== undefined, files: config.filesEnabled }),
+      capabilities: serverCapabilities({
+        inbox: deps.inbox !== undefined, files: config.filesEnabled, vertexSessions: ctx.manager.vertexProtection(),
+        vertex: await deps.vertexReady?.() ?? false,
+      }),
       /*
        * System maszyny serwera (`serverSystem` w `version.ts`): apka bierze z niego słowo maszyny, „Mac” albo
        * „VPS”. Pole jest zawsze; klient czyta brak (serwer sprzed pola) jako „nie wiem”.
@@ -164,11 +168,13 @@ export async function routeSystem(
 
   /*
    * POST /api/companion/token → {value, expiresAt, model} (`docs/companion.md`, "Short-lived OpenAI key"): a
-   * short-lived OpenAI Realtime key for the voice agent. Demo mode has no route (404 as unknown). The body is empty;
-   * any field is a 400 before the network. Without the Soniox voice there is no voice agent, so no OpenAI key either
-   * (503 `companion-disabled`, before the network). A closed request cancels the request to OpenAI. After the key
-   * arrives the device is checked again: a device revoked meanwhile gets 401 and the key is dropped (it expires on its
-   * own).
+   * short-lived OpenAI Realtime key for the voice agent. Demo mode has no route (404 as unknown). The body is empty or
+   * says `vertexAware`; any other field is a 400 before the network. Without the Soniox voice there is no voice agent,
+   * so no OpenAI key either (503 `companion-disabled`, before the network). An app without `vertexAware` would let the
+   * voice agent read a session of Google Vertex, so while the server has such conversations it gets 409
+   * `companion-app-outdated`, before the network and once more before the key leaves. A closed request cancels the
+   * request to OpenAI. After the key arrives the device is checked again: a device revoked meanwhile gets 401 and the
+   * key is dropped (it expires on its own).
    */
   if (pathname === '/api/companion/token') {
     if (method !== 'POST') return methodNotAllowed(res, 'POST');
@@ -185,6 +191,15 @@ export async function routeSystem(
         say(noKey ? 'rest.companion-speech-key-missing' : 'rest.companion-speech-disabled'));
       return true;
     }
+    // Markers that cannot be read, or no count at all, stand for "there are some".
+    const appOutdated = (): boolean => body.vertexAware !== true && ctx.manager.vertexProtection()
+      && deps.vertexConversations?.() !== 0;
+    const refuseOutdated = (): true => {
+      sendError(res, 409, COMPANION_APP_OUTDATED_ERROR, say('rest.companion-app-outdated'));
+      return true;
+    };
+    // The minter's own switch-off comes first: an update of the app does not help a server without the voice agent.
+    if (companionToken.available && appOutdated()) return refuseOutdated();
     const closed = new AbortController();
     res.once('close', () => { if (!res.writableFinished) closed.abort(); });
     if (req.socket.destroyed) closed.abort();
@@ -198,6 +213,7 @@ export async function routeSystem(
       return true;
     }
     if (!recheckDevice(req, res, 'while minting a voice agent key for')) return true;
+    if (appOutdated()) return refuseOutdated();
     // `sendJson` sets `Cache-Control: no-store` on every API response; here the body carries a key.
     sendJson(res, 200, result.token);
     return true;
@@ -233,7 +249,8 @@ export async function routeSystem(
    * GET /api/companion/sessions → {sessions: [{id, asksOwner?, conversation, stateSince}]} (`docs/companion.md`,
    * "Session catalog"): the voice agent's session catalog, built from the server's memory. Demo mode has no route (404
    * as unknown). The gate, in order, as for the turns route: the voice agent (503 `companion-disabled`), the mode
-   * across sessions (503 `companion-sessions-disabled`). The catalog and the answer follow the gate with no `await`.
+   * across sessions (503 `companion-sessions-disabled`). With the Vertex protection on, the facts of the sessions in
+   * scope are read afresh next, and the device is checked again. The catalog and the answer follow with no `await`.
    */
   if (pathname === '/api/companion/sessions') {
     if (config.demo) {
@@ -249,6 +266,8 @@ export async function routeSystem(
       sendError(res, 503, COMPANION_SESSIONS_DISABLED_ERROR, say('rest.companion-sessions-disabled'));
       return true;
     }
+    await settleCatalog(ctx.manager);
+    if (!recheckDevice(req, res, 'while reading the voice agent session catalog for')) return true;
     sendJson(res, 200, companionCatalog(ctx.manager, deps.conversationToken ?? conversationToken));
     return true;
   }

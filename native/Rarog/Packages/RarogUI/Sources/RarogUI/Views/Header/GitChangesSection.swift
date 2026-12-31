@@ -74,25 +74,28 @@ struct CommitRow: View {
 }
 
 /// Bilans pliku po prawej stronie wiersza: `+a` zielenią i `−b` czerwienią (minus U+2212: w cyfrach
-/// tabelarycznych ma szerokość plusa), plik binarny — „bin". Zero i „nie wiem" nie tworzą członu. Ten sam znak
+/// tabelarycznych ma szerokość plusa), plik binarny — „bin"; w drzewie panelu jednym szarym atramentem (`quiet`).
+/// Zero i „nie wiem" nie tworzą członu. Ten sam znak
 /// w drzewie zmian panelu, w dymku gita i w nagłówkach okna diffa.
 struct GitFileStats: View {
   let added: Int?
   let deleted: Int?
   let binary: Bool
+  /// One ink for every part instead of green and red: the panel's tree, whose letters already carry the kind.
+  var quiet: UIColor? = nil
 
   var body: some View {
     if binary {
       Text(UICopy.inspectorBinary)
         .appFont(.caption.monospaced())
-        .foregroundStyle(Color(uiColor: Palette.muted2))
+        .foregroundStyle(Color(uiColor: quiet ?? Palette.muted2))
     } else {
       HStack(spacing: 4) {
         if let added, added > 0 {
-          Text("+\(added)").foregroundStyle(Color(uiColor: Palette.run))
+          Text("+\(added)").foregroundStyle(Color(uiColor: quiet ?? Palette.run))
         }
         if let deleted, deleted > 0 {
-          Text("−\(deleted)").foregroundStyle(Color(uiColor: Palette.err))
+          Text("−\(deleted)").foregroundStyle(Color(uiColor: quiet ?? Palette.err))
         }
       }
       .appFont(.caption.monospacedDigit())

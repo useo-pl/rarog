@@ -57,6 +57,27 @@ public struct CreateSessionBody: Sendable, Equatable, Encodable {
   }
 }
 
+/// `POST /api/sessions/vertex`: a new session through Google Vertex, answered like `POST /api/sessions`
+/// (`createVertexSessionBodySchema`). Only a server with the capability `vertex` starts one. There is no model, because
+/// the Vertex settings file on the server names them, and no resume: a resume, a fork and a restart of a conversation
+/// that belongs to Vertex go through their ordinary routes, and the server keeps it on Vertex.
+public struct CreateVertexSessionBody: Sendable, Equatable, Encodable {
+  public var cwd: String
+  public var prompt: String?
+  public var permissionMode: CreateSessionPermissionMode?
+  /// Counts without a model, unlike in ``CreateSessionBody``.
+  public var effort: EffortLevel?
+
+  public init(
+    cwd: String, prompt: String? = nil, permissionMode: CreateSessionPermissionMode? = nil, effort: EffortLevel? = nil
+  ) {
+    self.cwd = cwd
+    self.prompt = prompt
+    self.permissionMode = permissionMode
+    self.effort = effort == .unsupported ? nil : effort
+  }
+}
+
 /// `POST /api/sessions/<id>/close`. `closePanel: true` = `tab.close` w herdr (niezależnie
 /// od tego, kto panel założył); karta `done` bez panelu jest wtedy tylko zapominana.
 /// Brak pola = samo „ukryj kartę" — apka go nie wysyła.

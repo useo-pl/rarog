@@ -89,6 +89,11 @@ public struct TranscriptState: Sendable, Equatable {
   /// Proces serwera (`serverStartId`), który ponumerował `messages` (ostatni pełny stan). Restart serwera numeruje
   /// transkrypt od nowa, więc `seq` sprzed niego znaczy co innego (kotwica śladu decyzji, `DecisionTraces.swift`).
   public var messagesEpoch: String?
+  /// ``messages`` may hold turns of a Google Vertex conversation that no conversation boundary in them ends: the list
+  /// said the session is from Vertex since the last full state. The list can move on to an ordinary conversation of
+  /// the same pane before this transcript does. Changed by the reducer; read through
+  /// ``AppState/voiceAgentTranscript(of:)``.
+  public internal(set) var vertexContent = false
   public var open: OpenAgentMessage?
   public var activity: Activity?
   /// Kiedy aktywność przyszła — baza lokalnego licznika ciszy.
@@ -178,6 +183,8 @@ public struct AppState: Sendable, Equatable {
   /// Flagi możliwości serwera z sondy `GET /api/version` (po zalogowaniu i po każdym `hello`);
   /// `nil` = jeszcze nie wiadomo. Zmienia `Reducer+Usage`; czytać wolno wszystkim.
   public var capabilities: Capabilities?
+  /// The server process (`serverStartId`) that said ``capabilities``. Changed by `Reducer+Usage`.
+  public internal(set) var capabilitiesServer: String?
   /// Nazwa tailnetu Maca z tej samej sondy; `nil` = nie wiadomo albo poza tailnetem.
   public var tailnet: String?
   /// System maszyny serwera: z sondy wersji, a do niej ostatni znany z poświadczenia

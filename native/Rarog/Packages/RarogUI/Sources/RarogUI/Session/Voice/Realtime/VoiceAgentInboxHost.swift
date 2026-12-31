@@ -73,7 +73,9 @@ struct VoiceAgentInboxWatch: Sendable, Equatable {
   }
 
   mutating func check(_ input: Input) -> VoiceAgentWatch.Reason? {
-    if let reason = watch.check(input.app) { return reason }
+    let app = watch.check(input.app)
+    // A start may wait for ``VoiceAgentWatch/Reason/vertexUnknown`` to pass, so every other reason goes first.
+    if let app, app != .vertexUnknown { return app }
     if !input.place.inboxOnScreen {
       // Another session on screen keeps the session screen's sentence; the card's own session or no session is the
       // Inbox left.
@@ -81,7 +83,7 @@ struct VoiceAgentInboxWatch: Sendable, Equatable {
       return .inboxLeft
     }
     if !input.cardStands { return .cardGone }
-    return nil
+    return app
   }
 }
 
@@ -165,6 +167,7 @@ final class VoiceAgentInboxHost: VoiceAgentHost {
     var watch = VoiceAgentInboxWatch(sessionId: sessionId, start: input)
     if let reason = watch.check(input) { return reason }
     self.watch = watch
+    tools.transcript()
     return nil
   }
 

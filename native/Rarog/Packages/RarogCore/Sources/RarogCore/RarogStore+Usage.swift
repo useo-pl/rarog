@@ -179,7 +179,7 @@ extension RarogStore {
   }
 
   private var versionInterval: Duration {
-    state.tailnet == nil || usagePolling.versionRecheck ? usagePolling.timing.retry : usagePolling.timing.refresh
+    state.tailnet == nil || usagePolling.versionRecheck || state.capabilitiesOutdated ? usagePolling.timing.retry : usagePolling.timing.refresh
   }
 
   private func usageDue(at now: Date, entering: Bool) -> Bool {

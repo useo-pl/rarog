@@ -152,6 +152,7 @@ function makeDeps(seenMarks: SeenMarks = new Map()): HerdrManagerDeps {
       markUnseen: (key, engine, stateChangeSeq) => {
         seenMarks.set(key, { agentSessionId: engine, stateChangeSeq, unseen: true });
       },
+      dropMarkAhead: () => undefined, verdict: () => undefined, keepVerdict: () => undefined,
     },
     aliasFor: () => undefined,
     rememberAlias: () => {},

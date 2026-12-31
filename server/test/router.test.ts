@@ -101,7 +101,7 @@ async function startHarness(
     manager?: FakeManager; interruptWaitMs?: number;
   } = {},
 ): Promise<Harness> {
-  const config = loadConfig({ RAROG_DEMO: '1', ...env });
+  const config = loadConfig({ RAROG_DEMO: '1', RAROG_DATA_DIR: join(tmpdir(), 'rarog-demo'), ...env }); // never the user's
   const device = createTestDevice(config.dataDir, { epoch: config.epoch });
   const manager = opts.manager ?? new FakeManager(sessions);
   const hub = new SseHub({

@@ -67,6 +67,32 @@ struct CatalogClientTests {
     #expect(off == ["cwd": "/x"] as NSDictionary)
   }
 
+  @Test("POST /api/sessions/vertex: its own path and a body without a model; a 404 and a 409 come back, no second request")
+  func createVertexSession() async throws {
+    let harness = MockHarness { _ in .json(202, #"{"sessionId":"w0:d4","state":"starting"}"#) }
+    let body = CreateVertexSessionBody(cwd: "/Users/demo/Projects/willow", permissionMode: .plan, effort: .high)
+    #expect(try await harness.client.createVertexSession(body).sessionId == "w0:d4")
+    let request = try #require(harness.requests.first)
+    #expect(request.method == "POST" && request.path == "/api/sessions/vertex")
+    let sent = try JSONSerialization.jsonObject(with: try #require(request.body)) as? [String: String]
+    #expect(sent == ["cwd": "/Users/demo/Projects/willow", "permissionMode": "plan", "effort": "high"])
+
+    for (status, json) in [(404, #"{"error":"not-found"}"#), (409, #"{"error":"bad-state","message":"Nie."}"#)] {
+      let refusing = MockHarness { _ in .json(status, json) }
+      do {
+        _ = try await refusing.client.createVertexSession(body)
+        Issue.record("\(status) is a refusal")
+      } catch {
+        guard case let .http(failure) = error else {
+          Issue.record("\(status): \(error)")
+          continue
+        }
+        #expect(failure.status == status)
+      }
+      #expect(refusing.requests.map(\.path) == ["/api/sessions/vertex"], "\(status)")
+    }
+  }
+
   @Test("POST /api/sessions: odmowa serwera wraca z kodem i zdaniem; bramka zgodności nie puszcza")
   func createRefusals() async throws {
     let harness = MockHarness { _ in

@@ -67,7 +67,7 @@ extension AppState {
     guard herdrDialogShown(for: sessionId, now: now), let id = sessions[sessionId]?.herdrDialog else { return nil }
     // Stojąca decyzja jest tu NORMALNYM stanem (to właśnie ten dialog); każda inna przeszkoda nie.
     switch sendBlock(for: sessionId) {
-    case nil, .decisionPending?: return id
+    case nil, .decisionPending?, .vertexNotRunning?: return id
     default: return nil
     }
   }

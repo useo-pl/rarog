@@ -19,6 +19,13 @@ extension RarogClient {
     return try decodeCatalog(CreateSessionResponse.self, from: response.body, path: "/api/sessions")
   }
 
+  /// `POST /api/sessions/vertex` → 202 like ``createSession(_:)``: a new session through Google Vertex. A refusal (409
+  /// with the server's sentence, 404 of a server without the route) comes back as it is: no other route is tried.
+  public func createVertexSession(_ body: CreateVertexSessionBody) async throws(TransportError) -> CreateSessionResponse {
+    let response = try await perform(.post("/api/sessions/vertex", json: body))
+    return try decodeCatalog(CreateSessionResponse.self, from: response.body, path: "/api/sessions/vertex")
+  }
+
   /// `POST /api/sessions/<id>/close` → 200 `{ok: true}`. 409 (Codex, martwe gniazdo herdr,
   /// tylko do odczytu) i 404 (sesji już nie ma) jako `.http` ze zdaniem serwera.
   public func closeSession(sessionId: String, _ body: CloseSessionBody) async throws(TransportError) {

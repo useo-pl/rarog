@@ -1,13 +1,15 @@
 /**
  * The voice agent's session catalog behind `GET /api/companion/sessions`: one row per session the voice agent may see,
  * built from the server's memory. A session the scope gate refuses (a Codex session, a pane out of scope, a directory
- * outside the work area) has no row, so it never reaches the voice model in any form. It reads no conversation file
- * and keeps nothing between reads; the route checks the flags.
+ * outside the work area) or the Vertex gate closes (`vertex-gate.ts`) has no row, so it never reaches the voice model
+ * in any form. It keeps nothing between reads; the route checks the flags and awaits {@link settleCatalog} first,
+ * which reads conversation files only with the Vertex protection on.
  */
 import type { SessionSummary, TranscriptMessage } from '@rarog/shared';
 import type { CompanionSessions } from '@rarog/shared/rest';
 import type { CompanionTarget } from './ask.ts';
 import { messageAsksOwner } from '../asks-owner.ts';
+import { type VoiceAgentPort, settleForVoiceAgent, voiceAgentTarget } from './vertex-gate.ts';
 
 /** A session as the voice agent may see it: the question target and the last message the server holds. */
 export interface CompanionEntry extends CompanionTarget {
@@ -22,10 +24,15 @@ export interface CompanionEntry extends CompanionTarget {
 }
 
 /** What the catalog needs from the session manager (`ManagerApi`). */
-export interface CompanionCatalogPort {
+export interface CompanionCatalogPort extends VoiceAgentPort {
   list(): SessionSummary[];
-  /** `null` = out of the voice agent's scope. */
-  companionTarget(id: string): CompanionEntry | null;
+}
+
+/** Brings the Vertex facts of every session in scope up to date; without the protection it reads nothing. */
+export async function settleCatalog(port: CompanionCatalogPort): Promise<void> {
+  if (!port.vertexProtection()) return;
+  await Promise.all(port.list().filter(({ id }) => port.companionTarget(id) !== null)
+    .map(({ id }) => settleForVoiceAgent(port, id)));
 }
 
 /**
@@ -38,8 +45,8 @@ export function companionCatalog(
 ): CompanionSessions {
   const sessions: CompanionSessions['sessions'] = [];
   for (const summary of port.list()) {
-    const entry = port.companionTarget(summary.id);
-    if (entry === null) continue;
+    const entry = voiceAgentTarget(port, summary.id);
+    if (typeof entry === 'string') continue;
     const asksOwner = summary.state === 'waiting-input' && messageAsksOwner(entry.lastMessage);
     sessions.push({
       id: summary.id,

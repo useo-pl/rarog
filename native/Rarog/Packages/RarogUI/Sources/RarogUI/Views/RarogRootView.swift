@@ -307,7 +307,8 @@ struct DetailChrome: ViewModifier {
   }
 }
 
-/// The box the list and the panel stand in beside a session (iPad, Mac): the `box` fill with the `Radius.box` corner,
+/// The box the list and the right panel stand in: the `fill` of its place (the list's `box`, the panel's
+/// `inspectorFill`) with the `Radius.box` corner,
 /// one screen inset (`ControlMetrics.Box.screenInset`) from the top and bottom edges of the window, with a rim
 /// (`PaletteTokens.BoxRim`): a light 1 pt ring just inside the edge, brightest at the top, a dark 1 pt line right
 /// outside it and a shadow cast down. The content is clipped to the box, so rows scrolled under the bar do not show in
@@ -320,12 +321,14 @@ struct DetailChrome: ViewModifier {
 struct ColumnBox: ViewModifier {
   typealias Rim = PaletteTokens.BoxRim
   var enabled = true
+  var fill = Palette.box
+  var rim = Rim.list
   @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
     content
       .background {
-        if enabled { boxed(shape.fill(Color(uiColor: Palette.box))) }
+        if enabled { boxed(shape.fill(Color(uiColor: fill))) }
       }
       // Off, the mask also covers the side safe area, so backgrounds that ignore it are not cut at its edge (the
       // trailing strip of a folded foldable).
@@ -350,7 +353,7 @@ struct ColumnBox: ViewModifier {
   /// The light ring inside the edge. Its gradient has a stop in points, so it reads the box's height.
   private var ring: some View {
     GeometryReader { proxy in
-      let stops = Rim.ringStops(height: proxy.size.height, dark: dark).map {
+      let stops = rim.ringStops(height: proxy.size.height, dark: dark).map {
         Gradient.Stop(color: .white.opacity($0.alpha), location: $0.location)
       }
       shape.strokeBorder(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom), lineWidth: 1)
@@ -363,10 +366,10 @@ struct ColumnBox: ViewModifier {
     let black = { (alpha: PaletteTokens.Alpha) in Color.black.opacity(dark ? alpha.dark : alpha.light) }
     return ZStack {
       shape
-        .fill(Color(uiColor: Palette.box))
-        .shadow(color: black(Rim.shadowAlpha), radius: Rim.shadowBlur / 2, y: Rim.shadowOffsetY)
+        .fill(Color(uiColor: fill))
+        .shadow(color: black(rim.shadowAlpha), radius: Rim.shadowBlur / 2, y: Rim.shadowOffsetY)
       RoundedRectangle(cornerRadius: Radius.box + 1, style: .continuous)
-        .strokeBorder(black(Rim.lineAlpha), lineWidth: 1)
+        .strokeBorder(black(rim.lineAlpha), lineWidth: 1)
         .padding(-1)
     }
   }

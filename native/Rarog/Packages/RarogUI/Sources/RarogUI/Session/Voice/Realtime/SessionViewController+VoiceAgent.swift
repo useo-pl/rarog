@@ -230,7 +230,11 @@ extension SessionViewController {
       keepsInBackground: store.voiceAgent.background.keeps(running: voiceAgentChrome.session?.isReady == true),
       fieldShown: !composer.isHidden)
     #if DEBUG
-    if ScriptedVoiceAgent.isOn { input.enabled = true }
+    // The script talks to no server and to no OpenAI.
+    if ScriptedVoiceAgent.isOn {
+      input.enabled = true
+      input.access = .open
+    }
     #endif
     return input
   }

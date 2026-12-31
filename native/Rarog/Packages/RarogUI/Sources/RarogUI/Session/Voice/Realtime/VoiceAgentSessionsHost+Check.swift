@@ -147,6 +147,7 @@ extension VoiceAgentSessionsHost {
         case .busy: "busy"
         case let .failed(code, _): VoiceAgentToolText.timedOut(code) ? "timeout" : "failed"
         case .disabled: "off"
+        case .sessionClosed: "session-closed"
         case .answer, .refused, .loggedOut, .cancelled: "unreachable"
         }
       }
@@ -187,14 +188,20 @@ extension VoiceAgentSessionsHost {
       return Self.ceilingRefusal
     }
     let asked = Array(targets.prefix(room))
-    var blocks: [String] = []
+    var blocks: [(sessionId: String, text: String)] = []
     var stop: CheckStop? = asked.count < targets.count ? .ceiling : nil
+    var closed = 0
     for (index, row) in asked.enumerated() {
       if let refusal = blocked() {
         trace("voice-agent: check ended (\(refusal.code))")
         return refusal.output
       }
       if Task.isCancelled || discussion.overtaken(since: start) { return checkCut(blocks) }
+      // A session that closed since the list was read (Google Vertex) is left out, and the others are asked.
+      guard isOpen(row.sessionId) else {
+        closed += 1
+        continue
+      }
       // `ask_session` shares the ceiling and may have used the room while this run waited for an answer.
       guard questions < Self.questionCeiling else {
         stop = .ceiling
@@ -208,29 +215,45 @@ extension VoiceAgentSessionsHost {
         return refusal.output
       }
       if Task.isCancelled || discussion.overtaken(since: start) { return checkCut(blocks) }
+      if case .sessionClosed = outcome {
+        closed += 1
+        continue
+      }
+      guard isOpen(row.sessionId) else {
+        closed += 1
+        continue
+      }
       guard case let .answer(answer) = outcome else {
         stop = .route(outcome)
         break
       }
-      blocks.append(
-        "## \(row.handle) · \(row.project) · \(row.name)\n\(VoiceAgentSessionsText.prepare(answer.answer))")
+      blocks.append((
+        row.sessionId,
+        "## \(row.handle) · \(row.project) · \(row.name)\n\(VoiceAgentSessionsText.prepare(answer.answer))"))
     }
+    // The answers go out together, so a session that closed while a later one was asked is left out here.
+    let open = blocks.filter { isOpen($0.sessionId) }
+    closed += blocks.count - open.count
+    blocks = open
     trace("voice-agent: check ended (\(stop?.code ?? "done"))")
-    guard !blocks.isEmpty else { return RealtimeConversation.toolError(stop?.sentence ?? "") }
+    guard !blocks.isEmpty else {
+      return RealtimeConversation.toolError(stop?.sentence ?? VoiceAgentToolText.sessionClosedSentence)
+    }
     // A run is about many sessions: like a read of several, it clears the discussed session.
     point(at: nil, since: start)
-    var parts = blocks
+    var parts = blocks.map(\.text)
     if targets.count < sessionIds.count {
       parts.append("[\(sessionIds.count - targets.count) of the announced sessions left the state seen; not asked.]")
     }
+    if closed > 0 { parts.append("[\(closed) of the announced sessions closed to the voice agent; no answer.]") }
     if let stop { parts.append("[The check stopped: \(stop.sentence)]") }
     return parts.joined(separator: "\n\n")
   }
 
   /// Speech or the end cut the run: no further question. The conversation drops this result.
-  private func checkCut(_ blocks: [String]) -> String {
+  private func checkCut(_ blocks: [(sessionId: String, text: String)]) -> String {
     trace("voice-agent: check ended (cut)")
-    return blocks.joined(separator: "\n\n")
+    return blocks.filter { isOpen($0.sessionId) }.map(\.text).joined(separator: "\n\n")
   }
 
   private func announceCheck(at turn: RealtimeToolTurn) async -> String {

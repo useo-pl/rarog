@@ -42,7 +42,7 @@ extension TerminalScreenTests {
     try TerminalBarKey.allCases.map { key in (key, key == .pad ? bar.pad : try XCTUnwrap(bar.button(key), "\(key)")) }
   }
 
-  /// The narrowest iPhone: nine keys of 44 pt do not fit, so the row is wider than the bar and scrolls to its end,
+  /// The narrowest iPhone: ten keys of 44 pt do not fit, so the row is wider than the bar and scrolls to its end,
   /// with no indicator; the bar keeps its height.
   func testKeyBarScrollsAtPhoneWidthWithFullSizeKeys() throws {
     let bar = try keyBar(at: 375)
@@ -123,6 +123,81 @@ extension TerminalScreenTests {
     enter.sendActions(for: .primaryActionTriggered)
     await eventually { self.inputs(socket).count == 2 }
     XCTAssertEqual(inputs(socket).last, "\u{1B}\r")
+  }
+
+  /// Keyboard stands right of the arrow pad and ahead of Select Output. It brings the on-screen keyboard up, then names
+  /// hiding and hides it; nothing goes to the program, and the header's copy of the button follows.
+  func testKeyboardKeyRightOfPadHidesAndShowsKeyboard() async throws {
+    let h = try harness()
+    let socket = try await connect(h)
+    h.surface.takesKeys = true
+    let chrome = TerminalChrome()
+    h.screen.chrome = chrome
+    h.screen.view.layoutIfNeeded()
+    let bar = h.screen.keyBar
+    let key = try XCTUnwrap(bar.button(.keyboard))
+    func minX(_ view: UIView) -> CGFloat { view.convert(view.bounds, to: bar).minX }
+    XCTAssertFalse(key.isHidden)
+    XCTAssertEqual(
+      minX(key), bar.pad.convert(bar.pad.bounds, to: bar).maxX + TerminalKeyBarMetrics.spacing, accuracy: 0.5)
+    XCTAssertLessThan(minX(key), minX(try XCTUnwrap(bar.button(.history))))
+    XCTAssertEqual(key.accessibilityLabel, UICopy.showKeyboard)
+
+    key.sendActions(for: .primaryActionTriggered)
+    XCTAssertTrue(h.surface.isFirstResponder)
+    XCTAssertEqual(key.accessibilityLabel, UICopy.hideKeyboard)
+    XCTAssertEqual(chrome.keyboard, .shown)
+
+    key.sendActions(for: .primaryActionTriggered)
+    XCTAssertFalse(h.surface.isFirstResponder)
+    XCTAssertEqual(key.accessibilityLabel, UICopy.showKeyboard)
+    XCTAssertEqual(chrome.keyboard, .hidden)
+    // The emulator's reply goes out last, so everything queued before it is on the wire once it is.
+    h.surface.onInput?(Self.reply)
+    await eventually { self.inputs(socket).contains(Self.reply) }
+    XCTAssertEqual(inputs(socket), [Self.reply], "the key sends nothing")
+  }
+
+  /// The keyboard can go without the button (the iPad keyboard's own dismiss key): the key follows.
+  func testKeyboardKeyFollowsKeyboardDismissedElsewhere() throws {
+    let h = try harness()
+    h.surface.takesKeys = true
+    h.screen.toggleKeyboard()
+    let key = try XCTUnwrap(h.screen.keyBar.button(.keyboard))
+    XCTAssertEqual(key.accessibilityLabel, UICopy.hideKeyboard)
+    h.surface.resignFirstResponder()
+    NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+    XCTAssertEqual(key.accessibilityLabel, UICopy.showKeyboard)
+  }
+
+  /// A window with a vertical bar carries the button there: the key leaves the row, the header's item toggles the
+  /// keyboard, and folding back returns the key. With a hardware keyboard there is no button at all.
+  func testKeyboardButtonMovesToVerticalBar() throws {
+    let h = try harness()
+    h.surface.takesKeys = true
+    let chrome = TerminalChrome()
+    h.screen.chrome = chrome
+    var vertical = true
+    h.screen.hasVerticalBar = { vertical }
+    h.screen.view.setNeedsLayout()
+    h.screen.view.layoutIfNeeded()
+    let key = try XCTUnwrap(h.screen.keyBar.button(.keyboard))
+    XCTAssertTrue(key.isHidden)
+    XCTAssertEqual(key.bounds.width, 0, accuracy: 0.5, "the hidden key leaves no gap")
+    XCTAssertEqual(chrome.keyboard, .hidden)
+    chrome.toggleKeyboard()
+    XCTAssertTrue(h.surface.isFirstResponder)
+    XCTAssertEqual(chrome.keyboard, .shown)
+
+    vertical = false
+    h.screen.view.setNeedsLayout()
+    h.screen.view.layoutIfNeeded()
+    XCTAssertFalse(key.isHidden)
+    XCTAssertGreaterThanOrEqual(key.bounds.width, TerminalKeyBarMetrics.target - 0.5)
+
+    h.screen.hardwareKeyboard = { true }
+    h.screen.updateKeyBar()
+    XCTAssertEqual(chrome.keyboard, .absent)
   }
 
   /// A cursor position report, the emulator's reply to the program: it goes out under a drawer too, so the frames

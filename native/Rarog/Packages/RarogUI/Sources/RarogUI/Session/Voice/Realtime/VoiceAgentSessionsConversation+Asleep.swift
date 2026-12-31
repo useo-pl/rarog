@@ -98,12 +98,12 @@ extension VoiceAgentSessionsConversation {
   }
 
   /// A session's notification: the conversation resumes from that session's report when it belonged to the asleep
-  /// conversation.
+  /// conversation and is open to the voice agent (Google Vertex).
   @discardableResult
   func resume(fromSession sessionId: String) async -> ResumeOutcome {
-    guard let memory = asleepConversation, memory.members.contains(where: { $0.sessionId == sessionId }) else {
-      return .unknown
-    }
+    guard let memory = asleepConversation, memory.members.contains(where: { $0.sessionId == sessionId }),
+      backend.voiceAgentAccess(sessionId) == .open
+    else { return .unknown }
     return await resume(memory, lead: sessionId)
   }
 

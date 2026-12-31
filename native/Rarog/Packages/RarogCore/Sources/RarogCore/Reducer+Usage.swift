@@ -75,6 +75,7 @@ extension AppState {
   /// (brak pola = serwer sprzed niego: zostaje ostatni znany, ``serverSystem``) i wersja serwera.
   mutating func applyVersion(_ info: VersionInfo) {
     capabilities = Capabilities(info)
+    capabilitiesServer = info.serverStartId
     let name = info.tailnet?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     tailnet = name.isEmpty ? nil : name
     if let system = info.system { serverSystem = system }
@@ -84,6 +85,7 @@ extension AppState {
   /// Logowanie i wylogowanie kasują to, co wiadomo o serwerze; woła `resetView`.
   mutating func resetServerInfo() {
     capabilities = nil
+    capabilitiesServer = nil
     // Odmowa przy mincie też jest wiedzą o serwerze; bez tego odmowa sprzed `hello` (proces nieznany) trzymałaby się
     // nowego serwera do jego `hello`.
     voice = VoiceAvailabilityState()

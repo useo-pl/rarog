@@ -201,8 +201,9 @@ in progress; not started yet; not in plan.
 - **The language's own name:** `pairing.languageValue`, the value of the Language row in Settings, is the name of
   each column's language in that language (English, Polski), not a translation of the word "English".
 - **Commands and literals the user types or sees elsewhere:** `rarog pair`, `rarog devices`, `rarog restart`,
-  `/model`, `/usage`, `/clear`, `https://rarog.ai/pair#…`, `~/Projects/…`, `RAROG_HERDR_ROOTS`, `HEAD`, the effort
-  value `xhigh`, tool names from the CLI (Bash, Edit). A guard checks that copy names `rarog pair` and `rarog devices`.
+  `rarog vertex status`, `/model`, `/usage`, `/clear`, `https://rarog.ai/pair#…`, `~/Projects/…`,
+  `RAROG_HERDR_ROOTS`, `HEAD`, the effort value `xhigh`, tool names from the CLI (Bash, Edit). A guard checks that copy
+  names `rarog pair` and `rarog devices`.
 - **Keys and glyphs:** Esc, Tab, Ctrl, Cmd, Meta, ⌘, ⌃, ⌄; Escape as the VoiceOver name of the Esc key.
 - **Units and abbreviations:** CPU, RAM, MB, the tags 5h and 7d, TS (tailnet). Kilobytes are KB (Apple), not kB.
 - **Git words** used as such: commit, diff, HEAD. The `git` marker in the directory browser stays as is; the marker
@@ -221,6 +222,7 @@ word put into the base. Keys with a `.vps` variant:
   `list.macLoadingSpoken`, `list.macSectionTitle`, `list.macTailnetSpoken`, `list.macUnavailableNote`,
   `list.macUnavailableSpoken`, `list.usageNoModelWindow`, `usage.serverUpdate.detail`;
 - `composer.interruptFailed`, `terminal.closeConfirmSpoken`, `notes.offline`;
+- `composer.vertexCard.unavailable`, `newSession.vertexUnavailable`;
 - `pairing.deviceCreator.mac`, `pairing.newDeviceNotice`, `pairing.newDeviceNotice.at`,
   `pairing.newDeviceNotice.fromMac`, `pairing.revokedBy.admin`, `pairing.serverName`, `settings.devicesFooter`;
 - `liveActivity.macLine`, `liveActivity.spoken.mac`.

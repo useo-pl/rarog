@@ -92,8 +92,8 @@ Directories:
   condensing a conversation file for Sonnet, the isolated `claude -p` call, the secret mask and the Sonnet instruction
   (`docs/companion.md`).
 - `server/src/config/` — configuration parsers per area (listening, demo, herdr, roots and cwd checks, push,
-  terminal, dictation, flags, clients, Claude account, macOS-protected folders, the work area, session files); they
-  never read the environment, `config.ts` passes values.
+  terminal, dictation, flags, clients, Claude account, macOS-protected folders, the work area, session files, the
+  Vertex settings file); they never read the environment, `config.ts` passes values.
 - `server/src/demo/` — demo mode: fake herdr supervisor, seeds, the demo file tree, demo control routes, review-mode
   route table.
 - `server/src/demo/content/` — demo content sets per language (`en`, `pl`), their contract and the loader of named
@@ -179,6 +179,9 @@ Files:
 - `server/src/herdr/uploads.ts` — attachments from the phone → files the agent in the pane can read.
 - `server/src/herdr/uploads-registry.ts` — list of the directories that got attachments, read by the start sweep.
 - `server/src/herdr/ultracode.ts` — Claude Code words about ultracode and the reader of its trace in the transcript.
+- `server/src/herdr/vertex-cli.ts` — how a Claude Code process on Google Vertex shows: its argv, the id of an answer.
+- `server/src/herdr/vertex-settings.ts` — check of the owner's Vertex settings file: EU region, closed keys, its sha256.
+- `server/src/herdr/vertex-transcript.ts` — Vertex evidence in one conversation file, read once and then on.
 - `server/src/herdr/hook-commands.ts` — one definition of what Rarog writes into `~/.claude/settings.json`.
 - `server/src/herdr/hook-config.ts` — bridge to Claude Code hooks: roots, the hook copy, is the hook registered.
 - `server/src/herdr/line-diff.ts` — line diff of two texts as `diff -u` hunks, shown before the hook copy is written.

@@ -14,6 +14,7 @@ import type { Logger } from '../router.ts';
 import { createSessionListReader, engineListerOf } from '../session-list.ts';
 import type { ManagerConfig } from '../sessions/manager.ts';
 import type { HerdrRuntime } from './herdr.ts';
+import { vertexConfig } from './vertex.ts';
 
 /** The SDK of the process, or `null` in the demo, which reads seeds and never touches it. */
 export async function loadSdk(config: RarogConfig, log: Logger): Promise<LoadedSdk | null> {
@@ -50,6 +51,11 @@ export interface ManagerAssembly {
 export function managerConfig(assembly: ManagerAssembly): ManagerConfig {
   const { config, demoContent, system, sdk, log, notifier, reviewConstants, cliVersionReader, herdr } = assembly;
   const sdkList = sdk?.listSessions ?? null;
+  const vertex = vertexConfig(config, {
+    // Without herdr no argv is readable: a live session stays "not known", never "not from Vertex".
+    readProcesses: herdr?.readPaneProcesses ?? (() => Promise.resolve([])),
+    log: (line) => { log.info(line); },
+  });
   return {
     ...config,
     ...(demoContent === null ? {} : { demoContent }),
@@ -73,5 +79,6 @@ export function managerConfig(assembly: ManagerAssembly): ManagerConfig {
     // Wydanie Claude Code działających sesji vs zainstalowane (czytnik z `main()`, ten sam co przy `loadHerdr`).
     ...(cliVersionReader === null ? {} : { cliVersionReader }),
     ...(herdr !== null ? { herdrSupervisor: herdr.supervisor, herdrDeps: herdr.deps } : {}),
+    ...(vertex === null ? {} : { vertex }),
   };
 }

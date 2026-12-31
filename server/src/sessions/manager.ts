@@ -21,27 +21,25 @@ import { renameSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import {
-  DEFAULT_MODEL_CHOICE, DIFF_BAD_PATH_ERROR, DIFF_FILE_NOT_FOUND_ERROR, FALLBACK_MODEL_CHOICES,
-  MAX_ANSWER_TEXT_CHARS, MAX_RECENT_PROJECTS,
-  MAX_RECENT_SESSIONS,
-  MAX_RESUMABLE_SESSIONS, MODEL_CHANGE_WARNING, ULTRACODE_CHANGE_NOTE, messageAttachments,
+  DEFAULT_MODEL_CHOICE, DIFF_BAD_PATH_ERROR, DIFF_FILE_NOT_FOUND_ERROR, FALLBACK_MODEL_CHOICES, MAX_ANSWER_TEXT_CHARS,
+  MAX_RECENT_PROJECTS, MAX_RECENT_SESSIONS, MAX_RESUMABLE_SESSIONS, MODEL_CHANGE_WARNING, ULTRACODE_CHANGE_NOTE,
+  messageAttachments,
 } from '@rarog/shared';
 import type {
-  Activity, CommandList, CreateSessionResponse, DialogKeyBody, DiffFileList, DiffFilePatch,
-  EffortLevel, FileAttachment,
-  HerdrMode, HerdrStatus, MessageAttachment, ModelList, PermissionRequest, Question,
-  ModeCycleTarget, QuestionRequest, RecentProject, ResumableSession, ServerEvent, SessionDiff,
-  SessionModeResponse, SessionModelResponse, SessionSummary, TranscriptMessage, TranscriptNotice,
+  Activity, CommandList, CreateSessionResponse, DialogKeyBody, DiffFileList, DiffFilePatch, EffortLevel,
+  FileAttachment, HerdrMode, HerdrStatus, MessageAttachment, ModelList, PermissionRequest, Question, ModeCycleTarget,
+  QuestionRequest, RecentProject, ResumableSession, ServerEvent, SessionDiff, SessionModeResponse,
+  SessionModelResponse, SessionSummary, TranscriptMessage, TranscriptNotice,
 } from '@rarog/shared';
 import type { QueueTakeBackResponse, ServerSystem } from '@rarog/shared/rest';
 import {
-  type AnyText, type ForeignText, type OwnText, foreign, say,
-  sentenceOfArglessRef,
+  type AnyText, type ForeignText, type OwnText, foreign, say, sentenceOfArglessRef,
 } from '@rarog/shared/sentences';
 import { isFallbackLabel, nextFallbackLabel } from './fallback-label.ts';
 export { isFallbackLabel, nextFallbackLabel };
+export { modelCommands };
 import type {
-  CreateSessionOptions, ManagerApi, RestartOptions, SendMessageAck, SendMessageOptions,
+  CreateSessionOptions, CreateVertexSessionOptions, ManagerApi, RestartOptions, SendMessageAck, SendMessageOptions,
 } from './manager-api.ts';
 import { MAX_TURNS_DETAIL, transition, zeroTurnEvents } from './state-machine.ts';
 import type { SmEvent } from './state-machine.ts';
@@ -54,25 +52,18 @@ import {
 import { createSendRegistry, sendDigest } from './send-registry.ts';
 import type { SendRegistry } from './send-registry.ts';
 import {
-  DECISION_STATES, DRIVER_ERROR_DETAIL,
-  DRIVER_GONE_DETAIL, HERDR_ALLOW_MESSAGE,
-  HERDR_FOCUS_MESSAGE, HERDR_GONE_DETAIL, HERDR_HIDDEN_DETAIL, HERDR_LAUNCHING_DETAIL,
-  HERDR_LAUNCH_OFF_MESSAGE, HERDR_LOST_PROMPT_MESSAGE, HERDR_MODEL_MESSAGE, HERDR_MODE_BYPASS_MESSAGE,
-  HERDR_MODE_MESSAGE, HERDR_NOT_OWNED_MESSAGE, HERDR_NO_DRIVER_INTERRUPT_MESSAGE,
-  HERDR_OUT_OF_SCOPE_MESSAGE, HERDR_READ_ONLY_MESSAGE,
-  HERDR_RESUME_MESSAGE, HERDR_TERMINAL_UNAVAILABLE_MESSAGE,
-  HERDR_THROTTLED_MESSAGE, HERDR_TRUST_PROMPT_MESSAGE, INTERRUPT_DETAIL,
+  DECISION_STATES, DRIVER_ERROR_DETAIL, DRIVER_GONE_DETAIL, HERDR_ALLOW_MESSAGE, HERDR_FOCUS_MESSAGE,
+  HERDR_GONE_DETAIL, HERDR_HIDDEN_DETAIL, HERDR_LAUNCHING_DETAIL, HERDR_LAUNCH_OFF_MESSAGE, HERDR_LOST_PROMPT_MESSAGE,
+  HERDR_MODEL_MESSAGE, HERDR_MODE_BYPASS_MESSAGE, HERDR_MODE_MESSAGE, HERDR_NOT_OWNED_MESSAGE,
+  HERDR_NO_DRIVER_INTERRUPT_MESSAGE, HERDR_OUT_OF_SCOPE_MESSAGE, HERDR_READ_ONLY_MESSAGE, HERDR_RESUME_MESSAGE,
+  HERDR_TERMINAL_UNAVAILABLE_MESSAGE, HERDR_THROTTLED_MESSAGE, HERDR_TRUST_PROMPT_MESSAGE, INTERRUPT_DETAIL,
   INTERRUPT_WORKING_GRACE_MS, LATE_TOOL_CALL_MS, LIVE_STATES, MODEL_BUSY_MESSAGE, MODEL_CHANGE_STATES,
-  MODE_BUSY_MESSAGE, PROMPT_BLOCK_MARKER_MS, RESTART_BUSY_MESSAGE,
-  RESTART_EXIT_TIMEOUT_MS, RESTART_NO_PANEL_MESSAGE, RESTART_NO_UPDATE_MESSAGE,
-  RESTART_RESEND_STALE_MESSAGE, RESTART_TASKS_MESSAGE, RESTART_UNSUPPORTED_MESSAGE,
-  RESTART_WAITING_AGENT_MESSAGE, RESUME_WITHOUT_ULTRACODE_MESSAGE, SENDABLE_STATES,
-  STREAMING_STATES, TURN_END_STATES, ULTRACODE_CLI_UNKNOWN_MESSAGE, WORKING_STATES,
-  cwdDeniedSentence, herdrLaunchFailedDetail, inTurn,
-  launchThrottledMessage, limitReachedDetail, pushStateDetail,
-  restartFailedDetail, restartLaunchingDetail,
-  startsTurn, ultracodeCliTooOldMessage,
-  uncertainLaunch,
+  MODE_BUSY_MESSAGE, PROMPT_BLOCK_MARKER_MS, RESTART_BUSY_MESSAGE, RESTART_EXIT_TIMEOUT_MS, RESTART_NO_PANEL_MESSAGE,
+  RESTART_NO_UPDATE_MESSAGE, RESTART_RESEND_STALE_MESSAGE, RESTART_TASKS_MESSAGE, RESTART_UNSUPPORTED_MESSAGE,
+  RESTART_WAITING_AGENT_MESSAGE, RESUME_WITHOUT_ULTRACODE_MESSAGE, SENDABLE_STATES, STREAMING_STATES, TURN_END_STATES,
+  ULTRACODE_CLI_UNKNOWN_MESSAGE, WORKING_STATES, cwdDeniedSentence, herdrLaunchFailedDetail, inTurn,
+  launchThrottledMessage, limitReachedDetail, pushStateDetail, restartFailedDetail, restartLaunchingDetail,
+  startsTurn, ultracodeCliTooOldMessage, uncertainLaunch,
 } from './state-sentences.ts';
 import {
   closeTurnTally, dropTurnTally, noInputYet, tallyOnAttach, tallyTurnInput, toolsDecideSilence,
@@ -88,6 +79,7 @@ import { localCommandMark } from './owner-turn.ts';
 import { type DiffMeasureClock, GIT_DIFF_FILE_LOG, GIT_DIFF_LIST_LOG, measureDiff } from './diff-measure.ts';
 import { heldActivity, holdActivity, stampState } from './activity-clocks.ts';
 import type { SeenMarkStore, SeenMarksDeps, SeenPickUp } from './seen-marks.ts';
+import { keepVerdict, restoreVerdict } from './seen-verdict.ts';
 import { PendingInteractions } from '../permissions.ts';
 import type { ResolveResult } from '../permissions.ts';
 import { classifyRisk } from '../risk.ts';
@@ -103,7 +95,11 @@ import { type PrStatusPort, SessionPrStatus } from './pr-status-link.ts';
 import { HerdrLifecycle } from './herdr-lifecycle.ts';
 import { LaunchGate } from './launch-gate.ts';
 import { type CoordinatorStart, pluginDirsOf } from './coordinator-start.ts';
-import { PluginRecovery, type PluginRecoveryConfig } from './plugin-recovery.ts';
+import { ProcessFacts, type ProcessFactsConfig } from './process-facts.ts';
+import type { VertexFacts } from './vertex.ts';
+import { assertVertexModel, assertVertexSend, vertexSendGate } from './vertex-gate.ts';
+import type { VertexLaunchConfig } from './vertex-launch.ts';
+import { modelCommands } from './model-commands.ts';
 import type { LaunchOptions, PromptDisplay } from './launch-gate.ts';
 import { SessionRestart, resumeUltracodeOf } from './session-restart.ts';
 import { SessionVisits } from './session-visits.ts';
@@ -154,8 +150,7 @@ import { ULTRACODE_MIN_CLI } from '../herdr/ultracode.ts';
 import { modeCycleStartAllowed } from '../herdr/mode-cycle.ts';
 import { consentStep } from '../herdr/consent-step.ts';
 import {
-  HerdrCommandRefusedError, ULTRACODE_COMMANDS, commandListOf, promptBlockedField, promptBlockedText,
-  registryCatalog,
+  HerdrCommandRefusedError, commandListOf, promptBlockedField, promptBlockedText, registryCatalog,
 } from '../herdr/commands/index.ts';
 import type {
   CommandCatalog, SendSlotOptions, SendableOptions, SendableText,
@@ -319,7 +314,8 @@ export interface HerdrManagerDeps {
 /** Defined in `consent-cards.ts` with the consent channel cards; importers keep this path. */
 export type { ConsentManagerCard, ConsentManagerChannel } from './consent-cards.ts';
 
-export interface ManagerConfig {
+export interface ManagerConfig extends ProcessFactsConfig {
+  readonly vertex?: NonNullable<ProcessFactsConfig['vertex']> & VertexLaunchConfig;
   /** Tryb demo: mock nadzorcy herdr zamiast gniazda, seedy zamiast paneli, zero gita. */
   readonly demo: boolean;
   /**
@@ -521,8 +517,6 @@ export interface ManagerConfig {
   readonly coordination?: SessionCoordination;
   /** The coordinator decision of a start (`bootstrap/coordinator-start.ts`); missing in the demo. */
   readonly coordinatorStart?: CoordinatorStart;
-  /** The plugin of panes found rather than started (`bootstrap/coordinator-start.ts`); missing = never recovered. */
-  readonly pluginRecovery?: PluginRecoveryConfig;
 }
 
 /** `ManagerApi` + rzeczy potrzebne procesowi i testom (router koduje przeciw `ManagerApi`). */
@@ -627,8 +621,8 @@ class RarogManager implements Manager {
   #disposed = false;
   /** CLI registry: release readings, both ticks and the registry signal of a card. */
   readonly #cli: CliRegistryState;
-  /** The `--plugin-dir` of found panes from their process arguments; `null` without its configuration. */
-  readonly #pluginRecovery: PluginRecovery | null;
+  /** What the argv of a session's process says: the plugin of a found pane, Vertex. */
+  readonly #processFacts: ProcessFacts;
 
   /**
    * Prompty startowe, które czekają na koniec dialogu startowego (zaufanie katalogu).
@@ -677,12 +671,14 @@ class RarogManager implements Manager {
     this.#config = config;
     this.#demo = demo;
     this.#now = config.now ?? (() => Date.now());
-    this.#pluginRecovery = config.pluginRecovery === undefined ? null
-      : new PluginRecovery(config.pluginRecovery, { cliPids: (conversation) => this.#cli.cliPidsOf(conversation) });
+    const emit = (id: string): void => { const s = this.#sessions.get(id); if (s) this.#emitSessionChanged(s); };
+    this.#processFacts = new ProcessFacts(config, {
+      cliProcesses: (id) => this.#cli.cliProcessesOf(id), vertexChanged: emit,
+    });
     this.#cli = new CliRegistryState(config, {
       sessions: this.#sessions, disposed: () => this.#disposed, now: () => this.#now(),
       emitSessionChanged: (session) => { this.#emitSessionChanged(session); },
-      readingTaken: () => { this.#pluginRecovery?.sweep(this.#sessions.values()); },
+      readingTaken: () => { this.#processFacts.sweep(this.#sessions.values()); },
     });
     this.#interrupts = new InterruptWindows({
       sessions: this.#sessions, herdrBlocked: this.#herdrBlocked, now: () => this.#now(),
@@ -706,8 +702,7 @@ class RarogManager implements Manager {
       gitChanged: (cwds) => { config.coordination?.gitChanged(cwds); },
     });
     config.coordination?.bind({
-      session: (id) => this.#sessions.get(id), sessions: () => this.#sessions.values(),
-      emit: (id) => { const session = this.#sessions.get(id); if (session) this.#emitSessionChanged(session); },
+      session: (id) => this.#sessions.get(id), sessions: () => this.#sessions.values(), emit,
       cliPids: (conversation) => this.#cli.cliPidsOf(conversation),
       cardReleased: (id) => {
         const card = this.#sessions.get(id);
@@ -746,7 +741,7 @@ class RarogManager implements Manager {
     });
     this.#launchGate = new LaunchGate(config, {
       now: () => this.#now(),
-      cli: this.#cli,
+      cli: this.#cli, processFacts: this.#processFacts,
       system: () => this.#system,
       liveSessions: (opts) => this.#liveSessions(opts),
       requireSupervisor: () => this.#requireSupervisor(),
@@ -757,7 +752,8 @@ class RarogManager implements Manager {
       checkSendable: (text, key, cwd, opts) => this.#checkSendable(text, key, cwd, opts),
       coordinator: (opts) => this.#config.coordinatorStart?.admit(opts, {
         aliasFor: (id) => this.#config.herdrDeps?.aliasFor(id),
-        sessions: () => [...this.#sessions.values()].map((s) => ({ state: s.state, pluginDir: this.#pluginDirOf(s) })),
+        sessions: () => [...this.#sessions.values()]
+          .map((s) => ({ state: s.state, pluginDir: this.#processFacts.pluginDirOf(s) })),
         cliPids: (conversation) => this.#cli.cliPidsOf(conversation),
       }) ?? null,
     });
@@ -796,7 +792,7 @@ class RarogManager implements Manager {
     this.#liveSessions = this.#config.liveSessionsReader
       ?? (this.#config.demo ? () => Promise.resolve(null) : createLiveSessionsReader());
     this.#sessionRestart = new SessionRestart(config, {
-      cli: this.#cli, launchGate: this.#launchGate, liveSessions: this.#liveSessions,
+      cli: this.#cli, launchGate: this.#launchGate, liveSessions: this.#liveSessions, processFacts: this.#processFacts,
     }, {
       sessions: this.#sessions,
       disposed: () => this.#disposed,
@@ -942,6 +938,7 @@ class RarogManager implements Manager {
     if (session.promptBlocked !== undefined) {
       summary.promptBlocked = { seq: session.promptBlocked.seq, id: session.promptBlocked.id };
     }
+    this.#processFacts.overlay(summary, session);
     return summary;
   }
 
@@ -1241,6 +1238,8 @@ class RarogManager implements Manager {
     return this.#launch(opts, false);
   }
 
+  createVertex(opts: CreateVertexSessionOptions) { return this.#launch({ ...opts, vertex: true }, false); }
+
   /**
    * `create()` z jednym przełącznikiem: `slotTaken` — slot throttle'a zajął już restart
    * przed `/exit`, więc drugie naliczenie odmówiłoby 429 PO zabiciu procesu.
@@ -1251,7 +1250,7 @@ class RarogManager implements Manager {
     // Every check that can refuse, then the launch slot and the start prompt guard (`launch-gate.ts`).
     const admitted = await this.#launchGate.admitLaunch(supervisor, opts, slotTaken);
     opts = admitted.opts;
-    const { resumeModelSeed, ultracodeDropped, prompt, coordinator } = admitted;
+    const { resumeModelSeed, ultracodeDropped, prompt, coordinator, vertex } = admitted;
 
     const ultracode = opts.ultracode === true;
     const request = {
@@ -1264,9 +1263,10 @@ class RarogManager implements Manager {
       ...(opts.fork === true ? { fork: true } : {}),
       ...(coordinator !== null ? { pluginDir: coordinator.pluginDir } : {}),
       ...(opts.worktree !== undefined ? { worktree: opts.worktree } : {}),
+      ...vertex,
     };
-    // Chwila żądania ultracode PRZED startem procesu: znacznik z pliku młodszy od niej mówi o tym panelu.
-    const ultracodeRequestedAt = this.#now();
+    // Chwila żądania PRZED startem procesu: znacznik ultracode i fakt Vertex młodsze od niej mówią o tym panelu.
+    const requestedAt = this.#now();
     const handle = await supervisor.launch(request).catch((error: unknown) => { coordinator?.release(); throw error; });
 
     const at = this.#iso();
@@ -1276,7 +1276,8 @@ class RarogManager implements Manager {
      * wtedy, gdy wiadomo, na czym panel wstanie.
      */
     // Wznowienie bez `--model` wstaje na modelu rozmowy (CLI przywraca go sam), nie na modelu konta.
-    const model = opts.model ?? resumeModelSeed ?? this.#config.accountDefaultModel?.();
+    // Na Vertex model daje plik ustawień Vertex, więc domyślne konta (model i jego effort) nic o nim nie mówią.
+    const model = vertex !== null ? undefined : opts.model ?? resumeModelSeed ?? this.#config.accountDefaultModel?.();
     // Liczona PRZED kartą: `#labelFor` numeruje `session N` po kartach projektu, a ta jeszcze
     // nie stoi w mapie.
     // Ponowna wysyłka używa słów z dymka: tekst dla CLI niesie ścieżki załączników.
@@ -1310,7 +1311,8 @@ class RarogManager implements Manager {
        */
       model,
       // Flaga `--effort ultracode` ustawia poziom `xhigh` (docs), więc karta pokazuje go od startu.
-      effort: ultracode ? 'xhigh' : opts.effort ?? this.#config.accountDefaultEffort?.(model),
+      effort: ultracode ? 'xhigh'
+        : opts.effort ?? (vertex !== null ? undefined : this.#config.accountDefaultEffort?.(model)),
       // Ultracode ŻĄDANE do pierwszego dowodu z pliku rozmowy; bez flagi pola nie ma (nie znamy ustawień CLI).
       ...(ultracode ? { ultracode: true } : {}),
       // Zapas bramki wersji zmiany w locie, póki rejestr procesów CLI nie ma wpisu tego panelu.
@@ -1323,6 +1325,7 @@ class RarogManager implements Manager {
     });
     // A failed start leaves the card `resumable`: its Resume keeps `--worktree` (cleared in `#finishLaunch` once ready).
     if (opts.worktree !== undefined) session.worktree = opts.worktree;
+    if (vertex !== null) this.#processFacts.startedOnVertex(session, requestedAt);
     // Etykieta karty → etykieta taba w herdr. Launcher założył tab z nazwą katalogu;
     // nadzorca przemianuje go, gdy panel dostanie etykietę pochodzenia.
     this.#setLabel(session, label);
@@ -1338,7 +1341,8 @@ class RarogManager implements Manager {
     // Przed podpięciem drivera: jego pierwsze zdarzenia (historia pliku, `idle`) przychodzą przed gotowością.
     session.launchPending = true;
     this.#startExits.delete(session);
-    this.#attachDriver(session, supervisor.attach(handle.key));
+    this.#attachDriver(
+      session, supervisor.attach(handle.key, vertexSendGate(() => this.#processFacts.vertexOf(session))));
     /*
      * Chwila żądania to odcięcie historii, póki rejestr nie poda startu procesu. Reguła pierwszej tury:
      * odpowiedź bez znacznika włączenia po tym żądaniu = CLI ultracode nie włączyło. Tylko nowa rozmowa: po
@@ -1347,7 +1351,7 @@ class RarogManager implements Manager {
      * tę samą historię, więc też idzie bez reguły (niezmierzone). Karta zostaje wtedy przy żądanym `true` do
      * pierwszego znacznika.
      */
-    if (ultracode) session.driver?.noteUltracodeRequest?.(ultracodeRequestedAt, opts.resumeFrom === undefined);
+    if (ultracode) session.driver?.noteUltracodeRequest?.(requestedAt, opts.resumeFrom === undefined);
     /*
      * Katalog bez zaufania: to OSTRZEŻENIE, nie odmowa. Panel wstanie
      * na dialogu zaufania, a ten jest na zamkniętej liście sygnatur — czyli da się go
@@ -1700,6 +1704,7 @@ class RarogManager implements Manager {
     const key = session.herdrKey ?? session.id;
     if (session.outOfScope === true) throw new BadRequestError(HERDR_OUT_OF_SCOPE_MESSAGE);
     this.#assertHerdrWritable();
+    const writtenIn = this.#processFacts.vertexOf(session); // Before the first `await`: the pane may move meanwhile.
 
     // 0. ŚWIEŻY tryb panelu. Wpisy `permission-mode` w jsonl powstają dopiero PO turze,
     //    więc `shift+tab` naciśnięty przy biurku między turami nie jest w nich widoczny —
@@ -1727,6 +1732,9 @@ class RarogManager implements Manager {
       mode, cwd: session.cwd, yoloRoots, catalog, withAttachments,
       ...(this.#config.realPath !== undefined ? { realPath: this.#config.realPath } : {}),
     });
+    // A Vertex conversation goes only to a process on Vertex; a refusal takes no slot of the throttle below.
+    const settled = this.vertexProtection() ? await this.#processFacts.settleVertex(session) : null;
+    assertVertexSend(settled, writtenIn);
     // 2. Throttle: 429, nie 400 — to jest „poczekaj", a nie „nigdy". A prompt counts only toward the hourly cap:
     //    the send queue below keeps the order, so a quick second prompt waits instead of bouncing.
     if (!deps.takeSendSlot(key, { spaced: false })) throw new TooManyRequestsError(HERDR_THROTTLED_MESSAGE);
@@ -1764,6 +1772,8 @@ class RarogManager implements Manager {
       throw new BadStateError(say('session.no-longer-accepting', { id: session.id }));
     }
     companionScope.assertSendConversation(session, opts.conversation); // From here to `driver.send` no `await`.
+    // Again: the facts may have changed while saving files.
+    assertVertexSend(this.#processFacts.vertexOf(session), writtenIn, settled);
 
     /*
      * Lokalne echo ZOSTAJE (kontrakt z klientem): tylko ono gasi optymistyczny „wpis w locie",
@@ -2447,9 +2457,11 @@ class RarogManager implements Manager {
     this.#sessionRestart.assertCanRelaunch(supervisor, agent?.launchedByRarog === true);
     const update = this.#cli.cliUpdateOf(session);
     const engineSessionId = session.engineSessionId;
-    // Restart bez aktualizacji wolno wyłącznie z ponowną wysyłką zablokowanego promptu.
+    // Bez aktualizacji tylko ponowna wysyłka zablokowanego promptu albo powrót rozmowy z Vertex na Vertex.
     const send = blocked?.send;
-    if ((update === undefined && send === undefined) || engineSessionId === undefined) {
+    const { vertex, vertexProcess } = this.#processFacts.vertexOf(session) ?? {};
+    const back = vertex === true && vertexProcess === false;
+    if ((update === undefined && send === undefined && !back) || engineSessionId === undefined) {
       throw new BadStateError(RESTART_NO_UPDATE_MESSAGE);
     }
     if (
@@ -2553,6 +2565,9 @@ class RarogManager implements Manager {
     if (session.outOfScope === true) throw new BadRequestError(HERDR_OUT_OF_SCOPE_MESSAGE);
     this.#assertHerdrWritable();
     if (patch.ultracode !== undefined) this.#assertUltracodeChange(session);
+    if (patch.model !== undefined && this.vertexProtection()) {
+      assertVertexModel(await this.#processFacts.settleVertex(session), patch);
+    }
     /*
      * Tura i stojący dialog blokują TAK SAMO, choć z różnych powodów: w środku tury komenda
      * wpadłaby w kolejkę promptów, a przy otwartym dialogu tekst poszedłby do dialogu (albo
@@ -2591,6 +2606,7 @@ class RarogManager implements Manager {
       mode, cwd: session.cwd, yoloRoots, internalCommand: true,
     }).text);
     if (commands.length === 0) throw new BadRequestError(say('model.change-empty'));
+    assertVertexModel(this.#processFacts.vertexOf(session), patch); // Again; from here to `sendCommands` no `await`.
     // Throttle ten sam co dla wysyłki: `/model` jest wysyłką do cudzego panelu jak każda inna.
     if (!deps.takeSendSlot(session.herdrKey ?? id)) {
       throw new TooManyRequestsError(HERDR_THROTTLED_MESSAGE);
@@ -2744,7 +2760,6 @@ class RarogManager implements Manager {
     };
   }
 
-
   /**
    * Druga linia obrony dla allow-listy modeli (pierwsza jest w routerze).
    *
@@ -2794,12 +2809,23 @@ class RarogManager implements Manager {
 
   pluginDirOf(id: string): string | null {
     const session = this.#sessions.get(id);
-    return session === undefined ? null : this.#pluginDirOf(session) ?? null;
+    return session === undefined ? null : this.#processFacts.pluginDirOf(session) ?? null;
   }
 
-  /** `Session.pluginDir`, or for a found pane the copy its live process runs from (`plugin-recovery.ts`). */
-  #pluginDirOf(session: Session): string | null | undefined {
-    return this.#pluginRecovery === null ? session.pluginDir : this.#pluginRecovery.pluginDirOf(session);
+  vertexOf(id: string): VertexFacts | null {
+    const session = this.#sessions.get(id);
+    return session === undefined ? null : this.#processFacts.vertexOf(session);
+  }
+
+  vertexProtection(): boolean { return this.#processFacts.vertexProtection; }
+
+  async settleVertex(id: string): Promise<VertexFacts | null> {
+    const session = this.#sessions.get(id);
+    return session === undefined ? null : this.#processFacts.settleVertex(session);
+  }
+
+  vertexConversation(conversation: string, cwd: string): Promise<boolean | undefined | null> {
+    return this.#processFacts.vertexConversation(conversation, cwd);
   }
 
   branchDiffPort(): BranchDiffPort {
@@ -2914,8 +2940,8 @@ class RarogManager implements Manager {
     if (!session.emptyStart) return;
     session.emptyStart = false;
     // Bez „gotowe”: karta dalej wstaje (`awaitingFirstTurn`), więc to nie koniec tury.
+    if (session.state === 'starting') restoreVerdict(session, this.#config.herdrDeps?.seen);
     for (const event of zeroTurnEvents(session.state)) this.#applyTransition(session, event);
-    // A zero turn is no turn: the tally stays incomplete until the end of the first real one, whatever the history.
     dropTurnTally(session);
   }
 
@@ -3437,6 +3463,7 @@ class RarogManager implements Manager {
      * obserwacji, więc okres kończy dopiero obserwacja nowego followera (`layer1/observe.ts`).
      */
     this.#consentCards.consentReattached(session, agent);
+    this.#processFacts.reattached(session);
     /*
      * Odpięcie starego drivera unieważnia jego karty: callbacki decyzji
      * są domknięte na driverze, więc karta pozostawiona po wymianie wyglądałaby na żywą, ale
@@ -3587,7 +3614,8 @@ class RarogManager implements Manager {
     try {
       // Zanim kolejka do nas doszła, panel mógł zniknąć albo użytkownik mógł ukryć kartę.
       if (this.#sessions.get(session.id) !== session || this.#disposed) return;
-      this.#attachDriver(session, supervisor.attach(key), adopted);
+      this.#attachDriver(
+        session, supervisor.attach(key, vertexSendGate(() => this.#processFacts.vertexOf(session))), adopted);
       await this.#attach.waitForAttach(session);
     } catch (error: unknown) {
       // `attach()` rzuca, gdy panel zniknął między resyncem a podpięciem — to nie jest
@@ -4026,7 +4054,7 @@ class RarogManager implements Manager {
   #sessionCatalog(session: Session): CommandCatalog {
     return this.#commandCatalog(
       session.cwd, runningCliVersion(this.#cli.cliVersion.registry, session.engineSessionId) ?? null,
-      pluginDirsOf({ pluginDir: this.#pluginDirOf(session) }),
+      pluginDirsOf({ pluginDir: this.#processFacts.pluginDirOf(session) }),
     );
   }
 
@@ -4080,7 +4108,10 @@ class RarogManager implements Manager {
   }
 
   #emitSessionChanged(session: Session): void {
-    this.#emitBoth(session, { type: 'session-changed', session: this.#summaryOf(session) });
+    keepVerdict(session, this.#config.herdrDeps?.seen);
+    const summary = this.#summaryOf(session);
+    this.#processFacts.sent(summary, session);
+    this.#emitBoth(session, { type: 'session-changed', session: summary });
   }
 
   /** Event trafia i do strumienia sesji (z `seq`), i do globalnego (bez `seq`). */
@@ -4283,37 +4314,6 @@ interface StartWait {
   prompt: string;
   display: PromptDisplay | undefined;
   settle(ready: boolean): void;
-}
-
-/**
- * Komendy sterujące dla `POST /api/sessions/:id/model`.
- *
- * Osobna, czysta funkcja, bo to jest JEDYNE miejsce w Rarogu, w którym powstaje tekst
- * `/model …` — i chcemy je mieć pod testem bez managera. Kolejność jest istotna: `/model`
- * przestawia model i otwiera dialog potwierdzenia, więc `/effort` musi iść PO nim (inaczej
- * trafiłby w otwarty dialog).
- *
- * `model: ''` znaczy „model domyślny konta" (pierwsza pozycja listy) i NIE jest komendą —
- * `/model` bez argumentu otwiera w CLI interaktywny wybór, czyli dialog, którego Rarog nie
- * umie obsłużyć. Puste wejście daje pustą listę i 400 u wołającego.
- *
- * Komenda ultracode idzie NA KOŃCU, z form rejestru (`ULTRACODE_COMMANDS`): od 2.1.284 wybór poziomu
- * ultracode nie wyłącza, ale CLI starsze robiło to przy `/effort <poziom>`, więc ostatnie słowo ma przełącznik.
- */
-export function modelCommands(
-  patch: { model?: string; effort?: EffortLevel | null; ultracode?: boolean },
-): string[] {
-  const commands: string[] = [];
-  if (patch.model !== undefined && patch.model !== '') commands.push(`/model ${patch.model}`);
-  // `effort: null` = „wróć do domyślnego": Rarog nie wysyła na to komendy. Docs (`model-config.md`,
-  // „Set the effort level”): goły `/effort` otwiera suwak (dialog), a `/effort auto`
-  // czyści zapisany poziom aktywnego modelu; czy Rarog ma je wysyłać, czeka na decyzję. Kasowanie
-  // effortu zostaje przy zakładaniu nowej sesji.
-  if (patch.effort !== undefined && patch.effort !== null) {
-    commands.push(`/effort ${patch.effort}`);
-  }
-  if (patch.ultracode !== undefined) commands.push(patch.ultracode ? ULTRACODE_COMMANDS.on : ULTRACODE_COMMANDS.off);
-  return commands;
 }
 
 /**

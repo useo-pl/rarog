@@ -40,6 +40,8 @@ struct ModelSheet: View {
 
   /// Space between the last row and Apply.
   private static let applyGap: CGFloat = 18
+  /// The model chips of a session that keeps its model.
+  private static let lockedOpacity: CGFloat = 0.45
 
   var body: some View {
     // When the content does not fit (accessibility text, keyboard) it scrolls instead of cutting off Apply. The ideal
@@ -113,6 +115,9 @@ struct ModelSheet: View {
   }
 
   private func form(session: SessionSummary?, choices: [ModelChoice]) -> some View {
+    // A Google Vertex conversation keeps its model: the chips stand dimmed with the reason, effort still changes.
+    let modelLocked = session?.vertexKeepsModel == true
+    let draft = draft.keepingModel(modelLocked)
     let current = ModelSelection.current(session, choices: choices)
     let options = ModelSheetModel.options(current: current.model, choices: choices)
     let selected = draft.selection(current: current, options: options)
@@ -125,7 +130,16 @@ struct ModelSheet: View {
           chips(options.map(\.value), selected: selected.model, identifier: "model.chip") { value in
             (options.first { $0.value == value }?.label ?? value, UICopy.modelChangeWarning)
           } pick: { value in
-            draft.pick(model: value, options: options)
+            self.draft.pick(model: value, options: options)
+          }
+          .disabled(modelLocked)
+          .opacity(modelLocked ? Self.lockedOpacity : 1)
+          if modelLocked {
+            Text(UICopy.modelVertexLocked)
+              .appFont(.footnote)
+              .foregroundStyle(Color(uiColor: Palette.muted))
+              .fixedSize(horizontal: false, vertical: true)
+              .accessibilityIdentifier("model.vertexLocked")
           }
         }
         // Effort does not dim with ultracode (unlike at start): in a live session a level does not turn it off.
@@ -144,7 +158,7 @@ struct ModelSheet: View {
               chips(levels.map(\.rawValue), selected: selected.effort?.rawValue, identifier: "model.effort") { value in
                 (value, nil)
               } pick: { value in
-                if let level = EffortLevel(rawValue: value) { draft.pick(effort: level) }
+                if let level = EffortLevel(rawValue: value) { self.draft.pick(effort: level) }
               }
             }
           }

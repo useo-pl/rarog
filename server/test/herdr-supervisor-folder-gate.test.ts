@@ -187,6 +187,7 @@ async function start(gate: StubGate, cwds: string[]): Promise<Run> {
         aliasFor: () => undefined, rememberAlias: () => Promise.resolve(),
         seenSeq: () => undefined, markSeen: () => Promise.resolve(), seenBy: () => undefined,
         unseenSeq: () => undefined, markUnseen: () => Promise.resolve(),
+        dropMarkAhead: async () => {}, verdict: () => undefined, keepVerdict: async () => {},
       },
     },
   );

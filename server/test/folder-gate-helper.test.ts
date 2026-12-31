@@ -16,7 +16,7 @@ import { runDisk } from '../src/folder-gate/disk.ts';
 import {
   FOLDER_HELPER_BOOTSTRAP, FOLDER_HELPER_SPAWN, folderHelperCommand,
 } from '../src/folder-gate/helper.ts';
-import type { DiskArgs, DiskOp, DiskStats } from '../src/folder-gate/types.ts';
+import { type DiskArgs, DiskDirent, type DiskOp, type DiskStats } from '../src/folder-gate/types.ts';
 import { type WireResponse, decodeResponse, encodeRequest } from '../src/folder-gate/wire.ts';
 import { type HangingFifo, hangingFifo } from './helpers/hanging-fifo.ts';
 
@@ -120,6 +120,11 @@ const stable = (stats: unknown): Record<string, unknown> => {
   return rest;
 };
 
+/** On Linux a directory read by identity goes through `/proc/self/fd/<n>`; the number differs between processes. */
+const withoutDescriptor = (entry: unknown): unknown => (entry instanceof DiskDirent
+  ? new DiskDirent(entry.name, entry.parentPath.replace(/^\/proc\/self\/fd\/\d+/u, '/proc/self/fd/<n>'), entry.type)
+  : entry);
+
 const comparable = (answer: WireResponse): unknown => {
   if (!answer.ok) {
     const { code, errno, syscall, path, message } = answer.error;
@@ -127,6 +132,7 @@ const comparable = (answer: WireResponse): unknown => {
   }
   const one = answer.value;
   if (one !== null && typeof one === 'object' && 'atimeMs' in one) return stable(one);
+  if (Array.isArray(one)) return one.map(withoutDescriptor);
   return one;
 };
 

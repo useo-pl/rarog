@@ -19,6 +19,7 @@ import { SERVE_USAGE, serveCommand } from './serve.ts';
 import { SERVICE_USAGE, serviceCommand } from './service.ts';
 import { SETUP_USAGE, setupCommand } from './setup.ts';
 import { UPDATE_USAGE, updateCommand } from './update.ts';
+import { VERTEX_USAGE, vertexCommand } from './vertex.ts';
 import { VOICE_AGENT_USAGE, voiceAgentCommand } from './voice-agent.ts';
 import { readPackageVersion } from '../version.ts';
 
@@ -49,7 +50,8 @@ ${DIALOGS_USAGE}
 ${SETUP_USAGE}
 ${UPDATE_USAGE}
 ${DICTATION_USAGE}
-${VOICE_AGENT_USAGE}`;
+${VOICE_AGENT_USAGE}
+${VERTEX_USAGE}`;
 
 /** Jedna komenda: argumenty od nazwy komendy włącznie, kod wyjścia. */
 type Command = (argv: readonly string[], io: CliIo) => Promise<number>;
@@ -74,6 +76,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   update: (argv, io) => updateCommand(argv, io),
   dictation: (argv, io) => dictationCommand(argv, io),
   'voice-agent': (argv, io) => voiceAgentCommand(argv, io),
+  vertex: (argv, io) => vertexCommand(argv, io),
 };
 
 /**

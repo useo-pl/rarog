@@ -23,7 +23,11 @@ import {
 import type { RestartExitCode } from './state-sentences.ts';
 import type { CliRegistryState } from './cli-registry.ts';
 import type { LaunchGate, LaunchOptions } from './launch-gate.ts';
+import type { ProcessFacts } from './process-facts.ts';
 import { keepWorktreeOnExit } from './restart-worktree.ts';
+import { VertexStartRefusedError } from './vertex-gate.ts';
+import { markBeforeStart, startsOnVertex, vertexSettings } from './vertex-launch.ts';
+import type { VertexLaunchConfig } from './vertex-launch.ts';
 import { serverSystem } from '../version.ts';
 import { runningCliVersion } from '../cli-version.ts';
 import type { CliVersionReader } from '../cli-version.ts';
@@ -43,7 +47,7 @@ export interface RestartOp {
   readonly key: string;
   /** Tab starego panelu — do sprzątnięcia po udanym starcie (`closeShellTab`). */
   readonly tabId: string;
-  /** Para wydań przy aktualizacji; `undefined` = restart po blokadzie promptu bez aktualizacji. */
+  /** Para wydań przy aktualizacji; `undefined` = restart bez aktualizacji (blokada promptu, powrót na Vertex). */
   readonly update: { running: string; installed: string } | undefined;
   /** Który gest uruchomił restart — pole `reason` wpisu `restart` w dzienniku. */
   readonly reason: RestartReason;
@@ -70,6 +74,8 @@ export interface SessionRestartConfig {
   readonly herdrSupervisor?: HerdrSupervisor;
   readonly logger?: (line: string) => void;
   readonly system?: ServerSystem;
+  /** Google Vertex; missing = the protection is off and every restart is an ordinary one. */
+  readonly vertex?: VertexLaunchConfig;
   /** The transcript reader of `HerdrManagerDeps` (`resumeSource`); missing = every restart is refused. */
   readonly herdrDeps?: {
     readonly resumeSource?: {
@@ -85,10 +91,12 @@ export interface SessionRestartConfig {
 export interface SessionRestartModules {
   /** CLI registry: the release reading of the note after a restart. */
   readonly cli: Pick<CliRegistryState, 'cliVersion' | 'cliTick'>;
-  /** Launch slots: a refusal before `/exit` gives the slot back. */
-  readonly launchGate: Pick<LaunchGate, 'releaseLaunchSlot'>;
+  /** Launch slots: a refusal before `/exit` gives the slot back; the check of a prompt to resend. */
+  readonly launchGate: Pick<LaunchGate, 'releaseLaunchSlot' | 'startPrompt'>;
   /** `claude agents --json` reader of the manager. */
   readonly liveSessions: LiveSessionsReader;
+  /** Whether the conversation is from Google Vertex: then the new process runs there too. */
+  readonly processFacts: Pick<ProcessFacts, 'vertexOf' | 'settleVertex' | 'vertexConversation'>;
 }
 
 /** What the restart reaches in the manager. */
@@ -118,7 +126,10 @@ export interface RestartStart {
   readonly agent: HerdrAgent | undefined;
   readonly update: { running: string; installed: string } | undefined;
   readonly engineSessionId: string;
-  /** Resend of the prompt blocked by a hook; `undefined` = restart for a CLI update. */
+  /**
+   * Resend of the prompt blocked by a hook; `undefined` = restart for a CLI update or, without one, of a Vertex
+   * conversation whose process does not run on Vertex.
+   */
   readonly send: RecentSend | undefined;
   /** Launch slot taken by the manager. */
   readonly slotAt: number;
@@ -209,9 +220,10 @@ export class SessionRestart {
    */
   async restart(session: Session, start: RestartStart): Promise<{ sessionId: string }> {
     const id = session.id;
-    const { driver, supervisor, key, agent, update, engineSessionId, send, slotAt } = start;
+    const { driver, supervisor, key, agent, update, send, slotAt } = start;
     const op: RestartOp = {
-      key, tabId: agent?.tabId ?? '', update, reason: send === undefined ? 'cli-update' : 'prompt-blocked',
+      key, tabId: agent?.tabId ?? '', update,
+      reason: send !== undefined ? 'prompt-blocked' : update !== undefined ? 'cli-update' : 'vertex',
       slotAt, rarogPane: agent?.launchedByRarog === true, stage: 'checking',
     };
     this.restarts.set(id, op);
@@ -224,7 +236,7 @@ export class SessionRestart {
     // B. Bramki asynchroniczne — wciąż przed mutacją; każda odmowa zwraca rezerwację i slot.
     let options: LaunchOptions;
     try {
-      options = await this.#restartPreflight(session, driver, engineSessionId, update);
+      options = await this.#restartPreflight(session, start);
     } catch (error: unknown) {
       return refuse(error);
     }
@@ -241,6 +253,10 @@ export class SessionRestart {
     // wtedy ponowna wysyłka byłaby już cudzym promptem.
     if (send !== undefined && session.promptBlocked?.send !== send) {
       return refuse(new BadStateError(RESTART_RESEND_STALE_MESSAGE));
+    }
+    // The conversation may have turned out to be from Vertex during the reads above, after the options were settled.
+    if (options.vertexSettings === undefined && this.#modules.processFacts.vertexOf(session)?.vertex === true) {
+      return refuse(new VertexStartRefusedError(say('session.vertex-start-unavailable')));
     }
     /*
      * Ponowna wysyłka drogą promptu startowego: tekst dla CLI i dymek z pierścienia wysyłek. Bramka,
@@ -283,12 +299,15 @@ export class SessionRestart {
    *   a alias rodziny zwinąłby starszy model do bieżącego.
    */
   async #restartPreflight(
-    session: Session, driver: SessionDriver, engineSessionId: string,
-    update: { running: string; installed: string } | undefined,
+    session: Session, start: RestartStart,
   ): Promise<LaunchOptions> {
+    const { driver, engineSessionId, update } = start;
     const stillOurs = (): boolean => (
       this.#port.sessions.get(session.id) === session && session.driver === driver
     );
+    // First, because new settings may take seconds to get ready: every reading below is newer than they are.
+    const onVertex = this.#config.vertex;
+    const vertex = onVertex === undefined ? null : await this.#vertexSettings(onVertex, session, engineSessionId);
     // Plik rozmowy MUSI istnieć i należeć do tego katalogu: `--resume` sesji bez jsonl kończy
     // się „No conversation found" — już PO zabiciu procesu (zmierzone).
     await this.#assertTranscriptOwned(session.cwd, engineSessionId);
@@ -349,6 +368,10 @@ export class SessionRestart {
       throw new BadStateError(RESTART_UNVERIFIED_MESSAGE);
     }
     if (!stillOurs()) throw new BadStateError(RESTART_NO_PANEL_MESSAGE);
+    if (vertex !== null && onVertex !== undefined) {
+      this.#assertVertexRestart(session, start);
+      markBeforeStart(onVertex, engineSessionId);
+    }
     if (leftover) {
       // Driver sam czyta jeszcze raz status i rozmowę (Esc w turze by ją przerwał) i zgodę na pole.
       const cleared = await driver.clearBlockedLeftover?.(engineSessionId) ?? 'stale';
@@ -363,7 +386,30 @@ export class SessionRestart {
       permissionMode,
       ...(session.effort !== undefined ? { effort: session.effort } : {}),
       ...resumeUltracodeOf(session),
+      ...(vertex === null ? {} : { vertexSettings: vertex }),
     };
+  }
+
+  /**
+   * The Vertex settings for the new process; `null` = an ordinary conversation. The question of the launch gate after
+   * `/exit` (`admitLaunch`: the conversation by its id), asked before it, because a refusal after `/exit` leaves the
+   * session without a process. The card can only add that the conversation is from Vertex.
+   */
+  async #vertexSettings(
+    config: VertexLaunchConfig, session: Session, engineSessionId: string,
+  ): Promise<string | null> {
+    const { processFacts } = this.#modules;
+    const known = (await processFacts.settleVertex(session))?.vertex === true;
+    return await startsOnVertex(processFacts, engineSessionId, session.cwd, known) ? vertexSettings(config) : null;
+  }
+
+  /**
+   * What the checks of the manager's `restart()` could not know of a process on Vertex: the panes after the wait for
+   * its settings, and that it starts without the coordinator plugin, whose commands a blocked prompt may name.
+   */
+  #assertVertexRestart(session: Session, { supervisor, agent, send, key }: RestartStart): void {
+    this.assertCanRelaunch(supervisor, agent?.launchedByRarog === true);
+    if (send !== undefined) this.#modules.launchGate.startPrompt(session.cwd, send.raw, null, key);
   }
 
   /** Plik rozmowy istnieje i leży w katalogu karty — `#assertResumable` z `launch-gate.ts` bez żywotności. */

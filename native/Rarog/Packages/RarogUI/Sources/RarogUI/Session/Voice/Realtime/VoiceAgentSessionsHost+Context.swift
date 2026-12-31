@@ -28,6 +28,8 @@ struct VoiceAgentContext: Sendable, Equatable {
   /// One item that holds turns of `sessions`.
   struct Entry: Sendable, Equatable {
     var sessions: Set<String>
+    /// Every session whose turns stand in the item's text, also one it let go of for a newer read.
+    let content: Set<String>
     /// The tool call of a read; `nil` for a report.
     let callId: String?
     /// The item's id at OpenAI; `nil` until OpenAI confirms a read's output.
@@ -54,7 +56,7 @@ struct VoiceAgentContext: Sendable, Equatable {
   /// them. Without a call id and an item id the new item is not tracked. The ids to delete now.
   mutating func add(_ sessions: Set<String>, callId: String?, itemId: String?) -> [String] {
     let gone = release(sessions)
-    if callId != nil || itemId != nil { entries.append(Entry(sessions: sessions, callId: callId, itemId: itemId)) }
+    if callId != nil || itemId != nil { entries.append(Entry(sessions: sessions, content: sessions, callId: callId, itemId: itemId)) }
     return gone
   }
 
@@ -65,6 +67,15 @@ struct VoiceAgentContext: Sendable, Equatable {
     guard let previous = focus, previous != session else { return ([], nil) }
     let held = entries.contains { $0.sessions.contains(previous) }
     return (release([previous]), held ? previous : nil)
+  }
+
+  /// `sessions` left the conversation (Google Vertex): every item with their text goes whole, also with other sessions
+  /// in it, because OpenAI deletes only whole items. The ids to delete now, and the other sessions whose newest turns
+  /// went with them (their read records go, so the model reads them again).
+  mutating func leave(_ sessions: Set<String>) -> (deleted: [String], left: Set<String>) {
+    if let last = focus, sessions.contains(last) { focus = nil }
+    let left = entries.filter { !$0.content.isDisjoint(with: sessions) }.reduce(into: Set()) { $0.formUnion($1.sessions) }
+    return (remove { !$0.content.isDisjoint(with: sessions) }, left.subtracting(sessions))
   }
 
   /// The conversation goes on standby: every item lets go of the sessions other than `kept`. The ids to delete now,
@@ -78,19 +89,16 @@ struct VoiceAgentContext: Sendable, Equatable {
   /// Every item lets go of `sessions`; an item left with none goes: its id when OpenAI confirmed it, otherwise its call
   /// waits in ``retired``.
   private mutating func release(_ sessions: Set<String>) -> [String] {
-    var gone: [String] = []
-    entries = entries.compactMap { entry in
-      var entry = entry
-      entry.sessions.subtract(sessions)
-      guard entry.sessions.isEmpty else { return entry }
-      if let id = entry.itemId {
-        gone.append(id)
-      } else if let call = entry.callId {
-        retired.insert(call)
-      }
-      return nil
-    }
-    return gone
+    for index in entries.indices { entries[index].sessions.subtract(sessions) }
+    return remove { $0.sessions.isEmpty }
+  }
+
+  /// The items that match leave the conversation: the ids OpenAI confirmed; the call of another waits in ``retired``.
+  private mutating func remove(_ matches: (Entry) -> Bool) -> [String] {
+    let gone = entries.filter(matches)
+    entries.removeAll(where: matches)
+    retired.formUnion(gone.filter { $0.itemId == nil }.compactMap(\.callId))
+    return gone.compactMap(\.itemId)
   }
 }
 
@@ -129,7 +137,7 @@ extension VoiceAgentSessionsHost {
     for left in trimmed.left { reads[left] = nil }
   }
 
-  private func deleteFromContext(_ ids: [String]) {
+  func deleteFromContext(_ ids: [String]) {
     guard !ids.isEmpty else { return }
     port?.deleteItems(ids)
   }

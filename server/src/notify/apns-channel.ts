@@ -68,6 +68,8 @@ export interface ApnsChannel extends ApnsFeature {
 export interface ApnsChannelDeps {
   /** Lista sesji managera w chwili przeliczenia — leniwie, bo manager powstaje PO kanale. */
   readonly sessions: () => readonly SessionSummary[];
+  /** Whether the protection of Vertex conversations is on, asked at every recomputation; missing = off. */
+  readonly vertexProtection?: () => boolean;
   readonly log: (line: string) => void;
   /** Bieżący odczyt WSPÓLNEGO próbnika obciążenia Maca (`index.ts`); kanał go nie zakłada ani nie zamyka. */
   readonly mac: () => MacStats;
@@ -124,7 +126,7 @@ export function createApnsChannel(
   );
   const poller = limits;
   const liveActivity = createLiveActivity({
-    devices, sender, sessions: deps.sessions, log: deps.log,
+    devices, sender, sessions: deps.sessions, vertexProtection: deps.vertexProtection, log: deps.log,
     limits: () => poller.current(), mac: deps.mac,
     onClose: () => { poller.close(); },
     ...clock,

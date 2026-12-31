@@ -6,8 +6,8 @@ import SwiftUI
 // Wiersz listy sesji. Właściciel: lista.
 
 /// An agent row: the status dot (`StatusDot`); on the first line the title with the scheduled-task clock and a
-/// state-only row's engine tag after it, and at the line's end the owner-turn bar, the state word where it stands there
-/// and the clock (`SessionRowModel.lineTail`, in `lineInk`); a second line only for what needs words besides the dot
+/// state-only row's engine tag or a Google Vertex conversation's tag after it, and at the line's end the owner-turn
+/// bar, the state word where it stands there and the clock (`SessionRowModel.lineTail`, in `lineInk`); a second line only for what needs words besides the dot
 /// (`SessionRowModel.secondLine`: what a decision waits for, a state word that stays, the stage with its green dot or
 /// hourglass, a coordinator's threads); the workflow bar under a working row. A one-line row stands as tall as the
 /// list's minimum row, its content centred. At accessibility text sizes the line's end goes under the title as a line
@@ -125,8 +125,8 @@ extension SessionRow {
     }
   }
 
-  /// The title, the scheduled-task clock right after it and a state-only row's engine tag. The scheduled-task clock
-  /// reads the wall clock, not the row clock: a frozen row stops its status time, but a cron still expires.
+  /// The title, the scheduled-task clock right after it and the tag of a state-only engine or of Google
+  /// Vertex. The scheduled-task clock reads the wall clock, not the row clock: a frozen row stops its status time, but a cron still expires.
   fileprivate func titlePart(ink: Color, secondary: Color, quiet: Bool, wall: Date) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 6) {
       title(secondary: secondary, quiet: quiet)
@@ -137,15 +137,19 @@ extension SessionRow {
       if let scheduled = row.scheduledText(now: wall, separator: .dot) {
         ScheduledClock(tip: scheduled).fixedSize()
       }
-      if let engine = row.engineLabel {
-        Text(engine.tag)
-          .appFont(.caption.monospaced())
-          .foregroundStyle(secondary)
-          .padding(.horizontal, 5)
-          .overlay(Capsule().strokeBorder(Color(uiColor: Palette.border)))
-          .fixedSize()
-      }
+      if let engine = row.engineLabel { tag(engine.tag, secondary: secondary) }
+      if let vertex = row.vertexTag { tag(vertex, secondary: secondary) }
     }
+  }
+
+  /// A quiet outlined tag after the title: what the session is, not its state, so it takes no color.
+  private func tag(_ text: String, secondary: Color) -> some View {
+    Text(text)
+      .appFont(.caption.monospaced())
+      .foregroundStyle(secondary)
+      .padding(.horizontal, 5)
+      .overlay(Capsule().strokeBorder(Color(uiColor: Palette.border)))
+      .fixedSize()
   }
 
   /// The line's end: the owner-turn bar, the state word where it stands there, the clock, in the line's ink.

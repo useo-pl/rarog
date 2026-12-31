@@ -16,13 +16,22 @@ struct CompanionClientTests {
   @Test("POST /api/companion/token: puste ciało, Origin, klucz i model z odpowiedzi")
   func mint() async throws {
     let harness = MockHarness { _ in .json(200, tokenJSON) }
-    let token = try await harness.client.companionToken()
+    let token = try await harness.client.companionToken(vertexAware: false)
     #expect(token.value == secret && token.model == "gpt-realtime-2.1")
     let request = try #require(harness.requests.first)
     #expect(request.method == "POST" && request.path == "/api/companion/token")
     #expect(request.header("Origin") == "http://127.0.0.1:\(harness.port)")
     // Serwer odrzuca ciało z polami (`strictObject({})`): model i ważność ustala on.
     #expect(request.body.map { String(decoding: $0, as: UTF8.self) } == "{}")
+  }
+
+  @Test("a server with Google Vertex sessions hears that the app keeps the voice agent away from them")
+  func vertexAware() async throws {
+    let harness = MockHarness { _ in .json(200, tokenJSON) }
+    _ = try await harness.client.companionToken(vertexAware: true)
+    let request = try #require(harness.requests.first)
+    #expect(request.path == "/api/companion/token")
+    #expect(request.body.map { String(decoding: $0, as: UTF8.self) } == #"{"vertexAware":true}"#)
   }
 
   @Test("„wyłączone” (404, 503) i „nie teraz” (429, 502) to różne błędy ze zdaniem serwera")
@@ -34,11 +43,12 @@ struct CompanionClientTests {
       (429, #"{"error":"companion-throttled","message":"Too soon."}"#),
       (429, #"{"error":"companion-openai-limit","message":"The OpenAI account limit is reached."}"#),
       (502, #"{"error":"companion-openai","message":"OpenAI didn't give the voice agent a key."}"#),
+      (409, #"{"error":"companion-app-outdated","message":"Update the app."}"#),
     ]
     for (status, body) in replies {
       let harness = MockHarness { _ in .json(status, body) }
       do {
-        _ = try await harness.client.companionToken()
+        _ = try await harness.client.companionToken(vertexAware: false)
         Issue.record("\(status) powinno rzucić")
       } catch {
         switch (status, error) {
@@ -63,7 +73,7 @@ struct CompanionClientTests {
     for (broken, named) in cases {
       let harness = MockHarness { _ in .json(200, broken) }
       do {
-        _ = try await harness.client.companionToken()
+        _ = try await harness.client.companionToken(vertexAware: false)
         Issue.record("odpowiedź powinna rzucić: \(named)")
       } catch {
         guard case let .invalidResponse(message) = error else {
@@ -121,7 +131,7 @@ struct CompanionClientTests {
   func gate() async {
     let harness = MockHarness(policy: IncompatiblePolicy()) { _ in .json(200, tokenJSON) }
     do {
-      _ = try await harness.client.companionToken()
+      _ = try await harness.client.companionToken(vertexAware: false)
       Issue.record("bramka powinna odmówić")
     } catch {
       guard case let .refused(refusal) = error else {

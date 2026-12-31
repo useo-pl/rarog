@@ -59,7 +59,8 @@ export type OptionResolver = (
   screenText: string, expected: ExpectedDecision | null,
 ) => DecisionResolution;
 
-export interface HerdrDriverDeps extends Pick<PromptQueueDeps, 'promptStore'>, Pick<QueueTakeBackDeps, 'takeBackPopWaitMs'>,
+export interface HerdrDriverDeps extends Pick<PromptQueueDeps, 'promptStore' | 'sendGate'>,
+  Pick<QueueTakeBackDeps, 'takeBackPopWaitMs'>,
   Pick<ReturnedPromptDeps, 'returnedPromptWaitMs' | 'fieldReadBeforeEscapeMs'> {
   client: HerdrClient;
   audit: HerdrAuditLog;

@@ -37,6 +37,8 @@ public enum LaunchOutcome: Sendable, Equatable {
   /// 400 `ultracode-refused`: bramka startu z ultracode odmówiła (Claude Code za stary albo wersja nieznana,
   /// poziom inny niż xhigh). Zdanie serwera o ustawieniach startu, nie o katalogu: pole ścieżki zostaje w spokoju.
   case ultracodeRefused(String?)
+  /// A start through Google Vertex while the server does not announce the capability `vertex`: nothing was sent.
+  case vertexUnavailable
   /// Inna odmowa (409 sufit paneli, zapis wyłączony, żywa rozmowa; 429) — zdanie serwera.
   case refused(String?)
   case offline
@@ -136,7 +138,23 @@ extension RarogStore {
   public func launchSession(_ body: CreateSessionBody) async -> LaunchOutcome {
     if state.launchBlocked { return .blocked(state.launchBlockedDetail) }
     let login = currentLogin
-    guard let result = await tracked({ try await $0.createSession(body) }) else { return .loggedOut }
+    return launchOutcome(await tracked { try await $0.createSession(body) }, login: login)
+  }
+
+  /// Launch with the Vertex switch on: `POST /api/sessions/vertex`, one request. Whatever the answer (a refusal, a 404,
+  /// no network), an ordinary session never starts instead; the next attempt is another tap on the same route.
+  public func launchVertexSession(_ body: CreateVertexSessionBody) async -> LaunchOutcome {
+    if state.launchBlocked { return .blocked(state.launchBlockedDetail) }
+    guard state.vertexStartAvailable else { return .vertexUnavailable }
+    let login = currentLogin
+    return launchOutcome(await tracked { try await $0.createVertexSession(body) }, login: login)
+  }
+
+  /// The answer of either launch route; `nil` = the request was cut by a logout.
+  private func launchOutcome(
+    _ result: Result<CreateSessionResponse, TransportError>?, login: Int
+  ) -> LaunchOutcome {
+    guard let result else { return .loggedOut }
     switch result {
     case let .success(reply):
       // Ostrzeżenie o zaufaniu katalogu w transkrypcie nowej sesji, jak przy „+".

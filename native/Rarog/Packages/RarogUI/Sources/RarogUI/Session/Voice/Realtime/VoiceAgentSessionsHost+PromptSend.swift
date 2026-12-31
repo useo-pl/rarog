@@ -84,6 +84,10 @@ extension VoiceAgentSessionsHost {
     if case let .refused(output, code) = await refresh() { return droppedSend(output: output, code) }
     if let refusal = blocked() { return droppedSend(output: refusal.output, refusal.code) }
     guard prompts.prompt?.number == prompt.number else { return refusedSend(VoiceAgentPromptText.noPrompt, "dropped") }
+    // Not known for a moment whether the session is from Google Vertex: the prompt keeps waiting.
+    guard backend.voiceAgentAccess(prompt.sessionId) != .unknown else {
+      return refusedSend(VoiceAgentPromptText.closedNow, "session-closed")
+    }
     guard let row = rows.first(where: { $0.sessionId == prompt.sessionId }) else {
       return droppedSend(VoiceAgentPromptText.left, "left")
     }

@@ -134,7 +134,8 @@ own files and only reads the others; an "owner" comment stands at the top of eac
   its rule of the user's word (`VoiceAgentSessionsHost+Check.swift`), the prompt pair: `show_prompt` with the prompt
   lock (`VoiceAgentSessionsHost+Prompt.swift`), `send_prompt` with its outcomes
   (`VoiceAgentSessionsHost+PromptSend.swift`) and every sentence the pair gives the model
-  (`VoiceAgentSessionsHost+PromptText.swift`), and the instructions and tool schemas
+  (`VoiceAgentSessionsHost+PromptText.swift`), the sessions from Google Vertex that leave the conversation
+  (`VoiceAgentSessionsHost+Vertex.swift`), and the instructions and tool schemas
   (`RealtimeInstructions+SessionsHost.swift`). Its owner above navigation is `VoiceAgentSessionsConversation`
   (`VoiceAgentSessionsConversation.swift`, built once by the root view): the entry rule (`VoiceAgentSessionsEntry`)
   with the mode's own consent, one host per start, the ends and the scene phase. Its views (the list button, the
@@ -394,9 +395,9 @@ Behavior of the surfaces that the sections above do not describe:
   return to the foreground, so an expired one leaves without a frame), artifacts (`ArtifactRows.rows` in the server's
   order; a live artifact is a link with `#no_universal_links`), pull requests (`PullRequestRows`) and Files
   (`Views/Inspector/InspectorFilesSection`): the whole file tree of the session directory, rows of 26 pt
-  (`FileTreeMetrics`), collapsible through its label, with All | Changed beside the label (`CapsuleSegmented`, small,
-  on the box ground) and the search capsule under the header (`Views/Inspector/InspectorFilesSearch`: the field is a
-  `UITextField` with its own Esc key command); the store wiring
+  (`FileTreeMetrics`), collapsible through its label, with All | Changed and the magnifier beside the label and
+  the search capsule it reveals under the header (`Views/Inspector/InspectorFilesSearch`: the field is a
+  `UITextField` with its own Esc key command); the panel's colours are `Theme/PaletteTokens+Inspector`; the store wiring
   (mode, query per session, the index state through `FileSearchIndexMemo`, `setSearchActive`, result folds) is
   `Views/Inspector/InspectorFilesContainer`, and `Model/FileSearchRunner` runs the search after a 150 ms pause, off the
   main actor, one run at a time, the newest winning. `Model/FileTree` builds the rows from `FileTreeStore.snapshot` of RarogCore
@@ -495,7 +496,12 @@ Behavior of the surfaces that the sections above do not describe:
 - **Message field files:** `Session/ComposerView.swift` (the card, its layout and state), `ComposerTextView.swift`
   (the text view and its keys), `ComposerView+Suggestions.swift` (slash command suggestions),
   `ComposerView+Attachments.swift` (the strip, its sources and the paper clip menu),
-  `ComposerView+CardLines.swift` (the card's first and last lines: the activity row and the message line) and
+  `ComposerView+CardLines.swift` (the card's first and last lines: the activity row and the message line),
+  `ComposerView+Vertex.swift` (the card's outline, also the dashes of a closed field, and the Google Vertex label on
+  it; the warning card over the field is `Session/Cards/VertexWarningCard.swift` in `vertexCardSlot`, placed by
+  `SessionViewController+Vertex.swift`, its button's state is `Model/VertexCardModel.swift` and its action
+  `RarogStore.resumeThroughVertex` in `RarogCore/RarogStore+Vertex.swift`, and the rule is `VertexMark` in
+  `RarogCore/VertexMark.swift`) and
   `ComposerView+Keyboard.swift` (the keyboard button in the control row and the keyboard on demand: the empty input
   view and the request). The floating row under keyboard on demand is `Session/ComposerFloatingRow.swift` (Paste
   with its pasteboard read, Delete with its repeat, Enter, Keyboard) with `ComposerView+FloatingRow.swift` (its
@@ -542,7 +548,13 @@ Behavior of the surfaces that the sections above do not describe:
   and the warning before choosing a directory that is neither a repository nor has sessions. `NewSessionSheet` holds the
   state, the footer and the launch actions; each section is an extension in its own file (`NewSessionSheet+Project`,
   `+Start`, `+Conversations`), and the footer while browsing (hint, Cancel, Choose, the warning) is
-  `NewSessionChooseBar`.
+  `NewSessionChooseBar`. The Vertex switch (`Model/NewSessionVertex.swift`) stands only with
+  `AppState.vertexStartAvailable`, that is with both capabilities, `vertex-sessions` and `vertex`. Its choices
+  (`VertexStart`: mode and effort) live apart from `StartSettings`, so turning it off gives the other choices back.
+  `NewSessionLaunch` decides at the tap which route Launch takes: `.vertex` sends `POST /api/sessions/vertex` without a
+  model and remembers nothing, and no answer turns it into `.ordinary`. `NewSessionVertex.blockReason` disables Launch
+  when the capability goes away. Tests: `NewSessionVertexTests` (RarogUI), `StoreVertexTests` (RarogCore),
+  `NewSessionVertexViewTests` (`RarogUIKitTests`; PNGs of the window with `TEST_RUNNER_RAROG_CARD_SNAPSHOT_DIR=<dir>`).
 - **Prompt bar** (`Session/PromptBarView`, rules in `Model/PromptBar`): the prompt bubble's plate (a full
   `userPlate` background, no glass, `Radius.block` on the bottom corners) hanging from the header's edge, the
   transcript's side margin from the safe area (16 pt in Standard spacing), as wide as its content up to min(column −

@@ -3901,6 +3901,15 @@ message: no key, the echo is returned, and the transcript gets the reason (`comm
 `send: send guard refused the message for pane <pane> before paste|Enter`. A text refused before the Enter stays in
 the field and counts as Rarog's leftover (below).
 
+**The Google Vertex gate before every key.** With the Vertex protection on, the driver also asks before every key of a
+queued message whether the pane still runs on Vertex (`vertexSendGate` in `server/src/sessions/vertex-gate.ts`). While
+it does not, or nobody can tell, the message of a Vertex conversation waits at the head of the queue (`vertex` in the
+log lines below) and goes when the fact allows it; a text pasted before stays in the field without its Enter and is not
+pasted again. A message or a slash command sent without the queue is refused right before `agent.prompt` and before the
+second `prompt` of the stall retry: its echo comes back with `session.vertex-not-running` or
+`session.vertex-process-unknown`. The queue take-back, `/exit` of a restart, control commands and dialog answers do not
+ask. Test: `server/test/prompt-queue-vertex.test.ts`.
+
 **After an Enter from the queue.** A `UserPromptSubmit` hook runs on the Enter, and the CLI puts a prompt it blocked
 back into the field without a file entry ("Prompt blocked by a hook", CLI 2.1.303). Before the first paste of the
 next message, after step 1, the driver waits until the previous Enter is settled: a prompt entry from the file with that message's

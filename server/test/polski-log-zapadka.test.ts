@@ -248,6 +248,9 @@ describe('zapadka logu: co jest tekstem logu (dane syntetyczne)', () => {
   });
 });
 
+/** Time for a test that parses every server file several times; a slow machine needs more than the default 30 s. */
+const PARSE_ALL_MS = 120_000;
+
 describe('zapadka logu: repo', () => {
   const pliki = plikiZakresu();
 
@@ -279,7 +282,7 @@ describe('zapadka logu: repo', () => {
       }
     }
     expect(slepe).toEqual([]);
-  });
+  }, PARSE_ALL_MS);
 
   it('mutacja przewraca zapadkę: polskie zdanie w logu pliku z bazą i bez niej; angielskie nie', () => {
     const dopisz = (mapa: ReadonlyMap<string, string>, plik: string, dopisek: string): Map<string, string> =>
@@ -297,7 +300,7 @@ describe('zapadka logu: repo', () => {
     expect(wzrost(zmien('server/src/health.ts', "console.warn('http: serwer nie odpowiada');")))
       .toEqual([expect.stringMatching(/^server\/src\/health\.ts: /u)]);
     expect(wzrost(zmien('server/src/term/registry.ts', "console.warn('term: pane did not start');"))).toEqual([]);
-  });
+  }, PARSE_ALL_MS);
 
   it('nośnik `noResultCause` (`notify/index.ts`): polski powód ciszy +1, angielski +0, bez nośnika +0', () => {
     const plik = 'server/src/notify/index.ts';

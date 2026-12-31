@@ -61,8 +61,9 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   the strip: the screen keeps the safe area, so the transcript, the quote bar, the message field's card with its
   floating row and the rest of the foot end at the strip's leading edge, at any height of the draft, with the keyboard
   down or up. A view laid out beside the strip can report no edge in its own traits, so the edge is read from the
-  window. Elsewhere the trait is unspecified and the header keeps its one icon group. The strip has no keyboard item:
-  the floating row's Keyboard (the "Floating row" item under "Message field") is the field's one keyboard control. With
+  window. Elsewhere the trait is unspecified and the header keeps its one icon group. On a session the strip has no
+  keyboard item: the floating row's Keyboard (the "Floating row" item under "Message field") is the field's one keyboard
+  control. On a terminal it has one ("Keyboard button" under the terminal's items). With
   the system keyboard up the strip keeps its items; it then ends at the keyboard, and with the Live Activity's island
   shown the system puts what does not fit in the bar's own overflow menu. Checked on the folded `iPhone Duo` simulator
   (iOS 27.2), `HeaderSessionSlotUITests`; the strip with the island on a device only.
@@ -912,12 +913,19 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   - **Key bar** (`TerminalKeyBar`, `TerminalArrowPad`): only without a hardware keyboard (`TerminalKeyboard.isConnected`
     over `GCKeyboard.coalesced`; in Debug `RAROG_UI_TEST_NO_HW_KEYBOARD=1` fakes its absence and
     `RAROG_UI_TEST_HW_KEYBOARD=1` its presence, because the simulator reports a hardware keyboard inconsistently).
-    Nine keys in a fixed order (`TerminalBarKey`): Esc, Tab, Ctrl, Cmd, Copy, Paste, Enter (CR, through the same
-    path as Esc and Tab, so an armed Cmd makes it Meta+Enter and Ctrl leaves it as it is), the arrow pad, Select
-    Output. Each key is a target of at least 44 pt. At `TerminalKeyBarMetrics.minimumWidth` or wider the keys share
+    Ten keys in a fixed order (`TerminalBarKey`): Esc, Tab, Ctrl, Cmd, Copy, Paste, Enter (CR, through the same
+    path as Esc and Tab, so an armed Cmd makes it Meta+Enter and Ctrl leaves it as it is), the arrow pad, Keyboard,
+    Select Output. Each key is a target of at least 44 pt. At `TerminalKeyBarMetrics.minimumWidth(keys:)` or wider the
+    keys share
     the bar's width and the row does not scroll; below it (for example an iPhone 375, 393 or 402 pt wide in
     portrait) they keep 44 pt and the row scrolls sideways without an indicator. A drag that starts on the pad sends
     arrows and never scrolls the row; a drag that starts on another key may scroll it.
+  - **Keyboard button** (`TerminalKeyboardControl`, `TerminalScreenViewController.toggleKeyboard`): hides the on-screen
+    keyboard and brings it back; the terminal stays connected and the bar's keys still send. It names what it does and
+    is filled blue while the keyboard shows, like Keyboard in the session's floating row. It is a key right of the
+    arrow pad; where the window has a vertical bar (the strip of a folded foldable) it stands there instead and the
+    key leaves the row: on the terminal screen as `HeaderStripItems`' item, in the Cmd+F/Cmd+G window as
+    `TerminalPopupController.keyboardItem`. With a hardware keyboard there is no button.
   - **Hardware keys** (`TerminalSurfaceContainer`, map `TerminalKeyMap`): Cmd+. = Esc, Cmd+←/→ = Home/End in SS3,
     Cmd+↑/↓ = PageUp/PageDown, Cmd+letter = Meta except the app's letters (`TerminalKeyMap.appLetters`; Cmd+K
     opens the session search and Cmd+S does nothing, so the shell gets Meta-K and Meta-S only from the bar's "Cmd"
@@ -987,6 +995,16 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   file chip has the same ring in place of its icon. VoiceOver hears the name and the state with a percentage. The
   echo takes over the decoded image in the render in which the entry settled (`EchoThumbnailHandoff`), only when the
   message is still the entry's echo.
+- **Google Vertex mark** (`VertexMark` in RarogCore, from `SessionSummary.vertex` and `vertexProcess`): the tag on the
+  session row, the outline and the label of the message field (`ComposerView+Vertex`) and, for `.notRunning`, the
+  block `SendBlock.vertexNotRunning` with the warning card over the closed field (`VertexWarningCard`). A field the
+  server did not send gives no mark, and an unknown `vertexProcess` no warning. A decision, a state card and Stop go
+  before the block. The card's button (`VertexCardModel`, `RarogStore.resumeThroughVertex`) restarts a live session and
+  resumes a finished one; the server keeps both on Vertex, and the draft stays in the field. It is off without the
+  capability to start through Vertex. A finished session shows its state card in place of the field and of this card;
+  Resume there goes to the same route. Look: `docs/design.md`, "Composer". Tests: `VertexMarkTests` and
+  `StoreVertexTests` (RarogCore), `VertexMarkModelTests` and `VertexCardModelTests` (RarogUI), `VertexMarkViewTests`
+  (`RarogUIKitTests`; PNGs of the field and the list with `TEST_RUNNER_RAROG_CARD_SNAPSHOT_DIR=<dir>`).
 - **Message field** (`ComposerView`) stands on `view.keyboardLayoutGuide`: above a raised keyboard (also a floating
   one) the foot ends at its top.
   - **Shortcut bar pill:** with a hardware keyboard iPadOS reports the shortcut bar pill as a guide across the whole
@@ -1159,7 +1177,10 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     Yes / No; without proof on the card no segment is selected, and No sends an explicit `false`. A chip row that
     does not fit the sheet's width (large text) flows into further lines (`FlowLayout` in `Views/Header/HeaderLayouts`,
     rule in `Model/ChipFlow`), so every chip stays whole; a row that fits stands in one line. A tap only chooses; Apply,
-    18 pt under the last row, sends the difference (`ModelSheetModel.patch`). On a phone the sheet is as tall as its
+    18 pt under the last row, sends the difference (`ModelSheetModel.patch`). A Google Vertex conversation
+    (`SessionSummary.vertexKeepsModel`) keeps its model: the Model chips are dimmed and disabled with the sentence
+    `header.modelVertexLocked` under them, and `ModelDraft.keepingModel(_:)` drops a model chosen before the session
+    was known to be from Vertex; Effort and Ultracode still change. On a phone the sheet is as tall as its
     content (`popoverSheetChrome(title:fitsContent:)` leaves the detent to the sheet). The content stands 20 pt
     (`PopoverLayout.contentInset`) from every edge of the iPad popover, also from the one toward the pill ("Popover
     content inset"). In the phone sheet the 20 pt count from the title bar at the top and from the home indicator under Apply.
@@ -1602,10 +1623,11 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   no row, so the arrows, the selection and the count read to VoiceOver do not see it. Return on a project
   row, its Terminal button (`SessionSearchProjectRowView`) and Option+Return on any row (`SessionSearchKey.terminal`
   in `SessionSearchKeyTable`) give `Effect.start`; the host checks the gate and the scene as for a jump and starts it
-  (`SessionSearchHost.start`: `NewSessionPresenter.openNewSession(cwd:)`, or the list's New Terminal action
-  `ProjectTreeRows.terminalActions(_:navigation:store:)` with its gate) only to a project that is still one of
-  them now (`RarogNavigation.searchCanStart`), and the window closes only when it went. Option+Return reads the set
-  first (`SessionSearch.key`): a highlighted row that left meanwhile moves the selection on and starts nothing.
+  (`SessionSearchHost.start`: `RarogNavigation.createSession(in:store:)`, the action of the list header's "+", or the
+  list's New Terminal action `ProjectTreeRows.terminalActions(_:navigation:store:)` with its gate) only to a project
+  that is still one of them now (`RarogNavigation.searchCanStart`), and the window closes only when it went.
+  Option+Return reads the set first (`SessionSearch.key`): a highlighted row that left meanwhile moves the selection
+  on and starts nothing.
 - **Changeable shortcuts (`Model/AppShortcutSettings`, `Views/ShortcutSettings/`):** the Dictation page of Settings
   has a Keyboard Shortcut section with the dictation row (⌥⌘M by default), and the Voice Agent page, while the agent
   is on, one with the voice agent row (⌥⌘V by default); the value is the glyphs of the shortcut in force, and the

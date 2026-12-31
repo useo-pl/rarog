@@ -247,7 +247,7 @@ extension AppState {
     case .outOfScope: return .outOfScope
     case .herdrUnavailable: return .herdrUnavailable
     case .herdrReadOnly: return .herdrReadOnly
-    case .decisionPending, .starting, .stateCard, nil: break
+    case .decisionPending, .starting, .vertexNotRunning, .stateCard, nil: break
     }
     switch session.state {
     case .starting, .running, .waitingPermission, .waitingQuestion: return .busy

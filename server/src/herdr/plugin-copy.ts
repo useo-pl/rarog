@@ -134,9 +134,9 @@ export function pluginCopyRoot(dataDir: string): string {
 
 /**
  * Why a directory on the way to the copies cannot hold them, or `null`: it must be a real directory (not a symlink)
- * of this user that nobody else can write.
+ * of this user that nobody else can write. The Vertex settings copies keep the same rule (`sessions/vertex-copy.ts`).
  */
-function dirIssue(dir: string): string | null {
+export function dirIssue(dir: string): string | null {
   let info;
   try {
     info = lstatSync(dir);
@@ -151,7 +151,7 @@ function dirIssue(dir: string): string | null {
 }
 
 /** `dir` created with {@link PLUGIN_COPY_DIR_MODE} when missing, then checked by {@link dirIssue}. */
-function ensureDir(dir: string): string | null {
+export function ensureDir(dir: string): string | null {
   try {
     mkdirSync(dir, { mode: PLUGIN_COPY_DIR_MODE });
   } catch (failure) {

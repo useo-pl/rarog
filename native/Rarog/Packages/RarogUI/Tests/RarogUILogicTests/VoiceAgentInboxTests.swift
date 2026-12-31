@@ -125,6 +125,15 @@ private final class Rig {
       source: .session(id))
   }
 
+  /// The server says `fact` of A, and B is not from Google Vertex; `protected`: the server has the capability
+  /// `vertex-sessions`.
+  func say(_ fact: VertexFact, protected: Bool = true) {
+    backend.state.capabilities = vertexState([], protected: protected).capabilities
+    backend.state.sessions["A"] = session("A", label: "Alpha", extra: fact.field)
+    backend.state.sessions["B"] = session("B", label: "Birch", extra: VertexFact.notVertex.field)
+    owner.observe()
+  }
+
   func apply(_ json: String, source: FrameSource = .global) {
     _ = backend.state.apply(.frame(frame(json), source: source, cursor: nil), now: Sample.now)
     owner?.observe()
@@ -840,5 +849,69 @@ struct VoiceAgentInboxTests {
     #expect(rig.owner.indicator == .closed(.disabled))
     #expect(rig.device.socket.closed && rig.device.audio.stops > 0)
     #expect(rig.target == nil)
+  }
+
+  // MARK: - Google Vertex
+
+  // Catches a button on a card from Vertex or on one nobody has judged yet, a card without the protection that loses
+  // it, and a start from a card model kept from before.
+  @Test("the card's button: with the protection only on the proof, without it as before; the reply field stays",
+    arguments: VertexFact.allCases, [true, false])
+  func vertexButton(fact: VertexFact, protected: Bool) throws {
+    let rig = Rig()
+    let before = try rig.card("A")
+    rig.say(fact, protected: protected)
+    let offered = !protected || fact == .notVertex
+    let card = try rig.card("A")
+    #expect(card.voice == offered && card.footer == .reply)
+    #expect(try rig.card("B").voice, "the other card is not from Vertex")
+    rig.owner.toggle(card)
+    #expect(rig.owner.isActive == offered)
+    guard !offered else { return }
+    rig.owner.toggle(before)
+    #expect(rig.owner.session == nil && rig.backend.tokenCalls == 0 && rig.device.sockets.isEmpty)
+  }
+
+  // Catches a start that gives up on a fact missing for a moment, and one that goes on without it.
+  @Test("not known while the snapshot is awaited: the start waits for it too, then goes on")
+  func vertexUnknownWhileConnecting() async throws {
+    let rig = Rig()
+    rig.say(.notVertex)
+    rig.owner.toggle(try rig.card("A"))
+    rig.say(.unknown)
+    rig.snapshot("A")
+    #expect(rig.owner.isActive && rig.owner.session == nil && rig.backend.tokenCalls == 0)
+    rig.say(.notVertex)
+    await rig.device.ready(try #require(rig.owner.session))
+    #expect(rig.owner.indicator == .listening)
+  }
+
+  @Test("not known until the limit, or known to be from Vertex, while connecting: refused with a sentence and no key",
+    arguments: [VertexFact.unknown, .vertex])
+  func vertexRefusesConnecting(fact: VertexFact) throws {
+    let rig = Rig()
+    rig.say(.notVertex)
+    rig.owner.toggle(try rig.card("A"))
+    rig.say(fact)
+    rig.snapshot("A")
+    if fact == .unknown { rig.clock.advance(VoiceAgentInboxConversation.snapshotLimit) }
+    #expect(!rig.owner.isActive && rig.target == nil)
+    #expect(rig.owner.indicator == (fact == .vertex ? .closed(.vertex) : .ended(.unavailable)))
+    #expect(rig.owner.session == nil && rig.backend.tokenCalls == 0)
+  }
+
+  // Catches a conversation that a fact missing for a moment ends, one that a Vertex session keeps, and a card strip
+  // that goes with the button.
+  @Test("a conversation on a card goes on while it is not known and ends with its reason once the card is from Vertex")
+  func vertexDuringConversation() async throws {
+    let rig = Rig()
+    rig.say(.notVertex)
+    try await rig.ready("A")
+    rig.say(.unknown)
+    #expect(rig.owner.isActive && rig.owner.talks("A") && rig.target == "A")
+    rig.say(.vertex)
+    #expect(await eventually { !rig.owner.isActive })
+    #expect(rig.owner.indicator == .closed(.vertex) && rig.target == nil)
+    #expect(rig.device.socket.closed)
   }
 }

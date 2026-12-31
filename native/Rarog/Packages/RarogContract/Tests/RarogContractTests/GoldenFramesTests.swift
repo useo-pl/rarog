@@ -124,6 +124,23 @@ struct GoldenFramesTests {
     #expect(idle.session.coordination == nil && idle.session.projectRoot == nil)
   }
 
+  @Test("`vertex` and `vertexProcess`: both values and a missing field stay apart, `null` and a wrong type reject")
+  func vertex() throws {
+    let snapshot = try EventDecoder.decode(try frames.dataField("sessions-snapshot.vertex.json")).get()
+    guard case let .sessionsSnapshot(list) = snapshot.event else { throw FixtureError("not sessions-snapshot") }
+    #expect(list.sessions.map(\.vertex) == [true, true, false, nil])
+    #expect(list.sessions.map(\.vertexProcess) == [true, false, false, nil])
+    let base = try frames.document("session-changed.vertex.json")
+    for field in ["/session/vertex", "/session/vertexProcess"] {
+      for value in [JSONValue.null, .string("true")] {
+        let broken = try base.applying([JSONPatchOp(path: field, value: value, remove: false)])
+        #expect(throws: EventRejection.self, "\(field) \(value)") {
+          try EventDecoder.decode(JSONEncoder().encode(broken)).get()
+        }
+      }
+    }
+  }
+
   @Test("`inbox-heads`: two unreadable heads drop, a broken head still rejects the frame next to an unknown value")
   func inboxHeadsLossy() throws {
     let base = try frames.document("inbox-heads.max.json")

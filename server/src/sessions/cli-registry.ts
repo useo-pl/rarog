@@ -7,7 +7,7 @@
  */
 import type { ServerSentence } from '@rarog/shared/sentences';
 import { cliProcessStartOf, cliUpdateFor, cliWaitingOf, runningCliVersion } from '../cli-version.ts';
-import type { CliRegistry, CliVersionReader, CliVersionSnapshot, CliWaitingSignal } from '../cli-version.ts';
+import type { CliRegistry, CliRegistryEntry, CliVersionReader, CliVersionSnapshot, CliWaitingSignal } from '../cli-version.ts';
 import { cliAcceptsNotes } from './question-card.ts';
 import type { Session } from './session.ts';
 import {
@@ -265,9 +265,14 @@ export class CliRegistryState {
    * one, or no live process of the conversation.
    */
   cliPidsOf(conversation: string): readonly number[] | null {
+    return this.cliProcessesOf(conversation)?.map((entry) => entry.pid) ?? null;
+  }
+
+  /** {@link cliPidsOf} with the whole registry entries, for a caller that also needs the start of a process. */
+  cliProcessesOf(conversation: string): readonly CliRegistryEntry[] | null {
     const registry = this.#cliRegistryAccepted ? this.#cliRegistry : this.#cliVersion.registry;
     const entries = registry?.get(conversation);
-    return entries === undefined || entries.length === 0 ? null : entries.map((entry) => entry.pid);
+    return entries === undefined || entries.length === 0 ? null : entries;
   }
 
   /** 400 bramki „nie znam trybu" — z nazwaną przyczyną, gdy rejestr mówi o dialogu. */

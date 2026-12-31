@@ -5995,6 +5995,24 @@
         }
       }
     },
+    "composer.sendBlock.vertexNotRunning" : {
+      "comment" : "Why a message was not sent, where the warning card is not in view (the Inbox reply, Merge of a coordinator). Says the same as composer.vertexCard.title and composer.vertexCard.text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This session isn't running through Vertex. A message would go through your subscription, so Rarog doesn't send it."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta sesja nie działa przez Vertex. Wiadomość poszłaby przez subskrypcję, więc Rarog jej nie wysyła."
+          }
+        }
+      }
+    },
     "composer.sendFailed" : {
       "comment" : "Pole wiadomości › Pole wiadomości.",
       "extractionState" : "manual",
@@ -6351,6 +6369,132 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nie wiem, czy wiadomość doszła. Możesz ją wysłać ponownie."
+          }
+        }
+      }
+    },
+    "composer.vertexCard.resume" : {
+      "comment" : "Button on the warning card composer.vertexCard.title: starts the session's process again through Google Vertex, with the same conversation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume Through Vertex"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wznów przez Vertex"
+          }
+        }
+      }
+    },
+    "composer.vertexCard.text" : {
+      "comment" : "The sentence under composer.vertexCard.title. The subscription is the user's Claude plan.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A message would go through your subscription, so Rarog doesn't send it."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiadomość poszłaby przez subskrypcję, więc Rarog jej nie wysyła."
+          }
+        }
+      }
+    },
+    "composer.vertexCard.title" : {
+      "comment" : "Title of the warning card over the disabled message field of a Google Vertex conversation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This session isn't running through Vertex"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta sesja nie działa przez Vertex"
+          }
+        }
+      }
+    },
+    "composer.vertexCard.unavailable" : {
+      "comment" : "Under the disabled button composer.vertexCard.resume: the server can't start sessions through Google Vertex now. The command stays as typed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Vertex on your Mac with rarog vertex status."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertex trzeba sprawdzić na Macu komendą rarog vertex status."
+          }
+        }
+      }
+    },
+    "composer.vertexCard.unavailable.vps" : {
+      "comment" : "composer.vertexCard.unavailable for a server on a VPS.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Vertex on the VPS with rarog vertex status."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertex trzeba sprawdzić na VPS-ie komendą rarog vertex status."
+          }
+        }
+      }
+    },
+    "composer.vertexMark.notRunning" : {
+      "comment" : "Label on the dashed outline of the disabled message field: a Google Vertex conversation that does not run through Vertex now. Also read by VoiceOver after the field's label. Room for about 14 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not on Vertex"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bez Vertex"
+          }
+        }
+      }
+    },
+    "composer.vertexMark.vertex" : {
+      "comment" : "Label on the outline of the message field: messages of this session go to Google Vertex. Also read by VoiceOver after the field's label. Product name, not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertex"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertex"
           }
         }
       }
@@ -11381,6 +11525,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Model i effort: nieznany"
+          }
+        }
+      }
+    },
+    "header.modelVertexLocked" : {
+      "comment" : "Under the dimmed model chips in the Model and Effort sheet of a Google Vertex conversation. Effort in the next row still changes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can't change the model of a Vertex conversation: Claude Code would save it for the whole account."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelu rozmowy z Vertex nie zmienisz: Claude Code zapisałby go dla całego konta."
           }
         }
       }
@@ -18139,6 +18301,24 @@
         }
       }
     },
+    "list.vertexTag" : {
+      "comment" : "Tag after the session name in the list, and VoiceOver's word for it: the conversation belongs to Google Vertex. Product name, not translated. Very little room.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertex"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertex"
+          }
+        }
+      }
+    },
     "list.waitingLine.knownDialog" : {
       "comment" : "Lista sesji › Linia karty „na co czeka”. Rozpoznany dialog w terminalu: „dialog: zaufanie do katalogu”. Parametry: 1. nazwa dialogu (cards.knownDialog.*).",
       "extractionState" : "manual",
@@ -21051,6 +21231,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "W górę do %@"
+          }
+        }
+      }
+    },
+    "newSession.vertexLabel" : {
+      "comment" : "New Session window, Start section: label of the switch that starts the session through Google Vertex; also a word of the settings summary next to Launch. A product name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertex"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertex"
+          }
+        }
+      }
+    },
+    "newSession.vertexNote" : {
+      "comment" : "New Session window: the sentence under newSession.vertexLabel, always in view. The settings file is on the server; while the switch is on, the window has no model menu.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Processed in the EU through Google Cloud, with the model from the Vertex settings file."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przetwarzanie w UE przez Google Cloud; model ustawia plik Vertex."
+          }
+        }
+      }
+    },
+    "newSession.vertexUnavailable" : {
+      "comment" : "New Session window, over the disabled Launch: the Vertex switch is on, but the server no longer starts sessions there. The command stays as typed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server can't start a session through Vertex now. Run rarog vertex status on your Mac to see why, or turn Vertex off."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer nie może teraz uruchomić sesji przez Vertex. Sprawdź powód na Macu komendą rarog vertex status albo wyłącz Vertex."
+          }
+        }
+      }
+    },
+    "newSession.vertexUnavailable.vps" : {
+      "comment" : "newSession.vertexUnavailable for a server on a VPS.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server can't start a session through Vertex now. Run rarog vertex status on the VPS to see why, or turn Vertex off."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer nie może teraz uruchomić sesji przez Vertex. Sprawdź powód na VPS-ie komendą rarog vertex status albo wyłącz Vertex."
           }
         }
       }
@@ -32205,6 +32457,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rozmowa zakończona: sesja zaczęła nową rozmowę przez /clear albo /resume."
+          }
+        }
+      }
+    },
+    "voiceAgent.call.closed.vertex" : {
+      "comment" : "Voice conversation ended or did not start because the session's conversation turned out to be from Google Vertex, whose content stays away from the voice agent. Status row under the message field and the Inbox card. Google Vertex is a product name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The conversation ended: the voice agent doesn't read Google Vertex sessions."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozmowa zakończona: agent głosowy nie czyta sesji z Google Vertex."
+          }
+        }
+      }
+    },
+    "voiceAgent.call.closed.vertexUnknown" : {
+      "comment" : "Voice conversation did not start because the server has not said yet whether the session's conversation is from Google Vertex. Status row under the message field. Google Vertex is a product name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The conversation did not start: the app can't tell yet whether this session is from Google Vertex."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozmowa nie ruszyła: apka jeszcze nie wie, czy ta sesja jest z Google Vertex."
           }
         }
       }

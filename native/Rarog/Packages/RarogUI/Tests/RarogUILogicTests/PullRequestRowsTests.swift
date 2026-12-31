@@ -126,19 +126,19 @@ struct PullRequestRowsTests {
     #expect(UICopy.pullRequestsSettledSpoken(3) == "Scalone i zamknięte: 3")
   }
 
-  @Test("state word goes to the label, not to the grey line; no state means no label", arguments: [
+  @Test("state word opens the grey line; no state leaves the line without it", arguments: [
     (PullRequestState.merged, "scalony"), (.closed, "zamknięty"), (.open, "otwarty"), (.draft, "draft"),
   ])
-  func stateLabel(_ state: PullRequestState, _ word: String) {
+  func stateWord(_ state: PullRequestState, _ word: String) {
     let twoHours = ServerTime.parse("2026-10-16T14:10:00Z")!
     let titled = PullRequestRows.rows([pr(export, state: state)], timeZone: utc)[0]
     #expect(titled.stateWord == word)
-    #expect(titled.status(now: twoHours) == ["acme/widget#42", "2\u{00A0}h\u{00A0}temu", "12:05"])
+    #expect(titled.status(now: twoHours) == [word, "acme/widget#42", "2\u{00A0}h\u{00A0}temu", "12:05"])
     #expect(titled.heading == "Dodaj eksport CSV", "the first line does not change")
     #expect(titled.link == URL(string: export), "the link does not change")
     let bare = PullRequestRows.rows([pr(export, title: nil, state: state)], timeZone: utc)[0]
     #expect(bare.stateWord == word)
-    #expect(bare.status(now: twoHours) == ["2\u{00A0}h\u{00A0}temu", "12:05"])
+    #expect(bare.status(now: twoHours) == [word, "2\u{00A0}h\u{00A0}temu", "12:05"])
     let unknown = PullRequestRows.rows([pr(export)], timeZone: utc)[0]
     #expect(unknown.state == nil)
     #expect(unknown.stateWord == nil)

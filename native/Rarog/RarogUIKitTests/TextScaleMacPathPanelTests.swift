@@ -71,9 +71,9 @@ final class TextScaleMacPathPanelTests: XCTestCase {
     }
   }
 
-  private static var stateLabel: PullRequestStateLabel { PullRequestStateLabel(state: .open, word: "Open") }
+  private static var stateLabel: StateLine { StateLine(parts: [StateLine.Part(text: "open", ink: Palette.muted)]) }
 
-  /// The label as the system draws it at `category`, the size the table gives at a standard step.
+  /// The line as the system draws it at `category`, the size the table gives at a standard step.
   private static func stateLabelHeight(_ category: TextSizeCategory) -> CGFloat {
     AppFontTests.size(stateLabel, flat: false, category: category).height
   }

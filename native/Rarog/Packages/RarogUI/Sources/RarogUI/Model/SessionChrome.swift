@@ -22,6 +22,12 @@ public struct ComposerModel: Sendable, Equatable {
     state.sessions[sessionId]?.isCoordinator == true ? UICopy.coordinationComposerPlaceholder : UICopy.composerPlaceholder
   }
 
+  /// The field's VoiceOver label: the placeholder and, in a Google Vertex conversation, the label of its outline, so
+  /// the outline's color is not the only sign.
+  static func fieldLabel(placeholder: String, vertex: VertexMark?) -> String {
+    UICopy.list([placeholder, vertex.map(UICopy.vertexMark)].compactMap { $0 }, .comma)
+  }
+
   /// `ui`: stan kart ekranu (trzymane potwierdzenia pytań); pusty = karty wyłącznie ze stanu serwera.
   public static func make(
     state: AppState, sessionId: String, ui: TranscriptUIState = TranscriptUIState(), now: Date = Date()
@@ -44,6 +50,8 @@ public struct ComposerModel: Sendable, Equatable {
     }
     guard let block = state.sendBlock(for: sessionId) else { return ComposerModel(editable: true, reason: nil) }
     if block == .starting { return ComposerModel(editable: true, reason: nil, sendable: false) }
+    // The warning card over the field says why (`VertexWarningCard`), so the line under it stays empty.
+    if block == .vertexNotRunning { return ComposerModel(editable: false, reason: nil) }
     // Karta tej decyzji stoi (reguła stopy, `FootContent`): zdanie odsyła do karty, nie do terminalu. Karta
     // „dialog w terminalu" też jest kartą tej decyzji. Bez doku (`DecisionDock`) pole
     // przy `.decision` stoi tylko do odczytu, a karta w transkrypcie nad nim.

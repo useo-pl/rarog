@@ -95,7 +95,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
 
   let backend: any VoiceAgentSessionsBackend
   /// The voice loop: the build turns it on and the user consented to its text. Without it the content is as without
-  /// the loop and ``sessionsChanged(_:)`` does nothing.
+  /// the loop and ``sessionsChanged(_:)`` only takes out the sessions from Google Vertex.
   let loop: Bool
   private let sonioxAllowed: Bool
   let now: @MainActor () -> Date
@@ -104,7 +104,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
   /// The list as the model last got it (the opening list, then each catalog read before a tool).
   private(set) var rows: [VoiceAgentSessionRow] = []
   /// The list of the instructions; `nil` until ``prepare()`` gave it.
-  private var opening: String?
+  private var opening: [VoiceAgentSessionRow]?
   /// The login of ``prepare()``.
   private var login: Int?
   /// Questions through the question route in this conversation: `ask_session` and the check count them.
@@ -140,6 +140,9 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
   var catalog: [CompanionSessions.Row]?
   /// The lines and events of the catalog sessions the app has, from the owner's state (`+Notes.swift`).
   var board = VoiceAgentSessionsBoard()
+  /// Sessions of ``board`` the last catalog read left out while it was not known whether they are from Google Vertex:
+  /// their lines and events wait for a read of a moment when it is known (`+Notes.swift`).
+  var unjudged: Set<String> = []
   /// The app's sessions outside the last catalog read: a read that lists one moves its line to ``board``
   /// (`+Notes.swift`).
   var outside = VoiceAgentSessionsBoard()
@@ -199,7 +202,7 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     login = backend.loginEpoch
     switch await loadRows() {
     case .listed:
-      opening = VoiceAgentSessionList.text(rows)
+      opening = rows
       trace("voice-agent: start with \(count(rows.count, "session"))")
       return nil
     case let .refused(_, code):
@@ -238,7 +241,11 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     return RealtimeConversation.Content(
       budget: RealtimeProjector.budget,
       // The list is small next to the budget: the retry with half the budget sends the same list.
-      instructions: { [weak self] _ in RealtimeInstructions.sessionsFull(list: self?.opening ?? "[]", loop: loop) },
+      // It goes out after the keys came, so a session closed since then (Google Vertex) is left out.
+      instructions: { [weak self] _ in
+        let open = (self?.opening ?? []).filter { self?.isOpen($0.sessionId) == true }
+        return RealtimeInstructions.sessionsFull(list: VoiceAgentSessionList.text(open), loop: loop)
+      },
       update: { [weak self] in self?.notes() },
       tools: tools,
       updateBeforeEveryOrder: loop,
@@ -388,6 +395,10 @@ final class VoiceAgentSessionsHost: VoiceAgentHost {
     if let refusal = blocked() {
       trace("voice-agent: question refused (\(refusal.code))")
       return refusal.output
+    }
+    guard isOpen(row.sessionId) else {
+      trace("voice-agent: question refused (session-closed)")
+      return RealtimeConversation.toolError(VoiceAgentToolText.sessionClosedSentence)
     }
     switch outcome {
     case let .answer(answer): return RealtimeConversation.toolResult(answer.answer)

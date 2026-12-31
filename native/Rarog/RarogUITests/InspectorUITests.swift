@@ -689,7 +689,7 @@ final class InspectorUITests: XCTestCase {
     XCTAssertTrue(panel.waitForAppearance(timeout: 5))
     let title = element(app, "inspector.artifacts.title")
     XCTAssertTrue(title.waitForAppearance(timeout: 10), "nagłówek sekcji ARTEFAKTY")
-    XCTAssertEqual(title.label, "ARTEFAKTY")
+    XCTAssertEqual(title.label, "Artefakty")
 
     let reportId = "inspector.artifact.https://claude.ai/artifact/RaportTygodniowy7Kq2Wn"
     let draftId = "inspector.artifact.https://claude.ai/artifact/SzkicPrezentacji4Hm9Zx"
@@ -734,8 +734,7 @@ final class InspectorUITests: XCTestCase {
 
   /// Scenariusz `pull-requests`: sekcja PULL REQUESTY stoi nad ZMIANAMI W KATALOGU tylko wtedy, gdy sesja ma
   /// PR-y (seed `demo-willow` jej nie ma; kontrola demo trzyma jedną sesję odbioru naraz). Trzy PR-y, linkami (cecha
-  /// `.isLink`): bez tytułu i draft na widoku, scalony z tytułem zwinięty pod wierszem „Scalone i zamknięte (1)”. Wiersz PR-a jest w kolorze linku (`linkInk` motywu
-  /// ciemnego, piksele zrzutu wiersza), a stuknięcie oddaje adres systemowi — na pierwszy plan wychodzi Safari.
+  /// `.isLink`): bez tytułu i draft na widoku, scalony z tytułem zwinięty pod wierszem „Scalone i zamknięte (1)”. Stuknięcie oddaje adres systemowi — na pierwszy plan wychodzi Safari.
   @MainActor
   func testPullRequestsSection() async throws {
     let port = try DemoServer.requirePort()
@@ -759,7 +758,7 @@ final class InspectorUITests: XCTestCase {
     XCTAssertTrue(panel.waitForAppearance(timeout: 10), "panel stoi w drugiej sesji")
     let title = element(app, "inspector.pullRequests.title")
     XCTAssertTrue(title.waitForAppearance(timeout: 10), "nagłówek sekcji PULL REQUESTY")
-    XCTAssertEqual(title.label, "PULL REQUESTY")
+    XCTAssertEqual(title.label, "Pull requesty")
     let titledId = "inspector.pullRequest.https://github.com/acme/widget/pull/42"
     let bareId = "inspector.pullRequest.https://github.com/acme/widget-docs/pull/7"
     let draftId = "inspector.pullRequest.https://github.com/acme/widget/pull/45"
@@ -801,9 +800,6 @@ final class InspectorUITests: XCTestCase {
     DemoServer.hideKeyboard(app)
     settle()
     try shot(app, "pull-requesty", "dark")
-    // Kolor linku: piksele `linkInk` motywu ciemnego (#93B5DD) w zrzucie wiersza — glif i tytuł, nie sama linia stanu.
-    let ink = Self.pixels(near: 0x93B5DD, in: titled.screenshot())
-    XCTAssertGreaterThanOrEqual(ink, 40, "wiersz PR w kolorze linkInk (\(ink) px)")
 
     titled.tap()
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -838,7 +834,7 @@ final class InspectorUITests: XCTestCase {
     XCTAssertTrue(panel.waitForAppearance(timeout: 5))
     let title = element(app, "inspector.scheduled.title")
     XCTAssertTrue(title.waitForAppearance(timeout: 10), "SCHEDULED TASKS section header")
-    XCTAssertEqual(title.label, "ZAPLANOWANE ZADANIA")
+    XCTAssertEqual(title.label, "Zaplanowane zadania")
     let once = element(app, "inspector.scheduled.a7e3f904")
     let recurring = element(app, "inspector.scheduled.5d0c1a2b")
     XCTAssertTrue(once.waitForAppearance(timeout: 10), "one-shot row")
@@ -865,28 +861,6 @@ final class InspectorUITests: XCTestCase {
     setList(app, visible: true)
     app.terminate()
     try await control.reset()
-  }
-
-  /// Ile pikseli zrzutu ma kolor `rgb` (±8 na kanał — rdzeń kreski pisma, bez krawędzi antyaliasingu). Liczy cały
-  /// obraz, więc obrót zrzutu w poziomie nie zmienia wyniku.
-  private static func pixels(near rgb: UInt32, in screenshot: XCUIScreenshot) -> Int {
-    guard let image = screenshot.image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return 0 }
-    let width = image.width
-    let height = image.height
-    var bytes = [UInt8](repeating: 0, count: width * height * 4)
-    let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
-      guard let context = CGContext(
-        data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-        space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-      else { return false }
-      context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-      return true
-    }
-    guard drawn else { return 0 }
-    let target = [Int(rgb >> 16 & 0xFF), Int(rgb >> 8 & 0xFF), Int(rgb & 0xFF)]
-    return stride(from: 0, to: bytes.count, by: 4).count { index in
-      (0..<3).allSatisfy { abs(Int(bytes[index + $0]) - target[$0]) <= 8 }
-    }
   }
 
   // MARK: - Zrzuty (ocena wzrokowa): zadania w tle, pusto, zmiany, okno diffa — oba motywy

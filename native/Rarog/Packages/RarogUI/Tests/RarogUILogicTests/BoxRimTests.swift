@@ -2,7 +2,7 @@ import Foundation
 @testable import RarogUI
 import Testing
 
-// The ring of the list and panel box (`PaletteTokens.BoxRim.ringStops`). Owner: shared look.
+// The ring of the list and panel boxes (`PaletteTokens.BoxRim.ringStops`). Owner: shared look.
 
 @Suite("box rim: the ring's gradient")
 struct BoxRimTests {
@@ -15,7 +15,7 @@ struct BoxRimTests {
   ])
   func stopsInOrder(height: Double) {
     for dark in [true, false] {
-      let locations = Rim.ringStops(height: height, dark: dark).map(\.location)
+      let locations = Rim.list.ringStops(height: height, dark: dark).map(\.location)
       #expect(locations.first == 0 && locations.last == 1, "\(height): \(locations)")
       #expect(locations == locations.sorted(), "\(height): \(locations)")
     }
@@ -24,7 +24,7 @@ struct BoxRimTests {
   @Test("the upper stop stays the same number of points below the top edge in boxes of different heights")
   func upperStopInPoints() {
     for height in [400.0, 1016] {
-      let upper = Rim.ringStops(height: height, dark: true)[1].location * height
+      let upper = Rim.list.ringStops(height: height, dark: true)[1].location * height
       #expect(abs(upper - Rim.ringUpperDepth) < 0.001, "\(height): \(upper)")
     }
   }

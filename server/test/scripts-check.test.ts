@@ -337,6 +337,7 @@ describe('Inwentarz pominięć testów (lista zamknięta)', () => {
     'server/test/setup-transport.test.ts': 9,
     'server/test/setup-voice.test.ts': 2,
     'server/test/term-integration.test.ts': 1,
+    'server/test/vertex-global.test.ts': 1,
   };
   /** Pliki z testami tylko-macOS (`skipIf(!IS_MAC)(macOnly(…))`). */
   const MAC_ONLY = [
@@ -367,6 +368,7 @@ describe('Inwentarz pominięć testów (lista zamknięta)', () => {
     'server/test/setup-tailscale-only.test.ts',
     'server/test/setup-transport.test.ts',
     'server/test/setup-voice.test.ts',
+    'server/test/vertex-global.test.ts',
   ];
   const TEST_FILE = /^(?:server|shared|relay|relay-auth|relay-vps)\/test\/.+\.test\.ts$/;
   const scanned = repoFiles(repoRoot).filter((file) => TEST_FILE.test(file) && inExportView(file)).sort()

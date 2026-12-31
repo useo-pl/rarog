@@ -76,6 +76,7 @@ extension InspectorUITests {
   func testSearchRegexErrorSentence() async throws {
     let (app, control) = try await openFiles("files regex")
     XCTAssertTrue(element(app, "inspector.git.file.package.json").waitForAppearance(timeout: 10))
+    openSearch(app)
     let regex = element(app, "inspector.files.searchRegex")
     XCTAssertTrue(regex.waitForAppearance(timeout: 5), "the .* button")
     regex.tap()
@@ -181,10 +182,11 @@ extension InspectorUITests {
     button.tap()
     let panel = element(app, "inspector.panel")
     XCTAssertTrue(panel.waitForAppearance(timeout: 5), "the panel's drawer")
+    XCTAssertTrue(element(app, "inspector.git.file.package.json").waitForAppearance(timeout: 10), "the tree")
+    if !element(app, "inspector.files.searchToggle").isHittable { panel.swipeUp() }
+    openSearch(app)
     let field = app.textFields["inspector.files.search"]
-    XCTAssertTrue(field.waitForAppearance(timeout: 10), "the search field in the drawer")
     XCTAssertTrue(element(app, "inspector.files.mode").exists, "the toggle in the drawer")
-    if !field.isHittable { panel.swipeUp() }
     field.tap()
     field.typeText("notes")
     XCTAssertTrue(element(app, "inspector.git.file.src/notes.ts").waitForAppearance(timeout: 10), "the result")
@@ -231,11 +233,19 @@ extension InspectorUITests {
   /// Types into the search field and returns it.
   @MainActor
   private func type(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+    openSearch(app)
     let field = app.textFields["inspector.files.search"]
-    XCTAssertTrue(field.waitForAppearance(timeout: 5), "the search field")
     field.tap()
     field.typeText(text)
     return field
+  }
+
+  /// The magnifier reveals the search field, unless it stands already.
+  @MainActor
+  private func openSearch(_ app: XCUIApplication) {
+    let field = app.textFields["inspector.files.search"]
+    if !field.exists { element(app, "inspector.files.searchToggle").tap() }
+    XCTAssertTrue(field.waitForAppearance(timeout: 5), "the search field")
   }
 
   /// "×" at the end of the field.

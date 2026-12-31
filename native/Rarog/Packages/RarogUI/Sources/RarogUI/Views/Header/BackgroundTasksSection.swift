@@ -71,16 +71,34 @@ enum SectionPlace: Sendable {
     }
   }
 
-  /// Rozmiar etykiet sekcji: w prawym panelu 14 pt (`Eyebrow.panelSize`), w popoverze zwykłe 12 pt.
-  var eyebrowSize: CGFloat? {
+  /// The right panel's sections: the space between the last row and the line that opens the next section, and between
+  /// that line and the label under it.
+  static let panelSectionGap: CGFloat = 18
+  static let panelLabelGap: CGFloat = 16
+
+  /// The name of a row that neither runs nor failed: a step quieter in the panel, which may stand open all the time.
+  var nameInk: UIColor {
     switch self {
-    case .header: nil
-    case .inspector: Eyebrow.panelSize
+    case .header: Palette.text2
+    case .inspector: Palette.muted
     }
   }
 
-  /// The line of a section label in the right panel at the default text size: 14 pt type on an 18 pt line.
-  static let panelEyebrowLine: CGFloat = 18
+  /// The quiet line under a name and the marks of finished rows.
+  var metaInk: UIColor {
+    switch self {
+    case .header: Palette.muted2
+    case .inspector: Palette.inspectorMeta
+    }
+  }
+
+  /// The state and the clock of a running task.
+  var clockInk: UIColor {
+    switch self {
+    case .header: Palette.muted
+    case .inspector: Palette.inspectorMeta
+    }
+  }
 
   /// Przebieg workflow: `workflow.<zadanie>…` w popoverze, `inspector.workflow.<zadanie>…` w panelu.
   func workflow(_ suffix: String) -> String {
@@ -157,11 +175,7 @@ struct BackgroundTasksHeader: View {
   }
 
   private var title: some View {
-    // Etykieta w `muted` (`Eyebrow`, wspólny styl etykiet sekcji panelu); w prawym panelu większa.
-    Text(UICopy.inspectorBackgroundTitle(header.count).uppercased())
-      .eyebrow(size: place.eyebrowSize)
-      .modifier(PanelEyebrowLine())
-      .accessibilityAddTraits(.isHeader)
+    BackgroundSectionTitle(text: UICopy.inspectorBackgroundTitle(header.count))
   }
 
   @ViewBuilder
@@ -169,23 +183,9 @@ struct BackgroundTasksHeader: View {
     if let split = header.split {
       Text(split)
         .appFont(.caption)
-        .foregroundStyle(Color(uiColor: Palette.muted))
+        .foregroundStyle(Color(uiColor: place.clockInk))
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier(place.id("background.split"))
-    }
-  }
-}
-
-/// The 18 pt line of a section label in the right panel, growing with the text; the bubble keeps the type's own line.
-struct PanelEyebrowLine: ViewModifier {
-  @Environment(\.sectionPlace) private var place
-  @AppScaledMetric(relativeTo: .caption) private var line = SectionPlace.panelEyebrowLine
-
-  func body(content: Content) -> some View {
-    if place == .inspector {
-      content.frame(minHeight: line)
-    } else {
-      content
     }
   }
 }

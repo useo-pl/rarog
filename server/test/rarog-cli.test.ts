@@ -105,7 +105,7 @@ describe('rarog: wejście i kody wyjścia', () => {
 
   it('--help of every command on a 60-column terminal fits the width; the words stay as in the usage', async () => {
     const commands = [[], ['setup'], ['update'], ['service'], ['hooks'], ['serve'], ['restart'], ['doctor'],
-      ['devices'], ['dialogs'], ['dictation'], ['voice-agent']];
+      ['devices'], ['dialogs'], ['dictation'], ['voice-agent'], ['vertex']];
     for (const command of commands) {
       let stdout = '';
       const io: CliIo = {

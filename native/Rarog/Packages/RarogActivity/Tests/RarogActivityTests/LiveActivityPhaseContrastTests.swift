@@ -56,12 +56,27 @@ struct LiveActivityPhaseContrastTests {
     #expect(P.phase(.pending, on: .dark) == P.Ink(hex: 0xFFFFFF, alpha: 0.28))
     #expect(P.phase(.pending, on: .island) == P.Ink(hex: 0xFFFFFF, alpha: 0.26))
     #expect(P.phase(.pending, on: .light) == P.Ink(hex: 0x000000, alpha: 0.20))
-    for surface in [P.Surface.dark, .island] {
-      #expect(P.phase(.running, on: surface) == P.Ink(hex: P.runPair.dark, alpha: 1), "\(surface)")
-      #expect(P.phase(.done, on: surface) == P.Ink(hex: P.runPair.dark, alpha: 0.60), "\(surface)")
+    for (surface, green) in [(P.Surface.dark, P.tileRunPair.dark), (.island, P.runPair.dark)] {
+      #expect(P.phase(.running, on: surface) == P.Ink(hex: green, alpha: 1), "\(surface)")
+      #expect(P.phase(.done, on: surface) == P.Ink(hex: green, alpha: 0.60), "\(surface)")
     }
     #expect(P.phase(.running, on: .light) == P.Ink(hex: P.runPair.light, alpha: 1))
     #expect(P.phase(.done, on: .light) == P.Ink(hex: P.runPair.light, alpha: 0.60))
+  }
+
+  /// The worst case of the translucent tile: a white wallpaper under its ground.
+  @Test("tile text over a white wallpaper: captions and pill text at least 4.5, the large digits at least 3")
+  func tileTextOverWhiteWallpaper() {
+    typealias P = LiveActivityPalette
+    let ground = Self.composite(P.Ink(hex: 0x000000, alpha: P.groundOpacity), on: (1, 1, 1))
+    #expect(Self.ratio(Self.rgb(P.captionPair.dark), ground) >= 4.5)
+    for digit in [P.tileWaitPair, P.tileRunPair, P.tileNewPair] {
+      #expect(Self.ratio(Self.rgb(digit.dark), ground) >= 3, "\(String(digit.dark, radix: 16))")
+    }
+    #expect(Self.ratio(Self.rgb(P.tileZeroPair.dark), ground) >= 1.6, "a zero counter stays visible")
+    for (text, pill) in [(P.highTextPair, P.highPair), (P.criticalTextPair, P.criticalPair)] {
+      #expect(Self.ratio(Self.rgb(text.dark), Self.rgb(pill.dark)) >= 4.5, "\(String(pill.dark, radix: 16))")
+    }
   }
 
   @Test("kolejność jasności i progi kontrastu na każdym tle odniesienia (test wypisuje liczby)")

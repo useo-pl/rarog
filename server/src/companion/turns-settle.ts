@@ -2,8 +2,9 @@
  * A turns read that holds against a change of the session while the file is read, for
  * `GET /api/sessions/:id/companion/turns`. The session is taken again after every read: the same engine conversation
  * means the read is sent; another conversation (`/clear`, `/resume` in the pane) means a new read for it, at most
- * {@link TURNS_MAX_READS} reads in all; a refusal (the session is gone or out of scope now) ends it. It does not know
- * the session manager, the response or the refusals: the route gives the take and the finishing step.
+ * {@link TURNS_MAX_READS} reads in all; a refusal (the session is gone, out of scope or closed by the Vertex gate now)
+ * ends it. It does not know the session manager, the response or the refusals: the route gives the take, what to await
+ * before each one and the finishing step.
  */
 import type { CompanionTurns } from '@rarog/shared/rest';
 import type { CompanionTurnsReader, CompanionTurnsTarget } from './turns.ts';
@@ -29,14 +30,17 @@ export type SettledTurns<R> =
  * it was taken. A body carries the token, `stateSince` and `readMark` of the target it was read for, taken before
  * that read, never of a take after it: a message that reaches the session during the read gives the body an older
  * mark. A body with no messages or with a trimmed message carries the mark that names no read instead (`NO_READ_MARK`
- * in `turns.ts`).
+ * in `turns.ts`). `settle` is awaited before every take, also the one after the read, so a take judges the session by
+ * facts that are not older than the turns it lets out.
  */
 export async function readSettledTurns<R>(
   reader: CompanionTurnsReader,
+  settle: () => Promise<void>,
   take: () => TurnsTake<R>,
   count: number,
   finish: (outcome: SettledTurns<R>) => void,
 ): Promise<void> {
+  await settle();
   let taken = take();
   for (let reads = 1; ; reads += 1) {
     if (!('target' in taken)) {
@@ -45,6 +49,7 @@ export async function readSettledTurns<R>(
     }
     const { target } = taken;
     const body = await reader.read(target, count);
+    await settle();
     taken = take();
     // A refusal now ends the request at the top of the loop.
     if (!('target' in taken)) continue;

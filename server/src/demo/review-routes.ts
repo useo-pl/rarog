@@ -85,6 +85,8 @@ export const REVIEW_ROUTES: readonly ReviewRoute[] = [
   { route: '/api/companion/token', class: 'absent' },
   { route: '/api/companion/speech-token', class: 'absent' },
   { route: '/api/companion/sessions', class: 'absent' },
+  // The demo never has the Vertex protection (`bootstrap/vertex.ts`), so nothing could start there.
+  { route: '/api/sessions/vertex', class: 'absent' },
   { route: '/api/demo/control', class: 'absent', outside: 'server/src/demo/control.ts' },
   { route: '/api/term', class: 'absent' },
   { route: '/api/term/:id', class: 'absent' },

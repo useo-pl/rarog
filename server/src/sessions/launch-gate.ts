@@ -1,8 +1,8 @@
 /**
  * Launch gate of the session manager: every check that can refuse a new herdr session before anything exists on the
- * other side (directory, permission mode, model, pane cap, launch switch, resume checks, ultracode, coordinator
- * reservation, start prompt), in that order, the launch slots (one per 5 s and an hourly cap, "Starting sessions from the phone: three powers" in
- * `docs/security-model.md`) and the start options of a resume.
+ * other side (directory, permission mode, model, pane cap, launch switch, resume checks, Google Vertex, ultracode,
+ * coordinator reservation, start prompt), in that order, the launch slots (one per 5 s and an hourly cap, "Starting
+ * sessions from the phone: three powers" in `docs/security-model.md`) and the start options of a resume.
  * The manager owns one {@link LaunchGate} and gives it a narrow {@link LaunchGatePort}. The pane, the card and the
  * second half of the start (`#finishLaunch`: readiness, the start prompt waiting for a start dialog, session restarts)
  * stay in the manager. This module does not import `manager.ts`.
@@ -10,10 +10,11 @@
 import { resolve } from 'node:path';
 import type { EffortLevel, MessageAttachment } from '@rarog/shared';
 import type { ServerSystem } from '@rarog/shared/rest';
-import type { ServerSentence } from '@rarog/shared/sentences';
+import { type ServerSentence, say } from '@rarog/shared/sentences';
 import type { CreateSessionOptions } from './manager-api.ts';
 import type { CliRegistryState } from './cli-registry.ts';
 import { type CoordinatorTicket, coordinatorLabel, coordinatorPrompt } from './coordinator-start.ts';
+import type { ProcessFacts } from './process-facts.ts';
 import { worktreeDirOf } from './restart-worktree.ts';
 import { BadRequestError, BadStateError, TooManyRequestsError, UltracodeRefusedError } from './errors.ts';
 import {
@@ -21,6 +22,9 @@ import {
   RESUME_UNVERIFIABLE_MESSAGE, ULTRACODE_CLI_UNKNOWN_MESSAGE, ULTRACODE_EFFORT_MESSAGE, launchThrottledMessage,
   transcriptCwdBelongs, ultracodeCliTooOldMessage,
 } from './state-sentences.ts';
+import { VertexStartRefusedError } from './vertex-gate.ts';
+import { startsOnVertex, vertexLaunch, vertexSettings } from './vertex-launch.ts';
+import type { VertexLaunch, VertexLaunchConfig } from './vertex-launch.ts';
 import { HERDR_LAUNCH_HOURLY_CAP, HERDR_LAUNCH_MIN_INTERVAL_MS } from '../config.ts';
 import { compareCliVersions } from '../cli-version.ts';
 import { defaultStoreRoot } from '../cli-store.ts';
@@ -40,6 +44,8 @@ export interface LaunchGateConfig {
   readonly launchThrottle?: { minIntervalMs?: number; hourlyCap?: number };
   readonly yoloRoots?: readonly string[];
   readonly realPath?: (candidate: string) => string;
+  /** Google Vertex; missing = the protection is off and nothing starts there. */
+  readonly vertex?: VertexLaunchConfig;
   /** The transcript reader of `HerdrManagerDeps` (`resumeSource`); missing = every resume is refused. */
   readonly herdrDeps?: {
     readonly resumeSource?: {
@@ -73,6 +79,8 @@ export interface LaunchGatePort {
    * refusal thrown with its sentence. Missing in the demo.
    */
   readonly coordinator: (opts: LaunchOptions) => CoordinatorTicket | null;
+  /** Whether the conversation of a resume or a fork is from Google Vertex. */
+  readonly processFacts: Pick<ProcessFacts, 'vertexConversation'>;
   /** Text guard before anything goes to a pane (manager `#checkSendable`, the send path). */
   readonly checkSendable: (text: string, key: string | null, cwd: string, opts: SendableOptions) => SendableText;
 }
@@ -80,7 +88,7 @@ export interface LaunchGatePort {
 /** A launch that passed every check: options merged with the conversation file and the guarded start prompt. */
 export interface LaunchAdmission {
   readonly opts: LaunchOptions;
-  /** Model of the resumed conversation, which seeds the card. */
+  /** Model of the resumed conversation, which seeds the card; none on Vertex, where the settings file names it. */
   readonly resumeModelSeed: string | undefined;
   /** The conversation had ultracode and the new process starts without it: a system line on the new card. */
   readonly ultracodeDropped: boolean;
@@ -89,6 +97,8 @@ export interface LaunchAdmission {
   readonly labelText: string | null;
   /** A coordinator start: the plugin copy and the reservation the manager settles. */
   readonly coordinator: CoordinatorTicket | null;
+  /** The process runs on Google Vertex: the conversation is marked and these fields go to the launcher. */
+  readonly vertex: VertexLaunch | null;
 }
 
 /** Checks and launch slots of new herdr sessions; one instance per manager. */
@@ -122,10 +132,7 @@ export class LaunchGate {
      * kolejności siódmy panel dostawał odpowiedź „zakładanie wyłączone” z nazwą killswitcha zakładania
      * — zdanie nieprawdziwe i prowadzące donikąd, zamiast „zamknij któryś panel".
      */
-    if (supervisor.rarogPaneCount() >= (this.#config.maxPanes ?? Infinity)) {
-      throw new BadStateError(HERDR_PANE_CAP_MESSAGE);
-    }
-    if (!supervisor.status().canLaunch) throw new BadStateError(HERDR_LAUNCH_OFF_MESSAGE);
+    this.#assertRoom(supervisor);
     /*
      * `#assertResumable` PRZED `#takeLaunchSlot` — inaczej odbita walidacja paliła slot.
      *
@@ -140,6 +147,9 @@ export class LaunchGate {
      * plan. Brakujący tryb i effort bierzemy więc z pliku rozmowy — tego samego, który `#assertResumable` sprawdził
      * pod kątem katalogu — i PO scaleniu bramka trybu idzie jeszcze raz, na tym, co naprawdę trafi do argv.
      */
+    // The settings of a process on Vertex; a new session there has nothing of a conversation to check.
+    const onVertex = this.#config.vertex;
+    let vertex = opts.vertex === true ? await vertexSettings(onVertex) : null;
     let resumeModelSeed: string | undefined;
     // Ultracode z pliku rozmowy: `resumeStartOptions` daje je tylko przy ostatnim poziomie `xhigh`.
     let ultracodeFromFile = false;
@@ -147,6 +157,7 @@ export class LaunchGate {
     let ultracodeDropped = false;
     if (opts.resumeFrom !== undefined) {
       const fromFile = await this.#assertResumable(opts);
+      if (onVertex !== undefined) vertex = await this.#vertexOfConversation(onVertex, opts, opts.resumeFrom);
       if (fromFile !== null) {
         const requested = opts;
         opts = { ...resumeStartOptions(fromFile, requested), ...definedOptions(requested) };
@@ -155,7 +166,7 @@ export class LaunchGate {
         // Plik mówi „on”, a rozmowa skończyła na innym poziomie: ultracode nie wraca (żądanie bez modelu).
         ultracodeDropped = fromFile.ultracode === true && requested.ultracode === undefined
           && requested.model === undefined && opts.ultracode !== true;
-        resumeModelSeed = fromFile.model;
+        resumeModelSeed = vertex === null ? fromFile.model : undefined;
       }
       // Tryb karty jest ZAPASEM: wygrywa z nim plik, bo mówi o ostatniej turze, a nie o starcie karty.
       if (opts.permissionMode === undefined && opts.permissionModeFallback !== undefined) {
@@ -186,21 +197,54 @@ export class LaunchGate {
       }
     }
     this.#assertUltracodeLaunch(opts);
-    // The last check that can refuse; from here on a refusal releases the reservation it took.
-    const coordinator = this.#port.coordinator(opts);
+    // New settings of Vertex may take seconds to get ready, and other panes appear meanwhile.
+    if (vertex !== null) this.#assertRoom(supervisor);
+    // The last check that can refuse; from here on a refusal releases the reservation it took. A coordinator starts
+    // threads of its own, which would not run on Vertex, so a conversation from there comes back without the role.
+    const coordinator = vertex === null ? this.#port.coordinator(opts) : null;
+    let slotAt: number | null = null;
     try {
-      if (!slotTaken && !this.#takeLaunchSlot()) {
+      if (!slotTaken) slotAt = this.takeLaunchSlotAt();
+      if (!slotTaken && slotAt === null) {
         throw new TooManyRequestsError(launchThrottledMessage(this.#port.system()));
       }
       const prompt = this.startPrompt(opts.cwd, opts.prompt, coordinator?.pluginDir ?? null, null);
       return {
         opts, resumeModelSeed, ultracodeDropped, prompt, coordinator,
+        // Last, so that only a conversation that starts is marked.
+        vertex: vertex === null || onVertex === undefined ? null : vertexLaunch(onVertex, vertex, opts),
         labelText: coordinator === null ? prompt?.text ?? null : coordinatorLabel(prompt?.text ?? ''),
       };
     } catch (error: unknown) {
       coordinator?.release();
+      // A conversation that could not be marked starts nothing, so the next start need not wait for it.
+      if (slotAt !== null && error instanceof VertexStartRefusedError) this.releaseLaunchSlot(slotAt);
       throw error;
     }
+  }
+
+  /** The pane cap and the right to open panes; the cap first, for its sentence (see {@link LaunchGate.admitLaunch}). */
+  #assertRoom(supervisor: HerdrSupervisor): void {
+    if (supervisor.rarogPaneCount() >= (this.#config.maxPanes ?? Infinity)) {
+      throw new BadStateError(HERDR_PANE_CAP_MESSAGE);
+    }
+    if (!supervisor.status().canLaunch) throw new BadStateError(HERDR_LAUNCH_OFF_MESSAGE);
+  }
+
+  /**
+   * The Vertex settings for a new process on the conversation `resumeFrom`; `null` = it starts as any other. A restart
+   * brings the copy it prepared before `/exit`. The settings may take seconds to get ready, so who else writes the
+   * conversation is asked again after them.
+   */
+  async #vertexOfConversation(
+    config: VertexLaunchConfig, opts: LaunchOptions, resumeFrom: string,
+  ): Promise<string | null> {
+    if (opts.vertexSettings !== undefined) return opts.vertexSettings;
+    if (!await startsOnVertex(this.#port.processFacts, resumeFrom, opts.cwd)) return null;
+    if (opts.model !== undefined) throw new BadRequestError(say('session.vertex-own-model'));
+    const settings = await vertexSettings(config);
+    await this.#assertNoOtherWriter(opts, resumeFrom);
+    return settings;
   }
 
   /**
@@ -246,12 +290,9 @@ export class LaunchGate {
    * Chroni razem z sufitem paneli (domyślnie 30), a nie zamiast niego — i podział jest
    * wiążący: throttle liczy TEMPO, sufit liczy SUMĘ. Proces pełzający w tempie poniżej progu
    * (40/h) przechodzi tędy bez zatrzymania i zatrzyma go dopiero sufit.
+   *
+   * @returns znacznik slotu do zwrotu ({@link releaseLaunchSlot}); `null` = za szybko
    */
-  #takeLaunchSlot(): boolean {
-    return this.takeLaunchSlotAt() !== null;
-  }
-
-  /** Jak {@link #takeLaunchSlot}, ale oddaje znacznik slotu — do zwrotu przez restart. */
   takeLaunchSlotAt(): number | null {
     const at = this.#port.now();
     const minInterval = this.#config.launchThrottle?.minIntervalMs ?? HERDR_LAUNCH_MIN_INTERVAL_MS;
@@ -265,7 +306,7 @@ export class LaunchGate {
   }
 
   /**
-   * Zwrot slotu zajętego przez restart, który odmówił PRZED `/exit`. Odmowa niczego
+   * Zwrot slotu zajętego przez start albo restart, który odmówił, zanim powstał albo skończył się proces. Odmowa niczego
    * nie uruchomiła — ta sama reguła co „`#assertResumable` przed slotem" w `create()`.
    */
   releaseLaunchSlot(at: number): void {
@@ -306,8 +347,14 @@ export class LaunchGate {
     // odbija wznowienie (400 z `settingsOf`), jak błąd odczytu `cwd`: bez odczytu nie wiadomo, czy
     // potrzebna jest flaga trybu — a jej brak oddaje tryb ustawieniom CLI.
     const settings = source.settingsOf === undefined ? null : await source.settingsOf(file);
+    await this.#assertNoOtherWriter(opts, engineSessionId);
+    return settings;
+  }
+
+  /** Point 2 of {@link #assertResumable}: no live process writes the file of the conversation. */
+  async #assertNoOtherWriter(opts: CreateSessionOptions, engineSessionId: string): Promise<void> {
     // Rozwidlenie dostaje NOWY uuid, więc problemu podwójnego pisarza nie ma z definicji.
-    if (opts.fork === true) return settings;
+    if (opts.fork === true) return;
     const live = await this.#port.requireSupervisor().liveEngineSessions();
     if (live.has(engineSessionId)) throw new BadStateError(HERDR_DOUBLE_WRITER_MESSAGE);
     /*
@@ -326,7 +373,6 @@ export class LaunchGate {
     if (cliLive?.has(engineSessionId) === true) {
       throw new BadStateError(HERDR_DOUBLE_WRITER_MESSAGE);
     }
-    return settings;
   }
 
   /**
@@ -376,6 +422,13 @@ export type LaunchOptions = CreateSessionOptions & {
    * worktree and by the card's resume after it; no client field reaches it.
    */
   worktree?: string;
+  /** A new conversation on Google Vertex (`createVertex`); the body of `POST /api/sessions` has no such field. */
+  vertex?: true;
+  /**
+   * The settings copy a restart of a Vertex conversation got before `/exit`: the resume starts on Vertex with it and
+   * asks nothing again, because a refusal now would leave the session without a process. No client field reaches it.
+   */
+  vertexSettings?: string;
 };
 
 /** Dymek promptu startowego — bloki i wizytówki jak w echu wysyłki z Raroga. */

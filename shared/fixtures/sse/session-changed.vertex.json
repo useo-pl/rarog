@@ -1,0 +1,15 @@
+{
+  "type": "session-changed",
+  "session": {
+    "id": "herdr-w5-p1",
+    "cwd": "/Users/demo/Projects/atlas",
+    "title": "atlas",
+    "state": "waiting-input",
+    "stateSince": "2026-12-23T09:00:00.000Z",
+    "createdAt": "2026-12-23T08:00:00.000Z",
+    "lastActivityAt": "2026-12-23T09:00:00.000Z",
+    "label": "contract draft",
+    "vertex": true,
+    "vertexProcess": true
+  }
+}

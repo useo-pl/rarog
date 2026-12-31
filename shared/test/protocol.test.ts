@@ -38,6 +38,7 @@ import {
   sessionModelBodySchema,
   dirListingSchema,
   createSessionBodySchema,
+  createVertexSessionBodySchema,
   parseServerEvent,
   permissionDecisionBodySchema,
   resumableListSchema,
@@ -456,6 +457,26 @@ describe('schematy komend POST', () => {
       expect(createSessionBodySchema.safeParse({ cwd: '/p', resumeFrom: zly }).success)
         .toBe(false);
     }
+  });
+
+  it('CreateVertexSessionBody: a directory, a prompt, a mode and an effort; any other field is refused', () => {
+    expect(createVertexSessionBodySchema.safeParse({ cwd: '/p' }).success).toBe(true);
+    expect(createVertexSessionBodySchema.safeParse({
+      cwd: '/p', prompt: 'go', permissionMode: 'plan', effort: 'high',
+    }).success).toBe(true);
+    expect(createVertexSessionBodySchema.safeParse({ prompt: 'go' }).success).toBe(false);
+    for (const extra of [
+      { model: 'opus[1m]' }, { coordinator: true }, { ultracode: true }, { vertexSettings: '/tmp/x.json' },
+      { resumeFrom: 'a1b2c3d4-1111-4222-8333-444455556666' },
+    ]) {
+      expect(createVertexSessionBodySchema.safeParse({ cwd: '/p', ...extra }).success).toBe(false);
+    }
+  });
+
+  it('CreateSessionBody drops every field of a start through Google Vertex', () => {
+    expect(createSessionBodySchema.parse({
+      cwd: '/p', vertex: true, vertexSettings: '/tmp/x.json', sessionId: 'a1b2c3d4-1111-4222-8333-444455556666',
+    })).toEqual({ cwd: '/p' });
   });
 
   it('CreateSessionResponse to 202 ze `starting`, nie gotowa sesja', () => {

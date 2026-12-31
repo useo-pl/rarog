@@ -54,6 +54,9 @@ public enum SendBlock: Sendable, Equatable {
   /// Agent jeszcze wstaje (`starting`): serwer odmawia do gotowości panelu, prompt startowy idzie bez pola.
   /// Pole zostaje do odczytu ze szkicem, pod nim zdanie powodu z kropkami pracy.
   case starting
+  /// A Google Vertex conversation whose process is not on Vertex: the message would go to the subscription, so the
+  /// server refuses it (`session.vertex-not-running`). Decisions, Stop and the change of effort still work.
+  case vertexNotRunning
   /// Stan, w którym serwer nie przyjmuje wiadomości (limit, błąd, przerwana, done, do wznowienia):
   /// zamiast pola stoi karta stanu. Lustro `SENDABLE_STATES` z `manager.ts`.
   case stateCard(SessionState)
@@ -129,6 +132,12 @@ public struct Capabilities: Sendable, Equatable {
   /// The server remembers terminal visits too: the capability `terminal-visits`. Missing = a terminal without an
   /// agent has no place in the visit order.
   public let terminalVisits: Bool
+  /// The server has the Google Vertex protection on, so its sessions say which conversations are from Vertex: the
+  /// capability `vertex-sessions`. Missing = the server knows nothing of Vertex.
+  public let vertexSessions: Bool
+  /// A session can start through Google Vertex now: the capability `vertex`, which counts only together with
+  /// `vertex-sessions`. It comes and goes while the server runs. Missing = no Vertex switch in the New Session window.
+  public let vertex: Bool
 
   /// The capability name of the mode across sessions in `/api/version` `capabilities`.
   public static let companionSessionsCapability = "companion-sessions"
@@ -150,6 +159,10 @@ public struct Capabilities: Sendable, Equatable {
   public static let sessionVisitsCapability = "session-visits"
   /// The capability name of the terminal visits in `/api/version` `capabilities`.
   public static let terminalVisitsCapability = "terminal-visits"
+  /// The capability name of the Google Vertex facts in `/api/version` `capabilities`.
+  public static let vertexSessionsCapability = "vertex-sessions"
+  /// The capability name of a start through Google Vertex in `/api/version` `capabilities`.
+  public static let vertexCapability = "vertex"
 
   public init(_ version: VersionInfo) {
     // Brak `voiceEnabled` = WŁĄCZONE (starszy serwer); brak pozostałych flag = wyłączone.
@@ -170,6 +183,8 @@ public struct Capabilities: Sendable, Equatable {
     openProjects = version.capabilities.contains(Self.openProjectsCapability)
     sessionVisits = version.capabilities.contains(Self.sessionVisitsCapability)
     terminalVisits = version.capabilities.contains(Self.terminalVisitsCapability)
+    vertexSessions = version.capabilities.contains(Self.vertexSessionsCapability)
+    vertex = vertexSessions && version.capabilities.contains(Self.vertexCapability)
   }
 }
 
@@ -342,9 +357,10 @@ extension AppState {
     if session.stale == true || herdr.map({ !$0.available }) == true { return .herdrUnavailable }
     if let herdr, herdr.available, herdr.readOnly { return .herdrReadOnly }
     if session.isWaitingForDecision { return .decisionPending }
+    let vertexNotRunning = session.vertexMark == .notRunning
     switch session.state {
-    case .running, .waitingInput: return nil
-    case .starting: return .starting
+    case .running, .waitingInput: return vertexNotRunning ? .vertexNotRunning : nil
+    case .starting: return vertexNotRunning ? .vertexNotRunning : .starting
     default: return .stateCard(session.state)
     }
   }

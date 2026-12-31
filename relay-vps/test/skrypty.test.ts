@@ -284,8 +284,9 @@ describe('install.sh: firewall rules and the relay binary', () => {
     if (old !== null) writeFileSync(relayBin, old, { mode: 0o755 });
     const fakes = {
       ...STEP1_OK, nft: 'exit 0',
-      // the pinned sums pass, the installed binary has another one
-      sha256sum: 'case "$1" in -c) exit 0 ;; *) echo "0000  $1" ;; esac',
+      // the pinned sums pass, the installed binary has another one; `-c` reads its input to the end, because under
+      // `pipefail` a fake that leaves early may end the run by SIGPIPE in the `echo` before it
+      sha256sum: 'case "$1" in -c) /bin/cat >/dev/null ;; *) echo "0000  $1" ;; esac',
       mktemp: '/bin/mkdir -p "@BASE@/dl" && echo "@BASE@/dl"',
       curl: 'exit 0',
       tar: 'echo new >"$2/iroh-relay"',

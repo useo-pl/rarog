@@ -420,6 +420,7 @@ describe('Claude-only contract — lifecycle zmiany sesji Claude', () => {
         seenBy: () => undefined,
         unseenSeq: () => undefined,
         markUnseen: async () => {},
+        dropMarkAhead: async () => {}, verdict: () => undefined, keepVerdict: async () => {},
         flush: async () => {},
       },
     });

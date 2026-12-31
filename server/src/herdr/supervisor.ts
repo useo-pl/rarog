@@ -69,7 +69,7 @@ import type {
   HerdrLaunchClient,
   HerdrLaunchHandle, HerdrLaunchRegistration, HerdrLaunchRequest, HerdrLaunchResult,
   HerdrLauncher, HerdrLifecycleEvent, HerdrPaneEvent, HerdrPaneInfo, HerdrProjectScope, HerdrStartPhase,
-  HerdrSupervisor, HerdrTabInfo,
+  HerdrSupervisor, HerdrTabInfo, SendGate,
 } from './types.ts';
 
 /**
@@ -215,6 +215,8 @@ export interface HerdrAttachContext {
   markTrustDialog(): void;
   /** The launch before herdr knows its engine session (`HerdrStartPhase`); `null` once the agent is on a list. */
   startPhase(): HerdrStartPhase | null;
+  /** Asked before a message goes into the pane (`HerdrSupervisor.attach`). */
+  sendGate: SendGate;
   yoloRoots: readonly string[];
   sendEnabled: boolean;
   /**
@@ -2298,7 +2300,7 @@ export function createHerdrSupervisor(
       return modeIsFresh(entry) ? entry.agent.mode : 'unknown';
     },
 
-    attach(key: string): SessionDriver {
+    attach(key: string, sendGate: SendGate = () => null): SessionDriver {
       const entry = agents.get(key);
       if (entry === undefined) {
         throw agentGone(key);
@@ -2339,6 +2341,7 @@ export function createHerdrSupervisor(
         startPhase: (): HerdrStartPhase | null => (entry.seenInList ? null : { startDialog: entry.startDialog }),
         yoloRoots: config.yoloRoots,
         sendEnabled: config.sendEnabled,
+        sendGate,
         ...(entry.knownContextLimit === undefined
           ? {}
           : { knownContextLimit: entry.knownContextLimit }),

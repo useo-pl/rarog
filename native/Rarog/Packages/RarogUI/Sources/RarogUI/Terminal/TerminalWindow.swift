@@ -169,6 +169,16 @@ final class TerminalPopupController: UIViewController {
         completion(self.flatMap { $0.holdsScreen ? $0.screen.headerMenu().children : nil } ?? [])
       }
     ]))
+  /// Hides and shows the on-screen keyboard: in the window's vertical bar, where the key bar has no such key.
+  private(set) lazy var keyboardItem: UIBarButtonItem = {
+    let item = UIBarButtonItem(primaryAction: UIAction { [weak self] _ in
+      guard let self, self.holdsScreen else { return }
+      self.screen.toggleKeyboard()
+    })
+    item.accessibilityIdentifier = "terminal.popup.keyboard"
+    if #available(iOS 27.1, *) { item.axisBehavior = .verticalPreferred }
+    return item
+  }()
   /// Niewidoczny widok w kształcie arkusza: z niego system podaje promień rogu (`effectiveRadius(corner:)`).
   private let cornerProbe = UIView()
   private var screenBottom: NSLayoutConstraint?
@@ -227,6 +237,7 @@ final class TerminalPopupController: UIViewController {
     // Zejście okna (przeciągnięcie w dół, klawiatura pola pod spodem) nie zmienia siatki.
     screen.holdsGridWhileClosing = true
     screen.onClose = { [weak self] in self?.onDismiss?() }
+    screen.onKeyboardControl = { [weak self] control in self?.show(control) }
     screen.onEscape = { [weak self] in self?.closeOnEscape() ?? false }
     screen.escapeAboveScreen = { [weak self] in self?.escapeOnHistory() ?? false }
     addChild(screen)
@@ -487,6 +498,16 @@ final class TerminalPopupController: UIViewController {
     }
     guard let parking else { return screen.shutdown() }
     parking.park(screen, under: Self.parkingKey(request))
+  }
+
+  /// The keyboard button after "⋯" in the bar; `.absent` = the key bar has it, or a hardware keyboard types.
+  private func show(_ keyboard: TerminalKeyboardControl) {
+    guard !released else { return }
+    let items = keyboard == .absent ? [menuItem] : [menuItem, keyboardItem]
+    if navigationItem.rightBarButtonItems != items { navigationItem.rightBarButtonItems = items }
+    guard keyboard != .absent, keyboardItem.accessibilityLabel != keyboard.label else { return }
+    keyboardItem.image = UIImage(systemName: keyboard.symbol)
+    keyboardItem.accessibilityLabel = keyboard.label
   }
 
   private func buildBar() {

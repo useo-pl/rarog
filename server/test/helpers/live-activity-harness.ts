@@ -96,6 +96,8 @@ export interface Harness {
   /** Mac load and plan limits, which the driver reads through getters. */
   mac: LiveActivityContentState['mac'];
   limits: LiveActivityContentState['limits'];
+  /** Whether the protection of Vertex conversations is on. */
+  vertexProtection: boolean;
   /** The fake sender's answer to the NEXT send. */
   respond: (sent: Sent) => ApnsResult | Promise<ApnsResult>;
   /** Session state change + the manager's global event (with the driver's coalescing). */
@@ -148,6 +150,7 @@ export function setup(initial: SessionSummary[] = WORKING): Harness {
     sessions: initial,
     mac: undefined,
     limits: undefined,
+    vertexProtection: false,
     respond: () => ({ kind: 'ok' }),
     controller: undefined as unknown as LiveActivityController,
     // After `set` the clock stands EXACTLY at the recompute (the end of the event coalescing window).
@@ -169,6 +172,7 @@ export function setup(initial: SessionSummary[] = WORKING): Harness {
     sessions: () => harness.sessions,
     mac: () => harness.mac,
     limits: () => harness.limits,
+    vertexProtection: () => harness.vertexProtection,
     now: () => clock.now,
     setTimeout: clock.set,
     clearTimeout: clock.clear,

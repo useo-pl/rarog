@@ -1467,4 +1467,19 @@ describe('launch — wznowienie zachowuje uuid sesji', () => {
       'claude', '--session-id', handle.agentSessionId, '--resume', OLD, '--fork-session',
     ]);
   });
+
+  it('a new session and a fork take the id the server chose before the start', async () => {
+    const CHOSEN = '77777777-1111-4222-8333-444444444444';
+    const herdr = { probes: [{ ...READY, agentSessionId: CHOSEN }] };
+    const fresh = await setup(herdr).launcher.launch({ cwd: KNOWN_CWD, sessionId: CHOSEN });
+    expect(fresh.agentSessionId).toBe(CHOSEN);
+    expect((await fresh.ready).argv).toEqual(['claude', '--session-id', CHOSEN]);
+    const fork = await setup(herdr).launcher.launch(
+      { cwd: KNOWN_CWD, resumeFrom: OLD, fork: true, sessionId: CHOSEN },
+    );
+    expect(fork.agentSessionId).toBe(CHOSEN);
+    expect((await fork.ready).argv).toEqual(
+      ['claude', '--session-id', CHOSEN, '--resume', OLD, '--fork-session'],
+    );
+  });
 });

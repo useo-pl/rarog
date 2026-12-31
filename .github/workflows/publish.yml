@@ -5,9 +5,9 @@
 #    the packer's tarball (`scripts/package.mjs`) and the mandatory audit of the tarball against the build manifest
 #    (`scripts/package-audit.mjs`); tarball and manifest go out as an artifact, the tarball's sha256 and the dist-tag
 #    as outputs;
-# 2. sbom-ubuntu and sbom-macos, one set of steps (YAML anchor): the tarball from build, its sha256 checked,
-#    `npm i -g` into a prefix, a CycloneDX SBOM of the installed package as an artifact per platform, and every
-#    command of the installed package run with `--help`;
+# 2. sbom-ubuntu and sbom-macos, one set of steps (YAML anchor), both on an Ubuntu runner: the tarball from build,
+#    its sha256 checked, `npm i -g` into a prefix (for macOS with npm's `--os` and `--cpu`), a CycloneDX SBOM of the
+#    installed package as an artifact per platform, and every command of the installed package run with `--help`;
 # 3. publish (not in dry-run mode, after build and sbom-ubuntu; it does not wait for sbom-macos): the same tarball
 #    after the sha256 check, `npm stage publish` with the trusted publisher's OIDC token, `--tag beta` for a beta.
 #    The version waits in the registry for approval with 2FA; the workflow approves nothing.
@@ -182,15 +182,17 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
 
   # Two SBOM jobs with one set of steps (anchor `sbom-steps`, alias in sbom-macos). The one-entry matrix names the
-  # runner and the artifact (`sbom-ubuntu-latest`, `sbom-macos-latest`) for the shared steps. publish waits only for
-  # sbom-ubuntu: a red sbom-macos marks the run red and holds nothing back.
+  # target platform and the artifact (`sbom-ubuntu-latest`, `sbom-macos-arm64`) for the shared steps. The macOS job
+  # runs on Ubuntu too: npm picks the platform packages from `--os` and `--cpu`, and a hosted macOS runner may not
+  # come before GitHub cancels the queued job, which marks the run red. publish waits only for sbom-ubuntu: a red
+  # sbom-macos marks the run red and holds nothing back.
   sbom-ubuntu:
     name: SBOM (${{ matrix.os }})
     needs: build
     strategy:
       matrix:
         os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: {}
     # Node 24 for npm 11 as in the publish job: with a package that bundles dependencies, npm 10 installs the iroh
@@ -229,20 +231,31 @@ jobs:
           NAME: ${{ inputs.name }}
           VERSION: ${{ inputs.version }}
           TARBALL: ${{ needs.build.outputs.tarball }}
+          TARGET: ${{ matrix.os }}
         run: | # zizmor: ignore[adhoc-packages]
+          case "$TARGET" in
+            ubuntu-latest) platform=linux-x64 native=@number0/iroh-linux-x64-gnu target=() ;;
+            macos-arm64)
+              platform=macos-arm64 native=@number0/iroh-darwin-arm64 target=(--os=darwin --cpu=arm64)
+              ;;
+            *)
+              echo "::error::no npm platform for the SBOM target $TARGET"
+              exit 1
+              ;;
+          esac
           w="$RUNNER_TEMP/sbom"
           mkdir -p "$w/cwd" "$w/out"
           : >"$w/empty-npmrc"
           export npm_config_userconfig="$w/empty-npmrc" npm_config_cache="$w/npm-cache"
           export npm_config_update_notifier=false
           cd "$w/cwd"
-          npm i -g --prefix "$w/prefix" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/paczka/$TARBALL"
-          platform="$(echo "$RUNNER_OS-$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')"
+          npm i -g --prefix "$w/prefix" --ignore-scripts --no-audit --no-fund "${target[@]}" \
+            "$RUNNER_TEMP/paczka/$TARBALL"
           sbom="$w/out/${TARBALL%.tgz}.$platform.cdx.json"
           (cd "$w/prefix/lib/node_modules/$NAME" && npm sbom --sbom-format cyclonedx --sbom-type application) >"$sbom"
           node -e "
             const bom = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
-            const [name, version] = process.argv.slice(2);
+            const [name, version, native] = process.argv.slice(2);
             const names = (bom.components ?? []).map((one) => (one.group ? one.group + '/' : '') + one.name);
             const problems = [];
             if (bom.bomFormat !== 'CycloneDX') problems.push('bomFormat ' + bom.bomFormat);
@@ -251,12 +264,17 @@ jobs:
               problems.push('metadata.component ' + component.name + '@' + component.version);
             }
             if (names.some((one) => one.startsWith('@anthropic-ai/'))) problems.push('Claude SDK in the SBOM');
+            // npm sbom passes over a missing optional package, and --help does not load the native module.
+            const natives = names.filter((one) => one.startsWith('@number0/iroh-'));
+            if (names.includes('@number0/iroh') && natives.join() !== native) {
+              problems.push('iroh platform packages: ' + (natives.join(', ') || 'none') + ', expected ' + native);
+            }
             console.log('SBOM: ' + names.length + ' packages: ' + names.join(', '));
             if (problems.length > 0) {
               console.log('::error::SBOM: ' + problems.join('; '));
               process.exit(1);
             }
-          " "$sbom" "$NAME" "$VERSION"
+          " "$sbom" "$NAME" "$VERSION" "$native"
       # The tarball publish uploads is the one installed here, so a package whose command does not start stops the
       # run before publish. The commands come from the `bin` field of the installed package.json, so the same step
       # serves any package name; a temporary HOME keeps the runner's home out of it.
@@ -293,8 +311,8 @@ jobs:
     needs: build
     strategy:
       matrix:
-        os: [macos-latest]
-    runs-on: ${{ matrix.os }}
+        os: [macos-arm64]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: {}
     steps: *sbom-steps

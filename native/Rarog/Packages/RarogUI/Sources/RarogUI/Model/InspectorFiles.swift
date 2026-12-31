@@ -24,7 +24,7 @@ public enum FileTreeMetrics {
   /// Row height at the default text size; it grows with the text.
   public static let rowHeight: Double = 26
   /// The dot beside a directory with a change under it.
-  public static let changeDot: Double = 6
+  public static let changeDot: Double = 5
 }
 
 /// An item of the long-press menu (a right click on a Mac) of a file row, in menu order.
@@ -65,13 +65,13 @@ public enum FileTreeTap: Sendable, Equatable {
 
 /// The ink of a row name.
 public enum FileTreeInk: Sendable, Equatable {
-  /// A change: full ink (`text2`, `text` under the pointer); a directory with a change under it is brighter.
+  /// A change: `muted`; a directory with a change under it is brighter than one without.
   case changed
-  /// Unchanged: `muted`.
+  /// Unchanged: the panel's `meta`.
   case dimmed
-  /// Ignored by git: `muted2`, with the "ignored" note.
+  /// Ignored by git: `meta`, with the crossed eye.
   case ignored
-  /// Deleted: `err`, struck through.
+  /// Deleted: `muted`, struck through in the muted red.
   case removed
 }
 

@@ -330,8 +330,8 @@ async function setup(
       // Audit i magazyn tożsamości są tu atrapami: ten test nie dotyka dysku.
       audit: { log: (entry) => { audit.push(entry); }, flush: () => Promise.resolve() },
       hidden: {
-        flush: () => Promise.resolve(),
-        aliasFor: () => undefined, rememberAlias: () => Promise.resolve(),
+        flush: () => Promise.resolve(), aliasFor: () => undefined, rememberAlias: () => Promise.resolve(),
+        dropMarkAhead: () => Promise.resolve(), verdict: () => undefined, keepVerdict: () => Promise.resolve(),
         seenSeq: () => undefined, markSeen: () => Promise.resolve(), seenBy: () => undefined,
         unseenSeq: () => undefined, markUnseen: () => Promise.resolve(),
       },

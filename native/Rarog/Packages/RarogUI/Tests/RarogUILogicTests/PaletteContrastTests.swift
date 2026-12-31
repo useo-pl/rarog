@@ -106,27 +106,42 @@ struct PaletteContrastTests {
     }
   }
 
-  @Test("PR state label: the word ≥ 4.5:1 on each smoked GitHub state fill, in both themes")
-  func pullRequestStateLabel() {
-    for state in PullRequestState.allCases {
-      let ratio = contrast(PullRequestStateTokens.ink, on: PullRequestStateTokens.fill(state))
-      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(state): \(ratio)")
+  /// The right panel is quieter than the rest of the app, and every word in it stays readable: names, labels, the line
+  /// under a name, the kind letters, the words of a running and a failed task, and the text in the search capsule.
+  @Test("right panel: every text ink ≥ 4.5:1 on the panel's box and in its search capsule, graphics ≥ 3:1")
+  func inspectorInks() {
+    let texts = [
+      PaletteTokens.text, PaletteTokens.text2, PaletteTokens.muted, PaletteTokens.muted2, PaletteTokens.err,
+      InspectorTokens.meta, InspectorTokens.added, InspectorTokens.modified, InspectorTokens.deleted,
+    ]
+    for ink in texts {
+      let ratio = contrast(ink, on: InspectorTokens.fill)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink): \(ratio)")
+    }
+    let graphics = [
+      InspectorTokens.linkGlyph, PaletteTokens.run, PaletteTokens.runSmoked, PaletteTokens.waitQuiet,
+      PullRequestReviewTokens.approved, PullRequestReviewTokens.changesRequested,
+    ]
+    for ink in graphics {
+      let ratio = contrast(ink, on: InspectorTokens.fill)
+      #expect(ratio.dark >= 3 && ratio.light >= 3, "\(ink): \(ratio)")
+    }
+    for ink in [PaletteTokens.text, PaletteTokens.muted] {
+      let ratio = contrast(ink, on: InspectorTokens.control)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) in the capsule: \(ratio)")
     }
   }
 
   /// Wariant B z planszy: napis niesie informację, więc AA; kreska ma się odcinać od tła wyraźnie mocniej
   /// niż włos `border` (≈ 1,2:1), ale pozostaje kreską (pomiar przy 55 %: 3,5:1 ciemny, 2,5:1 jasny).
-  /// The review mark of a PR row is a graphic: 3:1 on the grounds the row stands on (the iPad column on `sidebar`,
-  /// the iPhone sheet on `surface`, `background` around them), and green and red differ from the grey of the other
+  /// The review mark of a PR row is a graphic: 3:1 on the panel's box, and green and red differ from the grey of the other
   /// two marks by value, not only by hue.
-  @Test("PR review mark: green and red inks ≥ 3:1 on the inspector grounds in both themes, apart from muted2")
+  @Test("PR review mark: green and red inks ≥ 3:1 on the panel's box in both themes, apart from its grey")
   func pullRequestReviewMark() {
     for ink in [PullRequestReviewTokens.approved, PullRequestReviewTokens.changesRequested] {
-      for ground in [PaletteTokens.sidebar, PaletteTokens.surface, PaletteTokens.background] {
-        let ratio = contrast(ink, on: ground)
-        #expect(ratio.dark >= 3 && ratio.light >= 3, "\(ink) on \(ground): \(ratio)")
-      }
-      #expect(ink.dark != PaletteTokens.muted2.dark && ink.light != PaletteTokens.muted2.light)
+      let ratio = contrast(ink, on: InspectorTokens.fill)
+      #expect(ratio.dark >= 3 && ratio.light >= 3, "\(ink): \(ratio)")
+      #expect(ink.dark != InspectorTokens.meta.dark && ink.light != InspectorTokens.meta.light)
     }
   }
 
@@ -554,6 +569,23 @@ struct PaletteContrastTests {
       #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "na \(background): \(ratio)")
     }
     #expect(PaletteTokens.linkInk.dark != PaletteTokens.new.dark, "nie niebieski stanu „skończyła”")
+  }
+
+  /// The label is small text on its own ground; the outline is a graphic between the field card and what is around it.
+  @Test("Google Vertex mark: the label's words ≥ 4.5:1 on their grounds, both outlines ≥ 3:1 on the card and around it")
+  func vertexMark() {
+    for (ink, fill) in [
+      (PaletteTokens.linkInk, PaletteTokens.vertexFill), (PaletteTokens.wait, PaletteTokens.vertexOffFill),
+    ] {
+      let ratio = contrast(ink, on: fill)
+      #expect(ratio.dark >= 4.5 && ratio.light >= 4.5, "\(ink) on \(fill): \(ratio)")
+    }
+    for edge in [PaletteTokens.vertexEdge, PaletteTokens.wait] {
+      for ground in [PaletteTokens.glassCard, PaletteTokens.background] {
+        let ratio = contrast(edge, on: ground)
+        #expect(ratio.dark >= 3 && ratio.light >= 3, "\(edge) on \(ground): \(ratio)")
+      }
+    }
   }
 
   @Test("dymek człowieka: tekst ≥ 7:1, muted ≥ 4,5:1, odcina się od tła i od bloku kodu")

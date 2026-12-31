@@ -197,7 +197,7 @@ export function decidedLoadState(label: string, io: CliIo): 'loaded' | 'absent' 
 }
 
 /** Plist usługi jako obiekt (`plutil -convert json`) albo powód, czemu go nie ma. */
-function readServicePlist(
+export function readServicePlist(
   io: CliIo, home: string = homeOf(io.env),
 ): { readonly plist: Readonly<Record<string, unknown>> } | { readonly issue: string } {
   const file = servicePlistPath(home);

@@ -104,6 +104,16 @@ struct VoiceAgentDiscussion: Sendable, Equatable {
     armed = false
   }
 
+  /// The session left the conversation (Google Vertex): it is neither the discussed one nor the reported one.
+  mutating func leave(_ sessionId: String) {
+    if session?.sessionId == sessionId {
+      session = nil
+      armed = false
+    }
+    if reported?.sessionId == sessionId { reported = nil }
+    if reportWait?.session.sessionId == sessionId { reportWait = nil }
+  }
+
   /// The host picks up the result of `sessionId` outside an armed pointing: true the first time for its newest read.
   mutating func pickUp(_ sessionId: String) -> Bool {
     pickedUp.insert(sessionId).inserted

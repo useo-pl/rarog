@@ -115,9 +115,11 @@ extension SessionViewController {
   func renderPrimaryAction(_ state: AppState? = nil) {
     let state = state ?? store.state
     composer.isDictating = dictation.isActive
+    // Off Vertex nothing can be sent, so a draft waiting in the field does not take Stop away.
+    let entryCounts = state.sendBlock(for: sessionId) != .vertexNotRunning
     composer.primaryAction = .resolve(
-      availability: state.interruptAvailability(for: sessionId), hasDraft: !composer.text.isEmpty,
-      hasAttachments: composer.hasAttachmentEntry, dictationActive: dictation.isActive,
+      availability: state.interruptAvailability(for: sessionId), hasDraft: entryCounts && !composer.text.isEmpty,
+      hasAttachments: entryCounts && composer.hasAttachmentEntry, dictationActive: entryCounts && dictation.isActive,
       sentAt: turnChrome.sentAt, now: Date())
   }
 

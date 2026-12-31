@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_CLAUDE_FLAGS, ARG_VALUE_PATTERN, FORBIDDEN_CLAUDE_FLAGS, HerdrArgvError, PATH_CLAUDE_FLAGS,
-  VALUELESS_CLAUDE_FLAGS, WORKTREE_CLAUDE_FLAGS, assertAllowedArgs, buildClaudeArgs, isPluginDirValue, isWorktreeName,
+  VALUELESS_CLAUDE_FLAGS, VERTEX_CLAUDE_FLAGS, WORKTREE_CLAUDE_FLAGS, assertAllowedArgs, buildClaudeArgs,
+  isPluginDirValue, isVertexSettingsValue, isWorktreeName,
 } from '../src/herdr/argv.ts';
 import type { HerdrLaunchRequest } from '../src/herdr/types.ts';
 import { ULTRACODE_FLAG_VALUE } from '../src/herdr/ultracode.ts';
@@ -141,8 +142,7 @@ describe('buildClaudeArgs — ultracode', () => {
       .toEqual(['--resume', OTHER, '--effort', ULTRACODE_FLAG_VALUE]);
   });
 
-  it('allow-lista bez zmian: `--settings` dalej zabronione', () => {
-    expect(FORBIDDEN_CLAUDE_FLAGS).toContain('--settings');
+  it('ultracode does not travel in a settings file: `--settings` takes only the Vertex copy', () => {
     expect(() => assertAllowedArgs(['--session-id', SID, '--settings', 'ultracode.json'])).toThrow(HerdrArgvError);
   });
 });
@@ -290,6 +290,108 @@ describe('--plugin-dir: the coordinator plugin copy', () => {
     expect(() => assertAllowedArgs(['--session-id', SID, '--model', PLUGIN])).toThrow(HerdrArgvError);
     expect(() => assertAllowedArgs(['--session-id', SID, '--plugin-dir', 'opus'])).toThrow(HerdrArgvError);
     expect(() => assertAllowedArgs(['--plugin-dir', PLUGIN, '--plugin-dir', PLUGIN])).toThrow(HerdrArgvError);
+  });
+});
+
+describe('--strict-mcp-config --settings: the copy of the Vertex settings file', () => {
+  const COPY = `/Users/u/.local/share/rarog/vertex/settings/${'0123456789abcdef'.repeat(4)}.json`;
+  const PLUGIN = '/Users/u/.local/share/rarog/plugins/coordinator/1.1.2';
+  const VERTEX = ['--strict-mcp-config', '--settings', COPY];
+
+  it('is a pair of its own, outside every other list of flags', () => {
+    expect([...VERTEX_CLAUDE_FLAGS]).toEqual(['--strict-mcp-config', '--settings']);
+    for (const flag of VERTEX_CLAUDE_FLAGS) {
+      for (const list of [ALLOWED_CLAUDE_FLAGS, VALUELESS_CLAUDE_FLAGS, PATH_CLAUDE_FLAGS, WORKTREE_CLAUDE_FLAGS]) {
+        expect(list.has(flag), flag).toBe(false);
+      }
+    }
+  });
+
+  /** Every kind of start, with its whole argv as an ordinary session. */
+  const STARTS: readonly [string, Partial<HerdrLaunchRequest>, readonly string[]][] = [
+    ['a new conversation', {}, ['--session-id', SID]],
+    ['a new conversation with effort and mode', { effort: 'high', permissionMode: 'acceptEdits' },
+      ['--session-id', SID, '--effort', 'high', '--permission-mode', 'acceptEdits']],
+    ['a new conversation with ultracode', { ultracode: true }, ['--session-id', SID, '--effort', 'ultracode']],
+    ['a resume', { resumeFrom: OTHER, permissionMode: 'manual' },
+      ['--resume', OTHER, '--permission-mode', 'manual']],
+    ['a resume into its worktree', { resumeFrom: OTHER, worktree: 'atlas' },
+      ['--worktree', 'atlas', '--resume', OTHER]],
+    ['a fork', { resumeFrom: OTHER, fork: true, effort: 'low' },
+      ['--session-id', SID, '--resume', OTHER, '--fork-session', '--effort', 'low']],
+  ];
+
+  it.each(STARTS)('%s: an ordinary argv without the copy, the same argv and the pair last with it', (_name, extra, argv) => {
+    expect(buildClaudeArgs(req(extra), SID)).toEqual(argv);
+    expect(buildClaudeArgs(req({ ...extra, vertexSettings: undefined }), SID)).toEqual(argv);
+    expect(buildClaudeArgs(req({ ...extra, vertexSettings: COPY }), SID)).toEqual([...argv, ...VERTEX]);
+  });
+
+  it.each<[string, Partial<HerdrLaunchRequest>, readonly string[]]>([
+    ['a new conversation with a model', { model: 'opus' }, ['--session-id', SID, '--model', 'opus']],
+    ['a resume with a model', { resumeFrom: OTHER, model: 'opus' }, ['--resume', OTHER, '--model', 'opus']],
+    ['a coordinator', { pluginDir: PLUGIN }, ['--session-id', SID, '--plugin-dir', PLUGIN]],
+    ['a coordinator resume', { resumeFrom: OTHER, pluginDir: PLUGIN }, ['--resume', OTHER, '--plugin-dir', PLUGIN]],
+    // The plugin is dropped from an ordinary fork; with the copy even that request is refused.
+    ['a fork of a coordinator', { resumeFrom: OTHER, fork: true, pluginDir: PLUGIN },
+      ['--session-id', SID, '--resume', OTHER, '--fork-session']],
+  ])('%s: refused with the copy, an ordinary argv without it', (_name, extra, argv) => {
+    expect(buildClaudeArgs(req(extra), SID)).toEqual(argv);
+    expect(() => buildClaudeArgs(req({ ...extra, vertexSettings: COPY }), SID)).toThrow(HerdrArgvError);
+  });
+
+  it.each<[string, readonly string[]]>([
+    ['a model before the pair', ['--session-id', SID, '--model', 'opus', ...VERTEX]],
+    ['a model after the pair', ['--session-id', SID, ...VERTEX, '--model', 'opus']],
+    ['a plugin directory', ['--session-id', SID, '--plugin-dir', PLUGIN, ...VERTEX]],
+    ['the settings without the flag that shuts out other MCP servers', ['--session-id', SID, '--settings', COPY]],
+    ['that flag without the settings', ['--session-id', SID, '--strict-mcp-config']],
+    ['the settings twice', ['--session-id', SID, ...VERTEX, '--settings', COPY]],
+    ['the settings twice, the second joined with `=`', ['--session-id', SID, ...VERTEX, `--settings=${COPY}`]],
+    ['the pair twice', ['--session-id', SID, ...VERTEX, ...VERTEX]],
+    ['the settings without a value', ['--session-id', SID, '--strict-mcp-config', '--settings']],
+    ['the copy as the value of another flag', ['--session-id', SID, '--effort', COPY]],
+    ['the copy as the plugin directory', ['--session-id', SID, '--plugin-dir', COPY]],
+    ['the plugin directory as the settings', ['--session-id', SID, '--strict-mcp-config', '--settings', PLUGIN]],
+  ])('the gate refuses %s', (_name, argv) => {
+    expect(() => assertAllowedArgs(argv)).toThrow(HerdrArgvError);
+  });
+
+  const SHA = 'a'.repeat(64);
+  const BAD: readonly string[] = [
+    '',
+    '/Users/u/vertex-settings.json',
+    '{"env":{}}',
+    `vertex/settings/${SHA}.json`,
+    `~/rarog/vertex/settings/${SHA}.json`,
+    `/vertex/settings/${SHA}.json`,
+    `/Users/u/rarog/settings/${SHA}.json`,
+    `/Users/u/rarog/vertex/settings/${SHA}`,
+    `/Users/u/rarog/vertex/settings/${SHA}.jsonc`,
+    `/Users/u/rarog/vertex/settings/${SHA}.json\n`,
+    `/Users/u/rarog/vertex/settings/${SHA}.json/`,
+    `/Users/u/rarog/vertex/settings/${SHA.slice(1)}.json`,
+    `/Users/u/rarog/vertex/settings/${SHA}a.json`,
+    `/Users/u/rarog/vertex/settings/${SHA.toUpperCase()}.json`,
+    `/Users/u/rarog/vertex/settings/x/${SHA}.json`,
+    `/Users/u/rarog/vertex/settings/../settings/${SHA}.json`,
+    `/Users/u/../rarog/vertex/settings/${SHA}.json`,
+    `/Users/u/./rarog/vertex/settings/${SHA}.json`,
+    `/Users/u//rarog/vertex/settings/${SHA}.json`,
+    `/Users/u/My Data/vertex/settings/${SHA}.json`,
+    `/Users/u/$(id)/vertex/settings/${SHA}.json`,
+    `/Users/u/\`id\`/vertex/settings/${SHA}.json`,
+    `/Users/u/a;b/vertex/settings/${SHA}.json`,
+    `/Users/u/a\nb/vertex/settings/${SHA}.json`,
+    `/Users/u/a*/vertex/settings/${SHA}.json`,
+    `/${'a'.repeat(500)}/vertex/settings/${SHA}.json`,
+  ];
+
+  it.each(BAD.map((value) => [JSON.stringify(value), value]))('refuses the settings %s at build and at the gate', (_shown, value) => {
+    expect(isVertexSettingsValue(value)).toBe(false);
+    expect(() => buildClaudeArgs(req({ vertexSettings: value }), SID)).toThrow(HerdrArgvError);
+    expect(() => assertAllowedArgs(['--session-id', SID, '--strict-mcp-config', '--settings', value]))
+      .toThrow(HerdrArgvError);
   });
 });
 

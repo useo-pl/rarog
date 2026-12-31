@@ -16,7 +16,7 @@ import type { MessageSource } from '@rarog/shared/rest';
 import { foreign, say } from '@rarog/shared/sentences';
 import type { ServerSentence } from '@rarog/shared/sentences';
 import type { Scheduler, TimerHandle } from '../runtime.ts';
-import type { HerdrClient } from '../../herdr/types.ts';
+import type { HerdrClient, SendGate } from '../../herdr/types.ts';
 import type { FollowEvent, JsonlFollower } from '../../herdr/jsonl-follow.ts';
 import type { CliWaitingSignal } from '../../cli-version.ts';
 import { registryCatalog } from '../../herdr/commands/index.ts';
@@ -154,6 +154,11 @@ export interface PromptQueueDeps {
   readonly promptBlock?: boolean;
   /** The paste queue on disk; absent = the queue lives in RAM only (demo, tests). */
   readonly promptStore?: PromptQueueStore;
+  /**
+   * Whether a message accepted earlier may still go into the pane. The queue asks it before each key of its own, the
+   * driver before a prompt outside the queue ({@link PromptQueue.gateRefuses}). Absent = always.
+   */
+  readonly sendGate?: SendGate;
 }
 
 /** Fixed configuration of the queue, taken from the driver once, at construction. */
@@ -311,6 +316,25 @@ export class PromptQueue {
     this.#log(`send: message for pane ${this.#key} not sent: the pane runs another engine session`);
     this.#port.refuse(echo, SESSION_CHANGED_MESSAGE);
     return true;
+  }
+
+  /**
+   * {@link sessionMoved} for the send gate ({@link PromptQueueDeps.sendGate}), for a message outside the queue: it ends
+   * without a key, with its echo back and the gate's sentence.
+   *
+   * @returns `true` = refused, no key may go
+   */
+  gateRefuses(echo: string | undefined): boolean {
+    const refusal = this.#gateRefusal();
+    if (refusal === null) return false;
+    this.#log(`send: message for pane ${this.#key} not sent (vertex)`);
+    this.#port.refuse(echo, refusal);
+    return true;
+  }
+
+  /** The answer of the send gate now; asked with no `await` before the key. */
+  #gateRefusal(): ServerSentence | null {
+    return this.#deps.sendGate?.() ?? null;
   }
 
   /** The last `send()` has its path and, if it parked, its entry on disk ({@link expectSend}). */
@@ -627,6 +651,7 @@ export class PromptQueue {
    */
   async #pasteAttempt(item: QueuedPrompt): Promise<'wait' | 'done'> {
     if (this.#promptGone(item) || this.#sessionMoved(item)) return 'done';
+    if (this.#gateRefusal() !== null) return this.#promptHeld(item, 'vertex', false);
     // Taken text in the field: the attempt and the take-back are steps of one chain, so this check holds to the key.
     if (this.#fieldHeld()) return this.#promptHeld(item, 'field', false);
     const first = await this.#gates.promptObstacle();
@@ -670,6 +695,7 @@ export class PromptQueue {
       if (late !== null) return this.#promptHeld(item, late, true);
     }
     if (this.#sessionMoved(item)) return 'done';
+    if (this.#gateRefusal() !== null) return this.#promptHeld(item, 'vertex', true);
     if (this.#queuedGuardRefuses(item, 'Enter')) {
       // Tekst stoi w polu: następna wysyłka z Raroga skasuje go, jeśli pole dalej trzyma dokładnie ten tekst.
       this.#rememberOwnText(item);
@@ -729,6 +755,7 @@ export class PromptQueue {
       const known = this.#gates.knownObstacle();
       if (known !== null) return this.#promptHeld(item, known, false);
       if (this.#sessionMoved(item) || this.#queuedGuardRefuses(item, 'paste')) return 'done';
+      if (this.#gateRefusal() !== null) return this.#promptHeld(item, 'vertex', false);
       const sent = await this.#port.send(
         () => this.#deps.client.sendKeys(this.#paneId, ['escape', 'escape']),
         { method: 'send_keys', keys: ['escape', 'escape'] },
@@ -822,6 +849,7 @@ export class PromptQueue {
     if (this.#promptGone(item)) return 'done';
     if (late !== null) return this.#promptHeld(item, late, false);
     if (this.#sessionMoved(item) || this.#queuedGuardRefuses(item, 'paste')) return 'done';
+    if (this.#gateRefusal() !== null) return this.#promptHeld(item, 'vertex', false);
     if (!item.echoArmed) {
       // Echo PRZED pierwszym wklejeniem: tekst wysłany Enterem przy biurku też ma zgasić wstrzymaną wiadomość.
       this.#follower?.dropEcho(item.text, item.echo, item.generation);

@@ -74,6 +74,21 @@ describe('możliwości serwera (`capabilities`)', () => {
       .toEqual([...SERVER_CAPABILITIES, INBOX_CAPABILITY, FILES_CAPABILITY, FILE_INDEX_CAPABILITY]);
     expect(serverCapabilities({ inbox: false, files: true })).toEqual([...SERVER_CAPABILITIES, 'files', 'file-index']);
   });
+
+  it('`vertex-sessions` only when the caller says the Vertex protection is on, after every other name', () => {
+    expect(serverCapabilities({ inbox: true, files: true, vertexSessions: true }))
+      .toEqual([...SERVER_CAPABILITIES, 'inbox', 'files', 'file-index', 'vertex-sessions']);
+    expect(serverCapabilities({ inbox: true, files: true, vertexSessions: false })).not.toContain('vertex-sessions');
+    expect(serverCapabilities({ inbox: true, files: true })).not.toContain('vertex-sessions');
+  });
+
+  it('`vertex` only with the protection on and while a session can start there', () => {
+    expect(serverCapabilities({ inbox: false, vertexSessions: true, vertex: true }))
+      .toEqual([...SERVER_CAPABILITIES, 'vertex-sessions', 'vertex']);
+    expect(serverCapabilities({ inbox: false, vertexSessions: true, vertex: false })).not.toContain('vertex');
+    expect(serverCapabilities({ inbox: false, vertexSessions: true })).not.toContain('vertex');
+    expect(serverCapabilities({ inbox: false, vertexSessions: false, vertex: true })).not.toContain('vertex');
+  });
 });
 
 describe('system maszyny (`system`)', () => {

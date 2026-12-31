@@ -115,6 +115,14 @@ describe('fakty z treści notki (te same reguły co PWA)', () => {
     expect(noticeFromText('<task-notification></task-notification>')).toStrictEqual({ kind: 'unknown' });
   });
 
+  it('the name carries the characters the CLI escapes in a summary, decoded once', () => {
+    const name = (summary: string): unknown => noticeFromText(notification('completed', summary)).name;
+    expect(name('Background command "cd app &amp;&amp; wc -l &lt; a.txt &gt; b.txt" completed (exit code 0)'))
+      .toBe('cd app && wc -l < a.txt > b.txt');
+    // A command that holds the entity itself keeps it.
+    expect(name('Background command "grep &amp;lt; page.html" completed (exit code 0)')).toBe('grep &lt; page.html');
+  });
+
   it('pochodzenie: wyłącznie `origin.kind === "task-notification"`', () => {
     expect(isTaskNotificationOrigin(ORIGIN)).toBe(true);
     expect(isTaskNotificationOrigin({ kind: 'task-notification' })).toBe(true);

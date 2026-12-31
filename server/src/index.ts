@@ -59,6 +59,7 @@ import { createOpenProjects, createProjectCloserFor } from './bootstrap/projects
 import { createSseHub } from './bootstrap/sse.ts';
 import { loadTerm } from './bootstrap/term.ts';
 import { createVersionSignal } from './bootstrap/versions.ts';
+import { pruneUnusedVertexCopies } from './bootstrap/vertex.ts';
 import { consentSubagentsOpen } from './herdr/dialogs/hook/contract.ts';
 import { CONSENT_EVIDENCE_SCAN_MAX_BYTES } from './herdr/dialogs/layer1/contract.ts';
 import { nodeConsentEvidenceIo } from './herdr/consent-evidence.ts';
@@ -326,6 +327,8 @@ async function loadHerdr(
         markTrustDialog: () => { ctx.markTrustDialog(); },
         // A start dialog herdr reads as ready may stand until herdr knows the engine session.
         startPhase: () => ctx.startPhase(),
+        // A message that waited must not reach a process its conversation may not talk to.
+        sendGate: ctx.sendGate,
         // Zrzuty hooka `PreToolUse` (warstwa 1 uniwersalnej karty): hook pisze, driver czyta
         // — oba przez ten sam `dataDir`. Bez zainstalowanego hooka plików po prostu nie ma
         // i karta powstaje z ekranu (warstwa 2).
@@ -395,7 +398,7 @@ async function loadHerdr(
     });
     // Restored messages of a pane that does not attach after the first resync (and a grace) are not sent.
     promptStore.expireUnclaimedAfter(supervisor.ready);
-    // The coordinator plugin recovery reads a found pane's argv on its own socket; nothing else gets that read.
+    // The facts of a session's process (`sessions/pane-process.ts`) read argv on their own socket; nothing else does.
     const argvSocket = herdr.createHerdrSocket({ socketPath: config.herdrSocket, sendEnabled: config.herdrSend });
     return {
       supervisor,
@@ -419,6 +422,11 @@ async function loadHerdr(
           unseenSeq: (key, agentSessionId) => supervisor.hidden.unseenSeq(key, agentSessionId),
           markUnseen: (key, agentSessionId, stateChangeSeq) => {
             void supervisor.hidden.markUnseen(key, agentSessionId, stateChangeSeq);
+          },
+          dropMarkAhead: (key, stateChangeSeq) => { void supervisor.hidden.dropMarkAhead(key, stateChangeSeq); },
+          verdict: (agentSessionId) => supervisor.hidden.verdict(agentSessionId),
+          keepVerdict: (agentSessionId, verdict) => {
+            void supervisor.hidden.keepVerdict(agentSessionId, verdict);
           },
         },
         aliasFor: (engineSessionId) => supervisor.hidden.aliasFor(engineSessionId),
@@ -694,11 +702,17 @@ async function main(): Promise<void> {
   const archiveAtStart = coordination === null
     ? null : wireClosedThreadsArchive(coordination, closedThreads, { config });
 
+  // Wszystko poza portami kanału zgód (`bootstrap/manager.ts`).
+  const baseManagerConfig = managerConfig({
+    config, demoContent, system, sdk, log, notifier, reviewConstants, cliVersionReader, herdr,
+  });
+  const { vertex } = baseManagerConfig;
+  if (vertex !== undefined) {
+    // Before the manager, so that no start is under way.
+    await pruneUnusedVertexCopies({ dataDir: config.dataDir, log: (line) => { log.info(line); } });
+  }
   const manager = await createManager({
-    // Wszystko poza portami kanału zgód (`bootstrap/manager.ts`).
-    ...managerConfig({
-      config, demoContent, system, sdk, log, notifier, reviewConstants, cliVersionReader, herdr,
-    }),
+    ...baseManagerConfig,
     // Karty kanału zgód: decyzje i zwolnienie tylko przy otwartym kanale (`main`, `all`), inaczej 410.
     ...(consentCycle === null ? {} : { consent: consentManagerPort(consentCycle, consentMode, log) }),
     ...(consentCycle === null ? {} : { consentForgotten: consentForgottenPort(consentCycle, log) }),
@@ -809,6 +823,8 @@ async function main(): Promise<void> {
     config, manager, hub, serverStartId, startedAtMs, log, health, system, macStats, demoUsage, demoVoice, demoNotes,
     readUpload: herdr?.readUpload, term, companion, notifier, presence, apns, loginLimiter, irohPair, devices, pairing,
     reviewConstants, demoHost, inbox, fileDownloads, closedThreads: closedThreads.closedThreads, projectCloser,
+    vertexConversations: vertex === undefined ? undefined : () => vertex.markers.count(),
+    vertexReady: vertex?.ready,
   });
   // Sterowanie testów UI tylko w zwykłym demo: w trybie recenzji słuchacz `request` to sam router.
   const demoControl = config.demo && config.demoReview === null && herdr?.scenarioPanels !== undefined

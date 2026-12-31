@@ -114,8 +114,9 @@ public protocol RarogTransporting: Sendable {
   func cancelPairingCode() async throws(TransportError)
 
   // MARK: Agent głosowy (`RarogClient+Companion`)
-  /// `POST /api/companion/token` — klucz krótki OpenAI Realtime; nowy przy każdej rozmowie.
-  func companionToken() async throws(TransportError) -> CompanionToken
+  /// `POST /api/companion/token` — klucz krótki OpenAI Realtime; nowy przy każdej rozmowie. `vertexAware`: only for a
+  /// server with the capability `vertex-sessions` (``Capabilities/vertexSessions``).
+  func companionToken(vertexAware: Bool) async throws(TransportError) -> CompanionToken
   /// `POST /api/sessions/<id>/companion/ask` — pytanie o przebieg sesji (Sonnet na Macu), limit czasu 75 s.
   func companionAsk(sessionId: String, _ body: CompanionAskBody) async throws(TransportError) -> CompanionAnswer
   /// `POST /api/companion/speech-token` — a temporary Soniox speech key for the voice agent's voice; one per
@@ -191,6 +192,10 @@ public protocol RarogTransporting: Sendable {
   /// `POST /api/term/<id>/visit` — a person opened the terminal; the answer carries the server's time. 404 = unknown
   /// terminal.
   func visitTerminal(id: String) async throws(TransportError) -> TerminalVisitResponse
+
+  // MARK: Google Vertex (`RarogClient+Catalog`)
+  /// `POST /api/sessions/vertex` — a new session through Google Vertex, answered like ``createSession(_:)``.
+  func createVertexSession(_ body: CreateVertexSessionBody) async throws(TransportError) -> CreateSessionResponse
 
   // MARK: Trasa transportu
   /// Numer drogi, którą idą żądania: przełącznik transportu podaje numer bieżącej generacji (rośnie monotonicznie),

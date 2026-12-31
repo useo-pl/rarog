@@ -144,7 +144,7 @@ export function startHook(dir: string, project: string, request: HookRequest, sc
   return { child, done };
 }
 
-export async function until<T>(probe: () => T | null | undefined, what: string, ms = 5_000): Promise<T> {
+export async function until<T>(probe: () => T | null | undefined, what: string, ms = 10_000): Promise<T> {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = probe();

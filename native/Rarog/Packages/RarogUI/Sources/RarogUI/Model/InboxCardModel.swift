@@ -41,8 +41,8 @@ public struct InboxCardModel: Sendable, Equatable, Identifiable {
   /// longer has: removing it would only bring it back after a 409, so it cannot be removed until its session stands.
   public let removable: Bool
   public let held: Bool
-  /// The voice agent button stands on the card (`InboxHead.takesVoice(of:)`): a result or a decision of a session
-  /// with a transcript.
+  /// The voice agent button stands on the card (`AppState.inboxTakesVoice(_:)`): a result or a decision of a session
+  /// with a transcript that is open to the voice agent (Google Vertex).
   public let voice: Bool
 
   /// - Parameters:
@@ -50,9 +50,10 @@ public struct InboxCardModel: Sendable, Equatable, Identifiable {
   ///   - freshResult: `AppState.freshResult(_:)` of the session: the dot pulses as on the list.
   ///   - takesReply: `AppState.inboxTakesReply(_:)`: a result card has the reply field, or else leads to its session
   ///     (a session in a Rarog terminal, a thread whose merge closed its field).
+  ///   - takesVoice: `AppState.inboxTakesVoice(_:)`: the voice agent button stands on the card.
   public init(
     head: InboxHead, session: SessionSummary, card: InboxCard?, held: Bool, decision: Bool, freshResult: Bool,
-    takesReply: Bool
+    takesReply: Bool, takesVoice: Bool
   ) {
     id = head.sessionId
     row = SessionRowModel(session, ordinal: nil, freshResult: freshResult)
@@ -63,7 +64,7 @@ public struct InboxCardModel: Sendable, Equatable, Identifiable {
     self.held = held
     let working = session.state == .running || session.state == .starting
     removable = !(held && working)
-    voice = head.takesVoice(of: session)
+    voice = takesVoice
     switch head.kind {
     case .decision:
       if decision {
@@ -91,7 +92,7 @@ extension AppState {
       InboxCardModel(
         head: item.head, session: item.session, card: item.card, held: item.held,
         decision: inboxDecision(item.id) != nil, freshResult: freshResult(item.session),
-        takesReply: inboxTakesReply(item))
+        takesReply: inboxTakesReply(item), takesVoice: inboxTakesVoice(item))
     }
   }
 }

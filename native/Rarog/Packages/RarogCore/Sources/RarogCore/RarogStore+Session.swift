@@ -105,6 +105,11 @@ extension RarogStore {
     guard let session = state.sessions[sessionId] else { return .notAllowed }
     let allowed = resend.map { session.promptBlocked == $0 } ?? (session.cliUpdate != nil)
     guard allowed else { return .notAllowed }
+    return await sendRestart(sessionId, resend: resend)
+  }
+
+  /// The restart request itself, for a caller that has checked its own condition (also `RarogStore+Vertex`).
+  func sendRestart(_ sessionId: String, resend: SessionPromptBlocked?) async -> SessionControlOutcome {
     guard !state.restartInProgress(sessionId) else { return .inFlight }
     // In progress from the tap, not from the reply: the pill hides at once and comes back only when the restart fails
     // (`settleRestarts`) or the limit passes.

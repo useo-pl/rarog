@@ -19,6 +19,20 @@ struct InspectorFilesContainer: View {
   @Environment(RarogNavigation.self) private var navigation
   @State private var runner = FileSearchRunner()
   @State private var memo = FileSearchIndexMemo()
+  /// The magnifier revealed the field. View state: a query kept for the session shows the field by itself.
+  @State private var searchOpen = false
+  @State private var focus = FocusRequest()
+
+  /// The one request of the magnifier for the keyboard, taken by the field it reveals.
+  @MainActor
+  private final class FocusRequest {
+    var pending = false
+
+    func claim() -> Bool {
+      defer { pending = false }
+      return pending
+    }
+  }
 
   var body: some View {
     let inspector = navigation.inspector
@@ -32,10 +46,11 @@ struct InspectorFilesContainer: View {
     let folds = inspector.resultFolds(for: sessionId)
     let content = FileTree.content(snapshot, git: git, mode: mode, index: index.index, folds: folds)
     let query = FileSearchQuery(text: inspector.searchText(for: sessionId), regex: inspector.searchRegex)
-    let searchShown = InspectorFilesSection.showsSearch(
+    let searchOffered = InspectorFilesSection.offersSearch(
       content, changes: changes, sectionCollapsed: inspector.changesCollapsed)
+    let searchShown = searchOffered && (searchOpen || !query.text.isEmpty)
     let input =
-      searchShown && query.isActive
+      searchOffered && query.isActive
       ? FileSearchInput(query: query, snapshot: snapshot, git: git, mode: mode, index: index) : nil
     let result = input.flatMap { result($0, snapshot: snapshot, index: index.index, folds: folds) }
     let indexQuery = query.isActive && mode == .all && source == .files
@@ -43,7 +58,8 @@ struct InspectorFilesContainer: View {
       content: content, result: result, changes: changes, sectionCollapsed: inspector.changesCollapsed,
       toggleSection: { inspector.setChangesCollapsed(!inspector.changesCollapsed) },
       controls: InspectorFilesControls(
-        mode: toggle ? mode : nil, setMode: { inspector.setFilesMode($0) }, searchShown: searchShown,
+        mode: toggle ? mode : nil, setMode: { inspector.setFilesMode($0) }, searchOffered: searchOffered,
+        searchShown: searchShown, toggleSearch: { toggleSearch(shown: searchShown) }, claimFocus: { [focus] in focus.claim() },
         text: query.text, setText: { [sessionId] in inspector.setSearchText($0, for: sessionId) },
         regex: query.regex, setRegex: { inspector.setSearchRegex($0) },
         emptyEscapeGoesOn: placement != .column,
@@ -54,7 +70,21 @@ struct InspectorFilesContainer: View {
       // The index is asked only while a query searches it (Files mode). The store forgets the query of a session the
       // panel left, so on appearing the screen reports what it shows now, a query kept for this session or none.
       .onChange(of: indexQuery) { _, active in fileTree.setSearchActive(active, in: sessionId) }
-      .onAppear { fileTree.setSearchActive(indexQuery, in: sessionId) }
+      .onAppear {
+        fileTree.setSearchActive(indexQuery, in: sessionId)
+        // A field shown for its kept query stays when the query is cleared.
+        if !query.text.isEmpty { searchOpen = true }
+      }
+  }
+
+  private func toggleSearch(shown: Bool) {
+    if shown {
+      searchOpen = false
+      navigation.inspector.setSearchText("", for: sessionId)
+    } else {
+      focus.pending = true
+      searchOpen = true
+    }
   }
 
   /// The result tree of the newest finished run, built here so a fold in the result never runs the match again. A run

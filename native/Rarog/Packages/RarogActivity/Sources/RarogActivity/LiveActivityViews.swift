@@ -65,11 +65,11 @@ extension LiveActivityPalette {
     }
   }
 
-  static func pair(_ counter: Counter) -> (dark: UInt32, light: UInt32) {
+  static func pair(_ counter: Counter, island: Bool) -> (dark: UInt32, light: UInt32) {
     switch counter {
-    case .waiting: waitPair
-    case .working: runPair
-    case .finished: newPair
+    case .waiting: island ? waitPair : tileWaitPair
+    case .working: island ? runPair : tileRunPair
+    case .finished: island ? newPair : tileNewPair
     }
   }
 
@@ -85,25 +85,16 @@ extension LiveActivityPalette {
 
   /// Licznik: kolor stanu, a przy zerze — przygaszony.
   static func counter(_ value: Int, _ counter: Counter, island: Bool) -> Color {
-    color(value == 0 ? zeroPair : pair(counter), island: island)
+    let zero = island ? zeroPair : tileZeroPair
+    return color(value == 0 ? zero : pair(counter, island: island), island: island)
   }
 
-  /// Limit: kolor tekstu poniżej progu, bursztyn od 60 %, czerwień od 80 % (progi kafla, `LiveActivityPresentation`).
-  static func limit(_ level: LiveActivityPresentation.Limit.Level, island: Bool) -> Color {
+  /// A limit on the island: the text colour below the threshold, then amber and red (`LiveActivityPresentation`).
+  static func islandLimit(_ level: LiveActivityPresentation.Limit.Level) -> Color {
     switch level {
-    case .normal: color(textPair, island: island)
-    case .high: color(waitPair, island: island)
-    case .critical: color(errPair, island: island)
-    }
-  }
-
-  /// Procent i słupek Maca: zwykły atrament, bursztyn i czerwień — te same kolory co limity, progi kafla
-  /// (`LiveActivityPresentation.macLevel`).
-  static func mac(_ level: MacLoadLevel, island: Bool) -> Color {
-    switch level {
-    case .normal: ink(island: island)
-    case .warning: color(waitPair, island: island)
-    case .critical: color(errPair, island: island)
+    case .normal: color(textPair, island: true)
+    case .high: color(waitPair, island: true)
+    case .critical: color(errPair, island: true)
     }
   }
 
@@ -128,9 +119,17 @@ extension LiveActivityPalette {
     })
   }
 
+  /// The track of a Mac bar on the tile: brighter than a phase's, so the bar's end shows over a light wallpaper.
+  static var macTrack: Color {
+    Color(uiColor: UIColor { traits in
+      traits.userInterfaceStyle == .light
+        ? UIColor.black.withAlphaComponent(0.08) : UIColor.white.withAlphaComponent(0.32)
+    })
+  }
+
   /// Atrament etykiet („czekają", „limit 5h", „Mac").
   static func muted(island: Bool) -> Color {
-    island ? Color.white.opacity(0.6) : Color.secondary
+    island ? Color.white.opacity(0.6) : color(captionPair)
   }
 
   /// Atrament wartości (procenty Maca, tytuł przebiegu).
@@ -208,6 +207,82 @@ struct LiveActivityBar: View {
   }
 }
 
+/// A percentage's threshold on the tile, for a plan limit and a Mac metric alike.
+enum LiveActivityAlarm {
+  case none, high, critical
+
+  init(_ level: LiveActivityPresentation.Limit.Level) {
+    switch level {
+    case .normal: self = .none
+    case .high: self = .high
+    case .critical: self = .critical
+    }
+  }
+
+  init(_ level: MacLoadLevel) {
+    switch level {
+    case .normal: self = .none
+    case .warning: self = .high
+    case .critical: self = .critical
+    }
+  }
+
+  /// The pill, the Mac bar's fill and, on the dimmed Lock Screen, the percentage itself.
+  var color: Color {
+    switch self {
+    case .none: LiveActivityPalette.ink(island: false)
+    case .high: LiveActivityPalette.color(LiveActivityPalette.highPair)
+    case .critical: LiveActivityPalette.color(LiveActivityPalette.criticalPair)
+    }
+  }
+
+  var textOnPill: Color {
+    LiveActivityPalette.color(self == .critical ? LiveActivityPalette.criticalTextPair : LiveActivityPalette.highTextPair)
+  }
+}
+
+/// A bold percentage on the tile: plain ink below its threshold, dark text on an amber or red pill over it. On the
+/// dimmed Lock Screen (Always-On) it is coloured text with no pill: a filled shape would be the brightest thing there.
+struct LiveActivityPercent: View {
+  let text: String
+  let alarm: LiveActivityAlarm
+  @Environment(\.isLuminanceReduced) private var dimmed
+
+  private var pill: Bool { alarm != .none && !dimmed }
+
+  var body: some View {
+    Text(text)
+      .font(.caption2.weight(.bold).monospacedDigit())
+      .foregroundStyle(pill ? alarm.textOnPill : alarm.color)
+      .lineLimit(1)
+      .minimumScaleFactor(0.7)
+      .padding(.horizontal, alarm == .none ? 0 : 3)
+      .background {
+        if pill { RoundedRectangle(cornerRadius: 5, style: .continuous).fill(alarm.color) }
+      }
+  }
+}
+
+/// The ground of a Lock Screen tile: translucent black, thinner on the dimmed Lock Screen (Always-On), where the
+/// system has already dimmed the wallpaper and the usual ground over it reads as a black plate. The view draws it, not
+/// `activityBackgroundTint` (the widget sets that to clear): a tint can stay black after the display wakes. The tile is
+/// pinned to the dark theme its colours are made for: with a custom ground the system does not adapt them.
+public struct LiveActivityGround: ViewModifier {
+  /// The content on the dimmed Lock Screen, softer than at full brightness.
+  static let dimmedContent = 0.85
+  @Environment(\.isLuminanceReduced) private var dimmed
+
+  public init() {}
+
+  public func body(content: Content) -> some View {
+    content
+      .opacity(dimmed ? Self.dimmedContent : 1)
+      .background(Color.black.opacity(
+        dimmed ? LiveActivityPalette.dimmedGroundOpacity : LiveActivityPalette.groundOpacity))
+      .environment(\.colorScheme, .dark)
+  }
+}
+
 /// Liczba tablicy ze słowem pod nią („2" / „czekają"). Zero gaśnie razem ze słowem.
 struct LiveActivityCounter: View {
   let value: Int
@@ -233,8 +308,9 @@ struct LiveActivityCounter: View {
         .lineLimit(1)
         .minimumScaleFactor(0.6)
       Text(word)
-        .font(.caption2)
-        .foregroundStyle(value == 0 ? LiveActivityPalette.counter(0, counter, island: false) : Color.secondary)
+        .font(.caption2.weight(.medium))
+        .foregroundStyle(
+          value == 0 ? LiveActivityPalette.counter(0, counter, island: false) : LiveActivityPalette.muted(island: false))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
@@ -299,20 +375,16 @@ struct LiveActivityMacBar: View {
   private var scale: CGFloat { cell / Self.baseCell }
 
   var body: some View {
-    let color = LiveActivityPalette.mac(metric.level, island: false)
+    let alarm = LiveActivityAlarm(metric.level)
     let shape = RoundedRectangle(cornerRadius: 4 * scale, style: .continuous)
     VStack(spacing: 3) {
-      Text(metric.value)
-        .font(.caption2.weight(.bold).monospacedDigit())
-        .foregroundStyle(color)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
+      LiveActivityPercent(text: metric.value, alarm: alarm)
       shape
-        .fill(LiveActivityPalette.track(current: false, island: false))
+        .fill(LiveActivityPalette.macTrack)
         .overlay(alignment: .bottom) {
           GeometryReader { geometry in
             Rectangle()
-              .fill(color)
+              .fill(alarm.color)
               .frame(height: geometry.size.height * min(1, max(0, metric.fraction)))
               .frame(maxHeight: .infinity, alignment: .bottom)
           }
@@ -321,7 +393,7 @@ struct LiveActivityMacBar: View {
         .frame(width: Self.baseBarWidth * scale)
         .frame(minHeight: Self.minBarHeight, idealHeight: Self.idealBarHeight, maxHeight: .infinity)
       Text(metric.label)
-        .font(.caption2)
+        .font(.caption2.weight(.medium))
         .foregroundStyle(LiveActivityPalette.muted(island: false))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
@@ -339,7 +411,7 @@ struct LiveActivityIslandLimitRow: View {
   var body: some View {
     HStack(spacing: 4) {
       LiveActivityRing(
-        progress: limit.fraction, fill: LiveActivityPalette.limit(limit.level, island: true),
+        progress: limit.fraction, fill: LiveActivityPalette.islandLimit(limit.level),
         track: LiveActivityPalette.track(current: false, island: true), lineWidth: 2.5, size: 12, inset: 1.25)
       Text(limit.shortLabel)
         .foregroundStyle(LiveActivityPalette.muted(island: true))
@@ -348,7 +420,7 @@ struct LiveActivityIslandLimitRow: View {
         .fontWeight(.semibold)
         .monospacedDigit()
         .foregroundStyle(limit.level == .normal
-          ? LiveActivityPalette.ink(island: true) : LiveActivityPalette.limit(limit.level, island: true))
+          ? LiveActivityPalette.ink(island: true) : LiveActivityPalette.islandLimit(limit.level))
     }
     .font(.caption2)
     .lineLimit(1)
@@ -372,7 +444,8 @@ struct LiveActivityPhaseBar: View {
       } else {
         ForEach(row.segments.indices, id: \.self) { index in
           LiveActivityBar(
-            fraction: row.segments[index], fill: LiveActivityPalette.color(LiveActivityPalette.runPair, island: island),
+            fraction: row.segments[index], fill: LiveActivityPalette.color(
+              island ? LiveActivityPalette.runPair : LiveActivityPalette.tileRunPair, island: island),
             track: LiveActivityPalette.track(current: index == row.current, island: island))
         }
       }
@@ -420,7 +493,7 @@ struct LiveActivityWorkflowLine: View {
           .foregroundStyle(LiveActivityPalette.ink(island: false))
           .truncationMode(.tail)
         Text(row.progress)
-          .font(.caption2)
+          .font(.caption2.weight(.medium))
           .foregroundStyle(LiveActivityPalette.muted(island: false))
           .minimumScaleFactor(0.8)
       }
@@ -434,8 +507,8 @@ struct LiveActivityWorkflowLine: View {
 
 /// Dół lewej kolumny kafla: limity planu („usage   5h 42%   7d 81%", procenty pogrubione w kolorze progu limitu —
 /// od 60 % bursztyn, od 80 % czerwień), a przy nieświeżych danych w ich miejscu „nieaktualne · stan z HH:MM"
-/// (godzina mówi więcej niż zastygłe procenty). Jeden `Text`, więc w ciasnej kolumnie zwęża się całość, a nie
-/// jedna wartość.
+/// (godzina mówi więcej niż zastygłe procenty). A percentage over its threshold stands on a pill
+/// (``LiveActivityPercent``).
 struct LiveActivityStatusLine: View {
   let presentation: LiveActivityPresentation
   let isStale: Bool
@@ -446,31 +519,26 @@ struct LiveActivityStatusLine: View {
   }
 
   var body: some View {
-    Text(content)
-      .font(.caption2.monospacedDigit())
-      .lineLimit(1)
-      .minimumScaleFactor(0.75)
-  }
-
-  private var content: AttributedString {
-    let muted = LiveActivityPalette.muted(island: false)
-    if isStale {
-      var note = AttributedString(LiveActivityPresentation.staleNote(updatedAt: presentation.updatedAt))
-      note.foregroundColor = muted
-      return note
+    Group {
+      if isStale {
+        Text(LiveActivityPresentation.staleNote(updatedAt: presentation.updatedAt))
+      } else {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(LiveActivityPresentation.usageLead)
+          ForEach(presentation.limits.indices, id: \.self) { index in
+            let limit = presentation.limits[index]
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+              Text(limit.shortLabel)
+              LiveActivityPercent(text: limit.percentText, alarm: LiveActivityAlarm(limit.level))
+            }
+          }
+        }
+      }
     }
-    var line = AttributedString(LiveActivityPresentation.usageLead)
-    line.foregroundColor = muted
-    for limit in presentation.limits {
-      var label = AttributedString("   " + limit.shortLabel + " ")
-      label.foregroundColor = muted
-      // Pogrubione i w kolorze progu: próg niesie też waga, nie sam kolor.
-      var value = AttributedString(limit.percentText)
-      value.foregroundColor = LiveActivityPalette.limit(limit.level, island: false)
-      value.font = .caption2.weight(.bold).monospacedDigit()
-      line += label + value
-    }
-    return line
+    .font(.caption2.weight(.medium).monospacedDigit())
+    .foregroundStyle(LiveActivityPalette.muted(island: false))
+    .lineLimit(1)
+    .minimumScaleFactor(0.75)
   }
 }
 
@@ -480,7 +548,7 @@ struct LiveActivityMoreLine: View {
 
   var body: some View {
     Text(content)
-      .font(.caption2)
+      .font(.caption2.weight(.medium))
       .lineLimit(1)
   }
 
@@ -571,7 +639,7 @@ struct LiveActivityBoard: View {
       if let note = presentation.quietNote {
         Text(note)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LiveActivityPalette.muted(island: false))
           .lineLimit(1)
           .minimumScaleFactor(0.8)
       } else if !presentation.workflows.isEmpty {

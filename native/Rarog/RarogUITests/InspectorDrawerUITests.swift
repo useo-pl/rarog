@@ -186,14 +186,14 @@ final class InspectorDrawerUITests: XCTestCase {
     tap(app, "header.inspector")
     XCTAssertTrue(panel.waitForAppearance(timeout: 10), "the panel opens")
     XCTAssertTrue(app.keyboards.firstMatch.waitForDisappearance(timeout: 5), "the drawer takes the field's keyboard")
-    let search = app.textFields["inspector.files.search"]
-    for _ in 0..<6 where !search.isHittable {
-      let start = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-      start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -250)))
-      settle(0.5)
-    }
-    XCTAssertTrue(search.isHittable, "the panel's files search")
-    search.tap()
+    let search = element(app, "inspector.files.searchToggle")
+    XCTAssertTrue(search.waitForAppearance(timeout: 5), "the magnifier of the panel's files")
+    settle(1)
+    XCTAssertTrue(panel.frame.contains(search.frame), "the magnifier inside the panel: \(search.frame)")
+    // By coordinates: over the session's header XCUITest reports the drawer's elements as not hittable, though they
+    // take touches.
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: search.frame.midX, dy: search.frame.midY)).tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForAppearance(timeout: 5), "the keyboard up for the panel's field")
     for _ in 0..<6 {
       let start = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))

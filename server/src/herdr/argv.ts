@@ -28,9 +28,10 @@ import { ULTRACODE_FLAG_VALUE } from './ultracode.ts';
  *
  * Świadomie nigdy: `--dangerously-skip-permissions` (obchodzi całą ścieżkę zgód),
  * `--system-prompt` / `--append-system-prompt` (cudza sesja, cudze reguły), `--mcp-config`
- * i `--settings` (trwała konfiguracja poza sesją), `--continue` (niedeterministyczne:
+ * (trwała konfiguracja poza sesją), `--continue` (niedeterministyczne:
  * „ostatnia rozmowa w cwd" zależy od tego, kto pisał ostatni), `--add-dir` (rozszerza zasięg
- * poza `cwd`), i cokolwiek innego zaczynającego się od `-`.
+ * poza `cwd`), i cokolwiek innego zaczynającego się od `-`. `--settings` takes one file only:
+ * {@link VERTEX_CLAUDE_FLAGS}.
  */
 export const ALLOWED_CLAUDE_FLAGS: ReadonlySet<string> = new Set([
   '--session-id', '--model', '--effort', '--permission-mode', '--resume',
@@ -46,8 +47,8 @@ export const VALUELESS_CLAUDE_FLAGS: ReadonlySet<string> = new Set(['--fork-sess
  */
 export const PATH_CLAUDE_FLAGS: ReadonlySet<string> = new Set(['--plugin-dir']);
 
-/** Ceiling of a `--plugin-dir` value in characters. */
-export const PLUGIN_DIR_MAX = 512;
+/** Ceiling of a path value (`--plugin-dir`, `--settings`) in characters. */
+export const PATH_VALUE_MAX = 512;
 
 /**
  * Shape of the plugin copy path: absolute, segments of letters, digits, `.`, `_`, `@`, `+` and `-`, ending in
@@ -57,12 +58,36 @@ export const PLUGIN_DIR_MAX = 512;
 const PLUGIN_DIR_PATTERN = /^(?:\/[A-Za-z0-9._@+-]+)+\/plugins\/coordinator\/[A-Za-z0-9.+-]+$/;
 
 /**
- * Whether `value` may follow `--plugin-dir`: the shape above, at most {@link PLUGIN_DIR_MAX} characters, and
+ * Whether `value` may follow `--plugin-dir`: the shape above, at most {@link PATH_VALUE_MAX} characters, and
  * normalized (no `.` or `..` segment, no `//`), so the path names the copy itself and nothing next to it. Decided from
  * the value alone, because the gate after the build ({@link assertAllowedArgs}) sees only the array.
  */
 export function isPluginDirValue(value: string): boolean {
-  return value.length <= PLUGIN_DIR_MAX && PLUGIN_DIR_PATTERN.test(value) && posix.normalize(value) === value;
+  return value.length <= PATH_VALUE_MAX && PLUGIN_DIR_PATTERN.test(value) && posix.normalize(value) === value;
+}
+
+/**
+ * The two flags that send one process to Google Vertex: `--strict-mcp-config --settings <copy>`, the server's own copy
+ * of the owner's settings file (`sessions/vertex-copy.ts`). They stand together or not at all: MCP servers of the
+ * account would carry the conversation out of Vertex. Never beside `--model`, because the file names the models, nor
+ * beside `--plugin-dir`, because a coordinator starts threads of its own, which would not run on Vertex. The path
+ * passes {@link isVertexSettingsValue}, so no other settings file has a way in. Only the server sets it
+ * (`HerdrLaunchRequest.vertexSettings`).
+ */
+export const VERTEX_CLAUDE_FLAGS: ReadonlySet<string> = new Set(['--strict-mcp-config', '--settings']);
+
+/** Flags that never stand beside {@link VERTEX_CLAUDE_FLAGS}. */
+const NEVER_WITH_VERTEX = ['--model', '--plugin-dir'] as const;
+
+/** Shape of the copy path: the characters of {@link PLUGIN_DIR_PATTERN}, ending in `/vertex/settings/<sha256>.json`. */
+const VERTEX_SETTINGS_PATTERN = /^(?:\/[A-Za-z0-9._@+-]+)+\/vertex\/settings\/[0-9a-f]{64}\.json$/;
+
+/**
+ * Whether `value` may follow `--settings`: the shape above, with the length and the normalization of
+ * {@link isPluginDirValue}, and decided from the value alone for the same reason.
+ */
+export function isVertexSettingsValue(value: string): boolean {
+  return value.length <= PATH_VALUE_MAX && VERTEX_SETTINGS_PATTERN.test(value) && posix.normalize(value) === value;
 }
 
 /**
@@ -99,7 +124,7 @@ export function isWorktreeName(name: string): boolean {
  */
 export const FORBIDDEN_CLAUDE_FLAGS: readonly string[] = [
   '--dangerously-skip-permissions', '--system-prompt', '--append-system-prompt',
-  '--mcp-config', '--settings', '--add-dir', '--continue',
+  '--mcp-config', '--add-dir', '--continue',
 ];
 
 /**
@@ -178,13 +203,15 @@ export function assertAllowedArgs(args: readonly string[]): void {
     }
     seen.add(flag);
 
-    if (VALUELESS_CLAUDE_FLAGS.has(flag)) {
+    const vertex = VERTEX_CLAUDE_FLAGS.has(flag);
+    if (vertex && !vertexPairStandsAlone(args)) throw notAllowed(i, flag);
+    if (VALUELESS_CLAUDE_FLAGS.has(flag) || flag === '--strict-mcp-config') {
       i += 1;
       continue;
     }
     const path = PATH_CLAUDE_FLAGS.has(flag);
     const worktree = WORKTREE_CLAUDE_FLAGS.has(flag);
-    if (!path && !worktree && !ALLOWED_CLAUDE_FLAGS.has(flag)) {
+    if (!path && !worktree && !vertex && !ALLOWED_CLAUDE_FLAGS.has(flag)) {
       throw notAllowed(i, flag);
     }
     if (worktree && (!args.includes('--resume') || args.includes('--fork-session'))) {
@@ -198,12 +225,19 @@ export function assertAllowedArgs(args: readonly string[]): void {
     if (value.startsWith('-')) {
       throw new HerdrArgvError(say('herdr.argv-value-like-flag.quoted', { flag }));
     }
-    const valid = path ? isPluginDirValue(value) : worktree ? isWorktreeName(value) : ARG_VALUE_PATTERN.test(value);
+    const valid = path ? isPluginDirValue(value) : vertex ? isVertexSettingsValue(value)
+      : worktree ? isWorktreeName(value) : ARG_VALUE_PATTERN.test(value);
     if (!valid) {
       throw new HerdrArgvError(say('herdr.argv-value-charset.quoted', { flag }));
     }
     i += 2;
   }
+}
+
+/** Whether both {@link VERTEX_CLAUDE_FLAGS} stand in `args` and none of {@link NEVER_WITH_VERTEX}. */
+function vertexPairStandsAlone(args: readonly string[]): boolean {
+  return [...VERTEX_CLAUDE_FLAGS].every((flag) => args.includes(flag))
+    && !NEVER_WITH_VERTEX.some((flag) => args.includes(flag));
 }
 
 /** Wartość semantycznie poprawna, ale spoza alfabetu → jeden komunikat, jedno miejsce. */
@@ -220,7 +254,8 @@ function assertValue(flag: string, value: string): string {
  * **ZERO argumentów pozycyjnych** — funkcja nie ma nawet parametru na prompt i mieć go nie
  * będzie (`docs/security-model.md`, „Starting sessions from the phone: three powers”).
  * Kolejność flag jest kontraktem: `--session-id`, `--worktree` (a resume only), `--resume` (+ `--fork-session`),
- * `--model`, `--effort`, `--permission-mode`, `--plugin-dir` (coordinator start and resume only, never a fork).
+ * `--model`, `--effort`, `--permission-mode`, `--plugin-dir` (coordinator start and resume only, never a fork) or
+ * `--strict-mcp-config --settings` (a Vertex start, resume and fork).
  *
  * Brak `req.model` → BRAK flagi `--model` (model domyślny konta) — to jest ścieżka DOMYŚLNA,
  * a nie przypadek brzegowy. Tak samo `effort` i `permissionMode`.
@@ -313,6 +348,15 @@ export function buildClaudeArgs(req: HerdrLaunchRequest, sessionId: string): str
       throw new HerdrArgvError(say('herdr.argv-permission-mode'));
     }
     args.push('--permission-mode', assertValue('--permission-mode', req.permissionMode));
+  }
+
+  if (req.vertexSettings !== undefined) {
+    // Refused also where a fork would drop it: a request for both is a mistake of the caller.
+    if (req.pluginDir !== undefined) throw notAllowed(args.length, '--plugin-dir');
+    if (!isVertexSettingsValue(req.vertexSettings)) {
+      throw new HerdrArgvError(say('herdr.argv-value-charset.quoted', { flag: '--settings' }));
+    }
+    args.push('--strict-mcp-config', '--settings', req.vertexSettings);
   }
 
   // A fork of the coordinator is an ordinary session, so it never gets the coordinator plugin.

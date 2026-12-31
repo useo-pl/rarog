@@ -40,7 +40,7 @@ extension SessionViewController {
   /// whole width. The row's circles float over the transcript without it; the command suggestions keep it.
   func installScrollEdge() {
     let cards: [UIView] = [
-      mergeCardSlot, activityCard, composer.card, composer.suggestionsView, decisionSlot, stateCardSlot,
+      mergeCardSlot, activityCard, vertexCardSlot, composer.card, composer.suggestionsView, decisionSlot, stateCardSlot,
     ]
     for card in cards {
       let edge = UIScrollEdgeElementContainerInteraction()

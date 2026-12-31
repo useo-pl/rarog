@@ -1,6 +1,6 @@
 import Foundation
 
-/// The controls (round button, segment, pill), the boxes the list and the panel stand in, the window content and the
+/// The controls (round button, segment, pill), the box the list stands in and the box rims, the window content and the
 /// marks of selection and hover. Pure numbers, tested on macOS (`ControlsContrastTests`); the UIKit colors are in
 /// `Palette`. Neutral fills and rims are the `controlInk` (white in the dark theme, black in the light one) at an
 /// opacity; a fill that text stands on is stored opaque over the ground of its place, because the contrast
@@ -21,7 +21,7 @@ extension PaletteTokens {
 
   // MARK: Grounds
 
-  /// The box the list and the panel stand in (iPad, Mac), a step over the column `background`. Light: white, like a
+  /// The box the list stands in (iPad, Mac), a step over the column `background`. Light: white, like a
   /// grouped card on the system ground. `muted2` ≥ 4.5:1 on it.
   public static let box = Pair(dark: 0x151515, light: 0xFFFFFF)
   /// The list footer at rest inside the box, a step off the box. `muted2` ≥ 4.5:1 on it.
@@ -42,23 +42,37 @@ extension PaletteTokens {
 
   // MARK: Box rim
 
-  /// The rim of the box the list and the panel stand in (iPad, Mac), three layers: a 1 pt ring of white just inside
-  /// the box's edge, lit from above; a 1 pt black line right outside the edge; a black shadow cast down. The ring's
-  /// opacity runs down the box: `ringTop` at the top edge, `ringUpper` `ringUpperDepth` pt below it, `ringMiddle`
-  /// across `ringMiddleSpan` of the height, `ringBottom` at the bottom edge. The light theme draws no ring, since
-  /// white on the white box shows nothing: its rim is the black hairline that parts the box from the light column and
-  /// a soft shadow. Graphics, no threshold.
-  public enum BoxRim {
-    public static let ringTop: Alpha = (0.17, 0)
-    public static let ringUpper: Alpha = (0.07, 0)
-    public static let ringUpperDepth = 64.0
-    public static let ringMiddle: Alpha = (0.035, 0)
-    public static let ringMiddleSpan = (start: 0.45, end: 0.80)
-    public static let ringBottom: Alpha = (0.07, 0)
+  /// The rim of a box beside or over the session, three layers: a 1 pt ring of white just inside the box's edge, lit
+  /// from above; a 1 pt black line right outside the edge; a black shadow cast down. The ring's opacity runs down the
+  /// box: `ringTop` at the top edge, `ringUpper` `ringUpperDepth` pt below it, `ringMiddle` across `ringMiddleSpan` of
+  /// the height, `ringBottom` at the bottom edge. The light theme draws no ring, since white on a light box shows
+  /// nothing: its rim is the black hairline and, where the box floats, a soft shadow. Graphics, no threshold.
+  public struct BoxRim: Sendable {
+    public let ringTop: Alpha
+    public let ringUpper: Alpha
+    public let ringMiddle: Alpha
+    public let ringBottom: Alpha
     /// The line outside the edge: black at this opacity.
-    public static let lineAlpha: Alpha = (0.6, 0.08)
-    /// The shadow: black at this opacity, the CSS blur (twice the SwiftUI blur radius) and the downward offset.
-    public static let shadowAlpha: Alpha = (0.5, 0.1)
+    public let lineAlpha: Alpha
+    /// The shadow: black at this opacity.
+    public let shadowAlpha: Alpha
+
+    /// The list's box.
+    public static let list = BoxRim(
+      ringTop: (0.17, 0), ringUpper: (0.07, 0), ringMiddle: (0.035, 0), ringBottom: (0.07, 0),
+      lineAlpha: (0.6, 0.08), shadowAlpha: (0.5, 0.1))
+    /// The right panel as a column beside the session: the faintest rim that still closes the box.
+    public static let panelColumn = BoxRim(
+      ringTop: (0.07, 0), ringUpper: (0.035, 0), ringMiddle: (0.035, 0), ringBottom: (0.035, 0),
+      lineAlpha: (0.5, 0.05), shadowAlpha: (0.25, 0))
+    /// The right panel as a phone's drawer: it lies over the session's text, so its edge has to show.
+    public static let panelDrawer = BoxRim(
+      ringTop: (0.12, 0), ringUpper: (0.06, 0), ringMiddle: (0.06, 0), ringBottom: (0.06, 0),
+      lineAlpha: (0.6, 0.08), shadowAlpha: (0.5, 0.1))
+
+    public static let ringUpperDepth = 64.0
+    public static let ringMiddleSpan = (start: 0.45, end: 0.80)
+    /// The shadow's CSS blur (twice the SwiftUI blur radius) and its downward offset, the same for every box.
     public static let shadowBlur = 36.0
     public static let shadowOffsetY = 14.0
 
@@ -71,14 +85,15 @@ extension PaletteTokens {
     /// The ring's gradient for a box `height` pt tall. The `ringUpperDepth` stop is in points, so its fraction
     /// depends on the height; in a box too short to fit it above the middle span it meets the span's start, so the
     /// stops stay in order.
-    public static func ringStops(height: Double, dark: Bool) -> [Stop] {
+    public func ringStops(height: Double, dark: Bool) -> [Stop] {
       func pick(_ alpha: Alpha) -> Double { dark ? alpha.dark : alpha.light }
-      let upper = min(ringUpperDepth / max(height, 1), ringMiddleSpan.start)
+      let span = Self.ringMiddleSpan
+      let upper = min(Self.ringUpperDepth / max(height, 1), span.start)
       return [
         Stop(location: 0, alpha: pick(ringTop)),
         Stop(location: upper, alpha: pick(ringUpper)),
-        Stop(location: ringMiddleSpan.start, alpha: pick(ringMiddle)),
-        Stop(location: ringMiddleSpan.end, alpha: pick(ringMiddle)),
+        Stop(location: span.start, alpha: pick(ringMiddle)),
+        Stop(location: span.end, alpha: pick(ringMiddle)),
         Stop(location: 1, alpha: pick(ringBottom)),
       ]
     }

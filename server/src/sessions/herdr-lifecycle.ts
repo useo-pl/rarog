@@ -14,6 +14,7 @@ import { sentenceOfError } from '../herdr/types.ts';
 import type { HerdrAgent, HerdrAgentStatus, HerdrLifecycleEvent, HerdrSupervisor } from '../herdr/types.ts';
 import * as seenMarks from './seen-marks.ts';
 import type { SeenMarkStore } from './seen-marks.ts';
+import { verdictAtAdoption } from './seen-verdict.ts';
 import type { SessionGit } from './session-git.ts';
 import { Session } from './session.ts';
 import {
@@ -205,8 +206,11 @@ export class HerdrLifecycle {
     // nieprzeczytany: wtedy wynik czeka, bez badge'a w herdr (`undefined`, nie `false`).
     // The entry is the same for a pane still on `done` (seen without focus): there `seen` stays `false`, the badge
     // still stands in herdr, and only the in-memory mark comes back.
-    const markedUnseen = initial.seen !== undefined && seenMarks.wasMarkedUnseen(agent, this.#config.herdrDeps?.seen);
-    if (markedUnseen && initial.seen === true) seen = undefined;
+    // An idle pane where nothing happened since the verdict was kept: an unread result stays unread.
+    const kept = initial.seen === true ? verdictAtAdoption(agent, this.#config.herdrDeps?.seen) : undefined;
+    const markedUnseen = kept?.unseenByHand === true
+      || (initial.seen !== undefined && seenMarks.wasMarkedUnseen(agent, this.#config.herdrDeps?.seen));
+    if (initial.seen === true && (markedUnseen || kept?.seen === false)) seen = undefined;
     const engine = agent.engine;
     const codex = isStateOnlyEngine(engine);
     const session = new Session({
@@ -268,7 +272,8 @@ export class HerdrLifecycle {
     // `markedUnseen` after a Rarog restart, and a late `idle` would no longer move the entry to its new number.
     if (markedUnseen) session.unseenByHuman = true;
     // The voice agent's pick-up survives a restart too, at exactly the state number of its entry.
-    if (seen === true) session.seenBy = seenMarks.seenByOf(agent, this.#config.herdrDeps?.seen);
+    if (seen === true) session.seenBy = kept?.by ?? seenMarks.seenByOf(agent, this.#config.herdrDeps?.seen);
+    this.#config.herdrDeps?.seen?.dropMarkAhead(agent.key, agent.stateChangeSeq);
     // Once per card: a resync announcing a known pane returned above.
     this.#config.logger?.(
       `seen: ${session.id} herdr card appeared (herdr: ${agent.status}, seq ${String(agent.stateChangeSeq)}, `

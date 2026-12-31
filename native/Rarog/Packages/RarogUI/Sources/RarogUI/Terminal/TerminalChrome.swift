@@ -26,6 +26,8 @@ public final class TerminalChrome {
   public private(set) var armedUntil: Date?
   /// Historia czynna: ekran ma punkt wpięcia i zna id terminala.
   public private(set) var historyAvailable = false
+  /// The keyboard button for a window with a vertical bar (`HeaderStripItems`); without one the key bar has it.
+  private(set) var keyboard: TerminalKeyboardControl = .absent
   @ObservationIgnored private weak var screen: TerminalScreenViewController?
 
   public init() {}
@@ -52,6 +54,7 @@ public final class TerminalChrome {
     close = .idle
     armedUntil = nil
     historyAvailable = false
+    keyboard = .absent
   }
 
   /// Stan przycisków od podpiętego ekranu; inny ekran jest ignorowany. `armedUntil` only with `.armed`.
@@ -63,6 +66,13 @@ public final class TerminalChrome {
     if historyAvailable != history { historyAvailable = history }
   }
 
+  /// The keyboard button's state from the attached screen; another screen is ignored.
+  func show(_ keyboard: TerminalKeyboardControl, from screen: TerminalScreenViewController) {
+    guard self.screen === screen, self.keyboard != keyboard else { return }
+    self.keyboard = keyboard
+  }
+
+  func toggleKeyboard() { screen?.toggleKeyboard() }
   public func tapClose() { screen?.closeTapped() }
   public func copy() { screen?.handleCopy() }
   public func paste() { screen?.handlePasteCommand() }

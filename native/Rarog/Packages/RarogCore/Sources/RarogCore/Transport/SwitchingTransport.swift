@@ -200,6 +200,12 @@ public final class SwitchingTransport: RarogTransporting, TerminalTransporting, 
     try await call { client throws(TransportError) in try await client.createSession(body) }
   }
 
+  public func createVertexSession(
+    _ body: CreateVertexSessionBody
+  ) async throws(TransportError) -> CreateSessionResponse {
+    try await call { client throws(TransportError) in try await client.createVertexSession(body) }
+  }
+
   public func closeSession(sessionId: String, _ body: CloseSessionBody) async throws(TransportError) {
     try await call { client throws(TransportError) in try await client.closeSession(sessionId: sessionId, body) }
   }
@@ -294,8 +300,8 @@ public final class SwitchingTransport: RarogTransporting, TerminalTransporting, 
     try await call { client throws(TransportError) in try await client.voiceToken() }
   }
 
-  public func companionToken() async throws(TransportError) -> CompanionToken {
-    try await call { client throws(TransportError) in try await client.companionToken() }
+  public func companionToken(vertexAware: Bool) async throws(TransportError) -> CompanionToken {
+    try await call { client throws(TransportError) in try await client.companionToken(vertexAware: vertexAware) }
   }
 
   public func companionAsk(

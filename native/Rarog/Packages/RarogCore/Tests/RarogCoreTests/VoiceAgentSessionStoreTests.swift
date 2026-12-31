@@ -200,6 +200,10 @@ struct VoiceAgentSessionStoreTests {
         .openAILimit(message: "Limit.")
       ),
       (.http(APIFailure(status: 502, code: "companion-openai", message: "No key.")), .unavailable(message: "No key.")),
+      (
+        .http(APIFailure(status: 409, code: "companion-app-outdated", message: "Update the app.")),
+        .appOutdated(message: "Update the app.")
+      ),
       // 503 bez kodu (reverse proxy) to awaria przejściowa, nie wyłączona funkcja.
       (.http(APIFailure(status: 503)), .unavailable(message: nil)),
       (.offline(.notConnectedToInternet), .unavailable(message: nil)),
@@ -300,4 +304,37 @@ struct VoiceAgentSessionStoreTests {
     }
   }
 
+  // MARK: Google Vertex
+
+  @Test("the key request says vertexAware only to a server with the capability vertex-sessions, also when fetched ahead",
+    arguments: [true, false])
+  func keyRequestVertexAware(protected: Bool) async throws {
+    let (store, probe) = await companionStore()
+    store.dispatch(.versionProbed(try InboxWire.version(capabilities: protected ? ["vertex-sessions"] : [])))
+    #expect(await store.mintCompanionToken() == .token(sampleCompanionToken()))
+    store.prefetchCompanionKeys(forStart: true)
+    await until("the key fetched ahead") { probe.probe.withLock { $0.vertexAware.count } == 2 }
+    #expect(probe.probe.withLock { $0.vertexAware } == [protected, protected])
+  }
+
+  @Test("a server that has not said its capabilities yet gets the empty body: an older one would answer 400")
+  func keyRequestBeforeTheVersion() async {
+    let (store, probe) = await companionStore()
+    #expect(await store.mintCompanionToken() == .token(sampleCompanionToken()))
+    #expect(probe.probe.withLock { $0.vertexAware } == [false])
+  }
+
+  @Test("a question about a session the server keeps from the voice agent: its sentence with the Vertex protection")
+  func askClosedSession() async throws {
+    let closed = TransportError.http(APIFailure(status: 404, code: "not-found", message: "It's from Google Vertex."))
+    for (capabilities, expected) in [
+      (["vertex-sessions"], CompanionAskOutcome.sessionClosed(message: "It's from Google Vertex.")),
+      ([], .disabled(message: "It's from Google Vertex.")),
+    ] {
+      let (store, probe) = await companionStore()
+      store.dispatch(.versionProbed(try InboxWire.version(capabilities: capabilities)))
+      probe.set { $0.answer = .failure(closed) }
+      #expect(await store.askCompanion(sessionId: "s1", question: "q") == expected, "\(capabilities)")
+    }
+  }
 }

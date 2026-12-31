@@ -77,10 +77,11 @@ struct SessionSearchHost: ViewModifier {
     }
   }
 
-  /// A project row's start: the New Session window preset to the project, or a new terminal there the way the list's
-  /// "New Terminal" starts one, with its gates (none while a session is being created or the terminal is off). A
-  /// terminal the navigation refuses (launches blocked, every slot taken) posts its sentence and opens nothing. A
-  /// project gone or being closed since the window last read the projects starts nothing either.
+  /// A project row's start: a new session in the project at once with the remembered settings, as the "+" of the
+  /// project's header on the list starts one, or a new terminal there the way the list's "New Terminal" does, with
+  /// their gates (nothing while a session is being created, no terminal while it is off). A start the navigation
+  /// refuses (launches blocked, every terminal slot taken) posts its sentence and opens nothing. A project gone or
+  /// being closed since the window last read the projects starts nothing either.
   /// `false` = nothing started, the window stands and reads the rows again.
   @MainActor
   static func start(_ start: SessionSearchStart, navigation: RarogNavigation, store: RarogStore) -> Bool {
@@ -90,8 +91,12 @@ struct SessionSearchHost: ViewModifier {
     guard navigation.searchCanStart(in: cwd, state: store.state) else { return false }
     switch start {
     case let .session(cwd):
-      NewSessionPresenter(navigation: navigation).openNewSession(cwd: cwd)
-      return true
+      guard !navigation.creating else { return false }
+      // Read before the start: a blocked launch posts its sentence and the window stands to show it. A refusal by the
+      // server comes after the window closed and stands under the tab bar.
+      let refused = store.state.launchBlocked
+      Task.immediate { await navigation.createSession(in: cwd, store: store) }
+      return !refused
     case let .terminal(cwd):
       let actions = ProjectTreeRows.terminalActions(cwd, navigation: navigation, store: store)
       guard actions.newTerminalEnabled else { return false }

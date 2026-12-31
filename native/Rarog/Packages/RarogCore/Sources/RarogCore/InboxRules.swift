@@ -57,8 +57,16 @@ enum InboxRules {
   /// A card offers the voice agent: its head is a result or a decision and its session has a transcript
   /// (``SessionSummary/showsTranscript``), which the conversation reads and whose stream brings a prompt's echo. On a
   /// decision card the conversation talks and the prompt tool refuses, because the card has no reply field. A stop and
-  /// a session without a transcript (a Rarog terminal) get no button.
-  static func takesVoice(_ head: InboxHead, of session: SessionSummary) -> Bool {
+  /// a session without a transcript (a Rarog terminal) get no button, nor does a session that is not open to the voice
+  /// agent (`access`, ``AppState/voiceAgentAccess(_:)``: from Google Vertex, or not known not to be).
+  static func takesVoice(_ head: InboxHead, of session: SessionSummary, access: VoiceAgentAccess) -> Bool {
+    keepsVoice(head, of: session) && access == .open
+  }
+
+  /// The card still stands for a conversation that runs on it: ``takesVoice(_:of:access:)`` without what is known of
+  /// Google Vertex. A fact that is missing for a moment ends no conversation, and a session from Vertex ends it with
+  /// its own reason (`VoiceAgentWatch.Reason.vertex`).
+  static func keepsVoice(_ head: InboxHead, of session: SessionSummary) -> Bool {
     (head.kind == .result || head.kind == .decision) && session.showsTranscript
   }
 

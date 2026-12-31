@@ -22,8 +22,8 @@ struct RarogVoiceActivity: Widget {
       VoiceActivityLockScreenView(
         presentation: VoiceActivityPresentation(context.state, isStale: context.isStale),
         activityID: context.activityID)
-        .environment(\.colorScheme, .dark)
-        .activityBackgroundTint(.black.opacity(0.7))
+        .modifier(LiveActivityGround())
+        .activityBackgroundTint(.clear)
         .activitySystemActionForegroundColor(.white)
     } dynamicIsland: { context in
       let presentation = VoiceActivityPresentation(context.state, isStale: context.isStale)

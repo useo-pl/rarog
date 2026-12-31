@@ -103,8 +103,10 @@ struct VoiceAgentHandles: Sendable, Equatable {
 
 enum VoiceAgentSessionList {
   /// The rows of the catalog sessions the app knows, in handle order. A catalog row of a session the app does not have
-  /// gives no row (nothing to name it by); a session the app has outside the catalog gives none either. New sessions
-  /// get the next handles in the order of the session list.
+  /// gives no row (nothing to name it by); a session the app has outside the catalog gives none either, nor does one
+  /// that is not open to the voice agent now (`AppState.voiceAgentAccess(_:)`: from Google Vertex, or not known not to
+  /// be). The model knows a session only by its row, so this is where the mode across sessions keeps such a session
+  /// out. New sessions get the next handles in the order of the session list.
   static func rows(
     catalog: [CompanionSessions.Row], state: AppState, handles: inout VoiceAgentHandles, now: Date
   ) -> [VoiceAgentSessionRow] {
@@ -112,11 +114,11 @@ enum VoiceAgentSessionList {
     // `#n` is the app list's rule counted over the sessions that get a row: counted over all the app's sessions, a
     // namesake outside the catalog would give a row `#1` or `#2` and tell the model that session exists.
     var listed = state
-    listed.sessions = state.sessions.filter { catalogById[$0.key] != nil }
+    listed.sessions = state.sessions.filter { catalogById[$0.key] != nil && state.voiceAgentAccess($0.value) == .open }
     let ordinals = listed.duplicateOrdinals
     var rows: [VoiceAgentSessionRow] = []
     for session in state.listOrder {
-      guard let entry = catalogById[session.id] else { continue }
+      guard let entry = catalogById[session.id], listed.sessions[session.id] != nil else { continue }
       let since = ServerTime.parse(session.stateSince)
       let listState = VoiceAgentListState.of(session, in: state)
       rows.append(

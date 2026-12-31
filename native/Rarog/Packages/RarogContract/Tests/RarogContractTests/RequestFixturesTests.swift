@@ -102,13 +102,19 @@ struct RequestFixturesTests {
       cwd: cwd, permissionMode: .auto, model: "opus[1m]", effort: .xhigh, ultracode: true),
     // The project's coordinator: the switch in New Session, `true` or no field.
     "sessions.create.coordinator.json": CreateSessionBody(cwd: cwd, permissionMode: .auto, coordinator: true),
+    // A new session through Google Vertex: no model, and the effort goes without one.
+    "sessions.create-vertex.json": CreateVertexSessionBody(
+      cwd: cwd, prompt: "Summarize the contract.", permissionMode: .auto, effort: .high),
     "sessions.model.ultracode-on.json": ultracode(true),
     "sessions.model.ultracode-off.json": ultracode(false),
     // Agent głosowy: pytanie o sesję; rozmowę silnika wybiera serwer w chwili przyjęcia żądania.
     "companion.ask.json": CompanionAskBody(
       question: "Why did the test fail?", clientRequestId: "5B0F3C2E-8D4A-4E6F-9A1B-2C3D4E5F6A7B"),
     // Klucz krótki OpenAI agenta głosowego: puste ciało, model i ważność ustala serwer.
-    "companion.token.json": EmptyBody(),
+    "companion.token.json": CompanionTokenBody(),
+    // The same key asked for by an app that keeps the voice agent away from Google Vertex sessions, for a server with
+    // the capability `vertex-sessions`.
+    "companion.key-vertex-aware.json": CompanionTokenBody(vertexAware: true),
     // Soniox speech key of the voice agent: an empty body; voice, model and lifetimes are the server's.
     "companion.speech-token.json": EmptyBody(),
     // A new directory in the browser of the New Session form: the listed directory and the trimmed name.

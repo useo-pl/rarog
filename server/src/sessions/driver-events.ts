@@ -15,6 +15,7 @@ import type { StalledWaitListener } from './conversation-lists.ts';
 import type { ClaimWindows } from './claim-window.ts';
 import * as seenMarks from './seen-marks.ts';
 import type { SeenMarkStore } from './seen-marks.ts';
+import { herdrCounterWentBack, restoreVerdict } from './seen-verdict.ts';
 import type { HeldEcho, MessageExtra, Session } from './session.ts';
 import type { SmEvent } from './state-machine.ts';
 import { ownerTurn } from './owner-turn.ts';
@@ -337,6 +338,7 @@ export function applyAgentStateEvent(
   const receivedBefore = session.seen === true;
   const heldBefore = session.seenByHuman === true;
   if (event.stateChangeSeq !== undefined) session.herdrSeq = event.stateChangeSeq;
+  if ((session.herdrSeq ?? 0) < (seqBefore ?? 0)) herdrCounterWentBack(session, port.config.herdrDeps?.seen);
   seenMarks.applyHerdrSeen(session, event, port.config.herdrDeps?.seen);
   /*
    * A received result that a herdr report turns unread again, outside a turn: the card lights up as a new result with
@@ -407,6 +409,10 @@ export function applyAgentStateEvent(
     // (`awaitingFirstTurn` gives `afterStart`), which pushes nothing and leaves no owed result.
     session.seen = true;
     session.awaitingFirstTurn = true;
+  }
+  // The card stood up and no turn ran (a pane resumed after a herdr restart): the verdict from before comes back.
+  if (!hold && smEvent.type === 'agent-idle' && session.awaitingFirstTurn) {
+    restoreVerdict(session, port.config.herdrDeps?.seen);
   }
   if (hold) {
     emitIfChanged(session, before, port);

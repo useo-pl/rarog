@@ -7,8 +7,8 @@ import UIKit
 // THREADS of a coordinator's inspector (`InspectorThreads`): the open threads with their state and items, then one row
 // that folds the closed ones, each of which shows its items on demand. Owner: panel.
 
-/// THREADS: a hairline and the label with the counts on its right ("2 open · 5 closed"); the open threads, each
-/// with its artifacts and pull requests under it on a guide line; then a hairline and the "Closed" row that folds the
+/// THREADS: the label with the counts on its right ("2 open · 5 closed"); the open threads, each
+/// with its artifacts and pull requests under it on a guide line; then the "Closed" row that folds the
 /// closed threads (folded by default, `RarogInspector.closedThreadsExpanded`). The section stands only when a thread
 /// has an artifact or a pull request. Every line stands flat, without a container, so each is a target of the panel
 /// anchor.
@@ -25,22 +25,17 @@ struct InspectorThreadsSection: View {
 
   var body: some View {
     let split = InspectorThreads.split(groups)
-    Rectangle()
-      .fill(Color(uiColor: Palette.border))
-      .frame(height: 1)
-      .padding(.top, 22)
-      .accessibilityHidden(true)
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       BackgroundSectionTitle(text: UICopy.inspectorThreadsTitle)
         .accessibilityIdentifier("inspector.threads.title")
       Spacer(minLength: 8)
       Text(InspectorThreads.header(groups))
         .appFont(.caption.monospacedDigit())
-        .foregroundStyle(Color(uiColor: Palette.muted2))
+        .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
         .lineLimit(1)
         .accessibilityIdentifier("inspector.threads.counts")
     }
-    .padding(.top, 18)
+    .panelSectionStart()
     .padding(.bottom, 4)
     .id(InspectorModel.threadsAnchor)
     ForEach(split.open) { group in
@@ -48,11 +43,6 @@ struct InspectorThreadsSection: View {
       items(of: group)
     }
     if !split.closed.isEmpty {
-      Rectangle()
-        .fill(Color(uiColor: Palette.border))
-        .frame(height: 1)
-        .padding(.top, split.open.isEmpty ? 4 : 10)
-        .accessibilityHidden(true)
       ClosedThreadsRow(closed: split.closed, expanded: closedExpanded) {
         withAnimation(Motion.animation(for: .contentFade, reduceMotion: reduceMotion)) { toggleClosed() }
       }
@@ -90,7 +80,7 @@ struct InspectorThreadsSection: View {
 }
 
 /// An open thread: a state dot in the mark column with the colour of the thread's row on the session list, the name
-/// in `footnote` semibold `text`, under it the list's word and clock in `muted2` ("ready to merge · 3m"). Without
+/// in `footnote` semibold `text`, under it the list's word and clock in `meta` ("ready to merge · 3m"). Without
 /// contact with its source it freezes as that row does: dimmed, the clock standing at the moment contact went, and
 /// the reader hears why. Not a button; VoiceOver hears one sentence.
 private struct OpenThreadLineView: View {
@@ -115,7 +105,7 @@ private struct OpenThreadLineView: View {
             .appFont(.footnote.weight(.semibold))
             .foregroundStyle(Color(uiColor: Palette.text))
             .fixedSize(horizontal: false, vertical: true)
-          StateLine(parts: group.status(now: now).map { StateLine.Part(text: $0, ink: Palette.muted2) })
+          StateLine(parts: group.status(now: now).map { StateLine.Part(text: $0, ink: Palette.inspectorMeta) })
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -132,7 +122,7 @@ private struct OpenThreadLineView: View {
 }
 
 /// "Closed · 5 · last 12h ago": a button that folds the closed threads. A checkmark in the mark column, "Closed" in
-/// `text2`, the rest in `muted2`, a chevron at the trailing end that turns down when unfolded. At least 44 pt tall;
+/// `muted`, the rest in the panel's `meta`, a chevron at the trailing end that turns down when unfolded. At least 44 pt tall;
 /// VoiceOver hears the count and the last close, with the expanded or collapsed value.
 private struct ClosedThreadsRow: View {
   let closed: [ThreadGroup]
@@ -144,7 +134,7 @@ private struct ClosedThreadsRow: View {
   var body: some View {
     TimelineView(.periodic(from: .now, by: FinishedTaskRowView.refresh)) { context in
       // The same join as `StateLine`: the label in its own ink, the count and the last close after it.
-      let label = Text(UICopy.threadsClosed).foregroundStyle(Color(uiColor: Palette.text2))
+      let label = Text(UICopy.threadsClosed).foregroundStyle(Color(uiColor: Palette.muted))
       let rest = Text(UICopy.list(InspectorThreads.closedSummary(closed, now: context.date), .dot))
       Button(action: toggle) {
         HStack(alignment: .firstTextBaseline, spacing: RowGrid.gap) {
@@ -152,17 +142,17 @@ private struct ClosedThreadsRow: View {
             Image(systemName: "checkmark")
               .appFont(.caption.weight(.semibold))
               .imageScale(.small)
-              .foregroundStyle(Color(uiColor: Palette.muted2))
+              .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
           }
           Text("\(label) · \(rest)")
             .appFont(.footnote.monospacedDigit())
-            .foregroundStyle(Color(uiColor: Palette.muted2))
+            .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
             .lineLimit(1)
           Spacer(minLength: 8)
           Image(systemName: "chevron.right")
             .appFont(.caption.weight(.semibold))
             .imageScale(.small)
-            .foregroundStyle(Color(uiColor: Palette.muted2))
+            .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
             .rotationEffect(.degrees(expanded ? 90 : 0))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: expanded)
         }
@@ -177,7 +167,7 @@ private struct ClosedThreadsRow: View {
   }
 }
 
-/// A closed thread: an empty mark column, the name in `footnote` `text2`, under it the state line in `muted2`
+/// A closed thread: an empty mark column, the name in `footnote` `muted`, under it the state line in `meta`
 /// ("merged · 12h ago", "· no history"). A thread with items has a small outlined count button at the trailing end
 /// ("2 artifacts · 1 PR") that shows them under it.
 private struct ClosedThreadLineView: View {
@@ -194,9 +184,9 @@ private struct ClosedThreadLineView: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(group.name)
               .appFont(.footnote)
-              .foregroundStyle(Color(uiColor: Palette.text2))
+              .foregroundStyle(Color(uiColor: Palette.muted))
               .fixedSize(horizontal: false, vertical: true)
-            StateLine(parts: group.status(now: context.date).map { StateLine.Part(text: $0, ink: Palette.muted2) })
+            StateLine(parts: group.status(now: context.date).map { StateLine.Part(text: $0, ink: Palette.inspectorMeta) })
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -208,7 +198,7 @@ private struct ClosedThreadLineView: View {
           Button(action: toggleItems) {
             Text(group.itemsLabel)
               .appFont(.caption.monospacedDigit())
-              .foregroundStyle(Color(uiColor: Palette.muted2))
+              .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
               .lineLimit(1)
               .padding(.horizontal, 8)
               .padding(.vertical, 2)

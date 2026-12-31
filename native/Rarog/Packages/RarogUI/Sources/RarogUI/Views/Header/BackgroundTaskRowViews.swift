@@ -239,19 +239,19 @@ private struct BackgroundTaskRowView: View {
 
   /// `rodzaj · narzędzia komendy · kto i czym`: rodzaj cichszym atramentem, reszta w `muted`; łamie się jak opis.
   private var meta: some View {
-    let kind = Text(row.kind).foregroundStyle(Color(uiColor: Palette.muted2))
+    let kind = Text(row.kind).foregroundStyle(Color(uiColor: place.metaInk))
     let line: Text = row.detail.isEmpty ? kind : Text("\(kind) · \(row.detail)")
     return line
       .appFont(.caption.monospaced())
-      .foregroundStyle(Color(uiColor: Palette.muted))
+      .foregroundStyle(Color(uiColor: place.clockInk))
       .fixedSize(horizontal: false, vertical: true)
   }
 
   /// „czeka na własne zadanie · 18 min", „5 min", po godzinie „2 h 05 · od 20:33": stan i licznik w `muted`
   /// (praca od startu zadania, postój od swojego początku — `BackgroundTaskRow.clockSince`), „od …" ciszej.
   private var status: [StateLine.Part] {
-    row.status(now: now).map { StateLine.Part(text: $0, ink: Palette.muted) }
-      + (row.since(now: now).map { [StateLine.Part(text: $0, ink: Palette.muted2)] } ?? [])
+    row.status(now: now).map { StateLine.Part(text: $0, ink: place.clockInk) }
+      + (row.since(now: now).map { [StateLine.Part(text: $0, ink: place.metaInk)] } ?? [])
   }
 }
 
@@ -265,6 +265,7 @@ struct StateLine: View {
   }
 
   let parts: [Part]
+  @Environment(\.sectionPlace) private var place
 
   var body: some View {
     if let first = parts.first {
@@ -273,7 +274,7 @@ struct StateLine: View {
           Text("\(line) · \(Text(part.text).foregroundStyle(Color(uiColor: part.ink)))")
         }
         .appFont(.caption.monospacedDigit())
-        .foregroundStyle(Color(uiColor: Palette.muted2))
+        .foregroundStyle(Color(uiColor: place.metaInk))
         .fixedSize(horizontal: false, vertical: true)
     }
   }
@@ -324,16 +325,53 @@ private struct OwnTaskRowView: View {
 
 // MARK: - Skończone ostatnio (panel i popover)
 
-/// Etykieta sekcji w stylu nagłówka „W TLE" (`Eyebrow`); w prawym panelu większa, jak tamten nagłówek.
+/// A section label. The bubble: the shared label style (`Eyebrow`, capitals). The right panel: the words as written, in
+/// the proportional system face, 16 pt semibold on a 21 pt line at the default text size, growing and shrinking with
+/// `caption`, in `muted`.
 struct BackgroundSectionTitle: View {
   let text: String
   @Environment(\.sectionPlace) private var place
+  @AppScaledMetric(relativeTo: .caption) private var size: CGFloat = 16
+  @AppScaledMetric(relativeTo: .caption) private var line: CGFloat = Self.panelLine
+
+  /// The label's line at the default text size.
+  static let panelLine: CGFloat = 21
+
+  private var panelFont: Font { .system(size: size, weight: .semibold) }
 
   var body: some View {
-    Text(text.uppercased())
-      .eyebrow(size: place.eyebrowSize)
-      .modifier(PanelEyebrowLine())
-      .accessibilityAddTraits(.isHeader)
+    label.accessibilityAddTraits(.isHeader)
+  }
+
+  @ViewBuilder
+  private var label: some View {
+    switch place {
+    case .header:
+      Text(text.uppercased()).eyebrow()
+    case .inspector:
+      Text(text)
+        .font(panelFont)
+        .foregroundStyle(Color(uiColor: Palette.muted))
+        .frame(minHeight: line)
+    }
+  }
+}
+
+extension View {
+  /// Opens a section of the right panel after the first: a faint line across the content over the section's label.
+  /// `inset` is the height a label row carries over the label's own line on each side (the FILES row with its
+  /// controls), so every label stands at one distance from its line.
+  /// The label's accessibility identifier goes on the label, before this modifier: after it, it names the whole band.
+  func panelSectionStart(inset: CGFloat = 0) -> some View {
+    frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.top, SectionPlace.panelLabelGap - inset)
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(Color(uiColor: Palette.rowSeparator))
+          .frame(height: 1)
+          .accessibilityHidden(true)
+      }
+      .padding(.top, SectionPlace.panelSectionGap)
   }
 }
 
@@ -360,7 +398,7 @@ struct FinishedTaskRowView: View {
   private var title: some View {
     Text(row.title)
       .appFont(.footnote)
-      .foregroundStyle(Color(uiColor: row.failed ? Palette.text : Palette.text2))
+      .foregroundStyle(Color(uiColor: row.failed ? Palette.text : place.nameInk))
       .fixedSize(horizontal: false, vertical: true)
   }
 
@@ -377,7 +415,7 @@ struct FinishedTaskRowView: View {
         Image(systemName: symbol)
           .appFont(.caption.weight(.semibold))
           .imageScale(.small)
-          .foregroundStyle(Color(uiColor: row.failed ? Palette.err : Palette.done))
+          .foregroundStyle(Color(uiColor: row.failed ? Palette.err : place == .inspector ? place.metaInk : Palette.done))
       }
       if oneLine {
         // The bubble: the name and, on the same line at the right, the result and the time.
@@ -404,9 +442,9 @@ struct FinishedTaskRowView: View {
   /// stoi ciszej niż nazwa. Sukces nie ma dopisku, czas, który nie jest czasem, nie daje członów.
   private func status(now: Date) -> [StateLine.Part] {
     var parts: [StateLine.Part] = []
-    if let note = row.note { parts.append(.init(text: note, ink: row.failed ? Palette.err : Palette.muted2)) }
+    if let note = row.note { parts.append(.init(text: note, ink: row.failed ? Palette.err : place.metaInk)) }
     for text in [row.ago(now: now), row.stamp(now: now)] {
-      if let text { parts.append(.init(text: text, ink: Palette.muted2)) }
+      if let text { parts.append(.init(text: text, ink: place.metaInk)) }
     }
     return parts
   }

@@ -9,6 +9,7 @@ import type { SeenBy } from '@rarog/shared/rest';
 import { say } from '@rarog/shared/sentences';
 import type { DriverEvent } from '../drivers/types.ts';
 import { isStateOnlyEngine } from '../herdr/engines.ts';
+import type { SeenVerdict } from '../herdr/identity.ts';
 import type { HerdrAgent, HerdrSupervisor } from '../herdr/types.ts';
 import type { NotifierLike } from '../notify/index.ts';
 import { noResultTurn } from '../notify/policy.ts';
@@ -27,6 +28,14 @@ export interface SeenMarkStore {
   seenBy(key: string, agentSessionId: string): SeenBy | undefined;
   unseenSeq(key: string, agentSessionId: string): number | undefined;
   markUnseen(key: string, agentSessionId: string, stateChangeSeq: number): void;
+  /**
+   * Drops the entry of this pane when its number is higher than the pane's: the herdr counter started again. Left in
+   * place it would refuse every new receipt (a lower number) and turn a received result unread at the next `done`.
+   */
+  dropMarkAhead(key: string, stateChangeSeq: number): void;
+  /** The last verdict of an engine conversation (`seen-verdict.ts`). */
+  verdict(agentSessionId: string): SeenVerdict | undefined;
+  keepVerdict(agentSessionId: string, verdict: SeenVerdict): void;
 }
 
 /**

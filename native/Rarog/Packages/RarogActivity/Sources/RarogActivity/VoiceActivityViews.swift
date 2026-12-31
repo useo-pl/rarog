@@ -33,6 +33,9 @@ extension VoiceActivityPresentation {
   static var endColor: Color { Color(uiColor: LiveActivityPalette.rgb(LiveActivityPalette.errPair.dark)) }
   /// The Send button's tone: the dictation's blue.
   static var sendColor: Color { Color(uiColor: LiveActivityPalette.rgb(LiveActivityPalette.newPair.dark)) }
+  /// Under a button's translucent tone: keeps its word readable where a light wallpaper shows through the tile. On the
+  /// solid black Dynamic Island it changes nothing.
+  static let buttonGround = Color.black.opacity(0.35)
   /// The buttons' word and glyph: the tile's text colour over the dark tone.
   static var endTextColor: Color { Color(uiColor: LiveActivityPalette.rgb(LiveActivityPalette.textPair.dark)) }
 }
@@ -120,6 +123,7 @@ struct VoiceActivityResumeButton: View {
         .padding(.horizontal, 16)
         .frame(minWidth: 64, minHeight: 44)
         .background(Capsule().fill(VoiceActivityPresentation.sendColor.opacity(0.28)))
+        .background(Capsule().fill(VoiceActivityPresentation.buttonGround))
         .overlay(Capsule().strokeBorder(VoiceActivityPresentation.sendColor.opacity(0.55), lineWidth: 1))
         .contentShape(Capsule())
     }
@@ -141,6 +145,7 @@ struct VoiceActivityIconButton<Intent: AppIntent>: View {
         .foregroundStyle(VoiceActivityPresentation.endTextColor)
         .frame(width: 44, height: 44)
         .background(Circle().fill(tone.opacity(0.28)))
+        .background(Circle().fill(VoiceActivityPresentation.buttonGround))
         .overlay(Circle().strokeBorder(tone.opacity(0.55), lineWidth: 1))
         .contentShape(Circle())
     }
@@ -163,6 +168,7 @@ struct VoiceActivityEndButton: View {
         .padding(.horizontal, 16)
         .frame(minWidth: 64, minHeight: 44)
         .background(Capsule().fill(VoiceActivityPresentation.endColor.opacity(0.28)))
+        .background(Capsule().fill(VoiceActivityPresentation.buttonGround))
         .overlay(Capsule().strokeBorder(VoiceActivityPresentation.endColor.opacity(0.55), lineWidth: 1))
         .contentShape(Capsule())
     }
@@ -191,14 +197,14 @@ public struct VoiceActivityLockScreenView: View {
           VoiceActivityTimer(timer: presentation.timer)
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LiveActivityPalette.muted(island: false))
         .multilineTextAlignment(.leading)
         Text(presentation.phaseWord)
           .font(.title3.weight(.semibold))
           .foregroundStyle(.primary)
         Text(presentation.subjectLine)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LiveActivityPalette.muted(island: false))
           .truncationMode(.tail)
       }
       .lineLimit(1)

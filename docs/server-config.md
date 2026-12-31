@@ -1066,6 +1066,66 @@ Soniox option as unavailable and offers System Dictation (Apple speech recogniti
 
 Tests: `server/test/rarog-dictation.test.ts`.
 
+### `rarog vertex`: the Google Vertex settings file
+
+Nobody has Google Vertex in Rarog by default. The owner turns it on with a Claude Code settings file that sends a
+session through Vertex in an EU region, and `rarog vertex set <file>` saves the path of that file only after Vertex
+really answered with it. The file stays the owner's: Rarog never writes it and never prints its values.
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_USE_VERTEX": "1",
+    "CLOUD_ML_REGION": "eu",
+    "ANTHROPIC_VERTEX_PROJECT_ID": "example-project-123",
+    "ANTHROPIC_MODEL": "claude-opus-5-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5@20251001",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-opus-5-5",
+    "GOOGLE_APPLICATION_CREDENTIALS": "/path/to/example-vertex-key.json"
+  },
+  "permissions": { "deny": ["WebSearch", "WebFetch"] }
+}
+```
+
+Every setting above is required except `GOOGLE_APPLICATION_CREDENTIALS`: without it Google's default login counts
+(`gcloud auth application-default login`). The region is `eu` or one European region in the EU, such as
+`europe-west1`; the models are the ones the project has in Model Garden. Another top-level key, a variable that is not
+a Claude Code or Vertex setting, a region override, a file of another user or one that others can write is a refusal
+(`server/src/herdr/vertex-settings.ts`).
+
+- `set` first checks everything that is free, and each problem is a refusal: the file; Vertex already on for every
+  session (the environment of the command and of the service, the user and the managed settings of Claude Code), or
+  such a settings file that cannot be read; the data directory, which must exist; a `config.json` in the layout
+  `rarog setup` writes. A service environment that cannot be read is only a warning. Then it asks
+  `Ask the paid question? [y/N]`: one short question on the Google Cloud bill of the project. Only a terminal can
+  answer, and no flag skips it. Next it asks Vertex and checks the file again; a file that changed meanwhile is a
+  refusal.
+- After that it takes Rarog's lock (never while it waits for you or for Google) and writes the sha256 of the file to
+  `<dataDir>/vertex/`, which turns the protection of Vertex conversations on, and `RAROG_VERTEX_SETTINGS` to
+  `config.json`, as the absolute path you gave (`~` and a relative path expanded, a link not followed). A refusal or a
+  failed write leaves both directories as they were, except a `config.json` that another program changed at that
+  moment: it stays as it is, and the refusal names the variable to remove by hand.
+- `check` does the same for the file that is set and saves its new sum; run it after each change of the file, because
+  until then no session starts on Vertex. It does not touch `config.json`, so it also serves a path written there by
+  hand. A server that started with this file uses the check at once.
+- `off` removes `RAROG_VERTEX_SETTINGS` and nothing else. The protection and the marks of the recognized
+  conversations stay, and the server goes on recognizing them; after its restart they no longer resume, fork or
+  restart, because they may run only on Vertex.
+- `status` prints whether a file is set, whether it is good, whether the trial question passed with this file and its
+  present content (if not: it needs `rarog vertex check`) and whether the protection is on. A file it calls good can
+  start a session: it uses the rule of a start. It asks Google nothing and writes nothing.
+
+While the protection is on, the server tells the paired devices which sessions are from Vertex and which run there now
+(`docs/implementation-spec.md`, "Google Vertex").
+
+The data directory is the one of the installed service, otherwise the one this shell gives ("Data directory"). The
+server reads the variable and whether the protection is on once, at start, so `set` and `off` end with a reminder of
+`rarog restart`. The settings file and its check it reads at every start of a session.
+
+Tests: `server/test/rarog-vertex.test.ts`.
+
 ## Server environment: variables and flags
 
 **You change a variable with an entry in `env` in `config.json` and `rarog restart`**, also in the emergency
@@ -1378,6 +1438,13 @@ changes with an entry in `env` and a restart.
 - `RAROG_COMPANION_LOOP=0` (default; the demo always runs without it) is a build-time switch, not a user option: at
   `1`, next to the working mode across sessions, `GET /api/version` says `companionLoop: true`; another value than
   `0` or `1` stops the start.
+- `RAROG_VERTEX_SETTINGS` (unset by default) is the path of a Claude Code settings file that sends one session to
+  Google Vertex; `rarog vertex set` writes it ("`rarog vertex`: the Google Vertex settings file"). It is absolute, `~`
+  expanded, without `..`; anything else stops the start, while a missing or broken file does not. The variable alone
+  turns nothing on: with the Vertex protection on (the directory `<dataDir>/vertex/`, `docs/architecture.md`), the
+  conversation of a session started with this file, or with the one that last passed a trial question, is protected as
+  one from Vertex. The session counts as running there only when the file is good as Rarog reads its process, because
+  Claude Code skips a broken file and runs on the subscription. The server reads the variable once, at start.
 - `RAROG_REFUSAL_DUMPS=1` (default) keeps a diagnostic dump of EVERY refusal in
   `<dataDir>/refusals/<ISO-ts>-<reason>.txt`: screen text, hook dump metadata (without `tool_input`), jsonl state,
   Rarog version. The same switch covers the consent channel's dump of a main-thread card whose top shows an unknown

@@ -131,19 +131,19 @@ final class LiveActivityViewTests: XCTestCase {
       let name = scheme == .light ? "jasny" : "ciemny"
       func tone(_ pair: (dark: UInt32, light: UInt32)) -> UInt32 { scheme == .light ? pair.light : pair.dark }
       let full = try render(lockScreen(Self.full, stale: false, scheme: scheme), "ekran-blokady-komplet-\(name)")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.waitPair), in: full), 20, "\(name): bursztyn decyzji")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.runPair), in: full), 20, "\(name): zieleń pracy")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.newPair), in: full), 20, "\(name): niebieski wyniku")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.tileWaitPair), in: full), 20, "\(name): bursztyn decyzji")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.tileRunPair), in: full), 20, "\(name): zieleń pracy")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.tileNewPair), in: full), 20, "\(name): niebieski wyniku")
       XCTAssertLessThanOrEqual(full.height, 320, "\(name): komplet ≤ 160 pt")
 
       let working = try render(lockScreen(Self.working, stale: false, scheme: scheme), "ekran-blokady-praca-\(name)")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.runPair), in: working), 20, "\(name): zieleń i pasek")
-      XCTAssertEqual(Self.count(of: tone(LiveActivityPalette.waitPair), in: working), 0, "\(name): bez decyzji i progu")
-      XCTAssertEqual(Self.count(of: tone(LiveActivityPalette.newPair), in: working), 0, "\(name): zero skończonych")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.zeroPair), in: working), 20, "\(name): zera przygaszone")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.tileRunPair), in: working), 20, "\(name): zieleń i pasek")
+      XCTAssertEqual(Self.count(of: tone(LiveActivityPalette.tileWaitPair), in: working), 0, "\(name): bez decyzji i progu")
+      XCTAssertEqual(Self.count(of: tone(LiveActivityPalette.tileNewPair), in: working), 0, "\(name): zero skończonych")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.tileZeroPair), in: working), 20, "\(name): zera przygaszone")
 
       let critical = try render(lockScreen(Self.critical, stale: false, scheme: scheme), "ekran-blokady-limit-\(name)")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.errPair), in: critical), 10, "\(name): limit ≥ 90 %")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.criticalPair), in: critical), 10, "\(name): limit ≥ 90 %")
 
       let stale = try render(lockScreen(Self.full, stale: true, scheme: scheme), "ekran-blokady-nieswieze-\(name)")
       XCTAssertEqual(Double(stale.height), Double(full.height), accuracy: 4, "\(name): zdanie zastępuje linię usage")
@@ -152,10 +152,10 @@ final class LiveActivityViewTests: XCTestCase {
       XCTAssertLessThan(start.height, full.height, "\(name): stan startowy — same liczniki")
 
       let quiet = try render(lockScreen(Self.quiet, stale: false, scheme: scheme), "ekran-blokady-cisza-\(name)")
-      let colored = [LiveActivityPalette.waitPair, LiveActivityPalette.runPair, LiveActivityPalette.newPair]
+      let colored = [LiveActivityPalette.tileWaitPair, LiveActivityPalette.tileRunPair, LiveActivityPalette.tileNewPair]
         .map { Self.count(of: tone($0), in: quiet) }.reduce(0, +)
       XCTAssertEqual(colored, 0, "\(name): cisza bez koloru stanu")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.zeroPair), in: quiet), 20, "\(name): trzy przygaszone zera")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.tileZeroPair), in: quiet), 20, "\(name): trzy przygaszone zera")
     }
   }
 
@@ -197,7 +197,7 @@ final class LiveActivityViewTests: XCTestCase {
         // Dysk 95 % = czerwony słupek (próg 95 %). Kafel nieświeży przygasa (0,7) i miesza kolor z tłem, więc
         // pełny odcień liczy się tylko na świeżym.
         if !stale {
-          let red = scheme == .light ? LiveActivityPalette.errPair.light : LiveActivityPalette.errPair.dark
+          let red = scheme == .light ? LiveActivityPalette.criticalPair.light : LiveActivityPalette.criticalPair.dark
           XCTAssertGreaterThan(Self.count(of: red, in: lock), 200, "\(label): czerwony słupek dysku")
         }
       }
@@ -211,12 +211,34 @@ final class LiveActivityViewTests: XCTestCase {
       let name = scheme == .light ? "jasny" : "ciemny"
       func tone(_ pair: (dark: UInt32, light: UInt32)) -> UInt32 { scheme == .light ? pair.light : pair.dark }
       let hot = try render(lockScreen(Self.macHot, stale: false, scheme: scheme), "ekran-blokady-mac-progi-\(name)")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.waitPair), in: hot), 10, "\(name): RAM bursztyn")
-      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.errPair), in: hot), 10, "\(name): dysk czerwień")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.highPair), in: hot), 10, "\(name): RAM bursztyn")
+      XCTAssertGreaterThan(Self.count(of: tone(LiveActivityPalette.criticalPair), in: hot), 10, "\(name): dysk czerwień")
       let calm = try render(lockScreen(Self.macCalm, stale: false, scheme: scheme), "ekran-blokady-mac-spokojnie-\(name)")
-      XCTAssertEqual(Self.count(of: tone(LiveActivityPalette.waitPair), in: calm), 0, "\(name): bez bursztynu")
-      XCTAssertEqual(Self.count(of: tone(LiveActivityPalette.errPair), in: calm), 0, "\(name): bez czerwieni")
+      XCTAssertEqual(Self.count(of: tone(LiveActivityPalette.highPair), in: calm), 0, "\(name): bez bursztynu")
+      XCTAssertEqual(Self.count(of: tone(LiveActivityPalette.criticalPair), in: calm), 0, "\(name): bez czerwieni")
     }
+  }
+
+  /// The tile's ground over a white wallpaper: translucent black, and far lighter on the dimmed Lock Screen, where the
+  /// usual ground reads as a black plate; a percentage over its threshold stands on a pill only at full brightness.
+  func testGroundThinsOnDimmedLockScreen() throws {
+    func tile(dimmed: Bool) throws -> Bitmap {
+      try render(
+        LiveActivityLockScreenView(presentation: LiveActivityPresentation(Self.full, machine: .mac), isStale: false)
+          .frame(width: 364)
+          .modifier(LiveActivityGround())
+          .background(Color.white)
+          .environment(\.isLuminanceReduced, dimmed),
+        "ekran-blokady-tlo-\(dimmed ? "przygaszony" : "jasny-ekran")")
+    }
+    let (bright, dimmed) = (try tile(dimmed: false), try tile(dimmed: true))
+    XCTAssertEqual(Int(bright.bytes[0]), 115, accuracy: 3, "white through 55 % black")
+    XCTAssertEqual(Int(dimmed.bytes[0]), 209, accuracy: 3, "white through 18 % black")
+    XCTAssertGreaterThan(Self.count(of: LiveActivityPalette.highPair.dark, in: bright), 200, "the pill")
+    let text = Self.blend(.init(hex: LiveActivityPalette.highPair.dark, alpha: 0.85), over: 209.0 / 255)
+    XCTAssertLessThan(Self.count(of: text, in: dimmed), Self.count(of: LiveActivityPalette.highPair.dark, in: bright) / 2,
+                      "no pill on the dimmed Lock Screen")
+    XCTAssertEqual(bright.height, dimmed.height, "the tile keeps its height")
   }
 
   /// Linia usage stoi w kolumnie tekstu obok słupków Maca, więc nie dokłada wiersza — wysokość pary wyznaczają
@@ -234,17 +256,18 @@ final class LiveActivityViewTests: XCTestCase {
   }
 
   /// Góra cyfr liczników na wysokości góry procentów Maca, a lewa krawędź pierwszej cyfry tak daleko od brzegu
-  /// kafla, jak ich góra od górnego. Pomiar na bursztynie: czekające „2” z lewej, RAM 70 % z prawej (komplet z
-  /// makiety).
+  /// kafla, jak ich góra od górnego. Measured on the amber waiting "2" on the left and the plain ink of CPU 35 % on the
+  /// right (a percentage on a pill has no plain ink).
   func testCounterDigitsAlignWithMacPercentsAndMargins() throws {
     for scheme in [ColorScheme.light, .dark] {
       let name = scheme == .light ? "jasny" : "ciemny"
-      let amber = scheme == .light ? LiveActivityPalette.waitPair.light : LiveActivityPalette.waitPair.dark
+      let amber = scheme == .light ? LiveActivityPalette.tileWaitPair.light : LiveActivityPalette.tileWaitPair.dark
+      let ink: UInt32 = scheme == .light ? 0x000000 : 0xFFFFFF
       let bitmap = try render(lockScreen(Self.full, stale: false, scheme: scheme), "ekran-blokady-wyrownanie-\(name)")
       let half = bitmap.width / 2
       let digit = try XCTUnwrap(Self.inkBox(of: amber, in: bitmap, columns: 0..<half), "\(name): cyfra")
       let percent = try XCTUnwrap(
-        Self.inkBox(of: amber, in: bitmap, columns: half..<bitmap.width), "\(name): procent RAM")
+        Self.inkBox(of: ink, in: bitmap, columns: half..<bitmap.width), "\(name): procent CPU")
       // Skala 2: 2 px = 1 pt.
       XCTAssertEqual(Double(digit.top), Double(percent.top), accuracy: 2, "\(name): góra cyfr = góra procentów")
       XCTAssertEqual(Double(digit.left), Double(digit.top), accuracy: 2, "\(name): margines z lewej = od góry")

@@ -408,6 +408,13 @@ export const TERM_IDLE_DAYS_ENV = 'RAROG_TERM_IDLE_DAYS';
 export const HERDR_BIN_ENV = 'RAROG_HERDR_BIN';
 
 // ---------------------------------------------------------------------------
+// Google Vertex
+// ---------------------------------------------------------------------------
+
+/** Path of the owner's Claude Code settings file for Google Vertex; never its content. Unset = none configured. */
+export const VERTEX_SETTINGS_ENV = 'RAROG_VERTEX_SETTINGS';
+
+// ---------------------------------------------------------------------------
 // Zgodność klientów natywnych
 // ---------------------------------------------------------------------------
 
@@ -527,6 +534,8 @@ export const SERVER_ENV = {
   [TERM_MAX_ENV]: 'plain',
   [TERM_IDLE_DAYS_ENV]: 'plain',
   [HERDR_BIN_ENV]: 'plain',
+  // Google Vertex.
+  [VERTEX_SETTINGS_ENV]: 'plain',
   // Zgodność klientów.
   [MIN_CLIENT_BUILD_ENV]: 'plain',
   // Nasłuch iroh.

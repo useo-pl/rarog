@@ -174,9 +174,9 @@ function hasUnsafeBackslash(line: string): boolean {
   return false;
 }
 
-const MANAGED_DIR_DARWIN = '/Library/Application Support/ClaudeCode';
-const MANAGED_PREFS_DARWIN = '/Library/Managed Preferences';
-const MANAGED_PLIST = 'com.anthropic.claudecode.plist';
+export const MANAGED_DIR_DARWIN = '/Library/Application Support/ClaudeCode';
+export const MANAGED_PREFS_DARWIN = '/Library/Managed Preferences';
+export const MANAGED_PLIST = 'com.anthropic.claudecode.plist';
 
 /** Katalog pozycji z claude.ai pod `plugins/` i `skills/` użytkownika. */
 const SYNCED_DIR = DISK_LAYOUT.synced.dir;

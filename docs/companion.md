@@ -35,9 +35,12 @@ conversation"). The app side is in "App", the configuration in "Configuration" a
 - `server/src/companion/conversation.ts`: the opaque token of a session's engine conversation.
 - `server/src/companion/catalog.ts`: the session catalog behind `GET /api/companion/sessions` ("Session catalog");
   whether an agent message asks the owner, for its `asksOwner`, comes from `server/src/asks-owner.ts`.
+- `server/src/companion/vertex-gate.ts`: which sessions are closed to the voice agent because of Google Vertex
+  ("Google Vertex sessions").
 - `server/src/companion/index.ts`: the entry of the directory.
 
-`server/test/companion-granice.test.ts` keeps these boundaries: print-mode flags stand only in the registry, the
+`server/test/companion-granice.test.ts` keeps these boundaries: print-mode flags stand only in the registry
+(two of them also in `server/src/cli/vertex-trial.ts`, the trial question of the `rarog vertex` command), the
 registry is read only by `cli.ts` and `condense.ts`, no server file imports from `scripts/`, the turns route
 reads the conversation file only through the session's history steps, and neither the turns route nor the session
 catalog imports the file system or writes a file.
@@ -62,19 +65,22 @@ The gate, in order:
 - Unknown session: 404 `not-found`. A Codex session, a pane out of scope or a session directory outside
   `RAROG_HERDR_ROOTS`: 404 with the sentence `rest.companion-claude-only`. The scope is the one of the commands list
   (`inCommandScope` in `server/src/sessions/companion-scope.ts`).
+- A session from Google Vertex, or not proved not to be: 404 with `rest.companion-vertex` ("Google Vertex sessions").
 
 Then `ask.ts` finds the file of the session's current engine conversation in the Claude Code store (no conversation
 or no file yet = no turns), condenses it and asks Sonnet. Outcomes: 200 with the answer, 429 `companion-busy`
 (a question about this session, or two on the server, already in flight), 429 `companion-limit`, 503 `companion-cli`
 (also for an empty answer), 504 `companion-timeout`.
 
-Four events kill the process of a question in flight, and none of them gets a body:
+Five events kill the process of a question in flight, and none of them gets an answer:
 
 - The request closes before the answer: nothing is sent.
 - The device that asked is revoked (`rarog devices revoke`, Forget Server, expiry): the response closes.
   `server/src/device-effects.ts` calls `closeOwner` and logs the count as `voice agent: N`.
 - The session moves to another engine conversation (`/clear`, `/resume` in the pane): the session manager tells
   `ask.ts`, and the response closes. The app drops a late result by the generation of its voice conversation.
+- The session turns out to be from Google Vertex, or loses the proof that it is not: 404 with
+  `rest.companion-vertex` ("Google Vertex sessions").
 - The server shuts down (`SIGTERM`, `SIGINT`): `closeAll` kills every question and waits until each process is gone
   and its working directory removed, before the shutdown fuse starts.
 
@@ -148,6 +154,8 @@ The gate, in order:
 - `count` missing or not one digit from 1 to 3: 400 `bad-request` with `rest.companion-turns-count`.
 - Unknown session: 404 `not-found`. A Codex session, a pane out of scope or a session directory outside
   `RAROG_HERDR_ROOTS`: 404 with `rest.companion-claude-only` (`inCommandScope`, as for the ask route).
+- A session from Google Vertex, or not proved not to be: 404 with `rest.companion-vertex`, also when that comes out
+  during the read ("Google Vertex sessions").
 
 `GET /api/version` is stricter than this gate: it says `companionSessions: true` only when `companionEnabled` is true
 (`RAROG_COMPANION=1`, the OpenAI key and the Soniox voice) and `RAROG_COMPANION_SESSIONS=1`; otherwise the field is
@@ -170,7 +178,8 @@ Code: `server/src/companion/catalog.ts`, the route in `server/src/routes/system.
   pane out of scope, a session directory outside the roots and one that a symlink leads into an excluded folder get
   no row. A symlink that leads out of the roots to any other place keeps the verdict of the path as written, as
   everywhere in the work area (`docs/security-model.md`, "Work area: where Rarog starts, lists and reads"). A session
-  without a row is not the voice agent's to see.
+  the Vertex gate closes gets no row either ("Google Vertex sessions"). A session without a row is not the voice
+  agent's to see.
 - **The row.** `id` is the session's id in the session list. `conversation` is the token of the turns route ("Turns
   route"), from the same function, so a row and a turns read of one session compare. `stateSince` is the one the
   session list carries. The row has no name, directory, state or text: the app joins it with the session list it has.
@@ -201,12 +210,96 @@ The gate, in order, as for the turns route:
 - `RAROG_COMPANION` is not `1`, or the voice agent module is missing: 503 `companion-disabled`.
 - `RAROG_COMPANION_SESSIONS` is not `1`: 503 `companion-sessions-disabled`.
 
-The catalog is built from the server's memory, with no `await` between the gate and the answer. It reads no
-conversation file and no message file; the only disk access is the scope gate's check of each session directory
+The catalog is built from the server's memory. With the Vertex protection on, the server first reads the Vertex facts
+of the sessions in scope afresh (`settleCatalog`), which reads their conversation files to the end, and checks the
+device again; the rows and the answer follow with no `await`. The catalog itself reads no conversation file and no
+message file; its only disk access is the scope gate's check of each session directory
 (`inWorkAreaOnDisk` in `server/src/config/work-area.ts`). It takes the newest message straight from the session's
 memory and does not go through the session's transcript read, which marks the session's consent cards as shown. It
 keeps nothing between reads, writes nothing to disk, sends nothing to a pane, writes no log line and masks nothing:
 the row carries no text.
+
+## Google Vertex sessions
+
+With the Vertex protection on (`rarog vertex set`, `docs/implementation-spec.md`, "Google Vertex"), the content of a
+conversation from Google Vertex stays away from the voice agent: the voice conversation runs at OpenAI, and a question
+about a session goes to `claude -p` on the owner's subscription. The voice agent sees a session only while the server
+has the proof that its conversation is not from Vertex (`vertex: false`). "From Vertex" and "not known yet" close the
+session alike. Without the protection every route answers as if Vertex did not exist.
+
+The gate stands in one place, `server/src/companion/vertex-gate.ts`, on top of the scope gate. The scope gate alone
+(`companionTarget`) also serves the Inbox, and the Inbox card of a Vertex session stays: its text does not leave the
+server and the paired devices. What the gate does on each way in:
+
+- **Ask route.** 404 with `rest.companion-vertex`. The gate is asked when the route takes the request, right before
+  the conversation goes to the model, right after the model's answer and right before the answer leaves. In between,
+  every `session-changed` of the session asks it again: a session from Vertex kills the process at once, and its
+  answer never leaves the server.
+- **Turns route.** The same 404, before the read and again after it, so turns read while the session became a Vertex
+  one do not leave the server.
+- **Session catalog.** No row.
+- **Picking up a result.** The same 404, and the result stays unread. A person's receipt (a body without `by`) is
+  untouched.
+- **Short-lived OpenAI key.** An app that does not know Vertex would give the voice agent the text of a session it
+  holds, so without `vertexAware: true` in the body it gets 409 `companion-app-outdated` while at least one
+  conversation is marked as from Vertex (or the markers cannot be read). The server checks it before it asks OpenAI
+  and once more before the key leaves.
+
+Each decision comes after a fresh read of the facts (`settleVertex`) and is then taken from memory with no `await`
+before the content leaves. A proof can be missing for the moment in which Claude Code writes a line of the
+conversation file, so a fact that a fresh read leaves unknown is read again, four times in all, 50 ms apart
+(`settleForVoiceAgent`), and an ordinary voice conversation does not break off because of it.
+
+What the gate does not cover: a short-lived key or an open Realtime connection that an old app got before the first
+conversation was marked stays valid until OpenAI ends it. A prompt the voice agent sends goes through the ordinary
+message route, whose answer carries no session content. The Soniox speech key has no Vertex condition, because it
+carries no session content; what the app sends to be read aloud is the app's decision.
+
+Tests: `server/test/companion-vertex-gate.test.ts`.
+
+**In the app.** The voice conversation runs between the phone and OpenAI, so the app keeps the same rule for the text
+it holds itself. One function decides, `AppState.voiceAgentAccess(_:)` in `RarogCore/Selectors+Companion.swift`:
+
+- A server without the capability `vertex-sessions`: every session is **open**, and nothing below applies.
+- With the capability, a session is **open** only on `vertex: false` from the live list, **closed** on `vertex: true`
+  and **unknown** otherwise: no field, a session the app does not have, a list from the cache, or a server that has
+  not answered `/api/version` yet.
+- After a server restart the capabilities of the old process prove nothing, because the restart may have turned the
+  protection on: until the new process answers `/api/version`, a session is closed on `vertex: true` and unknown
+  otherwise.
+
+What follows from it:
+
+- **Entries.** The session screen's button with ⌥⌘V, the Inbox card's button and a resume from a session's
+  notification need an open session; closed and unknown give no entry. A start checks again before it fetches a key.
+  On an Inbox card a start whose session turns unknown waits for the fact as it waits for the fresh transcript,
+  within the same limit.
+- **A conversation at a session or a card.** Only closed ends it, with the sentence `voiceAgent.call.closed.vertex`.
+  Unknown can last a moment, so the conversation goes on, but nothing new of the session goes out: the transcript
+  stays as it was at the last look at an open session, and `ask_session` refuses before the question and drops an
+  answer that comes meanwhile. The turns written in that time go once the session is open again.
+- **The phone's transcript of the session.** With the capability only the messages since the last `/clear` or
+  `/resume` go (`AppState.voiceAgentTranscript(of:)`): the conversation before may have been from Vertex. When the list
+  says the session has left a Vertex conversation and the transcript has not followed yet, the session counts as
+  unknown for a start until the server's next full state or that boundary.
+- **The conversation across sessions.** Only open sessions have a row (`VoiceAgentSessionList.rows`), so the
+  instructions, the lists, the handles and the `#n` ordinals do not show that another one exists. `read_sessions`,
+  `ask_session` and `check_open_requests` look again when an answer arrives; a check leaves the session out and asks
+  the rest. The news of an unknown session waits on the board and a prompt for it waits for another word. A closed
+  session leaves the conversation: its read record, the pointing at it, its prompt and its news go, and with the
+  loop its turns are deleted at OpenAI (`VoiceAgentSessionsHost+Vertex.swift`). OpenAI deletes only whole items, so a
+  read of several sessions goes with all of them, and the model reads the others again. The other sessions go on.
+- **Key request.** `vertexAware: true` goes only to a server with the capability (`CompanionTokenBody`, also when the
+  key is fetched ahead); an older one gets the empty body.
+- **Refusals.** After 409 `companion-app-outdated` the conversation does not start and the user reads the server's
+  sentence. After 404 on the ask route the model gets the server's sentence as the result of its question, to pass on.
+
+The Inbox card itself, its reply field and dictation do not depend on any of this. Limit: `vertex` comes on the
+global stream and the transcript on the session's stream, and their order is not guaranteed. A turn that arrives
+before the change of its session's `vertex` can go to the voice agent in that moment.
+
+Tests: `InboxRulesTests` and `VoiceAgentSessionStoreTests` (RarogCore), `CompanionClientTests` (RarogTransport),
+`VoiceAgentVertexTests`, `VoiceAgentSessionsHostVertexTests` and `VoiceAgentInboxTests` (RarogUI).
 
 ## Sending from the conversation
 
@@ -363,9 +456,10 @@ marking is the app's.
 
 The phone talks to OpenAI Realtime itself, with a key that lives 60 s. The server's own key (`OPENAI_API_KEY`, set
 with `rarog voice-agent set-key`, "`rarog voice-agent`: the OpenAI key and model") never leaves the server. `POST /api/companion/token`
-takes an empty body and answers `{value, expiresAt, model}` (`companionTokenBodySchema` and `companionTokenSchema`
-in `shared/src/rest.ts`): the short-lived key, its expiry as an ISO date and the Realtime model from
-`RAROG_COMPANION_MODEL`. Every conversation and every reconnect uses a new key; a key is never used twice.
+takes an empty body, or `vertexAware: true` from an app that keeps the voice agent away from Google Vertex sessions
+("Google Vertex sessions"), and answers `{value, expiresAt, model}` (`companionTokenBodySchema` and
+`companionTokenSchema` in `shared/src/rest.ts`): the short-lived key, its expiry as an ISO date and the Realtime
+model from `RAROG_COMPANION_MODEL`. Every conversation and every reconnect uses a new key; a key is never used twice.
 
 The app also fetches the key ahead (`RarogStore+CompanionKeys.swift`, `prefetchCompanionKeys(forStart:)`), so a tap
 does not wait for it: when the voice agent button appears enabled (on the session screen, also when the message
@@ -384,10 +478,14 @@ the address is fixed in code, a redirect is an error (the key goes to no other h
 is no retry. The gate, in order:
 
 - Demo mode, also review mode: no route (404, as for an unknown path), without the network.
-- No device credential: 401; a foreign `Origin`: 403; a field in the body: 400. None of them reaches OpenAI.
+- No device credential: 401; a foreign `Origin`: 403; a field in the body other than `vertexAware: true`: 400. None
+  of them reaches OpenAI. A server from before the capability `vertex-sessions` answers 400 to `vertexAware` too, so
+  the app sends it only to a server with that capability.
 - `RAROG_COMPANION` is not `1`, or no `OPENAI_API_KEY`: 503 `companion-disabled`.
 - No Soniox voice (no `SONIOX_API_KEY`, or a key outside the EU region): 503 `companion-disabled` with the sentence
   `rest.companion-speech-key-missing` or `rest.companion-speech-disabled`, because the voice agent has no other voice.
+- No `vertexAware` while the server has conversations of Google Vertex: 409 `companion-app-outdated`, without the
+  network and outside the throttle.
 - Throttle shared by all devices: an attempt within 3 s of the previous one, or past 60 attempts in an hour, is
   429 `companion-throttled` without the network. The throttle counts attempts, also failed ones.
 
@@ -651,6 +749,9 @@ and both flags stop that too.
 - **The gate.** The device credential and a Claude Code session in scope with its directory in the work area of
   `RAROG_HERDR_ROOTS`. A Codex session or a pane out of scope is 404. The server picks the session's current engine
   conversation itself; the body names none, so the app cannot point the question at another conversation file.
+- **Google Vertex conversations stay out.** With the Vertex protection on, no route gives the voice agent a session
+  that is from Google Vertex or not yet proved not to be, and an app that does not know Vertex gets no OpenAI key
+  ("Google Vertex sessions").
 - **The transcript is data.** The instruction tells Sonnet that a command written in the session never applies to
   it, and Sonnet has no tools, so a hostile line in the transcript can bend only the text of the answer.
 - **The last turns of any session in scope.** With `RAROG_COMPANION_SESSIONS=1`, a paired device can read the last

@@ -106,15 +106,36 @@ export const FILES_CAPABILITY = 'files';
 export const FILE_INDEX_CAPABILITY = 'file-index';
 
 /**
- * The capabilities announced now: {@link SERVER_CAPABILITIES}, plus {@link INBOX_CAPABILITY} when the Inbox is on and
- * {@link FILES_CAPABILITY} with {@link FILE_INDEX_CAPABILITY} when the session file routes answer (missing `files` =
- * they do not).
+ * `vertex-sessions` — the session summaries say which conversations are from Google Vertex (`SessionSummary.vertex`)
+ * and which processes run there now (`vertexProcess`). Announced while the Vertex protection is on, so with it a
+ * missing field means "not known yet", and without it the server knows nothing of Vertex.
  */
-export function serverCapabilities(features: { readonly inbox: boolean; readonly files?: boolean }): string[] {
+export const VERTEX_SESSIONS_CAPABILITY = 'vertex-sessions';
+
+/**
+ * `vertex` — `POST /api/sessions/vertex` starts a session through Google Vertex now: the owner's settings file is good
+ * and passed a trial question as it is. Announced only together with {@link VERTEX_SESSIONS_CAPABILITY}; it comes and
+ * goes with the file and with `rarog vertex check`, without a restart of the server.
+ */
+export const VERTEX_CAPABILITY = 'vertex';
+
+/**
+ * The capabilities announced now: {@link SERVER_CAPABILITIES}, plus {@link INBOX_CAPABILITY} when the Inbox is on,
+ * {@link FILES_CAPABILITY} with {@link FILE_INDEX_CAPABILITY} when the session file routes answer, and
+ * {@link VERTEX_SESSIONS_CAPABILITY} while the Vertex protection is on and {@link VERTEX_CAPABILITY} while a session can
+ * start there (a missing `files`, `vertexSessions` or `vertex` = no).
+ */
+export function serverCapabilities(
+  features: {
+    readonly inbox: boolean; readonly files?: boolean; readonly vertexSessions?: boolean; readonly vertex?: boolean;
+  },
+): string[] {
   return [
     ...SERVER_CAPABILITIES,
     ...(features.inbox ? [INBOX_CAPABILITY] : []),
     ...(features.files === true ? [FILES_CAPABILITY, FILE_INDEX_CAPABILITY] : []),
+    ...(features.vertexSessions === true ? [VERTEX_SESSIONS_CAPABILITY] : []),
+    ...(features.vertexSessions === true && features.vertex === true ? [VERTEX_CAPABILITY] : []),
   ];
 }
 

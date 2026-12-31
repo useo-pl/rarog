@@ -138,6 +138,7 @@ async function startHarness(opts: HarnessOptions = {}): Promise<Harness> {
       bin, cwdRoot: join(config.dataDir, 'companion-cwd'), env: config.companionEnvBase,
       ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }),
     }),
+    sessions: manager,
     locate: (_cwd, agentSessionId) => Promise.resolve(agentSessionId === CONV_A ? transcript : null),
     log: (line) => { logs.push(line); },
   });
@@ -268,6 +269,10 @@ describe('companion: złożenie w procesie serwera (`assembleCompanion`)', () =>
         listeners.push(cb);
         return () => {};
       },
+      onEvent: () => {},
+      vertexProtection: () => false,
+      vertexOf: () => null,
+      settleVertex: () => Promise.resolve(null),
     };
     const base = { dataDir: tmpdir(), companionEnvBase: {} };
     expect(assembleCompanion({ config: { ...base, companionEnabled: false }, manager, log: () => {} })).toBeUndefined();

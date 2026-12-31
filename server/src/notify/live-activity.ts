@@ -132,6 +132,8 @@ export interface LiveActivityOptions {
   readonly sessions: () => readonly SessionSummary[];
   /** Limity planu na tę chwilę (`live-activity-limits.ts`); brak = kafel bez pasków limitów. */
   readonly limits?: () => LiveActivityExtras['limits'];
+  /** Whether the protection of Vertex conversations is on; missing = off. */
+  readonly vertexProtection?: () => boolean;
   /** Obciążenie Maca na tę chwilę (`mac-stats.ts`); czytane przy każdej wysyłce, nie przy przeliczeniu. */
   readonly mac?: () => LiveActivityExtras['mac'];
   /** Zamykane razem ze sterownikiem (próbnik Maca, poller limitów). */
@@ -358,7 +360,9 @@ export function createLiveActivity(options: LiveActivityOptions): LiveActivityCo
     try {
       const sessions = options.sessions();
       const limits = extra(options.limits);
-      state = aggregateState(sessions, at, limits === undefined ? {} : { limits });
+      state = aggregateState(sessions, at, {
+        ...(limits === undefined ? {} : { limits }), vertexProtection: options.vertexProtection?.() ?? false,
+      });
       busy = isBusy(sessions);
     } catch {
       return;
@@ -368,6 +372,14 @@ export function createLiveActivity(options: LiveActivityOptions): LiveActivityCo
     content = { state, key: contentKey(state) };
     const countsKey = countsKeyOf(state);
     if (counts?.key !== countsKey) counts = { key: countsKey, sinceMs: at };
+  };
+
+  /**
+   * With the protection of Vertex conversations on, the content is computed again right before it leaves: a session may
+   * have turned out to be from Vertex since the last recomputation, and its workflow runs must not go out any more.
+   */
+  const refreshHidden = (): void => {
+    if (options.vertexProtection?.() === true) recompute();
   };
 
   /** Stan do wysyłki: zamrożona treść + ŚWIEŻE obciążenie Maca + znacznik tej wysyłki. */
@@ -449,6 +461,7 @@ export function createLiveActivity(options: LiveActivityOptions): LiveActivityCo
   ): Promise<void> => {
     const live = liveOf(deviceToken, track);
     if (live === undefined || content === null) return;
+    refreshHidden();
     const sent = content;
     // Ustawiane razem z `content` w `recompute`, więc to liczniki TEJ treści.
     const sentCounts = counts;
@@ -511,6 +524,7 @@ export function createLiveActivity(options: LiveActivityOptions): LiveActivityCo
   ): Promise<void> => {
     const { topic, la } = live;
     if (content === null) recompute();
+    else refreshHidden();
     const state = content?.state ?? { waiting: 0, working: 0, finished: 0, updatedEpoch: 0 };
     if (track !== undefined) track.inFlight = true;
     const timestamp = track === undefined ? Math.floor(now() / 1000) : timestampFor(deviceToken, track);

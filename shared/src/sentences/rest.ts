@@ -34,6 +34,9 @@ export const REST_SENTENCES = {
     en: "This session isn't in a worktree of a project, so it has no branch changes.",
   },
   'rest.client-log-failed': { en: "Couldn't save the log." },
+  'rest.companion-app-outdated': {
+    en: 'The voice agent needs a newer app, one that keeps it away from Google Vertex sessions. Update the app.',
+  },
   'rest.companion-busy': { en: 'The voice agent is already checking this session. Try again in a moment.' },
   'rest.companion-claude-only': {
     en: 'The voice agent works only with Claude Code sessions in the allowed projects.',
@@ -70,6 +73,9 @@ export const REST_SENTENCES = {
   'rest.companion-speech-upstream': { en: "Soniox didn't give the voice agent a key. Try again in a moment." },
   'rest.companion-throttled': { en: 'Too soon. Wait a moment and start the conversation again.' },
   'rest.companion-timeout': { en: 'Checking the session took too long. Try again.' },
+  'rest.companion-vertex': {
+    en: "The voice agent can't read this session. It's from Google Vertex, or the server can't tell yet that it isn't.",
+  },
   'rest.cwd-empty': { en: 'Enter the path to a project directory.' },
   'rest.cwd-folder-denied': {
     en: "macOS doesn't let Rarog into this folder. Change it in System Settings on the Mac "

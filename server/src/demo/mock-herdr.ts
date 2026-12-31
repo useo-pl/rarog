@@ -273,6 +273,10 @@ export function createMockHerdr(content: DemoContent): MockHerdr {
       markUnseen: (key, agentSessionId, stateChangeSeq) => {
         seenMarks.set(key, { agentSessionId, stateChangeSeq, unseen: true });
       },
+      // Demo has no herdr server that restarts.
+      dropMarkAhead: () => undefined,
+      verdict: () => undefined,
+      keepVerdict: () => undefined,
     },
     aliasFor: (engineSessionId) => aliases.get(engineSessionId),
     rememberAlias: (engineSessionId, sessionId) => { aliases.set(engineSessionId, sessionId); },

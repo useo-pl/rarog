@@ -86,6 +86,9 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   /// A state-only row (Codex, Antigravity CLI): only the herdr state, a quiet engine tag and the product name for
   /// VoiceOver (``UICopy/engineLabel(_:)``); `nil` for every other row.
   public let engineLabel: EngineLabel?
+  /// The tag of a Google Vertex conversation after the title, on screen and for VoiceOver; `nil` = not one, or not
+  /// known.
+  let vertexTag: String?
   /// What a decision waits for, shown as the row's second line (`secondLine`): `nil` = no decision or no live data;
   /// `""` = a decision whose detail is not known yet, so the second line says the state word.
   public let waiting: String?
@@ -148,6 +151,7 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
     self.ordinal = ordinal
     status = RowStatus(session)
     engineLabel = UICopy.engineLabel(session.stateOnlyEngine)
+    vertexTag = session.vertexMark == nil ? nil : UICopy.vertexTag
     let clock = session.listClock
     clockKind = clock.kind
     clockSince = ServerTime.parse(clock.since)
@@ -276,7 +280,8 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
   /// expiry and next run keep their real time. `nil` = `now`. `opening`: the parts the sentence opens with instead of
   /// the project, the name and its ordinal (the session search names the session first, then its project).
   /// `marksOwnerTurn`: the sentence of the session list row, which says the owner-turn marker before the status word;
-  /// the search and the Inbox leave it out, as they leave out the marker on screen.
+  /// the search and the Inbox leave it out, as they leave out the marker on screen. The Google Vertex tag, which only
+  /// the list draws, goes with it.
   public func spoken(
     now: Date, scheduleNow: Date? = nil, opening: [String]? = nil, marksOwnerTurn: Bool = false
   ) -> String {
@@ -288,6 +293,7 @@ public struct SessionRowModel: Sendable, Equatable, Identifiable {
       if let ordinal { parts.append(UICopy.ordinalSpoken(ordinal)) }
     }
     if let engineLabel { parts.append(engineLabel.name) }
+    if marksOwnerTurn, let vertexTag { parts.append(vertexTag) }
     if marksOwnerTurn && ownerTurn { parts.append(UICopy.ownerTurn) }
     parts.append(status.text)
     // A thread row is its name and state word on screen, and so for the reader.

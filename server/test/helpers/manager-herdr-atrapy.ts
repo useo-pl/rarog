@@ -11,6 +11,7 @@ import { BadRequestError } from '../../src/sessions/manager.ts';
 import type { HerdrManagerDeps } from '../../src/sessions/manager.ts';
 import type { ResumeSettings } from '../../src/herdr/jsonl-pending.ts';
 import type { SendOptions } from '../../src/drivers/types.ts';
+import type { SeenVerdict } from '../../src/herdr/identity.ts';
 import type { HerdrAgent, HerdrLaunchHandle, HerdrLaunchRequest, HerdrProjectScope } from '../../src/herdr/types.ts';
 import { HerdrGoneError } from '../../src/herdr/types.ts';
 import { HerdrUnavailableError } from '../../src/herdr/socket.ts';
@@ -127,6 +128,10 @@ export class FakeSupervisor extends AtrapaNadzorcy<FakeHerdrDriver> {
 
   /** Zlecenia, które doszły do launchera. Pusta lista = „panel NIE powstał". */
   readonly launches: HerdrLaunchRequest[] = [];
+  /** Runs at each launch before anything of it exists. */
+  onLaunch: ((req: HerdrLaunchRequest) => void) | null = null;
+  /** A resume keeps the id of its conversation, as in the launcher; by default it gets a new one. */
+  resumeKeepsId = false;
   readonly closeTabCalls: string[] = [];
   /** Panele „Raroga" — `closeTab` na czymkolwiek innym rzuca. */
   readonly owned = new Set<string>();
@@ -137,10 +142,13 @@ export class FakeSupervisor extends AtrapaNadzorcy<FakeHerdrDriver> {
 
   override async launch(req: HerdrLaunchRequest): Promise<HerdrLaunchHandle> {
     if (this.launchFails !== null) throw this.launchFails;
+    this.onLaunch?.(req);
     this.launches.push(req);
     const n = this.launches.length;
     const key = `w0:new${String(n)}`;
-    const agentSessionId = `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
+    // The id the server chose, else one of its own, like the launcher.
+    const agentSessionId = this.resumeKeepsId && req.resumeFrom !== undefined && req.fork !== true ? req.resumeFrom
+      : req.sessionId ?? `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
     this.owned.add(key);
     this.paneCount += 1;
     const result = {
@@ -291,6 +299,7 @@ export function makeDeps(seenMarks = new Map<string, FakeSeenMark>()): FakeDeps 
   const lastSend = new Map<string, number>();
   const aliases = new Map<string, string>();
   // Magazyn CLI w atrapie: uuid → plik, plik → `cwd` z transkryptu.
+  const verdicts = new Map<string, SeenVerdict>();
   const transcripts = new Map<string, string>([[ENGINE_SESSION, '/store/atlas.jsonl']]);
   const cwdByFile = new Map<string, string>([['/store/atlas.jsonl', PROJECT]]);
   const settingsByFile = new Map<string, ResumeSettings>();
@@ -330,6 +339,11 @@ export function makeDeps(seenMarks = new Map<string, FakeSeenMark>()): FakeDeps 
       markUnseen: (key, engine, stateChangeSeq) => {
         seenMarks.set(key, { agentSessionId: engine, stateChangeSeq, unseen: true });
       },
+      dropMarkAhead: (key, stateChangeSeq) => {
+        if ((seenMarks.get(key)?.stateChangeSeq ?? 0) > stateChangeSeq) seenMarks.delete(key);
+      },
+      verdict: (engine) => verdicts.get(engine),
+      keepVerdict: (engine, verdict) => { verdicts.set(engine, verdict); },
     },
     aliasFor: (engine) => aliases.get(engine),
     rememberAlias: (engine, id) => { aliases.set(engine, id); },

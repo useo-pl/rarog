@@ -28,7 +28,7 @@ public enum SessionSearchItem: Sendable, Hashable {
 
 /// What a project row, its Terminal button or Option+Return starts.
 public enum SessionSearchStart: Sendable, Equatable {
-  /// The New Session window, preset to the project.
+  /// A new session in the project, at once, with the remembered settings.
   case session(cwd: String)
   /// A new terminal in the project, at once.
   case terminal(cwd: String)

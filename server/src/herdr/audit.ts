@@ -143,10 +143,11 @@ export type AuditOnlyRefuseReason = (typeof AUDIT_ONLY_REFUSE_REASONS)[number];
 
 /**
  * Powód wpisu `restart`: `cli-update` = pigułka „↑ <wydanie>”, `prompt-blocked` = przycisk
- * „Uruchom ponownie i wyślij” pod notką promptu zablokowanego przez hook. Odmowy to nie są — suma odmów
+ * „Uruchom ponownie i wyślij” pod notką promptu zablokowanego przez hook, `vertex` = powrót rozmowy z Google Vertex,
+ * której proces działa poza Vertex. Odmowy to nie są — suma odmów
  * ({@link summarizeRefusals}) liczy wyłącznie metody `refuse` i `degrade`.
  */
-export const RESTART_REASONS = ['cli-update', 'prompt-blocked'] as const;
+export const RESTART_REASONS = ['cli-update', 'prompt-blocked', 'vertex'] as const;
 export type RestartReason = (typeof RESTART_REASONS)[number];
 
 /** Ile znaków nazwy komendy trafia do dziennika przy odmowie `command-not-allowed`. */

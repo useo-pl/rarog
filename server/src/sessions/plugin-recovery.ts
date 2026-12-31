@@ -11,15 +11,8 @@ import type { SessionState } from '@rarog/shared';
 import { assertAllowedArgs } from '../herdr/argv.ts';
 import { isVersionName } from '../herdr/plugin-copy.ts';
 import { GONE } from './coordinator-start.ts';
-
-/** One foreground process of a pane: its pid and its argv, one element per argument; `null` = herdr gave none. */
-export interface PaneProcess {
-  readonly pid: number;
-  readonly argv: readonly string[] | null;
-}
-
-/** herdr `pane.process_info` of one pane (`readPaneProcessArgv` in `herdr/client.ts`); rejects on a herdr error. */
-export type PaneProcessesRead = (paneId: string) => Promise<readonly PaneProcess[]>;
+import { PaneProcesses } from './pane-process.ts';
+import type { PaneProcessPort, PaneProcessReader, PaneProcessSession, PaneProcessesRead } from './pane-process.ts';
 
 const PLUGIN_DIR_FLAG = '--plugin-dir';
 
@@ -46,12 +39,9 @@ export function pluginDirInArgv(argv: readonly string[], copyRoot: string): stri
 }
 
 /** What the recovery reads of a session (`Session`). */
-export interface PluginRecoverySession {
+export interface PluginRecoverySession extends PaneProcessSession {
   readonly id: string;
   readonly state: SessionState;
-  readonly engineSessionId: string | undefined;
-  /** `Session.paneId`: the herdr pane the session was found in; the pid match proves its process. */
-  readonly paneId: string | undefined;
   /** `Session.pluginDir`; only `undefined` (a found pane) is recovered. */
   readonly pluginDir: string | null | undefined;
 }
@@ -66,43 +56,29 @@ export interface PluginRecoveryConfig {
   readonly now?: () => number;
 }
 
-/**
- * An inconclusive read of a pane (a herdr error, no argv, no or two matching processes) is asked again after this
- * delay, at the next registry reading or summary that asks; one hiccup of herdr does not cost the role for good.
- */
-export const PLUGIN_RECOVERY_RETRY_MS = 30_000;
-
-export interface PluginRecoveryPort {
-  /** `CliRegistryState.cliPidsOf`: the live processes of a conversation; `null` = unknown or none. */
-  readonly cliPids: (conversation: string) => readonly number[] | null;
-}
-
-/** What one read of the session's pane found: its process of the conversation and that process's copy. */
-interface Reading {
-  readonly paneId: string;
-  readonly conversation: string;
-  readonly pid: number;
-  /** The copy; `null` = the process runs from none. */
-  readonly dir: string | null;
+/** The plugin's fact of one argv: the copy; `null` = the process runs from none. */
+export interface PluginFact {
+  readonly pluginDir: string | null;
 }
 
 /** The plugin fact of found panes; one instance per manager, none in the demo. */
 export class PluginRecovery {
-  readonly #config: PluginRecoveryConfig;
-  readonly #port: PluginRecoveryPort;
-  /** Keyed by the session object, so the memory ends with its card. */
-  readonly #readings = new WeakMap<PluginRecoverySession, Reading>();
-  /**
-   * The pane, conversation and registry pids of the last read asked, and when the same ones may be asked again
-   * (`Infinity` while the read runs or after a conclusive answer).
-   */
-  readonly #asked = new WeakMap<PluginRecoverySession, { readonly key: string; readonly retryAt: number }>();
+  readonly #changed: (sessionId: string) => void;
+  readonly #processes: PaneProcessReader<PluginRecoverySession, PluginFact>;
   /** The copy the session was last reported with; missing = none. */
   readonly #reported = new WeakMap<PluginRecoverySession, string>();
 
-  constructor(config: PluginRecoveryConfig, port: PluginRecoveryPort) {
-    this.#config = config;
-    this.#port = port;
+  /** `processes`: the reader shared with the other facts of the process; by default one of its own. */
+  constructor(
+    config: PluginRecoveryConfig, port: PaneProcessPort,
+    processes: PaneProcessReader<PluginRecoverySession, PluginFact> = new PaneProcesses({
+      readProcesses: config.readProcesses, now: config.now,
+      factsOf: (argv) => ({ pluginDir: pluginDirInArgv(argv, config.copyRoot) }),
+    }, port),
+  ) {
+    this.#changed = config.changed;
+    this.#processes = processes;
+    processes.onTaken((session) => { this.pluginDirOf(session); });
   }
 
   /**
@@ -116,7 +92,7 @@ export class PluginRecovery {
       this.#reported.delete(session);
       return session.pluginDir;
     }
-    const dir = this.#answer(session);
+    const dir = this.#processes.readingOf(session)?.facts.pluginDir;
     this.#report(session, dir);
     return dir;
   }
@@ -124,55 +100,6 @@ export class PluginRecovery {
   /** After a reading of the CLI registry: reads start and lost copies are reported for sessions no summary asked. */
   sweep(sessions: Iterable<PluginRecoverySession>): void {
     for (const session of sessions) this.pluginDirOf(session);
-  }
-
-  /**
-   * A reading holds while the registry lists its process, or cannot tell (`null`). A registry that lists the
-   * conversation without that process drops it to unknown and asks the pane again; an incomplete registry may hide a
-   * live process, so the answer is unknown, never `null` or another process's copy.
-   */
-  #answer(session: PluginRecoverySession): string | null | undefined {
-    const { engineSessionId: conversation, paneId } = session;
-    if (conversation === undefined || paneId === undefined) return undefined;
-    const reading = this.#readings.get(session);
-    const current = reading?.conversation === conversation && reading.paneId === paneId ? reading : undefined;
-    const pids = this.#port.cliPids(conversation);
-    if (pids === null) return current?.dir;
-    if (current !== undefined && pids.includes(current.pid)) return current.dir;
-    this.#readings.delete(session);
-    this.#read(session, paneId, conversation, pids);
-    return undefined;
-  }
-
-  /**
-   * One `pane.process_info` per pane, conversation and set of registry pids. The answer counts only when exactly one
-   * foreground process of the pane is a listed process of the conversation and herdr gives its argv; anything else,
-   * a herdr error included, stays unknown and is asked again after {@link PLUGIN_RECOVERY_RETRY_MS}, or at once when
-   * the registry lists another set of processes.
-   */
-  #read(session: PluginRecoverySession, paneId: string, conversation: string, pids: readonly number[]): void {
-    const key = [paneId, conversation, ...[...pids].sort((a, b) => a - b)].join(' ');
-    const now = this.#config.now ?? Date.now;
-    const asked = this.#asked.get(session);
-    if (asked?.key === key && now() < asked.retryAt) return;
-    const ask = { key, retryAt: Infinity };
-    this.#asked.set(session, ask);
-    void Promise.resolve()
-      .then(() => this.#config.readProcesses(paneId))
-      .catch((): null => null)
-      .then((processes) => {
-        if (this.#asked.get(session) !== ask) return;
-        const own = (processes ?? []).filter((proc) => pids.includes(proc.pid));
-        const [proc] = own;
-        if (own.length !== 1 || proc === undefined || proc.argv === null) {
-          this.#asked.set(session, { key, retryAt: now() + PLUGIN_RECOVERY_RETRY_MS });
-          return;
-        }
-        this.#readings.set(session, {
-          paneId, conversation, pid: proc.pid, dir: pluginDirInArgv(proc.argv, this.#config.copyRoot),
-        });
-        this.pluginDirOf(session);
-      });
   }
 
   /**
@@ -184,6 +111,6 @@ export class PluginRecovery {
     if (this.#reported.get(session) === now) return;
     if (now === undefined) this.#reported.delete(session);
     else this.#reported.set(session, now);
-    queueMicrotask(() => { this.#config.changed(session.id); });
+    queueMicrotask(() => { this.#changed(session.id); });
   }
 }

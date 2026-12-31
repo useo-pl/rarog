@@ -84,6 +84,11 @@ enum VoiceAgentPromptText {
     "A sound came over your answer after the user's last words, and the app cannot tell whether the user spoke. "
       + "Nothing was sent. Ask the user again whether to send the prompt; call \(send) only after a clear yes."
   }
+  /// The app cannot tell now whether the session is from Google Vertex: nothing was sent, and the prompt still waits.
+  static var closedNow: String {
+    "The app cannot tell right now whether this session is closed to you, so nothing was sent and the prompt still "
+      + "waits. Tell the user; call \(send) again only after they confirm once more."
+  }
   static let left = "The session left the session list, so nothing was sent. Tell the user."
   static var tokenChanged: String {
     "The session started a new conversation after the prompt was shown, so nothing was sent. Tell the user, and "

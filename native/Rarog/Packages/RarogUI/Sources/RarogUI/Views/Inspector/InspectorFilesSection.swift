@@ -5,7 +5,8 @@ import SwiftUI
 import UIKit
 
 // The Files section of the right panel: the tree of the session directory with the change markers (`FileTree`), the
-// header with the label that folds the whole tree and All | Changed beside it, the search field under it, the tree or the
+// header with the label that folds the whole tree, All | Changed and the magnifier beside it, the search field the
+// magnifier reveals, the tree or the
 // search result with their notes, and the gestures of its rows (`InspectorFiles`). The store wiring is
 // `InspectorFilesContainer.swift`. Owner: panel.
 
@@ -54,7 +55,8 @@ struct InspectorFilesActions {
   }
 }
 
-/// FILES: the header with All | Changed beside the label, "last known state" without contact and the search field,
+/// FILES: the header with All | Changed and the magnifier beside the label, "last known state" without contact, the
+/// search field while it is revealed,
 /// then the tree (or the search result) and under it its notes; without rows, one of the empty sentences. With rows
 /// the label is a toggle with a chevron after it that folds the whole section (a device preference,
 /// `RarogInspector.changesCollapsed`). The rows stand flat, without a container: the section header is a
@@ -88,9 +90,9 @@ struct InspectorFilesSection: View {
     sectionCollapsed && InspectorFiles.body(content, changes: changes) == .tree
   }
 
-  /// The search field stands under an unfolded header wherever there is something to search: the session directory
+  /// The magnifier, and the search field it reveals, stand with an unfolded header wherever there is something to search: the session directory
   /// (`files`), or the fallback tree with changes.
-  static func showsSearch(_ content: FileTreeContent, changes: InspectorChanges, sectionCollapsed: Bool) -> Bool {
+  static func offersSearch(_ content: FileTreeContent, changes: InspectorChanges, sectionCollapsed: Bool) -> Bool {
     !folded(content, changes: changes, sectionCollapsed: sectionCollapsed)
       && (content.source == .files || InspectorFiles.body(content, changes: changes) == .tree)
   }
@@ -106,11 +108,6 @@ struct InspectorFilesSection: View {
 
   var body: some View {
     let rows = self.rows
-    Rectangle()
-      .fill(Color(uiColor: Palette.border))
-      .frame(height: 1)
-      .padding(.top, 22)
-      .accessibilityHidden(true)
     header
       .id(InspectorModel.changesAnchor)
       // A row that left from under the pointer (a folded directory or tree, a new listing) reports no exit. Its
@@ -218,43 +215,46 @@ struct InspectorFilesSection: View {
     }
   }
 
-  /// The header row: the section label and, while the tree stands unfolded, All | Changed at the right edge. When the
-  /// two do not fit side by side (a narrow sheet, large text) the segment goes under the label at its own width, and
-  /// when even that is wider than the panel (the narrowest panel at an accessibility size) it takes the panel's
-  /// width, its titles cut at the end, so no segment runs past the edge. One view, so the panel's anchor stays one
-  /// child of its stack.
+  /// The header row: the section label and, while the tree stands unfolded, All | Changed and the magnifier at the right
+  /// edge. When they do not fit side by side (the narrowest panel, large text) All | Changed goes under the label and
+  /// the magnifier stays beside it. One view, so the panel's anchor stays one child of its stack.
   private var header: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(alignment: .center, spacing: 8) {
+      HStack(alignment: .center, spacing: 0) {
         titleLabel
         Spacer(minLength: 8)
-        modeSegment(fitted: false)
+        modeSwitch.fixedSize()
+        searchToggle
       }
-      VStack(alignment: .leading, spacing: 8) {
-        titleLabel
-        modeSegment(fitted: false)
-      }
-      VStack(alignment: .leading, spacing: 8) {
-        titleLabel
-        modeSegment(fitted: true)
+      // The finger targets of the two rows meet, they do not overlap.
+      VStack(alignment: .leading, spacing: 2 * ControlMetrics.slack(for: ControlMetrics.Segment.small.height)) {
+        HStack(alignment: .center, spacing: 0) {
+          titleLabel
+          Spacer(minLength: 8)
+          searchToggle
+        }
+        // Its titles start on the label's edge, not a padding in.
+        modeSwitch.padding(.leading, -InspectorFilesModeSwitch.padding)
       }
     }
-    .padding(.top, 18)
-    .padding(.bottom, 8)
+    // The controls make the row taller than the line of the other section labels; the label keeps their gap.
+    .panelSectionStart(inset: (ControlMetrics.Segment.small.height - BackgroundSectionTitle.panelLine) / 2)
+    // The targets reach over the row's edge: they end where the first row or the search field starts.
+    .padding(.bottom, ControlMetrics.slack(for: ControlMetrics.Segment.small.height))
   }
 
-  /// All | Changed: the small capsule segments; only for the `files` source and with the tree unfolded. At its own
-  /// width (the widest title in every column), or `fitted` to the width the header offers.
+  /// All | Changed, only for the `files` source and with the tree unfolded.
   @ViewBuilder
-  private func modeSegment(fitted: Bool) -> some View {
+  private var modeSwitch: some View {
     if !folded, let mode = controls.mode {
-      CapsuleSegmented(
-        UICopy.inspectorFilesModeLabel,
-        selection: Binding(get: { mode }, set: { controls.setMode($0) }),
-        options: FileTreeMode.allCases, size: .small, ground: .box, title: UICopy.inspectorFilesMode
-      )
-      .fixedSize(horizontal: !fitted, vertical: true)
-      .accessibilityIdentifier("inspector.files.mode")
+      InspectorFilesModeSwitch(mode: mode, setMode: controls.setMode)
+    }
+  }
+
+  @ViewBuilder
+  private var searchToggle: some View {
+    if !folded, controls.searchOffered {
+      InspectorFilesSearchToggle(open: controls.searchShown, toggle: controls.toggleSearch)
     }
   }
 
@@ -270,7 +270,7 @@ struct InspectorFilesSection: View {
           Image(systemName: "chevron.right")
             .appFont(.caption.weight(.semibold))
             .imageScale(.small)
-            .foregroundStyle(Color(uiColor: Palette.muted2))
+            .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
             .rotationEffect(.degrees(sectionCollapsed ? 0 : 90))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: sectionCollapsed)
         }
@@ -311,9 +311,9 @@ struct InspectorFilesSection: View {
   }
 }
 
-/// A row of the file tree. Directory: chevron, name, the orange dot when a change lies under it (open or closed),
+/// A row of the file tree. Directory: chevron, name, the small muted orange dot when a change lies under it (open or closed),
 /// the crossed eye on the right for an ignored one, the `+a −b` sum when closed; a tap folds it, a long press (a right
-/// click) offers Copy Path. File: the kind letter (the colour of the git expansion) on the axis of the name of the
+/// click) offers Copy Path. File: the kind letter (the muted git colour) on the axis of the name of the
 /// directory above, the name in its ink (`InspectorFiles.ink`), on the right `+a −b` of a change (`GitFileStats`,
 /// shared with the git popover and the diff window) or the crossed eye; a tap does `InspectorFiles.tap`, a long press
 /// (a right click) opens its menu, and VoiceOver gets the same items as actions. Under the pointer the name goes to full
@@ -323,7 +323,7 @@ struct FileTreeRowView: View {
   let source: FileTreeSource
   /// The pointer is over the tree: the level lines show.
   let guides: Bool
-  /// The pointer is over THIS row: its name in full text ink (a deleted file keeps the error colour).
+  /// The pointer is over THIS row: its name in full text ink.
   let hovered: Bool
   /// A directory folds in the shown tree only (``InspectorFilesActions/fold``).
   let foldsInPlace: Bool
@@ -344,7 +344,7 @@ struct FileTreeRowView: View {
           Image(systemName: "chevron.right")
             .appFont(.caption.weight(.semibold))
             .imageScale(.small)
-            .foregroundStyle(Color(uiColor: Palette.muted2))
+            .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
             .rotationEffect(.degrees(directory.expanded ? 90 : 0))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: directory.expanded)
             .frame(width: FileTreeMetrics.guideInset * 2)
@@ -355,7 +355,7 @@ struct FileTreeRowView: View {
             .truncationMode(.middle)
           if directory.changed {
             Circle()
-              .fill(Color(uiColor: Palette.accent))
+              .fill(Color(uiColor: Palette.dynamic(PaletteTokens.waitQuiet)))
               .frame(width: dot, height: dot)
               .accessibilityHidden(true)
           }
@@ -364,7 +364,7 @@ struct FileTreeRowView: View {
           if let sum = directory.sum {
             Text(sum)
               .appFont(.caption.monospacedDigit())
-              .foregroundStyle(Color(uiColor: Palette.muted2))
+              .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
           }
         }
         .modifier(TreeRowFrame(depth: row.depth, guides: guides))
@@ -393,18 +393,18 @@ struct FileTreeRowView: View {
           // The letter column ends where the name starts: moving the letter does not move the name.
           Text(file.status?.rawValue ?? " ")
             .appFont(.footnote.monospaced())
-            .foregroundStyle(Color(uiColor: GitInk.color(file.status)))
+            .foregroundStyle(Color(uiColor: letterInk(file.status)))
             .padding(.leading, FileTreeMetrics.letterInset)
             .frame(width: FileTreeMetrics.nameInset, alignment: .leading)
           Text(file.name)
             .appFont(.footnote.monospaced())
-            .foregroundStyle(Color(uiColor: hovered && fileInk != .removed ? Palette.text : ink(fileInk)))
-            .strikethrough(fileInk == .removed, color: Color(uiColor: Palette.err))
+            .foregroundStyle(Color(uiColor: hovered ? Palette.text : ink(fileInk)))
+            .strikethrough(fileInk == .removed, color: Color(uiColor: Palette.inspectorDeleted))
             .lineLimit(1)
             .truncationMode(.middle)
           Spacer(minLength: 8)
           if file.changed {
-            GitFileStats(added: file.added, deleted: file.deleted, binary: file.binary)
+            GitFileStats(added: file.added, deleted: file.deleted, binary: file.binary, quiet: Palette.inspectorMeta)
           } else if file.ignored {
             ignoredMark
           }
@@ -434,16 +434,24 @@ struct FileTreeRowView: View {
     Image(systemName: "eye.slash")
       .appFont(.caption)
       .imageScale(.small)
-      .foregroundStyle(Color(uiColor: Palette.muted2))
+      .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
       .accessibilityHidden(true)
   }
 
   private func ink(_ ink: FileTreeInk) -> UIColor {
     switch ink {
-    case .changed: Palette.text2
-    case .dimmed: Palette.muted
-    case .ignored: Palette.muted2
-    case .removed: Palette.err
+    case .changed, .removed: Palette.muted
+    case .dimmed, .ignored: Palette.inspectorMeta
+    }
+  }
+
+  /// The kind letter in the git colours muted for the panel (`InspectorTokens`).
+  private func letterInk(_ status: DiffFileStatus?) -> UIColor {
+    switch status {
+    case .added: Palette.inspectorAdded
+    case .modified: Palette.inspectorModified
+    case .deleted: Palette.inspectorDeleted
+    case nil: Palette.inspectorMeta
     }
   }
 }

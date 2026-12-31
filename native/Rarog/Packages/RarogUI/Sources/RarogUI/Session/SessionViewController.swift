@@ -55,6 +55,8 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
   /// The ready card of a coordinator's thread OVER the field, the first element of the foot: the field stays under it
   /// (and hides while the coordinator merges). Owner: coordination (`+MergeCard`); `+StateCard` toggles it.
   let mergeCardSlot = UIView()
+  /// The warning over the field of a Google Vertex conversation off Vertex (`+Vertex`).
+  let vertexCardSlot = UIView()
   /// Dok decyzji ZAMIAST pola: karta zgody, „dialog w terminalu” albo pytanie, w okresie łaski zastępnik —
   /// trzeci element stosu stopy. Właściciel: karty (`+Dock`); widoczność przełącza `+StateCard`.
   let decisionSlot = DecisionDockSlot()
@@ -351,7 +353,9 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     // Stopa ekranu: wiersz aktywności we własnej karcie, gdy pole jest schowane (`+FootActivity`), pole, dok decyzji
     // (`+Dock`) albo karta stanu w jego miejscu (`+StateCard`) — schowane nie zajmuje miejsca. Lista podpowiedzi komend
     // stoi nad polem, poza stopą, a dotyk w niej i tak do niej dochodzi (`SessionFootStack`).
-    let foot = SessionFootStack(arrangedSubviews: [mergeCardSlot, activityCard, composer, decisionSlot, stateCardSlot])
+    let foot = SessionFootStack(arrangedSubviews: [
+      mergeCardSlot, activityCard, vertexCardSlot, composer, decisionSlot, stateCardSlot,
+    ])
     footStack = foot
     foot.axis = .vertical
     // The density's extra side margin is a margin of the arrangement (`+Spacing`): the stack itself keeps the full
@@ -363,6 +367,7 @@ final class SessionViewController: UIViewController, UICollectionViewDelegate {
     activityCard.isHidden = true
     stateCardSlot.isHidden = true
     mergeCardSlot.isHidden = true
+    vertexCardSlot.isHidden = true
     decisionSlot.isHidden = true
     composer.installActivity(activityRow)
     activityRow.announcer = announcer

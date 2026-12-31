@@ -545,7 +545,7 @@ export function createHerdrLauncher(deps: HerdrLauncherDeps): HerdrLauncher {
 
       // Krok 1 (przed wszystkim): argv to czysta walidacja, a złe żądanie nie ma prawa
       // zostawić po sobie panelu. `sessionId` jest tylko losową liczbą — nic nie tworzy.
-      const fresh = newSessionId();
+      const fresh = req.sessionId ?? newSessionId();
       const args = buildClaudeArgs(req, fresh);
       assertAllowedArgs(args);
       /*

@@ -59,7 +59,7 @@ controls and their grounds (the list box, windows, selection rims, hover) are in
 | Token | Dark | Light | Role |
 | --- | --- | --- | --- |
 | `--bg` | `#0A0A0A` | `#F2F2F7` | screen background (neutral black, not `#000`) |
-| `--sidebar` | `#111111` | `#EDEDF2` | not drawn: the list and the inspector beside a session use `box` (`docs/design-controls.md`) |
+| `--sidebar` | `#111111` | `#EDEDF2` | not drawn: the list and the inspector stand in boxes (`docs/design-controls.md`) |
 | `--surface` | `#171717` | `#FFFFFF` | cards, banners, the command suggestions |
 | `--surface-2` | `#1C1C1C` | `#F7F7FA` | raised: pills, selection plates |
 | `--stacked-plate` | `#1C1C1C` | `#FFFFFF` | not drawn: the stacked list's rows stand on project cards |
@@ -124,8 +124,8 @@ rest. The quote bar above the transcript wears the same plate.
 ### Typography
 
 - **Mono** (the system `.monospaced()` face) is the machine's voice: state labels, timers, the branch and git
-  counters, commands, tool lines, section labels (uppercase, 0.08 em tracking) except the right panel's, which
-  stand in the proportional face ("Element types").
+  counters, commands, tool lines, section labels (uppercase, 0.08 em tracking) except the right panel's
+  ("Element types").
 - **Proportional** system face: the agent's text and yours. Transcript prose uses `callout`; code in a block is
   2 pt smaller.
 - Type follows Dynamic Type: sizes are system text styles. Exception: the terminal ("Anti-patterns").
@@ -142,17 +142,19 @@ rest. The quote bar above the transcript wears the same plate.
   large phone in landscape) the list and session columns stand side by side, with the session inspector (the
   right-hand panel) on demand. Actions sit low (the message field, decision cards at the bottom of the transcript),
   touch targets are ≥ 44 pt (exceptions: "Shape, surfaces and density"), safe-area insets apply.
-- Beside a session (iPad, Mac) the list and the inspector stand in boxes on the `--bg` column ground: the `box` fill,
-  the `Radius.box` corner, 8 pt from the top, bottom and outer edges of the window (`docs/design-controls.md`,
-  "Metrics"), flush with the session column and with no line between the columns. The box clips what scrolls in it
-  and carries a rim: a light inner ring, a dark outer line and a shadow (`docs/design-controls.md`, "Box rim").
-  The list's 320 pt column holds a 312 pt box; the rows keep their 4 pt and 8 pt margins and the 8 pt plate edge from
-  the box's edges. Code: `ColumnBox` in `Views/RarogRootView.swift`. The list's drawer over a screen stands in the
-  same box; the list alone, with no screen open, fills the window without a box.
+- Beside a session (iPad, Mac) the list and the inspector stand in boxes on the `--bg` column ground: the `box` fill for
+  the list, a fill close to the ground for the inspector ("Session inspector (iPad)"), the `Radius.box` corner, 8 pt
+  from the top, bottom and outer edges of the window (`docs/design-controls.md`, "Metrics"), flush with the session
+  column and with no line between the columns. The box clips what scrolls in it and carries a rim: a light inner ring, a
+  dark outer line and a shadow (`docs/design-controls.md`, "Box rim"). The list's 320 pt column holds a 312 pt box; the
+  rows keep their 4 pt and 8 pt margins and the 8 pt plate edge from the box's edges. Code: `ColumnBox` in
+  `Views/RarogRootView.swift`. The list's drawer over a screen stands in the same box; the list alone, with no screen
+  open, fills the window without a box.
 - An agent row has NO state rail on its left edge: the dot carries state, and words stand only where the dot alone
   does not say enough. The row is the 9 pt dot, 10 pt of air, then one line, two at most besides the title's own
   wrap. The first line: the title in `--text` at weight 500 (an idle row: regular, `--idle-ink`), up to two lines,
-  with the scheduled-task clock and a state-only row's engine tag (`codex`, `agy`) right after it; at the line's
+  with the scheduled-task clock and a state-only row's engine tag (`codex`, `agy`) or a Google Vertex conversation's
+  tag (`Vertex`) right after it; at the line's
   trailing end the clock (`11m`) in `caption` mono with tabular digits, on the title's first baseline. The clock never
   wraps and never ends in an ellipsis: the title gives way. A row without a clock has none. The words of work and of
   a result (working, working in the background, done, idle, discussed by voice) are not on screen: the dot and its
@@ -508,9 +510,10 @@ Between the tokens and the screens sits a layer of TYPES: an element of a type t
 repeating it.
 
 - **eyebrow** (`Eyebrow`): a machine label in mono `caption`, medium weight, uppercase, tracked, `--muted`: card
-  and popover section labels, AGENTS (N). The right panel's section labels are the one larger variant: 14 pt in the
-  proportional system face, medium weight, uppercase, 1.12 pt tracking (`EyebrowStyle` with a size). Uppercase is
-  visual only: VoiceOver gets normal case. Form `Section` headers are system headers in `--muted`, as in Settings.
+  and popover section labels, AGENTS (N). Uppercase is visual only: VoiceOver gets normal case. Form `Section`
+  headers are system headers in `--muted`, as in Settings.
+- **panel label** (`BackgroundSectionTitle` in the right panel): the words as written, without capitals or tracking,
+  16 pt semibold in the proportional system face, `--muted`.
 - **state dot**: the state color stays with the element (`--wait`, `--run`, `--err`, `--new`, `--done`).
 - **pill** (`PillLabel`): a capsule with a 44 pt target, mono, one line, a `--border` hairline. A tone (`auto` in
   amber, `plan` in `--new`) changes the text and the background, not the shape. The `.ctl` variant (the message
@@ -751,6 +754,20 @@ blue while the keyboard shows. While the command suggestions show, only Keyboard
 session (Codex, Antigravity CLI) has no pills: it has no model or mode to change. Code: `Session/ComposerView.swift`,
 `Session/ComposerActionBar.swift` (`RingButton`, `SendButton`).
 
+In a Google Vertex conversation the card has a 1.5 pt outline in `vertexEdge`, a toned-down `linkInk`, instead of its
+hairline edge, and the label `Vertex` in `caption` mono on that outline, 20 pt from the trailing corner. The card's
+content starts under the label at every text size, so the label covers neither the message nor the activity row. When
+the server says the session does not run through Vertex now, a message would go to the subscription: the outline is
+dashed in `--wait`, the label says `not on Vertex`, the field is closed with its draft kept, Retry of a waiting
+message is refused with the field's sentence, and a card stands over it
+with the title "This session isn't running through Vertex", one sentence why Rarog doesn't send and the button Resume
+Through Vertex: one tap brings the conversation back to Vertex, and the button is busy and refused like Restart on a
+state card. On a server that can't start sessions through Vertex now the button is disabled, with a sentence under it
+that Vertex has to be checked on the server's machine with `rarog vertex status`. Answers to decisions, Stop (also with
+a draft in the field), the mode and the effort still work. When the server does not know yet how the session runs, the
+field looks like any Vertex field, without a warning. VoiceOver hears the label after the field's own. Code:
+`Session/ComposerView+Vertex.swift`, `Session/Cards/VertexWarningCard.swift`; the rule: `VertexMark` in RarogCore.
+
 The transcript runs to the bottom edge of the screen and the foot floats over it: the field card, or with the field
 hidden the activity row's narrow card above the dock, the state card or nothing. Around the cards the transcript shows
 through, and under them it fades into the system's soft scroll edge. The transcript's bottom inset is the distance
@@ -802,6 +819,8 @@ its content): Model and Effort are rows of the recent project chips of New Sessi
 their fills computed over the popover's `--surface`; `docs/design-controls.md`, "Controls") that flow into further
 lines when they do not fit, and, for a model the server announces it for, Ultracode is a system
 segmented control Yes / No.
+In a Google Vertex conversation the Model chips are dimmed and disabled, with a sentence under them why; Effort and
+Ultracode still change.
 A model without effort levels shows a sentence instead of the Effort chips. Without proof on the session card no
 Ultracode segment is selected; a session with ultracode ends the model pill text with that word.
 
@@ -969,27 +988,33 @@ denies the card below.
 
 **The New Session window** (`Views/NewSession/NewSessionSheet.swift`) has three sections and a footer: Project (the
 name, the shortened path, Change, and below them the recent project pills flowing into further lines, with More… as the
-last pill), Start (the mode as capsule segments, one sentence about the mode, model and effort menus, an ultracode toggle
-only for a model that has it, and a Coordinator toggle for a project without a live coordinator on a server with the
-coordinator; each toggle starts off at every opening and shows its sentence only while on, and the footer summary says
-"Coordinator" after the directory), and Conversations (one-line rows in two groups, Open above Resumable, with the status
-as muted text: resume a closed one, go to an open one, or Fork). A project with a live coordinator has no Coordinator
-toggle; the Project section ends with a muted line instead: the session works directly on main, work on its own branch
-goes through the coordinator, and closing the coordinator's tab turns it off. Change and More… open the directory browser
-in place of the project row: the filter field with an Up button beside it, the clickable path under them, and compact
-44 pt rows with `current`, `git` and `history` marks and a ✓ on the chosen directory, where a tap anywhere on a row opens
-that directory. Up goes to the parent directory and is disabled on the roots level. When the server creates directories
-in the listed one, a New Directory button (a folder glyph) stands beside Up; it opens a name field in place, with Cancel
-and Create beside it (Enter sends too), and the server's sentence under it after a refusal. A created directory opens at
-once, and Choose takes it without the warning; when the name is taken, the list reloads under the sentence. While the
-browser is open, the footer holds a hint, Cancel and Choose <name> for the directory on screen in place of the summary
-and Launch (one line when they fit, otherwise the buttons one under the other with the name wrapping; no Choose on the
-roots level), and the warning before a choice stands there too; Start folds to the settings sentence and Conversations
-wait for the choice. The look of the sections, the controls and the footer is in `docs/design-controls.md`, "Windows".
-Amber in this window marks auto mode and the warning before choosing a directory that is neither a repository nor has
-sessions (Choose Anyway is the one amber button). Forms (New Session, Recent Sessions, Settings) share one scaffold (the
-system bar, close on the left; the size from "Windows, popovers and forms in the native app"); while Launch, Resume or
-Fork runs, the form cannot be closed and its content is disabled.
+last pill), Start (the mode as capsule segments, one sentence about the mode, model and effort menus, an ultracode
+toggle only for a model that has it, and a Coordinator toggle for a project without a live coordinator on a server with
+the coordinator; each toggle starts off at every opening and shows its sentence only while on, and the footer summary
+says "Coordinator" after the directory), and Conversations (one-line rows in two groups, Open above Resumable, with the
+status as muted text: resume a closed one, go to an open one, or Fork). A project with a live coordinator has no
+Coordinator toggle; the Project section ends with a muted line instead: the session works directly on main, work on its
+own branch goes through the coordinator, and closing the coordinator's tab turns it off. On a server that can start
+sessions through Google Vertex (`VertexStart`), and only there, a Vertex toggle stands first in Start, with its sentence
+also while off; it starts off at every opening and nothing chosen with it is remembered. While on, it takes the model
+menu, ultracode, Coordinator and Conversations off the window, because the Vertex settings file on the server decides
+the model; the mode and effort stay, and the footer summary says "Vertex" after the directory. Turning it off brings the
+other choices back. When the server stops offering Vertex while the toggle is on, the toggle stays on and Launch is
+disabled with the reason above the summary, so a session meant for Vertex never starts on the subscription. Change and
+More… open the directory browser in place of the project row: the filter field with an Up button beside it, the
+clickable path under them, and compact 44 pt rows with `current`, `git` and `history` marks and a ✓ on the chosen
+directory, where a tap anywhere on a row opens that directory. Up goes to the parent directory and is disabled on the
+roots level. When the server creates directories in the listed one, a New Directory button (a folder glyph) stands
+beside Up; it opens a name field in place, with Cancel and Create beside it (Enter sends too), and the server's sentence
+under it after a refusal. A created directory opens at once, and Choose takes it without the warning; when the name is
+taken, the list reloads under the sentence. While the browser is open, the footer holds a hint, Cancel and Choose <name>
+for the directory on screen in place of the summary and Launch (one line when they fit, otherwise the buttons one under
+the other with the name wrapping; no Choose on the roots level), and the warning before a choice stands there too; Start
+folds to the settings sentence and Conversations wait for the choice. The look of the sections, the controls and the
+footer is in `docs/design-controls.md`, "Windows". Amber in this window marks auto mode and the warning before choosing
+a directory that is neither a repository nor has sessions (Choose Anyway is the one amber button). Forms (New Session,
+Recent Sessions, Settings) share one scaffold (the system bar, close on the left; the size from "Windows, popovers and
+forms in the native app"); while Launch, Resume or Fork runs, the form cannot be closed and its content is disabled.
 
 **Buttons in presentation content** use the app styles, not the system `.bordered`: at most one main action (Launch,
 Allow), filled with text ink, which loses its fill when disabled, because a grey fill would look like an active
@@ -1114,14 +1139,14 @@ the status line end at the session column. By default it takes 320 pt: a 312 pt 
 edge. Dragging the box's left edge sets that width between 280 and 560 pt, live (VoiceOver reads and adjusts the
 box's width); the device remembers it, and a narrower column narrows the inspector so the transcript keeps 560 pt.
 The room for it is the session column without the inspector, so it does not change when the inspector opens.
-The box, a step from the `--bg` ground, sets the work in the middle apart from the sides; the header, tabs and
-status line stay on `--bg`. Opening and closing move it ("Motion"). Code: `MainSplitView` in
-`Views/MainSplitView.swift` (place, motion, width handle), `Views/Inspector/InspectorPanel.swift`, the background rows
-in `Views/Header/BackgroundTasksSection.swift`.
+The inspector may stand open all the time, so it is quieter than the session beside it: its box is barely a step off the
+`--bg` ground and has a faint rim, its rows are grey, and strong color marks only what works now or failed. The colors
+are `InspectorTokens` (`docs/design-controls.md`, "Right panel"). Opening and closing move it ("Motion"). Code:
+`MainSplitView` in `Views/MainSplitView.swift` (place, motion, width handle), `Views/Inspector/InspectorPanel.swift`,
+the background rows in `Views/Header/BackgroundTasksSection.swift`.
 
-- The sections stack under eyebrow labels (2 pt larger than the rest of the app's, on an 18 pt line,
-  `docs/design-controls.md`, "Right panel"): BACKGROUND · N, RECENTLY FINISHED, SCHEDULED TASKS, ARTIFACTS, PULL
-  REQUESTS, THREADS (a coordinator only), FILES.
+- The sections stack under panel labels ("Element types"), 26 pt apart and without lines between them: BACKGROUND · N,
+  RECENTLY FINISHED, SCHEDULED TASKS, ARTIFACTS, PULL REQUESTS, THREADS (a coordinator only), FILES.
 - BACKGROUND and RECENTLY FINISHED share one row grammar with the background tasks popover: the FULL description at
   its state mark, under it a `state · time` line (the session list writes `working · 6m` the same way), then an
   optional meta line. The time sits under the description so the description gets the full width. Only work and
@@ -1141,13 +1166,14 @@ in `Views/Header/BackgroundTasksSection.swift`.
   colour. A subagent's
   own commands hang under it on a BRANCH, one line each (`pnpm test · 21m`). A workflow run uses the same branch:
   working phases and agents ● in `--run`, finished ✓ in `--done` with `--muted` text, pending ○ in `--muted`.
-- RECENTLY FINISHED (the last 3, in the inspector and in the popover) is quieter than what runs: a result mark (✓ ■ ? in
-  `--done`, ✗ in `--err`; no result does not mean success), the whole name, and a line such as
-  `code 1 · 2h ago · 12:31`, or `3d ago · Oct 9` after a day, recounted every 30 s.
+- RECENTLY FINISHED (the last 3, in the inspector and in the popover) is quieter than what runs: a result mark (✓ ■ ?
+  in grey, ✗ in `--err`; no result does not mean success), the whole name (`--muted` in the inspector, `--text-2` in
+  the popover, a failed one in `--text`), and a line such as `code 1 · 2h ago · 12:31`, or `3d ago · Oct 9` after a
+  day, recounted every 30 s.
 - SCHEDULED TASKS (`docs/scheduled-tasks.md`): the crons the session's Claude Code has armed, in server order,
   shown only while at least one row is visible. A row uses the RECENTLY FINISHED grammar without an action: a
-  `--note-ink` glyph (`clock` for a task that runs once, `repeat` for a recurring one), the prompt in `--text-2` cut
-  at two lines, and a `--muted-2` line that branches on `recurring` first. A one-shot task says `once · Nov 19,
+  `meta` glyph (`clock` for a task that runs once, `repeat` for a recurring one), the prompt in `--muted` cut
+  at two lines, and a `meta` line that branches on `recurring` first. A one-shot task says `once · Nov 19,
   10:13 PM` from its next run, or from the cron fields without one, whatever the pattern. A recurring task says its
   schedule in words (`every 5 min`, `hourly at :05`, `daily 9:05 AM`, `weekdays 9:05 AM`, any other pattern as
   written), then `next 10:14 PM` while the next run is ahead, otherwise `last 10:12 PM` when a run is known. Run
@@ -1158,40 +1184,35 @@ in `Views/Header/BackgroundTasksSection.swift`.
 - ARTIFACTS (`docs/artifacts.md`): claude.ai pages published in the session's current conversation, newest first,
   shown only when there is at least one. A row uses the RECENTLY FINISHED grammar with an `arrow.up.right.square`
   glyph, because the tap leaves the app: the whole row is a link to the default browser, not the Claude app. A live
-  artifact has its glyph and title in the transcript link color (`linkInk`, no underline), so it stands out from the
-  finished tasks; under the pointer the title goes to `--text`. A deleted artifact stays dimmed (`square.dashed` in
-  `--muted-2`, title in `--muted`, `deleted · 1d ago · Oct 15`) and is not a button; a URL outside
-  `https://claude.ai/artifact/<id>` gets no link.
+  artifact has its glyph in the muted link blue (`linkGlyph`) and its title in `--muted`; under the pointer the title
+  goes to `--text`. A deleted artifact has a `square.dashed` glyph in `meta` and the line `deleted · 1d ago · Oct 15`,
+  and is not a button; a URL outside `https://claude.ai/artifact/<id>` gets no link.
 - PULL REQUESTS (`docs/pull-requests.md`): PRs that Claude Code linked to the session's current conversation with a
   `pr-link` entry, whose author is the `gh` login and which were created after the conversation's first entry,
   newest first, shown only when there is at least one; the section does not fold, but merged and closed PRs do
   (below). A row speaks the artifact's visual
-  language: an `arrow.triangle.pull` glyph and the first line in `linkInk` (no underline; `--text` under the
-  pointer). The first line is the PR's title on GitHub, or `owner/repo#n` without one; under it a `--muted-2`
-  line `acme/widget#42 · 2h ago · 14:05` (the reference only when the first line is a title). When the server knows
-  the GitHub state, a label opens the line: the word (`open`, `draft`, `merged`, `closed`, in the app language;
-  `draft` stays `draft` in Polish too) in white `caption2` semibold on a capsule of GitHub's state colour, muted
-  (green, grey, purple, red; `PullRequestStateTokens`, the word ≥ 4.5:1 on each fill), drawn 1 pt below the text
-  baseline. Without a state there is no label. An open or draft PR with a GitHub review ends the line with a mark
-  at the row's trailing edge, so the marks of a list stand in one column; the line keeps to one line and truncates
-  before it. The mark is an SF Symbol in `caption` semibold: `checkmark` for approved and `exclamationmark` for
-  changes requested in muted green and red (`PullRequestReviewTokens`, ≥ 3:1 on the inspector grounds),
-  `text.bubble` for reviewed and `clock` for review required in `--muted-2`. The word (`approved`, `changes
-  requested`, `reviewed`, `review required`) is not on screen: VoiceOver hears it after the state word, and the
-  mark carries it as its `help` text, which SwiftUI shows as a tooltip on macOS and visionOS only. Merged, closed
-  and unknown-state PRs, and PRs without a review, have no mark. The tap
-  hands the URL to the system: the default browser, or an app that claims github.com links. A URL outside
-  `https://github.com/<owner>/<repo>/pull/<n>` gets no link, and the
-  row stays plain text in `--text-2`. Open, draft and unknown-state PRs stay in view in server order; merged and
-  closed ones fold under one last row, a button: a `chevron.right` in `--muted-2` in the glyph column (turned
-  down when unfolded, like the phase and directory chevrons), "Merged and Closed" in `--text-2` and the count
-  "(N)" in `--muted-2`. Folded by default; VoiceOver hears "Merged and closed: N" and the expanded or collapsed
-  value. With no merged or closed PR the row is absent; with only those the section holds just this row.
+  language: an `arrow.triangle.pull` glyph in `linkGlyph` and the first line in `--muted` (`--text` under the pointer).
+  The first line is the PR's title on GitHub, or `owner/repo#n` without one; under it a `meta` line `acme/widget#42 · 2h
+  ago · 14:05` (the reference only when the first line is a title). When the server knows the GitHub state, its word
+  opens the line in the same grey (`draft · acme/widget#42 · 2h ago · 14:05`): `open`, `draft`, `merged` or `closed`, in
+  the app language; `draft` stays `draft` in Polish too. An open or draft PR with a GitHub review ends the line with a
+  mark at the row's trailing edge, so the marks of a list stand in one column; the line keeps to one line and truncates
+  before it. The mark is an SF Symbol in `caption` semibold: `checkmark` for approved and `exclamationmark` for changes
+  requested in muted green and red (`PullRequestReviewTokens`, ≥ 3:1 on the inspector's box), `text.bubble` for reviewed
+  and `clock` for review required in `meta`. The word (`approved`, `changes requested`, `reviewed`, `review required`)
+  is not on screen: VoiceOver hears it after the state word, and the mark carries it as its `help` text, which SwiftUI
+  shows as a tooltip on macOS and visionOS only. Merged, closed and unknown-state PRs, and PRs without a review, have no
+  mark. The tap hands the URL to the system: the default browser, or an app that claims github.com links. A URL outside
+  `https://github.com/<owner>/<repo>/pull/<n>` gets no link: its glyph is in `meta`. Open, draft and unknown-state PRs
+  stay in view in server order; merged and closed ones fold under one last row, a button: a `chevron.right` in the glyph
+  column (turned down when unfolded, like the phase and directory chevrons), "Merged and Closed" in `--muted` and the
+  count "(N)" in `meta`. Folded by default; VoiceOver hears "Merged and closed: N" and the expanded or collapsed value.
+  With no merged or closed PR the row is absent; with only those the section holds just this row.
 - THREADS (`docs/coordinator.md`, "Closed threads"): only in a coordinator's inspector, after PULL REQUESTS and before
   FILES, shown only when at least one thread has an artifact or a pull request. The title line carries the counts on
-  its right in `--muted-2` with tabular digits, `2 open · 5 closed`, a part whose count is 0 left out. The open
+  its right in `meta` with tabular digits, `2 open · 5 closed`, a part whose count is 0 left out. The open
   threads come first, from the session list. Each has an 8 pt state dot in the glyph column, the name in `--text`
-  semibold and under it the word and clock of its session list row in `--muted-2` (`ready to merge · 3m`); the dot
+  semibold and under it the word and clock of its session list row in `meta` (`ready to merge · 3m`); the dot
   takes that row's colour (`--wait` for `ready to merge`, `--run` working, `--done` idle). Without contact with its
   source (a session without contact with herdr, or a list from the cache) the line freezes as that row does: dimmed to
   the row's opacity, the colour kept, the clock standing at the moment contact went. VoiceOver hears the row's word,
@@ -1201,16 +1222,16 @@ in `Views/Header/BackgroundTasksSection.swift`.
   under it is its name and state line alone. Then, on a server with `closed-threads`, the closed threads of its
   project in server order, newest close first. A closed thread with the name of an open one is the same thread file (a
   merged thread whose pane still lives) and shows once, first among the closed, with the closed state and close time;
-  a thread the list shows as merged is closed too, without a time. The closed threads fold under a hairline and one
-  button row: a checkmark in the glyph column, `Closed` in `--text-2`, then the count and the newest known close in
-  `--muted-2` (`Closed · 5 · last 12h ago`), and a `chevron.right` at the trailing end that turns down when unfolded.
+  a thread the list shows as merged is closed too, without a time. The closed threads fold under one
+  button row: a checkmark in the glyph column, `Closed` in `--muted`, then the count and the newest known close in
+  `meta` (`Closed · 5 · last 12h ago`), and a `chevron.right` at the trailing end that turns down when unfolded.
   The row is at least 44 pt tall; VoiceOver hears "5 closed threads, the last closed 12 hours ago" with the expanded
   or collapsed value. Folded by default; the device remembers the choice for all sessions
   (`rarog.inspectorClosedThreadsExpanded`), and the fold fades in and out briefly with the app's content fade (its
   short linear fade under Reduce Motion). Unfolded, each closed thread has an empty glyph column, the name in
-  `--text-2` and under it a `--muted-2` line `merged · 2h ago` (`merged` or `abandoned`; no time when the close is
+  `--muted` and under it a `meta` line `merged · 2h ago` (`merged` or `abandoned`; no time when the close is
   unknown; `· no history` when the server has neither the conversation nor its archive entry). A closed thread with
-  items ends in a small outlined capsule button in `--muted-2`, `2 artifacts · 1 PR`, that shows them under it on the
+  items ends in a small outlined capsule button in `meta`, `2 artifacts · 1 PR`, that shows them under it on the
   same guide line; several may stand open at once, a merged thread keeps them open when its session leaves the list,
   and the panel forgets them when it closes. The thread lines are not buttons; VoiceOver hears "Thread Report layout,
   merged, closed 2 hours ago". The closed threads are asked for when the inspector opens, on return to the foreground,
@@ -1223,36 +1244,37 @@ in `Views/Header/BackgroundTasksSection.swift`.
   Changed. The title with its chevron folds the whole tree, and the device remembers the fold for all sessions
   (`rarog.inspectorChangesCollapsed`); a directory
   folds by a tap, and directories with a change under them start open. A file row is one line: the kind letter (`A`/`M`/`D` in the git
-  colours) on the axis of the directory name above, the name in mono cut in the middle, and the balance `+a −b` on the
-  right. A changed file has the name in `--text-2`, an unchanged one in `--muted`, an ignored one in `--muted-2` with
-  a crossed eye (`eye.slash`) on the right, a deleted one in `--err`, struck through. A directory with a
-  change anywhere under it has an orange dot (`--wait`) after its name, open or folded, and a brighter name
-  (`--text-2`); folded, it adds the `+a −b` sum. Under the tree a note says when a listing stopped at the server's
-  ceiling and another when the change list does not carry every change. A tap on an existing file is its preview, a
-  tap on a deleted file opens the diff on that file; a long press (a right click on a Mac) gives Preview (an existing
-  file on a listing), Diff (a changed file) and Copy Path (the path relative to the session directory), on a
+  colours, muted) on the axis of the directory name above, the name in mono cut in the middle, and the balance `+a −b`
+  on the right in `meta`. A changed file has the name in `--muted`, an unchanged one in `meta`, an ignored one in `meta`
+  with a crossed eye (`eye.slash`) on the right, a deleted one in `--muted`, struck through in the muted red. A
+  directory with a change anywhere under it has a small muted orange dot (`waitQuiet`) after its name, open or folded,
+  and a brighter name (`--muted`); folded, it adds the `+a −b` sum. Under the tree a note says when a listing stopped at
+  the server's ceiling and another when the change list does not carry every change. A tap on an existing file is its
+  preview, a tap on a deleted file opens the diff on that file; a long press (a right click on a Mac) gives Preview (an
+  existing file on a listing), Diff (a changed file) and Copy Path (the path relative to the session directory), on a
   directory Copy Path alone, and VoiceOver gets the same items as actions. Without the server's `files`, for a Codex
-  entry and out of scope the tree comes from the `git-status` frame only, without Preview, and a tap on
-  a changed file opens the diff. A row is 26 pt at the default text size and grows with the text. Under the pointer
-  the name of every row (file and directory) goes to `--text` (a deleted file keeps `--err`), without a plate, the
-  app's tip shows the whole name, which the row may cut, and the level lines show while the pointer is over the
-  tree; a finger lights nothing. The last commit stays in the git popover.
-- Beside the FILES title stands the All | Changed segment, and under the header the search field (both gone while
-  the section is folded; the look is in `docs/design-controls.md`, "Right panel"). All is the whole tree; Changed is
-  the tree of the change-list paths with every directory open, a file on a loaded listing or in the file index
-  previewed and the rest opened as a diff. The device remembers the choice (`rarog.inspectorFilesMode`, All by
-  default). The fallback tree has only changes anyway, so it has no segment. The field, "Search files" in mono
-  `footnote` in a capsule with a magnifier, matches the path relative to the session
-  directory without letter case, in the whole session directory (the server's file index; files git ignores stay in
-  the tree only). The `.*` button on the right makes the query a regular expression (lit in the accent when on, a
-  device preference `rarog.inspectorFilesRegex`), and "×" clears the field. The result is the tree of the first 500
-  hits with their ancestors open, the change markers, the tap and the menu of the tree; a tap on a directory there, as
-  in Changed, folds it in that tree only and leaves the hand toggles of the whole tree alone. Notes under the
-  result: no match, "Showing 500 of N", an invalid or too slow expression (in `--err`), a cut index with the number of
-  files searched, a server without the index ("Searching only the open directories."), the index on its way, and a
-  failed index with Try Again. Esc in a non-empty field clears it and does nothing else; in an empty field it does
-  nothing on the iPad and closes the drawer on iPhone; the field never hands Esc to the session screen, so it never
-  interrupts the turn.
+  entry and out of scope the tree comes from the `git-status` frame only, without Preview, and a tap on a changed file
+  opens the diff. A row is 26 pt at the default text size and grows with the text. Under the pointer the name of every
+  row (file and directory) goes to `--text`, without a plate, the app's tip shows the whole name, which the row may cut,
+  and the level lines show while the pointer is over the tree; a finger lights nothing. The last commit stays in the git
+  popover.
+- Beside the FILES title stand All | Changed and a magnifier (both gone while the section is folded; the look is in
+  `docs/design-controls.md`, "Right panel"). All is the whole tree; Changed is the tree of the change-list paths with
+  every directory open, a file on a loaded listing or in the file index previewed and the rest opened as a diff. The
+  device remembers the choice (`rarog.inspectorFilesMode`, All by default). The fallback tree has only changes anyway,
+  so it has the magnifier alone. The magnifier shows the search field under the header and puts the keyboard in it; a
+  second tap hides the field with its query, so no filter works without a field that shows it. A query kept for the
+  session shows its field again when the panel comes back, without the keyboard. The field, "Search files" in mono
+  `footnote` in a capsule with a magnifier, matches the path relative to the session directory without letter case, in
+  the whole session directory (the server's file index; files git ignores stay in the tree only). The `.*` button on the
+  right makes the query a regular expression (lit in the accent when on, a device preference
+  `rarog.inspectorFilesRegex`), and "×" clears the field. The result is the tree of the first 500 hits with their
+  ancestors open, the change markers, the tap and the menu of the tree; a tap on a directory there, as in Changed, folds
+  it in that tree only and leaves the hand toggles of the whole tree alone. Notes under the result: no match, "Showing
+  500 of N", an invalid or too slow expression (in `--err`), a cut index with the number of files searched, a server
+  without the index ("Searching only the open directories."), the index on its way, and a failed index with Try Again.
+  Esc in a non-empty field clears it and does nothing else; in an empty field it does nothing on the iPad and closes the
+  drawer on iPhone; the field never hands Esc to the session screen, so it never interrupts the turn.
 - The inspector button (`sidebar.right`) in the header icon group looks pressed while the inspector is open.
 
 **On iPhone the inspector opens over the session**, because a phone has no room for a column beside the transcript.
@@ -1321,6 +1343,10 @@ Readability rules for the transcript and the list. They live on the client; the 
   is a TAG, not a state: only the dot may have color. The accessibility name says the product name ("Codex",
   "Antigravity CLI") INSTEAD OF "out of scope", which would point to `RAROG_HERDR_ROOTS`, a setting unrelated to this
   row. One map gives the tag and the name to the list, the session search and VoiceOver (`UICopy.engineLabel`).
+- **The Google Vertex tag marks a conversation of the user's Google Cloud**: the same quiet outlined tag, `Vertex`,
+  after the title, when the server says the conversation is from Vertex. It has no state color, also while the session
+  does not run through Vertex; the message field says that ("Composer"). VoiceOver hears "Vertex" after the name. The
+  session header has no such label.
 - **An agent in a Rarog terminal leads to the TERMINAL, not to a screen of its own**, because a screen with one
   sentence and a button to the terminal would be a stopover. Its row and notification open the terminal, with the row
   selection lit on that route, and it gets no tab of its own: its tab is the terminal tab. The sentence "Codex runs in
@@ -1784,11 +1810,11 @@ project's row always stands, also with an empty field or a short query; a window
 it only for a query that names it. An empty field shows no project row. The project rows stand after the session rows;
 on the iPhone, where the rows run up from the field, they stand nearest the field. The arrows walk through them like
 through the session rows. The selection starts on the best session row, or on the first project row when no session
-matches. Picking a project row (a tap, or Return on it) closes the window and opens the New Session window preset to
-the project; its Terminal button closes the window and starts a terminal in the project at once, as the list's New
-Terminal does. Option+Return first reads the rows again: when the highlighted row has left meanwhile, nothing starts
-and the window stands with the selection moved on. While the window stands the rows follow the projects: one opened,
-closed or pinned ranks them again.
+matches. Picking a project row (a tap, or Return on it) closes the window and starts a session in the project at once
+with the remembered settings, as the "+" of the project's header on the list does; its Terminal button closes the
+window and starts a terminal there at once, as the list's New Terminal does. Option+Return first reads the rows again:
+when the highlighted row has left meanwhile, nothing starts and the window stands with the selection moved on. While
+the window stands the rows follow the projects: one opened, closed or pinned ranks them again.
 
 **Marks.** A row carries the list's marks: the ring around the dot (or around a terminal's glyph) of a fresh result
 nobody has opened yet, and the clock after the name of a session with a scheduled task.
@@ -1829,10 +1855,12 @@ the app going inactive, logout or another view taking the focus close the window
 **Jump.** Picking a row opens its tab in its project. The tab is checked against the tabs of every project right
 before the jump: a tab closed in between is no jump, and the window stays with the rows of the moment. A project
 row's start is checked the same way (no presentation up, the app active); a start that does not go (a presentation
-came up, the terminal is off, or the terminal refuses) leaves the window standing with its selection and focus. The
-refusal's sentence stands inside the window, beside the field, because the window covers the place under the tab bar;
-VoiceOver hears it once, and the card under the bar or over the list stays out while the window stands. A start
-that goes gives no focus back to the screen underneath: the New Session window or the terminal takes it.
+came up, a session is being created, launches are blocked, the terminal is off, or the terminal refuses) leaves the
+window standing with its selection and focus. The refusal's sentence stands inside the window, beside the field,
+because the window covers the place under the tab bar; VoiceOver hears it once, and the card under the bar or over the
+list stays out while the window stands. A start that goes gives no focus back to the screen underneath: the new
+session or the terminal comes on screen. When the server refuses a session after the window closed, the sentence
+stands under the tab bar, as after "+".
 
 ### Shortcut sheet (held Cmd)
 

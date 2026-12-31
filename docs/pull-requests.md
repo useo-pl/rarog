@@ -187,17 +187,16 @@ Reader → driver → manager (the server's sessions) → session summary → SS
 - **App** (iPad session inspector, `design.md`, "Session inspector"): a "Pull requests" section between Artifacts and
   Changes, only when the list is not empty. Rows in server order, deduplicated by URL (`PullRequestRows` in
   `RarogUI/Model/InspectorSections.swift`): the title or `owner/repo#n`, then `owner/repo#n`, how long ago and the
-  time, after a label with the state word on GitHub's state colour when the server sent one. An open or draft PR
-  with a review ends that line with a review mark at the row's trailing edge (`PullRequestRow.reviewMark`; the line
-  truncates before it): `checkmark` green for approved, `exclamationmark` red for changes requested, `text.bubble`
-  grey for reviewed, `clock` grey for review required. The word is not on screen: VoiceOver hears it after the state
-  word, and the mark carries it as its `help` text (a tooltip only where SwiftUI shows one: macOS, visionOS).
-  Merged, closed and unknown-state PRs show no mark. Open, draft and
-  unknown-state PRs stay in view; merged and closed ones fold under one "Merged and Closed (N)" row at the end of
-  the section (`PullRequestRows.split`), folded by default, and a tap unfolds them. Switching to another session
-  or closing the panel folds them again. A row is a link only when its URL is in the server's grammar; the tap hands
-  the URL to the system. iPhone, iPad at compact width,
-  a Claude session in a Rarog terminal and Codex have no inspector, so no section.
+  time, after the state word when the server sent one. An open or draft PR with a review ends that line with a review
+  mark at the row's trailing edge (`PullRequestRow.reviewMark`; the line truncates before it): `checkmark` green for
+  approved, `exclamationmark` red for changes requested, `text.bubble` grey for reviewed, `clock` grey for review
+  required. The word is not on screen: VoiceOver hears it after the state word, and the mark carries it as its `help`
+  text (a tooltip only where SwiftUI shows one: macOS, visionOS). Merged, closed and unknown-state PRs show no mark.
+  Open, draft and unknown-state PRs stay in view; merged and closed ones fold under one "Merged and Closed (N)" row at
+  the end of the section (`PullRequestRows.split`), folded by default, and a tap unfolds them. Switching to another
+  session or closing the panel folds them again. A row is a link only when its URL is in the server's grammar; the tap
+  hands the URL to the system. iPhone, iPad at compact width, a Claude session in a Rarog terminal and Codex have no
+  inspector, so no section.
 - **Demo server** (`pnpm run demo:server`): the `pull-requests` scenario (`server/src/demo/scenarios.ts`) links three
   PRs through `pr-link` entries read by the production rule (`demoPullRequests`): a titled one that is `merged`, one
   without a title and without a state, and one that is a `draft` with the review `reviewed`; the titles, states and

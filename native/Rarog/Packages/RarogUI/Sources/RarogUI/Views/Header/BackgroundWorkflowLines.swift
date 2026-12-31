@@ -37,8 +37,7 @@ struct WorkflowLineView: View {
         .padding(.vertical, 4)
         .accessibilityIdentifier(place.workflow("\(task).plan"))
     case let .agentsLabel(task):
-      Text(UICopy.workflowAgentsLabel.uppercased())
-        .eyebrow()
+      agentsLabel
         .padding(.top, 6)
         .padding(.bottom, 2)
         .accessibilityAddTraits(.isHeader)
@@ -49,6 +48,19 @@ struct WorkflowLineView: View {
       WorkflowAgentRowView(task: task, agent: agent, now: now, frozen: frozen)
     case let .doneGroup(group, expanded):
       WorkflowDoneGroupRowView(group: group, expanded: expanded) { toggleDone(group.key) }
+    }
+  }
+
+  /// The label over the agents of a run without phases; the panel writes its labels without capitals.
+  @ViewBuilder
+  private var agentsLabel: some View {
+    switch place {
+    case .header:
+      Text(UICopy.workflowAgentsLabel.uppercased()).eyebrow()
+    case .inspector:
+      Text(UICopy.workflowAgentsLabel)
+        .appFont(.caption.weight(.semibold))
+        .foregroundStyle(Color(uiColor: Palette.muted2))
     }
   }
 }

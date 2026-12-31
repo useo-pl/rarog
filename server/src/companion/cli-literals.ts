@@ -2,7 +2,8 @@
  * Registry of Claude Code literals for the voice agent's `claude -p` call: the ONLY place in `server/src/**` where
  * the print-mode flags, the model alias and the words of the `stream-json` output the companion reads stand.
  * `cli.ts` is the only importer (guard: `server/test/companion-granice.test.ts`). Pattern: the registries in
- * `herdr/commands/registry.ts` and `herdr/background/cli-shapes.ts`. Here stand WORDS; the grammar (which event
+ * `herdr/commands/registry.ts` and `herdr/background/cli-shapes.ts`. The trial question of `rarog vertex`
+ * (`cli/vertex-trial.ts`) has its own short argv; the guard names its flags. Here stand WORDS; the grammar (which event
  * ends the call, how the limit is read) stays in `cli.ts`.
  *
  * Every entry carries the Claude Code version it was measured on. After a Claude

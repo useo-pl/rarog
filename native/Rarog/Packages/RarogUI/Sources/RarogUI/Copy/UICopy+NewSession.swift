@@ -29,6 +29,13 @@ extension UICopy {
   static var ultracodeLabel: String { L("newSession.ultracodeLabel") }
   static var ultracodeStartNote: String { L("newSession.ultracodeStartNote") }
 
+  /// The Vertex switch, its sentence, and why Launch is disabled with the switch on.
+  static var vertexLabel: String { L("newSession.vertexLabel") }
+  static var vertexNote: String { L("newSession.vertexNote") }
+  static func vertexUnavailable(_ machine: ServerMachine) -> String {
+    machine == .mac ? L("newSession.vertexUnavailable") : L("newSession.vertexUnavailable.vps")
+  }
+
   /// Segment przełącznika, pozycja menu trybu w piśmie dostępności i słowo trybu w podsumowaniu.
   static func startModeShort(_ mode: StartMode) -> String {
     switch mode {
@@ -59,7 +66,8 @@ extension UICopy {
   /// Wynik „Uruchom"/„Wznów"/„Rozwidl" do pokazania w formularzu; `nil` = bez zdania.
   static func launchMessage(_ outcome: LaunchOutcome, fallback: String) -> String? {
     switch outcome {
-    case .created, .loggedOut: nil
+    // Without a sentence of its own: the window already says over Launch why Vertex is not there.
+    case .created, .loggedOut, .vertexUnavailable: nil
     case let .blocked(detail): launchBlocked(detail)
     case let .cwdRefused(message), let .ultracodeRefused(message), let .refused(message): message ?? fallback
     case .offline: serverSilent

@@ -7,7 +7,8 @@
  *
  * - `ask.ts` — one question behind `POST /api/sessions/:id/companion/ask`: conversation file, condensing,
  *   `claude -p`, answer or refusal; questions in flight with their owner, killed on a closed request, a revoked
- *   device or a new engine conversation (`createCompanionFeature`; the server process uses `assembleCompanion`).
+ *   device, a new engine conversation or a session the Vertex gate closes (`createCompanionFeature`; the server
+ *   process uses `assembleCompanion`).
  * - `condense.ts` — conversation file → text of turns for the model, read as a stream with a byte ceiling, fitted
  *   into a character budget with notes about what was omitted (`condenseFile`, `condenseLines`).
  * - `cli.ts` — one `claude -p` call: argv, closed env, empty working directory, ceilings, in-flight rule, limit
@@ -30,6 +31,8 @@
  * - `catalog.ts` — the session catalog behind `GET /api/companion/sessions`: one row per session in the voice agent's
  *   scope, from the server's memory (`companionCatalog`); whether an agent message asks the owner comes from
  *   `server/src/asks-owner.ts`.
+ * - `vertex-gate.ts` — the one place that says which sessions are closed to the voice agent because of Google Vertex
+ *   (`voiceAgentTarget`, `openToVoiceAgent`, `settleForVoiceAgent`); every route of the voice agent goes through it.
  * - `index.ts` — this entry.
  */
 export { assembleCompanion, createCompanionFeature } from './ask.ts';
@@ -62,5 +65,7 @@ export type { CompanionTurnsOptions, CompanionTurnsReader, CompanionTurnsTarget 
 export { TURNS_MAX_READS, readSettledTurns } from './turns-settle.ts';
 export type { SettledTurns, TurnsTake } from './turns-settle.ts';
 export { CONVERSATION_TOKEN_CHARS, conversationToken, conversationTokens } from './conversation.ts';
-export { companionCatalog } from './catalog.ts';
+export { companionCatalog, settleCatalog } from './catalog.ts';
 export type { CompanionCatalogPort, CompanionEntry } from './catalog.ts';
+export { openToVoiceAgent, settleForVoiceAgent, voiceAgentTarget } from './vertex-gate.ts';
+export type { VertexGatePort, VoiceAgentClosed, VoiceAgentPort } from './vertex-gate.ts';

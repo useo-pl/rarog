@@ -8,7 +8,8 @@ import RarogCore
 /// Przycisk rozmowy w rzędzie kontrolek pola wiadomości sesji Claude Code.
 enum VoiceAgentEntry: Sendable, Equatable {
   /// No button: the feature is off in the app, the voice agent is not offered (``VoiceAgentAvailability``), a Codex
-  /// session, or no transcript screen.
+  /// session, no transcript screen, or a session not open to the voice agent (`AppState.voiceAgentAccess(_:)`: from
+  /// Google Vertex, or not known not to be).
   case hidden
   /// Przycisk stoi, ale nie rusza: trwa dyktowanie (mikrofon jest jeden).
   case disabled
@@ -18,7 +19,8 @@ enum VoiceAgentEntry: Sendable, Equatable {
     state: AppState, sessionId: String, enabled: Bool, sonioxAllowed: Bool, dictating: Bool
   ) -> VoiceAgentEntry {
     guard enabled, VoiceAgentAvailability.offered(state: state, sonioxAllowed: sonioxAllowed),
-      let session = state.sessions[sessionId], session.engine == nil, session.showsTranscript
+      let session = state.sessions[sessionId], session.engine == nil, session.showsTranscript,
+      state.voiceAgentTranscriptAccess(of: sessionId) == .open
     else { return .hidden }
     return dictating ? .disabled : .enabled
   }
@@ -70,6 +72,8 @@ struct VoiceAgentWatch: Sendable, Equatable {
     var login: Int
     /// The feature is on in the app and offered (``VoiceAgentAvailability``).
     var enabled: Bool
+    /// What the voice agent may get of the session (Google Vertex, `AppState.voiceAgentTranscriptAccess(of:)`).
+    var access: VoiceAgentAccess
     var selected: String?
     var background: Bool
     /// The background keeps this conversation: it runs past its readiness gate and the background rule keeps it
@@ -84,12 +88,13 @@ struct VoiceAgentWatch: Sendable, Equatable {
     var boundary: Int?
 
     init(
-      loggedIn: Bool, login: Int, enabled: Bool, selected: String?, background: Bool,
+      loggedIn: Bool, login: Int, enabled: Bool, access: VoiceAgentAccess = .open, selected: String?, background: Bool,
       keepsInBackground: Bool = false, fieldShown: Bool = true, epoch: String?, boundary: Int?
     ) {
       self.loggedIn = loggedIn
       self.login = login
       self.enabled = enabled
+      self.access = access
       self.selected = selected
       self.background = background
       self.keepsInBackground = keepsInBackground
@@ -106,6 +111,7 @@ struct VoiceAgentWatch: Sendable, Equatable {
       self.init(
         loggedIn: state.auth == .loggedIn, login: login,
         enabled: enabled && VoiceAgentAvailability.offered(state: state, sonioxAllowed: sonioxAllowed),
+        access: state.voiceAgentTranscriptAccess(of: sessionId),
         selected: selected, background: background, keepsInBackground: keepsInBackground, fieldShown: fieldShown,
         epoch: transcript?.messagesEpoch, boundary: transcript.flatMap { VoiceAgentWatch.boundary(in: $0.messages) })
     }
@@ -119,6 +125,11 @@ struct VoiceAgentWatch: Sendable, Equatable {
     /// `/clear` albo `/resume` w panelu: nowa rozmowa silnika, stara projekcja już nie ta.
     case sessionCleared
     case disabled
+    /// The session's conversation is from Google Vertex: it stays away from the voice agent.
+    case vertex
+    /// A start while it is not known whether the session's conversation is from Google Vertex; it never ends a
+    /// conversation that runs.
+    case vertexUnknown
     case background
     /// The message field went away (state card, decision dock, no session): the status row and the button with it.
     case fieldHidden
@@ -139,6 +150,8 @@ struct VoiceAgentWatch: Sendable, Equatable {
       case .sessionChanged: "session-changed"
       case .sessionCleared: "session-cleared"
       case .disabled: "disabled"
+      case .vertex: "vertex"
+      case .vertexUnknown: "vertex-unknown"
       case .background: "background"
       case .fieldHidden: "field-hidden"
       case .connectionLost: "connection-lost"
@@ -148,9 +161,6 @@ struct VoiceAgentWatch: Sendable, Equatable {
       }
     }
   }
-
-  /// Kody zdań serwera, które znaczą nową rozmowę silnika w tym samym panelu (`server/src/herdr/jsonl-follow.ts`).
-  static let boundaryCodes: Set<String> = ["transcript.repoint-clear", "transcript.repoint-resume"]
 
   let sessionId: String
   private var start: Input
@@ -175,8 +185,11 @@ struct VoiceAgentWatch: Sendable, Equatable {
     if input.login != start.login { return .serverChanged }
     if input.selected != sessionId { return .sessionChanged }
     if !input.enabled { return .disabled }
+    if input.access == .closed { return .vertex }
     if input.background, !(started && input.keepsInBackground) { return .background }
     if !input.fieldShown { return .fieldHidden }
+    // The fact can be missing for a moment: a conversation that runs goes on and gets nothing new of the session.
+    if input.access == .unknown, !started { return .vertexUnknown }
     // Restart serwera numeruje transkrypt od nowa: granica z nowej numeracji liczy się od niej.
     if input.epoch != start.epoch {
       start = input
@@ -187,12 +200,7 @@ struct VoiceAgentWatch: Sendable, Equatable {
   }
 
   static func boundary(in messages: [TranscriptMessage]) -> Int? {
-    messages.last { message in
-      message.role == .system && message.blocks.contains { block in
-        if case let .text(_, ref) = block, let code = ref?.code { return boundaryCodes.contains(code) }
-        return false
-      }
-    }?.seq
+    messages.last(where: \.isConversationBoundary)?.seq
   }
 }
 
@@ -214,6 +222,8 @@ enum VoiceAgentToolText {
       "Another question about this session is still being checked. Wait for it, then ask again."
     case .disabled:
       "Questions about the session are turned off on the server. Tell the user."
+    case let .sessionClosed(message):
+      "The server refused the question: \(message) Tell the user."
     case .answer, .refused, .loggedOut, .cancelled:
       unreachableSentence
     case let .failed(code, _):
@@ -227,6 +237,12 @@ enum VoiceAgentToolText {
   static func timedOut(_ code: String?) -> Bool { code == "timeout" || code == "companion-timeout" }
 
   private static let unreachableSentence = "The app cannot reach the session now."
+
+  /// Nothing of the session may go to the voice agent now: its conversation is from Google Vertex, or it is not known
+  /// whether it is.
+  static let sessionClosedSentence =
+    "This session is closed to you now: its conversation is from Google Vertex, or the app cannot tell yet that it is "
+    + "not. Tell the user."
 
   /// The app lost the session (logout, unpairing, another server since the start): nothing was asked or sent.
   static var unreachable: String { error(unreachableSentence) }
@@ -348,6 +364,7 @@ enum VoiceAgentToolText {
     case .herdrReadOnly: "terminal read-only"
     case .decisionPending: "a permission or a question waits"
     case .starting: "the agent is starting"
+    case .vertexNotRunning: "the session is not running through Google Vertex"
     case let .stateCard(state): "session \(state.rawValue)"
     }
   }

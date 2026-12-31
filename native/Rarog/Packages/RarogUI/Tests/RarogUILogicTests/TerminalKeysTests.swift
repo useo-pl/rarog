@@ -12,13 +12,13 @@ private let esc = "\u{1B}"
 
 @Suite("terminal: pasek klawiszy — skład, bajty, modyfikatory jednorazowe")
 struct TerminalKeyBarTests {
-  @Test("order: Esc, Tab, Ctrl, Cmd, Copy, Paste, Enter right before the pad, History last")
+  @Test("order: Esc, Tab, Ctrl, Cmd, Copy, Paste, Enter right before the pad, Keyboard right after it, History last")
   func order() {
-    #expect(TerminalBarKey.allCases == [.esc, .tab, .ctrl, .cmd, .copy, .paste, .enter, .pad, .history])
+    #expect(TerminalBarKey.allCases == [.esc, .tab, .ctrl, .cmd, .copy, .paste, .enter, .pad, .keyboard, .history])
     #expect(TerminalBarKey.esc.bytes == esc)
     #expect(TerminalBarKey.tab.bytes == "\t")
     #expect(TerminalBarKey.enter.bytes == "\r")
-    for key in [TerminalBarKey.ctrl, .cmd, .pad, .copy, .paste, .history] {
+    for key in [TerminalBarKey.ctrl, .cmd, .pad, .copy, .paste, .keyboard, .history] {
       #expect(key.bytes == nil, "\(key) nic nie wysyła sam")
     }
     #expect(TerminalBarKey.allCases.filter(\.isModifier) == [.ctrl, .cmd])
@@ -29,13 +29,25 @@ struct TerminalKeyBarTests {
 
   @Test("targets of at least 44 pt; the bar scrolls exactly below its minimum width, so on the narrowest iPhone")
   func scrollsBelowMinimumWidth() {
-    let minimum = TerminalKeyBarMetrics.minimumWidth
+    let keys = TerminalBarKey.allCases.count
+    let minimum = TerminalKeyBarMetrics.minimumWidth(keys: keys)
     #expect(TerminalKeyBarMetrics.target >= 44)
-    #expect(!TerminalKeyBarMetrics.needsScrolling(width: minimum))
-    #expect(!TerminalKeyBarMetrics.needsScrolling(width: minimum + 300))
-    #expect(TerminalKeyBarMetrics.needsScrolling(width: minimum - 1))
+    #expect(!TerminalKeyBarMetrics.needsScrolling(width: minimum, keys: keys))
+    #expect(!TerminalKeyBarMetrics.needsScrolling(width: minimum + 300, keys: keys))
+    #expect(TerminalKeyBarMetrics.needsScrolling(width: minimum - 1, keys: keys))
     #expect(minimum > TerminalKeyBarMetrics.narrowestPhone)
-    #expect(TerminalKeyBarMetrics.needsScrolling(width: TerminalKeyBarMetrics.narrowestPhone))
+    #expect(TerminalKeyBarMetrics.needsScrolling(width: TerminalKeyBarMetrics.narrowestPhone, keys: keys))
+    #expect(!TerminalKeyBarMetrics.needsScrolling(width: minimum - 1, keys: keys - 1), "a key out of the row makes room")
+  }
+
+  @Test("a focus report (the keyboard hidden or shown) passes unchanged and leaves Ctrl armed for the next key")
+  func focusReportKeepsModifiers() {
+    var modifiers = TerminalModifiers()
+    modifiers.toggle(.ctrl)
+    #expect(modifiers.apply("\u{1B}[O") == "\u{1B}[O")
+    #expect(modifiers.apply("\u{1B}[I") == "\u{1B}[I")
+    #expect(modifiers.apply("c") == "\u{03}")
+    #expect(!modifiers.isArmed)
   }
 
   @Test("Ctrl: C0 dla liter i @[\\]^_, spacja → NUL, ? → DEL; reszta bez zmian (PWA `ctrlChunk`)")

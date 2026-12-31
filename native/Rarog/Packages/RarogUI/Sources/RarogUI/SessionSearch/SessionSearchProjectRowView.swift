@@ -5,9 +5,9 @@ import SwiftUI
 // A project row of the session search window (`SessionSearchProjectRow`): a plus glyph in the column of the session
 // rows' dot, "New Session · project" with the matched part of the name marked (and the project's short path when
 // another project has the same name), and a Terminal button at the end. Two
-// sibling buttons on one plate, so VoiceOver reaches each on its own: the row opens the New Session window preset to
-// the project, the Terminal button starts a terminal there at once. Both are at least 44 pt tall, the Terminal button
-// also 44 pt wide. The selection and the hover fill are the session rows' plate (`SessionSearchRowView.plate`).
+// sibling buttons on one plate, so VoiceOver reaches each on its own: the row starts a session in the project, the
+// Terminal button a terminal there, both at once. Both are at least 44 pt tall, the Terminal button also 44 pt wide.
+// The selection and the hover fill are the session rows' plate (`SessionSearchRowView.plate`).
 // Owner: shortcuts.
 
 struct SessionSearchProjectRowView: View {

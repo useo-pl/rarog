@@ -87,6 +87,27 @@ final class TerminalPopupTests: XCTestCase {
     XCTAssertEqual(h.popup.screen.surface.gridSize.cols, Int(inner.width / 10), "kolumny z szerokości bez odstępów")
   }
 
+  /// The keyboard button stands in the window's bar only where that bar can be vertical and no hardware keyboard types;
+  /// it hides and shows the keyboard like the key it replaces.
+  func testKeyboardButtonInVerticalBarOnly() throws {
+    let h = try harness(role: .popup)
+    let (popup, screen) = (h.popup, h.popup.screen)
+    (screen.surface as? FakeSurface)?.takesKeys = true
+    screen.hasVerticalBar = { true }
+    screen.updateKeyBar()
+    XCTAssertEqual(popup.navigationItem.rightBarButtonItems, [popup.menuItem], "a hardware keyboard types")
+    screen.hardwareKeyboard = { false }
+    screen.updateKeyBar()
+    XCTAssertEqual(popup.navigationItem.rightBarButtonItems, [popup.menuItem, popup.keyboardItem])
+    let shown = screen.surface.view.isFirstResponder
+    XCTAssertEqual(popup.keyboardItem.accessibilityLabel, shown ? UICopy.hideKeyboard : UICopy.showKeyboard)
+    screen.toggleKeyboard()
+    XCTAssertEqual(popup.keyboardItem.accessibilityLabel, shown ? UICopy.showKeyboard : UICopy.hideKeyboard)
+    screen.hasVerticalBar = { false }
+    screen.updateKeyBar()
+    XCTAssertEqual(popup.navigationItem.rightBarButtonItems, [popup.menuItem], "the key bar has the button")
+  }
+
   /// Okno stoi w pasku nawigacji systemu jak każde okno apki: „×” z lewej (tylko odpina),
   /// tytuł „RODZAJ projekt”, „⋯" z prawej. Nagłówek ekranu — z „×", który ZABIJA powłokę — znika.
   func testSystemBarReplacesScreenHeader() throws {

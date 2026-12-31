@@ -3,10 +3,10 @@ import Foundation
 import Testing
 
 // Prawy panel sesji na iPadzie: układ sekcji w JEDNYM przewijaniu (`InspectorPanel`). Widoku SwiftUI test logiki nie
-// renderuje, więc kolejność sekcji, warunek „sekcja tylko z wierszami” i kolor linku PR-ów pilnuje strażnik źródeł;
+// renderuje, więc kolejność sekcji, warunek „sekcja tylko z wierszami” i wygląd wiersza PR pilnuje strażnik źródeł;
 // wygląd i drzewo dostępności sprawdza `InspectorUITests` przeciw serwerowi demo. Właściciel: panel.
 
-@Suite("prawy panel: sekcje w jednym przewijaniu — kolejność, warunek, PULL REQUESTY w kolorze linku")
+@Suite("prawy panel: sekcje w jednym przewijaniu — kolejność, warunek, wiersz PULL REQUESTÓW")
 struct InspectorSectionsTests {
   static let inspector = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().appending(path: "Sources/RarogUI/Views/Inspector")
@@ -85,11 +85,11 @@ struct InspectorSectionsTests {
     }
   }
 
-  @Test("wiersz PR jak artefakt: glif i pierwsza linia w linkInk, link systemem, cecha linku, bez linku tekst")
+  @Test("PR row like an artifact: blue only in the glyph, a quiet name, a system link with the link trait")
   func rowLooksLikeArtifact() throws {
     let row = try Self.body(of: "PullRequestRowView", in: try Self.code())
-    #expect(row.contains("row.link != nil ? Palette.linkInk : Palette.muted2"), "glif w kolorze linku")
-    #expect(row.contains("hovered ? Palette.text : Palette.linkInk"), "pierwsza linia w kolorze linku")
+    #expect(row.contains("row.link != nil ? Palette.inspectorLinkGlyph : Palette.inspectorMeta"), "the glyph")
+    #expect(!row.contains("Palette.linkInk"), "the transcript's link colour stays out of the panel")
     #expect(row.contains("openURL(BrowserLinks.outside(link))"), "adres idzie do systemu")
     #expect(row.contains(".accessibilityAddTraits(.isLink)") && row.contains(".accessibilityRemoveTraits(.isButton)"))
     #expect(row.contains(".accessibilityAddTraits(.isStaticText)"), "adres spoza gramatyki to tekst")
@@ -118,12 +118,11 @@ struct InspectorSectionsTests {
 
   /// Catches a review mark drawn before the grey line (it would not close the line at the trailing edge) or one that
   /// shows without the model's gate on open and draft PRs.
-  @Test("the GitHub state word is its own label, the rest of the line stays in muted2, the review mark closes the line")
-  func stateInSecondaryLine() throws {
+  @Test("the review mark closes the grey line")
+  func reviewMarkClosesTheLine() throws {
     let row = try Self.body(of: "PullRequestRowView", in: try Self.code())
     let markers = [
-      "PullRequestStateLabel(state: state, word: word)",
-      "StateLine(parts: row.status(now: now).map { StateLine.Part(text: $0, ink: Palette.muted2) })",
+      "row.status(now: now)",
       "if let review = row.reviewMark, let word = row.reviewWord", "Spacer(minLength: 0)",
       "PullRequestReviewMark(review: review, word: word)",
     ]

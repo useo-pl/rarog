@@ -276,6 +276,9 @@ extension UICopy {
   static var ultracodeHint: String { L("header.ultracodeHint") }
 
   /// Dlaczego arkusz modelu nie ma czego zaoferować — zawsze mówi, co zrobić.
+  /// Under the dimmed model chips of a Google Vertex conversation.
+  static var modelVertexLocked: String { L("header.modelVertexLocked") }
+
   static func modelBlock(_ block: ModelChangeBlock) -> String {
     switch block {
     case .busy: modelBusy

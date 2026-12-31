@@ -64,7 +64,8 @@ async function start(
   extra: Partial<RouterDeps> = {},
   manager = new FakeManager([makeSummary({ id: 's1' })]),
 ): Promise<Harness> {
-  const config = loadConfig({ RAROG_DEMO: '1', ...env });
+  // The device store makes its directory; outside demo mode the default one is the user's real data directory.
+  const config = loadConfig({ RAROG_DEMO: '1', RAROG_DATA_DIR: path.join(tmpdir(), 'rarog-demo'), ...env });
   const device = createTestDevice(config.dataDir, { epoch: config.epoch });
   const hub = new SseHub({ manager, serverStartId: 'start-1', protocolVersion: PROTOCOL_VERSION, heartbeatMs: 0 });
   hub.start();

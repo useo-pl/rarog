@@ -53,6 +53,15 @@ struct UIKitTransport: RarogTransporting {
   /// The answer of a question card; without it the answer refuses.
   var onAnswerQuestion: (@Sendable (_ sessionId: String, _ qId: String, _ body: AnswersBody) async throws(TransportError) -> Void)?
 
+  /// `POST /api/sessions`, `POST /api/sessions/vertex` and `POST /api/sessions/<id>/restart`; without one it refuses.
+  var onCreateSession: (@Sendable (_ body: CreateSessionBody) async throws(TransportError) -> CreateSessionResponse)?
+  var onCreateVertexSession: (@Sendable (_ body: CreateVertexSessionBody) async throws(TransportError) -> CreateSessionResponse)?
+  var onRestartSession: (@Sendable (_ sessionId: String) async throws(TransportError) -> RestartResponse)?
+  /// `GET /api/models`; without it the read refuses and the New Session window has no model list.
+  var onModels: (@Sendable () async throws(TransportError) -> ModelList)?
+  /// `GET /api/resumable`: the conversations of the New Session window.
+  var onResumable: (@Sendable (_ cwd: String) async throws(TransportError) -> ResumableList)?
+
   /// Every close waits in `hold` until the test releases it by its session id.
   static func holdingCloses(_ hold: CloseHold) -> UIKitTransport {
     UIKitTransport(onCloseSession: { sessionId in await hold.pause(sessionId) })
@@ -112,14 +121,25 @@ struct UIKitTransport: RarogTransporting {
     return stream
   }
   func recentProjects() async throws(TransportError) -> RecentProjectList { try refused() }
-  func createSession(_ body: CreateSessionBody) async throws(TransportError) -> CreateSessionResponse { try refused() }
-  func models() async throws(TransportError) -> ModelList { try refused() }
+  func createSession(_ body: CreateSessionBody) async throws(TransportError) -> CreateSessionResponse {
+    guard let onCreateSession else { return try refused() }
+    return try await onCreateSession(body)
+  }
+  func createVertexSession(_ body: CreateVertexSessionBody) async throws(TransportError) -> CreateSessionResponse {
+    guard let onCreateVertexSession else { return try refused() }
+    return try await onCreateVertexSession(body)
+  }
+  func models() async throws(TransportError) -> ModelList {
+    guard let onModels else { return try refused() }
+    return try await onModels()
+  }
   func setSessionModel(sessionId: String, _ body: SessionModelBody) async throws(TransportError) -> SessionModelAccepted {
     try refused()
   }
   func setSessionMode(sessionId: String, _ body: SessionModeBody) async throws(TransportError) { try refused() as Void }
   func restartSession(sessionId: String, resend: SessionPromptBlocked?) async throws(TransportError) -> RestartResponse {
-    try refused()
+    guard let onRestartSession else { return try refused() }
+    return try await onRestartSession(sessionId)
   }
   func sessionDiff(sessionId: String) async throws(TransportError) -> SessionDiff { try refused() }
   func sessionDiffFiles(sessionId: String) async throws(TransportError) -> DiffFileList { try refused() }
@@ -150,7 +170,10 @@ struct UIKitTransport: RarogTransporting {
   }
   func markUnseen(sessionId: String) async throws(TransportError) { try refused() as Void }
   func directory(_ path: String?) async throws(TransportError) -> DirListing { try refused() }
-  func resumable(cwd: String) async throws(TransportError) -> ResumableList { try refused() }
+  func resumable(cwd: String) async throws(TransportError) -> ResumableList {
+    guard let onResumable else { return try refused() }
+    return try await onResumable(cwd)
+  }
   func recentResumable(cwd: String) async throws(TransportError) -> ResumableList { try refused() }
   func makeDirectory(_ body: MakeDirBody) async throws(TransportError) -> DirEntry { try refused() }
   func uploadImage(sessionId: String, file: String) async throws(TransportError) -> Data { try refused() }
@@ -163,7 +186,7 @@ struct UIKitTransport: RarogTransporting {
     try await onCancelPairingCode()
   }
 
-  func companionToken() async throws(TransportError) -> CompanionToken {
+  func companionToken(vertexAware: Bool) async throws(TransportError) -> CompanionToken {
     guard let onCompanionToken else { return try refused() }
     return try await onCompanionToken()
   }

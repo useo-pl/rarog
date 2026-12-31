@@ -14,9 +14,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionState } from '@rarog/shared';
 import { pluginCopiesInUse } from '../src/sessions/coordinator-start.ts';
-import {
-  PLUGIN_RECOVERY_RETRY_MS, PluginRecovery, pluginDirInArgv, type PaneProcess, type PluginRecoverySession,
-} from '../src/sessions/plugin-recovery.ts';
+import { PANE_PROCESS_RETRY_MS, type PaneProcess } from '../src/sessions/pane-process.ts';
+import { PluginRecovery, pluginDirInArgv, type PluginRecoverySession } from '../src/sessions/plugin-recovery.ts';
 import { flush } from './helpers/manager-herdr-atrapy.ts';
 
 const ROOT = '/var/lib/rarog/plugins/coordinator';
@@ -69,6 +68,8 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 function recovery(opts: {
   pids: (conversation: string) => readonly number[] | null;
+  /** Start of every process the registry lists; missing = the registry gives none. */
+  startedAt?: () => number;
   pane: (paneId: string) => Promise<readonly PaneProcess[]>;
   now?: () => number;
 }): { recovery: PluginRecovery; reads: string[]; changed: string[] } {
@@ -79,7 +80,7 @@ function recovery(opts: {
     readProcesses: (paneId) => { reads.push(paneId); return opts.pane(paneId); },
     changed: (id) => { changed.push(id); },
     ...(opts.now === undefined ? {} : { now: opts.now }),
-  }, { cliPids: opts.pids });
+  }, { cliProcesses: (id) => opts.pids(id)?.map((pid) => ({ pid, startedAt: opts.startedAt?.() })) ?? null });
   return { recovery: subject, reads, changed };
 }
 
@@ -132,7 +133,7 @@ describe('PluginRecovery', () => {
     expect(subject.pluginDirOf(session)).toBeUndefined();
     await flush();
     expect(reads).toEqual([PANE]);
-    clock += PLUGIN_RECOVERY_RETRY_MS - 1;
+    clock += PANE_PROCESS_RETRY_MS - 1;
     subject.pluginDirOf(session);
     await flush();
     expect(reads).toEqual([PANE]);
@@ -152,7 +153,7 @@ describe('PluginRecovery', () => {
     await flush();
     expect(subject.pluginDirOf(session)).toBeUndefined();
     answer = () => pane(cli(4, '1.1.2'));
-    clock += PLUGIN_RECOVERY_RETRY_MS;
+    clock += PANE_PROCESS_RETRY_MS;
     subject.pluginDirOf(session);
     await flush();
     expect(subject.pluginDirOf(session)).toBe(`${ROOT}/1.1.2`);
@@ -209,6 +210,26 @@ describe('PluginRecovery', () => {
     expect(changed).toEqual(['s1', 's1', 's1']);
   });
 
+  it('a new process that got the pid of the ended one is read again, and its copy is reported', async () => {
+    let startedAt = 1_000;
+    let processes = pane(cli(4, '1.0.0'));
+    const { recovery: subject, reads, changed } = recovery({
+      pids: () => [4], startedAt: () => startedAt, pane: () => processes,
+    });
+    const session = found();
+    subject.pluginDirOf(session);
+    await flush();
+    expect(subject.pluginDirOf(session)).toBe(`${ROOT}/1.0.0`);
+    startedAt = 2_000;
+    processes = pane(cli(4, '2.0.0'));
+    expect(subject.pluginDirOf(session)).toBeUndefined();
+    await flush();
+    expect(subject.pluginDirOf(session)).toBe(`${ROOT}/2.0.0`);
+    await flush();
+    expect(reads).toEqual([PANE, PANE]);
+    expect(changed).toEqual(['s1', 's1', 's1']);
+  });
+
   it('the report comes after `pluginDirOf` returns, so it may ask again without a loop', async () => {
     let pids = [4];
     const changed: (string | null | undefined)[] = [];
@@ -216,7 +237,7 @@ describe('PluginRecovery', () => {
       copyRoot: ROOT,
       readProcesses: () => pane(cli(4, '1.0.0')),
       changed: () => { changed.push(subject.pluginDirOf(session)); },
-    }, { cliPids: () => pids });
+    }, { cliProcesses: () => pids.map((pid) => ({ pid })) });
     const session = found();
     subject.pluginDirOf(session);
     await flush();

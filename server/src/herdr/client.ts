@@ -549,7 +549,7 @@ function mappedCaller(requester: HerdrRequester) {
 }
 
 /**
- * `pane.process_info` of one pane for the coordinator plugin recovery (`sessions/plugin-recovery.ts`): the foreground
+ * `pane.process_info` of one pane for the facts of a session's process (`sessions/pane-process.ts`): the foreground
  * processes with their pid and argv ({@link HerdrPaneProcessArgv}), in herdr's order. Not a member of the facades, so
  * the console labels, the supervisor and the launcher never see argv. A herdr error or an answer of an unknown shape
  * rejects; an empty pane id never touches the socket.

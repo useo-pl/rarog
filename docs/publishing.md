@@ -182,11 +182,13 @@ manager cache is off.
    is compared with this job's sha256 and, file by file, with a local build of that tree. `check.yml` runs the server
    tests on a tag only when started by hand (section "CI" below).
 2. **sbom-ubuntu** and **sbom-macos** (no permissions, one set of steps) install the tarball without scripts and
-   store a CycloneDX SBOM per platform (artifacts `sbom-ubuntu-latest` and `sbom-macos-latest`), because the
+   store a CycloneDX SBOM per platform (artifacts `sbom-ubuntu-latest` and `sbom-macos-arm64`), because the
    package of iroh (the QUIC library behind the server's iroh listener) ships its native module as one package per
-   platform. Each fails when the SBOM lacks the package or lists the Claude SDK. They need npm 11: npm 10 installs
-   the iroh packages of every OS. Each also runs every command from the `bin` field of the installed package with
-   `--help`; a failing command fails the job, so publish, which waits for sbom-ubuntu, never stages a tarball whose
+   platform. Both run on an Ubuntu runner: sbom-macos installs with `--os=darwin --cpu=arm64`, so it does not wait
+   for a hosted macOS runner, and nothing in this workflow runs the package on macOS. Each fails when the SBOM lacks
+   the package, lists the Claude SDK or lists anything but the one iroh platform package of its target. They need
+   npm 11: npm 10 installs the iroh packages of every OS. Each also runs every command from the `bin` field of the
+   installed package with `--help`; a failing command fails the job, so publish, which waits for sbom-ubuntu, never stages a tarball whose
    `rarog` does not start.
 3. **publish** (outside a dry run; environment `npm`, which admits only `v*` tags and has no required reviewer;
    only `id-token: write`) starts after `build` and `sbom-ubuntu`. It does not wait for `sbom-macos`: a red macOS
@@ -240,7 +242,8 @@ Some tests check code that takes another branch elsewhere (launchd instead of sy
 - `setup-tailscale-only.test.ts`: the Tailscale only question and `--tailscale-only` of `rarog setup`;
 - `setup-transport.test.ts`: the transport (iroh, the server address) and `tailscale serve` in `rarog setup`;
 - `setup-voice.test.ts`: the dictation and voice agent questions of `rarog setup`, also in a pseudo-terminal
-  (`script`).
+  (`script`);
+- `vertex-global.test.ts`: the global Vertex setting in plists read by `plutil` (its other cases run everywhere).
 
 Other skips also give the reason in the title: a missing tool (git, lsof, ShellCheck, `tomllib`, the iroh platform
 package), a present iroh platform package, a case-sensitive temporary directory, a system other than Linux, or an

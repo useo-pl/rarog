@@ -27,8 +27,10 @@ extension InboxHead {
   /// The card of `session` has a reply field (``InboxRules/takesReply(_:of:)``).
   public func takesReply(of session: SessionSummary) -> Bool { InboxRules.takesReply(self, of: session) }
 
-  /// The card of `session` has the voice agent button (``InboxRules/takesVoice(_:of:)``).
-  public func takesVoice(of session: SessionSummary) -> Bool { InboxRules.takesVoice(self, of: session) }
+  /// The card of `session` has the voice agent button (``InboxRules/takesVoice(_:of:access:)``).
+  public func takesVoice(of session: SessionSummary, access: VoiceAgentAccess) -> Bool {
+    InboxRules.takesVoice(self, of: session, access: access)
+  }
 }
 
 extension AppState {
@@ -110,11 +112,16 @@ extension AppState {
     InboxRules.takesReply(item.head, of: item.session) && !mergeClosesField(item.id)
   }
 
-  /// The head of this session's visible card when that card offers the voice agent; `nil` = no such card stands now
+  /// The visible card `item` has the voice agent button now (``InboxHead/takesVoice(of:access:)``).
+  public func inboxTakesVoice(_ item: InboxItem) -> Bool {
+    item.head.takesVoice(of: item.session, access: voiceAgentAccess(item.session))
+  }
+
+  /// The head of this session's visible card while a voice conversation on it may go on; `nil` = no such card stands now
   /// (removed, hidden because the session works, a stop, or a session without a transcript). The conversation of a
-  /// card ends when this goes.
+  /// card ends when this goes. The button has its own answer (``inboxTakesVoice(_:)``).
   public func inboxVoiceTarget(_ sessionId: String) -> InboxHead? {
-    guard let item = inboxItems.first(where: { $0.id == sessionId }), InboxRules.takesVoice(item.head, of: item.session)
+    guard let item = inboxItems.first(where: { $0.id == sessionId }), InboxRules.keepsVoice(item.head, of: item.session)
     else { return nil }
     return item.head
   }

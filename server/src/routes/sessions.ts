@@ -1,13 +1,13 @@
 /**
- * Session routes: start a session (`POST /api/sessions`) and the actions under `/api/sessions/:id/` (stream, diff,
+ * Session routes: start a session (`POST /api/sessions`, `POST /api/sessions/vertex`) and the actions under `/api/sessions/:id/` (stream, diff,
  * branch diff, closed threads, files, commands, uploads, messages, queue take-back, interrupt, close, resume, restart,
  * focus, seen, unseen, visit, model, mode, permission, permissions, dialog-key, answers, companion).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   MAX_FILES_PER_MESSAGE, MAX_IMAGES_PER_MESSAGE, MAX_MESSAGE_BODY_BYTES, checkMessageImageLimits, closeBodySchema,
-  createSessionBodySchema, dialogKeyBodySchema, permissionDecisionBodySchema, sessionModeBodySchema,
-  sessionModelBodySchema,
+  createSessionBodySchema, createVertexSessionBodySchema, dialogKeyBodySchema, permissionDecisionBodySchema,
+  sessionModeBodySchema, sessionModelBodySchema,
 } from '@rarog/shared';
 import type {
   AttachmentLimitViolation, DialogKeyResponse, DiffFileList, DiffFilePatch, InterruptDelivery,
@@ -21,7 +21,7 @@ import {
 import type { BranchDiffFileList, ClosedThreadsResponse, MessageAccepted } from '@rarog/shared/rest';
 import { type OwnText, say } from '@rarog/shared/sentences';
 import { redact } from '../auth/index.ts';
-import type { CompanionRefusal, CompanionTarget } from '../companion/ask.ts';
+import type { CompanionRefusal } from '../companion/ask.ts';
 import type { CompanionEntry } from '../companion/catalog.ts';
 import { sendDownload } from '../files/send-file.ts';
 import type { FileDownloadAnswer } from '../files/session-download.ts';
@@ -29,6 +29,9 @@ import type { FileIndexAnswer } from '../files/file-index.ts';
 import type { FileListingAnswer } from '../files/session-files.ts';
 import { conversationToken } from '../companion/conversation.ts';
 import { type TurnsTake, readSettledTurns } from '../companion/turns-settle.ts';
+import {
+  type VoiceAgentClosed, openToVoiceAgent, settleForVoiceAgent, voiceAgentTarget,
+} from '../companion/vertex-gate.ts';
 import type { DialogKeyOutcome } from '../drivers/types.ts';
 import type { ResolveResult } from '../permissions.ts';
 import {
@@ -245,6 +248,25 @@ export async function routeSessions(
     return true;
   }
 
+  /*
+   * POST /api/sessions/vertex — a new session through Google Vertex, answered like `POST /api/sessions`. Its body
+   * is strict, so a model and every other field it does not list are a 400. While Vertex is not ready the answer is 409
+   * with what to do; an ordinary session never starts instead.
+   */
+  if (pathname === '/api/sessions/vertex') {
+    if (method !== 'POST') return methodNotAllowed(res, 'POST');
+    const body = await readValidatedBody(req, res, config, createVertexSessionBodySchema);
+    if (body === null) return true;
+    const check = checkCwd(body.cwd, config, manager);
+    if (!check.ok) {
+      sendError(res, 400, 'cwd-not-allowed', check.sentence);
+      return true;
+    }
+    return runManagerAction(res, log, secrets, async () => {
+      sendJson(res, 202, await manager.createVertex({ ...body, cwd: check.cwd }));
+    }, 'message');
+  }
+
   // /api/sessions/:id/...
   if (segments[0] === 'api' && segments[1] === 'sessions' && segments.length >= 3) {
     const sessionId = decodeSegment(segments[2] ?? '');
@@ -458,11 +480,11 @@ export async function routeSessions(
      * (`docs/companion.md`, "Turns route"): the last turns of the engine conversation the session writes now, for the
      * voice agent across sessions. Demo mode has no route (404 as unknown). The gate, in order: the voice agent (503
      * `companion-disabled`), the mode across sessions (503 `companion-sessions-disabled`), `count` (400), a Claude Code
-     * session in scope (404). The conversation, `stateSince` and the read mark of the session's memory are taken
-     * together before each read and again after it (`companion/turns-settle.ts`): another conversation by then is read
-     * again, at most three reads, then the response closes without a body; a session gone or out of scope by then gets
-     * the gate's 404. The device is checked again before the answer, so a device unpaired during the read gets 401 and
-     * no turns.
+     * session in scope that the Vertex gate leaves open (404, `companion/vertex-gate.ts`). The conversation,
+     * `stateSince` and the read mark of the session's memory are taken together before each read and again after it
+     * (`companion/turns-settle.ts`): another conversation by then is read again, at most three reads, then the
+     * response closes without a body; a session gone or out of scope by then gets the gate's 404. The device is
+     * checked again before the answer, so a device unpaired during the read gets 401 and no turns.
      */
     if (action === 'companion' && segments.length === 5 && segments[4] === 'turns') {
       if (config.demo) {
@@ -485,9 +507,9 @@ export async function routeSessions(
       }
       // The refusal is the step that sends it, so a take after the read answers exactly as the gate before it.
       const take = (): TurnsTake<() => void> => {
-        let target: CompanionEntry | null;
+        let target: CompanionEntry | VoiceAgentClosed;
         try {
-          target = manager.companionTarget(sessionId);
+          target = voiceAgentTarget(manager, sessionId);
         } catch (err) {
           return {
             refused: () => {
@@ -497,15 +519,17 @@ export async function routeSessions(
             },
           };
         }
-        if (target === null) {
-          return { refused: () => { sendError(res, 404, 'not-found', say('rest.companion-claude-only')); } };
+        if (typeof target === 'string') {
+          const sentence = closedSentence(target);
+          return { refused: () => { sendError(res, 404, 'not-found', sentence); } };
         }
         const stateSince = manager.get(sessionId)?.stateSince ?? '';
         return {
           target: { cwd: target.cwd, agentSessionId: target.agentSessionId, stateSince, readMark: target.readMark },
         };
       };
-      await readSettledTurns(ctx.companionTurns, take, count.data, (outcome) => {
+      const settle = (): Promise<void> => settleForVoiceAgent(manager, sessionId);
+      await readSettledTurns(ctx.companionTurns, settle, take, count.data, (outcome) => {
         if (!recheckDevice(req, res, 'while reading voice agent turns for')) return;
         if (outcome.kind === 'turns') sendJson(res, 200, outcome.body);
         else if (outcome.kind === 'refused') outcome.refusal();
@@ -690,7 +714,7 @@ export async function routeSessions(
       return runManagerAction(res, log, secrets, async () => {
         const session = await manager.resume(sessionId);
         sendJson(res, 200, { sessionId: session.id, session });
-      });
+      }, 'resume');
     }
 
     /*
@@ -736,10 +760,10 @@ export async function routeSessions(
      *
      * The voice agent's pick-up (`docs/companion.md`, "Picking up a result"): the body `{by, conversation, readMark}`
      * (all three or none, else the 400 of the schema) meets the gate of the mode's other routes (503), then the
-     * catalogue's scope (the 404 of the turns route), and the manager refuses with a 409 anything but the result the
-     * agent read (`markSeen` in `seen-marks.ts`: `waiting-input` with no decision card, the conversation of the token,
-     * the turns read's `readMark`: no newer message in the session's memory and the same `stateSince`), all with no
-     * `await` after the body.
+     * catalogue's scope and the Vertex gate on fresh facts (the 404s of the turns route), and the manager refuses with
+     * a 409 anything but the result the agent read (`markSeen` in `seen-marks.ts`: `waiting-input` with no decision
+     * card, the conversation of the token, the turns read's `readMark`: no newer message in the session's memory and
+     * the same `stateSince`), all with no `await` after the body, or after those facts.
      * The token becomes a check of a conversation id as for a send. A body without `by` is a person's receipt with any
      * flags.
      */
@@ -762,9 +786,14 @@ export async function routeSessions(
         sendError(res, 503, COMPANION_SESSIONS_DISABLED_ERROR, say('rest.companion-sessions-disabled'));
         return true;
       }
+      if (pickUp !== undefined) {
+        await settleForVoiceAgent(manager, sessionId);
+        if (!recheckDevice(req, res, 'before the voice agent picks up the result of')) return true;
+      }
       return runManagerAction(res, log, secrets, () => {
-        if (pickUp !== undefined && manager.companionTarget(sessionId) === null) {
-          sendError(res, 404, 'not-found', say('rest.companion-claude-only'));
+        const target = pickUp === undefined ? null : voiceAgentTarget(manager, sessionId);
+        if (typeof target === 'string') {
+          sendError(res, 404, 'not-found', closedSentence(target));
           return;
         }
         manager.markSeen(sessionId, pickUp);
@@ -924,10 +953,11 @@ export async function routeSessions(
      * POST /api/sessions/:id/companion/ask {question, clientRequestId} → {answer, found, prompt?}
      * (`docs/companion.md`): the voice agent asks the model about what happened in this session. Demo mode has no route
      * (404 as unknown). The gate, in order: the flag and the module (503), the body (400), a Claude Code session in
-     * scope (404). The question is about the engine conversation the session writes now, read here and handed to
-     * `companion/ask.ts` before its first `await`, so a `/clear` from then on reaches the question. It waits for
-     * `claude -p` (up to 60 s); a closed request, a revoked device or a new engine conversation (`/clear`, `/resume`)
-     * kills the process, and the response closes without a body.
+     * scope that the Vertex gate leaves open on fresh facts (404). The question is about the engine conversation the
+     * session writes now, read here and handed to `companion/ask.ts` before its first `await`, so a `/clear` from then
+     * on reaches the question. It waits for `claude -p` (up to 60 s); a closed request, a revoked device or a new
+     * engine conversation (`/clear`, `/resume`) kills the process, and the response closes without a body. A session
+     * the Vertex gate closes meanwhile kills it too, and the response is the gate's 404.
      */
     if (action === 'companion' && segments.length === 5 && segments[4] === 'ask') {
       if (config.demo) {
@@ -941,17 +971,19 @@ export async function routeSessions(
       }
       const body = await readValidatedBody(req, res, config, companionAskBodySchema);
       if (body === null) return true;
-      let target: CompanionTarget | null;
+      await settleForVoiceAgent(manager, sessionId);
+      if (!recheckDevice(req, res, 'before the voice agent asks about')) return true;
+      let target: CompanionEntry | VoiceAgentClosed;
       try {
-        target = manager.companionTarget(sessionId);
+        target = voiceAgentTarget(manager, sessionId);
       } catch (err) {
         const status = managerErrorStatus(err);
         if (status === 500) log.error(`companion: ${redact(err, secrets)}`);
         sendFailure(res, status, err);
         return true;
       }
-      if (target === null) {
-        sendError(res, 404, 'not-found', say('rest.companion-claude-only'));
+      if (typeof target === 'string') {
+        sendError(res, 404, 'not-found', closedSentence(target));
         return true;
       }
       // `close` before the end of the response = the client went away; `req` closes already after the body.
@@ -962,7 +994,11 @@ export async function routeSessions(
         sessionId, owner, cwd: target.cwd, agentSessionId: target.agentSessionId, question: body.question,
         signal: closed.signal,
       });
-      if (result.kind === 'answer') {
+      const closedByVertex = result.kind === 'dropped' ? result.why === 'vertex'
+        : result.kind === 'answer' && !openToVoiceAgent(manager, sessionId);
+      if (closedByVertex) {
+        sendError(res, 404, 'not-found', closedSentence('vertex'));
+      } else if (result.kind === 'answer') {
         sendJson(res, 200, result.body);
       } else if (result.kind === 'refused') {
         sendError(res, result.status, result.error, companionSentence(result.error));
@@ -974,6 +1010,11 @@ export async function routeSessions(
   }
 
   return false;
+}
+
+/** Sentence of the 404 of a session closed to the voice agent. */
+function closedSentence(why: VoiceAgentClosed): OwnText {
+  return why === 'scope' ? say('rest.companion-claude-only') : say('rest.companion-vertex');
 }
 
 /** Sentence of a voice agent refusal. */

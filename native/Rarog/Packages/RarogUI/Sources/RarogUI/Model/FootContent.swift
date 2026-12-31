@@ -233,7 +233,7 @@ public enum FootContent: Sendable, Equatable {
     switch state.sendBlock(for: sessionId) {
     case .decisionPending?:
       return .decision(DecisionQueue.make(state: state, sessionId: sessionId, ui: ui, now: now))
-    case nil, .starting?:
+    case nil, .starting?, .vertexNotRunning?:
       // Sesja ruszyła, a potwierdzenie odpowiedzi stoi do końca swojego okna; karta kanału zgód w `claimed`
       // albo `running` zostaje w transkrypcie jako ślad i decyzją już nie jest.
       guard let view = state.transcripts[sessionId] else { return .composer }

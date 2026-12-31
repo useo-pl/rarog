@@ -58,6 +58,9 @@ final class FakeTransport: RarogTransporting, @unchecked Sendable {
     var recentCalls = 0
     var created: [CreateSessionBody] = []
     var createResults: [Result<String, TransportError>] = []
+    var createdVertex: [CreateVertexSessionBody] = []
+    /// The errors of the next starts through Google Vertex, in order; empty = `vertex-<n>`.
+    var createVertexErrors: [TransportError] = []
     var closed: [(sessionId: String, body: CloseSessionBody)] = []
     var closeResult: TransportError?
     // Karty decyzji i karta stanu
@@ -336,6 +339,21 @@ final class FakeTransport: RarogTransporting, @unchecked Sendable {
       }
     case let .failure(error):
       throw error
+    }
+  }
+
+  func createVertexSession(_ body: CreateVertexSessionBody) async throws(TransportError) -> CreateSessionResponse {
+    try await check("POST", "/api/sessions/vertex")
+    let (count, error) = lock.withLock { state in
+      state.createdVertex.append(body)
+      return (state.createdVertex.count, state.createVertexErrors.isEmpty ? nil : state.createVertexErrors.removeFirst())
+    }
+    if let error { throw error }
+    do {
+      return try JSONDecoder().decode(
+        CreateSessionResponse.self, from: Data(#"{"sessionId":"vertex-\#(count)","state":"starting"}"#.utf8))
+    } catch {
+      throw .invalidResponse("atrapa: \(error)")
     }
   }
 
@@ -633,7 +651,7 @@ extension FakeTransport {
 
 extension FakeTransport {
   // Testy agenta głosowego używają `CompanionProbe` (`VoiceAgentSessionStoreTests`); tu tylko zgodność z protokołem.
-  func companionToken() async throws(TransportError) -> CompanionToken {
+  func companionToken(vertexAware: Bool) async throws(TransportError) -> CompanionToken {
     throw .invalidResponse("nieużywane w testach rdzenia")
   }
 

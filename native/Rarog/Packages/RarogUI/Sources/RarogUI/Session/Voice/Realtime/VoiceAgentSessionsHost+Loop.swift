@@ -52,6 +52,9 @@ import RarogCore
 //   and needs no arrival: the queue goes on after the quiet, so a session whose turns cannot be read does not hold the
 //   queue in silence either: the second time its line goes in the next note.
 // - Standby (`VoiceAgentSessionsHost+Standby.swift`): on standby a delivery goes at once, with no quiet.
+// - Google Vertex (`VoiceAgentSessionsHost+Vertex.swift`): what a session that is not open to the voice agent now has
+//   in the queue, in a waiting line or in a waiting sentence stays there and the other sessions' news goes on; once the
+//   session is open again it goes by the same rules, and a session from Vertex takes it all away.
 // - A resumed conversation (`VoiceAgentSessionsHost+Resume.swift`) may have a lead event: while it waits in the queue
 //   it goes first, as a report even when another session or itself stands on a dialog, and without the quiet,
 //   because nothing was said before it. Once its report is ordered or its turn's read is refused, the queue's own
@@ -74,6 +77,12 @@ struct VoiceAgentLoopRun: Sendable, Equatable {
     /// The read record and the discussed session before the order, for a report that was not heard.
     let previousRead: VoiceAgentSessionRead?
     let previousDiscussed: VoiceAgentDiscussed?
+  }
+
+  /// Words about one session on their way to the model or the voice.
+  struct Line: Sendable, Equatable {
+    let sessionId: String
+    let text: String
   }
 
   /// The loop clock's time of the last arrival at the thread boundary; `nil` = none yet.
@@ -100,9 +109,9 @@ struct VoiceAgentLoopRun: Sendable, Equatable {
   /// Events whose report was not heard once.
   var returned: [VoiceAgentSessionEvent] = []
   /// Lines for the next note (`VoiceAgentSessionsHost+Notes.swift`).
-  var lines: [String] = []
+  var lines: [Line] = []
   /// The sentence of a dropped report that the port refused: it goes at the next delivery.
-  var sentence: String?
+  var sentence: Line?
   /// The read records of reports played out whole whose pick-up waits for the user's next utterance.
   var pickUps: [VoiceAgentSessionRead] = []
 }
@@ -152,15 +161,16 @@ extension VoiceAgentSessionsHost {
     loopRun.report = nil
     loopRun.returned.removeAll { $0 == report.event }
     port?.deleteItems([itemId])
-    loopRun.lines.append("\(report.line) \(VoiceAgentLoopText.appSaid)")
+    let sessionId = report.event.sessionId
+    loopRun.lines.append(.init(sessionId: sessionId, text: "\(report.line) \(VoiceAgentLoopText.appSaid)"))
     if let pending = pendingNotes(), let port, port.noteByApp(Self.updateItem(pending.lines), id: nextItemId()) {
       give(pending)
     }
     restore(report)
     if let sentence = UICopy.voiceAgentSessionsNews(report.event.kind, name: report.name),
-      port?.sayByApp(sentence) != true
+      !isOpen(sessionId) || port?.sayByApp(sentence) != true
     {
-      loopRun.sentence = sentence
+      loopRun.sentence = .init(sessionId: sessionId, text: sentence)
     }
     board.delivered(.report(report.event))
   }
@@ -196,12 +206,14 @@ extension VoiceAgentSessionsHost {
       }
       loopRun.notBefore = nil
     }
-    if let sentence = loopRun.sentence {
-      if port.sayByApp(sentence) { loopRun.sentence = nil } else { loopRun.waitsForArrival = true }
+    if let sentence = loopRun.sentence, isOpen(sentence.sessionId) {
+      if port.sayByApp(sentence.text) { loopRun.sentence = nil } else { loopRun.waitsForArrival = true }
       return
     }
-    let lead = loopRun.lead.flatMap { board.queue.contains($0) ? $0 : nil }
-    guard let delivery = lead.map(VoiceAgentSessionsBoard.Delivery.report) ?? board.next() else { return }
+    // An event of a session that is not open to the voice agent now (Google Vertex) waits in the queue.
+    let held = Set(board.queue.map(\.sessionId).filter { !isOpen($0) })
+    let lead = loopRun.lead.flatMap { board.queue.contains($0) && !held.contains($0.sessionId) ? $0 : nil }
+    guard let delivery = lead.map(VoiceAgentSessionsBoard.Delivery.report) ?? board.next(holding: held) else { return }
     if !loopRun.standby, lead == nil {
       guard let arrival = loopRun.arrival else { return }
       let left = arrival + Self.quiet - scheduler.now
@@ -271,13 +283,14 @@ extension VoiceAgentSessionsHost {
   private func sayNews(_ events: [VoiceAgentSessionEvent], port: any VoiceAgentConversationPort) {
     let rows = loopRows()
     var sentences: [String] = []
-    var lines: [String] = []
+    var lines: [VoiceAgentLoopRun.Line] = []
     for event in events {
       guard let row = rows.first(where: { $0.sessionId == event.sessionId }),
         let sentence = UICopy.voiceAgentSessionsNews(event.kind, name: row.name)
       else { continue }
       sentences.append(sentence)
-      lines.append("\(Self.updateLine(event, row: row)) \(VoiceAgentLoopText.appSaid)")
+      let text = "\(Self.updateLine(event, row: row)) \(VoiceAgentLoopText.appSaid)"
+      lines.append(.init(sessionId: event.sessionId, text: text))
     }
     guard sentences.isEmpty || port.sayByApp(UICopy.list(sentences, .sentence)) else {
       loopRun.waitsForArrival = true
@@ -409,11 +422,11 @@ extension VoiceAgentSessionsHost {
     }
     loopRun.returned.removeAll { $0 == event }
     board.delivered(.report(event))
-    if !noted { loopRun.lines.append(line) }
+    if !noted { loopRun.lines.append(.init(sessionId: event.sessionId, text: line)) }
   }
 
   /// The read record and the discussed session from before the report.
-  private func restore(_ report: VoiceAgentLoopRun.Report) {
+  func restore(_ report: VoiceAgentLoopRun.Report) {
     reads[report.event.sessionId] = report.previousRead
     if discussion.session?.sessionId == report.event.sessionId { discussion.show(report.previousDiscussed) }
   }

@@ -99,6 +99,12 @@ final class FakeVoiceAgentBackend: VoiceAgentBackend {
   // session; `reads` logs the catalog, turns and ask requests in order.
   var state = AppState(clientBuild: 1)
   func sessionSummary(_ sessionId: String) -> SessionSummary? { state.sessions[sessionId] }
+  /// What the voice agent may get of any session; `nil`: the app's rule over ``state``, and every session open while
+  /// the test gives no server.
+  var access: VoiceAgentAccess?
+  func voiceAgentAccess(_ sessionId: String) -> VoiceAgentAccess {
+    access ?? (state.capabilities == nil ? .open : state.voiceAgentAccess(of: sessionId))
+  }
   var catalog: CompanionSessionsOutcome = .sessions([])
   /// Turns answers by session id; one without an entry answers 404 (outside the catalog).
   var turns: [String: CompanionTurnsOutcome] = [:]
@@ -200,7 +206,7 @@ final class FakeVoiceAgentBackend: VoiceAgentBackend {
     for waiter in waiting { waiter.resume() }
   }
 
-  func transcript(sessionId: String) -> [TranscriptMessage] { messages }
+  func transcript(sessionId: String) -> [TranscriptMessage]? { messages }
 
   // The conversation of an Inbox card (`VoiceAgentInboxTests`): the fresh transcript asked of each session, and each
   // reply from a card with its outcome.

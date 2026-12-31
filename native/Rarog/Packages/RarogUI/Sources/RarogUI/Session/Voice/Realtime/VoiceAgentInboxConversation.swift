@@ -17,7 +17,7 @@ import RarogCore
 //   transcript stream, which asks a fresh `transcript-snapshot` (`refreshTranscript`): a transcript kept from an
 //   earlier visit can be many turns old. The conversation is built only after a snapshot newer than the start
 //   (connecting until then); no snapshot within ``snapshotLimit``, or a card that changed its turn or left in the
-//   meantime, refuses the start.
+//   meantime, refuses the start. So does a session from Google Vertex; while that is not known the start waits too.
 // - Prompt: the card's prompt pair keeps the agent's prompt in its own block (`InboxPromptBlock`, the rules in
 //   `VoiceAgentInboxConversation+Prompt.swift`): the person reads it there and edits it in place, and its Send
 //   button or the model's `send_prompt` after the person's spoken yes (`RealtimePromptConsent`) sends it as the
@@ -26,7 +26,8 @@ import RarogCore
 //   hands back the block's text: on top of the card's reply field while it is on screen, otherwise into the
 //   session's draft, never both.
 // - Ends: the session screen's rules of the card's session (logout, another login, the feature off, background
-//   unless the background rule keeps a ready conversation, `/clear` and `/resume`), the card gone, the Inbox left
+//   unless the background rule keeps a ready conversation, a Google Vertex conversation, `/clear` and `/resume`), the
+//   card gone, the Inbox left
 //   or another session opened (`VoiceAgentInboxWatch`), the second tap or ``end()`` (before "Open session" writes
 //   the fields' drafts), a start on another card, dictation taking the microphone. Each change of the store's
 //   state, of the place, of the voice agent's switch in Settings or of the background rule's inputs checks them
@@ -187,6 +188,9 @@ final class VoiceAgentInboxConversation {
     if let connecting {
       // The end rules from this moment; a card gone while the snapshot is awaited is a changed card.
       if let reason = host(for: target).startRefusal() {
+        // Whether the session is from Google Vertex is not known for a moment: the start waits for it as it waits for
+        // the snapshot, within the same limit.
+        if reason == .vertexUnknown { return }
         stopConnecting(.closed(reason == .cardGone ? .cardChanged : reason))
         return
       }

@@ -46,6 +46,7 @@ struct SessionControllerHost: UIViewControllerRepresentable {
     controller.installStateCard(navigation: navigation)
     // The ready card of a coordinator's thread over the field (`+MergeCard`).
     controller.installMergeCard(navigation: navigation)
+    controller.installVertexCard()
     // Dymek nad promptem (`+Toast`).
     controller.installToast(center: toasts, navigation: navigation)
     // Ekran „Dyktowanie” z mikrofonu pola, gdy trasa dyktowania pyta (`+Voice`).

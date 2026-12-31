@@ -43,8 +43,12 @@ extension SessionSearchUIKitTests {
     weak var window: UIWindow?
   }
 
-  func hosted(state: String = "waiting-input", blocked: @escaping @MainActor () -> Bool = { false }) throws -> Hosted {
-    let screen = try CommandSuggestionsKeysTests.Fixture(state: state)
+  /// `routes`: extra transport routes a test needs.
+  func hosted(
+    state: String = "waiting-input", routes: (inout UIKitTransport) -> Void = { _ in },
+    blocked: @escaping @MainActor () -> Bool = { false }
+  ) throws -> Hosted {
+    let screen = try CommandSuggestionsKeysTests.Fixture(state: state, routes: routes)
     addTeardownBlock { @MainActor in screen.close() }
     try Self.addSession(screen.store, id: "s2", cwd: "/Users/demo/project")
     screen.composer.textView.insertText("szkic")

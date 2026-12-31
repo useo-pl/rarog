@@ -64,6 +64,7 @@ extension SessionViewController {
   func renderComposer(_ state: AppState) {
     let model = ComposerModel.make(state: state, sessionId: sessionId, ui: ui)
     composer.placeholderText = ComposerModel.placeholder(state: state, sessionId: sessionId)
+    composer.vertexMark = state.sessions[sessionId]?.vertexMark
     composer.isEditable = model.editable
     composer.canSend = model.sendable
     if !model.editable {
@@ -148,7 +149,9 @@ extension SessionViewController {
       retrying: retrying,
       retryBlocked: { [weak self] in
         guard let self else { return nil }
-        return self.store.state.sessionStale(self.sessionId) ? UICopy.staleAction : nil
+        if self.store.state.sessionStale(self.sessionId) { return UICopy.staleAction }
+        guard let session = self.store.state.sessions[self.sessionId], session.vertexMark == .notRunning else { return nil }
+        return UICopy.sendBlock(.vertexNotRunning, session: session)
       },
       retry: { [weak self] in self?.retry(entry) },
       discard: { [weak self] in self?.store.discard(entry) })

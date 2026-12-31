@@ -82,6 +82,9 @@ export function gitIn(dir: string, args: string[]): string {
 export function makeRepo(dir: string, files: Record<string, string>): string {
   mkdirSync(dir, { recursive: true });
   gitIn(dir, ['init', '-q', '-b', 'main']);
+  // The coordinator's rebase and a commit in a check need an identity: the machine may have none, and the plugin drops
+  // GIT_* variables.
+  appendFileSync(path.join(dir, '.git', 'config'), '[user]\n\tname = t\n\temail = t@t\n');
   for (const [file, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     writeFileSync(path.join(dir, file), content);

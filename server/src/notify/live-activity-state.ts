@@ -58,6 +58,11 @@ type PhaseState = NonNullable<Workflow['states']>[number];
 export interface LiveActivityExtras {
   readonly limits?: Limits;
   readonly mac?: Mac;
+  /**
+   * The protection of Vertex conversations is on (`ManagerApi.vertexProtection`): the names and phases of a workflow
+   * are text of the conversation, so only a session known not to be from Vertex shows its runs.
+   */
+  readonly vertexProtection?: boolean;
 }
 
 const WAITING: readonly SessionState[] = ['waiting-permission', 'waiting-question'];
@@ -222,7 +227,7 @@ export function aggregateState(
   // Wiodąca bez zmian: sesja „w tle" nie jest celem tapnięcia — jej tura już się skończyła. The same holds for a
   // stuck session, so it is not a lead candidate.
   const lead = longest(waiting) ?? longest(working);
-  const runs = openRuns(sessions);
+  const runs = openRuns(extras.vertexProtection === true ? sessions.filter((s) => s.vertex === false) : sessions);
   const workflows = runs.slice(0, LIVE_ACTIVITY_WORKFLOWS_MAX).map(workflowOf);
   const more = runs.length - workflows.length;
   const limits = extras.limits !== undefined && Object.keys(extras.limits).length > 0 ? extras.limits : undefined;

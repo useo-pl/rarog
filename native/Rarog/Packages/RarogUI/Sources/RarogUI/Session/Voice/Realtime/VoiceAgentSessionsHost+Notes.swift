@@ -4,8 +4,8 @@ import RarogCore
 
 // Notes of the voice loop across sessions: each change of a session reaches the model as one line of a
 // `<session-update>` block before the next response the conversation orders. Owner: voice agent. Only with the loop
-// (`VoiceAgentSessionsHost.loop`); without it ``VoiceAgentSessionsHost/sessionsChanged(_:)`` does nothing and the
-// content's `update` gives `nil`, as before the loop.
+// (`VoiceAgentSessionsHost.loop`); without it ``VoiceAgentSessionsHost/sessionsChanged(_:)`` only takes out the
+// sessions from Google Vertex (`VoiceAgentSessionsHost+Vertex.swift`) and the content's `update` gives `nil`.
 //
 // - Sources: the owner's app state (``VoiceAgentSessionsHost/sessionsChanged(_:)``) and every successful catalog read
 //   (the opening list and the read before each tool). Which sessions are in scope, their `asksOwner` and
@@ -23,6 +23,7 @@ import RarogCore
 //   later change of the same session is a new event. A session the conversation has no handle for gets the next one
 //   (`VoiceAgentHandles`), as a catalog read would give it. Nothing goes while a tool would be refused
 //   (``VoiceAgentSessionsHost/blocked()``).
+// - A line of a session that is not open to the voice agent now (Google Vertex) waits, the board's and the loop's own.
 // - The notes take nothing from the board's queue: a waiting event stays for the delivery of its report.
 // - The loop's own deliveries leave lines for the next note (`VoiceAgentSessionsHost+Loop.swift`): a session whose news
 //   the app spoke itself gets its line with `VoiceAgentLoopText.appSaid`, and a report that turned into a note gets its
@@ -36,14 +37,15 @@ struct PendingNotes: Sendable, Equatable {
   let events: [VoiceAgentSessionEvent]
   /// The sessions whose current list state the model hears in it.
   let heard: [String]
-  /// How many of the loop's waiting lines it carries, from the front.
-  let waiting: Int
+  /// The loop's waiting lines it carries.
+  let waiting: [VoiceAgentLoopRun.Line]
 }
 
 extension VoiceAgentSessionsHost {
   /// The owner's app state changed. With the loop and after a catalog read, the board sees the new picture, and the
   /// queue may deliver (`VoiceAgentSessionsHost+Loop.swift`).
   func sessionsChanged(_ state: AppState) {
+    leaveClosedSessions()
     guard loop else { return }
     observe(state, at: now())
     pump()
@@ -56,6 +58,7 @@ extension VoiceAgentSessionsHost {
     let moment = now()
     outside.advance(to: moment)
     catalog = rows
+    unjudged = Set(board.lines.keys).subtracting(rows.map(\.id)).filter { backend.voiceAgentAccess($0) == .unknown }
     board.adopt(Set(rows.map(\.id)), from: &outside)
     let held = outside.queue
     observe(backend.state, at: moment)
@@ -78,9 +81,10 @@ extension VoiceAgentSessionsHost {
     let moment = now()
     board.advance(to: moment)
     noted.removeAll { !board.queue.contains($0) }
-    let fresh = board.queue.filter { !noted.contains($0) }.sorted { $0.since < $1.since }
-    guard !fresh.isEmpty || !loopRun.lines.isEmpty else { return nil }
-    var lines = loopRun.lines
+    let fresh = board.queue.filter { !noted.contains($0) && isOpen($0.sessionId) }.sorted { $0.since < $1.since }
+    let waiting = loopRun.lines.filter { isOpen($0.sessionId) }
+    guard !fresh.isEmpty || !waiting.isEmpty else { return nil }
+    var lines = waiting.map(\.text)
     var heard: [String] = []
     if !fresh.isEmpty {
       let rows = VoiceAgentSessionList.rows(catalog: catalog, state: backend.state, handles: &handles, now: moment)
@@ -90,14 +94,16 @@ extension VoiceAgentSessionsHost {
         heard.append(event.sessionId)
       }
     }
-    return PendingNotes(lines: lines, events: fresh, heard: heard, waiting: loopRun.lines.count)
+    return PendingNotes(lines: lines, events: fresh, heard: heard, waiting: waiting)
   }
 
   /// The lines of `pending` reached the model: its events count as given, and the waiting lines it carried are gone.
   func give(_ pending: PendingNotes) {
     for sessionId in pending.heard { board.heard(sessionId) }
     noted += pending.events.filter { !noted.contains($0) }
-    loopRun.lines.removeFirst(min(pending.waiting, loopRun.lines.count))
+    for line in pending.waiting {
+      if let index = loopRun.lines.firstIndex(of: line) { loopRun.lines.remove(at: index) }
+    }
   }
 
   /// One update item: the header, the `<session-update>` block with `lines`, then `rest` (a report's last turn and its
@@ -116,6 +122,7 @@ extension VoiceAgentSessionsHost {
   /// A new conversation or its end: nothing of the old scope, lines or notes stays.
   func resetNotes() {
     catalog = nil
+    unjudged = []
     board = VoiceAgentSessionsBoard()
     outside = VoiceAgentSessionsBoard()
     noted = []
@@ -123,17 +130,27 @@ extension VoiceAgentSessionsHost {
 
   // MARK: - Pictures
 
-  /// One picture for each board: the catalog sessions the app has, and the app's sessions outside the catalog.
+  /// One picture for each board: the catalog sessions the app has, and the app's sessions outside the catalog. A
+  /// session of which it is not known now whether it is from Google Vertex keeps its line and its waiting event, also
+  /// when the server left it out of its catalog for that; then until the next read of the catalog.
   private func observe(_ state: AppState, at moment: Date) {
     guard let catalog else { return }
+    let listed = Set(catalog.map(\.id))
+    let held = listed.union(board.lines.keys).filter { id in
+      guard let session = state.sessions[id] else { return false }
+      switch state.voiceAgentAccess(session) {
+      case .unknown: return true
+      case .open: return unjudged.contains(id)
+      case .closed: return false
+      }
+    }
     let rows = VoiceAgentSessionList.rows(catalog: catalog, state: state, handles: &handles, now: moment)
     board.observe(
       rows.map {
         VoiceAgentSessionsBoard.Observation(
           sessionId: $0.sessionId, state: $0.state, asksOwner: $0.asksOwner, dialog: $0.dialog,
           conversation: conversations[$0.sessionId])
-      }, at: moment)
-    let listed = Set(catalog.map(\.id))
+      }, held: held, at: moment)
     outside.observe(
       state.listOrder.filter { !listed.contains($0.id) }.map {
         let listState = VoiceAgentListState.of($0, in: state)

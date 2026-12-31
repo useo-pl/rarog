@@ -11,7 +11,7 @@
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectSlug } from '../src/cli-store.ts';
 import type { CliRegistry } from '../src/cli-version.ts';
 import { AsyncEventQueue } from '../src/drivers/runtime.ts';
@@ -297,7 +297,8 @@ describe('supervisor: the session follow end to end', () => {
 
     rig.openRegistry();
     rig.scheduler.advance(HERDR_RESYNC_MS);
-    await flush(12);
+    // The follow reads the transcript store with real file I/O, so a number of loop turns does not cover it.
+    await vi.waitFor(() => { expect(switches(rig)).toEqual([X]); }, { timeout: 10_000, interval: 5 });
 
     expect(rig.sent).toEqual([expect.objectContaining({
       pane_id: PANE, source: 'herdr:claude', agent_session_id: X, session_start_source: 'resume',

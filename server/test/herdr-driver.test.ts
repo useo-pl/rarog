@@ -8183,8 +8183,7 @@ describe('kanał odpowiedzi hooka', () => {
       deps: {
         readPendingHook: () => opts.dump() as unknown as PendingHookTool,
         hookAnswers: opts.answers,
-        hookAnswerWaitMs: 20,
-        hookAnswerPollMs: 1,
+        hookAnswerWaitMs: 20, hookAnswerPollMs: 1,
         ...opts.deps,
       },
     });
@@ -8192,6 +8191,7 @@ describe('kanał odpowiedzi hooka', () => {
     await blockOn(fx, {
       id: 'q-2267', tool: 'AskUserQuestion', input: opts.input ?? PYTANIE_JSONL, screen: DIALOG,
     });
+    await waitFor(() => fx.pendingId() === 'q-2267', 'the form entry read');
     return fx;
   }
 

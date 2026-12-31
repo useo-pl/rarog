@@ -74,18 +74,23 @@ Part of the app description: [native/Rarog/README.md](../README.md).
   `RarogAppIntents` (`Rarog/RarogAppIntents.swift`) and `RarogWidgetIntents` (`RarogWidgets/RarogWidgetIntents.swift`)
   list the package's `RarogActivityIntents` (`AppIntentsPackage`), so the intents are in the `Metadata.appintents`
   of the app and of the extension. The `RarogWidgets` extension draws it with `RarogVoiceActivity`: the views from
-  `RarogActivity` on translucent black in the dark theme, like the board, with `context.activityID` for the buttons
+  `RarogActivity` on the board's ground (`LiveActivityGround`), with `context.activityID` for the buttons
   and `context.isStale` for the presentation. Rules and lines: `docs/voice-agent-sessions.md`, "Locked phone".
 - **Live Activity layout:** `LiveActivityPresentation` composes the copy from state fields only (counters, usage,
   the Mac, project, run name, phase number and title; no content, tool, label or work time) and the machine word
   from the attributes (`LiveActivityPresentation(_:machine:)`, `context.attributes.machine` in the widget): the
   metrics line and the VoiceOver sentence say "Mac" or "VPS". Attributes stored before the field decode as `{}`,
   so the word is "Mac".
-  - **Lock Screen** (`LiveActivityBoard`) on translucent black (`.activityBackgroundTint(.black.opacity(0.7))` in
-    the widget) and always in the dark theme, light mode included, two columns: on the left a row of three counters (34 pt digits, the word
-    inflected for the number) and a usage line with only the present windows (percentages bold in the threshold
-    color, thresholds 60/90); on the right three vertical Mac bars (`LiveActivityMacBar`: CPU, RAM, disk; colors from
-    `LiveActivityPresentation.macLevel`, CPU and RAM 60/80, disk 80/90; the list footer has its own `MacMetric`
+  - **Ground** (`LiveActivityGround`, both tiles): black at 0.55 drawn by the view, always in the dark theme, light
+    mode included; the widget sets `.activityBackgroundTint(.clear)`, because a tint can stay black after the display
+    wakes. On the dimmed Lock Screen (Always-On, `isLuminanceReduced`) the ground thins to 0.18 and the content to
+    0.85, because the system has already dimmed the wallpaper and the usual ground over it reads as a black plate.
+  - **Lock Screen** (`LiveActivityBoard`), two columns: on the left a row of three counters (34 pt digits, the word
+    inflected for the number) and a usage line with only the present windows (bold percentages, thresholds 60/90);
+    on the right three vertical Mac bars (`LiveActivityMacBar`: CPU, RAM, disk; levels from
+    `LiveActivityPresentation.macLevel`, CPU and RAM 60/80, disk 80/90). A percentage over its threshold is dark text
+    on an amber or red pill (`LiveActivityPercent`), on the dimmed Lock Screen coloured text without the pill. The
+    list footer has its own `MacMetric`
     thresholds from `RarogContract`), as tall as the counters and usage pair. Digits and bars scale with the font like
     `.largeTitle` (`@ScaledMetric`). Below, up to two runs, each in one row (`LiveActivityWorkflowLine`: project and
     name, phase number and title, and a bar with one segment per phase; with the server's phase states each segment
@@ -100,14 +105,17 @@ Part of the app description: [native/Rarog/README.md](../README.md).
     size: on a folded iPhone Duo the pill is 37 × 121 pt whatever it holds. On a standard island the content sets the
     width: on an iPhone 17 Pro the pill measures 166.3 pt with this layout, 154.3 pt with a 10 pt mark only and
     139.3 pt with both sides empty (simulator measurements).
-  - **Colors** from `PaletteTokens`: waiting `wait`, working and run bars `run`, finished `new`, usage from 60 % `wait`
-    and from 90 % `err`, zero dimmed (`idleInk`). A run bar with phase states (`LiveActivityPalette.phase`): not
-    started gray (white 0.28 on the dark Lock Screen, 0.26 on the Dynamic Island, black 0.20 in light mode), in
-    progress `run`, finished `run` at 0.60 opacity; without phase states a segment fills with its percentage and the
-    current phase has a brighter track. Height at most 160 pt (the system clips above): everything in one
-    line, the Lock Screen font grows up to `.xLarge`, the Dynamic Island stays at `.large`; the tallest content with
-    Mac bars is 155 pt on the Lock Screen at `.large` and 157 pt at `.xLarge` (gate `testBarsTileFitsAtMaxTypeSize`),
-    the expanded Dynamic Island 134 pt, with stale data 153 pt.
+  - **Colors:** the Dynamic Island, solid black, uses `PaletteTokens`: waiting `wait`, working and run bars `run`,
+    finished `new`, usage from 60 % `wait` and from 90 % `err`. The Lock Screen tile uses lighter values of the same
+    hues (`tileWaitPair`, `tileRunPair`, `tileNewPair`, `highPair`, `criticalPair`) and white captions, readable over
+    a white wallpaper too (`LiveActivityPhaseContrastTests`). Zero is dimmed: `idleInk` on the island, `tileZeroPair`
+    on the tile, lighter than the ground over any wallpaper. A run bar with phase states
+    (`LiveActivityPalette.phase`): not started gray (white 0.28 on the dark Lock Screen, 0.26 on the Dynamic Island,
+    black 0.20 in light mode), in progress the green of its surface, finished the same green at 0.60 opacity; without
+    phase states a segment fills with its percentage and the current phase has a brighter track. Height at most 160 pt
+    (the system clips above): everything in one line, the Lock Screen font grows up to `.xLarge`, the Dynamic Island
+    stays at `.large`; the tallest content with Mac bars is 155 pt on the Lock Screen at `.large` and 157 pt at
+    `.xLarge` (gate `testBarsTileFitsAtMaxTypeSize`), the expanded Dynamic Island 134 pt, with stale data 153 pt.
 - **Keychain:** `SystemKeychain` (`RarogTransport/DeviceKeychain.swift`) with the groups from Info.plist
   (`RarogKeychainGroup` = `$(AppIdentifierPrefix)ai.rarog.app`, `RarogKeychainSharedGroup` =
   `$(AppIdentifierPrefix)ai.rarog.app.shared`; an unexpanded variable means the process's default group). Two

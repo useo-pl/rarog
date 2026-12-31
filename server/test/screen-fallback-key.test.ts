@@ -19,7 +19,7 @@ import type { ConsentScreenKey } from '../src/herdr/dialogs/layer1/screen-key.ts
 import type { ShadowConsentChannel, ShadowOutcome, ShadowRequest } from '../src/herdr/dialogs/shadow/channel.ts';
 import {
   FIXTURES, SESSION, cleared, drivenClock, makeDriver, permissions, quiet, toolResultLine, toolUseLine,
-  useDriverSandbox, userLine, waitFor,
+  untilPending, useDriverSandbox, userLine, waitFor,
 } from './helpers/herdr-driver-atrapy.ts';
 import type { Fixture } from './helpers/herdr-driver-atrapy.ts';
 
@@ -165,7 +165,7 @@ async function dialog(
   r: Rig, n: number, opts: { order?: 'registry-first' | 'blocked-first' | 'same-block'; subagent?: boolean } = {},
 ): Promise<void> {
   await appendFile(r.fx.transcript, toolUseLine(`toolu_${String(n)}`, 'Bash', input(n)));
-  await settle(r);
+  await untilPending(r.fx, r.advance, `toolu_${String(n)}`);
   r.fx.client.screenText = frame(input(n).command, opts.subagent);
   const order = opts.order ?? 'registry-first';
   if (order !== 'blocked-first') r.fx.driver.noteCliWaiting?.(WAITING);
@@ -351,6 +351,7 @@ describe('the emergency approve button from the card to the key', { timeout: 30_
     const r = await rig({
       agent: 'blocked', screen: frame(input(1).command), transcript, state: { restarting: true },
     });
+    await untilPending(r.fx, r.advance, 'toolu_1');
     r.fx.driver.noteCliWaiting?.(WAITING);
     await r.advance(NO_HOOK_GRACE_MS + 500);
     // A pane attached in `blocked` may show a card from the screen alone before the follower read the entry; such a

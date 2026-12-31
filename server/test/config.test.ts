@@ -1056,3 +1056,29 @@ describe('loadConfig — the build switch `RAROG_COMPANION_LOOP`', () => {
     expect(loadConfig({ ...demoEnv, RAROG_COMPANION_LOOP: '1' }).companionLoopEnabled).toBe(false);
   });
 });
+
+describe('loadConfig: the Vertex settings file `RAROG_VERTEX_SETTINGS`', () => {
+  it('is the absolute path the owner gave, with `~` as the home directory', () => {
+    expect(loadConfig({ ...demoEnv, RAROG_VERTEX_SETTINGS: '/srv/atlas/vertex.json' }).vertexSettingsFile)
+      .toBe('/srv/atlas/vertex.json');
+    expect(loadConfig({ ...demoEnv, RAROG_VERTEX_SETTINGS: ' ~/vertex.json ' }).vertexSettingsFile)
+      .toBe(path.join(os.homedir(), 'vertex.json'));
+  });
+
+  it('is absent when the variable is unset or empty', () => {
+    expect(loadConfig(demoEnv)).not.toHaveProperty('vertexSettingsFile');
+    expect(loadConfig({ ...demoEnv, RAROG_VERTEX_SETTINGS: ' ' })).not.toHaveProperty('vertexSettingsFile');
+  });
+
+  it('a relative path or one with `..` stops the start and names the variable', () => {
+    for (const wrong of ['vertex.json', './vertex.json', '~/../vertex.json', '/srv/atlas/../vertex.json']) {
+      expect(() => loadConfig({ ...demoEnv, RAROG_VERTEX_SETTINGS: wrong }), wrong).toThrow(ConfigError);
+      expect(() => loadConfig({ ...demoEnv, RAROG_VERTEX_SETTINGS: wrong }), wrong).toThrow(/RAROG_VERTEX_SETTINGS/);
+    }
+  });
+
+  it('a file that does not exist does not stop the start', () => {
+    expect(loadConfig({ ...demoEnv, RAROG_VERTEX_SETTINGS: '/no/such/vertex.json' }).vertexSettingsFile)
+      .toBe('/no/such/vertex.json');
+  });
+});

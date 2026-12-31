@@ -221,6 +221,7 @@ async function startSupervisor(initial: HerdrAgentInfo[]): Promise<SupervisorRig
         aliasFor: () => undefined, rememberAlias: () => Promise.resolve(),
         seenSeq: () => undefined, markSeen: () => Promise.resolve(), seenBy: () => undefined,
         unseenSeq: () => undefined, markUnseen: () => Promise.resolve(),
+        dropMarkAhead: async () => {}, verdict: () => undefined, keepVerdict: async () => {},
       },
     },
   );
@@ -386,6 +387,9 @@ describe('manager: the card of a state-only pane without a session ID', () => {
         seenBy: (key, id) => store.seenBy(key, id),
         unseenSeq: (key, id) => store.unseenSeq(key, id),
         markUnseen: (key, id, seq) => { void store.markUnseen(key, id, seq); },
+        dropMarkAhead: (key, seq) => { void store.dropMarkAhead(key, seq); },
+        verdict: (id) => store.verdict(id),
+        keepVerdict: (id, verdict) => { void store.keepVerdict(id, verdict); },
       },
     };
   }

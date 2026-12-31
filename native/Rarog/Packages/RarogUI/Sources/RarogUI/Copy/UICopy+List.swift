@@ -42,6 +42,8 @@ extension UICopy {
     case .unsupported, nil: nil
     }
   }
+  /// The tag of a Google Vertex conversation in the session list; VoiceOver reads the same word.
+  static var vertexTag: String { L("list.vertexTag") }
   public static var unknownSession: String { L("list.unknownSession") }
   public static var backToList: String { L("list.backToList") }
   public static var idleSeen: String { L("list.idleSeen") }

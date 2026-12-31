@@ -119,6 +119,7 @@ export function createPush(config: RarogConfig, deps: PushDeps): Push {
    */
   const apns = createApnsChannel(config, {
     sessions: () => managerRef()?.list() ?? [],
+    vertexProtection: () => managerRef()?.vertexProtection() ?? false,
     log: (line) => { log.info(line); },
     mac: () => macStats.current(),
     // Klucze push urządzeń i filtr tokenów odpiętych: magazyn `devices.json` powstał wcześniej.

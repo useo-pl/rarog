@@ -134,12 +134,14 @@ struct CompanionKeyRouteSpec<Key: Sendable>: Sendable {
 }
 
 extension CompanionKeyRouteSpec where Key == CompanionToken {
-  static var openai: CompanionKeyRouteSpec {
+  /// `vertexAware`: the server has the capability `vertex-sessions`, so the body may say that this app keeps the voice
+  /// agent away from Google Vertex sessions (`AppState.voiceAgentAccess(_:)`).
+  static func openai(vertexAware: Bool) -> CompanionKeyRouteSpec {
     CompanionKeyRouteSpec(
       route: .openai, lane: \.openai,
       fetch: { transport in
         do throws(TransportError) {
-          return .success(try await transport.companionToken())
+          return .success(try await transport.companionToken(vertexAware: vertexAware))
         } catch {
           return .failure(error)
         }
@@ -244,9 +246,14 @@ extension RarogStore {
     }
   }
 
+  /// The OpenAI key's route for the server as the app knows it now.
+  var openAIKeyRoute: CompanionKeyRouteSpec<CompanionToken> {
+    .openai(vertexAware: state.capabilities?.vertexSessions == true)
+  }
+
   private func prefetchCompanionKey(_ route: CompanionKeyRoute, forStart: Bool) {
     switch route {
-    case .openai: prefetchCompanionKey(CompanionKeyRouteSpec.openai, forStart: forStart)
+    case .openai: prefetchCompanionKey(openAIKeyRoute, forStart: forStart)
     case .speech: prefetchCompanionKey(CompanionKeyRouteSpec.speech, forStart: forStart)
     }
   }

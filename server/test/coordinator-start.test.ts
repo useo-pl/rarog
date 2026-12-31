@@ -12,6 +12,7 @@
  *   ordinary resume and a fork of the coordinator → no flag; the switch next to `resumeFrom` stores nothing.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
@@ -25,6 +26,7 @@ import { createCoordination, wireCoordination } from '../src/bootstrap/coordinat
 import {
   createCoordinatorStart, openCoordinators, pluginFact, pluginRecoveryConfig,
 } from '../src/bootstrap/coordinator-start.ts';
+import { vertexConfig } from '../src/bootstrap/vertex.ts';
 import type { CliVersionSnapshot } from '../src/cli-version.ts';
 import { COORDINATOR_REGISTRY_FILENAME, openCoordinatorRegistry } from '../src/coordination/registry.ts';
 import type { CoordinatorRegistry } from '../src/coordination/registry.ts';
@@ -42,10 +44,12 @@ import {
 import type { CoordinatorStartPort } from '../src/sessions/coordinator-start.ts';
 import { createManager } from '../src/sessions/manager.ts';
 import type { Manager, ManagerConfig } from '../src/sessions/manager.ts';
-import type { PaneProcessesRead } from '../src/sessions/plugin-recovery.ts';
+import type { PaneProcessesRead } from '../src/sessions/pane-process.ts';
+import { writeCheckedSettings } from '../src/sessions/vertex-store.ts';
 import {
   FakeHerdrDriver, FakeSupervisor, flush, makeAgent, makeDeps, type FakeDeps,
 } from './helpers/manager-herdr-atrapy.ts';
+import { vertexSettings } from './helpers/vertex-settings-file.ts';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /** A stored coordinator conversation and an ordinary one. */
@@ -761,6 +765,60 @@ describe('coordinator start through the manager', () => {
       .rejects.toThrow(say('commands.too-large', { bytes, limitKb: Math.round(MAX_HERDR_PROMPT_BYTES / 1024) }).text);
     expect(driver.exits).toBe(0);
     expect(supervisor.launches).toHaveLength(1);
+    expect(manager.get(sessionId)?.promptBlocked).toEqual(blocked);
+  });
+
+  it('a restart of a coordinator conversation from Vertex checks the prompt without the plugin before `/exit`', async () => {
+    const conversation = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001';
+    const settingsFile = path.join(root, 'vertex.json');
+    const text = JSON.stringify(vertexSettings());
+    writeFileSync(settingsFile, text, { mode: 0o600 });
+    const sha256 = createHash('sha256').update(text).digest('hex');
+    writeCheckedSettings(dataDir, { file: settingsFile, sha256 }).commit();
+    const vertex = vertexConfig({ demo: false, dataDir, vertexSettingsFile: settingsFile }, {
+      readProcesses: () => Promise.resolve([]), log: () => undefined,
+      copyClock: { now: Date.now, sleep: () => Promise.resolve() },
+    });
+    if (vertex === null) throw new Error('the protection is off');
+    const supervisor = new RestartingSupervisor();
+    const { manager, deps } = await startManager({
+      supervisor,
+      overrides: {
+        transcriptRoot: '/store',
+        cliVersionReader: () => Promise.resolve(cliReading([conversation])),
+        liveSessionsReader: () => Promise.resolve(new Set([conversation])),
+        restartTiming: { exitTimeoutMs: 300, pollMs: 5 },
+        vertex: { ...vertex, storeRoot: path.join(root, 'store') },
+      },
+    });
+    const { sessionId } = await manager.create({ cwd: main, coordinator: true });
+    supervisor.settleLaunch();
+    await vi.waitFor(() => {
+      expect(manager.get(sessionId)?.coordination).toEqual({ role: 'coordinator', threads: 0 });
+    }, { timeout: 5_000, interval: 10 });
+    deps.transcripts.set(conversation, '/store/coordinator.jsonl');
+    deps.cwdByFile.set('/store/coordinator.jsonl', main);
+
+    const driver = supervisor.restartable('w0:new1');
+    driver.queue.push({ type: 'turn-input' });
+    driver.queue.push({ type: 'agent-state', state: 'idle', seen: true });
+    await flush(8);
+    const command = `${COORDINATOR_SKILL_COMMAND} Plan the release`;
+    await manager.sendMessage(sessionId, command);
+    await flush();
+    driver.queue.push({
+      type: 'prompt-blocked', reason: 'A hook blocked the prompt.', promptKept: false, echoed: true, decided: true,
+      key: echoKey(command),
+    });
+    await flush();
+    driver.blockedLeftover = true;
+    driver.probe = { agent: { agentSessionId: conversation, status: 'idle' }, composer: 'filled', mode: 'auto' };
+    const blocked = manager.get(sessionId)?.promptBlocked;
+    if (blocked === undefined) throw new Error('the block gave no resend button');
+
+    vertex.markers.mark(conversation);
+    await expect(manager.restart(sessionId, { resend: blocked })).rejects.toMatchObject({ code: 'bad-request' });
+    expect(driver.exits).toBe(0);
     expect(manager.get(sessionId)?.promptBlocked).toEqual(blocked);
   });
 

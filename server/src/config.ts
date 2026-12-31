@@ -80,6 +80,7 @@ import {
   TERM_ENV_PASSTHROUGH,
   TERM_IDLE_DAYS_ENV,
   TERM_MAX_ENV,
+  VERTEX_SETTINGS_ENV,
   VOICE_ENV,
   YOLO_ROOTS_ENV,
   readEnv,
@@ -129,6 +130,7 @@ import {
   DEFAULT_HERDR_BIN, DEFAULT_TERM_IDLE_DAYS, DEFAULT_TERM_MAX, RAROG_TERM_PANE_TOKEN, TERM_START_RETRY_MS,
   TERM_TOKEN_REFRESH_MS, parseHerdrBin, parseTermEnabled, parseTermIdleDays, parseTermMax, termPaneTokenOf,
 } from './config/terminal.ts';
+import { parseVertexSettingsFile } from './config/vertex.ts';
 import { VOICE_TOKEN_HOURLY_CAP, VOICE_TOKEN_MIN_INTERVAL_MS, parseVoiceEnabled } from './config/voice.ts';
 
 /*
@@ -525,6 +527,11 @@ export interface RarogConfig {
    * uprawnień użytkownika wskazujemy palcem, a nie wyszukujemy w `PATH`.
    */
   readonly herdrBin: string;
+  /**
+   * The owner's Claude Code settings file for Google Vertex (`RAROG_VERTEX_SETTINGS`), as given: it may be missing or
+   * broken. It does not turn the Vertex protection on; `<dataDir>/vertex/` does (`bootstrap/vertex.ts`).
+   */
+  readonly vertexSettingsFile?: string;
   /**
    * Środowisko BAZOWE powłoki terminala — wycinek env serwera wg {@link TERM_ENV_PASSTHROUGH}.
    *
@@ -1203,6 +1210,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: InstallMo
   const sonioxApiKey = readEnv(env, SONIOX_API_KEY_ENV)?.trim() ?? '';
   const sonioxApiHost = readEnv(env, SONIOX_API_HOST_ENV)?.trim() ?? '';
   const openaiApiKey = readEnv(env, OPENAI_API_KEY_ENV)?.trim() ?? '';
+  const vertexSettingsFile = parseVertexSettingsFile(readEnv(env, VERTEX_SETTINGS_ENV));
   // Demo nie czyta pliku klucza APNs: tryb pokazowy nie pushuje nigdy (niżej) i nie dotyka dysku.
   const apnsParse = demo ? {} : parseApns(env);
   // Demo nie zna przekaźnika z tego samego powodu: nie pushuje.
@@ -1343,6 +1351,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, mode: InstallMo
     ...(sonioxApiKey !== '' ? { sonioxApiKey } : {}),
     ...(sonioxApiHost !== '' ? { sonioxApiHost } : {}),
     ...(openaiApiKey !== '' ? { openaiApiKey } : {}),
+    ...(vertexSettingsFile !== undefined ? { vertexSettingsFile } : {}),
     ...(minClientBuild !== undefined ? { minClientBuild } : {}),
     ...(apnsParse.apns !== undefined ? { apns: apnsParse.apns } : {}),
     ...(apnsParse.issue !== undefined ? { apnsIssue: apnsParse.issue } : {}),

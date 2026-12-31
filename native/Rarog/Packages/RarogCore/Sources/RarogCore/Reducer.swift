@@ -175,6 +175,7 @@ extension AppState {
       // Pełny stan podmienia CAŁOŚĆ — także banery: brak pola gasi baner.
       sessions = Dictionary(snapshot.sessions.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
       noteListMemory(snapshot: listed)
+      for id in listed { noteVertexContent(id) }
       sessionsLoaded = true
       herdr = snapshot.herdrStatus
       notesEpoch += 1
@@ -215,6 +216,7 @@ extension AppState {
       noteSignal(before: sessions[changed.session.id], after: changed.session)
       raiseStateFloor(changed.session.id)
       sessions[changed.session.id] = changed.session
+      noteVertexContent(changed.session.id)
       // Karta dostała terminal jako ekran (`termId` przyszedł po liście): transkryptu już nikt nie otworzy,
       // więc sesja z pamięci podręcznej nie ma na co czekać. Bramka nieświeżej listy zostaje osobno.
       if !changed.session.showsTranscript { listCache.awaitingTranscripts.remove(changed.session.id) }
@@ -377,6 +379,7 @@ extension AppState {
     view.messages = snapshot.messages.sorted { $0.seq < $1.seq }
     view.messagesEpoch = serverStartId
     view.snapshots += 1
+    view.vertexContent = sessions[snapshot.sessionId]?.vertex == true
     // Delty są ulotne — po pełnym stanie otwarta wiadomość zaczyna się od nowa. Pełny
     // stan = dołączamy do strumienia: przy pracującej sesji pierwsza delta bywa środkiem wiadomości.
     view.open = nil
@@ -408,10 +411,17 @@ extension AppState {
     return effects
   }
 
+  /// The list says the session's conversation is from Google Vertex, so what the phone holds of it is too.
+  private mutating func noteVertexContent(_ sessionId: String) {
+    guard sessions[sessionId]?.vertex == true, transcripts[sessionId]?.vertexContent == false else { return }
+    transcripts[sessionId]?.vertexContent = true
+  }
+
   private mutating func applyMessage(_ event: MessageEvent, source: FrameSource, timing: CoreTiming) -> [CoreEffect] {
     ensureTranscript(event.sessionId)
     guard var view = transcripts[event.sessionId] else { return [] }
     let fresh = Self.upsert(event.message, into: &view.messages)
+    if fresh, event.message.isConversationBoundary { view.vertexContent = false }
     // Domknięta wiadomość AGENTA zastępuje strumień — tylko agenta: wtrącenie systemowe w środku
     // tury nie kasuje płynącego akapitu.
     if event.message.role == .assistant {

@@ -701,7 +701,7 @@ describe('inwentarz tras routera (pomocniczy, nie dowód izolacji)', () => {
     expect(opisRoznicy(KOD_TRAS)).toBe('');
   });
 
-  it('widzi trzy postaci dopasowania: 36 literałów, segmenty terminala i Inboxa oraz 24 akcji sesji (z agentem głosowym)', () => {
+  it('widzi trzy postaci dopasowania: 37 literałów, segmenty terminala i Inboxa oraz 24 akcji sesji (z agentem głosowym)', () => {
     const { trasy } = inwentarzPlikow(KOD_TRAS);
     expect(trasy.has('/api/demo/pairing')).toBe(true);
     expect(trasy.has('/api/term/:id/history')).toBe(true);
@@ -710,7 +710,8 @@ describe('inwentarz tras routera (pomocniczy, nie dowód izolacji)', () => {
     expect(trasy.has('/api/sessions/:id/companion')).toBe(true);
     expect(trasy.has('/api/sessions/:id/branch-diff')).toBe(true);
     expect(trasy.has('/api/sessions/:id/queue')).toBe(true);
-    expect([...trasy].filter((t) => !t.includes(':'))).toHaveLength(36);
+    expect([...trasy].filter((t) => !t.includes(':'))).toHaveLength(37);
+    expect(trasy.has('/api/sessions/vertex')).toBe(true);
     expect([...trasy].filter((t) => t.startsWith('/api/inbox')).sort())
       .toEqual(['/api/inbox', '/api/inbox/:id', '/api/inbox/:id/remove', '/api/inbox/:id/restore']);
     expect(trasy.has('/api/fs/mkdir')).toBe(true);

@@ -7,14 +7,15 @@ import SwiftUI
 /// line and Change; recent project chips flowing into lines with More… last; the browser on the project's parent with
 /// an explicit Choose) → Start (mode switch, model and effort menus, the sentence about the chosen mode — for auto a warning from
 /// the first frame; below them the ultracode switch, when on with the cost sentence, and for a project without a
-/// coordinator the Coordinator switch, when on with its sentence; folded to the summary
-/// while the browser is open) → Conversations of the chosen directory ("Open" above "Resumable") → a one-line
-/// footer: the summary and Launch; while the browser is open the footer holds the hint, Cancel and "Choose <name>"
+/// coordinator the Coordinator switch, when on with its sentence; on a server that starts sessions through Google
+/// Vertex the Vertex switch with its sentence, which takes the model, ultracode, Coordinator and Conversations off the
+/// window while on; folded to the summary while the browser is open) → Conversations of the chosen directory ("Open"
+/// above "Resumable") → a one-line footer: the summary and Launch; while the browser is open the footer holds the hint, Cancel and "Choose <name>"
 /// instead (``NewSessionChooseBar``), so the choice is on screen however long the list. No prompt field: the first
 /// message is written in the session. After Launch the app enters the session in "starting" at once, and model and
 /// effort go to the device memory (mode and ultracode do not — auto remembered globally is a risk, and ultracode
-/// costs on every turn). Resume and Fork do not take the Start settings: the conversation comes back on its own
-/// (server). Cmd+Enter launches from any field, Enter in the browser field goes to the typed path. Owner: session control.
+/// costs on every turn; nothing of a Vertex start does). Resume and Fork do not take the Start settings: the
+/// conversation comes back on its own (server). Cmd+Enter launches from any field, Enter in the browser field goes to the typed path. Owner: session control.
 ///
 /// The sections live in extensions: `NewSessionSheet+Project`, `+Start` and `+Conversations`; this file holds the
 /// state, the footer and the launch actions.
@@ -29,6 +30,9 @@ struct NewSessionSheet: View {
   /// Recent project pills: the order holds while the window is open (``RecentChips``).
   @State var chips: [String] = []
   @State var settings = StartSettings()
+  /// The settings of a start through Google Vertex; `nil` = the switch is off, as at every opening. `settings` waits
+  /// untouched underneath.
+  @State var vertex: VertexStart?
   @State var choices: [ModelChoice] = []
   /// Effort wybrany ręką w tej prezentacji (`.some(nil)` = „auto"); przeżywa przełączanie modeli.
   @State var chosenEffort: EffortLevel??
@@ -57,6 +61,15 @@ struct NewSessionSheet: View {
   /// Żądanie startu albo wznowienia jest w drodze: formularz nie daje się zamknąć, a jego treść jest wygaszona,
   /// bo każda akcja w niej (zmiana katalogu, „Otwórz sesję", drugie żądanie) zostawiłaby wynik bez adresata.
   var requesting: Bool { launching || resuming }
+
+  /// What Launch starts and the summaries say, for directory `cwd`.
+  func launchStart(cwd: String) -> NewSessionLaunch {
+    vertex.map(NewSessionLaunch.vertex)
+      ?? .ordinary(NewSessionCoordinator.launching(settings, state: store.state, cwd: cwd))
+  }
+
+  /// The mode in view: of the Vertex start while its switch is on.
+  var mode: StartMode { vertex?.mode ?? settings.mode }
 
   /// Zdania stopki (błąd startu, blokada zakładania) zabierają najwyżej tyle wysokości arkusza; ponad sufitem
   /// przewijają się. W największym piśmie stopka bez sufitu zakrywała cały formularz.
@@ -88,7 +101,7 @@ struct NewSessionSheet: View {
         VStack(alignment: .leading, spacing: Self.sectionSpacing) {
           projectSection
           startSection
-          if browser.browsing || resumes.cwd != nil { resumeSection }
+          if vertex == nil, browser.browsing || resumes.cwd != nil { resumeSection }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 20)
@@ -97,6 +110,7 @@ struct NewSessionSheet: View {
         .animation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion), value: browser.browsing)
         .animation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion), value: settings.ultracode)
         .animation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion), value: settings.coordinator)
+        .animation(Motion.animation(for: .cardCollapse, reduceMotion: reduceMotion), value: vertex == nil)
       }
       .scrollBounceBehavior(.basedOnSize)
       // The footer draws its own edge only over content beneath it; the system's bottom edge effect would draw one
@@ -135,9 +149,12 @@ struct NewSessionSheet: View {
       // Listing padł (offline, 401) — ponawiamy dokładnie raz, gdy połączenie WRACA.
       if online, browser.failed { browser.retry() }
     }
-    .onChange(of: settings.mode) { _, mode in
+    .onChange(of: mode) { _, mode in
       // Zdanie o trybie zmienia się na ekranie — czytnik dostaje je od razu, bo dla auto jest ostrzeżeniem.
       Announcer.shared.say(UICopy.startModeHint(mode))
+    }
+    .onChange(of: vertexBlock) { _, reason in
+      if let reason { Announcer.shared.say(reason) }
     }
   }
 
@@ -177,7 +194,7 @@ struct NewSessionSheet: View {
   /// accessibility sizes. The warning must be there from the first frame next to the button that launches.
   /// While the browser is open there is no Launch, and the mode word in the folded Start is amber.
   private var footerWarning: Bool {
-    settings.mode == .auto && typeSize.isAccessibilitySize
+    mode == .auto && typeSize.isAccessibilitySize
   }
 
   /// The footer is pinned under the form: Launch, or while the browser is open the choice.
@@ -190,8 +207,11 @@ struct NewSessionSheet: View {
     .formFooterBar(edge: footerEdge)
   }
 
+  /// The Vertex switch is on and the server does not start sessions there now: Launch waits for either to change.
+  private var vertexBlock: String? { NewSessionVertex.blockReason(state: store.state, on: vertex != nil) }
+
   private var launchFooter: some View {
-    let blocked = store.state.launchBlocked ? UICopy.launchBlocked(store.state.launchBlockedDetail) : nil
+    let blocked = store.state.launchBlocked ? UICopy.launchBlocked(store.state.launchBlockedDetail) : vertexBlock
     return VStack(alignment: .leading, spacing: 8) {
       if formError != nil || blocked != nil {
         // Idealna wysokość przewijania = wysokość zdań: bez sufitu stopka wygląda jak bez przewijania.
@@ -240,16 +260,16 @@ struct NewSessionSheet: View {
   @ViewBuilder
   private var launchSummary: some View {
     let cwd = browser.canLaunch ? browser.chosen ?? "" : ""
-    let form = NewSessionCoordinator.launching(settings, state: store.state, cwd: cwd)
+    let form = launchStart(cwd: cwd)
     let summary = form.launchSummary(cwd: cwd)
     if !summary.isEmpty {
-      let prefix = form.launchPrefix(cwd: cwd)
+      let prefix = form.prefix(cwd: cwd)
       let project = PathField.basename(cwd)
-      let mode = UICopy.startModeShort(settings.mode)
+      let mode = UICopy.startModeShort(form.mode)
       let rest = summary.dropFirst("\(prefix) · \(mode)".count)
       (Text(project).foregroundStyle(Color(uiColor: Palette.text))
         + Text("\(prefix.dropFirst(project.count)) · ")
-        + Text(mode).foregroundStyle(Color(uiColor: settings.mode == .auto ? Palette.wait : Palette.muted))
+        + Text(mode).foregroundStyle(Color(uiColor: form.mode == .auto ? Palette.wait : Palette.muted))
         + Text(String(rest)))
         .appFont(.footnote)
         .foregroundStyle(Color(uiColor: Palette.muted))
@@ -320,6 +340,7 @@ struct NewSessionSheet: View {
 
   private func launch() async {
     guard !requesting else { return }
+    guard vertexBlock == nil else { return }
     guard browser.canLaunch, let cwd = browser.chosen else {
       cwdError = UICopy.enterProject
       if !browser.browsing { openBrowser() }
@@ -328,10 +349,10 @@ struct NewSessionSheet: View {
     launching = true
     cwdError = nil
     formError = nil
-    let chosen = NewSessionCoordinator.launching(settings, state: store.state, cwd: cwd)
-    let outcome = await store.launchSession(chosen.body(cwd: cwd))
+    let chosen = launchStart(cwd: cwd)
+    let outcome = await chosen.send(cwd: cwd, to: store)
     launching = false
-    if case .created = outcome { navigation.rememberNewSessionDefaults(chosen.defaults) }
+    chosen.remember(after: outcome, in: navigation)
     finish(outcome, failure: UICopy.launchFailed)
   }
 
@@ -348,7 +369,7 @@ struct NewSessionSheet: View {
       openBrowser()
       cwdError = message ?? failure
       Announcer.shared.say(cwdError ?? "", priority: .urgent)
-    case .ultracodeRefused, .blocked, .refused, .offline, .timedOut, .failed, .loggedOut:
+    case .ultracodeRefused, .vertexUnavailable, .blocked, .refused, .offline, .timedOut, .failed, .loggedOut:
       // Odmowa bramki ultracode nie mówi o katalogu: stoi nad „Uruchom” jak reszta odmów, bez
       // rozwijania przeglądarki i bez fokusu na ścieżce.
       formError = UICopy.launchMessage(outcome, fallback: failure)

@@ -45,6 +45,10 @@ export interface RouterAssembly {
   readonly term: TermFeature | null;
   /** Voice agent, or `undefined` when `RAROG_COMPANION` is off or in demo mode. */
   readonly companion: CompanionFeature | undefined;
+  /** Count of the marked Google Vertex conversations, or `undefined` without the Vertex protection. */
+  readonly vertexConversations: RouterDeps['vertexConversations'];
+  /** Whether a session can start on Google Vertex now, or `undefined` without the Vertex protection. */
+  readonly vertexReady: RouterDeps['vertexReady'];
   /** Presence goes to the router only with a scheduler: `null` = Rarog sends no banners. */
   readonly notifier: Notifier | null;
   readonly presence: Presence;
@@ -81,7 +85,7 @@ export function buildRouter(assembly: RouterAssembly): RequestHandler {
   const {
     config, manager, hub, serverStartId, startedAtMs, log, health, system, macStats, demoUsage, demoVoice, demoNotes,
     term, companion, notifier, presence, apns, loginLimiter, irohPair, devices, pairing, reviewConstants, demoHost,
-    inbox, fileDownloads, closedThreads, projectCloser,
+    inbox, fileDownloads, closedThreads, projectCloser, vertexConversations, vertexReady,
   } = assembly;
   /*
    * Nazwa tailnetu dla nagłówka AGENCI. Czytana LENIWIE i z terminem
@@ -107,6 +111,8 @@ export function buildRouter(assembly: RouterAssembly): RequestHandler {
     ...(assembly.readUpload === undefined ? {} : { readUpload: assembly.readUpload }),
     ...(term !== null ? { term } : {}),
     ...(companion === undefined ? {} : { companion }),
+    ...(vertexConversations === undefined ? {} : { vertexConversations }),
+    ...(vertexReady === undefined ? {} : { vertexReady }),
     // Rejestr obecności jedzie do routera TYLKO wtedy, gdy Rarog faktycznie pushuje (jest kanał
     // APNs) — bez kanału nie ma czego bramkować, a beacon staje się no-opem (patrz `RouterDeps`).
     ...(notifier !== null ? { presence } : {}),

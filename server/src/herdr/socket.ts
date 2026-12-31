@@ -65,11 +65,12 @@ export const READ_METHODS: ReadonlySet<string> = new Set([
    * `rarog-term` token of THIS console in a FRESH `pane.list` (`term/herdr-backend.ts`), and only
    * through a 5 s TTL cache — no pump, one request per list poll.
    *
-   * Coordinator plugin recovery (`sessions/plugin-recovery.ts`): `argv` of an agent pane is read
-   * only for a session whose plugin directory is unknown (a pane found after a server start),
-   * once per pane, conversation and set of CLI registry pids, through `readPaneProcessArgv` alone.
-   * Only the value after `--plugin-dir` is compared with the server's own copy root; nothing of
-   * argv is logged, written to disk or sent, and only the matched copy directory stays in memory.
+   * Facts of an agent process (`sessions/pane-process.ts`): `argv` of an agent pane is read once per
+   * pane, conversation and set of CLI registry pids, through `readPaneProcessArgv` alone, for a
+   * session whose plugin directory is unknown (a pane found after a server start) and, with the
+   * Vertex protection on, for every Claude Code session. The value after `--plugin-dir` is compared
+   * with the server's own copy root, the one after `--settings` with the Vertex settings file;
+   * nothing of argv is logged, written to disk or sent, and only the answers stay in memory.
    *
    * Session follow (`herdr/session-follow.ts`): the pids of an agent pane in the work area, only
    * while the CLI registry lists no live process of the session herdr holds for it, through the

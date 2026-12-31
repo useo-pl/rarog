@@ -92,7 +92,8 @@ order. It skips `isSidechain: true` entries. Each item gives the event, its proo
 - **Order of start recognition:** the monitor start, then `agentId`, then `taskId` with `taskType`, then
   `backgroundTaskId`.
 - **End by notification.** A text with the `<task-notification>` tag, a `<task-id>` and a `<status>` of `completed`,
-  `failed`, `killed` or `stopped`. The same notification sits in several entries: `user` with the content as a bare
+  `failed`, `killed` or `stopped`. The CLI escapes `&`, `<` and `>` in the `<summary>`; the parser turns them back, so
+  the name of the task reads as it was written. The same notification sits in several entries: `user` with the content as a bare
   string, `queue-operation` (field `content`) and an `attachment` of type `queued_command` (field `prompt`). The entry
   leaves the list and its id joins the settled set; further copies change nothing. The only exception is a subagent
   standby ("Subagent: working, waiting, finished"). A notification without `<status>` (a monitor `<event>`) is not an

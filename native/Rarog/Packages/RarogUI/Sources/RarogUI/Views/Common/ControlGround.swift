@@ -6,7 +6,7 @@ import UIKit
 /// The ground a control stands on. The control fills are stored opaque over their ground (`Palette.ctlBox` and the
 /// rest), because their thresholds are measured there.
 enum ControlGround: Sendable {
-  /// The box the list and the panel stand in.
+  /// The box the list stands in.
   case box
   /// The message field card.
   case field

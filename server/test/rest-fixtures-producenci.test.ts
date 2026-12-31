@@ -1214,7 +1214,9 @@ describe('złote odpowiedzi REST: producenci → pliki', () => {
     const noLimit = { utilization: 0.4, exhausted: false } as const;
     let companionOutcome: AskOutcome = { ok: true, text: '', limit: noLimit, ms: 1 };
     const companionCli: CompanionCli = { running: 0, ask: () => Promise.resolve(companionOutcome) };
-    const companion = createCompanionFeature({ cli: companionCli, locate: () => Promise.resolve(null), log: () => {} });
+    const companion = createCompanionFeature({
+      cli: companionCli, sessions: companionManager, locate: () => Promise.resolve(null), log: () => {},
+    });
     const companionHub = new SseHub({
       manager: companionManager, serverStartId: 'start-fixtures', protocolVersion: PROTOCOL_VERSION, heartbeatMs: 0,
     });

@@ -3,7 +3,9 @@
  * komentarzy (`source-scan.ts`), jak `herdr-commands-boundary.test.ts`.
  *
  * - `claude -p` startuje tylko z `companion/cli.ts`: flagi trybu `-p` stoją wyłącznie w rejestrze `cli-literals.ts`,
- *   rejestr importuje tylko `cli.ts`, a program CLI (`claudeCommand`) wołają tylko dwa znane miejsca.
+ *   rejestr importuje tylko `cli.ts`, a program CLI (`claudeCommand`) wołają tylko trzy znane miejsca. Wyjątek:
+ *   płatna próba pliku ustawień Vertex w komendzie `rarog vertex` (`cli/vertex-trial.ts`) z dwiema flagami wprost.
+ *   `--strict-mcp-config` stands also in the argv of a pane (`herdr/argv.ts`): it is no flag of the `-p` mode.
  * - Kod serwera nie importuje niczego ze `scripts/` ani `.development/` (pomiary i notatki właściciela).
  * - Mapa modułów stoi w `index.ts` i w `docs/companion.md`.
  * - The turns route (`turns.ts`, `conversation.ts`) reads the conversation file through the session's history steps
@@ -22,6 +24,10 @@ const DIR = join(SRC, 'companion');
 const DOC = 'docs/companion.md';
 const REGISTRY = 'server/src/companion/cli-literals.ts';
 const CLI = 'server/src/companion/cli.ts';
+/** Płatna próba komendy `rarog vertex`: jedyny drugi start `claude -p`, poza procesem serwera. */
+const VERTEX_TRIAL = 'server/src/cli/vertex-trial.ts';
+/** The argv of a session in a pane: a start on Google Vertex carries `--strict-mcp-config` too. */
+const PANE_ARGV = 'server/src/herdr/argv.ts';
 
 const repoPath = (file: string): string => relative(REPO, file);
 const read = (file: string): string => readFileSync(file, 'utf8');
@@ -64,12 +70,18 @@ describe('companion: `claude -p` startuje tylko z `cli.ts`', () => {
   /** Pliki, które flagę CZYTAJĄ z argumentów cudzego procesu (`ps`), a nie startują z nią CLI. */
   const READERS: Readonly<Record<string, readonly string[]>> = {
     '--setting-sources': ['server/src/herdr/dialogs/layer1/hook-list/hook-list.ts'],
+    '--strict-mcp-config': ['server/src/herdr/vertex-cli.ts'],
   };
 
-  it.each(PRINT_ONLY)('flaga `%s` stoi w kodzie tylko w rejestrze', (flag) => {
+  /** Flagi, z którymi startuje też {@link VERTEX_TRIAL}; każda inna z listy w tym pliku przewraca test. */
+  const TRIAL_FLAGS: readonly string[] = ['--strict-mcp-config', '--no-session-persistence'];
+
+  it.each(PRINT_ONLY)('flaga `%s` stoi w kodzie tylko w rejestrze i, z listy próby, w próbie Vertex', (flag) => {
     const holders = [...CODE].filter(([, code]) => code.includes(`'${flag}'`) || code.includes(`"${flag}"`))
-      .map(([file]) => file).filter((file) => !(READERS[flag] ?? []).includes(file));
-    expect(holders).toEqual(flag === '--print' ? [] : [REGISTRY]);
+      .map(([file]) => file).filter((file) => !(READERS[flag] ?? []).includes(file)).sort();
+    const trial = TRIAL_FLAGS.includes(flag) ? [VERTEX_TRIAL] : [];
+    const pane = flag === '--strict-mcp-config' ? [PANE_ARGV] : [];
+    expect(holders).toEqual(flag === '--print' ? [] : [...trial, REGISTRY, ...pane]);
   });
 
   it('rejestr importują tylko `cli.ts` i `condense.ts`; flagi `-p` i model bierze wyłącznie `cli.ts`', () => {
@@ -80,9 +92,9 @@ describe('companion: `claude -p` startuje tylko z `cli.ts`', () => {
     expect(users).toEqual([CLI]);
   });
 
-  it('program CLI (`claudeCommand`) wołają tylko `claude agents --json` i `companion/cli.ts`', () => {
+  it('program CLI (`claudeCommand`) wołają tylko `claude agents --json`, `companion/cli.ts` i próba Vertex', () => {
     const callers = [...CODE].filter(([, code]) => /\bclaudeCommand\s*\(/u.test(code)).map(([file]) => file).sort();
-    expect(callers).toEqual([CLI, 'server/src/live-sessions.ts']);
+    expect(callers).toEqual([VERTEX_TRIAL, CLI, 'server/src/live-sessions.ts']);
   });
 
   it('proces potomny w katalogu startuje tylko w `cli.ts`', () => {

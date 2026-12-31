@@ -19,7 +19,7 @@
  */
 import type { EffortLevel, HerdrMode, HerdrStatus } from '@rarog/shared';
 import {
-  type AnyText, type ArglessSentenceCode, arglessCodeOf, foreign, isServerSentence, say, textOf,
+  type AnyText, type ArglessSentenceCode, type ServerSentence, arglessCodeOf, foreign, isServerSentence, say, textOf,
 } from '@rarog/shared/sentences';
 import type { SessionDriver } from '../drivers/types.ts';
 import type { ScreenConsentDialogId, StartDialog } from './dialogs/index.ts';
@@ -240,6 +240,11 @@ export interface HerdrLaunchRequest {
    */
   ultracode?: boolean;
   permissionMode?: string;
+  /**
+   * `--session-id` of a new conversation or a fork, a UUID; absent = the launcher draws one. A start on Vertex names it,
+   * because its conversation is marked before anything exists here. Ignored by a plain resume. Only the server sets it.
+   */
+  sessionId?: string;
   /** `--resume <uuid>`; z `fork: true` dokłada `--fork-session` i NOWY `--session-id`. */
   resumeFrom?: string;
   fork?: boolean;
@@ -255,6 +260,13 @@ export interface HerdrLaunchRequest {
    * that kept that worktree (`sessions/restart-worktree.ts`); the manager builds this request field by field.
    */
   worktree?: string;
+  /**
+   * `--strict-mcp-config --settings <path>` (`argv.ts`): the process runs on Google Vertex, with the server's own
+   * checked copy of the owner's settings file from `prepareVertexStart` (`sessions/vertex-copy.ts`). For a start, a
+   * resume and a fork; with `model` or `pluginDir` the argv build throws. Absent = an ordinary session. Only the
+   * server sets it; the manager builds this request field by field.
+   */
+  vertexSettings?: string;
 }
 
 export interface HerdrLaunchResult {
@@ -358,6 +370,12 @@ export interface HerdrLauncher {
 }
 
 /**
+ * Why no message of the user may go into the pane now; `null` = it may. Synchronous, so the driver asks it with no
+ * `await` before the key.
+ */
+export type SendGate = () => ServerSentence | null;
+
+/**
  * Prawda o tym, jakie agenty żyją, w jakim są stanie i trybie.
  *
  * Supervisor NIE zna managera, a manager nie zna socketu — cały styk to ten interfejs
@@ -367,8 +385,11 @@ export interface HerdrSupervisor extends HerdrLauncher {
   /** Jednokonsumencki strumień cyklu życia. Pierwsze zdarzenia to `appeared` dla stanu bieżącego. */
   readonly events: AsyncIterable<HerdrLifecycleEvent>;
   status(): HerdrStatus;
-  /** Driver przypięty do żywego panelu. Rzuca `HerdrGoneError`, gdy `key` już nie istnieje. */
-  attach(key: string): SessionDriver;
+  /**
+   * Driver przypięty do żywego panelu. Rzuca `HerdrGoneError`, gdy `key` już nie istnieje. `sendGate` stops a message
+   * that was accepted earlier; absent = nothing stops it.
+   */
+  attach(key: string, sendGate?: SendGate): SessionDriver;
   /** Start karencji `idle` po wysyłce — detekcja herdr jest ekranowa i przez chwilę kłamie. */
   markSent(key: string): void;
   /**
@@ -686,11 +707,11 @@ export interface HerdrPaneProcess {
 }
 
 /**
- * One foreground process of a pane for the coordinator plugin recovery (`readPaneProcessArgv` in `client.ts`): its pid
- * and its argv as herdr gives it, one element per argument, or `null` when herdr gives no array of strings. The only
- * path where argv enters the server: the recovery (`sessions/plugin-recovery.ts`) compares the one value after
- * `--plugin-dir` with the server's own copy root, keeps only the matched copy directory, and logs, writes to disk
- * and sends nothing of argv. `name`, `argv0`, `cmdline` and `cwd` do not enter this way.
+ * One foreground process of a pane for the facts of its argv (`readPaneProcessArgv` in `client.ts`): its pid and its
+ * argv as herdr gives it, one element per argument, or `null` when herdr gives no array of strings. The only path
+ * where argv enters the server: `sessions/pane-process.ts` reads it, keeps only the facts drawn from it (the matched
+ * plugin copy, whether the process runs on Vertex), and logs, writes to disk and sends nothing of argv. `name`,
+ * `argv0`, `cmdline` and `cwd` do not enter this way.
  */
 export interface HerdrPaneProcessArgv {
   readonly pid: number;

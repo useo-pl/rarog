@@ -6,16 +6,20 @@ import RarogContract
 // across sessions: the session catalog and the last turns of one session.
 extension RarogClient {
   /// `POST /api/companion/token` z pustym ciałem → klucz KRÓTKI OpenAI Realtime, jego ważność i model z serwera.
+  /// `vertexAware` puts `vertexAware: true` in the body (``CompanionTokenBody``): only for a server with the capability
+  /// `vertex-sessions`.
   ///
   /// A mutation, so it goes through `MutationGate` (compatibility) with `Origin`. Every conversation and every
   /// reconnect uses a NEW key; this call fetches one each time, and the core decides when (a key fetched ahead of a
   /// tap, its age and request gaps live in `RarogStore+CompanionKeys.swift`). Refusals come typed: 404 (older server
   /// or demo) and 503 (`companion-disabled`, `companion-openai-key`) as `.http`, 429 (`companion-throttled`,
-  /// `companion-openai-limit`) as `.rateLimited`, 502 (`companion-openai`) as `.http` with the server's sentence.
+  /// `companion-openai-limit`) as `.rateLimited`, 502 (`companion-openai`) and 409 (`companion-app-outdated`: Google
+  /// Vertex sessions on the server and no `vertexAware`) as `.http` with the server's sentence.
   ///
   /// Błąd dekodowania mówi tylko, KTÓRE pole jest złe — nigdy wartość: w ciele jedzie klucz.
-  public func companionToken() async throws(TransportError) -> CompanionToken {
-    try await companionKey(CompanionToken.self, path: "/api/companion/token")
+  public func companionToken(vertexAware: Bool) async throws(TransportError) -> CompanionToken {
+    try await companionKey(
+      CompanionToken.self, path: "/api/companion/token", body: CompanionTokenBody(vertexAware: vertexAware))
   }
 
   /// `POST /api/companion/speech-token` with an empty body → a temporary Soniox text-to-speech key for the voice
@@ -27,12 +31,14 @@ extension RarogClient {
   ///
   /// A decoding error names only the bad field, never a value: the body carries the key.
   public func companionSpeechToken() async throws(TransportError) -> CompanionSpeechToken {
-    try await companionKey(CompanionSpeechToken.self, path: "/api/companion/speech-token")
+    try await companionKey(CompanionSpeechToken.self, path: "/api/companion/speech-token", body: EmptyBody())
   }
 
-  /// A key route with an empty body; the decoding error names the field without its value.
-  private func companionKey<Key: Decodable>(_ type: Key.Type, path: String) async throws(TransportError) -> Key {
-    let response = try await perform(.post(path, json: EmptyBody()))
+  /// A key route; the decoding error names the field without its value.
+  private func companionKey<Key: Decodable>(
+    _ type: Key.Type, path: String, body: some Encodable & Sendable
+  ) async throws(TransportError) -> Key {
+    let response = try await perform(.post(path, json: body))
     do {
       return try JSONDecoder().decode(type, from: response.body)
     } catch let error as DecodingError {

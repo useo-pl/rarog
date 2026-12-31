@@ -25,6 +25,11 @@ extension ForwardingProbe {
     try await base.answerQuestion(sessionId: sessionId, qId: qId, body)
   }
 
+  // MARK: Google Vertex
+  func createVertexSession(_ body: CreateVertexSessionBody) async throws(TransportError) -> CreateSessionResponse {
+    try await base.createVertexSession(body)
+  }
+
   // MARK: Karty decyzji i karta stanu
   func decideDialog(sessionId: String, _ body: PermissionDecisionBody) async throws(TransportError) {
     try await base.decideDialog(sessionId: sessionId, body)
@@ -109,8 +114,8 @@ extension ForwardingProbe {
   }
 
   // MARK: Agent głosowy
-  func companionToken() async throws(TransportError) -> CompanionToken {
-    try await base.companionToken()
+  func companionToken(vertexAware: Bool) async throws(TransportError) -> CompanionToken {
+    try await base.companionToken(vertexAware: vertexAware)
   }
 
   func companionAsk(sessionId: String, _ body: CompanionAskBody) async throws(TransportError) -> CompanionAnswer {

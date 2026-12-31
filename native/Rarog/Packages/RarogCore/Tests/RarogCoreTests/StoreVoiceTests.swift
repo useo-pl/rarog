@@ -38,6 +38,8 @@ final class VoiceProbe: RarogTransporting, @unchecked Sendable {
     /// Agent głosowy (`VoiceAgentSessionStoreTests`): klucz krótki i pytanie o sesję; `hold` jak wyżej.
     var companion: Result<CompanionToken, TransportError> = .failure(.http(APIFailure(status: 404)))
     var companionCalls = 0
+    /// `vertexAware` of each key request, in order.
+    var vertexAware: [Bool] = []
     var answer: Result<CompanionAnswer, TransportError> = .failure(.http(APIFailure(status: 404)))
     var asks: [(sessionId: String, body: CompanionAskBody)] = []
     /// Soniox speech key of the voice agent; `hold` as above.
@@ -91,10 +93,11 @@ final class VoiceProbe: RarogTransporting, @unchecked Sendable {
     return try result.get()
   }
 
-  func companionToken() async throws(TransportError) -> CompanionToken {
+  func companionToken(vertexAware: Bool) async throws(TransportError) -> CompanionToken {
     try await gated("/api/companion/token")
     let (result, hold) = probe.withLock { state in
       state.companionCalls += 1
+      state.vertexAware.append(vertexAware)
       return (state.companion, state.hold)
     }
     try await wait(hold)

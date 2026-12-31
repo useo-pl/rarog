@@ -73,8 +73,8 @@ final class VoiceAgentRowTests: XCTestCase {
     XCTAssertLessThanOrEqual(rule.maxY, text.minY + 0.5, "the rule stands above the text")
     let foot = rig.controller.footStack.arrangedSubviews
     let order: [UIView] = [
-      rig.controller.mergeCardSlot, rig.controller.activityCard, rig.composer, rig.controller.decisionSlot,
-      rig.controller.stateCardSlot,
+      rig.controller.mergeCardSlot, rig.controller.activityCard, rig.controller.vertexCardSlot, rig.composer,
+      rig.controller.decisionSlot, rig.controller.stateCardSlot,
     ]
     XCTAssertEqual(foot.count, order.count)
     XCTAssertTrue(zip(foot, order).allSatisfy { $0 === $1 }, "the foot keeps its order during a conversation")

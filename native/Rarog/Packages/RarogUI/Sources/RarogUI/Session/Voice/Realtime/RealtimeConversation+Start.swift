@@ -213,6 +213,7 @@ extension RealtimeKeyError {
     case .keyRejected: .keyRejected
     case .limit: .openAILimit
     case .throttled: .throttled
+    case let .appOutdated(message): .appOutdated(message)
     case .unavailable: .unavailable
     }
   }

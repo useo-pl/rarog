@@ -5571,6 +5571,24 @@
         }
       }
     },
+    "server.rest.companion-app-outdated" : {
+      "comment" : "Server sentence, area rest, code rest.companion-app-outdated. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The voice agent needs a newer app, one that keeps it away from Google Vertex sessions. Update the app."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent głosowy wymaga nowszej apki, takiej, która nie pokazuje mu sesji z Google Vertex. Zaktualizuj apkę."
+          }
+        }
+      }
+    },
     "server.rest.companion-busy" : {
       "comment" : "Server sentence, area rest, code rest.companion-busy. No arguments.",
       "extractionState" : "manual",
@@ -5891,6 +5909,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agent głosowy czyta od 1 do 3 tur sesji (count)."
+          }
+        }
+      }
+    },
+    "server.rest.companion-vertex" : {
+      "comment" : "Server sentence, area rest, code rest.companion-vertex. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The voice agent can't read this session. It's from Google Vertex, or the server can't tell yet that it isn't."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent głosowy nie może czytać tej sesji. Jest z Google Vertex albo serwer jeszcze nie wie, czy nie jest."
           }
         }
       }
@@ -9099,6 +9135,168 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude Code jeszcze nie ufa temu katalogowi, więc panel zapyta, czy mu ufasz. Odpowiedz na karcie albo w terminalu, gdy karta nie ma przycisku."
+          }
+        }
+      }
+    },
+    "server.session.vertex-check-needed" : {
+      "comment" : "Server sentence, area session, code session.vertex-check-needed. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Google Vertex settings file hasn't passed a trial question as it is now. Nothing was started. Run `rarog vertex check` in a terminal, then try again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plik ustawień Google Vertex w obecnej postaci nie przeszedł pytania próbnego. Nic nie uruchomiono. Uruchom w terminalu `rarog vertex check`, a potem spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "server.session.vertex-model" : {
+      "comment" : "Server sentence, area session, code session.vertex-model. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog doesn't change the model of a conversation that belongs to Google Vertex: Claude Code would save it in the account settings, for every new session. Nothing was changed."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog nie zmienia modelu rozmowy, która należy do Google Vertex: Claude Code zapisałby go w ustawieniach konta, dla każdej nowej sesji. Nic nie zmieniono."
+          }
+        }
+      }
+    },
+    "server.session.vertex-not-marked" : {
+      "comment" : "Server sentence, area session, code session.vertex-not-marked. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog couldn't save the mark that this conversation belongs to Google Vertex. Nothing was started. Check the free disk space and the permissions of Rarog's data directory."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog nie zapisał znacznika, że ta rozmowa należy do Google Vertex. Nic nie uruchomiono. Sprawdź wolne miejsce na dysku i uprawnienia katalogu danych Raroga."
+          }
+        }
+      }
+    },
+    "server.session.vertex-not-ready" : {
+      "comment" : "Server sentence, area session, code session.vertex-not-ready. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server can't start a session through Google Vertex. Nothing was started. Run `rarog vertex status` in a terminal to see why."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer nie może uruchomić sesji przez Google Vertex. Nic nie uruchomiono. Uruchom w terminalu `rarog vertex status`, żeby zobaczyć powód."
+          }
+        }
+      }
+    },
+    "server.session.vertex-not-running" : {
+      "comment" : "Server sentence, area session, code session.vertex-not-running. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This conversation belongs to Google Vertex, but the session isn't running through it. Nothing was sent. Resume it through Vertex."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta rozmowa należy do Google Vertex, ale sesja nie działa przez Vertex. Nic nie wysłano. Wznów ją przez Vertex."
+          }
+        }
+      }
+    },
+    "server.session.vertex-own-model" : {
+      "comment" : "Server sentence, area session, code session.vertex-own-model. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A session through Google Vertex takes its models from the Vertex settings file. Start it without a model. Nothing was started."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesja przez Google Vertex bierze modele z pliku ustawień Vertex. Uruchom ją bez wybranego modelu. Nic nie uruchomiono."
+          }
+        }
+      }
+    },
+    "server.session.vertex-process-unknown" : {
+      "comment" : "Server sentence, area session, code session.vertex-process-unknown. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog can't tell yet whether this session runs through Google Vertex. Nothing was sent. Try again in a moment."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog nie wie jeszcze, czy ta sesja działa przez Google Vertex. Nic nie wysłano. Spróbuj ponownie za chwilę."
+          }
+        }
+      }
+    },
+    "server.session.vertex-start-unavailable" : {
+      "comment" : "Server sentence, area session, code session.vertex-start-unavailable. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This conversation turned out to belong to Google Vertex just now. Nothing was restarted. Try again to restart it through Vertex."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okazało się właśnie, że ta rozmowa należy do Google Vertex. Niczego nie uruchomiono ponownie. Spróbuj jeszcze raz, żeby uruchomić ją ponownie przez Vertex."
+          }
+        }
+      }
+    },
+    "server.session.vertex-start-unknown" : {
+      "comment" : "Server sentence, area session, code session.vertex-start-unknown. No arguments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog couldn't read this conversation to its end, so it can't rule out that it belongs to Google Vertex. Nothing was started. Try again in a moment."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarog nie doczytał tej rozmowy do końca, więc nie może wykluczyć, że należy do Google Vertex. Nic nie uruchomiono. Spróbuj ponownie za chwilę."
           }
         }
       }

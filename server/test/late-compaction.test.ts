@@ -35,6 +35,7 @@ interface Deps {
 function deps(out: Deps): Parameters<typeof lateCompactionBoundary>[2] {
   const store: SeenMarkStore = {
     seq: () => undefined, seenBy: () => undefined, unseenSeq: () => undefined, markUnseen: () => undefined,
+    dropMarkAhead: () => undefined, verdict: () => undefined, keepVerdict: () => undefined,
     mark: (_key, _engine, seq, by) => { out.marks.push({ seq, by }); },
   };
   return {

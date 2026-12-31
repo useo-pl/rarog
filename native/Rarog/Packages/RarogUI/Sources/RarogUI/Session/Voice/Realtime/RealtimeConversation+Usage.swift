@@ -163,6 +163,7 @@ extension RealtimeConversation.End {
     case .keyRejected: "key-rejected"
     case .openAILimit: "openai-limit"
     case .throttled: "throttled"
+    case .appOutdated: "app-outdated"
     case .unavailable: "unavailable"
     case .instructionsTooLong: "instructions-too-long"
     case .failed: "failed"

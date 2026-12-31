@@ -230,6 +230,51 @@ final class HeaderSessionSlotUITests: XCTestCase {
     keep(app, "folded-terminal-armed")
   }
 
+  /// The terminal's keyboard button stands in the strip, not in the key bar: it brings the keyboard up and hides it, on
+  /// the terminal screen and in the Pop-Up Terminal window.
+  @MainActor
+  func testTerminalKeyboardButtonInVerticalBar() throws {
+    try requireVerticalBar()
+    let app = try launch(environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1", "RAROG_UI_TEST_FAKE_TERMINAL": "1"])
+    try requireStrip(app)
+    XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: Self.terminalUrl)))
+    let keyboard = element(app, "terminal.keyboard")
+    XCTAssertTrue(waitOnTop(keyboard, timeout: 10), "the keyboard button reachable")
+    assertInStrip(app, keyboard)
+    XCTAssertTrue(element(app, "terminal.key.pad").exists, "the key bar")
+    XCTAssertFalse(element(app, "terminal.key.keyboard").exists, "no keyboard key in the key bar")
+    toggleKeyboard(app, keyboard, "folded-terminal-keyboard")
+  }
+
+  /// The same in the Pop-Up Terminal window, whose bar is the strip too.
+  @MainActor
+  func testPopupKeyboardButtonInVerticalBar() throws {
+    try requireVerticalBar()
+    let app = try launch(environment: ["RAROG_UI_TEST_NO_HW_KEYBOARD": "1", "RAROG_UI_TEST_FAKE_TERMINAL": "1"])
+    try requireStrip(app)
+    try openWillow(app)
+    element(app, "header.terminalPopup").tap()
+    let keyboard = element(app, "terminal.popup.keyboard")
+    XCTAssertTrue(waitOnTop(keyboard, timeout: 10), "the window's keyboard button reachable")
+    XCTAssertFalse(element(app, "terminal.key.keyboard").exists, "no keyboard key in the key bar")
+    toggleKeyboard(app, keyboard, "folded-popup-keyboard")
+  }
+
+  /// Up, then down again with the same button; a screenshot of each.
+  @MainActor
+  private func toggleKeyboard(_ app: XCUIApplication, _ button: XCUIElement, _ name: String) {
+    XCTAssertFalse(app.keyboards.firstMatch.exists, "\(name): the keyboard starts down")
+    button.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForAppearance(timeout: 5), "\(name): the button shows the keyboard")
+    sleep(2)
+    for label in ["Continue", "Kontynuuj"] where app.buttons[label].exists { app.buttons[label].tap() }
+    keep(app, "\(name)-up")
+    XCTAssertTrue(waitOnTop(button, timeout: 5), "\(name): the button reachable over the keyboard")
+    button.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForDisappearance(timeout: 5), "\(name): the button hides the keyboard")
+    keep(app, "\(name)-down")
+  }
+
   /// The header of a session for a pixel comparison between builds.
   @MainActor
   func testHeaderShot() throws {

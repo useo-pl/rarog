@@ -111,7 +111,10 @@ async function handlePair(
       id: identity.store.serverId,
       name: identity.serverName,
       version: config.version,
-      capabilities: serverCapabilities({ inbox: deps.inbox !== undefined, files: config.filesEnabled }),
+      capabilities: serverCapabilities({
+        inbox: deps.inbox !== undefined, files: config.filesEnabled, vertexSessions: ctx.manager.vertexProtection(),
+        vertex: await deps.vertexReady?.() ?? false,
+      }),
       // Serwer iroh — ten sam co w `/api/version`; serwer bez nasłuchu iroh pisze `null`.
       iroh: deps.iroh ?? null,
     },

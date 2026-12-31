@@ -95,6 +95,7 @@ class ScriptedManager implements ManagerApi {
   async create(): Promise<{ sessionId: string; state: 'starting' }> {
     return { sessionId: this.session.id, state: 'starting' };
   }
+  createVertex(): Promise<{ sessionId: string; state: 'starting' }> { return this.create(); }
   async sendMessage(): Promise<{ replayed: boolean }> { return { replayed: false }; }
   async resolvePermission(): Promise<ResolveResult> { return { outcome: 'gone' }; }
   async dialogKey(): Promise<DialogKeyOutcome> { return { kind: 'not-shown' }; }
@@ -134,6 +135,10 @@ class ScriptedManager implements ManagerApi {
   filesPort(): SessionFilesPort { throw new Error('nieużywane w tym teście'); }
   branchDiffPort(): BranchDiffPort { throw new Error('not used in this test'); }
   pluginDirOf(): string | null { return null; }
+  vertexOf(): null { return null; }
+  settleVertex(): Promise<null> { return Promise.resolve(null); }
+  vertexConversation(): Promise<null> { return Promise.resolve(null); }
+  vertexProtection(): boolean { return false; }
 
   transcript(): {
     messages: TranscriptMessage[];

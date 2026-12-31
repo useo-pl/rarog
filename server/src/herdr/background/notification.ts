@@ -142,7 +142,7 @@ export interface TaskNotification {
   readonly id: string;
   /** Zawartość `<status>`; `''` = meldunek bez statusu (zdarzenie monitora, nie koniec). */
   readonly status: string;
-  /** Zawartość `<summary>`; `''` = brak. */
+  /** Zawartość `<summary>` bez kodowania `&`, `<`, `>` ({@link unescapeMarkup}); `''` = brak. */
   readonly summary: string;
   /** Nazwa zadania z pierwszego cudzysłowu w streszczeniu, bez sufitu długości; `''` = brak. */
   readonly name: string;
@@ -189,6 +189,16 @@ function unescapeQuotes(summary: string): string {
   return summary.replace(/\\"/g, '"');
 }
 
+const ESCAPED: Readonly<Record<string, string>> = { '&amp;': '&', '&lt;': '<', '&gt;': '>' };
+
+/**
+ * The summary as the model wrote it: Claude Code escapes `&`, `<` and `>` in it and nothing else (measured on
+ * 2.1.332–2.1.358). One pass, so a command that holds the text `&lt;` itself keeps it.
+ */
+function unescapeMarkup(summary: string): string {
+  return summary.replace(/&(?:amp|lt|gt);/g, (entity) => ESCAPED[entity] ?? entity);
+}
+
 /** Nazwa z pierwszego cudzysłowu w `<summary>`. */
 function quotedName(summary: string): string {
   return /"([^"]+)"/.exec(unescapeQuotes(summary))?.[1]?.trim() ?? '';
@@ -231,7 +241,7 @@ function noteOf(text: string): NotificationNote {
  * się rozłożyć (notka idzie po `origin`), a reduktor pyta wcześniej {@link isTaskNotification}.
  */
 export function parseTaskNotification(text: string): TaskNotification {
-  const summary = tag(text, SUMMARY);
+  const summary = unescapeMarkup(tag(text, SUMMARY));
   const exitCode = exitCodeOf(summary);
   return {
     id: tag(text, TASK_ID),

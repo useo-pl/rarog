@@ -319,27 +319,26 @@ way. Any other resume and every fork start without the plugin; `coordinator: tru
 nothing, so a resume cannot make a conversation the coordinator.
 
 After a server restart the server has no `Session.pluginDir` for the panes it finds, so it reads the plugin from the
-pane's own process (`server/src/sessions/plugin-recovery.ts`). It asks herdr `pane.process_info` of the session's pane
-(`readPaneProcessArgv`), which gives each foreground process with its argv as an array, one element per argument. The
-pane's process is the one foreground process whose pid the CLI process registry (`CliRegistryState.cliPidsOf`) lists
-for the session's conversation (herdr and the registry give the same pid for a Claude Code process, measured on
-2.1.333). Its argv after the program must be one the server itself builds for a Claude Code start (`assertAllowedArgs`
-in `server/src/herdr/argv.ts`: its closed set of flags, each value in its own element), so a prompt, `--` or a flag
-the server never writes gives none. Its plugin directory is the value of `--plugin-dir` when it equals
-`<dataDir>/plugins/coordinator/<version>` with a copy name as `<version>` (`isVersionName`), whichever version it is
-and whether or not the directory is still there; another root, more segments, `..` or a flag with no value give none.
-The argv array keeps argument boundaries, so the flag's text inside another argument, after `--` or as the value of
-another flag is never taken for the flag; the joined command line of `ps` cannot tell the two apart. The read starts
-when the pane's summary is built and after each reading of the CLI process registry, once per pane, conversation and
-set of registry pids. Every change of the pane's plugin directory (a copy found, lost or swapped for another) builds
-the pane's summary again, so the registry gives the role back if the pane runs the stored conversation and the project
-is watched again, or withdraws the role and the project is let go. The recovered directory also feeds the pane's
-command catalog and the copy cleanup. Nothing of it goes to `coordinators.json`, and no start changes. The answer
-holds while the registry lists its process; a failed reading of the registry keeps it, and a reading that lists the
-conversation without that process makes it unknown and asks the pane again. No matching process, two matching
-processes, a process without argv and a herdr error are unknown; the pane is asked again after 30 s
-(`PLUGIN_RECOVERY_RETRY_MS`), at the next registry reading or summary, or at once when the registry lists another set
-of processes.
+pane's own process (`server/src/sessions/plugin-recovery.ts`, over the reader in `pane-process.ts`). It asks herdr
+`pane.process_info` of the session's pane (`readPaneProcessArgv`), which gives each foreground process with its argv as
+an array, one element per argument. The pane's process is the one foreground process whose pid the CLI process registry
+(`CliRegistryState.cliPidsOf`) lists for the session's conversation (herdr and the registry give the same pid for a
+Claude Code process, measured on 2.1.333). Its argv after the program must be one the server itself builds for a Claude
+Code start (`assertAllowedArgs` in `server/src/herdr/argv.ts`: its closed set of flags, each value in its own element),
+so a prompt, `--` or a flag the server never writes gives none. Its plugin directory is the value of `--plugin-dir` when
+it equals `<dataDir>/plugins/coordinator/<version>` with a copy name as `<version>` (`isVersionName`), whichever version
+it is and whether or not the directory is still there; another root, more segments, `..` or a flag with no value give
+none. The argv array keeps argument boundaries, so the flag's text inside another argument, after `--` or as the value
+of another flag is never taken for the flag; the joined command line of `ps` cannot tell the two apart. The read starts
+when the pane's summary is built and after each reading of the CLI process registry, once per pane, conversation and set
+of registry pids. Every change of the pane's plugin directory (a copy found, lost or swapped for another) builds the
+pane's summary again, so the registry gives the role back if the pane runs the stored conversation and the project is
+watched again, or withdraws the role and the project is let go. The recovered directory also feeds the pane's command
+catalog and the copy cleanup. Nothing of it goes to `coordinators.json`, and no start changes. The answer holds while
+the registry lists its process; a failed reading of the registry keeps it, and a reading that lists the conversation
+without that process makes it unknown and asks the pane again. No matching process, two matching processes, a process
+without argv and a herdr error are unknown; the pane is asked again after 30 s (`PANE_PROCESS_RETRY_MS`), at the next
+registry reading or summary, or at once when the registry lists another set of processes.
 
 Limits:
 

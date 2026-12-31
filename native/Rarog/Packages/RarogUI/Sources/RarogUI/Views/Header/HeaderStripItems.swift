@@ -41,6 +41,10 @@ struct HeaderStripItems: ViewModifier {
             ToolbarItem(placement: .topBarTrailing) { TerminalMenuButton(chrome: terminal, styled: false) }
               .axisBehavior(.verticalPreferred)
           }
+          if icons.terminalMenu && terminal.keyboard != .absent {
+            ToolbarItem(placement: .topBarTrailing) { keyboardButton }
+              .axisBehavior(.verticalPreferred)
+          }
           if icons.inTitleRow(verticalBar: true) > 0 {
             ToolbarItem(placement: .topBarTrailing) {
               HStack(spacing: HeaderMetrics.iconSpacing) {
@@ -66,6 +70,17 @@ struct HeaderStripItems: ViewModifier {
       Label(UICopy.shortcutPopupShell, systemImage: "terminal")
     }
     .accessibilityIdentifier("header.terminalPopup")
+  }
+
+  /// Hides the terminal's on-screen keyboard or brings it back. Only here: without a vertical bar the terminal's key
+  /// bar has the button.
+  private var keyboardButton: some View {
+    Button {
+      terminal.toggleKeyboard()
+    } label: {
+      Label(terminal.keyboard.label, systemImage: terminal.keyboard.symbol)
+    }
+    .accessibilityIdentifier("terminal.keyboard")
   }
 
   /// The right panel toggle (`InspectorToggleButton`'s action and state) as a bar item.

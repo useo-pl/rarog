@@ -546,6 +546,7 @@ async function supervisorHarness(agents: Record<string, unknown>[] = [RAW_AGENT]
     hidden: {
       aliasFor: () => undefined, rememberAlias: async () => {}, seenSeq: () => undefined, markSeen: async () => {},
       unseenSeq: () => undefined, markUnseen: async () => {}, flush: async () => {}, seenBy: () => undefined,
+      dropMarkAhead: async () => {}, verdict: () => undefined, keepVerdict: async () => {},
     },
   });
   sockets.push(supervisor);

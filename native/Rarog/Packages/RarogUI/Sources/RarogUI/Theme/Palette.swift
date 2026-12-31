@@ -105,6 +105,10 @@ public enum Palette {
     dark: PaletteTokens.err.dark, light: PaletteTokens.err.light,
     darkAlpha: CGFloat(TabTokens.closeArmedWashAlpha.dark), lightAlpha: CGFloat(TabTokens.closeArmedWashAlpha.light))
   static let linkInk = dynamic(PaletteTokens.linkInk)
+  /// The Google Vertex mark of the message field (`PaletteTokens+Vertex`).
+  static let vertexEdge = dynamic(PaletteTokens.vertexEdge)
+  static let vertexFill = dynamic(PaletteTokens.vertexFill)
+  static let vertexOffFill = dynamic(PaletteTokens.vertexOffFill)
 
   // MARK: Controls, boxes and windows (`PaletteTokens+Controls.swift`)
 
@@ -127,6 +131,14 @@ public enum Palette {
   }
 
   static let box = dynamic(PaletteTokens.box)
+  /// The right panel's own colours (`InspectorTokens`).
+  static let inspectorFill = dynamic(InspectorTokens.fill)
+  static let inspectorMeta = dynamic(InspectorTokens.meta, high: PaletteTokens.muted2High)
+  static let inspectorLinkGlyph = dynamic(InspectorTokens.linkGlyph)
+  static let inspectorAdded = dynamic(InspectorTokens.added)
+  static let inspectorModified = dynamic(InspectorTokens.modified)
+  static let inspectorDeleted = dynamic(InspectorTokens.deleted)
+  static let inspectorControl = dynamic(InspectorTokens.control)
   static let boxFooter = dynamic(PaletteTokens.boxFooter)
   static let boxFooterPhone = dynamic(PaletteTokens.boxFooterPhone)
   static let listPhone = dynamic(PaletteTokens.listPhone)
@@ -296,12 +308,6 @@ enum Fonts {
 enum Eyebrow {
   /// Rozstrzelenie 0,08 em przy 12 pt (`caption1` w Large).
   static let tracking: CGFloat = 0.96
-  /// Rozmiar `caption1` w Large — punkt odniesienia dla większych etykiet.
-  static let baseSize: CGFloat = 12
-  /// The right panel's section labels ("Background", "Recently finished", "Files"): 14 pt at the default text
-  /// size, 2 pt more than the other labels, in the proportional system face. They grow and shrink with Dynamic
-  /// Type like `caption`: below the default text size a plain label is 11 pt and this one 13.
-  static let panelSize: CGFloat = 14
   /// The label's font at the default size (`caption` monospaced, medium); also what the list bar measures its title
   /// with (`ListHeaderTitle.width`).
   static let font: AppFont = .caption.monospaced().weight(.medium)
@@ -316,43 +322,20 @@ enum Eyebrow {
 
 private struct EyebrowStyle: ViewModifier {
   var color: UIColor
-  /// Rozmiar przy domyślnym piśmie; `nil` = `caption` (12 pt).
-  var size: CGFloat?
-  /// Ten sam rozmiar po Dynamic Type stylu `caption`. Skalowany jest ROZMIAR, nie mnożnik: mnożnik „1" system
-  /// zaokrągla do piksela i przy piśmie poniżej domyślnego zostaje jedynką, więc etykieta stałaby na pełnych
-  /// 14 pt obok zwykłych po 11.
-  @AppScaledMetric private var scaled: CGFloat
-
-  init(color: UIColor, size: CGFloat?) {
-    self.color = color
-    self.size = size
-    _scaled = AppScaledMetric(wrappedValue: size ?? Eyebrow.baseSize, relativeTo: .caption)
-  }
-
-  /// The larger label, only the right panel's section labels: the proportional system face at the scaled size,
-  /// while every other label stays mono.
-  private var sizedFont: Font { .system(size: scaled, weight: .medium) }
-
-  @ViewBuilder private func styled(_ content: Content) -> some View {
-    if size != nil {
-      content.font(sizedFont)
-    } else {
-      content.appFont(Eyebrow.font)
-    }
-  }
 
   func body(content: Content) -> some View {
-    styled(content)
+    content
+      .appFont(Eyebrow.font)
       .textCase(.uppercase)
-      .tracking(Eyebrow.tracking * (size ?? Eyebrow.baseSize) / Eyebrow.baseSize)
+      .tracking(Eyebrow.tracking)
       .foregroundStyle(Color(uiColor: color))
   }
 }
 
 extension View {
-  /// Etykieta sekcji w stylu PWA (`Eyebrow`); `size` tylko tam, gdzie etykieta ma być większa niż `caption`.
-  func eyebrow(_ color: UIColor = Palette.muted, size: CGFloat? = nil) -> some View {
-    modifier(EyebrowStyle(color: color, size: size))
+  /// A section label in the shared style (`Eyebrow`).
+  func eyebrow(_ color: UIColor = Palette.muted) -> some View {
+    modifier(EyebrowStyle(color: color))
   }
 }
 #endif

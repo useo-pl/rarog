@@ -25,10 +25,9 @@ struct RarogLiveActivity: Widget {
       let presentation = LiveActivityPresentation(context.state, machine: context.attributes.machine)
       LiveActivityLockScreenView(presentation: presentation, isStale: context.isStale)
         .widgetURL(presentation.link)
-        // Translucent black over the Lock Screen. With a custom tint the system no longer adapts the content
-        // colors, so the tile is pinned to the dark theme its colors are made for, light mode included.
-        .environment(\.colorScheme, .dark)
-        .activityBackgroundTint(.black.opacity(0.7))
+        // The view draws the translucent ground, which follows the dimmed Lock Screen; the system's stays clear.
+        .modifier(LiveActivityGround())
+        .activityBackgroundTint(.clear)
         .activitySystemActionForegroundColor(.white)
     } dynamicIsland: { context in
       let presentation = LiveActivityPresentation(context.state, machine: context.attributes.machine)

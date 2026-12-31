@@ -13,8 +13,12 @@ import RarogCore
 //   result for the model from `VoiceAgentToolText`; `show_prompt` → the prompt in the message field (`placePrompt` of
 //   the screen, `VoiceAgentDraft`); `send_prompt` → the send operation of the field, the same as ↑ (`sendField` of the
 //   screen), only while the prompt stands in the field; the result from `VoiceAgentToolText.send`.
+// - Google Vertex: the transcript goes only while the session is open to the voice agent
+//   (`AppState.voiceAgentAccess(_:)`). While it is not known, the content stays what it was at the last look at an open
+//   session, so nothing new goes and the turns that came meanwhile go once the session is open again; `ask_session`
+//   refuses before the question and does not pass on an answer that came to a session no longer open.
 // - End rules: `VoiceAgentWatch` over the app state the screen reports (`watchInput`): `/clear`, `/resume`, another
-//   session, background, hidden field, turned off, logout, unpairing, other server.
+//   session, background, hidden field, turned off, a Google Vertex conversation, logout, unpairing, other server.
 
 @MainActor
 final class VoiceAgentSessionHost: VoiceAgentHost {
@@ -32,6 +36,8 @@ final class VoiceAgentSessionHost: VoiceAgentHost {
 
   private let backend: any VoiceAgentBackend
   private var watch: VoiceAgentWatch?
+  /// The transcript at the last look at it while the session was open to the voice agent.
+  private var openTranscript: [TranscriptMessage] = []
 
   init(sessionId: String, backend: any VoiceAgentBackend) {
     self.sessionId = sessionId
@@ -41,8 +47,7 @@ final class VoiceAgentSessionHost: VoiceAgentHost {
   func content() -> RealtimeConversation.Content {
     .session(
       messages: { [weak self] in
-        guard let self else { return [] }
-        return self.backend.transcript(sessionId: self.sessionId)
+        self?.transcript() ?? []
       },
       askSession: { [weak self] question in await self?.ask(question) ?? VoiceAgentToolText.ask(.cancelled) },
       showPrompt: { [weak self] text, version in
@@ -58,8 +63,19 @@ final class VoiceAgentSessionHost: VoiceAgentHost {
     var watch = VoiceAgentWatch(sessionId: sessionId, start: input)
     if let reason = watch.check(input) { return reason }
     self.watch = watch
+    transcript()
     return nil
   }
+
+  /// The session's transcript as the voice agent may have it (Google Vertex, the rule at the top). A start calls it at
+  /// once: the instructions are built only after the keys came, when the fact may be missing.
+  @discardableResult
+  func transcript() -> [TranscriptMessage] {
+    if isOpen, let messages = backend.transcript(sessionId: sessionId) { openTranscript = messages }
+    return openTranscript
+  }
+
+  private var isOpen: Bool { backend.voiceAgentAccess(sessionId) == .open }
 
   func endReason() -> VoiceAgentWatch.Reason? {
     guard var watch, let input = watchInput.flatMap({ $0() }) else { return nil }
@@ -69,7 +85,10 @@ final class VoiceAgentSessionHost: VoiceAgentHost {
   }
 
   private func ask(_ question: String) async -> String {
-    VoiceAgentToolText.ask(await backend.ask(sessionId: sessionId, question: question))
+    guard isOpen else { return RealtimeConversation.toolError(VoiceAgentToolText.sessionClosedSentence) }
+    let outcome = await backend.ask(sessionId: sessionId, question: question)
+    guard isOpen else { return RealtimeConversation.toolError(VoiceAgentToolText.sessionClosedSentence) }
+    return VoiceAgentToolText.ask(outcome)
   }
 
   private func place(_ text: String, version: Int) -> RealtimePromptShown {

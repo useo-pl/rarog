@@ -71,12 +71,12 @@ struct InspectorPanel: View {
         // Wiersz musi być bezpośrednim dzieckiem stosu z `scrollTargetLayout`, żeby był celem kotwicy, a
         // `TimelineView` wokół całej sekcji tego nie gwarantuje (`InspectorUITests`).
         BackgroundTasksHeader(frozen: freeze.frozenAt != nil, header: BackgroundHeader(tasks))
-          .padding(.bottom, 10)
+          .padding(.bottom, 4)
           .id(InspectorModel.backgroundAnchor)
         if lines.isEmpty {
           Text(UICopy.inspectorNothingInBackground)
             .appFont(.subheadline)
-            .foregroundStyle(Color(uiColor: Palette.muted))
+            .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
             .accessibilityIdentifier("inspector.background.empty")
         }
         ForEach(lines) { line in
@@ -154,9 +154,9 @@ struct InspectorPanel: View {
     .accessibilityIdentifier("inspector.panel")
   }
 
-  /// Column: the box (`ColumnBox`) in the width from `RarogInspector.boxWidth`, and the panel's own keyboard
+  /// Column: the panel's box (`ColumnBox`, `inspectorFill`) in the width from `RarogInspector.boxWidth`, and the panel's own keyboard
   /// measurement; its place and width handle stand in `MainSplitView`. Drawer: the same box in the drawer's width,
-  /// with no handle (`InspectorDrawer.swift`).
+  /// with a stronger rim over the session's text and no handle (`InspectorDrawer.swift`).
   @ViewBuilder
   private func placed(_ scroll: some View) -> some View {
     switch placement {
@@ -166,14 +166,14 @@ struct InspectorPanel: View {
         .frame(width: navigation.inspector.boxWidth)
         .frame(maxHeight: .infinity)
         .background { KeyboardProbe { keyboard = $0 } }
-        .modifier(ColumnBox())
+        .modifier(ColumnBox(fill: Palette.inspectorFill, rim: .panelColumn))
     case let .drawer(width):
       scroll
         .safeAreaPadding(.bottom, keyboard)
         .frame(width: InspectorModel.boxWidth(of: width))
         .frame(maxHeight: .infinity)
         .background { KeyboardProbe { keyboard = $0 } }
-        .modifier(ColumnBox())
+        .modifier(ColumnBox(fill: Palette.inspectorFill, rim: .panelDrawer))
     }
   }
 
@@ -232,10 +232,10 @@ private struct InspectorFinishedSection: View {
 
   var body: some View {
     BackgroundSectionTitle(text: UICopy.inspectorFinishedTitle)
-      .padding(.top, 18)
-      .padding(.bottom, 10)
-      .id(InspectorModel.finishedAnchor)
       .accessibilityIdentifier("inspector.finished.title")
+      .panelSectionStart()
+      .padding(.bottom, 4)
+      .id(InspectorModel.finishedAnchor)
     ForEach(rows) { row in
       FinishedTaskRowView(row: row, identifier: "inspector.finished.\(row.id)")
     }
@@ -245,22 +245,17 @@ private struct InspectorFinishedSection: View {
 // MARK: - Artefakty
 
 /// ARTEFAKTY: strony na claude.ai opublikowane w bieżącej rozmowie sesji, najnowsza publikacja pierwsza;
-/// sekcja stoi tylko z wierszami i się nie zwija (zmierzone maksimum to cztery). Nad etykietą kreska jak nad
-/// PLIKAMI. Wiersze płasko, bez kontenera — każdy jest celem kotwicy panelu.
+/// sekcja stoi tylko z wierszami i się nie zwija (zmierzone maksimum to cztery). Sekcje rozdziela cienka linia
+/// (`panelSectionStart`). Wiersze płasko, bez kontenera — każdy jest celem kotwicy panelu.
 private struct InspectorArtifactsSection: View {
   let rows: [ArtifactRow]
 
   var body: some View {
-    Rectangle()
-      .fill(Color(uiColor: Palette.border))
-      .frame(height: 1)
-      .padding(.top, 22)
-      .accessibilityHidden(true)
     BackgroundSectionTitle(text: UICopy.inspectorArtifactsTitle)
-      .padding(.top, 18)
-      .padding(.bottom, 6)
-      .id(InspectorModel.artifactsAnchor)
       .accessibilityIdentifier("inspector.artifacts.title")
+      .panelSectionStart()
+      .padding(.bottom, 4)
+      .id(InspectorModel.artifactsAnchor)
     ForEach(rows) { row in
       ArtifactRowView(row: row)
     }
@@ -271,7 +266,7 @@ private struct InspectorArtifactsSection: View {
 
 /// PULL REQUESTY (`docs/pull-requests.md`): PR-y właściciela powiązane z bieżącą rozmową sesji wpisem `pr-link`,
 /// najnowszy pierwszy; sekcja stoi tylko z wierszami (serwer wysyła najwyżej 20).
-/// Kreska nad etykietą i wiersze płasko, bez kontenera, jak ARTEFAKTY — każdy wiersz jest celem kotwicy panelu.
+/// Wiersze płasko, bez kontenera, jak ARTEFAKTY — każdy wiersz jest celem kotwicy panelu.
 /// Open, draft and unknown-state PRs stay in view; merged and closed ones fold under one row at the end
 /// (`PullRequestRows.split`), folded by default.
 private struct InspectorPullRequestsSection: View {
@@ -281,16 +276,11 @@ private struct InspectorPullRequestsSection: View {
 
   var body: some View {
     let split = PullRequestRows.split(rows)
-    Rectangle()
-      .fill(Color(uiColor: Palette.border))
-      .frame(height: 1)
-      .padding(.top, 22)
-      .accessibilityHidden(true)
     BackgroundSectionTitle(text: UICopy.inspectorPullRequestsTitle)
-      .padding(.top, 18)
-      .padding(.bottom, 6)
-      .id(InspectorModel.pullRequestsAnchor)
       .accessibilityIdentifier("inspector.pullRequests.title")
+      .panelSectionStart()
+      .padding(.bottom, 4)
+      .id(InspectorModel.pullRequestsAnchor)
     ForEach(split.shown) { row in
       PullRequestRowView(row: row)
     }
@@ -307,7 +297,7 @@ private struct InspectorPullRequestsSection: View {
 
 /// "Merged and Closed (3)" at the end of the PR section: a button that unfolds the merged and closed PRs under it.
 /// The chevron sits in the glyph column of the PR rows and turns like the phase and directory chevrons; the label in
-/// `text2`, the count in `muted2` like the rest of the metadata. VoiceOver hears the label with the count and the
+/// `muted`, the count in the panel's `meta` like the rest of the metadata. VoiceOver hears the label with the count and the
 /// expanded or collapsed value.
 private struct PullRequestsSettledRow: View {
   let count: Int
@@ -329,10 +319,10 @@ private struct PullRequestsSettledRow: View {
         }
         Text(UICopy.pullRequestsSettled)
           .appFont(.footnote)
-          .foregroundStyle(Color(uiColor: Palette.text2))
+          .foregroundStyle(Color(uiColor: Palette.muted))
         Text(UICopy.pullRequestsSettledCount(count))
           .appFont(.footnote.monospacedDigit())
-          .foregroundStyle(Color(uiColor: Palette.muted2))
+          .foregroundStyle(Color(uiColor: Palette.inspectorMeta))
         Spacer(minLength: 8)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -400,7 +390,7 @@ private struct KeyboardProbe: UIViewRepresentable {
 
 /// Where the panel stands: the column beside the transcript (the iPad) or the drawer over the session (a phone).
 enum InspectorPlacement: Equatable {
-  /// Kolumna 320 pt z kreską od transkryptu; panel sam odmierza klawiaturę.
+  /// The box beside the session; the panel measures the keyboard itself.
   case column
   /// The drawer over the session (a phone): the box in the drawer's frame `width`; the panel measures the keyboard
   /// itself.

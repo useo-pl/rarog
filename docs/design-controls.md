@@ -24,13 +24,14 @@ Values are dark / light.
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `box` | `#151515` / `#FFFFFF` | the box the list and the inspector stand in (iPad, Mac) |
+| `box` | `#151515` / `#FFFFFF` | the box the list stands in (iPad, Mac) |
+| `InspectorTokens.fill` | `#0E0E0E` / `#F7F7FA` | the box the right panel stands in (iPad, Mac, a phone's drawer) |
 | `boxFooter` | `#1A1A1A` / `#F7F7FA` | the list footer at rest inside the box |
 | `boxFooterPhone` | `#121212` / `#F7F7FA` | the list footer at rest on the phone |
 | `listPhone` | `#0D0D0D` / `#F2F2F7` | the ground of the list and its project cards on the phone (light = `--bg`) |
 | `windowFill` | `#1C1C1E` / `#F2F2F7` | the content of a window (sheet) |
 | `groupFill` | ink 4.5 % over `windowFill` / `#FFFFFF` | a group of rows in a window (dark ≈ `#262628`) |
-| `rowSeparator` | ink 7 % / 8 % | the line between the rows of a group |
+| `rowSeparator` | ink 7 % / 8 % | the line between the rows of a group and the sections of the right panel |
 
 `--muted-2` keeps at least 4.5:1 on every ground in the table.
 
@@ -40,12 +41,16 @@ Values are dark / light.
 > `Views/RarogRootView.swift`): a light ring inside the edge, a dark line outside it and a shadow cast down.
 
 - **Ring:** 1 pt of white just inside the box's edge, over the box's content, lit from above. Its opacity runs down
-  the box: 17 % at the top edge, 7 % 64 pt below it, 3.5 % from 45 % to 80 % of the height, 7 % at the bottom edge.
-  In a box under about 142 pt the 64 pt stop meets the 45 % one. The light theme has no ring: white on the white box
-  shows nothing.
+  the box: at the top edge, 64 pt below it, from 45 % to 80 % of the height, and at the bottom edge. The list box: 17 %,
+  7 %, 3.5 %, 7 %. In a box under about 142 pt the 64 pt stop meets the 45 % one. The light theme has no ring: white on
+  a light box shows nothing.
 - **Line:** 1 pt of black right outside the edge, on a corner 1 pt rounder: 60 % / 8 %. In the light theme this
   hairline is what parts the white box from the light column.
 - **Shadow:** black 50 % / 10 %, 14 pt down with a 36 pt CSS blur (an 18 pt SwiftUI radius).
+- **The right panel** has its own opacities. As a column beside the session (`panelColumn`) it is the faintest box that
+  still closes: ring 7 % at the top and 3.5 % below, line 50 % / 5 %, shadow 25 % / none. As a phone's drawer
+  (`panelDrawer`) it lies over the session's text and its edge has to show: ring 12 % and 6 %, the list box's line and
+  shadow.
 
 The rim stays outside the box's clip and takes no touches. The list box is flush with the session column, which
 covers its line and shadow on that side, so there the list box shows only the ring (light theme: only the step from
@@ -443,18 +448,36 @@ both themes; `CapsuleSegmentedTests` checks the segment geometry.
 
 ## Right panel
 
-> The FILES section of the right panel takes the controls on the box ground: All | Changed as small capsule segments
-> beside the section label, and the file search as a `ctl` capsule.
+> The panel may stand open all the time, so nothing in it but running and failed work has strong color. Its colors are
+> `InspectorTokens` (`Theme/PaletteTokens+Inspector.swift`).
 
-- **Section labels** in the panel are 14 pt type in the proportional system face (the other eyebrows are mono,
-  `docs/design.md`, "Element types") on an 18 pt line that grows with the text (`PanelEyebrowLine` in
-  `Views/Header/BackgroundTasksSection.swift`); the background tasks popover keeps the type's own line.
-- **All | Changed** is `CapsuleSegmented` in the small size on `.box`, at the right edge of the FILES header row; when
-  the two do not fit side by side, the segment goes under the label, and when it is wider than the panel there (the
-  narrowest panel at an accessibility size) it takes the panel's width with its titles cut at the end. It shows only
-  for the server's file tree and while the section is unfolded. Only the label with its chevron folds the section, so
-  a fold saved on the device can always be undone.
-- **Search capsule** (`InspectorFilesSearchField` in `Views/Inspector/InspectorFilesSearch.swift`): 32 pt high on
-  `ctlBox`, with the magnifier and the placeholder in `--muted`; the "×" and `.*` buttons are circles as tall as the
-  capsule. The text keeps 7:1 on it and the placeholder 4.5:1, in both themes.
+| Token | Value | Role |
+| --- | --- | --- |
+| `fill` | `#0E0E0E` / `#F7F7FA` | the box |
+| `meta` | `#7E7E84` / `#686870` | the line under a name, marks, balances, unchanged files |
+| `linkGlyph` | `#7189A6` / `#4C6A8E` | the glyph of an artifact or a pull request |
+| `added` | `#5F9E77` / `#3F7A56` | the letter A |
+| `modified` | `#B38C58` / `#8A5F24` | the letter M |
+| `deleted` | `#C4625F` / `#B0454C` | the letter D and the line through a deleted name |
+| `control` | ink 9 % / 10 % over `fill` | the search capsule |
+
+Text keeps at least 4.5:1 on `fill` and graphics 3:1. Names are `--muted`. A running task keeps its `--text` name and
+`--run` dot, a failed one its `--text` name, `--err` mark and result. Under Increase Contrast `meta` takes the high
+`--muted-2`.
+
+- **Section labels** in the panel are 16 pt semibold in the proportional system face, `--muted`, as written (the
+  other section labels are mono capitals, `docs/design.md`, "Element types"), on a 21 pt line; both grow with the text
+  (`BackgroundSectionTitle` in `Views/Header/BackgroundTaskRowViews.swift`).
+- **Section line:** every section after the first opens with a 1 pt `rowSeparator` line across the content, 18 pt under
+  the last row and 16 pt over the label (`panelSectionStart` in the same file).
+- **All | Changed** (`InspectorFilesModeSwitch` in `Views/Inspector/InspectorFilesSearch.swift`) is two plain words in
+  `caption` at the right side of the FILES header row, the chosen one semibold in `--text-2`, the other regular in
+  `meta`, with no track or plate. When the row is too narrow, the words go under the label. They show only for the server's file tree
+  and while the section is unfolded. Only the label with its chevron folds the section, so a fold saved on the device
+  can always be undone.
+- **Magnifier** (`InspectorFilesSearchToggle`): closes the header row at the panel's right margin and shows or hides the
+  search capsule. It and each of the two words answer a finger 44 pt wide and tall.
+- **Search capsule** (`InspectorFilesSearchField` in the same file): 32 pt high on `control`, with the magnifier and the
+  placeholder in `--muted`; the "×" and `.*` buttons are circles as tall as the capsule. The text keeps 7:1 on it and
+  the placeholder 4.5:1, in both themes.
 - **Tree rows** are 26 pt at the default text size and grow with the text (`FileTreeMetrics.rowHeight`).

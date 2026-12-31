@@ -920,10 +920,12 @@ export const companionSessionsSchema = z.object({
 export type CompanionSessions = z.infer<typeof companionSessionsSchema>;
 
 /**
- * `POST /api/companion/token`: an empty body. Any field is a 400: the server picks the model and the lifetime, the
- * app does not ask for them.
+ * `POST /api/companion/token`: an empty body, or `vertexAware: true` from an app that keeps the voice agent away from
+ * sessions of Google Vertex (`docs/companion.md`, "Google Vertex sessions"). The app sends the field only to a server
+ * with the capability `vertex-sessions`: an older server, which does not know the field, answers 400 to it. The server
+ * picks the model and the lifetime, the app does not ask for them.
  */
-export const companionTokenBodySchema = z.strictObject({});
+export const companionTokenBodySchema = z.strictObject({ vertexAware: z.literal(true).optional() });
 export type CompanionTokenBody = z.infer<typeof companionTokenBodySchema>;
 
 /**
@@ -939,6 +941,11 @@ export const companionTokenSchema = z.object({
 });
 export type CompanionToken = z.infer<typeof companionTokenSchema>;
 
+/**
+ * 409: the server has conversations of Google Vertex, and the request came without `vertexAware`, so the app would
+ * let the voice agent read them. The app needs an update.
+ */
+export const COMPANION_APP_OUTDATED_ERROR = 'companion-app-outdated';
 /** 429: a short-lived key was made a moment ago (one per 3 s, 60 per hour, for all devices together). */
 export const COMPANION_THROTTLED_ERROR = 'companion-throttled';
 /** 503: OpenAI refused the server's key (401, 403): a configuration of the server, not an OpenAI outage. */

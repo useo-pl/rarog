@@ -284,6 +284,60 @@ on the client (`DEGRADATIONS.coordination`); `null` or a wrong type rejects the 
 that is ready to merge carries `merge: { name, coordinatorId, checked }` on its Inbox head. Push kind, Launch field
 and branch diff shape: `coordinator.md`.
 
+**Google Vertex (`SessionSummary.vertex`, `SessionSummary.vertexProcess`).** Optional booleans, only from a server
+with the Vertex protection on, which announces the capability `vertex-sessions`. `vertex`: the conversation is from
+Vertex, for good. `vertexProcess`: the process that runs it now sends it there; `true` in the first and `false` in
+the second is a Vertex conversation that ended or was resumed on the subscription. A missing field is "not known yet",
+never "no": a session found just now, a conversation file or a process that could not be read. With the protection off
+both fields and the capability are absent, and the summary is what it was without them. `null` or a wrong type rejects
+the frame. A changed fact, also back to "not known", sends one `session-changed` without a state transition or a push;
+the same facts send nothing. Source: `server/src/sessions/vertex.ts`, sent by `process-facts.ts` after a reading of
+the CLI process registry and after a read of the process arguments. Turning the protection on: `server-config.md`,
+"`rarog vertex`: the Google Vertex settings file". Test: `server/test/vertex-summary.test.ts`.
+
+A message to a Vertex conversation goes only to a process that runs on Vertex. `POST /api/sessions/:id/messages` reads
+the facts again before it takes a throttle slot, and once more after the attachments are saved, right before the text
+goes to the driver. With `vertex` `true` it answers 409, and the app tells the two cases apart by `messageRef.code`:
+`session.vertex-not-running` (`vertexProcess` is `false`; the session has to be resumed through Vertex) and
+`session.vertex-process-unknown` (`vertexProcess` is not known; another try may pass). A conversation that is not from
+Vertex, or of which nothing is known yet, takes messages like any other. The driver asks the same facts again before
+each key of a message already accepted (`docs/dialogs.md`, "Sending while a turn runs"). Source:
+`server/src/sessions/vertex-gate.ts`. Tests: `server/test/vertex-send.test.ts` and
+`server/test/prompt-queue-vertex.test.ts`.
+
+`POST /api/sessions/vertex` starts a new session on Vertex and answers like `POST /api/sessions`, with the same limits.
+Its body (`createVertexSessionBodySchema`) has `cwd` and optionally `prompt`, `permissionMode` and `effort`; any other
+field, a model included, is a 400, and no field of the ordinary route turns Vertex on. The card says `vertex: true` and
+`vertexProcess: true` from the first frame, the second until a reading of the process or an answer denies it, and has
+no `model`, because the settings file names the models. The capability `vertex` says that such a start works now: the
+settings file is good and is the one, with the content, that passed the last trial question. It is announced only next
+to `vertex-sessions`, and it comes and goes with the file and with `rarog vertex check`, without a server restart; a
+disk that does not answer within 150 ms gives the last known answer (`server/src/sessions/vertex-ready.ts`).
+
+A new process on a Vertex conversation always runs on Vertex. `POST /api/sessions/:id/resume`, `POST /api/sessions`
+with `resumeFrom` (also with `fork`) and `POST /api/sessions/:id/restart` ask about the conversation by its id: its
+marker, then its file read to the end. A Vertex conversation gets the settings of Vertex, without a coordinator role
+and without the model it ended on; an ordinary one never gets them. The refusals, by `messageRef.code`, start nothing
+in herdr and never fall back to an ordinary start:
+
+- 409 `session.vertex-check-needed`: the settings file is not the one that passed the trial question, or changed since;
+  `rarog vertex check` helps.
+- 409 `session.vertex-not-ready`: no settings file is set, or it is missing or not good; `rarog vertex status` tells.
+- 409 `session.vertex-not-marked`: the marker of the conversation, written before the start, could not be saved.
+- 409 `session.vertex-start-unknown`: the markers or the conversation file could not be read to the end; another try
+  may pass.
+- 400 `session.vertex-own-model`: `POST /api/sessions` with `resumeFrom` of a Vertex conversation and a `model`.
+- 409 `session.vertex-start-unavailable`, a restart only: the conversation turned out to be from Vertex right before
+  `/exit`; the next try goes to Vertex.
+
+`…/resume` gives every other refusal the general sentence of its status, as before. A restart is refused before
+`/exit`, so the process stays. With `vertex: true` and `vertexProcess: false` it needs no newer Claude Code: that is
+how the app brings such a session back to Vertex. `POST /api/sessions/:id/model` with `model` answers 409 `busy` with
+`session.vertex-model`, because Claude Code saves the model for the whole account; a change of `effort` or `ultracode`
+alone passes. Source: `launch-gate.ts`, `session-restart.ts`, `vertex-launch.ts` and `vertex-gate.ts` in
+`server/src/sessions/`. Tests: `server/test/vertex-new-session.test.ts`, `server/test/vertex-launch.test.ts`,
+`server/test/vertex-restart.test.ts`, `server/test/vertex-ready.test.ts`.
+
 **Semantic fields.** The server computes presentation facts from its knowledge of the CLI, so the client never
 decides by tool names, answer channel or English option texts. All are optional in the schema, and the server always
 sends them where the field exists; `toolName` and `channel` stay on the wire next to them:
@@ -589,7 +643,8 @@ gates stand in "Gates on every route".
   ("Esc fixes the state from the response", "`returnedPrompt`: the prompt back in the field").
 - `POST /api/sessions/:id/queue/take-back {operationId}` → 200 `{items, incomplete?}`, 409 or 410 with the manager's
   sentence, 400 ("Queue take-back").
-- `POST /api/sessions/:id/close` → 200; `POST /api/sessions/:id/resume` → 200, or 409 when not resumable.
+- `POST /api/sessions/:id/close` → 200; `POST /api/sessions/:id/resume` → 200, or 409 when not resumable
+  (also a conversation from Google Vertex while Vertex is not ready, "Google Vertex").
 - `POST /api/sessions/:id/companion/ask {question, clientRequestId}` (`companionAskBodySchema`) → 200
   `{answer, found, prompt?}` (`companionAskSchema`), about the engine conversation the session writes when the server
   takes the request. Refusals: 503 `companion-disabled` (`RAROG_COMPANION` off), 404 for a session that is not Claude
@@ -658,13 +713,14 @@ gates stand in "Gates on every route".
   `companionSpeech` and `apnsEnabled`, the optional `companionSessions` (only `true`, when the voice agent works and
   `RAROG_COMPANION_SESSIONS=1`; `docs/companion.md`, "Turns route"), `capabilities` (from `SERVER_CAPABILITIES` in
   `server/src/version.ts`: `device-auth`, `pair`, `pair-from-device`, `push-relay`, `push-e2e-v2`, `companion`,
-  `companion-sessions`, plus `inbox` while the Inbox is on, "Inbox", and `files` while the session file route is on,
-  "Session files"), `system` (the server machine's system from `process.platform`: `macos` for `darwin`, `linux`,
-  `other` for anything else; the demo server says
-  `macos`) and `iroh` (`{endpointId, relay}` or `null`). `companionEnabled` says that the voice agent works
+  `companion-sessions`, plus `inbox` while the Inbox is on, "Inbox", `files` while the session file route is on,
+  "Session files", `vertex-sessions` while the Vertex protection is on, and `vertex` next to it while a session can
+  start on Vertex, "Google Vertex"), `system` (the server
+  machine's system from `process.platform`: `macos` for `darwin`, `linux`, `other` for anything else; the demo server
+  says `macos`) and `iroh` (`{endpointId, relay}` or `null`). `companionEnabled` says that the voice agent works
   (`RAROG_COMPANION=1`, the OpenAI key and the Soniox voice), `companionSpeech` is equal to it, and the capability
-  `companion` says that the server knows the voice agent contract (`docs/companion.md`). The app calls the
-  server machine "Mac" for `macos` and while it knows no system, and "VPS" for `linux`, `other` and a value it does
+  `companion` says that the server knows the voice agent contract (`docs/companion.md`). The app calls the server
+  machine "Mac" for `macos` and while it knows no system, and "VPS" for `linux`, `other` and a value it does
   not know; it remembers the last known system in the device credential and in the revocation record, and starts the
   Live Activity with it in the activity attributes. A valid `iroh` pair goes into the device credential and serves
   from the next tunnel generation (rules: `docs/distribution.md`, "Pairing from the app").
@@ -2173,7 +2229,8 @@ CLI jsonl file, and sends as `agent.prompt` to someone else's terminal. Detachin
   `model` there is no `--model` flag (the account's default model). Errors: 400 `cwd-not-allowed`, 400
   `model-unknown`, 400 `bad-request` with the manager's sentence, 409 `bad-state` (a live writer, the pane cap, the
   creation channel off), 429. `trustPrompt: true` warns that the directory has no `hasTrustDialogAccepted`, so a
-  trust dialog will appear and can be confirmed from the phone.
+  trust dialog will appear and can be confirmed from the phone. `POST /api/sessions/vertex` starts a session on Google
+  Vertex with the same answer and errors ("Google Vertex").
 - **`POST /api/sessions/:id/permission`** (no `permId`): a decision about a dialog jsonl does not know. `deny` sends
   `escape` and is always allowed, except on the "Session paused" screen, which the driver refuses with 422
   `terminal-only` after a fresh screen read, and over a standing layer 2 card (`docs/dialog-card.md`, "Answer"),
@@ -2345,6 +2402,15 @@ again) replaces the entry.
   late `done` for the same turn rewrites the marker to its number without taking the receipt back. A turn without a
   result (`noResultTurn`) puts back the receipt of the previous result at its end (`carrySeenAcrossTurn` in
   `seen-marks.ts`).
+- **Verdict of a conversation** (section `verdicts`: `{agentSessionId, seen, stateChangeSeq, by?, unseenByHand?}`, an
+  LRU of `HERDR_VERDICT_LIMIT` = 500; `server/src/sessions/seen-verdict.ts`). The manager keeps it with every card it
+  sends, except a card that is still standing up and a closed card; a turn that runs or waits for a decision counts as
+  unread. A pane with state number 0 (herdr 0.9.5 lists a pane it has not started yet as `idle` with number 0) leaves
+  the kept number. The verdict goes back on a card whose first `idle` comes with no turn start and no new answer
+  before it, and on a pane adopted as `idle` with the same number or a lower one (herdr restarted while Rarog was
+  away); a higher number is received. A standing `done` stays a new result. When the counter
+  goes back, a `seen` entry with a number higher than the pane's is dropped, since it would refuse every receipt until
+  the counter passes it.
 - `POST …/unseen` writes an `unseen: true` entry (one entry per pane, the last decision wins). A receipt overwrites an
   `unseen` entry at any number, an ordinary entry only at a higher one, or at the same number when the receiver
   changes (a person after the voice agent: the entry loses `by`); `focus()` outside work states writes a receipt.

@@ -18,3 +18,15 @@ public struct CompanionAskBody: Sendable, Equatable, Encodable {
     self.clientRequestId = clientRequestId
   }
 }
+
+/// `POST /api/companion/token`, a mirror of `companionTokenBodySchema` in `shared/src/rest.ts`. `vertexAware` says that
+/// this app keeps the voice agent away from Google Vertex sessions. It goes only to a server with the capability
+/// `vertex-sessions`: an older one answers 400 to it. Without it the body is `{}`, the bytes of ``EmptyBody``; `false`
+/// is no value of the field.
+public struct CompanionTokenBody: Sendable, Equatable, Encodable {
+  private let vertexAware: Bool?
+
+  public init(vertexAware: Bool = false) {
+    self.vertexAware = vertexAware ? true : nil
+  }
+}

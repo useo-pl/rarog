@@ -218,7 +218,7 @@ public struct PullRequestRow: Sendable, Equatable, Identifiable {
     daysAgo(now: now) ? day : clock
   }
 
-  /// Word of the state label that opens the line under the first; `nil` = no label.
+  /// GitHub state word that opens the line under the first; `nil` = the state is unknown.
   public var stateWord: String? { state.map { UICopy.pullRequestState($0) } }
 
   /// Review shown on the row: only on an open or draft PR. Merged and closed PRs are folded and a merged PR is not
@@ -230,10 +230,10 @@ public struct PullRequestRow: Sendable, Equatable, Identifiable {
   /// Word of the shown review: VoiceOver hears it after the state and the mark carries it as `help` text; never on screen.
   public var reviewWord: String? { reviewMark.map { UICopy.pullRequestReview($0) } }
 
-  /// The rest of the line under the first, after the state label: the reference (only when the first line is the
-  /// title), how long ago and the moment.
+  /// The line under the first: the state word when known, the reference (only when the first line is the title), how
+  /// long ago and the moment.
   public func status(now: Date) -> [String] {
-    ((title != nil ? [ref] : []) + [ago(now: now), stamp(now: now)]).compactMap { $0 }
+    [stateWord, title != nil ? ref : nil, ago(now: now), stamp(now: now)].compactMap { $0 }
   }
 
   public func spoken(now: Date) -> String {

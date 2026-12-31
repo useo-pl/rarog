@@ -4,14 +4,17 @@
  * moment; this module finds the conversation file, condenses it, asks the model through `cli.ts` and turns the outcome
  * into an answer or a refusal.
  *
- * Every question in flight has an owner (the device that asked) and the engine conversation it is about. Three
- * events kill its process through the abort signal of `cli.ts`; none of them gets a body:
+ * Every question in flight has an owner (the device that asked) and the engine conversation it is about. Four
+ * events kill its process through the abort signal of `cli.ts`; none of them gets an answer:
  *
  * - the request closed before the answer (`closed`): nothing is sent, the connection is gone;
  * - the device was revoked (`revoked`, `device-effects.ts`): the route closes the response;
  * - the session moved to another engine conversation (`conversation`: `/clear`, `/resume` in the pane, reported by
  *   the session manager): the route closes the response. The app drops late results by its own conversation
- *   generation, so the server does not need a code for it.
+ *   generation, so the server does not need a code for it;
+ * - the session closed to the voice agent (`vertex`: its conversation is from Google Vertex, or no longer proved not
+ *   to be, `vertex-gate.ts`): the route answers 404. The gate is asked right before the conversation goes to the
+ *   model, right after the model's answer, and on every `session-changed` in between.
  *
  * At most one question per session and {@link MAX_IN_FLIGHT} per server are in flight, counted from before the
  * file is read; one more is refused with 429 `companion-busy`, not queued. The log line carries codes, times and
@@ -20,6 +23,7 @@
 import {
   COMPANION_BUSY_ERROR, COMPANION_CLI_ERROR, COMPANION_LIMIT_ERROR, COMPANION_TIMEOUT_ERROR,
 } from '@rarog/shared/rest';
+import type { ServerEvent } from '@rarog/shared';
 import type { CompanionAsk } from '@rarog/shared/rest';
 import { join } from 'node:path';
 import { defaultStoreRoot } from '../cli-store.ts';
@@ -30,6 +34,7 @@ import {
 } from './cli.ts';
 import { type CondensedTranscript, condenseFile } from './condense.ts';
 import { buildSystem, parseAnswer } from './prompt.ts';
+import { type VertexGatePort, openToVoiceAgent, settleForVoiceAgent } from './vertex-gate.ts';
 
 /** Error codes of the route that come from a question (the route itself adds `companion-disabled`). */
 export type CompanionRefusal =
@@ -38,10 +43,13 @@ export type CompanionRefusal =
   | typeof COMPANION_CLI_ERROR
   | typeof COMPANION_TIMEOUT_ERROR;
 
-/** Why a question in flight was killed: closed request, revoked device, new engine conversation of the session. */
-export type CompanionStop = 'closed' | 'revoked' | 'conversation';
+/**
+ * Why a question in flight was killed: closed request, revoked device, new engine conversation of the session, session
+ * closed by the Vertex gate.
+ */
+export type CompanionStop = 'closed' | 'revoked' | 'conversation' | 'vertex';
 
-/** What the route answers. `dropped`: no body; the route closes the response. */
+/** What the route answers. `dropped`: no answer; the route closes the response, for `vertex` with a 404. */
 export type CompanionAskResult =
   | { readonly kind: 'answer'; readonly body: CompanionAsk }
   | { readonly kind: 'refused'; readonly status: 429 | 503 | 504; readonly error: CompanionRefusal }
@@ -85,8 +93,14 @@ export interface CompanionFeature {
   readonly running: number;
 }
 
+/** The session manager as the questions need it: the facts of the Vertex gate and word of their change. */
+export interface CompanionFactsPort extends VertexGatePort {
+  onEvent(cb: (scope: string, seq: number | null, event: ServerEvent) => void): void;
+}
+
 export interface CompanionFeatureOptions {
   readonly cli: CompanionCli;
+  readonly sessions: CompanionFactsPort;
   /** Conversation file of `agentSessionId` (`locateTranscript` in the Claude Code store); `null` = none yet. */
   readonly locate: (cwd: string, agentSessionId: string) => Promise<string | null>;
   readonly log: (line: string) => void;
@@ -101,6 +115,8 @@ interface InFlight {
   readonly agentSessionId: string | undefined;
   readonly controller: AbortController;
   stopped: CompanionStop | null;
+  /** The Vertex facts of its session became unknown and are being read again. */
+  settling: boolean;
 }
 
 /** Status and code of each failure of `cli.ts`; `aborted` is one of the stop reasons instead. */
@@ -130,6 +146,36 @@ export function createCompanionFeature(opts: CompanionFeatureOptions): Companion
     return true;
   };
 
+  /** Why the question may not go on, as known now; closes it when its session is closed to the voice agent. */
+  const stoppedNow = (sessionId: string, entry: InFlight): CompanionStop | null => {
+    if (!openToVoiceAgent(opts.sessions, sessionId)) stop(entry, 'vertex');
+    return entry.stopped;
+  };
+
+  /**
+   * The Vertex facts of the session may have changed. From Vertex: the process dies at once. Unknown: only when a
+   * fresh read does not bring the proof back, because a line Claude Code is writing hides it for a moment.
+   */
+  const factsChanged = (sessionId: string): void => {
+    const entry = inFlight.get(sessionId);
+    if (entry === undefined || openToVoiceAgent(opts.sessions, sessionId)) return;
+    if (opts.sessions.vertexOf(sessionId)?.vertex === true) {
+      stop(entry, 'vertex');
+      return;
+    }
+    if (entry.settling) return;
+    entry.settling = true;
+    void settleForVoiceAgent(opts.sessions, sessionId).catch(() => undefined).then(() => {
+      entry.settling = false;
+      stoppedNow(sessionId, entry);
+    });
+  };
+  if (opts.sessions.vertexProtection()) {
+    opts.sessions.onEvent((scope, _seq, event) => {
+      if (scope === 'global' && event.type === 'session-changed') factsChanged(event.session.id);
+    });
+  }
+
   async function run(input: CompanionAskInput, entry: InFlight): Promise<{ result: CompanionAskResult; note: string }> {
     let file: string | null = null;
     try {
@@ -141,17 +187,20 @@ export function createCompanionFeature(opts: CompanionFeatureOptions): Companion
     const turns = condensed === null
       ? (file === null ? 'no file' : 'unreadable file')
       : `turns ${String(condensed.turns)}, omitted ${String(condensed.omittedTurns)}`;
-    if (entry.stopped !== null) {
-      return { result: { kind: 'dropped', why: entry.stopped }, note: `${turns}, before start` };
-    }
+    if (entry.stopped === null) await settleForVoiceAgent(opts.sessions, input.sessionId);
+    const before = stoppedNow(input.sessionId, entry);
+    if (before !== null) return { result: { kind: 'dropped', why: before }, note: `${turns}, before start` };
     const outcome = await opts.cli.ask({
       sessionId: input.sessionId, system: buildSystem(condensed?.text ?? ''), question: input.question,
       signal: entry.controller.signal,
     });
     const limit = outcome.limit.utilization === null ? '' : `, limit ${String(outcome.limit.utilization)}`;
     const timing = `${String(outcome.ms)} ms, ${turns}${limit}`;
-    if (entry.stopped !== null) {
-      return { result: { kind: 'dropped', why: entry.stopped }, note: `${timing}, process killed` };
+    if (entry.stopped === null) await settleForVoiceAgent(opts.sessions, input.sessionId);
+    const after = stoppedNow(input.sessionId, entry);
+    if (after !== null) {
+      const how = outcome.ok && after === 'vertex' ? 'answer dropped' : 'process killed';
+      return { result: { kind: 'dropped', why: after }, note: `${timing}, ${how}` };
     }
     if (!outcome.ok) {
       const refusal = outcome.code === 'aborted' ? null : REFUSALS[outcome.code];
@@ -206,6 +255,7 @@ export function createCompanionFeature(opts: CompanionFeatureOptions): Companion
       // Registered before the first `await`: a revocation or `/clear` from now on reaches this question.
       const entry: InFlight = {
         owner: input.owner, agentSessionId: input.agentSessionId, controller: new AbortController(), stopped: null,
+        settling: false,
       };
       inFlight.set(input.sessionId, entry);
       const onClosed = (): void => { stop(entry, 'closed'); };
@@ -234,8 +284,10 @@ export interface CompanionAssembly {
    * live (`<dataDir>/companion-cwd/`); `companionEnvBase`, the start environment cut to the closed list.
    */
   readonly config: Pick<RarogConfig, 'companionEnabled' | 'dataDir' | 'companionEnvBase'>;
-  /** Source of engine conversation changes (`/clear`, `/resume` in the pane). */
-  readonly manager: { onConversationChange(cb: (sessionId: string, agentSessionId: string) => void): () => void };
+  /** Source of engine conversation changes (`/clear`, `/resume` in the pane) and of the Vertex facts. */
+  readonly manager: CompanionFactsPort & {
+    onConversationChange(cb: (sessionId: string, agentSessionId: string) => void): () => void;
+  };
   readonly log: (line: string) => void;
 }
 
@@ -249,6 +301,7 @@ export function assembleCompanion(opts: CompanionAssembly): CompanionFeature | u
   if (!companionEnabled) return undefined;
   const feature = createCompanionFeature({
     cli: createCompanionCli({ cwdRoot: join(dataDir, COMPANION_CWD_DIR), env: companionEnvBase }),
+    sessions: opts.manager,
     locate: (cwd, agentSessionId) => locateTranscript(defaultStoreRoot(), cwd, agentSessionId),
     log: opts.log,
   });

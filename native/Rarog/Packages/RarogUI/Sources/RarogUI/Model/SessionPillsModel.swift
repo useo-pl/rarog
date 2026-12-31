@@ -296,6 +296,15 @@ public struct ModelDraft: Sendable, Equatable {
     if !ModelSheetModel.ultracodeAvailable(for: model, options: options) { ultracode = nil }
   }
 
+  /// The choice in a session whose model does not change (`locked`, ``SessionSummary/vertexKeepsModel``): a model
+  /// chosen before that was known is dropped, effort and ultracode stay.
+  func keepingModel(_ locked: Bool) -> ModelDraft {
+    guard locked else { return self }
+    var kept = self
+    kept.model = nil
+    return kept
+  }
+
   /// Wybór poziomu.
   public mutating func pick(effort: EffortLevel) {
     self.effort = effort

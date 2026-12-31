@@ -52,6 +52,7 @@ import { produceCoordination } from './sse-fixtures-producenci-coordination.ts';
 import { produceDemo } from './sse-fixtures-producenci-demo.ts';
 import { produceOwnerTurn } from './sse-fixtures-producenci-owner-turn.ts';
 import { produceLiveDialog } from './sse-fixtures-producenci-live.ts';
+import { produceVertex } from './sse-fixtures-producenci-vertex.ts';
 
 const FIXTURES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shared/fixtures/sse');
 const WRITE = process.env.RAROG_FIXTURES_WRITE === '1';
@@ -1449,6 +1450,7 @@ describe('złote ramki SSE: producenci → pliki', () => {
     }
     produceConsent(produced);
     produceCoordination(produced);
+    produceVertex(produced);
     if (!WRITE) return;
     for (const [name, frame] of produced) {
       writeFileSync(path.join(FIXTURES_DIR, name), serialize(frame));

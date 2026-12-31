@@ -57,6 +57,7 @@ const summary = {
     role: 'thread', name: 'Fix checkout', coordinatorId: 's9',
     merge: { state: 'ready', commits: 3, files: 6, since: AT, outcome: 'not-merged' },
   },
+  vertex: true, vertexProcess: false,
 };
 
 const message = {
@@ -845,6 +846,11 @@ describe('odrzucenia — uszkodzony kształt dalej daje null', () => {
     ['coordination: unknown merge state next to a string files',
       setAt(setAt(FRAMES.changed, '/session/coordination/merge/state', 'parked'),
         '/session/coordination/merge/files', '6')],
+    // The Vertex facts are plain booleans: a missing field is "not known yet", any other value rejects the frame.
+    ['vertex: null', setAt(FRAMES.changed, '/session/vertex', null)],
+    ['vertex: a string', setAt(FRAMES.changed, '/session/vertex', 'yes')],
+    ['vertexProcess: null', setAt(FRAMES.changed, '/session/vertexProcess', null)],
+    ['vertexProcess: a number', setAt(FRAMES.changed, '/session/vertexProcess', 1)],
     // Inbox heads: only an unknown string drops a head; a broken head still rejects the whole list.
     ['inbox-heads: kind null', setAt(FRAMES.inboxHeads, '/heads/1/kind', null)],
     ['inbox-heads: kind a number', setAt(FRAMES.inboxHeads, '/heads/1/kind', 3)],

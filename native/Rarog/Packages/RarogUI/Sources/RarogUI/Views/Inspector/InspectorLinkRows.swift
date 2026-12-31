@@ -4,16 +4,15 @@ import RarogCore
 import SwiftUI
 import UIKit
 
-// Rows of the inspector that open an address outside the app: an artifact page and a pull request, with the GitHub
-// state label of a PR. Sections place them flat, so each row is a target of the panel anchor. Owner: panel.
+// Rows of the inspector that open an address outside the app: an artifact page and a pull request. Sections place them flat, so each row is a target of the panel anchor. Owner: panel.
 
 /// Wiersz artefaktu w gramatyce „Skończonych” (`FinishedTaskRowView`): glif w kolumnie znaku (`RowMark`), tytuł
-/// `footnote`, pełny, pod nim linia czasu w `muted2` (`StateLine`: „2 h temu · 14:05”, od doby „3 d temu · 9 paź”).
-/// Aktywny artefakt (link) ma glif i tytuł w kolorze linku transkryptu (`linkInk`, bez podkreślenia), żeby był
-/// lepiej widoczny; tytuł pod wskaźnikiem w `text`. Stuknięcie otwiera adres
+/// `footnote`, pełny, pod nim linia czasu w `meta` panelu (`StateLine`: „2 h temu · 14:05”, od doby „3 d temu · 9 paź”).
+/// Tytuł w `muted`; aktywny artefakt (link) ma glif w przygaszonym błękicie (`inspectorLinkGlyph`), a tytuł pod
+/// wskaźnikiem w `text`. Stuknięcie otwiera adres
 /// systemem (`openURL`) w przeglądarce domyślnej, nie w apce Claude: adres po walidacji dostaje `#no_universal_links`;
 /// przeglądarki w apce nie ma. Usunięty (i adres spoza gramatyki) nie jest przyciskiem: glif bez
-/// strzałki w `muted2`, a usunięty ma tytuł w `muted` i linię „usunięty · …”.
+/// strzałki w `meta`, a usunięty ma linię „usunięty · …”.
 struct ArtifactRowView: View {
   let row: ArtifactRow
   @Environment(\.openURL) private var openURL
@@ -60,7 +59,7 @@ struct ArtifactRowView: View {
         Image(systemName: row.link != nil ? "arrow.up.right.square" : "square.dashed")
           .appFont(.caption.weight(.medium))
           .imageScale(.medium)
-          .foregroundStyle(Color(uiColor: row.link != nil ? Palette.linkInk : Palette.muted2))
+          .foregroundStyle(Color(uiColor: row.link != nil ? Palette.inspectorLinkGlyph : Palette.inspectorMeta))
       }
       VStack(alignment: .leading, spacing: 2) {
         Text(row.title)
@@ -76,27 +75,24 @@ struct ArtifactRowView: View {
   }
 
   private var titleInk: UIColor {
-    if row.gone { return Palette.muted }
-    guard row.link != nil else { return Palette.text2 }
-    return hovered ? Palette.text : Palette.linkInk
+    row.link != nil && hovered ? Palette.text : Palette.muted
   }
 
   /// „usunięty · 2 h temu · 14:05” albo samo „2 h temu · 14:05”; czas, który nie jest czasem, nie daje członów.
   private func status(now: Date) -> [StateLine.Part] {
     let gone = row.gone ? [UICopy.artifactGone] : []
     return (gone + [row.ago(now: now), row.stamp(now: now)].compactMap { $0 })
-      .map { StateLine.Part(text: $0, ink: Palette.muted2) }
+      .map { StateLine.Part(text: $0, ink: Palette.inspectorMeta) }
   }
 }
 
 /// PR row in the artifact look (`ArtifactRowView`): the PR glyph in the mark column, the first line in `footnote`
-/// (the `--title`, without it `owner/repo#n`), under it the GitHub state label when the server knows it (the word
-/// in a capsule of GitHub's state colour, `PullRequestStateTokens`) and a line in `muted2` ("acme/widget#42 · 2 h
-/// ago · 14:05").
-/// A PR whose address passes the grammar is a link: glyph and first line in `linkInk`, no underline, the first line
-/// in `text` under the pointer. A tap hands the address to the system (`openURL`): the default browser or an app
+/// `muted` (the `--title`, without it `owner/repo#n`), under it one line in the panel's `meta`: the GitHub state word
+/// when the server knows it, the source and the times ("draft · acme/widget#42 · 2 h ago · 14:05").
+/// A PR whose address passes the grammar is a link: the glyph in the muted link blue (`inspectorLinkGlyph`), the first
+/// line in `text` under the pointer. A tap hands the address to the system (`openURL`): the default browser or an app
 /// that takes github.com addresses; the app has no browser of its own. An address outside the grammar is
-/// not a button: glyph and first line in `muted2`/`text2`.
+/// not a button: the glyph in `meta`.
 struct PullRequestRowView: View {
   let row: PullRequestRow
   @Environment(\.openURL) private var openURL
@@ -141,7 +137,7 @@ struct PullRequestRowView: View {
         Image(systemName: "arrow.triangle.pull")
           .appFont(.caption.weight(.medium))
           .imageScale(.medium)
-          .foregroundStyle(Color(uiColor: row.link != nil ? Palette.linkInk : Palette.muted2))
+          .foregroundStyle(Color(uiColor: row.link != nil ? Palette.inspectorLinkGlyph : Palette.inspectorMeta))
       }
       VStack(alignment: .leading, spacing: 2) {
         Text(row.heading)
@@ -149,10 +145,7 @@ struct PullRequestRowView: View {
           .foregroundStyle(Color(uiColor: headingInk))
           .fixedSize(horizontal: false, vertical: true)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-          if let state = row.state, let word = row.stateWord {
-            PullRequestStateLabel(state: state, word: word)
-          }
-          StateLine(parts: row.status(now: now).map { StateLine.Part(text: $0, ink: Palette.muted2) })
+          StateLine(parts: row.status(now: now).map { StateLine.Part(text: $0, ink: Palette.inspectorMeta) })
             // With a mark the line keeps to one line and truncates before it; without one it wraps as before.
             .lineLimit(row.reviewMark == nil ? nil : 1)
           if let review = row.reviewMark, let word = row.reviewWord {
@@ -168,29 +161,7 @@ struct PullRequestRowView: View {
   }
 
   private var headingInk: UIColor {
-    guard row.link != nil else { return Palette.text2 }
-    return hovered ? Palette.text : Palette.linkInk
-  }
-}
-
-/// GitHub state of a PR as a label: the word in white on a capsule of GitHub's state colour (green open, grey draft,
-/// purple merged, red closed; `PullRequestStateTokens`). The row's VoiceOver label already speaks the word.
-struct PullRequestStateLabel: View {
-  let state: PullRequestState
-  let word: String
-
-  var body: some View {
-    Text(word)
-      .appFont(.caption.weight(.semibold))
-      .foregroundStyle(Color(uiColor: Palette.dynamic(PullRequestStateTokens.ink)))
-      .padding(.horizontal, 6)
-      .padding(.vertical, 1)
-      .background(Capsule().fill(Color(uiColor: Palette.dynamic(PullRequestStateTokens.fill(state)))))
-      .fixedSize()
-      // Aligned on the text baseline the capsule read as sitting high next to the grey line;
-      // 1 pt down, drawing only, the row height does not change.
-      .offset(y: 1)
-      .accessibilityHidden(true)
+    row.link != nil && hovered ? Palette.text : Palette.muted
   }
 }
 
@@ -206,7 +177,7 @@ struct PullRequestReviewMark: View {
     Image(systemName: PullRequestReviewTokens.symbol(review))
       .appFont(.caption.weight(.semibold))
       .imageScale(.medium)
-      .foregroundStyle(Color(uiColor: PullRequestReviewTokens.ink(review).map { Palette.dynamic($0) } ?? Palette.muted2))
+      .foregroundStyle(Color(uiColor: PullRequestReviewTokens.ink(review).map { Palette.dynamic($0) } ?? Palette.inspectorMeta))
       .fixedSize()
       .layoutPriority(1)
       .help(word)

@@ -66,6 +66,7 @@ import { classifyReviewRoute } from './demo/review-routes.ts';
 import { NO_HEALTH_PROBES, cacheProbe } from './health.ts';
 import type { HealthProbes, healthPayload } from './health.ts';
 import type { ManagerApi } from './sessions/manager-api.ts';
+import { VertexStartRefusedError } from './sessions/vertex-gate.ts';
 import type { Presence } from './notify/presence.ts';
 import type { ApnsDeviceStore } from './notify/apns-devices.ts';
 import type { ApnsSink } from './notify/apns-sink.ts';
@@ -183,6 +184,17 @@ export interface RouterDeps {
    * tests, which give it a `fetch` stand-in.
    */
   readonly companionToken?: CompanionTokenMinter;
+  /**
+   * How many conversations are marked as from Google Vertex; `undefined` = the markers cannot be read. An app that does
+   * not know Vertex gets no OpenAI key unless this says 0; missing = no marker is known, which refuses it as well. Read
+   * only with the Vertex protection on.
+   */
+  readonly vertexConversations?: () => number | undefined;
+  /**
+   * Whether a session can start on Google Vertex now (`sessions/vertex-ready.ts`), for the capability `vertex`;
+   * missing = no. Answers within a fraction of a second whatever the disk does, and never rejects.
+   */
+  readonly vertexReady?: () => Promise<boolean>;
   /**
    * Minter of temporary Soniox speech keys for the voice agent. Built from `config` by default, with its own
    * throttle and with the gate of the voice agent; injected only in tests.
@@ -620,11 +632,13 @@ function genericErrorBody(status: number): ErrorBody {
 /**
  * Jak trasa mówi o wyjątku managera:
  * - `generic` — tylko zdanie ogólne statusu (treść wyjątku nie wychodzi);
+ * - `resume` — resume of a card: as `generic`, except that the refusal of a Google Vertex conversation goes out with
+ *   its own sentence, by whose code the app tells it apart;
  * - `message` — wysyłka wiadomości, decyzje, cykl życia sesji: 400/409/410/429 niosą zdanie wyjątku;
  * - `model` — zmiana modelu i trybu: własne kody `busy` i `gone` arkusza modelu;
  * - `diff` — trasy diffa per plik: kody z {@link DIFF_FAILURES}, potem jak `message`.
  */
-export type ErrorPolicy = 'generic' | 'message' | 'model' | 'diff';
+export type ErrorPolicy = 'generic' | 'resume' | 'message' | 'model' | 'diff';
 
 /** Zdanie niesione przez wyjątek (pole `sentence` klas błędów) albo `undefined`, gdy go nie ma albo jest puste. */
 function sentenceOf(err: unknown): AnyText | undefined {
@@ -648,7 +662,9 @@ function sentenceOf(err: unknown): AnyText | undefined {
  * ten sam throttle, co przy wysyłce (`/model` JEST wysyłką do panelu) — „poczekaj", a nie „nie wolno".
  */
 export function errorBodyOf(status: number, err: unknown, policy: ErrorPolicy = 'generic'): ErrorBody {
-  if (policy === 'generic') return genericErrorBody(status);
+  if (policy === 'generic' || (policy === 'resume' && !(err instanceof VertexStartRefusedError))) {
+    return genericErrorBody(status);
+  }
   const code = (err as { code?: unknown } | null)?.code;
   if (policy === 'diff') {
     const failure = diffFailureOf(err);

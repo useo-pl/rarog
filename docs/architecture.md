@@ -589,7 +589,8 @@ from the iPad go through the terminal (`Cmd+G` in the app opens lazygit).
   `…/dialog-key` (one key of the live dialog card), `…/answers/:qId`;
 - `POST …/companion/ask {question, clientRequestId}` → `{answer, found, prompt?}`: the voice agent asks Sonnet about
   the session's current engine conversation, chosen by the server, through one `claude -p` call
-  (`server/src/companion/cli.ts`, the only place that starts print mode); 503 `companion-disabled` without
+  (`server/src/companion/cli.ts`, the only place in the server that starts print mode; the other start is the trial
+  question of the `rarog vertex` command, `server/src/cli/vertex-trial.ts`); 503 `companion-disabled` without
   `RAROG_COMPANION=1`, no route in demo mode (`companion.md`).
 
 What these routes do beyond the contract:
@@ -664,7 +665,8 @@ What these routes do beyond the contract:
   takes the payload from the `recentSends` ring and passes it through a dry text guard; a field full of OUR prompt is
   cleared first (`driver.clearBlockedLeftover()`, an Esc pair only on `filled`), and the restart goes on only on an
   empty field. After the new process starts, `#finishLaunch` adds the restart notice and sends the prompt by the
-  start prompt path. The log entry `restart` has `reason` `cli-update` or `prompt-blocked`.
+  start prompt path. The log entry `restart` has `reason` `cli-update`, `prompt-blocked` or `vertex` (a Google Vertex
+  conversation brought back to Vertex without a newer Claude Code).
 - **`SessionSummary.waitingFor`** rides the GLOBAL channel too: a summary of the standing decision for the LIST
   (`kind`, `tool`, `text`, `count`, for a permission also `subject`). It is COMPUTED in `#summaryOf` from the
   `#pending` queue and stored nowhere, rides ONLY in the decision states `waiting-permission` and `waiting-question`
@@ -1131,6 +1133,12 @@ marker (`#herdrGoneIdle` → `#armRestoreQuiet` in `server/src/sessions/herdr-li
 silence with the line `push: quiet for X (done, herdr restore)`. A card that was in a turn at the moment of `gone` gets
 no silence.
 
+A restored card shows the result as it was before the restart (`server/src/sessions/seen-verdict.ts`): received stays
+received, unread stays unread, also when Rarog or the whole Mac restarts together with herdr. A session that was in a
+turn comes back unread. The verdict is kept by conversation id, because herdr counts the state numbers from zero again
+and no `seen` marker matches (`implementation-spec.md`, "Dialogs and cards in a herdr pane"). A pane without a
+conversation id (Codex) has no verdict and comes back unread.
+
 ### Session start
 
 A session that comes up does not end a turn. A card created in `starting` carries the one-time marker
@@ -1443,7 +1451,7 @@ the start. Devices get card heads on the global stream and card text through rou
    `~/.local/share/rarog` for a new install; `server-config.md`, "Data directory"). The server leaves these files
    there:
    - `herdr-hidden.json`: pane aliases + the `seen` marker, also a manual "unread" and who received when it was the
-     voice agent (`by`). Writes go through a promise chain
+     voice agent (`by`), and the last verdict of each conversation (`verdicts`). Writes go through a promise chain
      **with `.catch` at every step**, so one failed write (ENOSPC, foreign permissions) does not poison the chain.
    - `apns-devices.json`: the native app's APNs tokens, `{devices: [{token, environment, label, alerts, createdAt,
      updatedAt, lastOkAt, failures, degradedSince, liveActivity?, deviceId, topic, relayPass?, relayMismatch?,
@@ -1488,6 +1496,23 @@ the start. Devices get card heads on the global stream and card text through rou
      `implementation-spec.md`, "Session visits"), `{format: 1, visits: [{id, at}]}`: the terminal id and the time; ZERO
      content, `0o600` in a `0o700` directory, tmp+rename, at most 200 entries (the oldest visit leaves). Read once at
      start, with a missing or broken file as above. Closing a terminal removes its entry.
+   - `vertex/`: the protection of Google Vertex conversations (`server/src/sessions/vertex-store.ts`); the directory
+     itself means that it is on, read once at start, and without it the server asks and writes nothing about Vertex.
+     `checked.json`, `{version: 1, file, sha256}`: the settings file that last passed a trial question and the sum of
+     its content; a broken one counts as none, and the protection stays. `conversations/<conversation id>`: an EMPTY
+     file per conversation from Vertex, listed once, created exclusively and never removed. Written when an answer in
+     the conversation file has the Vertex id, when the process was started with the settings file, and when a Vertex
+     conversation goes on under a new id (a fork, `/clear`) (`server/src/sessions/vertex.ts`). One that cannot be
+     written holds in memory for every session and is written again at the next readings of the process registry. A
+     process the server itself starts on Vertex gets its marker before the start, and one that cannot be written
+     refuses it (`server/src/sessions/vertex-launch.ts`). ZERO content, `0o600` in `0o700` directories.
+     `settings/<sha256>.json`: the server's own copy of the settings file for `--settings` of a process on Vertex
+     (`server/src/sessions/vertex-copy.ts`; the rules: `security-model.md`, "Starting sessions from the phone: three
+     powers", rule 3), one per content, `0o400`, tmp+rename. A copy is handed out 3 s after its write at the earliest,
+     because the session hook list (`dialogs.md`) takes a settings file changed right before the process start for one
+     changed after it, and a subagent's request then goes to the terminal. Once at server start `pruneVertexCopies`
+     removes the copies no live process was started with (from the arguments `ps` lists), except the one of the last
+     trial question, and none when `ps` gives no list.
    - `closed-threads.json`: the archive of closed coordinator threads
      (`server/src/coordination/closed-threads-archive.ts`; `coordinator.md`, "Closed threads"), `{format: 1, projects:
      [{main, threads: [{session, name, state, closedAt?, artifacts: [{url, title, publishedAt, gone?}],
@@ -1692,6 +1717,8 @@ spy environment and checks equality both ways.
   `PATH`, `LANG`, `TMPDIR`);
 - `tailnet.ts` does the same (`TAILNET_ENV_PASSTHROUGH`: `HOME`, `PATH`, `TMPDIR`) for `tailscale status`, plus a fixed
   `TERM`; the read gives the tailnet name in the agent list header;
+- `vertex-trial.ts`, the trial question of the `rarog vertex` command, cuts `COMPANION_ENV_PASSTHROUGH` (`HOME`,
+  `USER`, `PATH`, `LANG`, `TMPDIR`), the list of the voice agent's `claude -p`, out of the environment of the command;
 - the child that creates a directory from the New Session form (`node` from `process.execPath`) starts with an
   empty environment, so neither `NODE_OPTIONS` nor `PATH` of the server reaches it;
 - `git` reads get `gitEnvBase` from `GIT_ENV_PASSTHROUGH` (`HOME`, `PATH`, `TMPDIR`, `LANG`) plus every `GIT_` variable

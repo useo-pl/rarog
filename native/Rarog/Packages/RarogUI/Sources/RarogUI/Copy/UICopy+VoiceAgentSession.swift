@@ -46,6 +46,8 @@ extension UICopy {
     case .keyRejected: L("voiceAgent.call.end.keyRejected")
     case .openAILimit: L("voiceAgent.call.end.openAILimit")
     case .throttled: L("voiceAgent.call.end.throttled")
+    // The server's sentence as it is: it says what to update.
+    case let .appOutdated(message): message ?? L("voiceAgent.call.end.unavailable")
     case .unavailable: L("voiceAgent.call.end.unavailable")
     case .instructionsTooLong: L("voiceAgent.call.end.tooLong")
     case .failed: L("voiceAgent.call.end.failed")
@@ -67,6 +69,8 @@ extension UICopy {
     case .sessionChanged: L("voiceAgent.call.closed.sessionChanged")
     case .sessionCleared: L("voiceAgent.call.closed.sessionCleared")
     case .disabled: L("voiceAgent.call.closed.disabled")
+    case .vertex: L("voiceAgent.call.closed.vertex")
+    case .vertexUnknown: L("voiceAgent.call.closed.vertexUnknown")
     case .background: L("voiceAgent.call.closed.background")
     case .fieldHidden: L("voiceAgent.call.closed.fieldHidden")
     case .connectionLost: L("voiceAgent.call.closed.connectionLost")

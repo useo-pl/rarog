@@ -20,7 +20,7 @@ final class ComposerView: UIView, UITextViewDelegate {
   /// (`SessionViewController.installScrollEdge`).
   var card: UIView { container }
   /// The card's material: glass with the measured layer, the `border` edge (`GlassSurfaceView`).
-  private let surface = GlassSurfaceView(radius: ComposerView.cardRadius, castsShadow: true)
+  let surface = GlassSurfaceView(radius: ComposerView.cardRadius, castsShadow: true)
   /// The card's first line: the session screen puts the activity row here while the field shows (`installActivity`).
   /// The band stands through a whole turn, so the card keeps its height when the line goes out and comes back in it;
   /// idle, it is closed (``activityBandOpen``).
@@ -37,7 +37,15 @@ final class ComposerView: UIView, UITextViewDelegate {
   /// Wiersz między tekstem a rzędem kontrolek — stan dyktowania. Schowany = zero wysokości.
   private let barAccessory = UIStackView()
   let hintLabel = UILabel()
-  private let dashedBorder = CAShapeLayer()
+  /// The edge over the material: the dashes of a disabled field and the outline of a Google Vertex conversation
+  /// (`ComposerView+Vertex`).
+  let outline = CAShapeLayer()
+  /// The label on the outline's top trailing corner and the room it takes (`ComposerView+Vertex`).
+  let vertexBadge = VertexBadge()
+  var contentTop: NSLayoutConstraint!
+  var vertexMark: VertexMark? {
+    didSet { if vertexMark != oldValue { applyVertexMark() } }
+  }
   /// Styl pisma pola i podpowiedzi: `callout` (16 pt w rozmiarze domyślnym), o 1 pt więcej niż `subheadline`
   /// z PWA (`.composer__input` 14 px); z Dynamic Type. Wysokość linii, minimum
   /// pola i podpowiedź idą za tą stałą.
@@ -210,7 +218,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     didSet {
       guard placeholderText != oldValue else { return }
       placeholder.text = placeholderText
-      textView.accessibilityLabel = placeholderText
+      applyFieldLabel()
       updateHeight()
     }
   }
@@ -231,10 +239,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     container.backgroundColor = .clear
     container.layer.roundCorners(Self.cardRadius)
     container.accessibilityIdentifier = "composer.card"
-    dashedBorder.fillColor = nil
-    dashedBorder.lineDashPattern = [5, 4]
-    dashedBorder.lineWidth = 1
-    container.layer.addSublayer(dashedBorder)
+    outline.fillColor = nil
 
     textView.font = Fonts.text(Self.textStyle)
     textView.adjustsFontForContentSizeCategory = true
@@ -244,7 +249,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     textView.textContainerInset = UIEdgeInsets(top: 11, left: 4, bottom: 11, right: 4)
     // Autokorekta, wielka litera, pisownia i inteligentna interpunkcja idą za tekstem (`applyTextTraits`).
     textTraits.apply(to: textView)
-    textView.accessibilityLabel = placeholderText
+    applyFieldLabel()
     textView.accessibilityIdentifier = "composer.field"
     // Pasek skrótów iPadOS bez grup (cofnij, ponów, wklej): z nimi przy klawiaturze sprzętowej pasek zwija się do
     // pigułki „PL EN + mikrofon” pod polem, zwłaszcza po opróżnieniu pola.
@@ -300,8 +305,8 @@ final class ComposerView: UIView, UITextViewDelegate {
     }
     addSubview(container)
     container.addSubview(surface)
-    // The dashed edge of a disabled field stays over the card's material (a later subview's layer would cover it).
-    container.layer.insertSublayer(dashedBorder, above: surface.layer)
+    // The outline stays over the card's material (a later subview's layer would cover it).
+    container.layer.insertSublayer(outline, above: surface.layer)
     container.addSubview(activitySlot)
     buildActivityRule()
     // Lista nad kartą, poza granicą pola (``point(inside:with:)``): unosi się nad transkryptem, układ stoi.
@@ -331,6 +336,7 @@ final class ComposerView: UIView, UITextViewDelegate {
       hintLabel.topAnchor.constraint(equalTo: actionBar.bottomAnchor, constant: 2),
       hintLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -10),
     ]
+    contentTop = activitySlot.topAnchor.constraint(equalTo: container.topAnchor, constant: Self.contentTopGap)
     cardAtTop = container.topAnchor.constraint(equalTo: topAnchor)
     cardUnderRow = container.topAnchor.constraint(equalTo: floatingRow.bottomAnchor, constant: ComposerFloatingRow.gap)
     NSLayoutConstraint.activate([
@@ -344,7 +350,7 @@ final class ComposerView: UIView, UITextViewDelegate {
       surface.bottomAnchor.constraint(equalTo: container.bottomAnchor),
       surface.leadingAnchor.constraint(equalTo: container.leadingAnchor),
       surface.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-      activitySlot.topAnchor.constraint(equalTo: container.topAnchor, constant: 4),
+      contentTop,
       activitySlot.leadingAnchor.constraint(equalTo: container.leadingAnchor),
       activitySlot.trailingAnchor.constraint(equalTo: container.trailingAnchor),
       activityCollapsed,
@@ -390,6 +396,7 @@ final class ComposerView: UIView, UITextViewDelegate {
       // Kolor warstwy z cech widoku, nie z `UITraitCollection.current` (zmiana motywu w tle); kreskowany obrys
       // idzie też za „Zwiększ kontrast”. The card's edge follows the same traits in `GlassSurfaceView`.
       self.applyEditable()
+      self.applyVertexMark()
       self.updateHeight()
     }
     registerForTraitChanges([UITraitUserInterfaceIdiom.self]) { (self: ComposerView, _: UITraitCollection) in
@@ -397,6 +404,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     }
     applyCardSide()
     installFloatingRow()
+    installVertexBadge()
     applyEditable()
     Fonts.follow(self) { [weak self] in self?.applyFonts() }
   }
@@ -407,6 +415,7 @@ final class ComposerView: UIView, UITextViewDelegate {
     placeholder.font = Fonts.text(Self.textStyle)
     hintLabel.font = Fonts.text(.footnote)
     applyFieldFont()
+    applyVertexMark()
     updateHeight()
   }
 
@@ -448,9 +457,7 @@ final class ComposerView: UIView, UITextViewDelegate {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    dashedBorder.frame = container.bounds
-    dashedBorder.path = UIBezierPath(
-      roundedRect: container.bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: Self.cardRadius - 0.5).cgPath
+    placeOutline()
     updateHeight()
     measureStatusPillRoom()
   }
@@ -525,7 +532,7 @@ final class ComposerView: UIView, UITextViewDelegate {
   /// Rozmowa z agentem głosowym w rzędzie kontrolek; stan ustawia `SessionViewController+VoiceAgent`.
   var voiceAgentButton: RingButton { actionBar.voiceAgentButton }
 
-  private func applyEditable() {
+  func applyEditable() {
     // „Wyłączone” dla czytnika dokłada getter `ComposerTextView.accessibilityTraits`.
     textView.isEditable = isEditable
     // Szkic da się zaznaczyć także w polu wygaszonym.
@@ -533,12 +540,13 @@ final class ComposerView: UIView, UITextViewDelegate {
     applyPrimaryEnabled()
     // Wygaszone pole: spinacz też; upuszczanie odmawia przez `sources.accepting`.
     actionBar.attachButton.isEnabled = isEditable
-    // Kreskowany obrys = „wyłączone" (zarezerwowany dla wygaszonego pola, docs/design.md).
-    surface.showsEdge = isEditable
-    dashedBorder.strokeColor = isEditable ? UIColor.clear.cgColor : Palette.muted2.resolvedColor(with: traitCollection).cgColor
+    applyOutline()
     // The field's own content dims, not the card: alpha under 1 on a glass view's ancestor breaks the effect, and the
     // activity row and the message line in the card are not part of the disabled field.
     for item in [strip, textView, placeholder, barAccessory, actionBar] as [UIView] { item.alpha = isEditable ? 1 : 0.7 }
+    // Off Vertex only the text is closed: Stop, the model sheet (effort) and the mode in the row still work, and the
+    // paper clip, the microphone and Send dim on their own.
+    if vertexMark == .notRunning { actionBar.alpha = 1 }
     if !isEditable, textView.isFirstResponder { textView.resignFirstResponder() }
     refreshSuggestions()
     placeFloatingRow()

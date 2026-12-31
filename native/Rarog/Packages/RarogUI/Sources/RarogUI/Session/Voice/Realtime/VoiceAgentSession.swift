@@ -30,7 +30,7 @@ protocol VoiceAgentBackend: AnyObject {
   func companionSpeechToken() async -> CompanionSpeechTokenOutcome
   func ask(sessionId: String, question: String) async -> CompanionAskOutcome
   /// Wiadomości transkryptu sesji w oknie telefonu (projekcja i nowe tury).
-  func transcript(sessionId: String) -> [TranscriptMessage]
+  func transcript(sessionId: String) -> [TranscriptMessage]?
   /// A `client.log` line under the budget the conversation names (`TraceBudget`).
   func trace(_ line: String, budget: TraceBudget)
   /// Numer zalogowania (`RarogStore.loginEpoch`): wylogowanie, odpięcie i zmiana serwera go podnoszą.
@@ -38,6 +38,8 @@ protocol VoiceAgentBackend: AnyObject {
   /// The session as the app's list has it, for the project and name the voice Live Activity shows; `nil` = the app
   /// does not have it.
   func sessionSummary(_ sessionId: String) -> SessionSummary?
+  /// What the voice agent may get of the session now (Google Vertex, `AppState.voiceAgentAccess(_:)`).
+  func voiceAgentAccess(_ sessionId: String) -> VoiceAgentAccess
   /// Fetches both keys ahead of a start (`RarogStore.prefetchCompanionKeys(forStart:)`): `false` while the agent's
   /// button stands and works, `true` at a tap before the start's own preparation. Call it only where a start could
   /// follow: the store checks the login, the scene and its own budget, not the button.
@@ -52,12 +54,13 @@ extension RarogStore: VoiceAgentBackend {
   func companionToken() async -> CompanionTokenOutcome { await mintCompanionToken() }
   func companionSpeechToken() async -> CompanionSpeechTokenOutcome { await mintCompanionSpeechToken() }
   func sessionSummary(_ sessionId: String) -> SessionSummary? { state.sessions[sessionId] }
+  func voiceAgentAccess(_ sessionId: String) -> VoiceAgentAccess { state.voiceAgentAccess(of: sessionId) }
 
   func ask(sessionId: String, question: String) async -> CompanionAskOutcome {
     await askCompanion(sessionId: sessionId, question: question)
   }
 
-  func transcript(sessionId: String) -> [TranscriptMessage] { state.transcripts[sessionId]?.messages ?? [] }
+  func transcript(sessionId: String) -> [TranscriptMessage]? { state.voiceAgentTranscript(of: sessionId) }
 }
 
 /// Dostawca klucza krótkiego dla rozmowy: trasa serwera przez ``VoiceAgentBackend``, odmowy po kodzie. It gives the
@@ -83,6 +86,7 @@ final class VoiceAgentKeys: RealtimeEphemeralKeyProvider, SonioxSpeechKeyProvide
     case .keyRejected: throw .keyRejected
     case .throttled: throw .throttled
     case .openAILimit: throw .limit
+    case let .appOutdated(message): throw .appOutdated(message)
     // Spóźniony wynik innego zalogowania, anulowanie, bramka zgodności: rozmowa się nie zaczyna.
     case .refused, .loggedOut, .cancelled, .unavailable: throw .unavailable
     }
@@ -403,7 +407,8 @@ final class VoiceAgentSession {
     case .dropped: return .dropped
     case .speechOff, .speechUnavailable, .throttled: return .speechKeyMissing
     case .speechFailed: return .speechDropped
-    case .closed, .keyMissing, .keyRejected, .openAILimit, .unavailable, .instructionsTooLong, .failed, .microphone:
+    case .closed, .keyMissing, .keyRejected, .openAILimit, .appOutdated, .unavailable, .instructionsTooLong, .failed,
+      .microphone:
       return nil
     }
   }

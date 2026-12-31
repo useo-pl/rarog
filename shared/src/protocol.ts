@@ -337,6 +337,13 @@ export interface SessionSummary extends SessionDialogFields {
   promptBlocked?: SessionPromptBlocked;
   projectRoot?: string; // main checkout of a worktree session; absent = `cwd` is the project (protocol/coordination.ts)
   coordination?: SessionCoordination; // coordinator or thread role; absent = an ordinary session
+  /**
+   * The conversation is from Google Vertex (`true`) or proved not to be (`false`). Absent = not known yet, or the
+   * server has no Vertex protection; the capability `vertex-sessions` tells the two apart.
+   */
+  vertex?: boolean;
+  /** The process that runs the session now sends it to Google Vertex; absent like {@link SessionSummary.vertex}. */
+  vertexProcess?: boolean;
 }
 
 /** Para numerów wydania Claude Code: działające i zainstalowane (nowsze) */
@@ -955,6 +962,8 @@ export const sessionSummarySchema = z.object({
   promptBlocked: sessionPromptBlockedSchema.optional(),
   projectRoot: z.string().min(1).optional(),
   coordination: sessionCoordinationSchema.optional(),
+  vertex: z.boolean().optional(),
+  vertexProcess: z.boolean().optional(),
 });
 
 /** Blok `tool-call` bez reguły `truncation` — baza dla `blockSchema` i widoku tolerancyjnego dekodera. */
@@ -1340,6 +1349,20 @@ export const createSessionBodySchema = z.object({
   message: 'Ultracode startuje z effortem xhigh: pomiń effort albo podaj xhigh.',
 });
 export type CreateSessionBody = z.infer<typeof createSessionBodySchema>;
+
+/**
+ * `POST /api/sessions/vertex`: a new conversation through Google Vertex. A route of its own, because a server that does
+ * not know it answers 404, while an unknown field of `POST /api/sessions` would be dropped and the session would start
+ * on the subscription. Strict for the same reason: any other field is a 400. There is no `model`, because the settings
+ * file of Vertex names the models, no `coordinator`, and no `resumeFrom`: a conversation keeps the side it is on.
+ */
+export const createVertexSessionBodySchema = z.strictObject({
+  cwd: z.string().min(1),
+  prompt: z.string().max(MAX_HERDR_PROMPT_BYTES).optional(),
+  permissionMode: z.enum(PERMISSION_MODES).optional(),
+  effort: effortLevelSchema.optional(),
+});
+export type CreateVertexSessionBody = z.infer<typeof createVertexSessionBodySchema>;
 
 /**
  * Odpowiedź `POST /api/sessions` — **202**, natychmiast po `tab.create`.

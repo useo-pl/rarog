@@ -27,7 +27,7 @@ import { HerdrReadOnlyError } from '../src/herdr/types.ts';
 import type { HerdrStartPhase } from '../src/herdr/types.ts';
 import {
   EMPTY_FIELD, FIXTURES, SESSION, drivenClock, makeDriver, permissions, questions, quiet, reads, states, systemCodes,
-  toolResultLine, toolUseLine, useDriverSandbox, userLine, waitFor,
+  toolResultLine, toolUseLine, untilPending, useDriverSandbox, userLine, waitFor,
 } from './helpers/herdr-driver-atrapy.ts';
 import type { Fixture } from './helpers/herdr-driver-atrapy.ts';
 import {
@@ -514,7 +514,7 @@ async function onSubagentBash(level: 1 | 2, noted: ConsentScreenKey[] = []) {
   await waitFor(() => fx.events.some((e) => e.type === 'history'), 'history');
   const input = { command: 'echo step1', description: 'Prints step 1' };
   await appendFile(fx.transcript, toolUseLine('toolu_1', 'Bash', input));
-  await follow(clock.advance, 10);
+  await untilPending(fx, clock.advance, 'toolu_1');
   fx.client.screenText = subagentDialog(input.command);
   fx.driver.noteCliWaiting?.(waiting);
   fx.emit({ type: 'status', status: 'blocked', stateChangeSeq: 9, title: '' });
@@ -530,9 +530,8 @@ describe('live card key through the driver: the call of the card that stands', (
       const first = fieldOf(fx);
       expect(first?.keys).toEqual(['escape', 'up', 'down']);
       // The desk answered the first call and the next call of the same command stands before any look saw a gap.
-      await appendFile(fx.transcript, toolResultLine('toolu_1'));
-      await appendFile(fx.transcript, toolUseLine('toolu_2', 'Bash', input));
-      await follow(pane.advance, 20);
+      await appendFile(fx.transcript, toolResultLine('toolu_1') + toolUseLine('toolu_2', 'Bash', input));
+      await untilPending(fx, pane.advance, 'toolu_2');
       await pane.advance(NO_HOOK_GRACE_MS * 2);
       expect(permissions(fx.events).map((card) => card.reqId)).toEqual(['toolu_1', 'toolu_2']);
       const next = fieldOf(fx);

@@ -41,6 +41,7 @@ import type { ConsentCardView } from '../herdr/dialogs/layer1/cards.ts';
 import type { ConsentDecision } from '../herdr/dialogs/layer1/contract.ts';
 import type { HerdrProjectScope } from '../herdr/types.ts';
 import type { SeenPickUp, UnseenOrigin } from './seen-marks.ts';
+import type { VertexFacts } from './vertex.ts';
 
 /**
  * Zlecenie założenia sesji = założenia PANELU w herdr.
@@ -73,6 +74,9 @@ export interface CreateSessionOptions {
   /** WYŁĄCZNIE dla `resume()` — klient tego pola nie ma i mieć nie będzie. */
   sessionId?: string;
 }
+
+/** A new session on Google Vertex (`createVertexSessionBodySchema`): the settings file of Vertex names the models. */
+export type CreateVertexSessionOptions = Pick<CreateSessionOptions, 'cwd' | 'prompt' | 'permissionMode' | 'effort'>;
 
 /**
  * Wynik przyjętej wysyłki. `replayed: true` znaczy, że ten `clientMessageId` był już
@@ -122,6 +126,11 @@ export interface ManagerApi {
    * SSE: `starting → running` albo `starting → error` z powodem.
    */
   create(opts: CreateSessionOptions): Promise<CreateSessionResponse>;
+  /**
+   * {@link create} of a new conversation whose process runs on Google Vertex (`sessions/vertex-launch.ts`), with the
+   * same checks and limits; 409 while Vertex is not ready, never an ordinary session instead.
+   */
+  createVertex(opts: CreateVertexSessionOptions): Promise<CreateSessionResponse>;
   /**
    * Rzuca NotFound/BadState. `images`: data URL-e png/jpeg po walidacji limitów w routerze;
    * `files`: załączniki nieobrazkowe (nazwa + data URL) po tej samej walidacji.
@@ -389,6 +398,26 @@ export interface ManagerApi {
    */
   pluginDirOf(id: string): string | null;
   /**
+   * Whether the session's conversation is from Google Vertex and whether its process runs there now
+   * (`sessions/vertex.ts`), `undefined` in a field = not known yet; `null` when the owner has not turned the protection
+   * on (`rarog vertex set`) and for an unknown id.
+   */
+  vertexOf(id: string): VertexFacts | null;
+  /**
+   * {@link vertexOf} after a fresh read: the conversation file to its end and the argv of the process. For a decision
+   * that must not act on an older answer; the caller still asks {@link vertexOf} right before it acts, because the
+   * card may have changed meanwhile. `null` as in `vertexOf`. Starts no reading of the CLI registry.
+   */
+  settleVertex(id: string): Promise<VertexFacts | null>;
+  /**
+   * Whether a conversation is from Google Vertex by its id alone, with or without a card, for a new process on it: the
+   * marker, then a read of the file to its end; `cwd` = where the file is looked for first. `undefined` = it could not
+   * be told, `null` = the protection is off.
+   */
+  vertexConversation(conversation: string, cwd: string): Promise<boolean | undefined | null>;
+  /** Whether the Vertex protection is on: then the server announces `vertex-sessions`. */
+  vertexProtection(): boolean;
+  /**
    * One file of the session opened for sending (`GET …/files/raw?path=`, `files/session-download.ts`): the gate and
    * the path rule of the listing, the limit `maxBytes` against the `fstat` of the open descriptor (413), or the demo
    * bytes. The caller sends it and closes it. NotFound for an unknown session.
@@ -430,7 +459,9 @@ export interface ManagerApi {
    * `GET /api/sessions/:id/companion/turns`, `GET /api/companion/sessions`): its directory, current engine
    * conversation and newest message in memory (`companionEntryOf`, read without side effects). The same gate as the
    * commands list (`inCommandScope` in `companion-scope.ts`): `null` for a Codex entry, a pane out of scope or a
-   * session directory outside `RAROG_HERDR_ROOTS`; throws NotFound (404) for an unknown session.
+   * session directory outside `RAROG_HERDR_ROOTS`; throws NotFound (404) for an unknown session. It says nothing of
+   * Google Vertex: the voice agent's routes add that gate (`companion/vertex-gate.ts`), the Inbox, which stays on the
+   * server and the paired devices, does not.
    */
   companionTarget(id: string): CompanionEntry | null;
   /**

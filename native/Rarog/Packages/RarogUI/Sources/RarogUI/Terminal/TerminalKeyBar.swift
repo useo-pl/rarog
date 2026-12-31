@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 // The terminal key bar: the keys the on-screen keyboard lacks and without which there is no way out of vim. Enter
-// and the pad toward the trailing edge, History last; the bar stands ONLY without a hardware keyboard (with a Magic
+// and the pad toward the trailing edge, then Keyboard (hides and shows the on-screen keyboard), History last; the bar stands ONLY without a hardware keyboard (with a Magic
 // Keyboard Copy, Paste and History are under Cmd+C/V/Y and in the nav bar's "⋯" menu). Modifiers are one-shot: a tap
 // arms, a second disarms, and the first chunk sent disarms both. The part without UIKit (keys, bytes, modifiers,
 // metrics) is tested on macOS (`TerminalKeyBarTests`). Owner: terminal.
@@ -10,10 +10,10 @@ import Foundation
 // Treść terminala nie trafia tu nigdzie poza wywołującym: pasek nie loguje i nie zapisuje.
 
 /// A key of the bar. The order is fixed on purpose: the exits on the leading side, the clipboard in the middle, Enter
-/// and right after it the arrow pad, History last. The finger learns the POSITION, not the glyph, so a new key never
+/// and right after it the arrow pad, then Keyboard, History last. The finger learns the POSITION, not the glyph, so a new key never
 /// moves the keys before it.
 public enum TerminalBarKey: String, CaseIterable, Sendable {
-  case esc, tab, ctrl, cmd, copy, paste, enter, pad, history
+  case esc, tab, ctrl, cmd, copy, paste, enter, pad, keyboard, history
 
   /// Bajty klawisza, który sam coś wysyła; `nil` = modyfikator albo akcja.
   public var bytes: String? {
@@ -21,7 +21,7 @@ public enum TerminalBarKey: String, CaseIterable, Sendable {
     case .esc: "\u{1B}"
     case .tab: "\t"
     case .enter: "\r"
-    case .ctrl, .cmd, .pad, .copy, .paste, .history: nil
+    case .ctrl, .cmd, .pad, .copy, .paste, .keyboard, .history: nil
     }
   }
 
@@ -39,13 +39,14 @@ public enum TerminalBarKey: String, CaseIterable, Sendable {
     case .pad: UICopy.terminalKeyPad
     case .copy: UICopy.terminalCopy
     case .paste: UICopy.terminalPaste
+    case .keyboard: UICopy.showKeyboard
     case .history: UICopy.terminalSelectOutput
     }
   }
 
   public var hint: String? {
     switch self {
-    case .esc, .tab, .enter: nil
+    case .esc, .tab, .enter, .keyboard: nil
     case .ctrl: UICopy.terminalKeyCtrlHint
     case .cmd: UICopy.terminalKeyCmdHint
     case .pad: UICopy.terminalKeyPadHint
@@ -66,6 +67,7 @@ public enum TerminalBarKey: String, CaseIterable, Sendable {
     case .pad: "dpad"
     case .copy: "doc.on.doc"
     case .paste: "doc.on.clipboard"
+    case .keyboard: "keyboard"
     case .history: "selection.pin.in.out"
     }
   }
@@ -73,6 +75,9 @@ public enum TerminalBarKey: String, CaseIterable, Sendable {
 
 /// Bajty modyfikatorów paska — lustro `ctrlChunk` i `metaChunk` z PWA (wektory w `TerminalKeyBarTests`).
 public enum TerminalControlBytes {
+  /// What the emulator sends on focus in and out to a program that asked for it (mode 1004).
+  static let focusReports: Set<String> = ["\u{1B}[I", "\u{1B}[O"]
+
   /// Znak po Ctrl → znak sterujący (`c` → 0x03): klasyczne C0 dla liter i `@[\]^_`, spacja → NUL, `?` → DEL.
   /// Kombinacja, której nie ma (strzałka, wklejka, litera narodowa), wraca BEZ ZMIAN — udawany bajt sterujący
   /// zrobiłby w vimie coś, o co nikt nie prosił.
@@ -122,8 +127,10 @@ public struct TerminalModifiers: Sendable, Equatable {
 
   /// Fragment wejścia z uzbrojonymi modyfikatorami: najpierw C0 z Ctrl, potem ESC-prefiks z Cmd (odwrotnie
   /// Ctrl zjadłby ESC). Pierwszy fragment rozbraja oba — także taki, na który modyfikator nie działa.
+  /// The emulator's focus report is no key: it passes unchanged and leaves the modifiers armed for the next key, so
+  /// hiding or showing the keyboard between Ctrl and its letter costs nothing.
   public mutating func apply(_ chunk: String) -> String {
-    guard isArmed else { return chunk }
+    guard isArmed, !TerminalControlBytes.focusReports.contains(chunk) else { return chunk }
     var data = ctrl ? TerminalControlBytes.control(chunk) : chunk
     if cmd { data = TerminalControlBytes.meta(data) }
     disarm()
@@ -136,6 +143,20 @@ public struct TerminalModifiers: Sendable, Equatable {
     ctrl = false
     cmd = false
   }
+}
+
+/// The terminal's keyboard button: what it does now. The key bar shows it, or the window's vertical bar where there is
+/// one.
+enum TerminalKeyboardControl: Equatable, Sendable {
+  /// No button: a hardware keyboard types, so there is no on-screen keyboard to hide.
+  case absent
+  /// The on-screen keyboard is up; the button hides it.
+  case shown
+  /// The on-screen keyboard is down; the button brings it up.
+  case hidden
+
+  var symbol: String { self == .shown ? "keyboard.chevron.compact.down" : TerminalBarKey.keyboard.symbol }
+  var label: String { self == .shown ? UICopy.hideKeyboard : UICopy.showKeyboard }
 }
 
 /// Bar metrics: every key a target of at least 44 pt in one row. At `minimumWidth` or wider the keys share the width
@@ -151,14 +172,14 @@ public enum TerminalKeyBarMetrics {
   /// Najwęższy telefon z iOS 26 (iPhone SE 2./3. generacji) — 375 pt.
   public static let narrowestPhone: CGFloat = 375
 
-  /// Szerokość, której pasek potrzebuje minimalnie.
-  public static var minimumWidth: CGFloat {
-    let count = CGFloat(TerminalBarKey.allCases.count)
+  /// The width that fits `keys` keys at their minimum.
+  public static func minimumWidth(keys: Int) -> CGFloat {
+    let count = CGFloat(keys)
     return count * target + (count - 1) * spacing + 2 * inset
   }
 
   /// A bar narrower than `minimumWidth` scrolls its keys sideways; a wider one fits them and does not scroll.
-  public static func needsScrolling(width: CGFloat) -> Bool { width < minimumWidth }
+  public static func needsScrolling(width: CGFloat, keys: Int) -> Bool { width < minimumWidth(keys: keys) }
 }
 
 #if os(iOS)
@@ -244,7 +265,11 @@ final class TerminalKeyBar: UIView {
         }
         item = button
       }
-      item.widthAnchor.constraint(greaterThanOrEqualToConstant: TerminalKeyBarMetrics.target).isActive = true
+      let width = item.widthAnchor.constraint(greaterThanOrEqualToConstant: TerminalKeyBarMetrics.target)
+      // Below required: a hidden arranged item gets the stack's own required zero width. Shown, the key is as wide as
+      // the others, which are at least the target.
+      if key == .keyboard { width.priority = .required - 1 }
+      width.isActive = true
       stack.addArrangedSubview(item)
     }
   }
@@ -273,7 +298,8 @@ final class TerminalKeyBar: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     // A row that fits neither scrolls nor bounces, so no drag on a key turns into a scroll.
-    let scrolls = TerminalKeyBarMetrics.needsScrolling(width: bounds.width)
+    let keys = stack.arrangedSubviews.filter { !$0.isHidden }.count
+    let scrolls = TerminalKeyBarMetrics.needsScrolling(width: bounds.width, keys: keys)
     if scroller.isScrollEnabled != scrolls { scroller.isScrollEnabled = scrolls }
   }
 
@@ -313,6 +339,24 @@ final class TerminalKeyBar: UIView {
       button.accessibilityTraits = armed ? [.button, .selected] : .button
       button.accessibilityValue = armed ? UICopy.terminalKeyArmed : nil
     }
+  }
+
+  /// The Keyboard key names what it does and is filled blue while the on-screen keyboard shows, like Keyboard in the
+  /// session's floating row; `.absent` takes it out of the row (the window's vertical bar has the button).
+  func show(_ keyboard: TerminalKeyboardControl) {
+    guard let button = buttons[.keyboard] else { return }
+    let absent = keyboard == .absent
+    if button.isHidden != absent {
+      button.isHidden = absent
+      setNeedsLayout()
+    }
+    guard !absent else { return }
+    let shown = keyboard == .shown
+    button.configuration?.image = UIImage(systemName: keyboard.symbol)
+    button.configuration?.baseBackgroundColor = shown ? Palette.new : Palette.surface2
+    button.configuration?.baseForegroundColor = shown ? Palette.onState : Palette.text
+    button.accessibilityLabel = keyboard.label
+    button.accessibilityTraits = shown ? [.button, .selected] : .button
   }
 
   /// Historia bez punktu wpięcia (ekran bez `onHistory`) jest wygaszona — nigdy martwy przycisk.

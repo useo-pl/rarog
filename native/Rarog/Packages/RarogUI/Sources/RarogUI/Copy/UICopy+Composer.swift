@@ -40,8 +40,24 @@ extension UICopy {
       case (false, false): L("composer.sendBlock.decisionNoCard")
       }
     case .starting: L("composer.startingReason")
+    case .vertexNotRunning: L("composer.sendBlock.vertexNotRunning")
     case let .stateCard(state): stateCardLine(state, detail: session?.stateDetail, ref: session?.stateDetailRef)
     }
+  }
+
+  /// The label on the message field's outline in a Google Vertex conversation, on screen and for VoiceOver.
+  static func vertexMark(_ mark: VertexMark) -> String {
+    switch mark {
+    case .vertex: L("composer.vertexMark.vertex")
+    case .notRunning: L("composer.vertexMark.notRunning")
+    }
+  }
+  static var vertexCardTitle: String { L("composer.vertexCard.title") }
+  static var vertexCardText: String { L("composer.vertexCard.text") }
+  static var vertexCardResume: String { L("composer.vertexCard.resume") }
+  /// Under the disabled button, while the server starts no session through Vertex.
+  static func vertexCardUnavailable(_ machine: ServerMachine) -> String {
+    machine == .mac ? L("composer.vertexCard.unavailable") : L("composer.vertexCard.unavailable.vps")
   }
 
   /// Why a state-only row has no message field: Rarog sees only the engine's state, the work goes on in herdr.

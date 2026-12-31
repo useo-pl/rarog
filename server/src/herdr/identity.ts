@@ -12,6 +12,8 @@
  *    fokusem panelu w terminalu, więc bez tej sekcji karta obejrzana na telefonie wracała do
  *    sekcji uwagi po każdym resyncu i po każdym restarcie Raroga. Wpis to dwa identyfikatory
  *    i numer stanu; nowszy `done` ma numer wyższy i przebija go sam z siebie.
+ * 4. `verdicts`: the last verdict of each conversation (received or unread) under the engine session id. A herdr
+ *    server that starts again counts states from zero, so no `seen` entry matches after it; the conversation id stays.
  *
  * Sekcja `hidden` (stara lista ukrytych) jest przy odczycie ignorowana, a pierwszy zapis ją
  * gubi. Nazwa pliku (`herdr-hidden.json`), typu (`HiddenStore`) i pola (`supervisor.hidden`)
@@ -124,6 +126,16 @@ export interface SeenEntry {
   by?: SeenBy;
 }
 
+/** What a card last showed about the result of a conversation, and the state number of its pane at that moment. */
+export interface SeenVerdict {
+  readonly seen: boolean;
+  readonly stateChangeSeq: number;
+  /** Who received the result when it was not a human (as {@link SeenEntry.by}). */
+  readonly by?: SeenBy;
+  /** The result was marked unread by hand (as {@link SeenEntry.unseen}). */
+  readonly unseenByHand?: true;
+}
+
 /** Magazyn tożsamości — niesie aliasy i `seen` (nazwa po starej liście ukrytych). */
 export interface HiddenStore {
   /**
@@ -146,6 +158,11 @@ export interface HiddenStore {
    */
   unseenSeq(key: string, agentSessionId: string): number | undefined;
   markUnseen(key: string, agentSessionId: string, stateChangeSeq: number): Promise<void>;
+  /** Drops the pane's `seen` entry when its number is higher than `stateChangeSeq`: the herdr counter started again. */
+  dropMarkAhead(key: string, stateChangeSeq: number): Promise<void>;
+  /** The last verdict of this engine session; `undefined` = none kept. */
+  verdict(agentSessionId: string): SeenVerdict | undefined;
+  keepVerdict(agentSessionId: string, verdict: SeenVerdict): Promise<void>;
   /**
    * `sessionId` Raroga zapamiętany dla tej sesji SILNIKA.
    *
@@ -184,9 +201,16 @@ export function hiddenStorePath(dataDir: string): string {
  */
 export const HERDR_SEEN_LIMIT = 200;
 
+/**
+ * How many conversation verdicts are kept (LRU). More than {@link HERDR_SEEN_LIMIT}, because every conversation with a
+ * finished turn takes one, also a short one closed right after; a dropped verdict costs one unread card.
+ */
+export const HERDR_VERDICT_LIMIT = 500;
+
 interface StoreState {
   aliases: Map<string, string>;
   seen: Map<string, SeenEntry>;
+  verdicts: Map<string, SeenVerdict>;
 }
 
 /**
@@ -195,7 +219,7 @@ interface StoreState {
  * Sekcja `hidden` (i cały plik w starym formacie — goła tablica kluczy) jest ignorowana.
  */
 function loadState(file: string): StoreState {
-  const empty: StoreState = { aliases: new Map(), seen: new Map() };
+  const empty: StoreState = { aliases: new Map(), seen: new Map(), verdicts: new Map() };
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8'));
@@ -206,7 +230,7 @@ function loadState(file: string): StoreState {
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return empty;
 
-  const body = parsed as { aliases?: unknown; seen?: unknown };
+  const body = parsed as { aliases?: unknown; seen?: unknown; verdicts?: unknown };
   const aliases = new Map<string, string>();
   if (typeof body.aliases === 'object' && body.aliases !== null) {
     for (const [engine, sessionId] of Object.entries(body.aliases as Record<string, unknown>)) {
@@ -238,7 +262,27 @@ function loadState(file: string): StoreState {
       });
     }
   }
-  return { aliases, seen };
+  return { aliases, seen, verdicts: loadVerdicts(body.verdicts) };
+}
+
+/** The `verdicts` section; an entry of another shape is skipped. */
+function loadVerdicts(section: unknown): Map<string, SeenVerdict> {
+  const verdicts = new Map<string, SeenVerdict>();
+  if (!Array.isArray(section)) return verdicts;
+  for (const raw of section) {
+    if (typeof raw !== 'object' || raw === null) continue;
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.agentSessionId !== 'string' || entry.agentSessionId === '') continue;
+    if (typeof entry.seen !== 'boolean') continue;
+    if (typeof entry.stateChangeSeq !== 'number' || !Number.isFinite(entry.stateChangeSeq)) continue;
+    verdicts.set(entry.agentSessionId, {
+      seen: entry.seen,
+      stateChangeSeq: entry.stateChangeSeq,
+      ...(entry.seen && entry.by === 'voice-agent' ? { by: 'voice-agent' as const } : {}),
+      ...(!entry.seen && entry.unseenByHand === true ? { unseenByHand: true as const } : {}),
+    });
+  }
+  return verdicts;
 }
 
 /**
@@ -260,7 +304,7 @@ function sameSession(stored: string, asked: string): boolean {
  */
 export function createHiddenStore(opts: HiddenStoreOptions): HiddenStore {
   const file = hiddenStorePath(opts.dataDir);
-  const { aliases, seen } = loadState(file);
+  const { aliases, seen, verdicts } = loadState(file);
   let chain: Promise<void> = Promise.resolve();
 
   const persist = (): Promise<void> => {
@@ -270,6 +314,7 @@ export function createHiddenStore(opts: HiddenStoreOptions): HiddenStore {
       // wypadnie po przekroczeniu limitu, więc sortowanie po kluczu zgubiłoby tę informację
       // przy pierwszym restarcie.
       seen: [...seen.values()],
+      verdicts: [...verdicts].map(([agentSessionId, verdict]) => ({ agentSessionId, ...verdict })),
     })}\n`;
     chain = chain.then(async () => {
       const tmp = `${file}.tmp`;
@@ -365,6 +410,26 @@ export function createHiddenStore(opts: HiddenStoreOptions): HiddenStore {
       }
       // Bez bramki „tylko wyższy numer", z tego samego powodu co przy odbiorze nad „nieprzeczytane".
       return writeSeen({ key, agentSessionId, stateChangeSeq, unseen: true });
+    },
+    dropMarkAhead(key: string, stateChangeSeq: number): Promise<void> {
+      const entry = seen.get(key);
+      if (entry === undefined || entry.stateChangeSeq <= stateChangeSeq) return chain;
+      seen.delete(key);
+      return persist();
+    },
+    verdict: (agentSessionId) => verdicts.get(agentSessionId),
+    keepVerdict(agentSessionId: string, verdict: SeenVerdict): Promise<void> {
+      const current = verdicts.get(agentSessionId);
+      // Moved to the end also when nothing changed: an old session that is still open must outlive newer closed ones.
+      verdicts.delete(agentSessionId);
+      verdicts.set(agentSessionId, verdict);
+      if (current !== undefined && current.seen === verdict.seen && current.stateChangeSeq === verdict.stateChangeSeq
+        && current.by === verdict.by && current.unseenByHand === verdict.unseenByHand) return chain;
+      for (const oldest of verdicts.keys()) {
+        if (verdicts.size <= HERDR_VERDICT_LIMIT) break;
+        verdicts.delete(oldest);
+      }
+      return persist();
     },
     aliasFor: (engineSessionId) => aliases.get(engineSessionId),
     rememberAlias(engineSessionId: string, sessionId: string): Promise<void> {

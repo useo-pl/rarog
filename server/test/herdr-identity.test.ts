@@ -11,7 +11,7 @@ import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  createHiddenStore, hiddenStorePath, sessionIdFor, uuidV5,
+  HERDR_VERDICT_LIMIT, createHiddenStore, hiddenStorePath, sessionIdFor, uuidV5,
 } from '../src/herdr/identity.ts';
 
 let dataDir = '';
@@ -378,5 +378,37 @@ describe('who received the result (`by`)', () => {
     expect(store.seenBy('wB:p3', UUID_A)).toBeUndefined();
     expect(store.unseenSeq('wC:p4', UUID_A)).toBe(6);
     expect(store.seenBy('wC:p4', UUID_A)).toBeUndefined();
+  });
+});
+
+describe('verdicts of conversations', () => {
+  const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+  it('an open session repeating its verdict outlives newer closed ones past the limit', async () => {
+    const store = createHiddenStore({ dataDir });
+    await store.keepVerdict(id(0), { seen: true, stateChangeSeq: 5 });
+    await store.keepVerdict(id(1), { seen: true, stateChangeSeq: 6 });
+    for (let n = 2; n < HERDR_VERDICT_LIMIT; n += 1) void store.keepVerdict(id(n), { seen: false, stateChangeSeq: n });
+    await store.keepVerdict(id(0), { seen: true, stateChangeSeq: 5 });
+    await store.keepVerdict(id(HERDR_VERDICT_LIMIT), { seen: false, stateChangeSeq: 9 });
+
+    const reloaded = createHiddenStore({ dataDir });
+    expect(reloaded.verdict(id(0))).toEqual({ seen: true, stateChangeSeq: 5 });
+    expect(reloaded.verdict(id(1))).toBeUndefined();
+  });
+
+  it('keeps who received and the hand mark over a reload, and skips an entry of another shape', async () => {
+    const store = createHiddenStore({ dataDir });
+    await store.keepVerdict(id(1), { seen: true, stateChangeSeq: 5, by: 'voice-agent' });
+    await store.keepVerdict(id(2), { seen: false, stateChangeSeq: 6, unseenByHand: true });
+    const file = JSON.parse(await readFile(hiddenStorePath(dataDir), 'utf8')) as { verdicts: unknown[] };
+    file.verdicts.push(null, { agentSessionId: id(3), seen: 'yes', stateChangeSeq: 1 }, { agentSessionId: id(4), seen: true });
+    await writeFile(hiddenStorePath(dataDir), JSON.stringify(file), 'utf8');
+
+    const reloaded = createHiddenStore({ dataDir });
+    expect(reloaded.verdict(id(1))).toEqual({ seen: true, stateChangeSeq: 5, by: 'voice-agent' });
+    expect(reloaded.verdict(id(2))).toEqual({ seen: false, stateChangeSeq: 6, unseenByHand: true });
+    expect(reloaded.verdict(id(3))).toBeUndefined();
+    expect(reloaded.verdict(id(4))).toBeUndefined();
   });
 });

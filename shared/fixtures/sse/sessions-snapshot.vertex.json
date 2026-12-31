@@ -1,0 +1,51 @@
+{
+  "type": "sessions-snapshot",
+  "sessions": [
+    {
+      "id": "herdr-w5-p1",
+      "cwd": "/Users/demo/Projects/atlas",
+      "title": "atlas",
+      "state": "waiting-input",
+      "stateSince": "2026-12-23T09:00:00.000Z",
+      "createdAt": "2026-12-23T08:00:00.000Z",
+      "lastActivityAt": "2026-12-23T09:00:00.000Z",
+      "label": "contract draft",
+      "vertex": true,
+      "vertexProcess": true
+    },
+    {
+      "id": "herdr-w5-p2",
+      "cwd": "/Users/demo/Projects/atlas",
+      "title": "atlas",
+      "state": "waiting-input",
+      "stateSince": "2026-12-23T09:00:00.000Z",
+      "createdAt": "2026-12-23T08:00:00.000Z",
+      "lastActivityAt": "2026-12-23T09:00:00.000Z",
+      "label": "contract draft, resumed",
+      "vertex": true,
+      "vertexProcess": false
+    },
+    {
+      "id": "herdr-w5-p3",
+      "cwd": "/Users/demo/Projects/atlas",
+      "title": "atlas",
+      "state": "waiting-input",
+      "stateSince": "2026-12-23T09:00:00.000Z",
+      "createdAt": "2026-12-23T08:00:00.000Z",
+      "lastActivityAt": "2026-12-23T09:00:00.000Z",
+      "label": "panel layout",
+      "vertex": false,
+      "vertexProcess": false
+    },
+    {
+      "id": "herdr-w5-p4",
+      "cwd": "/Users/demo/Projects/atlas",
+      "title": "atlas",
+      "state": "waiting-input",
+      "stateSince": "2026-12-23T09:00:00.000Z",
+      "createdAt": "2026-12-23T08:00:00.000Z",
+      "lastActivityAt": "2026-12-23T09:00:00.000Z",
+      "label": "just found"
+    }
+  ]
+}

@@ -53,6 +53,7 @@ extension SessionViewController {
     if decisionSlot.isHidden == dockShown { decisionSlot.isHidden = !dockShown }
     if stateCardSlot.isHidden == cardShown { stateCardSlot.isHidden = !cardShown }
     renderMergeCard(state)
+    renderVertexCard(state)
     // The activity row follows the field: its first line, or its own narrow card over the rest of the foot.
     placeActivityRow()
     moveVoiceOverToDecision(composerHadFocus: composerHadVoiceOver)

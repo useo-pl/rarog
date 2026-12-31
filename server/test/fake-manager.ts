@@ -38,12 +38,13 @@ import type { BranchDiffPort } from '../src/sessions/branch-diff.ts';
 import { isStateOnlyEngine } from '../src/herdr/engines.ts';
 import type { FileListingAnswer, SessionFilesPort } from '../src/files/session-files.ts';
 import type {
-  CreateSessionOptions, ManagerApi, RestartOptions, SendMessageAck, SendMessageOptions,
+  CreateSessionOptions, CreateVertexSessionOptions, ManagerApi, RestartOptions, SendMessageAck, SendMessageOptions,
 } from '../src/sessions/manager-api.ts';
 import type { DialogKeyOutcome } from '../src/drivers/types.ts';
 import type { ResolveOutcome, ResolveResult } from '../src/permissions.ts';
 import { Session } from '../src/sessions/session.ts';
 import type { UnseenOrigin } from '../src/sessions/seen-marks.ts';
+import type { VertexFacts } from '../src/sessions/vertex.ts';
 import { type ForeignText, foreign } from '@rarog/shared/sentences';
 
 /** Skrót zapisu w testach: sam kod wyniku albo pełny wynik z powodem odmowy. */
@@ -262,6 +263,11 @@ export class FakeManager implements ManagerApi {
     return { sessionId: session.id, state: 'starting' };
   }
 
+  createVertex(opts: CreateVertexSessionOptions): Promise<CreateSessionResponse> {
+    this.record('createVertex', opts);
+    return this.create(opts);
+  }
+
   async resumable(cwd: string): Promise<ResumableSession[]> {
     this.record('resumable', cwd);
     return this.resumableResult;
@@ -426,6 +432,28 @@ export class FakeManager implements ManagerApi {
     return this.pluginDirs.get(id) ?? null;
   }
 
+  /** `vertexOf` per session id; the protection is on once a session has its facts here. */
+  readonly vertexFacts = new Map<string, VertexFacts>();
+
+  vertexOf(id: string): VertexFacts | null {
+    return this.vertexFacts.get(id) ?? null;
+  }
+
+  settleVertex(id: string): Promise<VertexFacts | null> {
+    return Promise.resolve(this.vertexOf(id));
+  }
+
+  /** `vertexConversation` per engine conversation, `undefined` = it cannot be told; no entry = not from Vertex. */
+  readonly vertexConversations = new Map<string, boolean | undefined>();
+
+  vertexConversation(conversation: string): Promise<boolean | undefined | null> {
+    const known = this.vertexConversations.has(conversation) ? this.vertexConversations.get(conversation) : false;
+    return Promise.resolve(this.vertexProtection() ? known : null);
+  }
+
+  vertexProtection(): boolean {
+    return this.vertexFacts.size > 0;
+  }
 
   branchDiffPort(): BranchDiffPort {
     this.record('branchDiffPort');

@@ -9,6 +9,9 @@ import Foundation
 // - Every picture is the whole set of catalog sessions. A session missing from it left the catalog: its line and its
 //   waiting event go. A session seen for the first time is a baseline and gives no event, so the first picture of a
 //   conversation gives none.
+// - A picture can name sessions it knows nothing of now (`held`: whether the conversation is from Google Vertex is not
+//   known for a moment). Their lines and waiting events stay as they are, and nothing of them is delivered
+//   (``VoiceAgentSessionsBoard/next(holding:)``) until a picture shows them again.
 // - The board compares each picture with its own lines, not with the previous picture, so the same picture twice, or
 //   a picture that skips the steps in between, gives no repeat and no lost event.
 // - Events come from the condition of a session (works, stands on a dialog, failed, asks the owner, anything else),
@@ -141,11 +144,11 @@ struct VoiceAgentSessionsBoard: Sendable, Equatable {
     lines.values.compactMap { $0.pending.map { $0.since.addingTimeInterval(Self.debounce) } }.min()
   }
 
-  /// A full picture of the catalog sessions at `now`.
-  mutating func observe(_ picture: [Observation], at now: Date) {
+  /// A full picture of the catalog sessions at `now`; `held`: sessions of the catalog this picture knows nothing of.
+  mutating func observe(_ picture: [Observation], held: Set<String> = [], at now: Date) {
     // Until this picture nothing was seen to change, so what held until `now` settles first.
     advance(to: now)
-    let ids = Set(picture.map(\.sessionId))
+    let ids = Set(picture.map(\.sessionId)).union(held)
     for gone in lines.keys where !ids.contains(gone) { lines[gone] = nil }
     queue.removeAll { !ids.contains($0.sessionId) }
     for observation in picture {
@@ -172,8 +175,9 @@ struct VoiceAgentSessionsBoard: Sendable, Equatable {
     }
   }
 
-  /// The next delivery, without taking it.
-  func next() -> Delivery? {
+  /// The next delivery, without taking it; events of the sessions in `held` wait.
+  func next(holding held: Set<String> = []) -> Delivery? {
+    let queue = queue.filter { !held.contains($0.sessionId) }
     if let dialog = queue.filter(\.isDialog).min(by: { $0.since < $1.since }) { return .dialog(dialog) }
     guard let first = queue.min(by: { $0.since < $1.since }) else { return nil }
     if lines[first.sessionId]?.inConversation == true { return .report(first) }

@@ -1860,7 +1860,7 @@ describe('ultracode bieżącego procesu CLI', () => {
       expect(withUltracode(events.slice(before)).map((meta) => meta.ultracode)).toEqual([false]);
     });
 
-    it('luka bez stanu i bez żądania: zdarzenia `meta` nie ma', async () => {
+    it('a gap with no state and no request: no `meta` with `ultracode`', async () => {
       await writeFile(filePath(), userLine('start'));
       const { events } = start({ maxReadBytes: MAX });
       await primed(events);
@@ -1868,7 +1868,7 @@ describe('ultracode bieżącego procesu CLI', () => {
       await appendFile(filePath(), offLines() + padding() + userLine('dalej', { origin: { kind: 'human' } }));
       await waitFor(() => texts(events).includes(GAP_MESSAGE.text), 'luka');
       await quiet();
-      expect(metas(events.slice(before))).toEqual([]);
+      expect(withUltracode(events.slice(before))).toEqual([]);
     });
 
     it('skrócenie pliku: meta niesie `ultracode: null`', async () => {

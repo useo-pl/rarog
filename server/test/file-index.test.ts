@@ -271,13 +271,18 @@ describe('file index: git names against disk names', () => {
     });
 
   it('two disk names with the folded key of a git name and neither exact: neither is in the index', async () => {
+    // On a case-sensitive disk these are two files; elsewhere the second write goes to the first file, so the listing
+    // gets the second name here.
     await put('Data.csv');
+    await put('DATA.csv');
     const extra = { name: Buffer.from('DATA.csv', 'utf8'), isDirectory: () => false, isFile: () => true };
     const disk: FilesDisk = {
       ...FILES_DISK,
-      readdirByIdentity: async (dir) => [
-        ...(await FILES_DISK.readdirByIdentity(dir) ?? []), extra as unknown as Dirent<Buffer>,
-      ],
+      readdirByIdentity: async (dir) => {
+        const entries = await FILES_DISK.readdirByIdentity(dir) ?? [];
+        const both = entries.some((entry) => entry.name.toString() === 'DATA.csv');
+        return both ? entries : [...entries, extra as unknown as Dirent<Buffer>];
+      },
     };
     expect((await indexOf({ disk }, portOf(sessionOf(), { run: listing('data.csv') }))).paths).toEqual([]);
   });

@@ -19,7 +19,8 @@ Tests: `VoiceAgentSessionsConversationTests`, `VoiceAgentSessionsHostTests`, `Vo
 
 - **When it is offered.** `AppState.companionSessionsOffered(sonioxAllowed:)`: the voice agent is offered
   (`AppState.voiceAgentOffered`, the rule behind `VoiceAgentAvailability`) and `/api/version` says
-  `companionSessions: true`.
+  `companionSessions: true`. Sessions from Google Vertex stay out of the conversation (`docs/companion.md`, "Google
+  Vertex sessions").
 - **The owner.** One conversation across sessions at a time for the app. The owner does not depend on the viewed
   session, so a change of the viewed session (list, session, list) keeps the conversation. A view reads `entry`,
   `isActive`, `indicator` (Connecting while the opening list is read, then the conversation's states, after the end

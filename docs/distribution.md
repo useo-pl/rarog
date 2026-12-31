@@ -129,7 +129,7 @@ Both also run `strings` on the three executables and stop on the marker
 stops on a string that matches a product name the package must not carry; the pattern skips font glyph names such
 as `copilot`. Either
 mode can keep the `.xcarchive` in a given directory, for the privacy report Xcode builds from an archive. The app
-version (`MARKETING_VERSION`) is `1.2.0` in every build configuration; the build number stays the commit count.
+version (`MARKETING_VERSION`) is `1.2.1` in every build configuration; the build number stays the commit count.
 
 **Push environment.** A TestFlight package, like an App Store package, has no provisioning profile (TN3125), so the
 app reports `production`; a build with a profile takes its `aps-environment` (rule:
@@ -180,7 +180,10 @@ plain `rarog <command>` works after it. `rarog help` lists the commands:
   "`rarog dictation`: the Soniox key";
 - `voice-agent set-key|set-model <model>|status`: the voice agent's OpenAI key in the secrets file (`set-key` then
   offers to turn the voice agent on in `config.json` when the Soniox key is there too) and its Realtime model in
-  `config.json`, see `docs/companion.md`, "`rarog voice-agent`: the OpenAI key and model".
+  `config.json`, see `docs/companion.md`, "`rarog voice-agent`: the OpenAI key and model";
+- `vertex set <file>|check|off|status`: the Claude Code settings file for Google Vertex in `config.json`, saved only
+  after one paid question that Vertex answered, see `docs/server-config.md`, "`rarog vertex`: the Google Vertex
+  settings file".
 
 `pair`, `devices` and `dialogs` talk only to the admin socket `<dataDir>/run/admin.sock`. `<dataDir>` is
 `--data-dir`, else `RAROG_DATA_DIR`, else `~/.local/share/rarog` (`$XDG_DATA_HOME/rarog` when `XDG_DATA_HOME` is
@@ -583,7 +586,8 @@ Module map (paths under `server/src/`):
   `voice-agent.ts` (both with `secrets-file.ts`: one secret written into the secrets file under that lock, also the iroh
   server key of `rarog setup`, and `secret-input.ts`: the question without echo and the whole of standard input;
   `voice-keys.ts` checks and reads the voice keys; `voice-agent.ts` rewrites `config.json` through
-  `config-rewrite.ts`).
+  `config-rewrite.ts`), and `vertex.ts` (with the paid trial question `vertex-trial.ts` and the search for a Vertex
+  that is on for every session `vertex-global.ts`; it writes through `config-rewrite.ts` too).
 
 `scripts/restart.sh` gets its hook repair sentence from `rarog restart` in `RAROG_RESTART_HOOK_REPAIR` and prints it
 when `/health` reports `hook: stale`, that is, when the hook copy in `~/.claude/hooks/rarog/` differs from the

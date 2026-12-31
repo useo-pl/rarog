@@ -41,8 +41,9 @@ function harness(reader: AgentFileReader, start: number) {
     emit: (tasks) => { lists.push({ at: now, tasks: [...tasks] }); },
   };
   const settle = async (): Promise<void> => {
+    const deadline = Date.now() + 10_000;
     for (let spins = 0; spins < 3 || state.polling; spins += 1) {
-      if (spins > 10_000) throw new Error('the subagent file read does not finish');
+      if (Date.now() > deadline) throw new Error('the subagent file read does not finish');
       await new Promise((resolve) => { setImmediate(resolve); });
     }
   };

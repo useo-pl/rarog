@@ -898,7 +898,7 @@ export class HerdrDriver implements SessionDriver {
       this.#system(CLI_DIALOG_SEND_MESSAGE);
       return;
     }
-    if (this.#promptQueue.sessionMoved(ticket.session, echo)) return;
+    if (this.#promptQueue.sessionMoved(ticket.session, echo) || this.#promptQueue.gateRefuses(echo)) return;
     const midTurn = this.#midTurn;
     /*
      * A command the CLI runs inside the turn without a call or output entry: no output to wait for, and its echo lives
@@ -1232,6 +1232,9 @@ export class HerdrDriver implements SessionDriver {
    *    the second `prompt`; on the account dialog Esc exits Claude Code, and the message row in the history above a
    *    dialog passes the screen check.
    *
+   * 6. **The send gate** ({@link PromptQueue.gateRefuses}) is asked again right before the second `prompt`; the clearing
+   *    before it runs either way, so the text of a refused message does not stay in the field.
+   *
    * @returns `sent`, gdy prompt uznajemy za wysłany (także optymistycznie — watchdog domknie),
    *   `blocked`, gdy wysyłkę rozstrzygnęła blokada hooka, `failed` przy każdej porażce
    */
@@ -1272,6 +1275,7 @@ export class HerdrDriver implements SessionDriver {
     if (this.#turnGuard.sendBlocked(generation)) return 'blocked';
     if (!cleared || moved()) return 'failed';
     if (held || this.#driverHold() !== null) return 'sent';
+    if (this.#promptQueue.gateRefuses(echo)) return 'failed';
     const second = await this.#promptAttempt(text, echo, source);
     if (this.#disposed) return 'failed';
     if (this.#turnGuard.sendBlocked(generation)) return 'blocked';

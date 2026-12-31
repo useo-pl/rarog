@@ -77,6 +77,8 @@ extension RarogStore {
     // Stan sesji wprost, nie `sendBlock`: ten oddaje najpierw przeszkody kanału (herdr tylko do odczytu…),
     // a serwer i tak odmówi wiadomości w `starting`.
     if state.sessions[entry.sessionId]?.state == .starting { return (.blocked(.starting), nil) }
+    // A Google Vertex conversation whose process is not on Vertex: the server refuses too, the entry stays as it is.
+    if state.sessions[entry.sessionId]?.vertexMark == .notRunning { return (.blocked(.vertexNotRunning), nil) }
     let flight = SendFlight()
     retrying[entryId] = flight
     defer { retrying[entryId] = nil }

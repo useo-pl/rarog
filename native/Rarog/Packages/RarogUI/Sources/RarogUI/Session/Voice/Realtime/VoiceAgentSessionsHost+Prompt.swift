@@ -259,7 +259,7 @@ extension VoiceAgentSessionsHost {
   /// the same project and label): the bar and the model's sentence could mean either.
   private func ambiguous(_ row: VoiceAgentSessionRow) -> Bool {
     var listed = backend.state
-    listed.sessions = listed.sessions.filter { conversations[$0.key] != nil }
+    listed.sessions = listed.sessions.filter { conversations[$0.key] != nil && isOpen($0.key) }
     if listed.duplicateOrdinals[row.sessionId] != nil { return true }
     return rows.contains { $0.sessionId != row.sessionId && $0.project == row.project && $0.name == row.name }
   }

@@ -153,8 +153,9 @@ extension AppState {
     case .unknown, .ok: break
     }
     // Start agenta wygasza samo pole, nie przerwanie: Esc jedzie do panelu bez bramki stanu wysyłki.
+    // A Vertex conversation off Vertex takes no message, but its turn can always be stopped.
     switch sendBlock(for: sessionId) {
-    case nil, .starting?: return .enabled
+    case nil, .starting?, .vertexNotRunning?: return .enabled
     default: return .disabled
     }
   }

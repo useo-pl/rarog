@@ -114,6 +114,9 @@ final class InspectorFilesTests: XCTestCase {
     let mode = try InboxScreenTests.frame("inspector.files.mode", in: window)
     XCTAssertGreaterThanOrEqual(mode.minX, title.maxX - 0.5, "the segment is not inside the title button")
     XCTAssertLessThan(abs(mode.midY - title.midY), 6, "the segment stands on the title's row: \(title) \(mode)")
+    let search = try InboxScreenTests.frame("inspector.files.searchToggle", in: window)
+    XCTAssertGreaterThanOrEqual(search.minX, mode.maxX - 0.5, "the magnifier closes the row: \(mode) \(search)")
+    XCTAssertGreaterThanOrEqual(min(search.width, search.height), 44, "a finger's target: \(search)")
   }
 
   /// A section folded on this device (a saved preference) still unfolds: the title is a button VoiceOver hears as
@@ -126,6 +129,7 @@ final class InspectorFilesTests: XCTestCase {
     XCTAssertEqual(title.accessibilityValue, "zwinięte")
     XCTAssertTrue(title.accessibilityTraits.contains(.header), "the title stays a heading")
     XCTAssertNil(InboxScreenTests.element("inspector.files.mode", in: window), "no segment under a folded header")
+    XCTAssertNil(InboxScreenTests.element("inspector.files.searchToggle", in: window), "and nothing to search")
     try InboxScreenTests.activate("inspector.git.title", in: window)
     XCTAssertEqual(toggles, 1, "the title unfolds the section")
   }
@@ -149,7 +153,9 @@ final class InspectorFilesTests: XCTestCase {
     let mode = try InboxScreenTests.frame("inspector.files.mode", in: window)
     let title = try InboxScreenTests.frame("inspector.git.title", in: window)
     XCTAssertGreaterThanOrEqual(mode.minY, title.maxY - 0.5, "the segment under the title: \(title) \(mode)")
+    // The titles start on the content's edge; a button reaches one padding past it, still inside the panel.
     let content = CGRect(x: 20, y: 0, width: 240, height: window.bounds.height)
+      .insetBy(dx: -InspectorFilesModeSwitch.padding, dy: 0)
     let buttons = segments()
     XCTAssertEqual(buttons.map(\.accessibilityLabel), titles, "\(identifiers(window))")
     for button in buttons {
@@ -187,12 +193,11 @@ final class InspectorFilesTests: XCTestCase {
     }
   }
 
-  /// The search capsule is `ctl` of the box in both themes, and the typed text and the placeholder read on it.
-  func testSearchCapsuleFillAndInkInBothThemes() {
+  /// The typed text and the placeholder read on the search capsule in both themes.
+  func testSearchCapsuleInkInBothThemes() {
     for style in [UIUserInterfaceStyle.dark, .light] {
       let traits = UITraitCollection(userInterfaceStyle: style)
       let fill = InspectorFilesSearchField.fill.resolvedColor(with: traits)
-      XCTAssertEqual(fill, ControlGround.box.rest.resolvedColor(with: traits), "\(style): the box's `ctl`")
       let text = Palette.text.resolvedColor(with: traits)
       let placeholder = InspectorFilesSearchField.placeholderInk.resolvedColor(with: traits)
       XCTAssertGreaterThanOrEqual(JumpToBottomBarTests.contrast(text, fill), 7, "\(style): typed text")
@@ -218,7 +223,8 @@ final class InspectorFilesTests: XCTestCase {
       InspectorFilesSection(
         content: content(), changes: changes(), sectionCollapsed: sectionCollapsed, toggleSection: toggle,
         controls: InspectorFilesControls(
-          mode: mode, setMode: setMode, searchShown: !sectionCollapsed, text: "", setText: { _ in }, regex: false,
+          mode: mode, setMode: setMode, searchOffered: true, searchShown: false, toggleSearch: {},
+          claimFocus: { false }, text: "", setText: { _ in }, regex: false,
           setRegex: { _ in }, emptyEscapeGoesOn: false, retry: {}),
         actions: Recorder().actions)
     }
@@ -242,6 +248,48 @@ final class InspectorFilesTests: XCTestCase {
     holder.session = nil
     InboxScreenTests.spin()
     XCTAssertFalse(store.fileTree.panelOpen, "the panel left the screen")
+  }
+
+  /// The magnifier reveals the search field with the keyboard in it; a second tap hides the field with its query, so no
+  /// filter stays on without a field that shows it. A query kept for the session brings the field back by itself,
+  /// without taking the keyboard, and clearing it leaves the field to type in.
+  func testMagnifierRevealsTheFieldAndHidesItWithItsQuery() async throws {
+    let store = try await filesStore(UIKitTransport(onSessionFiles: { _, dir in Self.listingAnswer(dir) }))
+    let navigation = RarogNavigation(prefs: MemoryPreferences())
+    func field(_ window: UIWindow) -> FileSearchTextFieldView? {
+      InboxScreenTests.elements(in: window).compactMap { $0 as? FileSearchTextFieldView }.first
+    }
+    let (window, _) = show(filesContainer(store: store, navigation: navigation))
+    defer { window.isHidden = true }
+    XCTAssertNil(field(window), "no field before the magnifier")
+    try InboxScreenTests.activate("inspector.files.searchToggle", in: window)
+    // The field asks for the keyboard through the main queue, which runs only while the test is suspended.
+    let focused = await InboxScreenTests.waitUntil { field(window)?.isFirstResponder == true }
+    XCTAssertTrue(focused, "the keyboard goes to the field")
+    navigation.inspector.setSearchText("read", for: "s1")
+    InboxScreenTests.spin()
+    try InboxScreenTests.activate("inspector.files.searchToggle", in: window)
+    XCTAssertNil(field(window), "the field is gone")
+    XCTAssertEqual(navigation.inspector.searchText(for: "s1"), "", "and its query with it")
+
+    navigation.inspector.setSearchText("read", for: "s1")
+    let (again, _) = show(filesContainer(store: store, navigation: navigation))
+    defer { again.isHidden = true }
+    try await Task.sleep(for: .milliseconds(200))
+    XCTAssertFalse(try XCTUnwrap(field(again), "a kept query shows its field").isFirstResponder)
+    navigation.inspector.setSearchText("", for: "s1")
+    InboxScreenTests.spin()
+    XCTAssertNotNil(field(again), "clearing the query keeps the field")
+  }
+
+  private func filesContainer(store: RarogStore, navigation: RarogNavigation) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      InspectorFilesContainer(
+        store: store, sessionId: "s1", git: nil, changes: changes(), placement: .column,
+        actions: Recorder().actions)
+    }
+    .padding(.horizontal, 20)
+    .environment(navigation)
   }
 
   // MARK: - Preview

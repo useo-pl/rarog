@@ -163,4 +163,33 @@ export const SESSION_SENTENCES = {
   'session.trust-prompt': {
     en: "Claude Code hasn't trusted this folder yet, so the pane will ask whether you trust it. Answer on the card, or in the terminal when the card has no button.",
   },
+  // Refusals of a message to a Google Vertex conversation (`sessions/vertex-gate.ts`).
+  'session.vertex-not-running': {
+    en: "This conversation belongs to Google Vertex, but the session isn't running through it. Nothing was sent. Resume it through Vertex.",
+  },
+  'session.vertex-process-unknown': {
+    en: "Rarog can't tell yet whether this session runs through Google Vertex. Nothing was sent. Try again in a moment.",
+  },
+  // Refusals of a new process through Google Vertex (`sessions/vertex-launch.ts`) and of a model change.
+  'session.vertex-check-needed': {
+    en: "The Google Vertex settings file hasn't passed a trial question as it is now. Nothing was started. Run `rarog vertex check` in a terminal, then try again.",
+  },
+  'session.vertex-model': {
+    en: "Rarog doesn't change the model of a conversation that belongs to Google Vertex: Claude Code would save it in the account settings, for every new session. Nothing was changed.",
+  },
+  'session.vertex-not-marked': {
+    en: "Rarog couldn't save the mark that this conversation belongs to Google Vertex. Nothing was started. Check the free disk space and the permissions of Rarog's data directory.",
+  },
+  'session.vertex-not-ready': {
+    en: "This server can't start a session through Google Vertex. Nothing was started. Run `rarog vertex status` in a terminal to see why.",
+  },
+  'session.vertex-own-model': {
+    en: 'A session through Google Vertex takes its models from the Vertex settings file. Start it without a model. Nothing was started.',
+  },
+  'session.vertex-start-unavailable': {
+    en: 'This conversation turned out to belong to Google Vertex just now. Nothing was restarted. Try again to restart it through Vertex.',
+  },
+  'session.vertex-start-unknown': {
+    en: "Rarog couldn't read this conversation to its end, so it can't rule out that it belongs to Google Vertex. Nothing was started. Try again in a moment.",
+  },
 } as const satisfies SentenceArea;

@@ -1,6 +1,49 @@
 #if os(iOS)
 import UIKit
 
+// MARK: - The keyboard button
+
+/// The button that hides the on-screen keyboard and brings it back: a key of the key bar right of the arrow pad, or,
+/// where the window has a vertical bar (a folded foldable's strip), an item of that bar and no key.
+extension TerminalScreenViewController {
+  /// The keyboard can go without the button (the iPad keyboard's own dismiss key); called once from `viewDidLoad`.
+  func observeKeyboardControl() {
+    let center = NotificationCenter.default
+    for name in [
+      UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification,
+      UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification,
+    ] {
+      center.addObserver(self, selector: #selector(keyboardMoved(_:)), name: name, object: nil)
+    }
+  }
+
+  /// Keyboard notifications come on the main thread.
+  @objc nonisolated private func keyboardMoved(_ note: Notification) {
+    MainActor.assumeIsolated { self.updateKeyboardControl() }
+  }
+
+  /// The surface's focus stands for the keyboard: without a hardware keyboard the system shows it exactly while the
+  /// surface is the first responder, also where it floats and the layout guide does not move.
+  func updateKeyboardControl() {
+    let control: TerminalKeyboardControl =
+      hardwareKeyboard() ? .absent : (surface.view.isFirstResponder ? .shown : .hidden)
+    let inBar = hasVerticalBar()
+    keyBar.show(inBar ? .absent : control)
+    chrome?.show(control, from: self)
+    onKeyboardControl?(inBar ? control : .absent)
+  }
+
+  /// Hides the on-screen keyboard or brings it back. The terminal stays connected, and the bar's keys still send.
+  func toggleKeyboard() {
+    if surface.view.isFirstResponder {
+      _ = surface.view.resignFirstResponder()
+    } else {
+      _ = takeKeyboardFocus()
+    }
+    updateKeyboardControl()
+  }
+}
+
 // The terminal surface while the on-screen keyboard slides (rule: `TerminalKeyboardSlide`). The container
 // (`TerminalSurfaceContainer`) places the surface in every layout pass. The keyboard's own pass runs inside its
 // animation: when the keyboard comes up, the surface keeps its height and its top moves up by the rows SwiftTerm will

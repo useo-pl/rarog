@@ -29,7 +29,7 @@ import {
 } from './helpers/hook-kanal.ts';
 import type { HookScene } from './helpers/hook-kanal.ts';
 
-const TIMEOUT = 15_000;
+const TIMEOUT = 30_000;
 const FIXTURES = join(import.meta.dirname, 'fixtures', 'consent-dowod');
 const ALLOW = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } };
 

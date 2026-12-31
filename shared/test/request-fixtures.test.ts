@@ -20,7 +20,8 @@ import {
   inboxActionBodySchema, projectCloseBodySchema, seenBodySchema, termOpenBodySchema,
 } from '../src/rest.ts';
 import {
-  createSessionBodySchema, dialogKeyBodySchema, makeDirBodySchema, notesPutBodySchema, sessionModelBodySchema,
+  createSessionBodySchema, createVertexSessionBodySchema, dialogKeyBodySchema, makeDirBodySchema, notesPutBodySchema,
+  sessionModelBodySchema,
 } from '../src/protocol.ts';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/requests');
@@ -44,10 +45,12 @@ const SCHEMAS: Record<string, ZodType> = {
   pairBody: pairBodySchema,
   // Start sesji i zmiana w żywej sesji z ultracode: `true` przy starcie, `true` i `false` przy zmianie.
   createSessionBody: createSessionBodySchema,
+  // A new session through Google Vertex: no model.
+  createVertexSessionBody: createVertexSessionBodySchema,
   sessionModelBody: sessionModelBodySchema,
   // Pytanie agenta głosowego o sesję.
   companionAskBody: companionAskBodySchema,
-  // Klucz krótki OpenAI agenta głosowego: puste ciało; pole w nim to 400.
+  // Klucz krótki OpenAI agenta głosowego: puste ciało albo `vertexAware: true`; inne pole to 400.
   companionTokenBody: companionTokenBodySchema,
   // Soniox speech key of the voice agent: an empty body; any field is a 400.
   companionSpeechTokenBody: companionSpeechTokenBodySchema,
@@ -88,7 +91,7 @@ describe('złote ciała żądań: manifest i pliki', () => {
       'POST /api/push/apns', 'POST /api/push/apns/unregister', 'POST /api/push/apns/status',
       'POST /api/push/live-activity', 'POST /api/push/live-activity/end', 'POST /api/term',
       'POST /api/sessions/{id}/answers/{qId}', 'PUT /api/notes', 'POST /api/sessions/{id}/restart',
-      'POST /api/pair', 'POST /api/sessions', 'POST /api/sessions/{id}/model',
+      'POST /api/pair', 'POST /api/sessions', 'POST /api/sessions/vertex', 'POST /api/sessions/{id}/model',
       'POST /api/sessions/{id}/companion/ask', 'POST /api/companion/token', 'POST /api/companion/speech-token',
       'POST /api/fs/mkdir', 'POST /api/sessions/{id}/messages', 'POST /api/sessions/{id}/seen',
       'POST /api/inbox/{id}/remove', 'POST /api/sessions/{id}/dialog-key',

@@ -181,6 +181,7 @@ async function setup(
         aliasFor: () => undefined, rememberAlias: () => Promise.resolve(),
         seenSeq: () => undefined, markSeen: () => Promise.resolve(), seenBy: () => undefined,
         unseenSeq: () => undefined, markUnseen: () => Promise.resolve(),
+        dropMarkAhead: async () => {}, verdict: () => undefined, keepVerdict: async () => {},
       },
     },
   );

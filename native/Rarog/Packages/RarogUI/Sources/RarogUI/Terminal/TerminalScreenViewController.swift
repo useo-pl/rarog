@@ -99,6 +99,7 @@ public final class TerminalScreenViewController: UIViewController {
       oldValue?.detach(self)
       if !shutDown { chrome?.attach(self) }
       renderChrome()
+      if isViewLoaded { updateKeyboardControl() }
     }
   }
 
@@ -156,6 +157,15 @@ public final class TerminalScreenViewController: UIViewController {
   private(set) var heldHeight: NSLayoutConstraint?
   /// The surface while the on-screen keyboard slides (`TerminalScreenViewController+Keyboard`).
   var keyboardSlide = TerminalKeyboardSlide()
+  /// Whether the window has a vertical bar, which then carries the keyboard button instead of the key bar (tests: a
+  /// fake).
+  lazy var hasVerticalBar: @MainActor () -> Bool = { [weak self] in
+    VerticalBarSide.of(self?.viewIfLoaded?.window) != .none
+  }
+  /// The keyboard button of the Cmd+F/Cmd+G window's vertical bar; the route's goes through ``chrome``.
+  var onKeyboardControl: ((TerminalKeyboardControl) -> Void)? {
+    didSet { if isViewLoaded { updateKeyboardControl() } }
+  }
   /// Whether the on-screen keyboard is up; `nil` = the keyboard layout guide (tests: a fake).
   var keyboardIsUp: (@MainActor () -> Bool)?
   /// Czy koniec serii strzałki idzie do śladu — budżet wspólny dla procesu (``TerminalKeyRepeatTraceBudget``).
@@ -320,6 +330,7 @@ public final class TerminalScreenViewController: UIViewController {
     center.addObserver(self, selector: #selector(keyboardsChanged), name: .GCKeyboardDidConnect, object: nil)
     center.addObserver(self, selector: #selector(keyboardsChanged), name: .GCKeyboardDidDisconnect, object: nil)
     observeKeyboardSlide()
+    observeKeyboardControl()
     center.addObserver(
       self, selector: #selector(sceneDeactivated(_:)), name: UIScene.willDeactivateNotification, object: nil)
     center.addObserver(self, selector: #selector(sceneActivated(_:)), name: UIScene.didActivateNotification, object: nil)
@@ -334,6 +345,8 @@ public final class TerminalScreenViewController: UIViewController {
 
   public override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    // A fold or unfold moves the keyboard button between the key bar and the window's vertical bar.
+    updateKeyboardControl()
     guard paintsEdges else { return }
     // The band reaches past the screen view by the window's gap on every side, the top gap under the bar included.
     let reach = windowInsets
@@ -461,7 +474,10 @@ public final class TerminalScreenViewController: UIViewController {
     surface.onResize = { [weak self] cols, rows in self?.surfaceResized(cols: cols, rows: rows) }
     surface.onScroll = { [weak self] lines, cell in self?.scroll(lines: lines, cell: cell) }
     surface.onCopy = { [weak self] in self?.handleCopy() }
-    surface.onFocus = { [weak self] in self?.reassertSize() }
+    surface.onFocus = { [weak self] in
+      self?.reassertSize()
+      self?.updateKeyboardControl()
+    }
     surface.onKeyRepeatEnded = { [weak self] end in self?.keyRepeatEnded(end) }
     surface.onLayoutSkipped = { [weak self] height in self?.noteReturnSkip(height: height) }
     // Read when bytes would go out, not when wired: the host sets `focusHeld` again on every update, and a drawer
@@ -802,6 +818,7 @@ public final class TerminalScreenViewController: UIViewController {
     case .paste: handlePasteCommand()
     case .history: handleHistory()
     case .pad: break  // pad wysyła gestem (`onArrow`)
+    case .keyboard: toggleKeyboard()
     }
   }
 
@@ -854,6 +871,7 @@ public final class TerminalScreenViewController: UIViewController {
       modifiers.disarm()
       keyBar.show(modifiers)
     }
+    updateKeyboardControl()
   }
 
   /// Menu „⋯" okna Cmd+F/Cmd+G (`TerminalPopup`): jedyne wejście do Kopiuj/Wklej/Historii obok Cmd+C/V/Y, gdy
@@ -1116,6 +1134,7 @@ extension TerminalScreenViewController {
     escapeAboveScreen = nil
     onTerminalIdentified = nil
     onCopied = nil
+    onKeyboardControl = nil
     reportedId = nil
     appearedAt = nil
     openTiming = nil

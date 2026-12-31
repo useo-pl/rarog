@@ -137,6 +137,8 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/herdr/trust.ts': 'work-area', // also `~/.claude.json`
   'server/src/herdr/uploads-registry.ts': 'data-dir',
   'server/src/herdr/uploads.ts': 'work-area', // also the data directory
+  'server/src/herdr/vertex-settings.ts': 'fixed-path', // the settings file the owner names in the config file
+  'server/src/herdr/vertex-transcript.ts': 'claude-home',
   'server/src/inbox/removals.ts': 'data-dir',
   'server/src/index.ts': 'claude-home',
   'server/src/install/data-dir.ts': 'data-dir',
@@ -157,6 +159,9 @@ const PATH_CLASSES: Readonly<Record<string, PathClass>> = {
   'server/src/sessions/project-scan.ts': 'work-area',
   'server/src/sessions/send-registry.ts': 'data-dir',
   'server/src/sessions/session-visits.ts': 'data-dir',
+  'server/src/sessions/vertex-copy.ts': 'data-dir', // also the settings file the owner names in the config file
+  'server/src/sessions/vertex-store.ts': 'data-dir',
+  'server/src/sessions/vertex.ts': 'fixed-path', // real paths of the owner's settings file and of `--settings`
   'server/src/term/herdr-backend.ts': 'data-dir',
   'server/src/term/index.ts': 'work-area',
   'server/src/term/terminal-visits.ts': 'data-dir',

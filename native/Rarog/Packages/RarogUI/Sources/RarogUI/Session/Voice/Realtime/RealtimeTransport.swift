@@ -34,6 +34,8 @@ enum RealtimeKeyError: Error, Sendable, Equatable {
   case limit
   /// Serwer Raroga dławi pobieranie kluczy (429 `companion-throttled`): za dużo prób z rzędu.
   case throttled
+  /// The server wants a newer app (409 `companion-app-outdated`), with its sentence.
+  case appOutdated(String?)
   /// Sieć, serwer niedostępny, inna odmowa.
   case unavailable
 }

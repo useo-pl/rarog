@@ -83,6 +83,11 @@ public struct SessionSummary: Sendable, Equatable, Codable, SentenceBearing {
   public var projectRoot: String?
   /// Coordinator or thread role (``SessionCoordination``); `nil` = an ordinary session, or a role this app cannot read.
   public var coordination: SessionCoordination?
+  /// The conversation is from Google Vertex (`true`) or proved not to be (`false`); `nil` = not known yet, or a server
+  /// without the Vertex protection (no capability `vertex-sessions`).
+  public var vertex: Bool?
+  /// The process that runs the session now sends it to Google Vertex; `nil` as for ``vertex``.
+  public var vertexProcess: Bool?
 
   enum CodingKeys: String, CodingKey {
     case id, cwd, title, label, state, stateDetail, stateSince, turnSince, createdAt, lastActivityAt
@@ -90,7 +95,7 @@ public struct SessionSummary: Sendable, Equatable, Codable, SentenceBearing {
     case model, effort, ultracode, launchedByRarog, paneId, seen, markedUnseen, seenBy, stale, herdrMode, herdrDialog
     case herdrDialogReason, herdrDialogScreen, cliDialog, herdrDialogLive, outOfScope, engine, termId, activity
     case backgroundTasks, artifacts, pullRequests, waitingFor, cliUpdate, promptBlocked, stateDetailRef, labelRef
-    case scheduledTasks, projectRoot, coordination, ownerTurn, visitedAt
+    case scheduledTasks, projectRoot, coordination, ownerTurn, visitedAt, vertex, vertexProcess
   }
 
   public init(from decoder: any Decoder) throws {
@@ -154,6 +159,8 @@ public struct SessionSummary: Sendable, Equatable, Codable, SentenceBearing {
     labelRef = try c.optional(.labelRef)
     if c.contains(.projectRoot) { projectRoot = try c.nonEmpty(.projectRoot) }
     coordination = try c.tolerantOptional(.coordination)
+    vertex = try c.optional(.vertex)
+    vertexProcess = try c.optional(.vertexProcess)
   }
 
   public mutating func translate(_ render: (String, SentenceRef?) -> String) {

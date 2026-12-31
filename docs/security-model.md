@@ -274,7 +274,8 @@ Code: `server/src/iroh/` (listener) and `server/src/auth/` (rules of the iroh so
   workflow runs (project, the script NAME as a slug, phase number and title, agent counts, phase progress), the
   plan's usage percentages, Mac load and the id of the leading session. NEVER the question text, the permission's
   tool, the session label, a step with a command, the result sentence, `displayText`, a run description or a task
-  description without the shape of a script name. Its only alert is the `done` chime with FIXED texts
+  description without the shape of a script name. With the Vertex protection on, workflow runs show only for a session
+  known not to be from Google Vertex. Its only alert is the `done` chime with FIXED texts
   (`LIVE_ACTIVITY_CHIME`, or its catalog keys `push.chime.title` and `push.chime.body` for an entry that declared
   `locKeys: true`). The contract (`liveActivityContentStateSchema`) has no fields for the forbidden content and
   caps strings at 60 characters; guards stand in a server test on the WHOLE payload with a command in each field
@@ -607,8 +608,9 @@ send a digit: "Starting sessions from the phone" below.
      console gate: `pane.read`,
      `pane.process_info` and `pane.layout` (point 10 of "Emergency console"). They are reads on purpose: with
      `RAROG_HERDR_SEND=0` Rarog still sees its own shell, and they change nothing. `pane.process_info` also reads an
-     agent pane for two purposes: the coordinator plugin of a pane found after a server start (point 10 of "Emergency
-     console"), and the session follow above, which takes only the pids.
+     agent pane for three purposes: the coordinator plugin of a pane found after a server start and, with the Vertex
+     protection on, whether its process runs on Vertex (both in point 10 of "Emergency console"), and the session
+     follow above, which takes only the pids.
    - **`workspace.list` is a READ** (labels and checkout paths, `worktree.checkout_path`/`repo_root`) for choosing
      where to open the tab of a new session or console, because `pane.cwd` drifts with every `cd`. The facade lets in
      only the id, the label and the two paths. It adds no power: a wrong choice puts a Rarog tab into another
@@ -806,8 +808,9 @@ send a digit: "Starting sessions from the phone" below.
    **`/model` and `/effort` are off the free-text allow-list because `/model` overwrites `~/.claude/settings.json`**,
    the account's GLOBAL default model. The only path is a confirmed endpoint (`POST /api/sessions/:id/model`) with an
    explicit warning about the global effect; Rarog does not restore the previous value (that would race other
-   sessions). The same endpoint turns ultracode on and off (`/effort ultracode`, `/effort ultracode off`), accepted
-   only whole and from the command registry. Ultracode works only in this session but is a new power in someone
+   sessions). In a Google Vertex conversation it refuses a change of the model (409) and passes one of the effort.
+   The same endpoint turns ultracode on and off (`/effort ultracode`, `/effort ultracode off`), accepted only whole
+   and from the command registry. Ultracode works only in this session but is a new power in someone
    else's pane (per the `workflows` docs a turn costs more tokens, and in `auto` mode the CLI does not ask before the
    first workflow), so the change requires a Claude Code process of at least `ULTRACODE_MIN_CLI` (400 otherwise). The
    app's list (`GET /api/sessions/:id/commands`) is the same snapshot behind the catalog's read gates (a pane out of
@@ -818,7 +821,9 @@ send a digit: "Starting sessions from the phone" below.
    not yolo, and an unresolvable path fails closed. A message that waits in the driver's paste queue during a turn
    passes the same text gate again, with the pane's CURRENT mode, before every key it sends (an Esc pair that clears
    the field, the paste, the Enter); a refusal ends the message with the reason in the transcript, so a switch to
-   `bypass` while the message waits sends nothing. `auto`, `plan` and `manual` are not blocked (most real panes run
+   `bypass` while the message waits sends nothing. With the Google Vertex protection on, a message of a Vertex
+   conversation, waiting or sent at once, gets no key while the pane's process is not known to run on Vertex
+   (`docs/dialogs.md`, "Sending while a turn runs"). `auto`, `plan` and `manual` are not blocked (most real panes run
    in `auto`); the user must SEE the mode on the chip before dictating. The chip is a BUTTON that toggles `plan` ↔
    `auto` (`POST /api/sessions/:id/mode`) with the `/model` gates plus a known starting mode (400) that is not
    `bypass` (409). Rarog never targets `bypass` and never moves out of it; every press is audited.
@@ -997,9 +1002,13 @@ send a digit: "Starting sessions from the phone" below.
     `tailscale status --json --peers=false` (the tailnet name), `claude agents --json` (the recent sessions list and
     the two-writer gate: Rarog does not start `claude --resume` on a conversation a live `claude` process still
     writes, because two processes would write one transcript), `/usr/sbin/sysctl -n kern.memorystatus_level`
-    (Mac load), `/bin/ps` with fixed columns (process facts of the consent channel),
-    `claude -p` with the isolation flags of `server/src/companion/cli-literals.ts` (the voice agent,
-    started only from `server/src/companion/cli.ts`; "Voice agent: questions about a session through `claude -p`")
+    (Mac load), `/bin/ps` with fixed columns (process facts of the consent channel; once at start with the Vertex
+    protection on, the names of the Vertex settings copies in the arguments of every process, nothing else of which is
+    kept or logged),
+    `claude -p` with the isolation flags of `server/src/companion/cli-literals.ts` (the voice agent, in the server
+    started only from `server/src/companion/cli.ts`; "Voice agent: questions about a session through `claude -p`";
+    the `rarog vertex` command starts it too, outside the server, for the trial question the owner agreed to pay for,
+    `server/src/cli/vertex-trial.ts`)
     and `node` from `process.execPath` with a fixed `-e` source that creates one directory
     (`server/src/fs-mkdir-child.ts`; "Creating a directory from the New Session form").
 14. **Local socket only.** An absolute path without `..`, and the file must be a unix socket (`isSocket()`). No TCP.
@@ -1034,12 +1043,25 @@ rules below keep the three powers, **start a process, close a pane, press a digi
    `xhigh`; ultracode with another level throws while building argv); ultracode raises the cost of a turn, so it has a
    Claude Code version gate. Values pass `ARG_VALUE_PATTERN` (`^[A-Za-z0-9._:@=[\]-]{1,64}$`; brackets for
    `opus[1m]`), so `'`, `$( )`, a backtick, a space and `\n` cannot get in. Never: `--dangerously-skip-permissions`,
-   `--system-prompt`, `--append-system-prompt`, `--mcp-config`, `--settings`, `--add-dir`, `--continue`.
+   `--system-prompt`, `--append-system-prompt`, `--mcp-config`, `--add-dir`, `--continue`, and `--settings` with
+   anything but the Vertex copy below.
    One path flag, `--plugin-dir` (`PATH_CLAUDE_FLAGS`), carries the coordinator plugin copy and passes its own rule
    (`isPluginDirValue`): an absolute, normalized path of letters, digits, `.`, `_`, `@`, `+` and `-` that ends in
    `/plugins/coordinator/<version>`, at most 512 characters. Only the server sets it (`HerdrLaunchRequest.pluginDir`),
    from the copy it made, for a coordinator start or resume (`coordinator.md`, "Launch and resume"); a fork drops it.
    The copy and its directory: `distribution.md`, "Coordinator plugin copy".
+   One pair, `--strict-mcp-config --settings <copy>` (`VERTEX_CLAUDE_FLAGS`), makes a Claude Code process run on Google
+   Vertex: its settings and no MCP servers. The two flags stand together or not at all, last in the argv of a new
+   conversation, a resume or a fork, and an argv without them is an ordinary session. The value passes its own rule
+   (`isVertexSettingsValue`): the characters, length and normalization of `--plugin-dir`, ending in
+   `/vertex/settings/<64 hex characters>.json`, so no other settings file and no JSON gets in. With `--model` or
+   `--plugin-dir` building the argv throws, because the file names the models and a coordinator starts threads of its
+   own. Only the server sets it (`HerdrLaunchRequest.vertexSettings`), from the copy it made of the owner's settings
+   file; without a good copy there is no start, never an ordinary one instead. `prepareVertexStart`
+   (`server/src/sessions/vertex-copy.ts`) checks the owner's file before every start, accepts it only with the path
+   and sha256 of the last trial question, and copies the checked bytes without reading the file again. An existing
+   copy is good only as the server's own regular file with mode `0400` and the sum of its name; otherwise it is
+   written again and renamed into place. A refusal is a code without the path or the content.
    One worktree flag, `--worktree` (`WORKTREE_CLAUDE_FLAGS`), brings a resumed conversation back into its Claude
    Code worktree `<cwd>/.claude/worktrees/<name>` while the process starts in the card's directory. Its value passes
    its own rule (`isWorktreeName`): letters, digits, `.`, `_` and `-`, a letter or a digit first, no `..`, at most 64
@@ -1311,6 +1333,15 @@ rules below keep the three powers, **start a process, close a pane, press a digi
     supports it, otherwise a system sentence in the transcript says so. **`bypassPermissions` from the file never
     carries over:** bypass, `dontAsk` and an unknown mode give an explicit `--permission-mode manual` (an empty flag
     would hand over `defaultMode` from the Claude Code settings, possibly bypass outside `RAROG_YOLO_ROOTS`).
+    **With the Google Vertex protection on, a Vertex conversation resumes, forks and restarts only on Vertex,** never on
+    the subscription and never with a model from the request, its file or its card (`sessions/vertex-launch.ts`). After
+    the checks above Rarog looks for its marker and reads the file to the end; a conversation it cannot read that far
+    is refused, and so is a Vertex one while the settings file is not ready (rule 3). The marker is saved before the
+    process starts, for a new session and a fork under the id the server chose; no marker, no start. A restart gets
+    its settings copy and saves the marker before `/exit`, asks once more right before it from memory, and does not
+    prepare the settings again after it. A conversation is recognized by its marker or a Vertex answer,
+    its own or of a conversation its content came from (a fork, a compaction), so one whose process has not been seen
+    yet and has no such answer passes as ordinary.
 12. **The environment of a new pane clears two classes of variables** (`RAROG_CLAUDE_ENV_CLEAR`): nested session
     markers (`CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_ENTRYPOINT`) and variables that tie the pane to
     ANOTHER Claude Code session (`CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN`,
@@ -1378,13 +1409,24 @@ rules below keep the three powers, **start a process, close a pane, press a digi
       a short message ("yes", "ok") can be guessed with a dictionary, so the file is `0600`, never in the log or a
       push; entries expire after 24 h (cap 2000). Deleting the file costs at most a duplicate retry, never a message.
     - `herdr-hidden.json` keeps `aliases` (`engineSessionId → sessionId`) and `seen` (a state number, the manual
-      unread flag and `by: "voice-agent"` for the voice agent's receipt), LRU 200 each, zero content, and no
-      `hidden` section, so the `cwd` and `title` of other projects' panes are not on disk.
+      unread flag and `by: "voice-agent"` for the voice agent's receipt), LRU 200 each, and `verdicts` (the same facts
+      per engine session id, LRU 500), zero content, and no `hidden` section, so the `cwd` and `title` of other
+      projects' panes are not on disk.
     - `session-visits.json` keeps per visited card only its Rarog session id, its engine conversation id and the time
       a person last opened it, at most 500 entries, zero content, `0600`. Deleting it changes nothing but the order
       of the session list in the app.
     - `terminal-visits.json` keeps per opened terminal only its id and the time a person last opened it, at most 200
       entries, zero content, `0600`. Deleting it changes nothing but that order.
+    - `vertex/` stands only where the owner turned the Vertex protection on. `vertex/checked.json` keeps the path of
+      the owner's settings file and the sha256 of its content, never the content; `vertex/conversations/` keeps one
+      empty file per conversation from Vertex, named with its id. Zero content, `0600` in a `0700` directory. Rarog
+      never deletes a marker: for a conversation cut before its first answer it is the only trace of where it ran.
+      When the marker is written but the start then fails, it stays: the conversation has no process and no content.
+    - `vertex/settings/<sha256>.json` is the server's own copy of the owner's Vertex settings file (rule 3 of "Starting
+      sessions from the phone"), whole: the Google Cloud project, the models and the path of a credentials file, not
+      the key itself. `0400` in a `0700` directory; the content never goes to the log, a push or a device. Once at its
+      start the server removes the copies no live process was started with (`pruneUnusedVertexCopies` in
+      `server/src/bootstrap/vertex.ts`, over the arguments `ps` lists, rule 13), except the one of the last trial.
 18. **There are FIVE killswitches, and they are disjoint:** `RAROG_HERDR_SEND=0` (no writes to panes, creation
     included, and no report of a pane's conversation to herdr), `RAROG_HERDR_LAUNCH=0` (no new panes, the
     default), `RAROG_TERM=0` (no emergency console, the default), `RAROG_PUSH=0` (no notifications) and
@@ -1505,24 +1547,27 @@ describe where this power ends.
       else's scrollback. One read per tap, no pump, no SSE; `server.log` gets only the pane address and line count
       (tests with a fake logger in `term-herdr-backend.test.ts` and `term-router.test.ts`). Copying to the clipboard is
       an explicit EXPORT on a gesture.
-    - **`pane.process_info` reads the PROCESS NAME, and argv for one purpose only** (console tab labels, the
-      coordinator plugin). Through the facades only `pid`, `name` and `argv0` enter the server; `argv`, `cmdline` and
-      `cwd` are cut when the client facade MAPS the response (`readPaneProcess` in `herdr/client.ts`; the schema is
-      loose, so the mapping is the boundary), because a command line can hold a whole secret. The pill gets ONE WORD
-      (`argv0` or `name`, `basename`, lowercase, ≤ 12 characters; `zsh` on an error). Same ownership gate, called ONLY
-      from a cache with a 5 s TTL. Two other callers read only
-      panes Rarog created itself: the supervisor's `closeShellTab` (session restart, below) and the launcher, once,
-      after a failed wait for readiness (session id mismatch or timeout), on the pane it has just created. The
-      launcher writes `pid name argv0` of each process (each control character shown as `?`) into ONE `server.log`
-      line next to the last `agent.get` reading; nothing else from the answer leaves that line, and a failed read prints
-      `foreground: unknown`. The one reader of `argv` is the coordinator plugin recovery
-      (`server/src/sessions/plugin-recovery.ts`), through `readPaneProcessArgv` in `herdr/client.ts` (not a facade
-      member) on its own socket. It reads an AGENT pane, only for a session whose plugin directory is unknown (a pane
-      found after a server start), once per pane, conversation and set of process registry pids. It uses the one
-      foreground process whose pid the process registry lists for the session's conversation and compares only the
-      value after `--plugin-dir` with the server's own copy root. Nothing of `argv` is logged, written to disk or sent;
-      only the matched copy directory stays in memory. Pane ids are positional and a card keeps the id it was found
-      with, so the pid match is the proof that the process is the session's; without it the answer stays unknown.
+    - **`pane.process_info` reads the PROCESS NAME, and argv for two purposes only** (console tab labels; the
+      coordinator plugin and Vertex). Through the facades only `pid`, `name` and `argv0` enter the server; `argv`,
+      `cmdline` and `cwd` are cut when the client facade MAPS the response (`readPaneProcess` in `herdr/client.ts`; the
+      schema is loose, so the mapping is the boundary), because a command line can hold a whole secret. The pill gets
+      ONE WORD (`argv0` or `name`, `basename`, lowercase, ≤ 12 characters; `zsh` on an error). Same ownership gate,
+      called ONLY from a cache with a 5 s TTL. Two other callers read only panes Rarog created itself: the supervisor's
+      `closeShellTab` (session restart, below) and the launcher, once, after a failed wait for readiness (session id
+      mismatch or timeout), on the pane it has just created. The launcher writes `pid name argv0` of each process (each
+      control character shown as `?`) into ONE `server.log` line next to the last `agent.get` reading; nothing else from
+      the answer leaves that line, and a failed read prints `foreground: unknown`. The one reader of `argv` is
+      `server/src/sessions/pane-process.ts`, through `readPaneProcessArgv` in `herdr/client.ts` (not a facade member) on
+      its own socket. It reads an AGENT pane once per pane, conversation and set of process registry pids: for a session
+      whose plugin directory is unknown (a pane found after a server start, `plugin-recovery.ts`) and, only when the
+      owner turned the Vertex protection on, for every Claude Code session (`vertex.ts`). It uses the one foreground
+      process whose pid the process registry lists for the session's conversation, compares the value after
+      `--plugin-dir` with the server's own copy root and the one after `--settings` with the server's own copies of the
+      Vertex settings and with the owner's file (whose content it then checks), and looks up the conversation a fork
+      was started from. Nothing of `argv` is logged, written to disk or sent; only these answers stay in memory, and
+      the paired devices get the Vertex ones as two booleans of the session summary (`vertex`, `vertexProcess`). Pane
+      ids are positional and a card keeps the id it was found with, so the pid match is the proof that the process is
+      the session's; without it the answer stays unknown.
     - **`pane.layout` reads the tab GEOMETRY and nothing else:** pane ids and rectangle sizes, one read per controller
       release after the grace period, capped at 1 s, to size OUR pane through our controller (`terminal.resize`).
     - **Socket read-only mode has one source, and the 409 knows it.** The source is `RAROG_HERDR_SEND=0`: `refusal()`
@@ -1614,6 +1659,13 @@ short; the full list stands in `docs/companion.md`, "Security":
   route"). It is the content the session stream already gives that device; the route writes nothing to disk (rule 17
   of "herdr sessions" holds), keeps nothing between reads and sends the turns to no other service. The response
   carries an opaque token of the engine conversation, never its id.
+- **Google Vertex conversations stay out.** With the Vertex protection on (`rarog vertex set`), the voice agent gets a
+  session only with the proof that its conversation is not from Google Vertex; "not known yet" counts as Vertex. The
+  ask and turns routes and the pick-up of a result answer 404, the catalog has no row, a question in flight dies and
+  its answer does not leave the server. An app that does not say it knows Vertex gets no short-lived OpenAI key while
+  a conversation is marked as Vertex (409). A key or a Realtime connection given out before the first mark stays valid
+  until OpenAI ends it. The Inbox card of such a session stays, on the server and the paired devices
+  (`docs/companion.md`, "Google Vertex sessions").
 - **Which sessions the voice agent may see.** With the same two flags, `GET /api/companion/sessions` lists the
   sessions of that mode: one row per Claude Code session in scope (the gate of the turns route), with its id, the
   conversation token, `stateSince` and whether its last answer asks the owner, and no text (`docs/companion.md`,
@@ -2518,7 +2570,8 @@ and before any route handler (`classifyReviewRoute` in `server/src/router.ts`). 
   covers routes the router knows: `/api/demo/pairing` (the UI-test code of the plain demo, which revokes every
   device of its store), the terminal
   routes under `/api/term` (the terminal is off in every demo), the voice agent routes `/api/companion/*` and
-  `/api/sessions/:id/companion/*` (`ask` and `turns`; no demo has them), `POST /api/fs/mkdir` (creating a
+  `/api/sessions/:id/companion/*` (`ask` and `turns`; no demo has them), `POST /api/sessions/vertex` (no demo has the
+  Google Vertex protection), `POST /api/fs/mkdir` (creating a
   directory starts a child process; the plain demo refuses it with 409) and `/api/admin/*` (served only on the admin
   socket).
   A route added to the router without a table entry does not exist in review mode.
@@ -2745,7 +2798,7 @@ with `--tag beta`, a stable version without `--tag`, so npm tags it `latest` and
 current `latest`. A plain `npm i @rarog/server` resolves `latest` and does not install a beta.
 
 **The SBOM is a record, not a gate of the boundary.** `publish` waits for `sbom-ubuntu` only. A red `sbom-macos`
-(for example, a macOS-only difference in the installed dependencies) marks the run red and does not keep the version
+(for example, a macOS package missing from the registry) marks the run red and does not keep the version
 from staged; its SBOM artifact is missing then.
 
 **`rarog update` installs only a release of this workflow.** An installed version updates itself only to one tarball

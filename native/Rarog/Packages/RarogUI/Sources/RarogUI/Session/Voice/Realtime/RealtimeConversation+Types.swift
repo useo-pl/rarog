@@ -31,6 +31,8 @@ extension RealtimeConversation {
     case openAILimit
     /// Serwer Raroga dławi pobieranie kluczy krótkich.
     case throttled
+    /// The server wants a newer app, with its sentence.
+    case appOutdated(String?)
     /// Klucza krótkiego nie dało się pobrać (sieć, serwer).
     case unavailable
     /// Instrukcje ponad limit także po próbie z połową budżetu.

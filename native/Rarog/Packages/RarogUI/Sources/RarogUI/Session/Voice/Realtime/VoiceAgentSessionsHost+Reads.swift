@@ -9,7 +9,8 @@ import RarogCore
 // - ``VoiceAgentSessionsHost/fetchTurns(of:count:)`` reads the given rows one after another through the turns route
 //   (`GET /api/sessions/<id>/companion/turns`) and keeps nothing. It checks ``VoiceAgentSessionsHost/blocked()``
 //   before every request and at every answer, and ends the conversation when a session read in it answers with a new
-//   `conversation`. Any refused session refuses the whole read.
+//   `conversation`. Any refused session refuses the whole read, and so does one that is not open to the voice agent
+//   when the answers are in (Google Vertex, `VoiceAgentSessionsHost+Vertex.swift`).
 // - ``VoiceAgentSessionsHost/readTurns(of:count:since:)`` is the read of a tool: a read that a cut overtook since the
 //   call's start is dropped: no read record (its mark would let the agent pick up a result it did not see) and nothing
 //   for the discussed session. Otherwise every session gets its record (``VoiceAgentSessionRead``) at once, after the
@@ -57,6 +58,7 @@ extension VoiceAgentSessionsHost {
         if let earlier = reads[row.sessionId], earlier.conversation != turns.conversation {
           return .refused(output: endForNewConversation(), code: Refusal.newConversation.code)
         }
+        guard isOpen(row.sessionId) else { return Self.closedRead }
         answers.append((row, turns))
       case .outsideCatalog: return .refused(output: Self.unknownHandles([row.handle]), code: "unknown-handle")
       case .disabled: return .refused(output: Refusal.off.output, code: Refusal.off.code)
@@ -64,7 +66,14 @@ extension VoiceAgentSessionsHost {
       case .failed: return .refused(output: Refusal.turnsFailed.output, code: Refusal.turnsFailed.code)
       }
     }
+    // A session read first can close while a later one is read.
+    guard answers.allSatisfy({ isOpen($0.row.sessionId) }) else { return Self.closedRead }
     return .answers(answers)
+  }
+
+  /// A session of the read is not open to the voice agent any more (Google Vertex).
+  private static var closedRead: TurnsFetch {
+    .refused(output: RealtimeConversation.toolError(VoiceAgentToolText.sessionClosedSentence), code: "session-closed")
   }
 
   /// The read record of one session's turns answer.

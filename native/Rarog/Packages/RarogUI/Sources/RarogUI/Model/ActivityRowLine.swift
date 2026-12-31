@@ -122,7 +122,9 @@ public struct ActivityRowLine: Sendable, Equatable {
         return nil
       }
     }
-    if state.sendBlock(for: sessionId) == .starting {
+    let block = state.sendBlock(for: sessionId)
+    // The start of an agent whose field is closed off Vertex is a start too.
+    if block == .starting || (block == .vertexNotRunning && state.sessions[sessionId]?.state == .starting) {
       let pieces = Pieces(label: Part(text: UICopy.sendBlock(.starting, session: nil)), glyph: .starting)
       return line(
         pieces, turnSince: nil, clockNow: now, isLive: downSince == nil, streamDown: downSince != nil, kind: .thinking)
